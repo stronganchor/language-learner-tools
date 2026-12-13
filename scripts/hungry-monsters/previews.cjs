@@ -1,6 +1,6 @@
 /* Run from plugin root with Playwright installed under tests/e2e.
- * Capture the actual WebGL scene for the fallback and the private game card.
- * Pass a local lesson image as the first argument for the plate artwork.
+ * Capture the actual WebGL scene for the fallback and the public game card.
+ * Pass the Bingöl Merkez apple lesson image (word 4755) for the plate artwork.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -83,7 +83,7 @@ fs.mkdirSync(test,{recursive:true});
             });
             const client=await page.context().newCDPSession(page);
             const image=await client.send('Page.captureScreenshot',{format:'webp',quality:91});
-            fs.writeFileSync('media/game-preview-hungry-monsters.webp',Buffer.from(image.data,'base64'));
+            fs.writeFileSync('media/game-preview-hungry-monsters-apple.webp',Buffer.from(image.data,'base64'));
         }
     } finally {await browser.close();}
 })();

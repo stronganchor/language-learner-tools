@@ -170,7 +170,7 @@ function ll_tools_wordset_games_preview_assets(): array {
         'bubble-pop' => 'media/game-preview-bubble-pop-opening.webp',
         'frog-pond' => 'media/game-preview-frog-pond.webp',
         'dragon-hatchery' => 'media/game-preview-dragon-hatchery.webp',
-        'hungry-monsters' => 'media/game-preview-hungry-monsters.webp',
+        'hungry-monsters' => 'media/game-preview-hungry-monsters-apple.webp',
         'line-up' => 'media/game-preview-line-up-opening.webp',
         'unscramble' => 'media/game-preview-unscramble-opening.webp',
         'busy-pictures' => 'media/game-preview-busy-pictures-cow-opening.webp',

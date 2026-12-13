@@ -220,7 +220,7 @@ media/dragon-hatchery/valley.webp
 js/hungry-monsters.js
 js/hungry-monsters-scene.js
 css/hungry-monsters.css
-media/game-preview-hungry-monsters.webp
+media/game-preview-hungry-monsters-apple.webp
 media/hungry-monsters/correct.mp3
 media/hungry-monsters/ah-2.mp3
 media/hungry-monsters/ah-3.mp3

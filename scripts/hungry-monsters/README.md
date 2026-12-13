@@ -1,14 +1,14 @@
 # Hungry Monsters scene
 
 Build from the plugin directory using Blender 4.5 and the browser installed
-for `tests/e2e`. The picture argument is a local WebP lesson image for the
-catalog card. Omit it to regenerate the fallback stills. Use
+for `tests/e2e`. Use the Bingöl Merkez apple photo (Say / Elma, word 4755,
+attachment 106547) for the catalog card. Omit it to regenerate the fallback stills. Use
 `node scripts/hungry-monsters/previews.cjs --pointing` to refresh only
 the four pointing poses (two screen shapes and two speakers).
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P scripts/hungry-monsters/build.py
-node scripts/hungry-monsters/previews.cjs path/to/lesson-picture.webp --inspect
+node scripts/hungry-monsters/previews.cjs path/to/4755-image.webp --inspect
 ```
 
 Blender saves the editable models in `test-results/hungry-monsters/Hungry Monsters.blend`
