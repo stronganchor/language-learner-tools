@@ -62,7 +62,7 @@ test('Word Rush leads private demos and consumes only its owner shortcut', async
     await page.evaluate(() => window.launches[0].onClose());
     await expect(section.locator('[data-ll-demo-card="word-rush"] button')).toBeFocused();
     await page.keyboard.press('Enter');
-    expect(await page.evaluate(() => window.launches.length)).toBe(2);
+    expect(await page.evaluate(() => window.launches.map(o => o.autoStart))).toEqual([false, true]);
 });
 
 test('the command game consumes only its owner shortcut', async ({page}) => {

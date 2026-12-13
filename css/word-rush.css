@@ -8,7 +8,6 @@ dialog#ll-wordrush[open] {
     --mist: #c1d1eb;
     --steel: #233457;
     --head: clamp(56px, 8vh, 76px);
-    --foot: clamp(68px, 10vh, 88px);
     --height: 100vh;
     --gutter: clamp(12px, 2vw, 30px);
     position: fixed !important;
@@ -56,21 +55,21 @@ dialog#ll-wordrush[open] {
     position: relative;
     isolation: isolate;
     width: 100%;
-    max-width: clamp(620px, (var(--height) - var(--head) - var(--foot)) * 1.58, 1680px);
+    max-width: clamp(620px, (var(--height) - var(--head)) * 1.58, 1680px);
     height: 100%;
     margin: 0 auto;
     padding: 0;
     overflow: hidden;
     display: grid;
-    grid-template-rows: var(--head) minmax(0, 1fr) var(--foot);
+    grid-template-rows: var(--head) minmax(0, 1fr);
     background: var(--ink);
     box-shadow: 0 0 80px #05081e70;
 }
-#ll-wordrush :is(header, footer, .controls, .digits, .num, .brand, .switch, .open, .pace, .dots, .wave, .meter) {
+#ll-wordrush :is(header, .digits, .num, .brand, .dots, .meter) {
     display: flex;
     align-items: center;
 }
-#ll-wordrush header, #ll-wordrush footer {
+#ll-wordrush header {
     position: relative;
     inset: auto;
     margin: 0;
@@ -89,7 +88,6 @@ dialog#ll-wordrush[open] {
 #ll-wordrush .brand {
     gap: 11px;
     min-width: 0;
-    flex-shrink: 0;
     max-width: 63%;
     margin-inline-end: auto;
     transform: skew(-11deg);
@@ -98,8 +96,7 @@ dialog#ll-wordrush[open] {
     letter-spacing: -.06em;
     font: 1000 clamp(17px, 3vw, 27px)/1.2 "Arial Black", system-ui, sans-serif;
 }
-#ll-wordrush .name, #ll-wordrush #wr-lang { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#ll-wordrush #wr-lang { text-align: end; }
+#ll-wordrush .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #ll-wordrush .name span, #ll-wordrush .num:first-child svg { color: var(--mint); }
 #ll-wordrush .mark { flex: none; width: 22px; height: 19px; position: relative; display: block; }
 #ll-wordrush .mark::before, #ll-wordrush .mark::after {
@@ -110,7 +107,6 @@ dialog#ll-wordrush[open] {
     clip-path: polygon(0 0, 47% 0, 100% 50%, 47% 100%, 0 100%, 53% 50%);
 }
 #ll-wordrush .mark::before { transform: translateX(9px); opacity: .46; }
-#ll-wordrush .meta { color: var(--mist); font-size: 12px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
 #ll-wordrush .digits { gap: clamp(10px, 2.8vw, 28px); flex-shrink: 0; }
 #ll-wordrush .num { gap: 5px; font-size: clamp(16px, 2.5vw, 22px); letter-spacing: -.025em; font-weight: 750; }
 #ll-wordrush .num b { font-weight: inherit; }
@@ -215,8 +211,6 @@ dialog#ll-wordrush[open] {
 }
 #ll-wordrush .orb:focus-visible { outline-offset: -3px; }
 
-/* Persistent controls have a stable footprint across ready, running and paused states. */
-#ll-wordrush .controls { width: 100%; justify-content: space-between; gap: 12px; }
 #ll-wordrush .pause, #ll-wordrush .wr-close {
     width: 44px;
     height: 44px;
@@ -224,20 +218,9 @@ dialog#ll-wordrush[open] {
     background: var(--steel);
 }
 #ll-wordrush .wr-close svg { width: 23px; height: 23px; }
-#ll-wordrush .switch { padding: 3px; background: var(--steel); border-radius: 16px; }
-#ll-wordrush .switch button, #ll-wordrush .end {
-    height: 44px;
-    border-radius: 13px;
-    padding: 0 clamp(10px, 2.2vw, 22px);
-    color: var(--mist);
-    font-size: 15px;
-    font-weight: 650;
-}
-#ll-wordrush .switch button[aria-pressed="true"] { background: #40557c; color: #fff; box-shadow: 0 1px 5px #04132936; }
-#ll-wordrush .end { border: 1px solid #495f85; }
 #ll-wordrush .go {
-    height: 50px;
-    min-width: clamp(100px, 27vw, 205px);
+    height: 44px;
+    min-width: clamp(84px, 25vw, 150px);
     background: var(--mint);
     color: #092339;
     font-size: 17px;
@@ -247,36 +230,15 @@ dialog#ll-wordrush[open] {
     border-radius: 15px;
     box-shadow: 0 0 24px #38ffd11a;
 }
-#ll-wordrush .go:disabled { opacity: .56; }
-#ll-wordrush .wave { height: 30px; gap: 3px; width: 43px; justify-content: center; }
-#ll-wordrush .wave i { width: 3px; height: 100%; border-radius: 4px; background: var(--mint); transform: scaleY(.15); }
-#ll-wordrush .dots { gap: 6px; margin-inline-start: 12px; }
+#ll-wordrush #wr-resume { width: 76px; min-width: 0; height: 76px; border-radius: 22px; }
+#ll-wordrush #wr-resume svg { width: 36px; height: 36px; }
+#ll-wordrush .dots { gap: 6px; margin-inline: auto; }
 #ll-wordrush .dots i { width: 11px; height: 11px; background: var(--steel); border-radius: 50%; }
 #ll-wordrush .dots i.on { background: var(--mint); box-shadow: 0 0 9px #58f9db66; }
-#ll-wordrush .pace { gap: 10px; text-align: end; }
-#ll-wordrush .meter { gap: 3px; transform: skew(-14deg); }
+#ll-wordrush .meter { gap: 3px; transform: skew(-14deg); margin-inline-end: auto; }
 #ll-wordrush .meter i { height: 20px; width: clamp(7px, 1.5vw, 14px); border-radius: 2px; background: var(--steel); }
 #ll-wordrush .meter .on { background: var(--mint); }
 #ll-wordrush .rush .meter .on { background: #ffca66; box-shadow: 0 0 15px #ffa75a50; }
-#ll-wordrush .rush .pace { color: #ffca66; }
-
-#ll-wordrush .banner {
-    position: absolute;
-    bottom: 5%;
-    left: 50%;
-    transform: translateX(-50%) skew(-9deg);
-    background: #101833eb;
-    color: var(--mint);
-    font-weight: 900;
-    letter-spacing: .04em;
-    padding: 7px 16px;
-    border-radius: 9px;
-    pointer-events: none;
-    text-align: center;
-    width: max-content;
-    max-width: 92%;
-    overflow-wrap: anywhere;
-}
 #ll-wordrush .sheet {
     position: absolute;
     inset: 0;
@@ -288,7 +250,7 @@ dialog#ll-wordrush[open] {
     touch-action: pan-y;
 }
 #ll-wordrush .recap { width: 100%; max-width: 550px; padding: 10px; margin: auto; overflow-wrap: anywhere; }
-#ll-wordrush .game:has(#wr-start:disabled) .sheet .recap::before {
+#ll-wordrush[data-mode="loading"] .sheet .recap::before {
     content: "";
     display: block;
     width: 34px;
@@ -302,7 +264,6 @@ dialog#ll-wordrush[open] {
     #ll-wordrush .sheet .recap::before { animation: ll-wordrush-loading .85s linear infinite; }
 }
 @keyframes ll-wordrush-loading { to { transform: rotate(360deg); } }
-#ll-wordrush #wr-caption { color: var(--mint); }
 #ll-wordrush #wr-result {
     font: 850 clamp(27px, 5vw, 42px)/1.21 system-ui, sans-serif;
     letter-spacing: -.04em;
@@ -312,47 +273,23 @@ dialog#ll-wordrush[open] {
     text-transform: none;
 }
 #ll-wordrush #wr-detail { font-size: 15px; color: var(--mist); line-height: 1.55; }
-#ll-wordrush .review { margin: 24px auto 0; }
-#ll-wordrush #wr-review { margin: 12px auto 0; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-#ll-wordrush #wr-review button { flex-direction: column; font-size: 14px; gap: 6px; width: 23%; }
-#ll-wordrush #wr-review img { border-radius: 18%; width: min(76px, 17vw); height: auto; aspect-ratio: 1; }
-#ll-wordrush #wr-review button.hearing img { box-shadow: 0 0 0 3px var(--mint); }
-
+#ll-wordrush #wr-resume + #wr-detail:not(:empty) { margin-top: 8px; }
 @media (max-width: 520px) {
-    #ll-wordrush .game.playing .mark { display: none; }
-    #ll-wordrush .game.playing .brand { flex-shrink: 1; }
-    #ll-wordrush #wr-lang {
-        white-space: normal;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-    }
     #ll-wordrush .num { gap: 3px; }
     #ll-wordrush .num svg { width: 17px; height: 17px; }
-    #ll-wordrush .switch button, #ll-wordrush .end { gap: 5px; padding: 0 9px; font-size: 14px; }
-    #ll-wordrush .controls { gap: 8px; }
     #ll-wordrush .go { padding: 0 10px; gap: 5px; font-size: 15px; }
-    #ll-wordrush .meta { font-size: 11px; }
     #ll-wordrush .brand { gap: 6px; }
-}
-@media (max-width: 400px) {
     #ll-wordrush .digits { gap: 8px; }
-    #ll-wordrush .game.playing .name { display: none; }
-    #ll-wordrush .game.playing .mark { display: block; }
-    #ll-wordrush .wave { gap: 2px; width: 34px; }
-    #ll-wordrush .dots { gap: 4px; margin-inline-start: 5px; }
-    #ll-wordrush .pace { gap: 6px; }
-    #ll-wordrush .switch button { padding: 0 7px; font-size: 13px; }
-    #ll-wordrush .go { min-width: 90px; }
+    #ll-wordrush .dots { gap: 4px; }
+    #ll-wordrush .dots i { width: 8px; height: 8px; }
+    #ll-wordrush .meter { gap: 2px; }
+    #ll-wordrush .meter i { width: 5px; height: 16px; }
 }
-@media (max-width: 350px) {
-    #ll-wordrush .switch svg { display: none; }
+@media (max-width: 360px) {
+    #ll-wordrush .meter { display: none; }
 }
 @media (max-height: 480px) {
-    dialog#ll-wordrush[open] { --head: 48px; --foot: 54px; }
-    #ll-wordrush .review { margin-top: 9px; }
-    #ll-wordrush #wr-review { margin-top: 6px; }
-    #ll-wordrush #wr-review img { width: min(16vh, 17vw); }
+    dialog#ll-wordrush[open] { --head: 48px; }
     #ll-wordrush #wr-result { font-size: 24px; }
     #ll-wordrush #wr-detail { font-size: 13px; }
 }

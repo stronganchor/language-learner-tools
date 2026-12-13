@@ -10,7 +10,7 @@ const words = Array.from({length: 80}, (_, i) => ({
     audio_files: [{url: host + (i + 1) + '.mp3', recording_type: 'isolation', option_blocked_ids: i % 2 ? [] : [i + 2]}]
 }));
 
-async function serve(page, {hold} = {}) {
+async function serve(page, {hold, tiny} = {}) {
     const events = [], decks = [], errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route(host + '**', async route => {
@@ -27,8 +27,8 @@ async function serve(page, {hold} = {}) {
             if (hold) await hold;
             const next = form.get('cursor') === 'second';
             return route.fulfill({json: {success: true, data: {
-                words: next ? words.slice(48) : words.slice(0, 48),
-                cursor: next ? '' : 'second', more: !next
+                words: tiny ? words.filter(w => w.id % 2).slice(0, 6) : next ? words.slice(48) : words.slice(0, 48),
+                cursor: tiny || next ? '' : 'second', more: !tiny && !next
             }}});
         }
         if (form.get('action') === 'll_user_study_progress_batch') {
@@ -50,7 +50,7 @@ async function mount(page, options) {
         'word-rush-ui', 'word-rush-deck', 'word-rush']) {
         await page.addScriptTag({path: path.join(root, 'js', script + '.js')});
     }
-    await page.evaluate(() => {
+    await page.evaluate((autoStart) => {
         LLWordsetGames.init(document.querySelector('main'), {
             wordsetId: 77, visibleCategoryIds: [64], isLoggedIn: true, ajaxUrl: '/ajax',
             nonce: 'study', progressStorageScope: 'b'.repeat(32)
@@ -84,9 +84,9 @@ async function mount(page, options) {
         window.exits = 0;
         LLWordRush.open({
             text: new Proxy({title: 'Word Rush'}, {get: (text, key) => text[key] || String(key)}),
-            wordsetId: 77, userId: 2, nonce: 'rush', ajaxUrl: '/ajax', onClose() { window.exits++; }
+            wordsetId: 77, autoStart, nonce: 'rush', ajaxUrl: '/ajax', onClose() { window.exits++; }
         });
-    });
+    }, !!options?.autoStart);
     return result;
 }
 
@@ -127,7 +127,8 @@ for (const mobile of [false, true]) {
         test.use(mobile ? {hasTouch: true, viewport: {width: 390, height: 844}} : {viewport: {width: 1366, height: 860}});
         test('rounded squares accept all open calls in any order and count one wrong attempt on the oldest', async ({page}) => {
             const {game, events, decks, errors} = await mount(page);
-            await expect(game.locator('#wr-start')).toBeEnabled();
+            await expect(game.locator('#wr-start')).toBeVisible();
+            await expect(game.locator('#wr-timed,#wr-free,#wr-clock,#wr-end,.banner,footer')).toHaveCount(0);
             expect(await game.locator('.orb:not([hidden]) img').evaluateAll(images =>
                 images.length >= 6 && images.every(img => decoded.has(img) && img.complete && img.naturalWidth > 0)
             )).toBe(true);
@@ -155,6 +156,7 @@ for (const mobile of [false, true]) {
                         if (target ? word !== target : window.heard.includes(word)) continue;
                         const box = img.getBoundingClientRect();
                         const y = (Math.max(box.top, rect.top) + Math.min(box.bottom, rect.bottom)) / 2;
+                        if (!target && y < rect.top + rect.height * 0.4) continue;
                         if (box.width && y > rect.top + 5 && y < rect.bottom - 5 && y > box.top && y < box.bottom) {
                             return {x: box.x + box.width / 2, y};
                         }
@@ -164,15 +166,25 @@ for (const mobile of [false, true]) {
                 if (mobile) await page.touchscreen.tap(p.x, p.y);
                 else await page.mouse.click(p.x, p.y);
             }
+            // Capture the actual moving button nodes for both hit types.
+            await game.evaluate(root => {
+                window.selected = [];
+                root.addEventListener('pointerdown', e => {
+                    const tile = e.target.closest('.orb');
+                    if (tile) selected.push(tile);
+                }, true);
+            });
             await tap(null);
             for (const id of [third, first, second]) await tap(id);
             await expect(game.locator('#wr-hits')).toHaveText('3');
-            await expect(game.locator('.meter .on')).toHaveCount(3);
+            await expect(game.locator('.meter .on')).toHaveCount(2);
+            // The old refill would pop a new image into each gap after 550 ms.
+            await page.waitForTimeout(750);
+            expect(await page.evaluate(() => selected.length === 4 && selected.every(tile =>
+                tile.hidden && tile.disabled && !tile.childElementCount))).toBe(true);
             await game.locator('#wr-stop').click();
-            await game.locator('#wr-end').click();
-            await expect(game.locator('#wr-result')).toHaveText('clean 2');
-            await expect(game.locator('#wr-detail')).toContainText('corrected 1 · wrong 1');
-            await expect(game.locator('#wr-caption')).toContainText('saved');
+            await expect(game).toHaveAttribute('data-mode', 'paused');
+            await expect(game.locator('#wr-resume')).toBeVisible();
             await expect.poll(() => events.length).toBe(7);
             expect(events.filter(e => e.event_type === 'word_exposure').map(e => e.word_id)).toEqual([first, third, second]);
             expect(events.filter(e => e.event_type === 'word_outcome').map(e => [e.word_id, e.is_correct, e.had_wrong_before]))
@@ -181,6 +193,9 @@ for (const mobile of [false, true]) {
                 expect(event).toMatchObject({mode: 'practice', wordset_id: 77, category_id: 64,
                     payload: {recording_type: 'isolation', game_slug: 'word-rush'}});
             }
+            await game.locator('#wr-resume').click();
+            await expect(game).toHaveAttribute('data-mode', 'play');
+            await expect(game.locator('#wr-hits')).toHaveText('3');
             await game.locator('#wr-close').click();
             await expect(game).toHaveCount(0);
             expect(await page.evaluate(() => window.exits)).toBe(1);
@@ -189,14 +204,105 @@ for (const mobile of [false, true]) {
     });
 }
 
-test('an untouched word leaving the board never creates an incorrect answer or exposure', async ({page}) => {
+test('a Games card immediately starts the smallest usable deck', async ({page}) => {
+    const {game, events, errors} = await mount(page, {tiny: true, autoStart: true});
+    await expect(game).toHaveAttribute('data-mode', 'play');
+    await expect(game.locator('#wr-start')).toBeHidden();
+    await expect(game.locator('.dots .on')).toHaveCount(1);
+    await expect(game.locator('.orb:not([hidden])')).toHaveCount(6);
+    await game.locator('#wr-close').click();
+    expect(events).toEqual([]);
+    expect(errors).toEqual([]);
+});
+
+test('two mistakes at top speed ease off immediately and the existing word still scores', async ({page}) => {
+    const {game, events, errors} = await mount(page, {autoStart: true});
+    await expect(game).toHaveAttribute('data-mode', 'play');
+    const answer = async (index) => {
+        const id = await page.evaluate(i => window.heard[i], index);
+        await game.locator('.orb:not([hidden]) img[src="' + host + id + '.svg"]').evaluate(img => img.parentElement.click());
+    };
+    for (let n = 0; n < 8; n++) {
+        await page.waitForFunction(i => window.heard.length > i, n);
+        await answer(n);
+    }
+    await expect(game.locator('.meter .on')).toHaveCount(8);
+    await page.waitForFunction(() => window.heard.length === 9);
+    const distractor = () => game.evaluate(root => {
+        const field = root.querySelector('.field').getBoundingClientRect();
+        const img = [...root.querySelectorAll('.orb:not([hidden]) img')].find(pic => {
+            const rect = pic.getBoundingClientRect();
+            const id = parseInt(new URL(pic.src).pathname.slice(1), 10);
+            return rect.top > field.top && rect.bottom < field.bottom && !window.heard.includes(id);
+        });
+        img.parentElement.click();
+    });
+    await distractor();
+    await expect(game.locator('.meter .on')).toHaveCount(6);
+    await page.waitForTimeout(250);
+    await distractor();
+    await expect(game.locator('.meter .on')).toHaveCount(0);
+    await page.waitForTimeout(1400);
+    expect(await page.evaluate(() => window.heard.length)).toBe(9);
+    await answer(8);
+    await expect(game.locator('#wr-hits')).toHaveText('9');
+    await game.locator('#wr-close').click();
+    await expect.poll(() => events.filter(e => e.event_type === 'word_outcome').length).toBe(11);
+    expect(events.at(-1)).toMatchObject({is_correct: true, had_wrong_before: true});
+    expect(errors).toEqual([]);
+});
+
+test('a backlog slows the board, waits for one word at a time and keeps running past a minute', async ({page}) => {
     const {game, events, errors} = await mount(page);
-    await game.locator('#wr-free').click();
-    await game.locator('#wr-start').click();
-    // Four calls can be open. A fifth requires an earlier call to leave the board.
-    await page.waitForFunction(() => window.heard.length >= 5, null, {timeout: 18000});
+    await expect(game.locator('#wr-start')).toBeVisible();
+    // Step only the game clock. Keep the real decoding, deck, moving buttons and Practice tracker.
+    const report = await game.evaluate(async root => {
+        const frame = window.requestAnimationFrame.bind(window);
+        let now = 0, tick;
+        Object.defineProperty(AudioContext.prototype, 'currentTime', {configurable: true, get: () => now});
+        window.requestAnimationFrame = cb => { tick = cb; return 1; };
+        try {
+            root.querySelector('#wr-start').click();
+            while (!tick) await new Promise(resolve => frame(resolve));
+            function advance(seconds) {
+                const count = Math.round(seconds * 20);
+                for (let n = 0; n < count; n++) {
+                    now += 0.05;
+                    tick();
+                }
+            }
+            function travel() {
+                const tile = [...root.querySelectorAll('.orb:not([hidden])')].find(el =>
+                    new DOMMatrix(el.style.transform).m42 > 100);
+                const y = () => new DOMMatrix(tile.style.transform).m42;
+                const before = y();
+                advance(0.25);
+                return (before - y()) / root.querySelector('.field').clientHeight;
+            }
+            advance(1.7);
+            const initial = travel();
+            advance(4);
+            const slowed = travel();
+            const open = () => root.querySelectorAll('.dots .on').length;
+            let maxAfterRecovery = 0;
+            for (let n = 0; n < 64; n++) {
+                advance(1);
+                if (now > 23) maxAfterRecovery = Math.max(maxAfterRecovery, open());
+                if (n % 4 === 0) await new Promise(resolve => frame(resolve));
+            }
+            return {initial, slowed, maxAfterRecovery, mode: root.dataset.mode, heard: window.heard.length};
+        } finally {
+            window.requestAnimationFrame = frame;
+            delete AudioContext.prototype.currentTime;
+        }
+    });
+    expect(report.initial).toBeGreaterThan(0.02);
+    expect(report.slowed).toBeGreaterThan(0);
+    expect(report.slowed).toBeLessThan(report.initial * 0.75);
+    expect(report.maxAfterRecovery).toBe(1);
+    expect(report.mode).toBe('play');
+    expect(report.heard).toBeGreaterThanOrEqual(6);
     await game.locator('#wr-stop').click();
-    await game.locator('#wr-end').click();
     await game.locator('#wr-close').click();
     expect(await page.evaluate(() => LLFlashcards.ProgressTracker.getQueueSize())).toBe(0);
     expect(events).toEqual([]);

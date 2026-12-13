@@ -43,8 +43,9 @@
             play.removeAttribute('aria-label');
             continue;
         }
-        const launch = () => game.open({
+        const launch = (event) => game.open({
             ...options,
+            autoStart: !!event,
             onClose() { play.focus({preventScroll: true}); }
         });
         card.addEventListener('click', launch);

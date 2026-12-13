@@ -17,12 +17,17 @@ card must belong to the course, be learned or in progress, and resolve a usable
 picture and published isolation recording. Lesson game settings do not limit
 the deck. Only a small buffer of pictures and recordings is preloaded.
 
-Up to four spoken words can remain on screen. A hit resolves its own target.
+The Games card starts an endless run once media is ready. The direct link
+shows Play to unlock audio. A tapped square stays empty until it scrolls
+off the top. Fresh pictures enter only from the bottom. Up to four spoken
+words can remain on screen. A hit resolves its own target. A backlog or
+repeated mistakes slow movement and reduce new calls to two, then one,
+without invalidating words already heard. Correct taps rebuild speed.
 A distractor counts against the oldest open call and marks only that word
 as a retry. Letting a tile drift out slows the game without scoring an error.
 The first deliberate attempt records exposure. Each answer uses the online
-Practice tracker, including its recording type and retry queue. Review playback
-is unscored. Sprint bests are local to the account, course and browser.
+Practice tracker, including its recording type and retry queue. Pausing or
+closing flushes pending answers.
 Test the server selection in `WordRushTest`, the counters in
 `UserProgressPracticeRecordingTypesTest` and the browser in the two Word Rush
 specs. Intercept progress when testing with the live owner account.

@@ -1,5 +1,11 @@
 (() => {
     'use strict';
+    // Negative speeds are recovery steps below the normal starting pace.
+    const recovery = {
+        '-1': { limit: 2, gap: 1.45, travel: 12.5 },
+        '-2': { limit: 1, gap: 2.2, travel: 15.5 },
+    };
+
     function open(options) {
         if (document.getElementById('ll-wordrush')) return;
         const text = options.text;
@@ -11,34 +17,27 @@
             canvas = $('canvas'),
             gfx = canvas.getContext('2d');
         const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-        const wave = $('.wave'),
-            dots = $('.dots'),
+        const dots = $('.dots'),
             meter = $('.meter'),
             announcement = $('[role=status]'),
-            sheet = $('.sheet');
-        const go = $('#wr-start'),
-            timedBtn = $('#wr-timed'),
-            freeBtn = $('#wr-free');
+            go = $('#wr-start'),
+            resumeButton = $('#wr-resume'),
+            detail = $('#wr-detail');
         const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
         function parts(el, n) {
             for (let j = 0; j < n; j++) el.append(document.createElement('i'));
             return [...el.children];
         }
-        const bars = parts(wave, 7),
-            signals = parts(dots, 4),
+        const signals = parts(dots, 4),
             levels = parts(meter, 8);
-        const format = (t) => Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
         let W = 0,
             H = 0,
             D = 0,
             cols = 4,
             rows = 4,
             ac = null,
-            listener = null,
-            analyser = null,
-            audioBins = null;
+            listener = null;
         let mode = 'loading',
-            timed = true,
             run = null,
             slots = [],
             raf = 0,
@@ -46,72 +45,32 @@
             sparks = [],
             streams = [],
             lastTick = 0,
-            reviewAudio = null;
-        let best = [],
             deck = null,
             progress = null,
             closed = false,
             stamp = 0;
-        const key = 'll-word-rush-v1:' + options.userId + ':' + options.wordsetId;
-        function loadState() {
-            try {
-                const saved = JSON.parse(window.localStorage.getItem(key));
-                if (
-                    Array.isArray(saved?.best) &&
-                    saved.best.length <= 240 &&
-                    saved.best.every((n) => Number.isFinite(n) && n >= 0 && n < 90)
-                )
-                    best = saved.best;
-                timed = saved?.timed !== false;
-            } catch {
-                /* Device storage can be disabled. */
-            }
-        }
-        function storeState() {
-            try {
-                localStorage.setItem(key, JSON.stringify({ best, timed }));
-            } catch {}
-        }
-        function showMode() {
-            timedBtn.setAttribute('aria-pressed', String(timed));
-            freeBtn.setAttribute('aria-pressed', String(!timed));
-            $('#wr-lang').textContent = best.length && timed ? text.best + ' · ' + best.length : '';
-        }
-        timedBtn.onclick = () => {
-            timed = true;
-            showMode();
-            storeState();
-        };
-        freeBtn.onclick = () => {
-            timed = false;
-            showMode();
-            storeState();
-        };
-        loadState();
-        function screen(newMode) {
+
+        function screen(newMode, message = '') {
             mode = newMode;
             root.dataset.mode = mode;
             const playing = mode === 'play',
                 paused = mode === 'paused';
-            for (const item of root.querySelectorAll('.ready')) item.hidden = playing || paused;
-            for (const item of root.querySelectorAll('.live')) item.hidden = !playing;
-            $('.paused').hidden = !paused;
-            game.classList.toggle('playing', playing);
-            if (!playing) game.classList.remove('rush');
-            sheet.hidden = !(mode === 'loading' || paused || mode === 'done' || mode === 'error');
+            $('.brand').hidden = playing || paused;
+            $('.digits').hidden = !playing && !paused;
+            $('#wr-stop').hidden = !playing;
+            dots.hidden = meter.hidden = !playing;
+            $('.sheet').hidden = playing || mode === 'ready';
+            $('#wr-result').hidden = !message;
+            $('#wr-result').textContent = message;
+            detail.textContent = '';
+            announcement.textContent = message;
             for (const s of slots) s.el.disabled = !playing || !s.item;
-            if (!playing) $('.banner').hidden = true;
-            go.disabled = mode === 'loading';
-            $('header .meta').textContent = paused ? text.paused : '';
-            if (!paused) showMode();
-            $('#wr-start span').textContent =
-                mode === 'done'
-                    ? text.again
-                    : mode === 'loading'
-                      ? text.loading
-                      : mode === 'error'
-                        ? text.retry
-                        : text.play;
+            go.hidden = mode !== 'ready' && mode !== 'error';
+            go.disabled = go.hidden;
+            $('#wr-start span').textContent = mode === 'error' ? text.retry : text.play;
+            resumeButton.hidden = !paused;
+            if (paused) resumeButton.focus({ preventScroll: true });
+            if (!go.hidden) go.focus({ preventScroll: true });
         }
         function size() {
             const width = field.clientWidth,
@@ -154,6 +113,7 @@
             if (!word) {
                 s.el.hidden = true;
                 s.el.disabled = true;
+                s.el.replaceChildren();
                 s.after = run.elapsed + 0.35;
                 return;
             }
@@ -180,21 +140,14 @@
                 elapsed: 0,
                 pace: 0,
                 hits: 0,
-                clean: 0,
-                retries: 0,
-                wrong: 0,
-                miss: 0,
                 streak: 0,
-                peak: 0,
+                slips: 0,
                 open: [],
-                missed: [],
-                next: 0,
+                spokenEnd: -1,
                 audioEnd: 0,
+                holdUntil: 0,
                 lastBad: -1,
-                lastInput: 0,
-                anim: 0,
-                noticeUntil: 0,
-                catchTimes: [],
+                lastHit: 0,
                 heatFx: 0,
                 lastTap: null,
                 idleSince: 0,
@@ -207,7 +160,12 @@
                     slots.push(slot);
                 }
             }
-            for (const s of slots) refill(s);
+            // With only a few eligible words, the first one must still have
+            // enough screen time to be called immediately.
+            for (let row = rows - 1; row >= 0; row--) {
+                for (let lane = 0; lane < cols; lane++) refill(slots[row * cols + lane]);
+            }
+            for (const s of slots.slice(rows * cols)) refill(s);
             if (slots.filter((s) => s.item).length < 6) throw new Error(text.empty);
             for (let n = 0; n < 98; n++)
                 particles.push({ x: Math.random(), y: Math.random(), r: Math.random() ** 3, b: Math.random() });
@@ -247,7 +205,7 @@
             }
             for (const p of particles) {
                 const x = p.x * W,
-                    y = ((p.y - run.time * (0.016 + p.r * 0.037) + 100) % 1) * H,
+                    y = ((p.y + 1 - ((run.time * (0.016 + p.r * 0.037)) % 1)) % 1) * H,
                     r = 0.45 + 1.4 * p.r;
                 g.fillStyle = 'rgba(153,233,255,' + (0.07 + p.b * 0.36) + ')';
                 g.beginPath();
@@ -318,9 +276,6 @@
         }
         function hud() {
             const r = run;
-            $('#wr-clock').textContent = format(
-                timed ? Math.max(0, Math.ceil(60 - r.elapsed)) : Math.floor(r.elapsed)
-            );
             $('#wr-hits').textContent = r.hits;
             $('#wr-streak').textContent = r.streak;
             $('#wr-hits').parentElement.setAttribute('aria-label', text.correct + ' ' + r.hits);
@@ -329,13 +284,7 @@
             signals.forEach((s, i) => s.classList.toggle('on', i < r.open.length));
             dots.setAttribute('aria-label', text.pending + ' ' + r.open.length);
             levels.forEach((s, i) => s.classList.toggle('on', i < r.pace));
-            let gap = '';
-            if (timed && best.length && r.elapsed >= 2) {
-                const n = r.clean - best.filter((t) => t <= r.elapsed).length;
-                gap = (n > 0 ? '+' : '') + n + ' ' + text.vsBest;
-            }
-            $('#wr-gear').textContent =
-                timed && r.elapsed >= 60 ? text.last : gap || (r.pace === 8 ? text.rush : text.pace);
+            meter.setAttribute('aria-label', text.pace + ' ' + Math.max(0, r.pace));
         }
         function sound(w) {
             const src = ac.createBufferSource(),
@@ -343,7 +292,7 @@
             src.buffer = w.buffer;
             gain.gain.value = w.gain;
             src.connect(gain);
-            gain.connect(analyser);
+            gain.connect(ac.destination);
             src.start();
             return src;
         }
@@ -370,23 +319,16 @@
                 } catch {}
                 listener = null;
             }
-            if (reviewAudio) {
-                try {
-                    reviewAudio.stop();
-                } catch {}
-                reviewAudio = null;
-            }
         }
-        function note(text, time = 0.65) {
-            const banner = $('.banner');
-            banner.textContent = text;
-            banner.hidden = false;
-            run.noticeUntil = run.elapsed + time;
-            announcement.textContent = text;
-        }
+
+        // Below the starting pace, give the learner time to catch up. Existing
+        // calls stay playable in any order, even when the new limit is lower.
         function nextCall() {
             const r = run;
-            if (r.open.length >= 4 || r.elapsed < r.next || ac.currentTime < r.audioEnd + 0.025) return;
+            const limit = recovery[r.pace]?.limit ?? 4;
+            const gap = recovery[r.pace]?.gap ?? Math.max(0.025, 0.8 - r.pace * 0.102);
+            if (r.open.length >= limit || r.elapsed < r.holdUntil ||
+                r.elapsed < r.spokenEnd + gap || ac.currentTime < r.audioEnd + 0.025) return;
             const available = slots.filter(
                 (s) =>
                     s.item &&
@@ -400,12 +342,14 @@
             const choices = available.filter(
                 (s) =>
                     (s.y + (D * 0.42) / H) * 6.1 >=
-                        Math.min(5, Math.max(2.85 - 0.085 * r.pace, s.item.buffer.duration + 1.4)) &&
-                    (!timed || r.elapsed + s.item.buffer.duration <= 60)
+                    Math.min(5, Math.max(2.85 - 0.085 * r.pace, s.item.buffer.duration + 1.4))
             );
             if (!choices.length) {
-                if (!r.idleSince) r.idleSince = r.elapsed;
-                if (r.elapsed - r.idleSince > 12) fail(text.error);
+                // A small deck may need a full pass before a new picture
+                // arrives. Only treat an empty board as a failed download.
+                if (slots.some((s) => s.item)) r.idleSince = 0;
+                else if (!r.idleSince) r.idleSince = r.elapsed;
+                else if (r.elapsed - r.idleSince > 12) fail(text.error);
                 return;
             }
             r.idleSince = 0;
@@ -414,23 +358,25 @@
             const s = pool[Math.floor(Math.random() * pool.length)];
             const duration = s.item.buffer.duration;
             listener = sound(s.item);
-            s.prompt = { errors: 0, until: r.elapsed + duration + 1.4 };
+            r.spokenEnd = r.elapsed + duration;
+            s.prompt = { errors: 0, spokenEnd: r.spokenEnd };
             r.open.push(s);
             deck.call(s.item);
             r.audioEnd = ac.currentTime + duration;
-            const gap = Math.max(0.025, 0.8 - r.pace * 0.102);
-            r.next = r.elapsed + duration + gap;
             hud();
         }
-        function scheduleChange(delta) {
-            const r = run,
-                prior = r.pace;
-            r.pace = clamp(prior + delta, 0, 8);
-            if (r.pace !== prior) r.next = Math.max(r.elapsed, r.next) - (r.pace - prior) * 0.102;
-            if (prior < 8 && r.pace === 8) {
-                r.heatFx = r.elapsed + 0.5;
-                note(text.rush, 0.7);
-            }
+        function setPace(pace) {
+            if (pace === run.pace) return;
+            run.pace = pace;
+            if (pace === 8) run.heatFx = run.elapsed + 0.5;
+        }
+        function slowDown(penalty) {
+            const r = run;
+            r.streak = 0;
+            r.lastTap = null;
+            r.slips++;
+            setPace(r.slips >= 2 || r.pace < 0 ? -2 : Math.max(-1, r.pace - penalty));
+            r.holdUntil = r.elapsed + (recovery[r.pace]?.gap ?? 1.2);
         }
         function drop(s) {
             run.open = run.open.filter((b) => b !== s);
@@ -439,23 +385,9 @@
             s.item = null;
             s.el.disabled = true;
             s.el.hidden = true;
-            s.after = run.elapsed + 0.55;
-        }
-        function remember(w) {
-            run.missed = run.missed.filter((item) => item.id !== w.id).slice(-3);
-            run.missed.push(w);
-        }
-        function miss(s) {
-            const r = run,
-                w = s.item;
-            r.miss++;
-            remember(w);
-            r.streak = 0;
-            r.lastTap = null;
-            scheduleChange(-1);
-            drop(s);
-            note([w.title, w.translation].filter(Boolean).join(' · '), 0.95);
-            hud();
+            s.el.replaceChildren();
+            // A tapped slot travels empty until it wraps below the field.
+            s.after = Infinity;
         }
         function hit(s) {
             if (mode !== 'play' || !s.item || !run.open.length) return;
@@ -474,42 +406,21 @@
                 return;
             }
             const p = { x: s.x, y: s.y * H, t, ok };
-            r.lastInput = t;
             sparks.push(p);
             if (ok) {
                 r.hits++;
-                if (s.prompt.errors) {
-                    r.retries++;
-                } else {
-                    r.clean++;
-                    r.catchTimes.push(t);
-                    if (!timed && r.catchTimes.length > 3) r.catchTimes.shift();
-                }
                 r.streak++;
-                r.peak = Math.max(r.peak, r.streak);
-                scheduleChange(1);
+                r.lastHit = t;
+                r.slips = 0;
+                setPace(Math.min(8, r.pace + 1));
                 if (!reduced.matches && r.lastTap && t - r.lastTap.t < 1.2) {
                     streams.push({ ...r.lastTap, t, xx: p.x, yy: p.y });
                 }
                 r.lastTap = p;
-                if (r.streak % 10 === 0) note(text.streak + ' ' + r.streak);
-                if (
-                    r.streak >= 3 &&
-                    r.catchTimes.length >= 3 &&
-                    t - r.catchTimes.at(-3) < 1.23 &&
-                    !s.prompt.errors
-                ) {
-                    note(text.triple, 0.55);
-                    r.heatFx = t + 0.5;
-                }
             } else {
                 target.prompt.errors++;
-                r.wrong++;
                 r.lastBad = t;
-                r.lastTap = null;
-                r.streak = 0;
-                remember(target.item);
-                scheduleChange(-2);
+                slowDown(2);
             }
             blip(ok);
             drop(s);
@@ -523,9 +434,21 @@
             const dt = Math.min(0.1, Math.max(0, t - lastTick));
             lastTick = t;
             r.elapsed += dt;
-            let speed = 1 / (9.3 - 0.4 * r.pace);
+            // A queue with no recent hit is a warning even before anything
+            // scrolls away. Count from the end of speech, never during a long clip.
+            if (r.open.length >= 2) {
+                const waiting = r.elapsed - Math.max(r.lastHit, r.open[0].prompt.spokenEnd);
+                if (waiting >= 5 && r.pace !== -2) {
+                    setPace(-2);
+                    hud();
+                } else if (waiting >= 2.6 && r.open.length >= 3 && r.pace >= 0) {
+                    setPace(-1);
+                    hud();
+                }
+            }
+            let speed = 1 / (recovery[r.pace]?.travel ?? (9.3 - 0.4 * r.pace));
             for (const target of r.open) {
-                const remaining = target.prompt.until - r.elapsed;
+                const remaining = target.prompt.spokenEnd + 1.4 - r.elapsed;
                 if (remaining > 0) speed = Math.min(speed, Math.max(0, target.y + (D * 0.42) / H) / remaining);
             }
             r.time += dt * speed * 9;
@@ -533,84 +456,45 @@
                 const stagger = Math.min(1, r.elapsed / 1.6) - Math.min(1, (r.elapsed - dt) / 1.6);
                 s.y += s.offset * stagger - dt * speed;
                 if (s.y < -(D * 0.5) / H) {
-                    if (s.prompt) miss(s);
+                    if (s.prompt) {
+                        drop(s);
+                        slowDown(1);
+                        hud();
+                    }
                     if (s.item) deck.release(s.item);
                     s.item = null;
                     s.y += 1 + 1 / rows;
                     refill(s);
-                } else if (!s.item && r.elapsed >= s.after && s.y > 0.22) refill(s);
-            }
-            if (timed && r.elapsed >= 60 && !r.open.length) {
-                finish(true);
-                return;
-            }
-            if (!timed && r.elapsed - r.lastInput > 22) {
-                pause();
-                return;
+                } else if (!s.item && s.y >= 1 + (D * 0.5) / H && r.elapsed >= s.after) {
+                    // A media retry may fill an incoming slot only before it appears.
+                    refill(s);
+                }
             }
             position();
             paint();
             nextCall();
             if (mode !== 'play') return;
-            analyser.getByteFrequencyData(audioBins);
-            bars.forEach((b, i) => {
-                b.style.transform =
-                    'scaleY(' + (0.14 + 0.83 * Math.pow(audioBins[[2, 4, 6, 3, 5, 8, 11][i]] / 255, 2)) + ')';
-            });
-            if (r.noticeUntil < r.elapsed) $('.banner').hidden = true;
-            if (Math.floor(r.elapsed * 5) !== r.anim) {
-                r.anim = Math.floor(r.elapsed * 5);
-                hud();
-            }
             raf = requestAnimationFrame(frame);
-        }
-        function summary(title, head, detail) {
-            $('#wr-caption').textContent = title;
-            $('#wr-result').textContent = head;
-            $('#wr-detail').textContent = detail;
-            announcement.textContent = title + '. ' + head + '. ' + detail;
-        }
-
-        function save() {
-            if (!run.hits && !run.wrong) return;
-            const target = $('#wr-caption'),
-                caption = target.textContent;
-            const current = ++stamp;
-            const status = (msg) => {
-                if (current === stamp && !closed) target.textContent = caption + ' · ' + msg;
-            };
-            status(text.saving);
-            progress
-                .flush()
-                .then((result) => {
-                    const pending =
-                        result?.failed ||
-                        result?.partial_failure ||
-                        result?.deferred ||
-                        result?.stale_context ||
-                        result?.queued;
-                    status(pending ? text.queued : text.saved);
-                })
-                .catch(() => status(text.queued));
         }
         function pause() {
             if (mode !== 'play') return;
             cancelAnimationFrame(raf);
             screen('paused');
             ac.suspend().catch(() => {});
-            summary(
-                text.paused,
-                text.correct + ' ' + run.hits,
-                text.streak + ' ' + run.streak + ' · ' + text.pending + ' ' + run.open.length
-            );
-            save();
+            const current = ++stamp;
+            const queued = () => {
+                if (current === stamp && mode === 'paused' && !closed) detail.textContent = text.queued;
+            };
+            progress.flush().then((result) => {
+                if (result?.failed || result?.partial_failure || result?.deferred ||
+                    result?.stale_context || result?.queued) queued();
+            }).catch(queued);
         }
         async function resume() {
             if (mode !== 'paused') return;
             try {
                 await ac.resume();
                 if (closed || mode !== 'paused') return;
-                run.lastInput = run.elapsed;
                 lastTick = ac.currentTime;
                 screen('play');
                 hud();
@@ -619,113 +503,48 @@
                 fail(text.audioError);
             }
         }
-        function finish(full) {
-            cancelAnimationFrame(raf);
-            stopVoice();
-            const r = run;
-            screen('done');
-            const record = full && timed && r.clean > best.length;
-            if (record) {
-                best = r.catchTimes.slice();
-                storeState();
-                showMode();
-            }
-            const label = record ? text.record : full ? text.timeUp : text.done;
-            summary(
-                label + ' · ' + text.peak + ' ' + r.peak,
-                text.clean + ' ' + r.clean,
-                text.corrected +
-                    ' ' +
-                    r.retries +
-                    ' · ' +
-                    text.wrong +
-                    ' ' +
-                    r.wrong +
-                    ' · ' +
-                    text.missed +
-                    ' ' +
-                    r.miss
-            );
-            save();
-            $('.review').hidden = !r.missed.length;
-            $('#wr-review-heading').textContent = text.againAudio;
-            $('#wr-review').replaceChildren();
-            for (const item of r.missed) {
-                const b = document.createElement('button');
-                b.type = 'button';
-                b.setAttribute('aria-label', text.againAudio + ' ' + item.title);
-                const im = item.pic.cloneNode();
-                im.alt = item.translation || '';
-                b.append(im, document.createTextNode(item.title));
-                b.onclick = async () => {
-                    try {
-                        await ac.resume();
-                        if (closed || mode !== 'done') return;
-                        stopVoice();
-                        const a = sound(item);
-                        reviewAudio = a;
-                        for (const k of $('#wr-review').children) k.classList.toggle('hearing', k === b);
-                        a.onended = () => {
-                            if (reviewAudio === a) b.classList.remove('hearing');
-                        };
-                    } catch {
-                        fail(text.audioError);
-                    }
-                };
-                $('#wr-review').append(b);
-            }
-        }
         function fail(reason) {
             if (closed) return;
             stamp++;
             cancelAnimationFrame(raf);
             stopVoice();
             deck?.close();
-            $('.review').hidden = true;
-            screen('error');
-            summary('', reason, '');
+            screen('error', reason);
         }
-        async function prepare() {
+        async function prepare(autoStart) {
             try {
                 stamp++;
-                screen('loading');
-                summary('', text.loading, '');
+                screen('loading', text.loading);
                 deck?.close();
-                if (!ac) {
-                    ac = new (window.AudioContext || window.webkitAudioContext)();
-                    analyser = ac.createAnalyser();
-                    analyser.fftSize = 256;
-                    analyser.smoothingTimeConstant = 0.55;
-                    audioBins = new Uint8Array(analyser.frequencyBinCount);
-                    analyser.connect(ac.destination);
-                }
+                ac ??= new (window.AudioContext || window.webkitAudioContext)();
+                // Unlock sound within the Games card's click. A direct link or
+                // a browser that blocks audio gets one Play button instead.
+                if (autoStart) ac.resume().catch(() => {});
                 cols = field.clientWidth < 500 ? 4 : 5;
                 const aspect = field.clientHeight / field.clientWidth;
                 rows = aspect > 1.34 ? 5 : aspect < 0.63 ? 3 : 4;
                 deck = window.LLWordRushDeck.create(options, ac);
                 await deck.prepare(cols * rows, (loaded, total) => {
-                    if (!closed) $('#wr-detail').textContent = loaded + ' / ' + total;
+                    if (!closed) detail.textContent = loaded + ' / ' + total;
                 });
                 if (closed) return;
                 reset();
                 screen('ready');
+                if (autoStart && ac.state === 'running' && !document.hidden) await begin();
             } catch (err) {
                 fail(err.message === text.empty ? text.empty : text.error);
             }
         }
         async function begin() {
-            if (closed || go.disabled || !['ready', 'done', 'error'].includes(mode)) return;
-            const startFresh = mode !== 'ready';
-            stopVoice();
-            $('.review').hidden = true;
+            if (closed || go.disabled) return;
+            if (mode === 'error') return prepare(true);
             go.disabled = true;
             try {
-                // Resume synchronously from the Play gesture before any network wait.
                 await ac.resume();
                 if (closed) return;
-                if (startFresh) {
-                    await prepare();
-                    if (mode !== 'ready' || closed) return;
+                if (document.hidden) {
+                    go.disabled = false;
+                    return;
                 }
                 progress ??= window.LLWordsetGames?.createWordRushProgress({ wordsetId: options.wordsetId });
                 if (!progress) {
@@ -761,13 +580,12 @@
         }
         go.onclick = begin;
         $('#wr-stop').onclick = pause;
-        $('#wr-end').onclick = () => finish(false);
-        $('#wr-resume').onclick = resume;
+        resumeButton.onclick = resume;
         document.addEventListener('visibilitychange', visibility);
         window.addEventListener('pagehide', close);
         const observer = new ResizeObserver(size);
         observer.observe(field);
-        prepare();
+        prepare(options.autoStart);
     }
     window.LLWordRush = { open };
 })();
