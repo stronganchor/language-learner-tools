@@ -19,9 +19,13 @@ and sparse mouth-pose changes. Geometry uses Blender Z-up coordinates.
 
 `js/hungry-monsters-scene.js` places the models and projects each mouth
 and tap region into CSS pixels. The matching monster extends its alternate
-arm during `present` and `present-laugh`. The arm aims at the supplied card
-rectangle in viewport pixels. Only the laugh phases drive the speaking jaw
-from vowel timings. The introduction after feeding has no speaking monster.
+arm during `present` and `present-voice`. The arm aims at the supplied card
+rectangle in viewport pixels. The `voice` and `present-voice` phases use playback
+time and duration to hold a single vowel. The blue mouth rounds for `oh`.
+Keep the lower lip, upper lip and mouth lining together at the start of
+each skin mesh. The renderer uses the final keyed vertex of the lining
+to keep rigid detail such as the moustache out of the lip movement.
+The introduction after feeding has no speaking monster.
 Keep the WebGL-free stills and the normalized regions in
 `fitStill` in `js/hungry-monsters.js` aligned with any camera changes.
 The preview script prints the two projected rectangles and mouth centers.

@@ -8,7 +8,9 @@ admin links. Keep its access check separate from the public games.
 
 The Bingöl decks require reviewed clips. Other courses that opt into Dragon
 Hatchery with an owned starter can still teach with isolation audio alone.
-Hungry Monsters follows the advanced gender quiz profile restrictions.
+Hungry Monsters adds a direct home shortcut for the 5–9 group and children
+turning four this year. A legacy 0–4 profile without a birth year stays excluded.
+Keep the advanced gender quiz separate. Both games respect hidden child content.
 Signed-in choices record Practice results. Introductions and replays do not count. Both games stay out of offline exports.
 
 Both games sample the current viewer's visible Bubble Pop lessons across levels,
@@ -29,25 +31,22 @@ The cache is disposable. Original files and other lessons are unchanged.
 ## Scene sources
 
 - [Hungry Monsters](hungry-monsters/README.md) introduces the dealt pictures
-  in order. The corresponding monster points during the introduction, laughs,
+  in order. The corresponding monster points during the introduction, voices its cue,
   then the picture moves into its slot. As soon as a recall picture appears,
   accept taps, dragging and keys 1 or 2. An answer cancels the current flight
-  and recording. Without an answer the cues play in order (isolation, male
-  laughter, female laughter), including on a miss or replay. Each monster
-  shuffles its own four takes independently of the word. Keep distinct rhythms
-  and accents across the four phrases. Each pink cue uses one continuous
-  recorded laugh. Blend the onset of a spoken `ha` into each beat so the
-  /h/ stays audible and the open vowel stays clear. Separate synthesized
-  syllables sounded mechanical in the quiz. After four seconds
+  and recording. Without an answer the cues play in order (isolation, blue
+  `oh`, pink `ah`), including on a miss or replay. Each monster shuffles
+  four intonations independently of the word. Use a single sustained vowel
+  with short fades for the mouth animation. After four seconds
   in the ready state, both arrows appear. A reviewed
   question plays only if it has the matching standalone agreement word
   (`ho` or `ha`) without the opposite cue. Answering interrupts the hint.
   A successful feeding plays the shared apple crunch, a chime and the
-  narrator's introduction. Both the laughs and the bites follow the audio
+  narrator's introduction. Both the vowels and the bites follow the audio
   clock. Leave the jaw resting during narration. See `hungry-monsters-voices.py`
   and `hungry-monsters-munch.py` for audio sources and rebuilds. When editing
-  a recording, check `laughPeaks` in `js/hungry-monsters.js` and the bite
-  timing in `js/hungry-monsters-scene.js` against the new audio.
+  a recording, check the jaw and bite timing in `js/hungry-monsters-scene.js`
+  against the new audio.
 - [Dragon Hatchery](dragon-hatchery/README.md) uses each egg's three
   correct recalls to advance a keyframed Blender timeline. The same
   joint movements are rendered into fallback loops for non-WebGL devices.

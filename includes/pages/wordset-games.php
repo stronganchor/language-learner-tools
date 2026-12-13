@@ -409,8 +409,10 @@ function ll_tools_render_young_child_game_shortcuts(int $wordset_id, bool $bubbl
             $games['bubble-pop'] = $cards['bubble-pop']['title'];
         }
         $games['frog-pond'] = $cards['frog-pond']['title'];
-        if (isset($cards['dragon-hatchery'])) {
-            $games['dragon-hatchery'] = $cards['dragon-hatchery']['title'];
+        foreach (['dragon-hatchery', 'hungry-monsters'] as $slug) {
+            if (isset($cards[$slug])) {
+                $games[$slug] = $cards[$slug]['title'];
+            }
         }
     }
     ?>

@@ -17,12 +17,21 @@ function ll_tools_bingol_picture_game_term(int $wordset_id): ?WP_Term {
         && ll_tools_user_can_view_wordset($term) ? $term : null;
 }
 
-function ll_tools_bingol_monsters_available(WP_Term $term, ?int $user_id = null): bool {
-    if (!ll_tools_child_profile_allows_advanced_quizzes($user_id)) {
-        return false;
+/** A saved 0–4 range alone cannot distinguish a four-year-old from a younger child. */
+function ll_tools_bingol_monster_gender_options(WP_Term $term, ?int $user_id = null): array {
+    $user_id ??= get_current_user_id();
+    if (!ll_tools_is_bingol_game_wordset($term)
+        || (ll_tools_is_young_child_profile($user_id)
+            && ll_tools_family_child_birth_year($user_id) !== ll_tools_family_current_year() - 4)) {
+        return [];
     }
-    $keys = array_column(ll_tools_gender_game_gender_options($term), 'key');
-    return in_array('masculine', $keys, true) && in_array('feminine', $keys, true);
+    $options = ll_tools_wordset_game_gender_options($term);
+    $keys = array_column($options, 'key');
+    return in_array('masculine', $keys, true) && in_array('feminine', $keys, true) ? $options : [];
+}
+
+function ll_tools_bingol_monsters_available(WP_Term $term, ?int $user_id = null): bool {
+    return (bool) ll_tools_bingol_monster_gender_options($term, $user_id);
 }
 
 /** The private preview belongs to one account, including on sites with multiple administrators. */
@@ -156,7 +165,8 @@ function ll_tools_bingol_picture_game_decks(WP_Term $term, int $uid, array $slug
         return [];
     }
     $decks = array_fill_keys(array_intersect($slugs, ['hungry-monsters', 'dragon-hatchery']), []);
-    if (isset($decks['hungry-monsters']) && !ll_tools_bingol_monsters_available($term, $uid)) {
+    $monster_options = isset($decks['hungry-monsters']) ? ll_tools_bingol_monster_gender_options($term, $uid) : [];
+    if (!$monster_options) {
         unset($decks['hungry-monsters']);
     }
     if (!$decks) {
@@ -191,7 +201,7 @@ function ll_tools_bingol_picture_game_decks(WP_Term $term, int $uid, array $slug
         }
         if (isset($decks['hungry-monsters'])) {
             foreach ($extra as $cid => $sample) {
-                $genders += ll_tools_gender_game_word_candidates($term, $cid, $sample, count($sample));
+                $genders += ll_tools_wordset_game_gender_candidates($term, $monster_options, $cid, $sample, count($sample));
             }
         }
     }
@@ -210,7 +220,7 @@ function ll_tools_bingol_picture_game_decks(WP_Term $term, int $uid, array $slug
         $sample = array_slice($batch, 0, 5);
         array_push($ids, ...$sample);
         if (isset($decks['hungry-monsters'])) {
-            $genders += ll_tools_gender_game_word_candidates($term, $category_id, $sample, count($sample));
+            $genders += ll_tools_wordset_game_gender_candidates($term, $monster_options, $category_id, $sample, count($sample));
         }
     }
     if (!$ids) {
@@ -325,7 +335,7 @@ function ll_tools_enqueue_game_demos(WP_Term $term): void {
 
 function ll_tools_hungry_monsters_config(): array {
     $text = ll_tools_game_demo_text();
-    $laughs = static function (string $stem): array {
+    $voices = static function (string $stem): array {
         $takes = [];
         foreach (['', '-2', '-3', '-4'] as $suffix) {
             $takes[] = LL_TOOLS_BASE_URL . 'media/hungry-monsters/' . $stem . $suffix . '.mp3?ver=' . LL_TOOLS_VERSION;
@@ -339,8 +349,8 @@ function ll_tools_hungry_monsters_config(): array {
         'assets' => [
             'base' => LL_TOOLS_BASE_URL,
             'version' => LL_TOOLS_VERSION,
-            'masculine' => $laughs('ho-ho-ho'),
-            'feminine' => $laughs('ha-ha-ha'),
+            'masculine' => $voices('oh'),
+            'feminine' => $voices('ah'),
             'munch' => LL_TOOLS_BASE_URL . 'media/hungry-monsters/munch.mp3?ver=' . LL_TOOLS_VERSION,
             'correct' => LL_TOOLS_BASE_URL . 'media/hungry-monsters/correct.mp3?ver=' . LL_TOOLS_VERSION,
         ],

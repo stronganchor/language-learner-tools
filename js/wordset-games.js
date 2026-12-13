@@ -10,7 +10,7 @@
     const FROG_POND_GAME_SLUG = 'frog-pond';
     const DRAGON_GAME_SLUG = 'dragon-hatchery';
     const MONSTERS_GAME_SLUG = 'hungry-monsters';
-    const CHILD_PICTURE_GAMES = [BUBBLE_POP_GAME_SLUG, FROG_POND_GAME_SLUG, DRAGON_GAME_SLUG];
+    const CHILD_PICTURE_GAMES = [BUBBLE_POP_GAME_SLUG, FROG_POND_GAME_SLUG, DRAGON_GAME_SLUG, MONSTERS_GAME_SLUG];
     const BUBBLE_POP_CARD_COUNT = 4;
     const BUBBLE_POP_FIRST_BONUS_LIFE = 60;
     const BUBBLE_POP_BONUS_LIFE_INTERVAL = 20;
@@ -4119,7 +4119,7 @@
 
     function canPlayCatalogCard(ctx, slug) {
         return !!(ctx && (ctx.isLoggedIn || ctx.offlineMode || isBrowserSpeakingGame(ctx, slug)
-            || (ctx.publicGamesNonce && [DEFAULT_GAME_SLUG, ...CHILD_PICTURE_GAMES, MONSTERS_GAME_SLUG, UNSCRAMBLE_GAME_SLUG, LINEUP_GAME_SLUG].includes(slug))));
+            || (ctx.publicGamesNonce && [DEFAULT_GAME_SLUG, ...CHILD_PICTURE_GAMES, UNSCRAMBLE_GAME_SLUG, LINEUP_GAME_SLUG].includes(slug))));
     }
 
     function getCardStatusText(ctx, entry) {

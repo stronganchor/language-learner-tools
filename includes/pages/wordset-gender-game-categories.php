@@ -8,11 +8,14 @@ function ll_tools_gender_game_request_key(WP_Term $wordset): string {
     return implode(':', [get_current_blog_id(), get_current_user_id(), $wordset->term_id]);
 }
 
-/** Standard roles keep the shared icons; other configured genders keep their own labels. */
 function ll_tools_gender_game_gender_options(WP_Term $wordset): array {
+    return ll_tools_child_profile_allows_advanced_quizzes() ? ll_tools_wordset_game_gender_options($wordset) : [];
+}
+
+/** Shared role mapping for the gender quiz and Hungry Monsters, each with its own age check. */
+function ll_tools_wordset_game_gender_options(WP_Term $wordset): array {
     $wordset_id = (int) $wordset->term_id;
     if ($wordset->taxonomy !== 'wordset' || !ll_tools_wordset_has_grammatical_gender($wordset_id)
-        || !ll_tools_child_profile_allows_advanced_quizzes()
         || !ll_tools_user_can_view_wordset($wordset)) {
         return [];
     }
@@ -209,7 +212,19 @@ function ll_tools_gender_game_word_candidates(
     ?array $target_word_ids = null,
     int $limit = 24
 ): array {
-    $options = ll_tools_gender_game_gender_options($wordset);
+    return ll_tools_wordset_game_gender_candidates(
+        $wordset, ll_tools_gender_game_gender_options($wordset), $category_id, $target_word_ids, $limit
+    );
+}
+
+/** Resolve only the requested category and word window using the game's allowed options. */
+function ll_tools_wordset_game_gender_candidates(
+    WP_Term $wordset,
+    array $options,
+    int $category_id,
+    ?array $target_word_ids,
+    int $limit
+): array {
     if (!$options || !ll_tools_gender_game_allowed_category($wordset, $category_id, ll_tools_gender_game_ignored_categories())) {
         return [];
     }

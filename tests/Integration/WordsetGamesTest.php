@@ -66,7 +66,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
     }
 
-    public function test_bingol_public_games_use_visible_reviewed_words_without_exposing_other_demos(): void
+    private function createBingolPictureFixture(): array
     {
         $fixture = static fn(array $data): array => ['term_id' => 7970] + $data;
         add_filter('wp_insert_term_data', $fixture);
@@ -92,6 +92,12 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             if ($i === 4) { wp_update_post(['ID' => $id, 'post_password' => 'protected']); }
         }
         $this->completeLlToolsSimulatedRequest();
+        return [$ws, $user, $cid, $ids];
+    }
+
+    public function test_bingol_public_games_use_visible_reviewed_words_without_exposing_other_demos(): void
+    {
+        [$ws, $user, $cid, $ids] = $this->createBingolPictureFixture();
         wp_set_current_user(0);
         $this->assertNull(ll_tools_wordset_games_build_launch_entry('hungry-monsters', $ws));
         $this->assertNull(ll_tools_wordset_games_build_launch_entry('dragon-hatchery', $ws));
@@ -134,6 +140,62 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             update_term_meta($ws, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
             $this->assertNull(ll_tools_wordset_games_build_launch_entry('hungry-monsters', $ws));
             $this->assertNull(ll_tools_wordset_games_build_launch_entry('dragon-hatchery', $ws));
+        } finally {
+            remove_filter('home_url', $site);
+            $_REQUEST = $_POST = [];
+        }
+    }
+
+    public static function monsterAges(): array
+    {
+        return [
+            'legacy pre-reader' => ['0-4', null, false],
+            'age three' => ['0-4', 3, false],
+            'age four' => ['0-4', 4, true],
+            'ages five through nine' => ['5-9', null, true],
+            'age nine' => ['5-9', 9, true],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('monsterAges')]
+    public function test_bingol_child_monsters_shortcut_and_launch(string $range, ?int $age, bool $allowed): void
+    {
+        [$ws, $child, $cid, $ids] = $this->createBingolPictureFixture();
+        $parent = self::factory()->user->create(['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $this->assertIsArray(ll_tools_family_set_child_age_range($parent, $child, $range));
+        if ($age !== null) {
+            $this->assertIsArray(ll_tools_family_set_child_birth_year($parent, $child, ll_tools_family_current_year() - $age));
+        }
+        update_option(LL_TOOLS_CHILD_PROFILE_HIDDEN_CONTENT_OPTION, ['words' => [$ids[3]]]);
+        wp_set_current_user($child);
+        $site = static fn(): string => 'https://zazacaogren.com/';
+        add_filter('home_url', $site);
+        try {
+            $term = get_term($ws, 'wordset');
+            $this->assertSame([], ll_tools_gender_game_gender_options($term));
+            $this->assertSame([], ll_tools_gender_game_word_candidates($term, $cid, $ids));
+            $this->assertFalse(ll_tools_game_demos_allowed($term));
+            set_query_var('ll_wordset_page', $term->slug);
+            set_query_var('ll_wordset_view', '');
+            $home = ll_tools_render_wordset_page_content($ws);
+            $this->assertSame($allowed, str_contains($home, 'data-ll-young-hungry-monsters'));
+            $this->assertSame($allowed, wp_style_is('ll-hungry-monsters-css', 'enqueued'));
+            $this->assertSame($allowed, in_array('ll-hungry-monsters', wp_scripts()->registered['ll-wordset-games-js']->deps, true));
+            $config = (string) wp_scripts()->get_data('ll-wordset-pages-js', 'data');
+            $this->assertSame($allowed, str_contains($config, '"hungryMonsters":'));
+            $catalog = ll_tools_wordset_games_build_catalog($ws, $child, false);
+            $this->assertSame($allowed, isset($catalog['hungry-monsters']));
+            $_REQUEST = $_POST = [
+                'wordset_id' => $ws, 'game_slug' => 'hungry-monsters', 'nonce' => wp_create_nonce('ll_user_study'),
+            ];
+            $response = $this->runJsonEndpoint('ll_tools_wordset_games_launch_ajax');
+            $this->assertSame($allowed, $response['success']);
+            if ($allowed) {
+                $game = $response['data']['game'];
+                $this->assertTrue($game['launchable']);
+                $this->assertEqualsCanonicalizing([$ids[0], $ids[1]], array_column($game['words'], 'id'));
+            }
         } finally {
             remove_filter('home_url', $site);
             $_REQUEST = $_POST = [];

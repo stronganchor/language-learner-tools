@@ -205,8 +205,8 @@ dialog.ll-hungry button[data-monster] {
 }
 .ll-hungry [data-monster="feminine"] .ll-hungry__voice { right: auto; left: 3%; }
 .ll-hungry .speaking .ll-hungry__voice { display: block; }
-.ll-hungry[data-state="present-laugh"] [data-monster="masculine"] .ll-hungry__voice { left: 3%; right: auto; }
-.ll-hungry[data-state="present-laugh"] [data-monster="feminine"] .ll-hungry__voice { left: auto; right: 3%; }
+.ll-hungry[data-state="present-voice"] [data-monster="masculine"] .ll-hungry__voice { left: 3%; right: auto; }
+.ll-hungry[data-state="present-voice"] [data-monster="feminine"] .ll-hungry__voice { left: auto; right: 3%; }
 .ll-hungry__voice svg { width: 100%; height: 100%; }
 
 .ll-hungry__tray {
@@ -262,7 +262,7 @@ dialog.ll-hungry .ll-hungry__card img {
     pointer-events: none;
 }
 .ll-hungry__listen { position: absolute; top: -14%; right: -7%; }
-.ll-hungry:is([data-state="retrieve"], [data-state="isolation"], [data-state="laugh"], [data-state="ready"]) .ll-hungry__card { cursor: grab; }
+.ll-hungry:is([data-state="retrieve"], [data-state="isolation"], [data-state="voice"], [data-state="ready"]) .ll-hungry__card { cursor: grab; }
 .ll-hungry [data-monsters-replay]:active .ll-hungry__card { cursor: grabbing; }
 .ll-hungry:is([data-state="isolation"], [data-state="present"], [data-state="intro"]) .ll-hungry__listen {
     animation: ll-hungry-pulse .68s infinite alternate;
@@ -274,7 +274,7 @@ dialog.ll-hungry .ll-hungry__card img {
     width: calc(var(--hungry-round) * 1.4);
     height: calc(var(--hungry-round) * 1.4);
 }
-.ll-hungry:not([data-state="isolation"], [data-state="laugh"], [data-state="ready"], [data-state="present"], [data-state="intro"]) .ll-hungry__listen,
+.ll-hungry:not([data-state="isolation"], [data-state="voice"], [data-state="ready"], [data-state="present"], [data-state="intro"]) .ll-hungry__listen,
 .ll-hungry:is([data-state="won"], [data-state="retry"]) .ll-hungry__tray { visibility: hidden; }
 .ll-hungry__arrows {
     position: absolute;

@@ -17,12 +17,6 @@
             + icons[key] + '</svg>';
     }
 
-    // Vowel peaks in seconds, in the same order as the four recordings.
-    const laughPeaks = {
-        masculine: [[.240,.494,.823], [.115,.404,.873], [.215,.589,1.013], [.120,.389,.718]],
-        feminine: [[.193,.456,.728], [.199,.439,.697], [.180,.417,.680], [.172,.393,.595]]
-    };
-
     function shuffle(items) {
         const deck = items.slice();
         for (let i = deck.length - 1; i > 0; i--) {
@@ -34,8 +28,8 @@
 
     // Each monster uses every take before reshuffling. Avoid repeats across
     // the boundary too, and never choose the intonation from the answer.
-    function voicePicker(sources, peaks) {
-        const takes = [].concat(sources).map((url,i) => ({url, beats:peaks[i]}));
+    function voicePicker(sources) {
+        const takes = [].concat(sources);
         let remaining = [], last;
         return () => {
             if (!remaining.length) {
@@ -99,12 +93,12 @@
         const monsters = Array.from(dialog.querySelectorAll('[data-monster]'));
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
         const audio = new Audio();
-        const voices = Object.fromEntries(genders.map(gender => [gender, voicePicker(assets[gender], laughPeaks[gender])]));
+        const voices = Object.fromEntries(genders.map(gender => [gender, voicePicker(assets[gender])]));
         let deck, index, retry, drag, stopClip, flight, hintTimer, closed = false;
         let firstAttempt, recordingType;
         const target = () => deck[index];
         const match = () => monsters.find(button => button.dataset.monster === target().gender);
-        const canFeed = () => ['retrieve', 'isolation', 'laugh', 'ready'].includes(dialog.dataset.state);
+        const canFeed = () => ['retrieve', 'isolation', 'voice', 'ready'].includes(dialog.dataset.state);
 
         const canvas = get('canvas');
         const still = get('.ll-hungry__still');
@@ -113,7 +107,7 @@
         const media = assets.base + 'media/hungry-monsters/';
         const version = '?ver=' + encodeURIComponent(assets.version);
         const bounds = new Map();
-        let scene, frame, hover, active, speaking, beats, sceneTimeout;
+        let scene, frame, hover, active, speaking, sceneTimeout;
         let lastFrame = 0, lastPhase, picture;
 
         function measureCard() {
@@ -140,7 +134,7 @@
             scene.render(time, {
                 phase, picture, gender: speaking || active, hover: canFeed() ? hover : null,
                 voiceTime: speaking || phase === 'chew' ? audio.currentTime : 0,
-                beats: speaking ? beats : null
+                voiceDuration: speaking ? audio.duration : 0
             });
             for (const button of monsters) position(button, scene.bounds(button.dataset.monster));
             if (!arrows.hasAttribute('hidden')) placeArrows();
@@ -153,7 +147,7 @@
             const tall = width <= 1.1 * height;
             const ratio = tall ? .55 : 1.6;
             const w = Math.min(width, height * ratio), h = w / ratio;
-            const pointing = ['present','present-laugh'].includes(dialog.dataset.state);
+            const pointing = ['present','present-voice'].includes(dialog.dataset.state);
             const url = media + (tall ? 'tall' : 'wide') + (pointing ? '-' + active : '') + '.webp' + version;
             if (still.getAttribute('src') !== url) still.src = url;
             for (const [i, button] of monsters.entries()) {
@@ -319,7 +313,6 @@
                 if (phase === 'ready' && url === target().question) recordingType = 'question';
                 lastFrame = 0;
                 speaking = speaker?.dataset.monster;
-                beats = options.beats;
                 speaker?.classList.add('speaking');
             };
             audio.ontimeupdate = watch;
@@ -328,9 +321,8 @@
             audio.play().catch(error => finish(false, error?.name === 'NotAllowedError'));
         }
 
-        function laugh(button, onDone) {
-            const take = voices[button.dataset.monster]();
-            clip(take.url, onDone, {speaker:button, beats:take.beats});
+        function voice(button, onDone) {
+            clip(voices[button.dataset.monster](), onDone, {speaker:button});
         }
 
         // Unless the learner has already answered, give both cues in a
@@ -339,8 +331,8 @@
             active = null;
             state('isolation');
             clip(target().audio, () => {
-                state('laugh');
-                laugh(monsters[0], () => laugh(monsters[1], () => state('ready')));
+                state('voice');
+                voice(monsters[0], () => voice(monsters[1], () => state('ready')));
             });
         }
 
@@ -404,8 +396,8 @@
             state('present');
             const button = match();
             clip(target().intro, () => {
-                state('present-laugh');
-                laugh(button, storeCard);
+                state('present-voice');
+                voice(button, storeCard);
             });
         }
 
@@ -491,7 +483,7 @@
                     slot.classList.remove('waiting','current');
                     slot.classList.add('filled');
                     clip(assets.correct, () => {
-                        // This is the lesson narrator. Only laughter drives a monster's mouth.
+                        // Both monsters rest while the narrator repeats the introduction.
                         state('intro');
                         clip(target().intro, () => { index++; next(); });
                     }, {optional:true});

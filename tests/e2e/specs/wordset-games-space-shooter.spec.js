@@ -1923,6 +1923,11 @@ async function mountGamesPage(page, {
               success: true,
               data: { wordset_id: 77, game: buildLaunchEntry(slug, 'Frog Pond', '', window.__gameBootstrapWords) }
             });
+          } else if (slug === 'hungry-monsters') {
+            deferred.resolve({
+              success: true,
+              data: { wordset_id: 77, game: buildLaunchEntry(slug, 'Hungry Monsters', '', window.__gameBootstrapWords, { minimum_word_count: 2 }) }
+            });
           } else if (slug === 'bubble-pop') {
             deferred.resolve({
               success: true,
@@ -2029,6 +2034,9 @@ async function mountGamesPage(page, {
       page.querySelector('[data-ll-wordset-game-length-picker]').remove();
       page.insertAdjacentHTML('afterbegin', '<button type="button" data-ll-young-bubble-pop aria-label="Bubble Pop"><svg aria-hidden="true"></svg></button>');
       page.querySelector('[data-ll-young-bubble-pop]').insertAdjacentHTML('afterend', '<button type="button" data-ll-young-frog-pond aria-label="Frog Pond"><svg aria-hidden="true"></svg></button>');
+      if (window.llWordsetPageData.games.hungryMonsters) {
+        page.querySelector('[data-ll-young-frog-pond]').insertAdjacentHTML('afterend', '<button type="button" data-ll-young-hungry-monsters aria-label="Hungry Monsters"><svg aria-hidden="true"></svg></button>');
+      }
       const close = page.querySelector('[data-ll-wordset-game-return]');
       close.setAttribute('aria-label', 'Close');
       if (withText) {
@@ -7422,6 +7430,68 @@ for (const [profile, showWords] of [['young', false], ['middle', true], ['middle
     await expect(page).toHaveURL(home);
     expect(await page.evaluate(() => window.__gameAjaxCalls.filter(call => call.action.startsWith('ll_wordset_games_'))))
       .toEqual([{ action: 'll_wordset_games_launch', game_slug: 'frog-pond' }]);
+  });
+}
+
+for (const profile of ['young', 'middle']) {
+  test(`Bingöl ${profile} child opens Hungry Monsters directly and only choices count as practice`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openCatalogHistoryEntry(page, '/wordsets/test-wordset/');
+    const home = page.url();
+    const words = buildSpaceShooterWords().slice(0, 2).map((word, i) => ({
+      ...word, gender: i ? 'feminine' : 'masculine', audio: word.id + '.mp3', intro: word.id + '-intro.mp3',
+      audio_files: [{ url: word.id + '.mp3', recording_type: 'isolation' }], practice_recording_types: ['isolation']
+    }));
+    await mountGamesPage(page, {
+      isLoggedIn: true, directPictureGame: profile === 'young' ? true : 'text', words, promptAudioDurationSeconds: .06,
+      configOverrides: { games: { hungryMonsters: {
+        assets: { base: '/', version: 'test', masculine: 'oh.mp3', feminine: 'ah.mp3', munch: 'munch.mp3', correct: 'correct.mp3' },
+        text: { title: 'Hungry Monsters', close: 'Close', replayAudio: 'Replay', masculine: 'Blue', feminine: 'Pink', progress: 'Progress' }
+      } } }
+    });
+    // Exercise the actual game in its still renderer. Its Audio uses event handler properties.
+    await page.route('**/js/hungry-monsters-scene.js?*', route => route.abort());
+    await page.route('**/media/hungry-monsters/*.webp?*', route => route.fulfill({
+      path: path.resolve(__dirname, '../../../media/hungry-monsters', path.basename(new URL(route.request().url()).pathname))
+    }));
+    await page.evaluate(() => {
+      window.Audio = class extends window.Audio {
+        constructor() {
+          super();
+          this.addEventListener('playing', () => this.onplaying?.());
+          this.addEventListener('ended', () => this.onended?.());
+        }
+      };
+    });
+    await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/hungry-monsters.css') });
+    await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/hungry-monsters.js') });
+    const launch = page.getByRole('button', { name: 'Hungry Monsters' });
+    await launch.click();
+    const game = page.getByRole('dialog', { name: 'Hungry Monsters' });
+    await expect(game).toHaveAttribute('data-state', 'ready');
+    const replay = game.getByRole('button', { name: 'Replay' });
+    const id = Number(await replay.getAttribute('data-word-id'));
+    const target = words.find(w => w.id === id);
+    await replay.click();
+    await expect(game).toHaveAttribute('data-state', 'ready');
+    const prompt = ['prompt:' + target.audio, 'prompt:oh.mp3', 'prompt:ah.mp3'];
+    expect(await page.evaluate(() => window.__audioEventLog.filter(label => !label.endsWith('-ended')).slice(-6)))
+      .toEqual([...prompt, ...prompt]);
+    expect(await page.evaluate(() => window.__queuedProgressEvents)).toEqual([]);
+    await game.locator('[data-monster="' + target.gender + '"]').click();
+    const events = await page.evaluate(() => window.__queuedProgressEvents);
+    expect(events.map(e => e.type)).toEqual(['word_exposure', 'word_outcome']);
+    expect(events[1].entry).toMatchObject({
+      mode: 'practice', wordsetId: 77, word: { id: target.id }, isCorrect: true,
+      payload: { game_slug: 'hungry-monsters', recording_type: 'isolation' }
+    });
+    await game.getByRole('button', { name: 'Close' }).click();
+    await expect(game).toHaveCount(0);
+    await expect(launch).toBeFocused();
+    await expect(page).toHaveURL(home);
+    expect(await page.evaluate(() => window.__gameAjaxCalls.filter(call => call.action.startsWith('ll_wordset_games_'))))
+      .toEqual([{ action: 'll_wordset_games_launch', game_slug: 'hungry-monsters' }]);
   });
 }
 

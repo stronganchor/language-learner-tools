@@ -10,7 +10,7 @@ const words = Array.from({length: 8}, (_, n) => ({
     question: origin + n + '-question.mp3',
     audio_files: [{url: origin + n + '.mp3', recording_type: 'isolation'}],
 }));
-const assets = {base: origin, version: 'test', masculine: origin + 'ho-ho-ho.mp3', feminine: origin + 'ha-ha-ha.mp3',
+const assets = {base: origin, version: 'test', masculine: origin + 'oh.mp3', feminine: origin + 'ah.mp3',
     munch: origin + 'munch.mp3', correct: origin + 'correct.mp3'};
 test.use({
     video: 'off', contextOptions: {reducedMotion: 'reduce'}, viewport: {width: 390, height: 844},
@@ -125,7 +125,7 @@ test('Hungry Monsters keeps goal words ahead of the six-card cutoff and teaches 
     await page.keyboard.press('Escape');
 });
 
-test('the opening teaches the deck in order, then every prompt gets both laughs and correct meals get narration', async ({page}) => {
+test('the opening teaches the deck in order, then every prompt gets both voices and correct meals get narration', async ({page}) => {
     await mount(page);
     await page.evaluate(() => {
         window.answers = [];
@@ -218,7 +218,7 @@ test('each voice cycles through four takes without adjacent repeats or changing 
 test.describe('early monster answers', () => {
     test.use({hasTouch: true});
 
-    test('a tap can interrupt the word or either laugh, and dragging works during the word', async ({page}) => {
+    test('a tap can interrupt the word or either voice, and dragging works during the word', async ({page}) => {
         await mount(page);
         await page.evaluate(() => {
             // Keep each choice open indefinitely. A sound that ends on its own
@@ -227,7 +227,7 @@ test.describe('early monster answers', () => {
             const play = HTMLMediaElement.prototype.play;
             HTMLMediaElement.prototype.play = function () {
                 const phase = document.querySelector('dialog').dataset.state;
-                const cue = phase === 'laugh' ? (this.src === window.gameFixture.assets.masculine ? 'masculine' : 'feminine') : phase;
+                const cue = phase === 'voice' ? (this.src === window.gameFixture.assets.masculine ? 'masculine' : 'feminine') : phase;
                 if (cue !== holds[0]) return play.call(this);
                 window.held = holds.shift();
                 window.heard.push(this.src);
@@ -271,7 +271,7 @@ test.describe('early monster answers', () => {
         await expect(scene.locator('.ll-hungry__slot.filled')).toHaveCount(4);
         const next = words[Number(await card.getAttribute('data-word-id')) - 1];
         expected.push(next.audio, assets.masculine, assets.feminine);
-        // The opening contributes one introduction and one laugh per picture.
+        // The opening contributes one introduction and one voice per picture.
         expect(await page.evaluate(() => window.heard.slice(12))).toEqual(expected);
         await page.keyboard.press('Escape');
     });
@@ -489,13 +489,13 @@ test('each egg gets three alternating introductions and needs three correct ques
     await expect(scene).toHaveCount(0);
 });
 
-test('a gesture-blocked second laugh resumes at the same clip after retry', async ({page}) => {
+test('a gesture-blocked second voice resumes at the same clip after retry', async ({page}) => {
     await mount(page);
     await page.evaluate(() => {
         const play = HTMLMediaElement.prototype.play;
         let blocked = false;
         HTMLMediaElement.prototype.play = function () {
-            if (!blocked && document.querySelector('dialog').dataset.state === 'laugh' && this.src === window.gameFixture.assets.feminine) {
+            if (!blocked && document.querySelector('dialog').dataset.state === 'voice' && this.src === window.gameFixture.assets.feminine) {
                 blocked = true;
                 return Promise.reject(new DOMException('Gesture required', 'NotAllowedError'));
             }

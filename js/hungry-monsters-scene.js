@@ -34,7 +34,17 @@ function meshes(bytes) {
         offset += 2*triangles;
         if (keyCount) {
             const closed = positions.slice(), rotated = normals.slice();
-            for (let i=0; i<keyCount; i++,offset+=11) read(offset+2,closed,rotated,view.getUint16(offset,true));
+            // Blender exports the lower lip, upper lip and lining first, then
+            // rigid details (moustache, nose, etc.). The upper lip is between
+            // the two keyed surfaces and needs to move with their shared rim.
+            let skinCount = 0;
+            for (let i=0; i<keyCount; i++,offset+=11) {
+                const v = view.getUint16(offset,true);
+                read(offset+2,closed,rotated,v);
+                skinCount = max(skinCount, v+1);
+            }
+            const jaw = new Uint8Array(count).fill(1,0,skinCount);
+            geo.setAttribute('jaw',new THREE.BufferAttribute(jaw,1));
             geo.setAttribute('closed',new THREE.BufferAttribute(closed,3));
             geo.setAttribute('rotated',new THREE.BufferAttribute(rotated,3));
         }
@@ -50,13 +60,22 @@ const vertex = `
     varying vec3 tint, norm, eye;
     #ifdef JAW
         attribute vec3 closed, rotated;
-        uniform float flex;
+        attribute float jaw;
+        uniform float flex, roundness;
     #endif
     void main() {
         vec3 p = position, n = normal;
         #ifdef JAW
             p = mix(position,closed,flex);
             n = mix(normal,rotated,flex);
+            // Pull the corners of the blue smile inward and down for "oh".
+            // Apply the same deformation to the lips and the mouth lining.
+            float rim = jaw * roundness * smoothstep(.15,.48,-p.y)
+                * (1.-smoothstep(.46,.61,abs(p.z-.94)))
+                * (1.-smoothstep(.73,1.08,abs(p.x)));
+            p.y -= rim * (.04+.30*p.x*p.x);
+            p.z -= .23 * rim * smoothstep(.12,.78,abs(p.x));
+            p.x *= 1.-.48*rim;
         #endif
         vec4 v = modelViewMatrix*vec4(p,1.);
         eye = -v.xyz;
@@ -273,10 +292,10 @@ function actor(tag, side, scene, model) {
     function animate(now,state,tall,reduced,camera,width,height) {
         const t = reduced ? 0 : now/1000;
         const active = state.gender===gender;
-        const lowering = state.phase==='store' && (previousPhase==='present-laugh' || previousPhase==='store');
+        const lowering = state.phase==='store' && (previousPhase==='present-voice' || previousPhase==='store');
         const phase = active || lowering || state.phase==='won' ? state.phase : 'idle';
         if (previousPhase!==phase) {
-            if (phase!=='present-laugh' || previousPhase!=='present') start=t;
+            if (phase!=='present-voice' || previousPhase!=='present') start=t;
             previousPhase=phase;
         }
         const dt = max(0,t-start);
@@ -298,33 +317,35 @@ function actor(tag, side, scene, model) {
         const won = phase==='won' && play;
         const jump = won ? (t*1.31+side*.17)%1 : 0;
         const hop = .405*jump*(1-jump)*4;
-        const presenting = phase==='present' || phase==='present-laugh';
+        const presenting = phase==='present' || phase==='present-voice';
         const eager = presenting ? (play ? ease(dt/.26) : 1) : lowering && play ? 1-ease(dt/.23) : 0;
-        const laugh = phase==='laugh' || phase==='present-laugh';
+        const voicing = phase==='voice' || phase==='present-voice';
         let pulse = 0;
-        if (laugh && play) {
-            const beats = state.beats || [];
-            for (const beat of beats) {
-                const width = side<0 && beat===beats[2] && beat>.85 ? .17 : .1;
-                const gap = ((state.voiceTime || 0)-beat)/width;
-                pulse = max(pulse,exp(-gap*gap));
-            }
+        if (voicing && play) {
+            // One sustained vowel. Open once and ease shut as the recording fades.
+            const seconds = state.voiceTime || 0;
+            const duration = Number.isFinite(state.voiceDuration) ? state.voiceDuration : .85;
+            pulse = ease((seconds-(side<0 ? .01 : .05))/.13) * ease((duration-seconds-.055)/.20);
         }
         focus += ((state.hover===gender ? 1:0)-focus)*min(1,(t-lastTime)*9);
         lastTime=t;
         let flex = .2+.075*breath-.18*max(eating,focus);
-        if (laugh) flex = .92-.91*pulse;
+        if (voicing) flex = .92-.91*pulse;
         if (phase==='present') flex = .05;
         if (state.phase==='intro') flex = .19;
         if (wrong) flex = .73+.21*cos(dt*15);
         if (phase==='chew') flex = bite;
         if (!play) flex = .04;
         body.material.uniforms.flex.value=flex;
+        const roundness = side<0 ? pulse : 0;
+        body.material.uniforms.roundness.value=roundness;
         tongue.position.set(0,-.612-.04*flex,.7+.4*flex);
         tongue.visible = flex<.66;
-        tongue.scale.set(1-.42*flex,1-.34*flex,1-.82*flex);
+        tongue.scale.set((1-.42*flex)*(1-.48*roundness),1-.34*flex,1-.82*flex);
+        fangs.scale.x = 1-.48*roundness;
+        fangs.position.y = .02*roundness;
         fangs.scale.z = 1-.84*ease((flex-.2)/.8);
-        fangs.position.z = 1.26*(1-fangs.scale.z);
+        fangs.position.z = 1.26*(1-fangs.scale.z)-.095*roundness;
         const lively = focus+.6*eating;
         root.position.z=hop;
         body.position.z=.018*breath+.064*pulse+.026*lively+eager*(.055+.044*sin(t*8.4));
@@ -373,7 +394,7 @@ export async function createScene(canvas,{assets,signal,reduced=false}) {
     const distance={value:15};
     function material(flex) {
         const mat=new THREE.ShaderMaterial({
-            defines:flex?{JAW:1}:{},uniforms:{farPlane:distance,flex:{value:0}},
+            defines:flex?{JAW:1}:{},uniforms:{farPlane:distance,flex:{value:0},roundness:{value:0}},
             vertexShader:vertex,fragmentShader:fragment,side:THREE.DoubleSide
         });
         materials.push(mat);
