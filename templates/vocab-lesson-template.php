@@ -365,7 +365,7 @@ if (have_posts()) {
         && (bool) apply_filters('ll_tools_vocab_lesson_defer_grid', true, $post_id, $wordset_id, $category_id);
     $grid_shell_spec = null;
     $grid_shell_nonce = '';
-    $grid_cached_html = '';
+    $grid_initial_html = '';
     $grid_uses_paged_loading = false;
     $lesson_listening_ordered_word_ids = [];
     $render_html_attributes = static function (array $attributes): string {
@@ -483,6 +483,24 @@ if (have_posts()) {
             ],
         ]);
         if ($defer_grid) {
+            $count_complete = true;
+            $expected_shell_count = 0;
+            if (!$lesson_uses_prompt_cards) {
+                $public_expected_count = ll_tools_get_vocab_lesson_category_word_count_targeted($category, $wordset_id, $count_complete);
+                $expected_shell_count = !empty($grid_context['can_edit_words'])
+                    ? max($public_expected_count, $lesson_category_word_count)
+                    : $public_expected_count;
+                $grid_uses_paged_loading = $count_complete && ll_tools_vocab_lesson_grid_should_use_paged_loading(
+                    $post_id, $wordset_id, $category, $expected_shell_count, false
+                );
+            }
+            if ($count_complete && !$grid_uses_paged_loading) {
+                $grid_initial_html = ll_tools_vocab_lesson_grid_initial_html(
+                    $post_id, $wordset_id, $category_id, $grid_context, $expected_shell_count
+                );
+            }
+        }
+        if ($defer_grid && $grid_initial_html === '') {
             $grid_shell_spec = ll_tools_word_grid_get_shell_spec($grid_context);
             if ($lesson_uses_prompt_cards) {
                 $prompt_shell_count = max(1, min(3, (int) ($lesson_prompt_card_summary['shell_count'] ?? 0)));
@@ -508,25 +526,10 @@ if (have_posts()) {
                 }
                 $grid_shell_spec['attributes'] = $grid_shell_attributes;
             } else {
-                $public_expected_count = function_exists('ll_tools_get_vocab_lesson_category_word_count_targeted')
-                    ? ll_tools_get_vocab_lesson_category_word_count_targeted($category, $wordset_id)
-                    : 0;
-                $expected_shell_count = !empty($grid_context['can_edit_words'])
-                    ? max($public_expected_count, $lesson_category_word_count)
-                    : $public_expected_count;
                 $shell_cards = isset($grid_shell_spec['cards']) && is_array($grid_shell_spec['cards'])
                     ? array_values($grid_shell_spec['cards'])
                     : [];
                 $expected_shell_count = max(count($shell_cards), $expected_shell_count);
-                if (function_exists('ll_tools_vocab_lesson_grid_should_use_paged_loading')) {
-                    $grid_uses_paged_loading = ll_tools_vocab_lesson_grid_should_use_paged_loading(
-                        $post_id,
-                        $wordset_id,
-                        $category,
-                        $expected_shell_count,
-                        false
-                    );
-                }
                 if ($expected_shell_count > count($shell_cards)) {
                     $shell_card_limit = min(120, max(6, (int) apply_filters(
                         'll_tools_vocab_lesson_initial_shell_card_limit',
@@ -563,12 +566,6 @@ if (have_posts()) {
                 $grid_shell_attributes['data-ll-expected-card-count'] = (string) $expected_shell_count;
                 $grid_shell_attributes['data-ll-rendered-shell-count'] = (string) count($shell_cards);
                 $grid_shell_spec['attributes'] = $grid_shell_attributes;
-            }
-            if (!$grid_uses_paged_loading && function_exists('ll_tools_vocab_lesson_grid_public_cache_get')) {
-                $cached_grid_html = ll_tools_vocab_lesson_grid_public_cache_get($post_id, $wordset_id, $category_id);
-                if (is_string($cached_grid_html) && trim($cached_grid_html) !== '') {
-                    $grid_cached_html = $cached_grid_html;
-                }
             }
             $grid_shell_nonce = wp_create_nonce('ll_vocab_lesson_grid_' . $post_id);
         }
@@ -1613,8 +1610,8 @@ if (have_posts()) {
             </div>
             <div data-ll-lesson-study-content <?php if ($embedded_mode !== '') : ?>hidden<?php endif; ?>>
             <?php if ($embedded_mode === '') : ?>
-            <?php if ($defer_grid && $grid_cached_html !== '') : ?>
-                <?php echo $grid_cached_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+            <?php if ($defer_grid && $grid_initial_html !== '') : ?>
+                <?php echo $grid_initial_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
             <?php elseif ($defer_grid && is_array($grid_shell_spec)) : ?>
                 <?php
                 $is_prompt_card_shell = !empty($grid_shell_spec['prompt_card_shell']);

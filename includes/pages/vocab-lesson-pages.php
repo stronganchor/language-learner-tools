@@ -8099,6 +8099,66 @@ function ll_tools_vocab_lesson_grid_public_cache_send_header(string $status): vo
     }
 }
 
+/**
+ * Return an existing grid or build a small standard lesson in the first response.
+ * A zero expected count allows only a cache hit, e.g. for prompt card lessons.
+ * Cold guest builds share the AJAX miss budget and lease, without waiting on a busy owner.
+ */
+function ll_tools_vocab_lesson_grid_initial_html(
+    int $lesson_id,
+    int $wordset_id,
+    int $category_id,
+    array $context,
+    int $expected_count
+): string {
+    if (!empty($context['access_denied']) || ll_tools_is_young_child_profile()
+        || !ll_tools_vocab_lesson_activity_context_is_accessible($lesson_id, $category_id, $wordset_id)) {
+        return '';
+    }
+
+    $public = ll_tools_vocab_lesson_grid_public_cache_enabled();
+    $cache_key = $public ? ll_tools_vocab_lesson_grid_public_cache_key($lesson_id, $wordset_id, $category_id) : '';
+    if ($public) {
+        $cached = ll_tools_vocab_lesson_grid_public_cache_get_by_key($cache_key);
+        if (is_string($cached) && trim($cached) !== '') {
+            return $cached;
+        }
+    }
+
+    $limit = max(0, min(20, (int) apply_filters(
+        'll_tools_vocab_lesson_inline_grid_limit', 20, $lesson_id, $wordset_id, $category_id
+    )));
+    $lesson = get_post($lesson_id);
+    if ($expected_count <= 0 || $expected_count > $limit || (!$public && !is_user_logged_in())
+        || !$lesson instanceof WP_Post || $lesson->post_status !== 'publish' || $lesson->post_password !== ''
+        || (int) ($context['wordset_id'] ?? 0) !== $wordset_id
+        || (int) ($context['category_term']->term_id ?? 0) !== $category_id) {
+        return '';
+    }
+
+    if ($public && !ll_tools_vocab_lesson_grid_public_cache_acquire_build_lock($cache_key)) {
+        return '';
+    }
+    try {
+        if ($public && empty(ll_tools_vocab_lesson_grid_public_cache_reserve_miss($lesson_id)['allowed'])) {
+            return '';
+        }
+        $context['defer_edit_panels'] = !empty($context['can_edit_words']);
+        $html = ll_tools_word_grid_render_for_context($context, $visibility_complete, $limit);
+        if (!$visibility_complete || !str_contains($html, 'data-ll-word-grid')) {
+            return '';
+        }
+        if ($public) {
+            ll_tools_vocab_lesson_grid_public_cache_set_by_key($cache_key, $html);
+        }
+        return $html;
+    } finally {
+        if ($public) {
+            ll_tools_vocab_lesson_grid_public_cache_release_build_lock($cache_key);
+        }
+    }
+}
+
 function ll_tools_vocab_lesson_grid_paged_threshold(
     int $lesson_id = 0,
     int $wordset_id = 0,

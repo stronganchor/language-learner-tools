@@ -138,6 +138,42 @@ final class WordGridIpaKeyboardSortTest extends LL_Tools_TestCase
         $this->assertContains($current_batch_sign, $groups['signs'] ?? []);
     }
 
+    public function test_lesson_editor_uses_saved_keyboard_without_querying_the_course_recordings(): void
+    {
+        $wordset_id = $this->createWordset();
+        $word_id = $this->createWord($wordset_id, 'Selected word');
+        $this->createRecording($word_id, 'ʃ');
+        update_term_meta($wordset_id, 'll_wordset_ipa_special_chars', ['ʃ']);
+        update_term_meta($wordset_id, 'll_wordset_ipa_manual_symbols', ['ɬ']);
+        update_term_meta($wordset_id, ll_tools_ipa_keyboard_symbol_summary_meta_key(), [
+            'version' => ll_tools_ipa_keyboard_aggregate_schema_version(),
+            'recording_counts' => ['ʃ' => 15, 'ɛ' => 9],
+        ]);
+
+        $posts_read = [];
+        $observe = static function ($query) use (&$posts_read): void {
+            if (array_intersect(['words', 'word_audio'], (array) $query->get('post_type'))) {
+                $posts_read[] = $query->get('post_type');
+            }
+        };
+        $context = ['wordset_id' => $wordset_id, 'can_edit_words' => true, 'lesson_id' => 10];
+        add_action('pre_get_posts', $observe);
+        try {
+            $config = ll_tools_word_grid_build_base_frontend_config($context);
+        } finally {
+            remove_action('pre_get_posts', $observe);
+        }
+        $this->assertSame([], $posts_read);
+        $this->assertNotFalse(wp_next_scheduled(LL_TOOLS_WORD_GRID_IPA_REBUILD_HOOK, [$wordset_id]));
+        $this->assertEqualsCanonicalizing(['ʃ', 'ɬ', 'ɛ'], $config['ipaSpecialChars']);
+        $groups = array_column($config['secondaryTextKeyboardGroups'], 'symbols', 'key');
+        $this->assertContains('ʃ', $groups['consonants']);
+        $this->assertContains('ɛ', $groups['vowels']);
+
+        $selection = ll_tools_word_grid_build_base_frontend_config($context + ['specific_word_ids' => [$word_id]]);
+        $this->assertSame(['ʃ'], $selection['ipaSpecialChars']);
+    }
+
     public function test_ipa_keyboard_groups_all_reviewed_tie_bar_tokens_before_compacting_diacritics(): void
     {
         $wordset_id = $this->createWordset();
