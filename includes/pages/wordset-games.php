@@ -170,6 +170,7 @@ function ll_tools_wordset_games_preview_assets(): array {
         'bubble-pop' => 'media/game-preview-bubble-pop-opening.webp',
         'frog-pond' => 'media/game-preview-frog-pond.webp',
         'dragon-hatchery' => 'media/game-preview-dragon-hatchery.webp',
+        'hungry-monsters' => 'media/game-preview-hungry-monsters.webp',
         'line-up' => 'media/game-preview-line-up-opening.webp',
         'unscramble' => 'media/game-preview-unscramble-opening.webp',
         'busy-pictures' => 'media/game-preview-busy-pictures-cow-opening.webp',
@@ -293,8 +294,12 @@ function ll_tools_wordset_games_picture_starter(int $wordset_id): int {
 
 /** Public games only read published words. Hosted speaking, scores and level sessions keep their own access checks. */
 function ll_tools_wordset_games_guest_can_play(string $slug, int $wordset_id = 0): bool {
+    if ($slug === 'hungry-monsters') {
+        $term = ll_tools_bingol_picture_game_term($wordset_id);
+        return $term && ll_tools_bingol_monsters_available($term);
+    }
     if ($slug === 'dragon-hatchery') {
-        return ll_tools_wordset_games_picture_starter($wordset_id) > 0;
+        return ll_tools_wordset_games_picture_starter($wordset_id) > 0 || ll_tools_bingol_picture_game_term($wordset_id);
     }
     return in_array($slug, ['space-shooter', 'bubble-pop', 'frog-pond', 'unscramble', 'line-up'], true);
 }
@@ -317,14 +322,23 @@ function ll_tools_wordset_games_base_catalog(?int $user_id = null, int $wordset_
             'description' => __('Listen and choose the matching lily pad to cross the pond.', 'll-tools-text-domain'),
         ],
     ];
-    if (ll_tools_wordset_games_picture_starter($wordset_id)) {
+    $bingol = ll_tools_bingol_picture_game_term($wordset_id);
+    if ($bingol || ll_tools_wordset_games_picture_starter($wordset_id)) {
         $cards['dragon-hatchery'] = [
             'slug' => 'dragon-hatchery',
             'title' => __('Dragon Hatchery', 'll-tools-text-domain'),
             'description' => __('Listen and choose the matching picture to hatch each dragon.', 'll-tools-text-domain'),
         ];
-        // These are often the only games a new learner can play.
-        $cards = ['frog-pond' => $cards['frog-pond'], 'dragon-hatchery' => $cards['dragon-hatchery']] + $cards;
+        if ($bingol && ll_tools_bingol_monsters_available($bingol, $user_id)) {
+            $cards['hungry-monsters'] = [
+                'slug' => 'hungry-monsters',
+                'title' => __('Hungry Monsters', 'll-tools-text-domain'),
+                'description' => __('Listen for gender', 'll-tools-text-domain'),
+            ];
+        }
+        // Keep the listening games together ahead of the practice cards.
+        $cards = ['frog-pond' => $cards['frog-pond'], 'dragon-hatchery' => $cards['dragon-hatchery']]
+            + array_intersect_key($cards, ['hungry-monsters' => true]) + $cards;
     }
     if (ll_tools_is_young_child_profile($user_id)) {
         unset($cards['space-shooter']);
@@ -378,7 +392,7 @@ function ll_tools_render_young_child_game_shortcuts(int $wordset_id, bool $bubbl
     }
     $show_all_games = $middle_child && $all_games_url !== '';
     $busy = ll_tools_busy_pictures_frontend_catalog($wordset_id);
-    $picture_starter = ll_tools_wordset_games_picture_starter($wordset_id);
+    $picture_starter = ll_tools_wordset_games_picture_starter($wordset_id) || ll_tools_bingol_picture_game_term($wordset_id);
     if (!$bubble && !$busy && !$show_all_games && !$picture_starter) {
         return;
     }
@@ -4676,7 +4690,10 @@ function ll_tools_wordset_games_picture_catalog_entries(
             ? ll_tools_wordset_games_picture_pool($wordset_id, $user_id, $starter, $include_payload)
             : ll_tools_wordset_games_frog_pool($wordset_id, $user_id, $pool, $include_payload);
         $entries['frog-pond'] = ll_tools_wordset_games_bubble_catalog_entry($cards['frog-pond'], $frog, $include_payload);
-        if ($starter && isset($cards['dragon-hatchery'])) {
+        $bingol = ll_tools_bingol_picture_game_term($wordset_id);
+        if ($bingol) {
+            $entries += ll_tools_bingol_picture_game_entries($bingol, $user_id, $cards, $include_payload);
+        } elseif ($starter && isset($cards['dragon-hatchery'])) {
             $entries['dragon-hatchery'] = ll_tools_wordset_games_bubble_catalog_entry($cards['dragon-hatchery'], $frog, $include_payload);
         }
     }
@@ -6899,8 +6916,15 @@ function ll_tools_wordset_games_build_launch_entry(
     $slug = sanitize_key($slug);
     $uid = (int) ($user_id ?: get_current_user_id());
     $cards = ll_tools_wordset_games_shell_catalog($slug === 'speaking-stack', $uid, $wordset_id);
-    if ((ll_tools_is_young_child_profile($uid) || $slug === 'dragon-hatchery') && !isset($cards[$slug])) {
+    if (ll_tools_is_young_child_profile($uid) && !isset($cards[$slug])) {
         return null;
+    }
+    if (in_array($slug, ['hungry-monsters', 'dragon-hatchery'], true)) {
+        if (!isset($cards[$slug])) { return null; }
+        $bingol = ll_tools_bingol_picture_game_term($wordset_id);
+        if ($bingol) {
+            return ll_tools_bingol_picture_game_entries($bingol, $uid, [$slug => $cards[$slug]], true)[$slug] ?? null;
+        }
     }
     if (in_array($slug, ['frog-pond', 'dragon-hatchery'], true)) {
         $starter = ll_tools_wordset_games_picture_starter($wordset_id);

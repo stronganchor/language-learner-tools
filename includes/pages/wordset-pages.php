@@ -26252,7 +26252,8 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         ll_tools_get_wordset_page_view_url($wordset_term, 'progress'),
         $subpage_return_url
     );
-    $picture_starter = ($is_main_view || $view === 'games') ? ll_tools_wordset_games_picture_starter($wordset_id) : 0;
+    $picture_starter = ($is_main_view || $view === 'games')
+        && (ll_tools_wordset_games_picture_starter($wordset_id) || ll_tools_bingol_picture_game_term($wordset_id));
     $show_games_link = $is_main_view && (
         $picture_starter
         || ll_tools_picture_parts_is_available($wordset_id)
@@ -27873,6 +27874,11 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                 'wordPrompt' => __('Read and choose a picture', 'll-tools-text-domain'),
             ],
         ];
+    }
+    if ($has_games_runtime && isset($games_catalog['hungry-monsters'])) {
+        ll_enqueue_asset_by_timestamp('/js/hungry-monsters.js', 'll-hungry-monsters', [], true);
+        wp_scripts()->registered['ll-wordset-games-js']->deps[] = 'll-hungry-monsters';
+        $localized_games['hungryMonsters'] = ll_tools_hungry_monsters_config();
     }
     if ($picture_starter && $has_games_runtime) {
         ll_enqueue_asset_by_timestamp('/js/dragon-hatchery.js', 'll-dragon-hatchery', [], true);
@@ -30151,8 +30157,12 @@ function ll_tools_wordset_page_enqueue_styles(): void {
     if ($view === 'games' || ($view === '' && ll_tools_is_restricted_child_profile())) {
         ll_enqueue_asset_by_timestamp('/css/frog-pond.css', 'll-tools-frog-pond-css', ['ll-wordset-games-css']);
         $term = ll_tools_get_wordset_page_term();
-        if ($term instanceof WP_Term && ll_tools_wordset_games_picture_starter((int) $term->term_id)) {
+        $bingol = $term instanceof WP_Term && ll_tools_is_bingol_game_wordset($term);
+        if ($term instanceof WP_Term && ($bingol || ll_tools_wordset_games_picture_starter((int) $term->term_id))) {
             ll_enqueue_asset_by_timestamp('/css/dragon-hatchery.css', 'll-dragon-hatchery-css', ['ll-wordset-games-css']);
+        }
+        if ($view === 'games' && $bingol && ll_tools_bingol_monsters_available($term)) {
+            ll_enqueue_asset_by_timestamp('/css/hungry-monsters.css', 'll-hungry-monsters-css', ['ll-wordset-games-css']);
         }
     }
 }

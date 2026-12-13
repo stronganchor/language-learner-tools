@@ -17,15 +17,44 @@ test.use({
     launchOptions: {args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']},
 });
 
+async function renderPrivateSection(page, {adventure = false, explorer = false} = {}) {
+    await page.setContent(`
+        <div data-ll-wordset-games-root>
+            ${adventure ? '<a href="/adventure/" data-zo-adventure><img src="/1.svg"><strong>Adventure</strong></a>' : ''}
+            <section data-ll-game-demos>
+                <h2>Private demos</h2>
+                <div class="ll-wordset-games-catalog">
+                    ${explorer ? '<article data-ll-demo-card="explorer">Explore</article>' : ''}
+                </div>
+            </section>
+        </div>`);
+    await page.evaluate(() => { window.LLToolsGameDemos = {text: {play: 'Play'}}; });
+    await page.addScriptTag({path: path.join(root, 'js/wordset-game-demos.js')});
+    return page.locator('[data-ll-game-demos]');
+}
+
+test('the private section prepends the authorized adventure without either public game', async ({page}) => {
+    const section = await renderPrivateSection(page, {adventure: true, explorer: true});
+    const link = section.getByRole('link', {name: 'Play Adventure'});
+    await expect(link).toHaveAttribute('href', '/adventure/');
+    await expect(section.locator('[data-ll-demo-card="adventure"] img')).toHaveAttribute('src', '/1.svg');
+    await expect(section.locator('h3')).toHaveText('Adventure');
+    expect(await section.locator('[data-ll-demo-card]').evaluateAll(cards => cards.map(c => c.dataset.llDemoCard)))
+        .toEqual(['adventure', 'explorer']);
+});
+
+test('the private section hides only when there are no remaining demos', async ({page}) => {
+    await expect(await renderPrivateSection(page)).toBeHidden();
+    await expect(await renderPrivateSection(page, {explorer: true})).toBeVisible();
+    const section = await renderPrivateSection(page, {adventure: true});
+    await expect(section.getByRole('link', {name: 'Play Adventure'})).toBeVisible();
+});
+
 async function mount(page) {
     await page.route(origin + '**', route => {
         if (route.request().url() === origin) {
             return route.fulfill({contentType: 'text/html', body: `<!doctype html><meta charset="UTF-8">
-                <div data-ll-wordset-games-root>
-                <a href="/adventure/" data-zo-adventure><img src="/1.svg"><strong>Adventure</strong></a>
-                <section data-ll-game-demos>${games.map(game => `<article data-ll-demo-card="${game}">
-                    <img src="/2.svg"><h3 class="ll-wordset-game-card__title">${game}</h3>
-                    <button data-ll-demo-play>Play</button></article>`).join('')}</section></div>`});
+                <button id="monsters">Monsters</button><button id="dragons">Dragons</button>`});
         }
         const file = new URL(route.request().url()).pathname.slice(1);
         if (/^js\/(?:vendor\/three-[\d.]+\.module|(?:hungry-monsters|dragon-hatchery)-scene)\.js$/.test(file)
@@ -40,7 +69,7 @@ async function mount(page) {
     });
     await page.goto(origin);
     await page.evaluate(config => {
-        window.LLToolsGameDemos = config;
+        window.gameFixture = config;
         window.heard = [];
         window.speakers = [];
         window.narration = [];
@@ -60,20 +89,28 @@ async function mount(page) {
             }, 50);
             return Promise.resolve();
         };
-    }, {words, dragonWords: words, assets, text: {play: 'Play', 'hungry-monsters': 'Monsters', 'dragon-hatchery': 'Dragons'}});
-    await page.addScriptTag({path: path.join(root, 'js/flashcard-widget/option-conflicts.js')});
-    for (const name of [...games, 'wordset-game-demos']) {
+    }, {words, dragonWords: words, assets});
+    for (const name of games) {
         await page.addStyleTag({path: path.join(root, 'css/' + name + '.css')});
         await page.addScriptTag({path: path.join(root, 'js/' + name + '.js')});
     }
-    await expect(page.locator('[data-ll-game-demos] [data-zo-adventure]')).toHaveAttribute('href', '/adventure/');
-    expect(await page.locator('[data-ll-demo-card]').evaluateAll(cards => cards.map(c => c.dataset.llDemoCard)))
-        .toEqual([...games, 'adventure']);
+    // Exercise each engine independently of the catalog and the remaining owner demos.
+    await page.evaluate(() => {
+        const config = window.gameFixture;
+        const options = {assets: config.assets, onClose() {}};
+        document.querySelector('#monsters').onclick = () => window.LLHungryMonsters.open({
+            ...options, words: config.words, text: {title: 'Monsters'}, roundSize: 6,
+        });
+        document.querySelector('#dragons').onclick = () => window.LLDragonHatchery.open({
+            ...options, words: config.dragonWords, text: {title: 'Dragons'}, roundSize: 4,
+            canPair: (a, b) => a.id !== b.id,
+        });
+    });
 }
 
 test('the opening teaches the deck in order, then every prompt gets both laughs and correct meals get narration', async ({page}) => {
     await mount(page);
-    const play = page.locator('[data-ll-demo-play]').first();
+    const play = page.locator('#monsters');
     await play.click();
     const scene = page.locator('dialog.ll-hungry');
     await expect(scene).toHaveAttribute('data-renderer', 'webgl');
@@ -128,9 +165,9 @@ test('each voice cycles through four takes without adjacent repeats or changing 
     for (const gender of ['masculine', 'feminine']) {
         voices[gender] = ['', '-2', '-3', '-4'].map(suffix => assets[gender].replace('.mp3',suffix + '.mp3'));
     }
-    await page.evaluate(takes => Object.assign(window.LLToolsGameDemos.assets,takes), voices);
+    await page.evaluate(takes => Object.assign(window.gameFixture.assets,takes), voices);
     const scene = page.locator('dialog.ll-hungry');
-    await page.locator('[data-ll-demo-play]').first().click();
+    await page.locator('#monsters').click();
     for (let n = 0; n < 8; n++) {
         if (n) await scene.locator('[data-monsters-replay]').click();
         await expect(scene).toHaveAttribute('data-state','ready');
@@ -162,7 +199,7 @@ test.describe('early monster answers', () => {
             const play = HTMLMediaElement.prototype.play;
             HTMLMediaElement.prototype.play = function () {
                 const phase = document.querySelector('dialog').dataset.state;
-                const cue = phase === 'laugh' ? (this.src === window.LLToolsGameDemos.assets.masculine ? 'masculine' : 'feminine') : phase;
+                const cue = phase === 'laugh' ? (this.src === window.gameFixture.assets.masculine ? 'masculine' : 'feminine') : phase;
                 if (cue !== holds[0]) return play.call(this);
                 window.held = holds.shift();
                 window.heard.push(this.src);
@@ -174,7 +211,7 @@ test.describe('early monster answers', () => {
         const scene = page.locator('dialog.ll-hungry');
         const card = scene.locator('[data-monsters-replay]');
         const held = cue => page.waitForFunction(name => window.held === name, cue, {timeout: 7000});
-        await page.locator('[data-ll-demo-play]').first().click();
+        await page.locator('#monsters').click();
         await held('present');
         await expect(scene.locator('[data-monster][aria-disabled="true"]')).toHaveCount(2);
         await page.keyboard.press('1');
@@ -226,7 +263,7 @@ test.describe('early monster answers', () => {
             };
         });
         const scene = page.locator('dialog.ll-hungry');
-        await page.locator('[data-ll-demo-play]').first().click();
+        await page.locator('#monsters').click();
         await page.waitForFunction(() => !!window.incoming, null, {timeout: 12000});
         const word = words[Number(await scene.locator('[data-word-id]').getAttribute('data-word-id')) - 1];
         await page.keyboard.press(word.gender === 'masculine' ? '1' : '2');
@@ -244,7 +281,7 @@ for (const hasQuestion of [true,false]) {
     test('idle arrows point both ways and a learner can answer ' + (hasQuestion ? 'during the question' : 'without a question'), async ({page}) => {
         await mount(page);
         await page.evaluate(hasQuestion => {
-            if (!hasQuestion) window.LLToolsGameDemos.words.forEach(w => w.question = '');
+            if (!hasQuestion) window.gameFixture.words.forEach(w => w.question = '');
             const play = HTMLMediaElement.prototype.play;
             HTMLMediaElement.prototype.play = function () {
                 if (!this.src.endsWith('-question.mp3')) return play.call(this);
@@ -254,7 +291,7 @@ for (const hasQuestion of [true,false]) {
             };
         },hasQuestion);
         const scene = page.locator('.ll-hungry');
-        await page.locator('[data-ll-demo-play]').first().click();
+        await page.locator('#monsters').click();
         await expect(scene).toHaveAttribute('data-state','ready');
         const arrows = scene.locator('.ll-hungry__arrows');
         await expect(arrows).toBeHidden();
@@ -324,7 +361,7 @@ test('3D eggs and dragons move through hatching and flight, with still poses for
 test('dragon introductions resume at the blocked repetition and missing audio falls back to isolation', async ({page}) => {
     await mount(page);
     await page.evaluate(() => {
-        const config = window.LLToolsGameDemos;
+        const config = window.gameFixture;
         config.dragonWords = config.dragonWords.slice(0, 2).map((word, i) => ({...word, intro: i ? word.intro : ''}));
         const play = HTMLMediaElement.prototype.play;
         let blocked = false;
@@ -339,7 +376,7 @@ test('dragon introductions resume at the blocked repetition and missing audio fa
             return play.call(this);
         };
     });
-    await page.locator('[data-ll-demo-play]').last().click();
+    await page.locator('#dragons').click();
     const scene = page.locator('dialog.ll-dragon');
     const speaker = scene.locator('[data-dragon-audio]');
     await expect(speaker).toHaveClass(/waiting/);
@@ -360,7 +397,7 @@ test('dragon introductions resume at the blocked repetition and missing audio fa
 test('replaying or missing a moving egg leaves it intact until the correct recall', async ({page}) => {
     await page.emulateMedia({reducedMotion: 'no-preference'});
     await mount(page);
-    const play = page.locator('[data-ll-demo-play]').last();
+    const play = page.locator('#dragons');
     await play.click();
     const scene = page.locator('dialog.ll-dragon');
     await expect(scene).toHaveAttribute('data-renderer', 'webgl');
@@ -386,7 +423,7 @@ test('replaying or missing a moving egg leaves it intact until the correct recal
 
 test('each egg gets three alternating introductions and needs three correct questions before flight', async ({page}) => {
     await mount(page);
-    await page.locator('[data-ll-demo-play]').last().click();
+    await page.locator('#dragons').click();
     const scene = page.locator('dialog.ll-dragon');
     await expect(scene).toHaveAttribute('data-renderer', 'webgl');
     for (let turn = 0; turn < 12; turn++) {
@@ -430,14 +467,14 @@ test('a gesture-blocked second laugh resumes at the same clip after retry', asyn
         const play = HTMLMediaElement.prototype.play;
         let blocked = false;
         HTMLMediaElement.prototype.play = function () {
-            if (!blocked && document.querySelector('dialog').dataset.state === 'laugh' && this.src === window.LLToolsGameDemos.assets.feminine) {
+            if (!blocked && document.querySelector('dialog').dataset.state === 'laugh' && this.src === window.gameFixture.assets.feminine) {
                 blocked = true;
                 return Promise.reject(new DOMException('Gesture required', 'NotAllowedError'));
             }
             return play.call(this);
         };
     });
-    await page.locator('[data-ll-demo-play]').first().click();
+    await page.locator('#monsters').click();
     const scene = page.locator('dialog.ll-hungry');
     await expect(scene).toHaveAttribute('data-state', 'retry');
     await expect(scene.locator('[data-monster][aria-disabled="true"]')).toHaveCount(2);
@@ -452,7 +489,7 @@ test('a gesture-blocked second laugh resumes at the same clip after retry', asyn
     await page.keyboard.press('Escape');
 });
 
-test('both demos have a playable fallback without WebGL', async ({page}) => {
+test('both games have a playable fallback without WebGL', async ({page}) => {
     await mount(page);
     await page.evaluate(() => {
         const original = HTMLCanvasElement.prototype.getContext;
@@ -460,15 +497,14 @@ test('both demos have a playable fallback without WebGL', async ({page}) => {
             return type.startsWith('webgl') ? null : original.call(this, type, ...args);
         };
     });
-    const buttons = page.locator('[data-ll-demo-play]');
-    await buttons.first().click();
+    await page.locator('#monsters').click();
     const scene = page.locator('dialog.ll-hungry');
     await expect(scene).toHaveAttribute('data-renderer', 'fallback');
     await expect(scene).toHaveAttribute('data-state', 'ready');
     expect(await page.evaluate(() => window.heard.slice(-2))).toEqual([assets.masculine, assets.feminine]);
     await expect.poll(() => scene.locator('.ll-hungry__still').evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
     await scene.locator('[data-monsters-close]').click();
-    await buttons.last().click();
+    await page.locator('#dragons').click();
     await expect(page.locator('dialog.ll-dragon')).toHaveAttribute('data-renderer', 'fallback');
     await expect(page.locator('dialog.ll-dragon')).toHaveAttribute('data-state', 'ready');
     const egg = page.locator('[data-dragon-egg="0"] .ll-dragon__art');
@@ -479,7 +515,7 @@ test('both demos have a playable fallback without WebGL', async ({page}) => {
     await page.emulateMedia({reducedMotion: 'no-preference'});
     const [animation] = await Promise.all([
         page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/0-0-motion.webp')),
-        buttons.last().click(),
+        page.locator('#dragons').click(),
     ]);
     await expect(egg).toHaveCSS('background-image', /0-0-motion\.webp/);
     expect((await animation.body()).includes('ANMF')).toBe(true);

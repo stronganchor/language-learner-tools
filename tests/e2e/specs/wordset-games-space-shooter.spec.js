@@ -2544,6 +2544,79 @@ test('Dragon Hatchery uses guest launch, blocks conflicting question audio and r
   await expect.poll(() => page.evaluate(() => window.hatch)).toBeNull();
 });
 
+for (const shortcut of ['hungry-monsters', 'dragon-hatchery']) {
+  test(`Bingöl guests can open ${shortcut} by link and the other game from the public catalog`, async ({page}) => {
+    await openCatalogHistoryEntry(page, '/games/?keep=1&ll_game=' + shortcut);
+    const cfg = buildGamesConfig(false);
+    cfg.games.hungryMonsters = {assets: {munch: 'crunch.mp3'}, text: {title: 'Hungry Monsters', win: 'Two happy monsters!'}};
+    cfg.games.dragonHatchery = {assets: {base: '/plugin/'}, text: {title: 'Dragon Hatchery'}};
+    cfg.games.catalog = {
+      'hungry-monsters': {title: cfg.games.hungryMonsters.text.title},
+      'dragon-hatchery': {title: cfg.games.dragonHatchery.text.title}
+    };
+    const dragons = buildSpaceShooterWords().slice(0, 4).map(({id, title}, i) => ({
+      id, title, image: id + '.jpg', audio: id + '.mp3', intro: id + '-intro.mp3', question: id + '-question.mp3',
+      audio_files: [
+        {recording_type: 'isolation', url: id + '.mp3'},
+        {recording_type: 'question', url: id + '-question.mp3', option_blocked_ids: i === 0 ? [103] : []}
+      ]
+    }));
+    // Monsters shows one picture at a time. The two cards need not be valid distractors for one another.
+    const monsters = dragons.slice(0, 2).map((word, i) => ({
+      ...word, gender: i ? 'feminine' : 'masculine', question: i ? '' : word.question,
+      audio_files: word.audio_files.slice(0, 1), option_blocked_ids: [dragons[1 - i].id]
+    }));
+    const decks = {'hungry-monsters': monsters, 'dragon-hatchery': dragons};
+    await page.setContent(buildGamesMarkup(false, cfg.games.catalog));
+    for (const content of [jquerySource, optionConflictsSource, wordsetGamesSource]) await page.addScriptTag({content});
+    await page.evaluate(({cfg, decks}) => {
+      const games = Object.fromEntries(Object.entries(decks).map(([slug, words]) => [slug, {
+        slug, launchable: true, payload_deferred: true, available_word_count: words.length,
+        minimum_word_count: 2, launch_word_cap: 36, words: []
+      }]));
+      window.jQuery.post = (_, {action, game_slug: slug, nonce}) => {
+        const response = window.jQuery.Deferred();
+        if (nonce !== cfg.publicGamesNonce) return response.reject().promise();
+        if (action === cfg.games.bootstrapAction) {
+          response.resolve({success: true, data: {games}});
+        } else if (action === cfg.games.launchAction && games[slug]) {
+          response.resolve({success: true, data: {game: {...games[slug], payload_deferred: false, words: decks[slug]}}});
+        } else response.reject();
+        return response.promise();
+      };
+      const capture = slug => options => {
+        window.openedGame = {slug, ...options};
+        return () => { window.openedGame = null; options.onClose(); };
+      };
+      window.LLHungryMonsters = {open: capture('hungry-monsters')};
+      window.LLDragonHatchery = {open: capture('dragon-hatchery')};
+      window.LLWordsetGames.init(document.querySelector('[data-ll-wordset-page]'), cfg);
+    }, {cfg, decks});
+    for (const slug of [shortcut, ...Object.keys(decks).filter(key => key !== shortcut)]) {
+      if (slug !== shortcut) await gameLaunchButton(page, slug).click();
+      await expect.poll(() => page.evaluate(() => window.openedGame?.slug)).toBe(slug);
+      const result = await page.evaluate(() => {
+        const {words, canPair, assets, slug, text} = window.openedGame;
+        const cards = words.slice().sort((a, b) => a.id - b.id);
+        return {
+          title: text.title,
+          clips: cards.map(({audio, intro, question}) => ({audio, intro, question})),
+          ...(slug === 'hungry-monsters' ? {munch: assets.munch, genders: cards.map(w => w.gender)} : {
+            conflict: canPair(cards[2], cards[0]), allowed: canPair(cards[1], cards[2])
+          })
+        };
+      });
+      expect(result.title).toBe(cfg.games.catalog[slug].title);
+      expect(result.clips).toEqual(decks[slug].map(({audio, intro, question}) => ({audio, intro, question})));
+      if (slug === 'hungry-monsters') expect(result).toMatchObject({munch: 'crunch.mp3', genders: ['masculine', 'feminine']});
+      else expect(result).toMatchObject({conflict: false, allowed: true});
+      await page.evaluate(() => window.openedGame.onClose());
+      await expect(gameLaunchButton(page, slug)).toBeFocused();
+      await expect(page).toHaveURL(/games\/\?keep=1$/);
+    }
+  });
+}
+
 test('a guest can open a starter picture game without becoming a signed-in learner', async ({ page }) => {
   await openCatalogHistoryEntry(page);
   await mountGamesPage(page, { isLoggedIn: false });

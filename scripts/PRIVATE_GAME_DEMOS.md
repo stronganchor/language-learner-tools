@@ -1,23 +1,27 @@
-# Private 3D game demos
+# Bingöl Merkez 3D games and private previews
 
-The Bingöl Merkez owner can open the two newest demos from the bottom of
-the Games page. Access is checked in `includes/pages/wordset-game-demos.php`
-before loading any vocabulary or registering the demo launcher. Neither demo
-records study progress. Keep the owner links and vocabulary out of the
-shared catalog and offline export. The separate course version of Dragon
-Hatchery reuses the renderer with the learner's authorized picture-game
-pool and can teach with isolation audio alone.
+Dragon Hatchery and Hungry Monsters appear in the regular online Games catalog
+for Bingöl Merkez. Direct links use `?ll_game=dragon-hatchery` or
+`?ll_game=hungry-monsters`. Both launch through the standard guest or learner
+endpoint. The owner-only section is reserved for the remaining previews and
+admin links. Keep its access check separate from the public games.
 
-Both demos sample the visible Bubble Pop lessons across levels, taking
-at most five words from each of twelve random lesson windows before
-loading media. Reject captioned words, unsupported images and prompt
+The Bingöl decks require reviewed clips. Other courses that opt into Dragon
+Hatchery with an owned starter can still teach with isolation audio alone.
+Hungry Monsters follows the advanced gender quiz profile restrictions.
+Neither game records study progress or ships in offline exports.
+
+Both games sample the current viewer's visible Bubble Pop lessons across levels,
+taking at most five words from each of twelve lesson windows before loading media.
+The windows rotate hourly so the catalog count and launch use the same sample.
+The games shuffle the pictures for each round. Reject captioned words, unsupported images and prompt
 support cards. Only Hungry Monsters requires singular gender. Dragon
 Hatchery needs a distinct reviewed question and checks image conflicts
 against both that prompt and the isolation. Each egg gets three clips
 alternating introduction and isolation, starting with either, like Learn.
 Questions, retries and replays use the question recording.
 
-The bounded demo decks include legacy WAV recordings with MP3 filenames.
+The bounded decks include legacy WAV recordings with MP3 filenames.
 Only these local WAV files are cached with a corrected extension under
 `uploads/ll-tools-game-audio/` so WebKit receives the correct media type.
 The cache is disposable. Original files and other lessons are unchanged.

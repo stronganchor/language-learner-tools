@@ -37,7 +37,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         parent::tearDown();
     }
 
-    public function test_private_games_never_launch_through_the_public_catalog_or_another_administrator(): void
+    public function test_private_demos_remain_owner_only_and_unscoped_catalogs_never_get_the_public_games(): void
     {
         $term = get_term(self::factory()->term->create(['taxonomy' => 'wordset']), 'wordset');
         $term->term_id = 7970;
@@ -54,7 +54,6 @@ final class WordsetGamesTest extends LL_Tools_TestCase
                 foreach (['hungry-monsters', 'dragon-hatchery'] as $slug) {
                     $_GET['ll_game'] = $slug;
                     $this->assertFalse(ll_tools_game_demos_allowed($term));
-                    $this->assertSame([], ll_tools_game_demo_words($term));
                     $this->assertFalse(ll_tools_wordset_games_guest_can_play($slug));
                     $this->assertArrayNotHasKey($slug, ll_tools_wordset_games_shell_catalog());
                     ll_tools_enqueue_game_demos($term);
@@ -67,7 +66,81 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
     }
 
-    public function test_private_games_cache_only_local_mislabeled_wav_recordings(): void
+    public function test_bingol_public_games_use_visible_reviewed_words_without_exposing_other_demos(): void
+    {
+        $fixture = static fn(array $data): array => ['term_id' => 7970] + $data;
+        add_filter('wp_insert_term_data', $fixture);
+        try {
+            $ws = self::factory()->term->create(['taxonomy' => 'wordset', 'slug' => 'bingol-merkez']);
+        } finally {
+            remove_filter('wp_insert_term_data', $fixture);
+        }
+        $user = self::factory()->user->create(['role' => 'subscriber']);
+        update_term_meta($ws, 'll_wordset_has_gender', 1);
+        update_term_meta($ws, 'll_wordset_gender_options', ['masculine', 'feminine']);
+        $cid = self::factory()->term->create(['taxonomy' => 'word-category', 'name' => 'Kitchen']);
+        ll_tools_set_category_wordset_owner($cid, $ws);
+        update_term_meta($cid, 'll_quiz_prompt_type', 'audio');
+        update_term_meta($cid, 'll_quiz_option_type', 'image');
+        $this->setCategoryEnabledGames($cid, ['bubble-pop']);
+        $ids = [];
+        foreach (['Spoon', 'Plate', 'Cup', 'Pot', 'Fork'] as $i => $label) {
+            $clips = ['isolation' => $label, 'introduction' => 'This is ' . $label];
+            if ($i !== 3) { $clips['question'] = $label . ($i % 2 ? ' ha ça da?' : ' ho ça da?'); }
+            $id = $ids[] = $this->createWordWithGameMedia($label, $label, $cid, $ws, true, $clips);
+            if ($i !== 2) { update_post_meta($id, 'll_grammatical_gender', $i % 2 ? 'feminine' : 'masculine'); }
+            if ($i === 4) { wp_update_post(['ID' => $id, 'post_password' => 'protected']); }
+        }
+        $this->completeLlToolsSimulatedRequest();
+        wp_set_current_user(0);
+        $this->assertNull(ll_tools_wordset_games_build_launch_entry('hungry-monsters', $ws));
+        $this->assertNull(ll_tools_wordset_games_build_launch_entry('dragon-hatchery', $ws));
+        $site = static fn(): string => 'https://zazacaogren.com/';
+        add_filter('home_url', $site);
+        try {
+            foreach ([0, $user] as $uid) {
+                wp_set_current_user($uid);
+                $catalog = ll_tools_wordset_games_build_catalog($ws, $uid, false);
+                $this->assertFalse(ll_tools_game_demos_allowed(get_term($ws, 'wordset')));
+                foreach (['hungry-monsters' => [$ids[0], $ids[1], $ids[3]], 'dragon-hatchery' => array_slice($ids, 0, 3)] as $slug => $expected) {
+                    $this->assertTrue(ll_tools_wordset_games_guest_can_play($slug, $ws));
+                    $this->assertTrue($catalog[$slug]['payload_deferred']);
+                    $this->assertSame([], $catalog[$slug]['words']);
+                    $this->assertSame(3, $catalog[$slug]['available_word_count'], $slug);
+                    $_REQUEST = $_POST = [
+                        'wordset_id' => $ws, 'game_slug' => $slug,
+                        'nonce' => wp_create_nonce($uid ? 'll_user_study' : 'll_wordset_guest_games_' . $ws),
+                    ];
+                    $response = $this->runJsonEndpoint('ll_tools_wordset_games_launch_ajax');
+                    $this->assertTrue($response['success']);
+                    $entry = $response['data']['game'];
+                    $this->assertTrue($entry['launchable']);
+                    $this->assertEqualsCanonicalizing($expected, array_column($entry['words'], 'id'));
+                    foreach ($entry['words'] as $word) {
+                        $this->assertNotEmpty($word['intro']);
+                        $this->assertNotEmpty($word['audio']);
+                        if ($slug === 'dragon-hatchery') {
+                            $this->assertNotEmpty($word['question']);
+                        } else {
+                            $this->assertContains($word['gender'], ['masculine', 'feminine']);
+                        }
+                    }
+                }
+            }
+            $offline = ll_tools_wordset_games_build_catalog($ws, $user, true, [$cid]);
+            $this->assertArrayNotHasKey('hungry-monsters', $offline);
+            $this->assertArrayNotHasKey('dragon-hatchery', $offline);
+            wp_set_current_user(0);
+            update_term_meta($ws, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
+            $this->assertNull(ll_tools_wordset_games_build_launch_entry('hungry-monsters', $ws));
+            $this->assertNull(ll_tools_wordset_games_build_launch_entry('dragon-hatchery', $ws));
+        } finally {
+            remove_filter('home_url', $site);
+            $_REQUEST = $_POST = [];
+        }
+    }
+
+    public function test_picture_games_cache_only_local_mislabeled_wav_recordings(): void
     {
         $dir = get_temp_dir() . 'll-demo-' . wp_generate_uuid4();
         $uploads = ['basedir' => $dir, 'baseurl' => 'https://example.test/uploads'];

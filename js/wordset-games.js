@@ -9,6 +9,7 @@
     const BUBBLE_POP_GAME_SLUG = 'bubble-pop';
     const FROG_POND_GAME_SLUG = 'frog-pond';
     const DRAGON_GAME_SLUG = 'dragon-hatchery';
+    const MONSTERS_GAME_SLUG = 'hungry-monsters';
     const CHILD_PICTURE_GAMES = [BUBBLE_POP_GAME_SLUG, FROG_POND_GAME_SLUG, DRAGON_GAME_SLUG];
     const BUBBLE_POP_CARD_COUNT = 4;
     const BUBBLE_POP_FIRST_BONUS_LIFE = 60;
@@ -3860,6 +3861,25 @@
         return { playableTargets: paired.concat(playable.filter(word => !pairedIds.has(word.id))), requireCategoryPair: true };
     }
 
+    // Bingöl supplies the reviewed clips as a set. Keep them together through
+    // catalog preparation and repeat launches instead of selecting a new take.
+    function reviewedPictureWord(raw, monsters) {
+        const word = normalizeWord(raw);
+        if (word.id <= 0 || !word.image || !word.audio || !raw?.intro || raw.intro === word.audio) return null;
+        word.intro = String(raw.intro);
+        word.question = String(raw.question || '');
+        if (monsters) {
+            if (raw.gender !== 'masculine' && raw.gender !== 'feminine') return null;
+            word.gender = raw.gender;
+        } else {
+            if (!word.question || word.question === word.audio || word.question === word.intro
+                || !word.audio_files.some(clip => clip.recording_type === 'isolation' && clip.url === word.audio)
+                || !word.audio_files.some(clip => clip.recording_type === 'question' && clip.url === word.question)) return null;
+            word.option_image_attachment_id = toInt(raw.image_attachment_id);
+        }
+        return word;
+    }
+
     function buildPreparedEntry(ctx, slug, rawEntry) {
         const entry = $.extend({}, rawEntry || {});
         const normalizedSlug = normalizeGameSlug(entry.slug || slug);
@@ -4027,9 +4047,12 @@
                 category_ids: uniqueIntList(entry.category_ids || [])
             });
         }
-        const eligibleWords = (Array.isArray(entry.words) ? entry.words : [])
-            .map(normalizeWord)
-            .filter(function (word) {
+        const rows = Array.isArray(entry.words) ? entry.words : [];
+        const monsters = normalizedSlug === MONSTERS_GAME_SLUG;
+        const reviewedDragon = normalizedSlug === DRAGON_GAME_SLUG && rows.some(row => row?.intro && row?.question);
+        const eligibleWords = monsters || reviewedDragon
+            ? rows.map(raw => reviewedPictureWord(raw, monsters)).filter(Boolean)
+            : rows.map(normalizeWord).filter(function (word) {
                 if (normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG) {
                     return word.id > 0
                         && String(word.speaking_target_text || '').trim() !== ''
@@ -4045,10 +4068,16 @@
                 const audio = selectPromptAudio(word);
                 return word.id > 0 && word.image !== '' && audio.url !== '';
             });
-        const words = selectGameWords(normalizedSlug, eligibleWords, maxLoadedWords);
-        const targetPlan = (normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG || normalizedSlug === SPEAKING_STACK_GAME_SLUG)
-            ? { playableTargets: words.slice() }
-            : getPictureTargetPlan(normalizedSlug, words, Math.max(2, toInt(gameConfig && gameConfig.cardCount) || 4), hasBubbleCycle(entry));
+        const words = selectGameWords(normalizedSlug, eligibleWords, reviewedDragon ? Math.min(maxLoadedWords, 36) : maxLoadedWords);
+        let targetPlan;
+        if (reviewedDragon) {
+            targetPlan = { reviewedDragon: true, playableTargets: words.filter(a => words.some(b => picturePair(a, b))) };
+        } else if (monsters || normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG || normalizedSlug === SPEAKING_STACK_GAME_SLUG) {
+            // Monsters displays one picture at a time, without picture distractors.
+            targetPlan = { playableTargets: words.slice() };
+        } else {
+            targetPlan = getPictureTargetPlan(normalizedSlug, words, Math.max(2, toInt(gameConfig && gameConfig.cardCount) || 4), hasBubbleCycle(entry));
+        }
         const prepared = $.extend({}, entry, targetPlan, {
             slug: normalizedSlug,
             words: words,
@@ -4070,7 +4099,7 @@
 
     function canPlayCatalogCard(ctx, slug) {
         return !!(ctx && (ctx.isLoggedIn || ctx.offlineMode || isBrowserSpeakingGame(ctx, slug)
-            || (ctx.publicGamesNonce && [DEFAULT_GAME_SLUG, ...CHILD_PICTURE_GAMES, UNSCRAMBLE_GAME_SLUG, LINEUP_GAME_SLUG].includes(slug))));
+            || (ctx.publicGamesNonce && [DEFAULT_GAME_SLUG, ...CHILD_PICTURE_GAMES, MONSTERS_GAME_SLUG, UNSCRAMBLE_GAME_SLUG, LINEUP_GAME_SLUG].includes(slug))));
     }
 
     function getCardStatusText(ctx, entry) {
@@ -4636,11 +4665,24 @@
         closeSpeakingAudioContext(launch.audioContext);
     }
 
-    function openPictureGame(ctx, entry) {
-        const dragon = entry.slug === DRAGON_GAME_SLUG;
-        const cfg = dragon ? ctx.dragonHatchery : ctx.frogPond;
-        const game = dragon ? root.LLDragonHatchery : root.LLFrogPond;
-        if (!cfg || typeof game?.open !== 'function') throw new Error('picture_game_unavailable');
+    // Any choice can become the next target. Check both its normal prompt and
+    // its Dragon recall question against every picture, in both directions.
+    function picturePair(a, b) {
+        const allowsPrompt = (left, right, prompt) => wordsCanShareRound(left, right, prompt.recordingType)
+            && getPromptOptionPool(left, [right], prompt).length > 0;
+        const allows = (x, y) => {
+            const left = x.source || x;
+            const right = y.source || y;
+            const prompt = x.prompt || {url: x.audio, recordingType: 'isolation'};
+            return allowsPrompt(left, right, prompt)
+                && (!x.question || (x.question !== y.audio && x.question !== y.question
+                    && allowsPrompt(left, right, {url: x.question, recordingType: 'question'})));
+        };
+        return a.id !== b.id && a.image !== b.image && a.audio !== b.audio && allows(a, b) && allows(b, a);
+    }
+
+    function pictureGameWords(ctx, entry, dragon) {
+        if (entry.slug === MONSTERS_GAME_SLUG || entry.reviewedDragon) return entry.words;
         const images = new Set();
         const recordings = new Set();
         const words = [];
@@ -4666,20 +4708,23 @@
             words.push(card);
             if (dragon && words.length === 36) break;
         }
-        if (words.length < (dragon ? 2 : 3)) throw new Error('not_enough_compatible_words');
-        // Any choice can become the next target. Check the exclusions of
-        // both the normal prompt and the optional Dragon recall question.
-        const allowsPrompt = (a, b, prompt) => wordsCanShareRound(a.source, b.source, prompt.recordingType)
-            && getPromptOptionPool(a.source, [b.source], prompt).length > 0;
-        const allows = (a, b) => allowsPrompt(a, b, a.prompt)
-            && (!a.question || (a.question !== b.audio && a.question !== b.question
-                && allowsPrompt(a, b, {url: a.question, recordingType: 'question'})));
+        return words;
+    }
+
+    function openPictureGame(ctx, entry) {
+        const dragon = entry.slug === DRAGON_GAME_SLUG;
+        const monsters = entry.slug === MONSTERS_GAME_SLUG;
+        const cfg = monsters ? ctx.hungryMonsters : dragon ? ctx.dragonHatchery : ctx.frogPond;
+        const game = monsters ? root.LLHungryMonsters : dragon ? root.LLDragonHatchery : root.LLFrogPond;
+        if (!cfg || typeof game?.open !== 'function') throw new Error('picture_game_unavailable');
+        const words = pictureGameWords(ctx, entry, dragon);
+        if (words.length < (dragon || monsters ? 2 : 3)) throw new Error('not_enough_compatible_words');
         ctx.closePictureGame = game.open({
             words,
             preReader: ctx.preReader,
             mistakeLimit: cfg.mistakeLimit ?? 1,
-            canPair: (a, b) => a.id !== b.id && allows(a, b) && allows(b, a),
-            roundSize: dragon ? 4 : resolveRoundGoalCount(getSelectedRoundOption(ctx), words.length),
+            canPair: picturePair,
+            roundSize: monsters ? Math.min(6, words.length) : dragon ? 4 : resolveRoundGoalCount(getSelectedRoundOption(ctx), words.length),
             text: cfg.text,
             assets: cfg.assets,
             onClose() {
@@ -4758,7 +4803,7 @@
                 throw new Error('game_launch_unavailable');
             }
 
-            if (normalizedSlug === FROG_POND_GAME_SLUG || normalizedSlug === DRAGON_GAME_SLUG) {
+            if ([FROG_POND_GAME_SLUG, DRAGON_GAME_SLUG, MONSTERS_GAME_SLUG].includes(normalizedSlug)) {
                 openPictureGame(ctx, entry);
                 return entry;
             }
@@ -13335,6 +13380,7 @@
         });
         gameConfigs[FROG_POND_GAME_SLUG] = { slug: FROG_POND_GAME_SLUG, cardCount: 3 };
         gameConfigs[DRAGON_GAME_SLUG] = { slug: DRAGON_GAME_SLUG, cardCount: 2 };
+        gameConfigs[MONSTERS_GAME_SLUG] = { slug: MONSTERS_GAME_SLUG, cardCount: 2, maxLoadedWords: 36 };
         gameConfigs[BUBBLE_POP_GAME_SLUG] = buildGameConfig({ ...bubblePop, cardCount: BUBBLE_POP_CARD_COUNT }, {
             slug: BUBBLE_POP_GAME_SLUG,
             lives: 3,
@@ -13456,6 +13502,7 @@
             activeGameSlug: '',
             frogPond: gamesCfg.frogPond,
             dragonHatchery: gamesCfg.dragonHatchery,
+            hungryMonsters: gamesCfg.hungryMonsters,
             closePictureGame: null,
             $card: defaultCard ? defaultCard.$card : $(),
             $cardStatus: defaultCard ? defaultCard.$status : $(),
@@ -13694,7 +13741,8 @@
             const url = new URL(root.location.href);
             const pictureSlug = url.searchParams.get('ll_game') || handoff.get('ll_game');
             if (((pictureSlug === FROG_POND_GAME_SLUG && ctx.frogPond)
-                || (pictureSlug === DRAGON_GAME_SLUG && ctx.dragonHatchery)) && ctx.catalogCards[pictureSlug]) {
+                || (pictureSlug === DRAGON_GAME_SLUG && ctx.dragonHatchery)
+                || (pictureSlug === MONSTERS_GAME_SLUG && ctx.hungryMonsters)) && ctx.catalogCards[pictureSlug]) {
                 url.searchParams.delete('ll_game');
                 if (handoff.get('ll_game') === pictureSlug) {
                     handoff.delete('ll_game');

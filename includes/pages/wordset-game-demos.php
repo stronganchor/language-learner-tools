@@ -7,6 +7,24 @@ function ll_tools_is_bingol_game_wordset(WP_Term $term): bool {
         && wp_parse_url(home_url('/'), PHP_URL_HOST) === 'zazacaogren.com';
 }
 
+/** The two public games use this course's recorded questions and agreement system. */
+function ll_tools_bingol_picture_game_term(int $wordset_id): ?WP_Term {
+    if ($wordset_id !== 7970) {
+        return null;
+    }
+    $term = get_term($wordset_id, 'wordset');
+    return $term instanceof WP_Term && ll_tools_is_bingol_game_wordset($term)
+        && ll_tools_user_can_view_wordset($term) ? $term : null;
+}
+
+function ll_tools_bingol_monsters_available(WP_Term $term, ?int $user_id = null): bool {
+    if (!ll_tools_child_profile_allows_advanced_quizzes($user_id)) {
+        return false;
+    }
+    $keys = array_column(ll_tools_gender_game_gender_options($term), 'key');
+    return in_array('masculine', $keys, true) && in_array('feminine', $keys, true);
+}
+
 /** The private preview belongs to one account, including on sites with multiple administrators. */
 function ll_tools_game_demos_allowed(WP_Term $term): bool {
     return get_current_user_id() === 2 && ll_tools_is_bingol_game_wordset($term)
@@ -127,14 +145,22 @@ function ll_tools_game_demo_audio_url(string $url, array $uploads): string {
     return $base . $folder . '/' . $name;
 }
 
-/** Sample bounded windows before loading any pictures or audio. */
-function ll_tools_game_demo_words(WP_Term $term): array {
-    if (!ll_tools_game_demos_allowed($term)) {
+/** Share a bounded sample between the two public cards. Use the same lesson
+ * and word windows for availability and launch. The games shuffle each round.
+ */
+function ll_tools_bingol_picture_game_decks(WP_Term $term, int $uid, array $slugs, bool $payload): array {
+    $ws = (int) $term->term_id;
+    $uid = $uid ?: get_current_user_id();
+    if ($uid !== get_current_user_id() || !ll_tools_is_bingol_game_wordset($term) || !ll_tools_user_can_view_wordset($term)) {
         return [];
     }
-    $ws = (int) $term->term_id;
-    $uid = get_current_user_id();
-    $decks = ['words' => [], 'dragonWords' => []];
+    $decks = array_fill_keys(array_intersect($slugs, ['hungry-monsters', 'dragon-hatchery']), []);
+    if (isset($decks['hungry-monsters']) && !ll_tools_bingol_monsters_available($term, $uid)) {
+        unset($decks['hungry-monsters']);
+    }
+    if (!$decks) {
+        return [];
+    }
     $categories = ll_tools_wordset_games_visible_categories($ws, $uid, 'bubble-pop', $complete);
     if (!$complete || !$categories) {
         return $decks;
@@ -142,23 +168,35 @@ function ll_tools_game_demo_words(WP_Term $term): array {
     $ids = [];
     $genders = [];
     $lessons = array_column($categories, 'id');
-    shuffle($lessons);
+    $seed = $uid . ':' . intdiv(time(), HOUR_IN_SECONDS) . ':';
+    $rank = static fn(int $a, int $b): int => crc32($seed . $a) <=> crc32($seed . $b);
+    usort($lessons, $rank);
     foreach (array_slice($lessons, 0, 12) as $category_id) {
         $category = get_term($category_id, 'word-category');
         if (!$category instanceof WP_Term) {
             continue;
         }
-        $offset = wp_rand(0, max(0, (int) $category->count - 16));
+        $size = (int) $category->count > 16 ? ll_tools_get_category_published_word_count($category, [$ws]) : 0;
+        $offset = abs(crc32($seed . 'offset:' . $category_id)) % max(1, $size - 15);
         $batch = ll_tools_wordset_games_query_word_ids_for_category_batch($ws, $category_id, 16, $offset, $complete);
         if (!$complete || !$batch) {
             continue;
         }
-        shuffle($batch);
+        usort($batch, $rank);
         $sample = array_slice($batch, 0, 5);
         array_push($ids, ...$sample);
-        $genders += ll_tools_gender_game_word_candidates($term, $category_id, $sample, count($sample));
+        if (isset($decks['hungry-monsters'])) {
+            $genders += ll_tools_gender_game_word_candidates($term, $category_id, $sample, count($sample));
+        }
     }
-    $candidates = ll_tools_wordset_games_collect_practice_candidate_rows_for_word_ids($ids, $uid, $lessons, $complete);
+    if (!$ids) {
+        return $decks;
+    }
+    $public_ids = get_posts([
+        'post_type' => 'words', 'post_status' => 'publish', 'has_password' => false,
+        'post__in' => $ids, 'orderby' => 'post__in', 'posts_per_page' => count($ids), 'fields' => 'ids',
+    ]);
+    $candidates = ll_tools_wordset_games_collect_practice_candidate_rows_for_word_ids($public_ids, $uid, $lessons, $complete);
     $captioned = ll_tools_wordset_games_bubble_captioned_words(array_column($candidates, 'id'), $ws, $checked);
     if (!$complete || !$checked) {
         return $decks;
@@ -170,17 +208,23 @@ function ll_tools_game_demo_words(WP_Term $term): array {
         $ws, $uid, 'bubble-pop', $candidates, $categories
     )['words'];
     $recordings = ll_tools_gender_game_reviewed_audio(array_column($rows, 'id'), 0);
-    $uploads = wp_get_upload_dir();
+    $uploads = $payload ? wp_get_upload_dir() : [];
     $urls = [];
     foreach ($rows as $row) {
         $id = (int) $row['id'];
         $audio = $recordings[$id] ?? [];
-        $cards = [
-            'words' => ll_tools_game_demo_word($row, $genders[$id] ?? '', $audio),
-            'dragonWords' => ll_tools_game_demo_card($row, $audio, true),
-        ];
-        foreach ($cards as $key => $card) {
-            if (!$card || count($decks[$key]) >= 36) {
+        foreach (array_keys($decks) as $key) {
+            if (count($decks[$key]) >= 36) {
+                continue;
+            }
+            $card = $key === 'hungry-monsters'
+                ? ll_tools_game_demo_word($row, $genders[$id] ?? '', $audio)
+                : ll_tools_game_demo_card($row, $audio, true);
+            if (!$card) {
+                continue;
+            }
+            if (!$payload) {
+                $decks[$key][] = $id;
                 continue;
             }
             foreach (['audio', 'intro', 'question'] as $field) {
@@ -196,6 +240,19 @@ function ll_tools_game_demo_words(WP_Term $term): array {
         }
     }
     return $decks;
+}
+
+/** Deferred bootstrap returns counts only. Launch hydrates just the requested deck. */
+function ll_tools_bingol_picture_game_entries(WP_Term $term, int $uid, array $cards, bool $payload): array {
+    $entries = [];
+    foreach (ll_tools_bingol_picture_game_decks($term, $uid, array_keys($cards), $payload) as $slug => $deck) {
+        $count = count($deck);
+        $entries[$slug] = ll_tools_wordset_games_bubble_catalog_entry($cards[$slug], [
+            'minimum_word_count' => 2, 'available_word_count' => $count, 'launch_word_cap' => 36,
+            'launch_word_count' => $count, 'launchable' => $count >= 2, 'words' => $payload ? $deck : [],
+        ], $payload);
+    }
+    return $entries;
 }
 
 function ll_tools_game_demo_text(): array {
@@ -234,14 +291,13 @@ function ll_tools_enqueue_game_demos(WP_Term $term): void {
     if (!headers_sent()) {
         nocache_headers();
     }
-    foreach (['hungry-monsters', 'dragon-hatchery', 'wordset-game-demos'] as $slug) {
-        ll_enqueue_asset_by_timestamp('/css/' . $slug . '.css', 'll-' . $slug . '-css', ['ll-wordset-pages-css']);
-    }
-    ll_enqueue_asset_by_timestamp('/js/hungry-monsters.js', 'll-hungry-monsters', [], true);
-    ll_enqueue_asset_by_timestamp('/js/dragon-hatchery.js', 'll-dragon-hatchery', [], true);
-    ll_enqueue_asset_by_timestamp('/js/wordset-game-demos.js', 'll-wordset-game-demos', [
-        'll-hungry-monsters', 'll-dragon-hatchery', 'll-tools-option-conflicts',
-    ], true);
+    ll_enqueue_asset_by_timestamp('/css/wordset-game-demos.css', 'll-wordset-game-demos-css', ['ll-wordset-pages-css']);
+    ll_enqueue_asset_by_timestamp('/js/wordset-game-demos.js', 'll-wordset-game-demos', [], true);
+    wp_localize_script('ll-wordset-game-demos', 'LLToolsGameDemos', ['text' => ll_tools_game_demo_text()]);
+}
+
+function ll_tools_hungry_monsters_config(): array {
+    $text = ll_tools_game_demo_text();
     $laughs = static function (string $stem): array {
         $takes = [];
         foreach (['', '-2', '-3', '-4'] as $suffix) {
@@ -249,8 +305,10 @@ function ll_tools_enqueue_game_demos(WP_Term $term): void {
         }
         return $takes;
     };
-    wp_localize_script('ll-wordset-game-demos', 'LLToolsGameDemos', ll_tools_game_demo_words($term) + [
-        'text' => ll_tools_game_demo_text(),
+    return [
+        'text' => ['title' => $text['hungry-monsters'], 'win' => $text['winMonsters']] + array_intersect_key(
+            $text, array_flip(['play', 'again', 'close', 'masculine', 'feminine', 'progress', 'loading', 'retry', 'replayAudio', 'error'])
+        ),
         'assets' => [
             'base' => LL_TOOLS_BASE_URL,
             'version' => LL_TOOLS_VERSION,
@@ -259,10 +317,10 @@ function ll_tools_enqueue_game_demos(WP_Term $term): void {
             'munch' => LL_TOOLS_BASE_URL . 'media/hungry-monsters/munch.mp3?ver=' . LL_TOOLS_VERSION,
             'correct' => LL_TOOLS_BASE_URL . 'media/hungry-monsters/correct.mp3?ver=' . LL_TOOLS_VERSION,
         ],
-    ]);
+    ];
 }
 
-/** The launchers are deliberately outside the public game registry, level rotation and offline export. */
+/** Keep remaining previews and admin links in the owner-only section. */
 function ll_tools_render_game_demos(WP_Term $term, bool $picture_parts): void {
     if (!ll_tools_game_demos_allowed($term)) {
         return;
@@ -275,21 +333,6 @@ function ll_tools_render_game_demos(WP_Term $term, bool $picture_parts): void {
             <?php echo esc_html($text['section']); ?>
         </h2>
         <div class="ll-wordset-games-catalog">
-            <?php foreach (['hungry-monsters', 'dragon-hatchery'] as $slug) : ?>
-                <article class="ll-wordset-game-card is-launchable" data-ll-demo-card="<?php echo esc_attr($slug); ?>">
-                    <div class="ll-wordset-game-card__preview">
-                        <img loading="lazy" decoding="async" src="<?php echo esc_url(LL_TOOLS_BASE_URL . 'media/game-preview-' . $slug . '.webp?ver=' . LL_TOOLS_VERSION); ?>" alt="">
-                    </div>
-                    <div class="ll-wordset-game-card__body">
-                        <h3 class="ll-wordset-game-card__title"><?php echo esc_html($text[$slug]); ?></h3>
-                    </div>
-                    <div class="ll-wordset-game-card__actions">
-                        <button type="button" class="ll-wordset-game-card__launch" data-ll-demo-play aria-haspopup="dialog">
-                            <?php echo esc_html($text['play']); ?><span class="screen-reader-text"> <?php echo esc_html($text[$slug]); ?></span>
-                        </button>
-                    </div>
-                </article>
-            <?php endforeach; ?>
             <?php if (function_exists('zo_bingol_explorer_allowed') && zo_bingol_explorer_allowed()) : ?>
                 <article class="ll-wordset-game-card is-launchable" data-ll-demo-card="explorer">
                     <div class="ll-wordset-game-card__preview ll-game-demos__map" aria-hidden="true">
