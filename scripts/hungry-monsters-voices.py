@@ -1,4 +1,6 @@
-"""Build the Hungry Monsters voice cues and synthesize the two game effects.
+"""Build four versions of each Hungry Monsters laugh and the success chime.
+
+For the bite sound, see scripts/hungry-monsters-munch.py.
 
 python scripts/hungry-monsters-voices.py 110641.mp3 511171.mp3 --output media/hungry-monsters
 
@@ -89,45 +91,48 @@ def ha_ha_ha(path, work):
     return signal.fftconvolve(voice, room)[:-round(.08 * RATE)]
 
 
-def munch():
-    """Two bites made from impact tones, snapping fibres and filtered noise."""
-    sound = np.zeros(round(.55 * RATE))
-    rng = np.random.default_rng(1234567)
-    for onset, amount, pitch in ((.017, 1, 1), (.257, .82, 1.18)):
-        offset = round(onset * RATE)
-        bite = sound[offset:offset + round(.279 * RATE)]
-        t = np.arange(len(bite)) / RATE
-        # A quick pitch fall gives each bite weight, even on phone speakers.
-        phase = 2 * np.pi * pitch * (128 * t + 4.6 * (1 - np.exp(-t / .023)))
-        body = np.sin(phase) + .58 * np.sin(2 * phase) + .25 * np.sin(3 * phase)
-        bite += amount * .28 * body * np.exp(-t / .048) * (1 - np.exp(-t / .002))
-        # Cluster the sharpest snaps near the start of the bite, then taper.
-        for _ in range(142):
-            start = round((.003 + rng.exponential(.062)) * RATE)
-            if start >= len(bite):
-                continue
-            snap = bite[start:start + round(.029 * RATE)]
-            u = t[:len(snap)]
-            freq = rng.uniform(740, 7180)
-            decay = rng.uniform(.001, .0054)
-            wave = np.sin(2 * np.pi * u * freq)
-            gain = rng.uniform(.08, .55) * np.exp(-start / (RATE * .144))
-            gain *= .65 + .4 * np.sin(113 * start / RATE / pitch)
-            snap += amount * gain * wave * np.exp(-u / decay)
+# Each row describes a whole laugh. Each syllable has a start and end
+# pitch offset (semitones), a pause adjustment (ms) and a relative gain (dB).
+# The three shapes stress the middle, first and last vowel respectively.
+HO_TAKES = [
+    [(-1.35, -.4, 0, -.7), (1.68, 1.05, -32, 1.15), (.18, -.8, 78, -.8)],
+    [(1.65, .86, 0, 1.4), (.11, -1.48, 47, -.4), (-.95, -.12, -45, -.65)],
+    [(-.8, -1.1, 0, -.35), (-.46, .63, -32, -.9), (.68, 2.25, -43, 1.1)],
+]
+HA_TAKES = [
+    [(-1.35, -.5, 0, -.65), (2.3, 1.85, -28, 1.25), (-.12, -1.2, 42, -.5)],
+    [(.44, .6, 0, 1.45), (.43, -.88, -29, .05), (-.86, -1.25, -44, -.9)],
+    [(-1.7, -1.22, 0, -.2), (-.88, .16, 22, -.55), (1.15, 2.72, -53, 1.0)],
+]
 
-        noise = rng.standard_normal(len(t))
-        for low, high, attack, length, gain in (
-            (500, 1550, .018, .061, .147),
-            (2300, 8200, .013, .044, .06),
-            (280, 940, .055, .079, .52),
-        ):
-            band = signal.butter(2, [low, high], 'bandpass', fs=RATE, output='sos')
-            crunch = amount * gain * signal.sosfilt(band, noise) * (t / attack) * np.exp(-t / length)
-            bite += crunch * (.52 + .45 * np.sin(142 * t / pitch + 1.2))
-        curve = 2 * np.pi * pitch * (248 * t - .84 * np.sin(68 * t))
-        bite += amount * (.089 * np.sin(curve) + .031 * np.sin(2 * curve + .2)) * np.exp(-((t - .106) / .046)**2)
-        bite[-1000:] *= np.linspace(1, 0, 1000)
-    return sound
+
+def inflect(voice, breaks, contour, short_tail=False):
+    """Vary the three syllables independently, joining them at breath gaps."""
+    calls = np.split(voice, [round(t * RATE) for t in breaks])
+    if short_tail:
+        # Shorten the final sustained "ho" without raising its pitch.
+        audio = subprocess.run([
+            "ffmpeg", "-loglevel", "error", "-f", "f64le", "-ar", str(RATE),
+            "-ac", "1", "-i", "-", "-af", "atempo=1.23", "-f", "f64le", "-",
+        ], input=calls[-1].astype("<f8").tobytes(), capture_output=True, check=True)
+        calls[-1] = np.frombuffer(audio.stdout, dtype="<f8")
+
+    parts = []
+    fade = round(.011 * RATE)
+    for samples, (start, end, pause, gain) in zip(calls, contour):
+        pitch = np.linspace(start, end, len(samples))
+        # Integrate the reciprocal playback rate to smoothly bend the pitch.
+        clock = np.cumsum(2 ** (-pitch / 12))
+        call = np.interp(np.arange(round(clock[-1])), clock, samples) * 10 ** (gain / 20)
+        gap = round(pause * RATE / 1000)
+        if gap < 0:
+            call = call[-gap:]
+        elif gap > 0:
+            parts.append(np.zeros(gap))
+        call[:fade] *= np.linspace(0, 1, fade)
+        call[-fade:] *= np.linspace(1, 0, fade)
+        parts.append(call)
+    return np.concatenate(parts)
 
 
 def correct():
@@ -165,9 +170,14 @@ def main():
     with TemporaryDirectory(dir=args.output) as tmp:
         work = Path(tmp)
         ho, ha = ho_ho_ho(args.ho, work), ha_ha_ha(args.ha, work)
-        encode(ho, args.output / "ho-ho-ho.mp3", work, -17.4, 1.14, -17.4)
-        encode(ha, args.output / "ha-ha-ha.mp3", work, -19.4, 1, -19)
-        encode(munch(), args.output / "munch.mp3", work, -13, 1.4, -19.2)
+        for stem, voice, breaks, takes, levels in [
+            ("ho-ho-ho", ho, (.330, .612), HO_TAKES, (-17.4, 1.14, -17.4)),
+            ("ha-ha-ha", ha, (.370, .673), HA_TAKES, (-19.4, 1, -19)),
+        ]:
+            encode(voice.copy(), args.output / f"{stem}.mp3", work, *levels)
+            for number, contour in enumerate(takes, start=2):
+                take = inflect(voice, breaks, contour, short_tail=stem == "ho-ho-ho" and number == 3)
+                encode(take, args.output / f"{stem}-{number}.mp3", work, *levels)
         encode(correct(), args.output / "correct.mp3", work, -21, .87, -21)
 
 

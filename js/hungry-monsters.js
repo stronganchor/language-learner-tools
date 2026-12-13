@@ -17,15 +17,38 @@
             + icons[key] + '</svg>';
     }
 
-    // Vowel peaks in the recorded laughter, in seconds.
-    const laughPeaks = {masculine: [.14, .438, .925], feminine: [.171, .509, .822]};
+    // Vowel peaks in seconds, in the same order as the four recordings.
+    const laughPeaks = {
+        masculine: [[.14,.438,.925], [.142,.411,.956], [.122,.460,.856], [.140,.423,.835]],
+        feminine: [[.171,.509,.822], [.183,.486,.825], [.167,.469,.751], [.188,.569,.819]]
+    };
 
-    function deal(words, count) {
-        const deck = words.slice();
+    function shuffle(items) {
+        const deck = items.slice();
         for (let i = deck.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
             [deck[i], deck[j]] = [deck[j], deck[i]];
         }
+        return deck;
+    }
+
+    // Each monster uses every take before reshuffling. Avoid repeats across
+    // the boundary too, and never choose the intonation from the answer.
+    function voicePicker(sources, peaks) {
+        const takes = [].concat(sources).map((url,i) => ({url, beats:peaks[i]}));
+        let remaining = [], last;
+        return () => {
+            if (!remaining.length) {
+                remaining = shuffle(takes);
+                if (remaining.length > 1 && remaining[0] === last) remaining.push(remaining.shift());
+            }
+            last = remaining.shift();
+            return last;
+        };
+    }
+
+    function deal(words, count) {
+        const deck = shuffle(words);
         const different = deck.findIndex(word => word.gender !== deck[0].gender);
         if (different >= count && count > 1) deck[count - 1] = deck[different];
         return deck.slice(0, count);
@@ -76,9 +99,11 @@
         const monsters = Array.from(dialog.querySelectorAll('[data-monster]'));
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
         const audio = new Audio();
+        const voices = Object.fromEntries(genders.map(gender => [gender, voicePicker(assets[gender], laughPeaks[gender])]));
         let deck, index, retry, drag, stopClip, flight, hintTimer, closed = false;
         const target = () => deck[index];
         const match = () => monsters.find(button => button.dataset.monster === target().gender);
+        const canFeed = () => ['retrieve', 'isolation', 'laugh', 'ready'].includes(dialog.dataset.state);
 
         const canvas = get('canvas');
         const still = get('.ll-hungry__still');
@@ -87,7 +112,7 @@
         const media = assets.base + 'media/hungry-monsters/';
         const version = '?ver=' + encodeURIComponent(assets.version);
         const bounds = new Map();
-        let scene, frame, hover, active, speaking, sceneTimeout;
+        let scene, frame, hover, active, speaking, beats, sceneTimeout;
         let lastFrame = 0, lastPhase, picture;
 
         function measureCard() {
@@ -112,10 +137,9 @@
             lastFrame = time;
             lastPhase = phase;
             scene.render(time, {
-                phase, picture, gender: speaking || active, hover: phase === 'ready' ? hover : null,
-                voiceTime: speaking ? audio.currentTime : 0,
-                voiceDuration: speaking ? audio.duration : 0,
-                beats: speaking ? laughPeaks[speaking] : null
+                phase, picture, gender: speaking || active, hover: canFeed() ? hover : null,
+                voiceTime: speaking || phase === 'chew' ? audio.currentTime : 0,
+                beats: speaking ? beats : null
             });
             for (const button of monsters) position(button, scene.bounds(button.dataset.monster));
             if (!arrows.hasAttribute('hidden')) placeArrows();
@@ -203,7 +227,7 @@
             dialog.dataset.state = name;
             lastFrame = 0;
             if (dialog.dataset.renderer === 'fallback') fitStill();
-            for (const button of monsters) button.setAttribute('aria-disabled', String(name !== 'ready'));
+            for (const button of monsters) button.setAttribute('aria-disabled', String(!canFeed()));
             replay.setAttribute('aria-disabled', String(name !== 'ready'));
             if (name === 'ready') scheduleHint();
         }
@@ -239,7 +263,7 @@
                 measureCard();
                 placeArrows();
                 arrows.removeAttribute('hidden');
-                if (target().question) clip(target().question, () => {}, null, true);
+                if (target().question) clip(target().question, () => {}, {optional:true});
             }, 4000);
         }
         function clearHint() {
@@ -260,8 +284,9 @@
 
         // A failed or gesture-blocked clip resumes at that clip. No wrong
         // replay, audio failure or interrupted introduction earns a star.
-        function clip(url, onDone, speaker, optional = false) {
+        function clip(url, onDone, options = {}) {
             if (closed) return;
+            const {speaker, optional} = options;
             if (!url && optional) return onDone();
             const phase = dialog.dataset.state;
             let deadline;
@@ -278,7 +303,7 @@
                 if (result || optional) onDone();
                 else noticeFor(() => {
                     state(phase);
-                    clip(url, onDone, speaker);
+                    clip(url, onDone, options);
                 }, needsGesture);
             }
             function watch() {
@@ -291,6 +316,7 @@
             audio.onplaying = () => {
                 lastFrame = 0;
                 speaking = speaker?.dataset.monster;
+                beats = options.beats;
                 speaker?.classList.add('speaking');
             };
             audio.ontimeupdate = watch;
@@ -299,16 +325,19 @@
             audio.play().catch(error => finish(false, error?.name === 'NotAllowedError'));
         }
 
-        // After the lesson, every noun gets both cues in the same order.
-        // During recall neither monster points or signals the answer.
+        function laugh(button, onDone) {
+            const take = voices[button.dataset.monster]();
+            clip(take.url, onDone, {speaker:button, beats:take.beats});
+        }
+
+        // Unless the learner has already answered, give both cues in a
+        // fixed order. During recall neither monster signals the answer.
         function prompt() {
             active = null;
             state('isolation');
             clip(target().audio, () => {
                 state('laugh');
-                clip(assets.masculine, () => {
-                    clip(assets.feminine, () => state('ready'), monsters[1]);
-                }, monsters[0]);
+                laugh(monsters[0], () => laugh(monsters[1], () => state('ready')));
             });
         }
 
@@ -373,11 +402,22 @@
             const button = match();
             clip(target().intro, () => {
                 state('present-laugh');
-                clip(assets[active], storeCard, button);
+                laugh(button, storeCard);
             });
         }
 
-        async function next() {
+        async function retrieve(frames, duration) {
+            active = null;
+            state('retrieve');
+            await move(frames, duration);
+            // An early choice cancels this flight and starts a new one.
+            // Its animation and audio now belong to feed().
+            if (closed || dialog.dataset.state !== 'retrieve') return;
+            flight?.cancel();
+            prompt();
+        }
+
+        function next() {
             active = null;
             progress.setAttribute('aria-valuenow', String(index));
             if (index === deck.length) {
@@ -386,12 +426,8 @@
             }
             const slot = progress.children[index];
             slot.classList.add('current');
-            state('retrieve');
             showCard();
-            await move([{transform:slotTransform(slot)}, {transform:'none'}], 330);
-            if (closed) return;
-            flight?.cancel();
-            prompt();
+            retrieve([{transform:slotTransform(slot)}, {transform:'none'}], 330);
         }
 
         function start() {
@@ -417,8 +453,11 @@
 
         // Animate to the mouth in viewport coordinates, including a card
         // released mid-drag on a small screen.
-        async function feed(button, from = 'none') {
-            if (closed || dialog.dataset.state !== 'ready') return;
+        async function feed(button) {
+            if (closed || !canFeed()) return;
+            const from = getComputedStyle(card).transform;
+            stopClip?.(null);
+            flight?.cancel();
             active = button.dataset.monster;
             state('eating');
             drag = null;
@@ -447,17 +486,14 @@
                         // This is the lesson narrator. Only laughter drives a monster's mouth.
                         state('intro');
                         clip(target().intro, () => { index++; next(); });
-                    }, null, true);
-                }, null, true);
+                    }, {optional:true});
+                }, {optional:true});
             } else {
                 await new Promise(resolve => setTimeout(resolve, reduced.matches ? 90 : 550));
                 if (closed) return;
                 button.classList.remove('spit');
                 card.style.visibility = '';
-                await move([{transform:bite}, {transform:'translateY(-12%) scale(1.05)'}, {transform:'none'}], 400);
-                if (closed) return;
-                flight?.cancel();
-                prompt();
+                retrieve([{transform:bite}, {transform:'translateY(-12%) scale(1.05)'}, {transform:'none'}], 400);
             }
         }
 
@@ -501,8 +537,9 @@
         }
 
         replay.onpointerdown = event => {
-            if (dialog.dataset.state !== 'ready' || drag || !event.isPrimary || event.button !== 0) return;
+            if (!canFeed() || drag || !event.isPrimary || event.button !== 0) return;
             clearHint();
+            if (dialog.dataset.state === 'retrieve') flight?.cancel();
             drag = {x:event.clientX, y:event.clientY};
             replay.setPointerCapture(event.pointerId);
         };
@@ -517,8 +554,10 @@
                 return event.clientX >= box.left && event.clientX < box.right
                     && event.clientY >= box.top && event.clientY < box.bottom;
             });
-            if (button) feed(button, dragOffset(event));
-            else scheduleHint();
+            if (button) {
+                card.style.transform = dragOffset(event);
+                feed(button);
+            } else if (dialog.dataset.state === 'ready') scheduleHint();
             card.style.transform = '';
             drag = null;
         };

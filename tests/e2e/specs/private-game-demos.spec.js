@@ -122,6 +122,124 @@ test('the opening teaches the deck in order, then every prompt gets both laughs 
     await expect(play).toBeFocused();
 });
 
+test('each voice cycles through four takes without adjacent repeats or changing the order of the cue', async ({page}) => {
+    await mount(page);
+    const voices = {};
+    for (const gender of ['masculine', 'feminine']) {
+        voices[gender] = ['', '-2', '-3', '-4'].map(suffix => assets[gender].replace('.mp3',suffix + '.mp3'));
+    }
+    await page.evaluate(takes => Object.assign(window.LLToolsGameDemos.assets,takes), voices);
+    const scene = page.locator('dialog.ll-hungry');
+    await page.locator('[data-ll-demo-play]').first().click();
+    for (let n = 0; n < 8; n++) {
+        if (n) await scene.locator('[data-monsters-replay]').click();
+        await expect(scene).toHaveAttribute('data-state','ready');
+        const pair = await page.evaluate(() => window.heard.slice(-2));
+        expect(voices.masculine).toContain(pair[0]);
+        expect(voices.feminine).toContain(pair[1]);
+    }
+    const log = await page.evaluate(() => window.heard);
+    for (const bank of Object.values(voices)) {
+        const played = log.filter(url => bank.includes(url));
+        expect(played.length).toBeGreaterThanOrEqual(8);
+        for (let i=0; i<played.length; i++) {
+            if (i) expect(played[i]).not.toBe(played[i-1]);
+            if (i%4 === 0) expect(new Set(played.slice(i,i+4)).size).toBe(Math.min(4,played.length-i));
+        }
+    }
+    await page.keyboard.press('Escape');
+});
+
+test.describe('early monster answers', () => {
+    test.use({hasTouch: true});
+
+    test('a tap can interrupt the word or either laugh, and dragging works during the word', async ({page}) => {
+        await mount(page);
+        await page.evaluate(() => {
+            // Keep each choice open indefinitely. A sound that ends on its own
+            // could let Playwright silently wait for the old answer gate.
+            const holds = ['present','isolation','chew','masculine','chew','feminine','chew','isolation','chew'];
+            const play = HTMLMediaElement.prototype.play;
+            HTMLMediaElement.prototype.play = function () {
+                const phase = document.querySelector('dialog').dataset.state;
+                const cue = phase === 'laugh' ? (this.src === window.LLToolsGameDemos.assets.masculine ? 'masculine' : 'feminine') : phase;
+                if (cue !== holds[0]) return play.call(this);
+                window.held = holds.shift();
+                window.heard.push(this.src);
+                this.dispatchEvent(new Event('playing'));
+                window.release = this.onended;
+                return Promise.resolve();
+            };
+        });
+        const scene = page.locator('dialog.ll-hungry');
+        const card = scene.locator('[data-monsters-replay]');
+        const held = cue => page.waitForFunction(name => window.held === name, cue, {timeout: 7000});
+        await page.locator('[data-ll-demo-play]').first().click();
+        await held('present');
+        await expect(scene.locator('[data-monster][aria-disabled="true"]')).toHaveCount(2);
+        await page.keyboard.press('1');
+        await expect(scene).toHaveAttribute('data-state','present');
+        await page.evaluate(() => window.release());
+
+        const expected = [];
+        for (const [i, cue] of ['isolation','masculine','feminine','isolation'].entries()) {
+            await held(cue);
+            const word = words[Number(await card.getAttribute('data-word-id')) - 1];
+            const target = scene.locator('[data-monster="' + word.gender + '"]');
+            expected.push(word.audio);
+            if (cue !== 'isolation') expected.push(assets.masculine);
+            if (cue === 'feminine') expected.push(assets.feminine);
+            await expect(scene.locator('[data-monster][aria-disabled="false"]')).toHaveCount(2);
+            await page.evaluate(() => { window.lateEnd = window.release; });
+            if (i === 3) await card.dragTo(target);
+            else await target.tap();
+            await held('chew');
+            // A late callback and a second answer must leave the same meal in progress.
+            await page.evaluate(() => window.lateEnd());
+            await page.keyboard.press('2');
+            await expect(scene).toHaveAttribute('data-state','chew');
+            await expect(scene.locator('[data-monster].speaking')).toHaveCount(0);
+            await page.evaluate(() => window.release());
+            expected.push(assets.munch, assets.correct, word.intro);
+        }
+        await expect(scene).toHaveAttribute('data-state','ready');
+        await expect(scene.locator('.ll-hungry__slot.filled')).toHaveCount(4);
+        const next = words[Number(await card.getAttribute('data-word-id')) - 1];
+        expected.push(next.audio, assets.masculine, assets.feminine);
+        // The opening contributes one introduction and one laugh per picture.
+        expect(await page.evaluate(() => window.heard.slice(12))).toEqual(expected);
+        await page.keyboard.press('Escape');
+    });
+
+    test('a keypress can intercept the incoming picture before its word starts', async ({page}) => {
+        await page.emulateMedia({reducedMotion: 'no-preference'});
+        await mount(page);
+        await page.evaluate(() => {
+            const animate = Element.prototype.animate;
+            Element.prototype.animate = function (...args) {
+                const animation = animate.apply(this, args);
+                if (!window.incoming && document.querySelector('dialog').dataset.state === 'retrieve') {
+                    window.incoming = animation;
+                    animation.pause();
+                }
+                return animation;
+            };
+        });
+        const scene = page.locator('dialog.ll-hungry');
+        await page.locator('[data-ll-demo-play]').first().click();
+        await page.waitForFunction(() => !!window.incoming, null, {timeout: 12000});
+        const word = words[Number(await scene.locator('[data-word-id]').getAttribute('data-word-id')) - 1];
+        await page.keyboard.press(word.gender === 'masculine' ? '1' : '2');
+        await expect(scene).toHaveAttribute('data-state','ready');
+        const next = words[Number(await scene.locator('[data-word-id]').getAttribute('data-word-id')) - 1];
+        expect(await page.evaluate(() => window.heard.slice(12))).toEqual([
+            assets.munch, assets.correct, word.intro, next.audio, assets.masculine, assets.feminine,
+        ]);
+        await expect(scene.locator('.ll-hungry__slot.filled')).toHaveCount(1);
+        await page.keyboard.press('Escape');
+    });
+});
+
 for (const hasQuestion of [true,false]) {
     test('idle arrows point both ways and a learner can answer ' + (hasQuestion ? 'during the question' : 'without a question'), async ({page}) => {
         await mount(page);
@@ -259,7 +377,7 @@ test('each egg needs three recalls before the final flight', async ({page}) => {
     await expect(scene).toHaveCount(0);
 });
 
-test('a blocked second voice resumes on the same laugh before either choice becomes available', async ({page}) => {
+test('a gesture-blocked second laugh resumes at the same clip after retry', async ({page}) => {
     await mount(page);
     await page.evaluate(() => {
         const play = HTMLMediaElement.prototype.play;

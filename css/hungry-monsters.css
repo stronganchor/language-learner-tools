@@ -262,6 +262,8 @@ dialog.ll-hungry .ll-hungry__card img {
     pointer-events: none;
 }
 .ll-hungry__listen { position: absolute; top: -14%; right: -7%; }
+.ll-hungry:is([data-state="retrieve"], [data-state="isolation"], [data-state="laugh"], [data-state="ready"]) .ll-hungry__card { cursor: grab; }
+.ll-hungry [data-monsters-replay]:active .ll-hungry__card { cursor: grabbing; }
 .ll-hungry:is([data-state="isolation"], [data-state="present"], [data-state="intro"]) .ll-hungry__listen {
     animation: ll-hungry-pulse .68s infinite alternate;
 }

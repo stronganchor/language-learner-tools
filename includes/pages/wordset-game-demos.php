@@ -179,14 +179,21 @@ function ll_tools_enqueue_game_demos(WP_Term $term): void {
     ll_enqueue_asset_by_timestamp('/js/wordset-game-demos.js', 'll-wordset-game-demos', [
         'll-hungry-monsters', 'll-dragon-hatchery', 'll-tools-option-conflicts',
     ], true);
+    $laughs = static function (string $stem): array {
+        $takes = [];
+        foreach (['', '-2', '-3', '-4'] as $suffix) {
+            $takes[] = LL_TOOLS_BASE_URL . 'media/hungry-monsters/' . $stem . $suffix . '.mp3?ver=' . LL_TOOLS_VERSION;
+        }
+        return $takes;
+    };
     wp_localize_script('ll-wordset-game-demos', 'LLToolsGameDemos', [
         'words' => ll_tools_game_demo_words($term),
         'text' => ll_tools_game_demo_text(),
         'assets' => [
             'base' => LL_TOOLS_BASE_URL,
             'version' => LL_TOOLS_VERSION,
-            'masculine' => LL_TOOLS_BASE_URL . 'media/hungry-monsters/ho-ho-ho.mp3',
-            'feminine' => LL_TOOLS_BASE_URL . 'media/hungry-monsters/ha-ha-ha.mp3?ver=' . LL_TOOLS_VERSION,
+            'masculine' => $laughs('ho-ho-ho'),
+            'feminine' => $laughs('ha-ha-ha'),
             'munch' => LL_TOOLS_BASE_URL . 'media/hungry-monsters/munch.mp3?ver=' . LL_TOOLS_VERSION,
             'correct' => LL_TOOLS_BASE_URL . 'media/hungry-monsters/correct.mp3?ver=' . LL_TOOLS_VERSION,
         ],

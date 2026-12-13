@@ -15,14 +15,19 @@ The cache is disposable. Original files and other lessons are unchanged.
 
 - [Hungry Monsters](hungry-monsters/README.md) introduces the dealt pictures
   in order. The corresponding monster points during the introduction, laughs,
-  then the picture moves into its slot. Recall always plays isolation, male
-  laughter and female laughter in that order, including on a miss or replay.
-  After four seconds in the ready state, both arrows appear. A reviewed
+  then the picture moves into its slot. As soon as a recall picture appears,
+  accept taps, dragging and keys 1 or 2. An answer cancels the current flight
+  and recording. Without an answer the cues play in order (isolation, male
+  laughter, female laughter), including on a miss or replay. Each monster
+  shuffles its own four takes independently of the word. After four seconds
+  in the ready state, both arrows appear. A reviewed
   question plays only if it has the matching standalone agreement word
   (`ho` or `ha`) without the opposite cue. Answering interrupts the hint.
   A successful feeding plays a munch, a chime and the narrator's introduction.
-  Only laughter should drive the talking jaw. The voice rebuild script documents
-  the sources and effects. Update `laughPeaks` in `js/hungry-monsters.js` if timings change.
+  Only laughter should drive the talking jaw. See `hungry-monsters-voices.py`
+  and `hungry-monsters-munch.py` for audio sources and rebuilds. When editing
+  a recording, check `laughPeaks` in `js/hungry-monsters.js` and the bite
+  timing in `js/hungry-monsters-scene.js` against the new audio.
 - [Dragon Hatchery](dragon-hatchery/README.md) uses each egg's three
   correct recalls to advance a keyframed Blender timeline. The same
   joint movements are rendered into fallback loops for non-WebGL devices.

@@ -284,7 +284,16 @@ function actor(tag, side, scene, model) {
         const breath = sin(t*2.43+side);
         const rocking = sin(t*1.69+side);
         const eating = phase==='eating' ? ease(dt/.25) : 0;
-        const bite = phase==='chew' ? (.5-.5*cos(dt*PI*11.1)) : 0;
+        // Follow the recording rather than elapsed render time so a slow
+        // audio start won't put the jaw ahead of the apple crunch.
+        let bite = 0;
+        if (phase==='chew') {
+            const seconds = state.voiceTime ?? dt;
+            for (const beat of [.112,.290,.573]) {
+                const gap = (seconds-beat)/(beat===.573 ? .091 : .078);
+                bite = max(bite, exp(-gap*gap));
+            }
+        }
         const wrong = phase==='spit';
         const won = phase==='won' && play;
         const jump = won ? (t*1.31+side*.17)%1 : 0;
@@ -294,7 +303,7 @@ function actor(tag, side, scene, model) {
         const laugh = phase==='laugh' || phase==='present-laugh';
         let pulse = 0;
         if (laugh && play) {
-            const beats = state.beats || (side<0 ? [.14,.438,.925] : [.185,.49,.83]);
+            const beats = state.beats || (side<0 ? [.14,.438,.925] : [.171,.509,.822]);
             for (const beat of beats) {
                 const width = side<0 && beat===beats[2] ? .19 : .1;
                 const gap = ((state.voiceTime || 0)-beat)/width;
