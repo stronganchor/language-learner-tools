@@ -10,7 +10,12 @@ const words = Array.from({length: 80}, (_, i) => ({
     audio_files: [{url: host + (i + 1) + '.mp3', recording_type: 'isolation', option_blocked_ids: i % 2 ? [] : [i + 2]}]
 }));
 
-async function serve(page, {hold, tiny, best = 0, failScore, holdScore} = {}) {
+const shortPage = {json: {success: true, data: {
+    words: words.filter(w => w.id % 2).slice(0, 8), cursor: 'second', more: true
+}}};
+const unavailable = {status: 503, json: {success: false, data: {code: 'deck_unavailable'}}};
+
+async function serve(page, {hold, tiny, deckResponse, best = 0, failScore, holdScore} = {}) {
     const events = [], decks = [], scores = [], errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route(host + '**', async route => {
@@ -25,6 +30,8 @@ async function serve(page, {hold, tiny, best = 0, failScore, holdScore} = {}) {
         if (form.get('action') === 'll_tools_word_rush_deck') {
             decks.push(Object.fromEntries(form));
             if (hold) await hold;
+            const override = await deckResponse?.(decks.length);
+            if (override) return route.fulfill(override);
             const next = form.get('cursor') === 'second';
             return route.fulfill({json: {success: true, data: {
                 words: tiny ? words.filter(w => w.id % 2).slice(0, 6) : next ? words.slice(48) : words.slice(0, 48),
@@ -374,6 +381,75 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
         expect(errors).toEqual([]);
     });
 }
+
+test('a phone recovers from truncated deck JSON without another tap', async ({page}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    const {game, decks, events, scores, errors} = await mount(page, {
+        autoStart: true, tiny: true,
+        deckResponse: n => n === 1 && {status: 200, contentType: 'application/json', body: '{"success":true,"data":{"words":['}
+    });
+    await expect(game).toHaveAttribute('data-mode', 'play', {timeout: 10000});
+    await expect(game.locator('.dots .on')).toHaveCount(1);
+    expect(decks.map(d => d.cursor)).toEqual(['', '']);
+    expect({events, scores, errors}).toEqual({events: [], scores: [], errors: []});
+});
+
+test('a failed refill leaves the short first page playable and retries the same cursor', async ({page}) => {
+    let release;
+    const refill = new Promise(resolve => { release = resolve; });
+    const {game, decks, events, scores, errors} = await mount(page, {
+        autoStart: true, deckResponse: n => n === 1 ? shortPage : n === 2 ? unavailable : refill
+    });
+    try {
+        await expect(game).toHaveAttribute('data-mode', 'play', {timeout: 10000});
+        await expect(game.locator('.orb:not([hidden]) img')).toHaveCount(8);
+        await expect.poll(() => decks.map(d => d.cursor), {timeout: 10000}).toEqual(['', 'second', 'second']);
+    } finally {
+        release();
+    }
+    await page.waitForFunction(() => [...document.querySelectorAll('#ll-wordrush .orb img')]
+        .some(img => parseInt(new URL(img.src).pathname.slice(1), 10) > 48), null, {timeout: 10000});
+    await expect(game.locator('#wr-score')).toHaveText('0');
+    expect({events, scores, errors}).toEqual({events: [], scores: [], errors: []});
+});
+
+test('a persistent deck outage stops after three attempts and Try again can recover', async ({page}) => {
+    const {game, decks, events, scores, errors} = await mount(page, {
+        tiny: true, deckResponse: n => n <= 3 && unavailable
+    });
+    await expect(game).toHaveAttribute('data-mode', 'error', {timeout: 10000});
+    expect(decks).toHaveLength(3);
+    await expect(game.locator('#wr-result')).toHaveText('loadError');
+    await game.locator('#wr-start').click();
+    await expect(game).toHaveAttribute('data-mode', 'play', {timeout: 10000});
+    expect(decks).toHaveLength(4);
+    expect({events, scores, errors}).toEqual({events: [], scores: [], errors: []});
+});
+
+test('a forbidden deck page neither retries nor exposes the partial board', async ({page}) => {
+    const {game, decks, events, scores, errors} = await mount(page, {
+        autoStart: true,
+        deckResponse: n => n === 1 ? shortPage : {status: 403, json: {success: false, data: {code: 'forbidden'}}}
+    });
+    await expect(game).toHaveAttribute('data-mode', 'error');
+    expect(decks.map(d => d.cursor)).toEqual(['', 'second']);
+    await expect(game.locator('.orb img')).toHaveCount(0);
+    expect(await page.evaluate(() => window.heard)).toEqual([]);
+    await expect(game.locator('#wr-result')).toHaveText('sessionError');
+    await game.getByRole('button', {name: 'reload'}).click();
+    await expect(page).toHaveURL(host + '?ll_demo=word-rush');
+    expect({events, scores, errors}).toEqual({events: [], scores: [], errors: []});
+});
+
+test('closing during a retry delay cancels the next deck request', async ({page}) => {
+    const {game, decks, events, scores, errors} = await mount(page, {deckResponse: () => unavailable});
+    await expect.poll(() => decks.length).toBe(1);
+    await game.locator('#wr-close').click();
+    await page.waitForTimeout(700);
+    await expect(game).toHaveCount(0);
+    expect(decks).toHaveLength(1);
+    expect({events, scores, errors}).toEqual({events: [], scores: [], errors: []});
+});
 
 test('a Games card immediately starts the smallest usable deck', async ({page}) => {
     const {game, events, scores, errors} = await mount(page, {tiny: true, autoStart: true});

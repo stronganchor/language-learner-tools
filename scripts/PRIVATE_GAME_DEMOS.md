@@ -21,6 +21,12 @@ picture with a title or translation in a quiz prompt or answer. Lesson game
 settings do not limit the deck. Only a small buffer of pictures and recordings
 is preloaded.
 
+A failed or incomplete deck download gets up to two retries with the same
+cursor within the loading deadline. If six compatible cards are ready, a
+temporary failure on the next page lets play start while the deck refills.
+An access error during startup discards the partial board. Reload reopens
+the Word Rush link with fresh Games and Practice credentials.
+
 The Games card starts an endless run once media is ready. The direct link
 shows Play to unlock audio. A tapped square stays empty until it scrolls
 off the top. Fresh pictures enter only from the bottom. Up to four spoken

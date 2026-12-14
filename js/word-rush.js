@@ -55,6 +55,7 @@
             progress = null,
             closed = false,
             released = false,
+            reloadOnRetry = false,
             stopCelebration = null,
             stamp = 0;
 
@@ -79,7 +80,7 @@
             for (const s of slots) s.el.disabled = !playing || !s.item;
             go.hidden = mode !== 'ready' && mode !== 'error';
             go.disabled = go.hidden;
-            $('#wr-start span').textContent = mode === 'error' ? text.retry : text.play;
+            $('#wr-start span').textContent = reloadOnRetry ? text.reload : mode === 'error' ? text.retry : text.play;
             resumeButton.hidden = !paused;
             if (paused) resumeButton.focus({ preventScroll: true });
             if (!go.hidden) go.focus({ preventScroll: true });
@@ -578,11 +579,22 @@
                 screen('ready');
                 if (autoStart && ac.state === 'running' && !document.hidden) await begin();
             } catch (err) {
-                fail(err.message === text.empty ? text.empty : text.error);
+                // WordPress returns HTTP 400 for a logged-out private AJAX action.
+                reloadOnRetry = [400, 401, 403].includes(err.status);
+                if (reloadOnRetry) return fail(text.sessionError);
+                if (err.message === text.empty) return fail(text.empty);
+                fail(err.status || err.message === text.loadError ? text.loadError : text.error);
             }
         }
         async function begin() {
             if (closed || go.disabled) return;
+            if (reloadOnRetry) {
+                // A fresh Games page renews the credentials for both the deck and Practice.
+                const url = new URL(window.location.href);
+                url.searchParams.set('ll_demo', 'word-rush');
+                window.location.replace(url.href);
+                return;
+            }
             if (mode === 'error') return prepare(true);
             go.disabled = true;
             try {

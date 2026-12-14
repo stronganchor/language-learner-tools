@@ -29,15 +29,21 @@
             failed = false,
             heard = 0;
         let retries = 0,
+            retryAt = 0,
             loaded = 0;
 
-        async function request(url, init, read) {
+        async function request(url, init, read, timeout = 14000) {
             const controller = new AbortController();
             controllers.add(controller);
-            const timer = setTimeout(() => controller.abort(), 14000);
+            const timer = setTimeout(() => controller.abort(), timeout);
             try {
                 const response = await fetch(url, { ...init, signal: controller.signal });
-                if (!response.ok) throw new Error('Word Rush request failed');
+                if (!response.ok) {
+                    const error = new Error('Word Rush request failed');
+                    error.status = response.status;
+                    error.retryAfter = response.headers.get('Retry-After');
+                    throw error;
+                }
                 return await read(response);
             } finally {
                 controllers.delete(controller);
@@ -45,7 +51,17 @@
             }
         }
 
-        async function page() {
+        function canStart() {
+            // Match the first deal. Six decoded cards can still conflict with each other.
+            const board = [];
+            for (const card of ready) {
+                if (!board.some(other => clashes(card, other))) board.push(card);
+                if (board.length === 6) return true;
+            }
+            return false;
+        }
+
+        async function page(timeout) {
             const body = new URLSearchParams({
                 action: 'll_tools_word_rush_deck',
                 nonce: options.nonce,
@@ -55,11 +71,15 @@
             const result = await request(
                 options.ajaxUrl,
                 { method: 'POST', body, credentials: 'same-origin', cache: 'no-store' },
-                (r) => r.json()
+                (r) => r.json(),
+                timeout
             );
-            const data = result.data;
+            const data = result?.data;
+            if (result === 0 || result === -1 || data?.code === 'forbidden') {
+                throw Object.assign(new Error('Word Rush access denied'), { status: 403 });
+            }
             if (
-                !result.success ||
+                !result?.success ||
                 !Array.isArray(data?.words) ||
                 (data.more && (!data.cursor || cursor === data.cursor))
             ) {
@@ -68,6 +88,7 @@
             cursor = data.cursor || '';
             more = !!data.more;
             retries = 0;
+            retryAt = 0;
             waiting.push(...data.words);
         }
 
@@ -90,7 +111,7 @@
         }
 
         async function preload(word) {
-            if (closed || !word.id || !word.image || !word.audio) return;
+            if (closed || !word?.id || !word.image || !word.audio) return;
             try {
                 const [pic, buffer] = await Promise.all([
                     picture(word.image),
@@ -115,15 +136,39 @@
             }
         }
 
-        async function load(target, onLoad) {
+        // A page is read-only. Keep the same cursor until a complete response arrives.
+        async function readPage(deadline, starting) {
+            while (!closed) {
+                const wait = retryAt - performance.now();
+                if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+                if (closed) return false;
+                const remaining = deadline - performance.now();
+                if (remaining <= 0) throw new Error(options.text.loadError);
+                try {
+                    await page(Math.min(14000, remaining));
+                    return true;
+                } catch (error) {
+                    if (closed) return false;
+                    if (error.status && ![408, 429, 500, 502, 503, 504].includes(error.status)) throw error;
+                    const delay = [500, 1200][retries++];
+                    if (delay === undefined) throw new Error(options.text.loadError);
+                    const after = error.retryAfter;
+                    const backoff = Number.isFinite(Number(after)) ? Number(after) * 1000 : Date.parse(after) - Date.now();
+                    retryAt = performance.now() + Math.max(delay, backoff || 0);
+                    if (retryAt >= deadline) throw new Error(options.text.loadError);
+                    // Let the refill queue retry in the background if the first board can play.
+                    if (starting && canStart()) return false;
+                }
+            }
+            return false;
+        }
+
+        async function load(target, onLoad, starting = false) {
             // Keep one cursor owner. Do not stop at sparse progress windows.
             // A deadline limits consecutive unavailable windows or broken files.
             const deadline = performance.now() + 30000;
             while (!closed && ready.length < target && performance.now() < deadline) {
-                if (!waiting.length) {
-                    if (!more) break;
-                    await page();
-                }
+                if (!waiting.length && (!more || !(await readPage(deadline, starting)))) break;
                 const batch = waiting.splice(0, target - ready.length);
                 async function worker() {
                     while (!closed && batch.length) {
@@ -146,7 +191,7 @@
             }
             filling = load(28)
                 .catch(() => {
-                    failed = ++retries >= 2;
+                    failed = true;
                 })
                 .finally(() => {
                     filling = null;
@@ -155,7 +200,7 @@
 
         return {
             async prepare(count, onLoad) {
-                await load(count + 4, onLoad);
+                await load(count + 4, onLoad, true);
                 if (!closed && ready.length < 6) throw new Error(options.text.empty);
             },
             take(board) {
