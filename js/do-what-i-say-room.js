@@ -269,6 +269,15 @@ export function makeRoomExtras(env) {
             r.x+=r.w*.163;
             r.w=Math.min(r.w,(r.x-boy.x)*1.52);
             boy.w=Math.min(boy.w,(r.x-boy.x)*1.52);
+        } else {
+            // The chair back overlaps the cupboard in projection after a
+            // pull. Leave a finger-width area around the cupboard knobs.
+            const r=hits.chair, cab=hits.cupboard;
+            if(Math.abs(r.x-cab.x)<(r.w+cab.w)/2) {
+                const trim=Math.min(r.h*.24,Math.max(0,cab.y+Math.min(23,cab.h*.3)-(r.y-r.h/2)));
+                r.y+=trim/2;
+                r.h-=trim;
+            }
         }
     }
     return {pose,targets};

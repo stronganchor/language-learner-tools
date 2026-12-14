@@ -171,6 +171,12 @@ test('Do What I Say starts on load and accepts taps, swipes and drags through ev
         'chair-sit':()=>object('chair').tap(),
         'chair-stand':()=>object('boy').tap(),
     });
+    // Check the rendered DOM after rounding projected hit areas to CSS
+    // pixels. The chair must not steal taps on the cupboard after standing.
+    await page.setViewportSize({width:960,height:600});
+    await expect.poll(async ()=>(await point('cupboard')).x).toBeGreaterThan(480);
+    await object('cupboard').click({trial:true});
+    await object('chair').click({trial:true});
     await replayThrough('desk','pen-toss',{
         'paper-write':()=>object('pen').click(),
         'pen-toss':()=>object('pen').tap(),
