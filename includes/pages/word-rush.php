@@ -130,6 +130,11 @@ function ll_tools_word_rush_candidates(WP_Term $term, array $ids): ?array {
     $by_id = array_column($clips, 'audio_id', 'word_id');
     $memberships = ll_tools_get_object_term_ids_map(array_keys($by_id), 'word-category', $complete);
     if (!$complete) { return null; }
+    // Both targets and distractors must make sense without the quiz caption.
+    $captioned = ll_tools_wordset_games_captioned_words_from_memberships($memberships, (int) $term->term_id, $complete);
+    if (!$complete) { return null; }
+    $memberships = array_diff_key($memberships, $captioned);
+    if (!$memberships) { return []; }
     $categories = array_unique(array_merge(...array_values($memberships)));
     if (!$categories) { return []; }
     $terms = get_terms(['taxonomy' => 'word-category', 'include' => $categories, 'hide_empty' => false]);

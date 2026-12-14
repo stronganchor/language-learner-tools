@@ -14,8 +14,11 @@ Use `?ll_demo=word-rush`. Both the launcher and the authenticated, nonce-checked
 Only opening the game requests a deck. Starting at a random position in this
 user's progress index, the game reads successive pages and wraps once. Each
 card must belong to the course, be learned or in progress, and resolve a usable
-picture and published isolation recording. Lesson game settings do not limit
-the deck. Only a small buffer of pictures and recordings is preloaded.
+picture and published isolation recording. Like Bubble Pop, Word Rush excludes
+a word from targets and distractors if any lesson in this course shows its
+picture with a title or translation in a quiz prompt or answer. Lesson game
+settings do not limit the deck. Only a small buffer of pictures and recordings
+is preloaded.
 
 The Games card starts an endless run once media is ready. The direct link
 shows Play to unlock audio. A tapped square stays empty until it scrolls

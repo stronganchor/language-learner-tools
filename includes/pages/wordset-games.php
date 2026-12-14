@@ -903,7 +903,7 @@ function ll_tools_wordset_games_word_has_supported_image(array $word): bool {
     return !$is_animated_webp || $allow_animated_webp;
 }
 
-/** A caption intentionally supplies information that Bubble Pop cannot show. */
+/** A caption supplies information that picture-only games cannot show. */
 function ll_tools_wordset_games_category_has_caption($category, int $wordset_id, ?bool &$complete = null): bool {
     $term = ll_tools_resolve_word_category_term($category, $complete);
     if (!$term instanceof WP_Term) {
@@ -932,6 +932,12 @@ function ll_tools_wordset_games_bubble_captioned_words(array $word_ids, int $wor
         return [];
     }
 
+    return ll_tools_wordset_games_captioned_words_from_memberships($memberships, $wordset_id, $complete);
+}
+
+/** Reuse the current batch's lesson memberships before choosing a single lesson per word. */
+function ll_tools_wordset_games_captioned_words_from_memberships(array $memberships, int $wordset_id, ?bool &$complete = null): array {
+    $complete = true;
     $captioned_categories = [];
     $captioned_words = [];
     foreach ($memberships as $word_id => $category_ids) {

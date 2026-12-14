@@ -169,6 +169,42 @@ final class WordRushTest extends LL_Tools_TestCase
         $this->assertEqualsCanonicalizing(['isolation', 'question'], $card['practice_recording_types']);
     }
 
+    public function test_quiz_captions_exclude_the_whole_word_from_the_picture_deck(): void
+    {
+        $plain = $this->word();
+        $this->clip($plain, 'isolation');
+
+        $answers = $this->lesson(7970);
+        $prompt = $this->lesson(7970);
+        $source = $this->lesson(7970);
+        $inherited = $this->lesson(7970);
+        update_term_meta($answers, 'll_quiz_option_type', 'image_text_translation');
+        update_term_meta($prompt, 'll_quiz_prompt_type', 'image_text_title');
+        update_term_meta($source, 'll_quiz_prompt_type', 'image_text_translation');
+        ll_tools_set_category_wordset_owner($inherited, 7970, $source);
+
+        foreach ([$answers, $prompt, $inherited] as $cid) {
+            $this->clip($this->word(['correct_clean' => 5], $cid), 'isolation');
+        }
+        // The earlier picture-only lesson must not hide a captioned assignment.
+        $shared = $this->word();
+        wp_set_post_terms($shared, [$answers], 'word-category', true);
+        $this->clip($shared, 'isolation');
+
+        // Text on a separate audio prompt does not caption the picture choices.
+        $audio = $this->lesson(7970);
+        update_term_meta($audio, 'll_quiz_prompt_type', 'audio_text_title');
+        update_term_meta($audio, 'll_quiz_option_type', 'image');
+        $picture = $this->word(['incorrect' => 1], $audio);
+        $this->clip($picture, 'isolation');
+
+        $this->completeLlToolsSimulatedRequest();
+        $result = $this->request();
+        $this->assertTrue($result['success']);
+        $this->assertFalse($result['data']['more']);
+        $this->assertEqualsCanonicalizing([$plain, $picture], array_column($result['data']['words'], 'id'));
+    }
+
     public function test_shuffled_pages_wrap_without_skips_or_repeats_and_advance_past_sparse_windows(): void
     {
         $ids = [];
