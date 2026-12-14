@@ -6,6 +6,11 @@
         '-2': { limit: 1, gap: 2.2, travel: 15.5 },
     };
 
+    // Reserve the average isolation length for short clips. The original audio
+    // plays once at normal speed, leaving the remainder silent before the pace gap.
+    const callDuration = (item) => Math.max(1.4, item.buffer.duration);
+    const responseSeconds = 1.4;
+
     const multiplier = (streak) => Math.min(5, 1 + Math.floor(streak / 5));
 
     function open(options) {
@@ -160,7 +165,7 @@
                 slips: 0,
                 open: [],
                 effects: [],
-                spokenEnd: -1,
+                callEnd: -1,
                 audioEnd: 0,
                 holdUntil: 0,
                 lastBad: -1,
@@ -324,9 +329,10 @@
             gain.connect(ac.destination);
             src.start();
             listener = src;
-            run.audioEnd = ac.currentTime + w.buffer.duration;
-            run.spokenEnd = run.elapsed + w.buffer.duration;
-            s.prompt.spokenEnd = run.spokenEnd;
+            const duration = callDuration(w);
+            run.audioEnd = ac.currentTime + duration;
+            run.callEnd = run.elapsed + duration;
+            s.prompt.callEnd = run.callEnd;
         }
         function blip(ok) {
             const osc = ac.createOscillator(),
@@ -360,7 +366,7 @@
             const limit = recovery[r.pace]?.limit ?? 4;
             const gap = recovery[r.pace]?.gap ?? Math.max(0.025, 0.8 - r.pace * 0.102);
             if (r.open.length >= limit || r.elapsed < r.holdUntil ||
-                r.elapsed < r.spokenEnd + gap || ac.currentTime < r.audioEnd + 0.025) return;
+                r.elapsed < r.callEnd + gap || ac.currentTime < r.audioEnd + 0.025) return;
             const available = slots.filter(
                 (s) =>
                     s.item &&
@@ -374,7 +380,7 @@
             const choices = available.filter(
                 (s) =>
                     (s.y + (D * 0.42) / H) * 6.1 >=
-                    Math.min(5, Math.max(2.85 - 0.085 * r.pace, s.item.buffer.duration + 1.4))
+                    Math.min(5, Math.max(2.85 - 0.085 * r.pace, callDuration(s.item) + responseSeconds))
             );
             if (!choices.length) {
                 // A small deck may need a full pass before a new picture
@@ -474,9 +480,9 @@
             lastTick = t;
             r.elapsed += dt;
             // A queue with no recent hit is a warning even before anything
-            // scrolls away. Count from the end of speech, never during a long clip.
+            // scrolls away. Count from the end of the call, including its silence.
             if (r.open.length >= 2) {
-                const waiting = r.elapsed - Math.max(r.lastHit, r.open[0].prompt.spokenEnd);
+                const waiting = r.elapsed - Math.max(r.lastHit, r.open[0].prompt.callEnd);
                 if (waiting >= 5 && r.pace !== -2) {
                     setPace(-2);
                     hud();
@@ -487,7 +493,7 @@
             }
             let speed = 1 / (recovery[r.pace]?.travel ?? (9.3 - 0.4 * r.pace));
             for (const target of r.open) {
-                const remaining = target.prompt.spokenEnd + 1.4 - r.elapsed;
+                const remaining = target.prompt.callEnd + responseSeconds - r.elapsed;
                 if (remaining > 0) speed = Math.min(speed, Math.max(0, target.y + (D * 0.42) / H) / remaining);
             }
             r.time += dt * speed * 9;

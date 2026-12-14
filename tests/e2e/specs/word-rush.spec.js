@@ -69,7 +69,7 @@ async function mount(page, options) {
         'word-rush-ui', 'word-rush-deck', 'word-rush']) {
         await page.addScriptTag({path: path.join(root, 'js', script + '.js')});
     }
-    await page.evaluate((autoStart) => {
+    await page.evaluate(({autoStart, clipSeconds}) => {
         LLWordsetGames.init(document.querySelector('main'), {
             wordsetId: 77, visibleCategoryIds: [64], isLoggedIn: true, ajaxUrl: '/ajax',
             nonce: 'study', progressStorageScope: 'b'.repeat(32)
@@ -90,14 +90,20 @@ async function mount(page, options) {
         };
         const decode = AudioContext.prototype.decodeAudioData;
         AudioContext.prototype.decodeAudioData = async function (bytes) {
-            const buffer = await decode.call(this, bytes);
+            const buffer = clipSeconds
+                ? this.createBuffer(1, Math.round(clipSeconds * this.sampleRate), this.sampleRate)
+                : await decode.call(this, bytes);
             if (urls.has(bytes)) ids.set(buffer, parseInt(new URL(urls.get(bytes)).pathname.slice(1), 10));
             return buffer;
         };
         const start = AudioBufferSourceNode.prototype.start;
         window.heard = [];
+        window.starts = [];
         AudioBufferSourceNode.prototype.start = function (...args) {
-            if (ids.has(this.buffer)) window.heard.push(ids.get(this.buffer));
+            if (ids.has(this.buffer)) {
+                window.heard.push(ids.get(this.buffer));
+                window.starts.push({time: this.context.currentTime, duration: this.buffer.duration, rate: this.playbackRate.value});
+            }
             return start.apply(this, args);
         };
         window.exits = 0;
@@ -105,7 +111,7 @@ async function mount(page, options) {
             text: new Proxy({title: 'Word Rush'}, {get: (text, key) => text[key] || String(key)}),
             wordsetId: 77, autoStart, nonce: 'rush', ajaxUrl: '/ajax', onClose() { window.exits++; }
         });
-    }, !!options?.autoStart);
+    }, {autoStart: !!options?.autoStart, clipSeconds: options?.clipSeconds});
     return result;
 }
 
@@ -167,8 +173,18 @@ for (const mobile of [false, true]) {
             )).toBe(true);
             expect(decks[0]).toMatchObject({wordset_id: '77', nonce: 'rush'});
             expect(events).toEqual([]);
+            // Choose the lowest eligible first tile so it survives the two full intervals before tap three.
+            await page.evaluate(() => {
+                const random = Math.random;
+                Math.random = () => {
+                    if (!window.heard.length) return 0.999;
+                    Math.random = random;
+                    return random();
+                };
+            });
             await game.locator('#wr-start').click();
             await page.waitForFunction(() => window.heard.length >= 3, null, {timeout: 10000});
+            await page.evaluate(() => new Promise(requestAnimationFrame));
             const [first, second, third] = await page.evaluate(() => window.heard);
             expect(new Set([first, second, third]).size).toBe(3);
             const shape = await game.evaluate((root, columns) => {
@@ -224,7 +240,8 @@ for (const mobile of [false, true]) {
             await expect(game.locator('#wr-score')).toHaveText('25');
             await expect(game.locator('#wr-streak')).toHaveText('2');
             await expect(game.locator('#wr-multiplier')).toBeHidden();
-            await expect(game.locator('.meter .on')).toHaveCount(2);
+            // Three padded calls trigger backlog recovery before the wrong tap. Three hits then restore one bar.
+            await expect(game.locator('.meter .on')).toHaveCount(1);
             // The old refill would pop a new image into each gap after 550 ms.
             await page.waitForTimeout(750);
             expect(await page.evaluate(() => selected.length === 4 && selected.every(tile =>
@@ -259,6 +276,27 @@ for (const mobile of [false, true]) {
             expect(await page.evaluate(() => window.exits)).toBe(1);
             expect(errors).toEqual([]);
         });
+    });
+}
+
+for (const clipSeconds of [0.25, 2]) {
+    test('the next word waits for the full interval after a ' + clipSeconds + 's recording', async ({page}) => {
+        const {game, errors} = await mount(page, {clipSeconds});
+        await page.evaluate(() => {
+            window.gameTime = 1;
+            Object.defineProperty(AudioContext.prototype, 'currentTime', {configurable: true, get: () => window.gameTime});
+        });
+        await game.locator('#wr-start').click();
+        await page.waitForFunction(() => {
+            if (window.heard.length === 2) return true;
+            window.gameTime += 0.05;
+        }, null, {timeout: 5000});
+        const [first, second] = await page.evaluate(() => window.starts);
+        expect(first).toMatchObject({duration: clipSeconds, rate: 1});
+        const expected = Math.max(1.4, clipSeconds) + 0.8; // Starting pace still adds its own gap.
+        expect(second.time - first.time).toBeGreaterThanOrEqual(expected - 0.001);
+        expect(second.time - first.time).toBeLessThan(expected + 0.051);
+        expect(errors).toEqual([]);
     });
 }
 
@@ -473,6 +511,8 @@ test('two mistakes at top speed ease off immediately and the existing word still
     await expect(game.locator('#wr-score')).toHaveText('120');
     await expect(game.locator('#wr-multiplier')).toHaveText('×2');
     await page.waitForFunction(() => window.heard.length === 9);
+    // Even the fastest streak must give this tiny clip the full minimum plus the 25 ms gap.
+    expect(await page.evaluate(() => window.starts[8].time - window.starts[7].time)).toBeGreaterThanOrEqual(1.425 - 0.001);
     const distractor = () => game.evaluate(root => {
         const field = root.querySelector('.field').getBoundingClientRect();
         const img = [...root.querySelectorAll('.orb:not([hidden]) img')].find(pic => {
@@ -639,7 +679,7 @@ test('a backlog slows the board, waits for one word at a time and keeps running 
             }
             advance(1.7);
             const initial = travel();
-            advance(4);
+            advance(5); // Allow five seconds of waiting after the first word's padded interval.
             const slowed = travel();
             const open = () => root.querySelectorAll('.dots .on').length;
             let maxAfterRecovery = 0;

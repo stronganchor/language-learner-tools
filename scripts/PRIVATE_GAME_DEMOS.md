@@ -27,6 +27,11 @@ temporary failure on the next page lets play start while the deck refills.
 An access error during startup discards the partial board. Reload reopens
 the Word Rush link with fresh Games and Practice credentials.
 
+Each call, including a replay, reserves at least 1.4 seconds before the
+pace-dependent gap. This is the rounded average of a sample of eligible
+isolation clips. Short clips finish in silence and longer clips play in
+full. Picture travel and slowdown timing use the same padded duration.
+
 The Games card starts an endless run once media is ready. The direct link
 shows Play to unlock audio. A tapped square stays empty until it scrolls
 off the top. Fresh pictures enter only from the bottom. Up to four spoken
