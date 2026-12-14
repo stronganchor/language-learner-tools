@@ -1,5 +1,8 @@
 import * as T from './vendor/three-0.180.0.module.js';
 import { makeToy } from './do-what-i-say-toys.js';
+import { makeRoomExtras } from './do-what-i-say-room.js';
+import { makeDesk } from './do-what-i-say-desk.js';
+import { makePlaces } from './do-what-i-say-places.js';
 const { sin, cos, PI, min, max } = Math;
 const clamp = t => max(0, min(1, t));
 const ease = t => (t = clamp(t), t*t*(3-2*t));
@@ -303,7 +306,7 @@ export async function createScene(canvas, file) {
     }
     // Contact is a point *inside* the fingers. Rotating the wrist about it
     // keeps the knuckles on the panel and the fingertips on the handle.
-    function reach(side,view,contact,anchor,angles,amount,curl,shape,scale,spread) {
+    function reach(side,view,contact,anchor,angles,amount,curl,shape,scale,spread,tableReach) {
         if(amount<.003)return;
         const {sleeve,palm,hand}=arms[side>0?1:0];
         sleeve.visible=palm.visible=true;
@@ -312,17 +315,27 @@ export async function createScene(canvas, file) {
             mix(side*.5,angles.z,amount),'YXZ');
         anchor.x*=side;
         const wrist=contact.clone().sub(anchor.multiplyScalar(scale).applyQuaternion(palm.quaternion));
-        const rest=view.clone().add(v(side*.54,-1.79,-.74));
+        // Swing around the front row when reaching for a back toy.
+        // Keep the elbow high until the hand clears the table on its way back.
+        const {back,handoff=0}=tableReach||{};
+        const rest=view.clone().add(tableReach
+            ? v(side*(back ? 1.01:.54),-1.34,-.30)
+            : v(side*.54,-1.79,-.74));
         const arc=sin(amount*PI);
         palm.position.copy(rest).lerp(wrist,amount);
         palm.position.x+=side*.105*arc;
-        palm.position.y+=.19*arc;
+        palm.position.y+=(tableReach ? .35+.18*handoff:.19)*arc;
         palm.position.z+=.12*arc;
         const weights=hand.morphTargetInfluences;
         weights.fill(0);
         weights[1]=.42*(1-amount);
         weights[shape]+=curl;
         const elbow=view.clone().add(v(side*spread,-1.1,-.18));
+        if(tableReach)elbow.y+=.47+.41*phase(amount,0,.48)*handoff;
+        if(back) {
+            elbow.x+=side*.66;
+            elbow.y+=.42;
+        }
         elbow.x+=.13*(palm.position.x-view.x)+side*.06*arc;
         elbow.y+=.16*(palm.position.y-view.y)-.19;
         bend(sleeve,palm.position,elbow,palm.quaternion,scale);
@@ -365,19 +378,24 @@ export async function createScene(canvas, file) {
         head.position.y=4.04*body.scale.y;
         head.rotation.set(.055+.146*attention+.009*sin(time*1.9)+.055*nod+.02*voice,look+.025*sin(time*1.27),.033*sin(1.44*time)+.036*voice);
     }
-    function render({time,room,voice,state,action,reduced,drag}) {
+    const tools={T,world,group,model,mat,shape,block,sheet,oval,shadow,wallShadow,clock,
+        timber,v,phase,mix,reach,receive,bounds,teacher,camera,entrance,light,chest};
+    const extras=makeRoomExtras(tools), deskTop=makeDesk(tools), placesSet=makePlaces(tools);
+    function render({time,room,desk=false,places=false,voice,state,action,reduced,drag}) {
         const hits={};
         const a=action||{}, t=a.t||0;
         const object=a.id, verb=a.verb;
         const move=phase(t,.36,.695);
-        const lean=phase(t,.012,.343)*(1-phase(t,.712,1));
-        const exchange=verb==='give', delivered=state.cow==='given';
+        const distant=room&&['door','light','cupboard'].includes(object);
+        const lean=distant ? phase(t,.012,.251)*(1-phase(t,.818,1)) :
+            phase(t,.012,.343)*(1-phase(t,.712,1));
+        const exchange=verb==='give', delivered=state.cow==='given'||state.water==='give';
         const ready=exchange?phase(t,.04,.48):0;
         const attention=delivered ? 0.45:exchange?phase(t,0,.318)*(1-.55*phase(t,.75,1)):0;
         receive(delivered?5:exchange?ready*3+phase(t,.56,.674)+phase(t,.696,.964):0);
         const success=sin(PI*phase(t,.625,1));
         const narrow=clamp((1.27-ratio)/.39);
-        table.visible=!room;
+        table.visible=!room&&!desk&&!places;
         for (const arm of arms)arm.sleeve.visible=arm.palm.visible=false;
         const compressed=room?clamp((1.29-ratio)/.78):0;
         const dx=3.14-.93*compressed;
@@ -441,9 +459,11 @@ export async function createScene(canvas, file) {
         hemi.intensity=1.42+lit*.29;
         main.intensity=1.77+lit*.23;
         world.updateMatrixWorld();
-        if(room && action) {
+        if(distant && !reduced) {
             const knock=verb==='knock', cupboard=object==='cupboard', cordPull=object==='light';
-            const touch=phase(t,.123,.342)*(1-phase(t,.73,.924));
+            // Reach after passing the piano and plant, then fold the arms
+            // before stepping back between the foreground furniture.
+            const touch=phase(t,.241,.342)*(1-phase(t,.73,.819));
             const grasp=phase(t,.224,.341)*(1-phase(t,.688,.769));
             const side=object==='door'?-1:1;
             const aim=cupboard?chest.localToWorld(v(0,.62,.85)):
@@ -457,11 +477,9 @@ export async function createScene(canvas, file) {
                 follow.x-=(1.24-.47*compressed)*doorOpen;
                 follow.z+=doorOpen*1.39;
             }
-            if(!reduced) {
-                view.lerp(follow,lean*.944);
-                view.y-=.074*sin(lean*PI);
-                tilt+=lean*(cupboard ? 0.208:.111)*(1-compressed*.23);
-            }
+            view.lerp(follow,lean*.944);
+            view.y-=.074*sin(lean*PI);
+            tilt+=lean*(cupboard ? 0.208:.111)*(1-compressed*.23);
             if(cupboard) {
                 for(const s of sides) {
                     const part=s<0?west:east;
@@ -470,7 +488,7 @@ export async function createScene(canvas, file) {
                     const knob=part.localToWorld(v(-s*.97,0,.113));
                     reach(s,view,knob,v(-.10,.019,-.193),
                         v(.003,s*(.10+.31*turn),s*(.29+.34*grasp)),
-                        phase(t,.121+delay,.34+delay)*(1-phase(t,.732+delay,.928+delay)),
+                        phase(t,.239+delay,.34+delay)*(1-phase(t,.732+delay,.809+delay)),
                         .92*grasp,5,1.42,.81);
                 }
             } else if(cordPull) {
@@ -492,7 +510,7 @@ export async function createScene(canvas, file) {
                     touch,.91*grasp,5,1.49,1.17);
             }
         }
-        if(!room && !reduced) {
+        if(table.visible && !reduced) {
             if(verb==='give') {
                 const step=phase(t,0,.465)*(1-phase(t,.79,1));
                 view.z-=step*(portrait ? .69:1.31);
@@ -502,6 +520,10 @@ export async function createScene(canvas, file) {
                 tilt+=.024*lean;
             }
         }
+        const frame={room,desk,places,sw,sh,compressed,view,tilt,action,state,reduced,drag,time,portrait,ratio};
+        tilt=extras.pose({...frame,lean,distant});
+        tilt=deskTop.pose({...frame,tilt});
+        tilt=placesSet.pose({...frame,tilt});
         camera.position.copy(view);
         camera.rotation.x=-tilt;
         camera.updateMatrixWorld();
@@ -511,7 +533,12 @@ export async function createScene(canvas, file) {
             hits.handle=bounds(leaf.localToWorld(v(2.345,2.745,.28)),.69*entrance.scale.x,.64*entrance.scale.y);
             hits.light=bounds(light.localToWorld(v(0,.86,0)),1.68,1.99);
             hits.cupboard=bounds(chest.localToWorld(v(0,.62,.56)),3.3*chest.scale.x,1.78);
-            if(action) look=(object==='door'?-.34:.34)*lean;
+            extras.targets(hits);
+            if(action) look=Math.sign(hits[object].x-sw/2)*.34*lean;
+        } else if(desk) {
+            deskTop.targets(hits);
+        } else if(places) {
+            placesSet.targets(hits);
         } else {
             const spread=portrait?min(1,ratio/.57):1-.24*narrow;
             const teacherArea=bounds(v(0,3.56,-1.63),1.85,2.96);
@@ -523,12 +550,14 @@ export async function createScene(canvas, file) {
                 else base.set(column*1.023*spread,level+.021,1.69-.125*Math.abs(column));
                 pad.position.copy(base);pad.position.y-=.016;
                 pad.scale.setScalar(scale*1.14);
+                const rear=portrait && i<2;
                 const active=object===id, dragging=drag?.id===id;
                 const giving=active && verb==='give';
                 const taking=active && verb==='up';
                 const down=active && verb==='down';
                 const wasHeld=typeof state[id]==='number';
-                const handSide=active?a.side:dragging?drag.side:wasHeld?state[id]:1;
+                // The inner two toys swap sides if the phone turns mid-round.
+                const handSide=Math.sign(column);
                 const given=state[id]==='given';
                 const hold=v(handSide*(portrait ? 0.49:.965)*spread,portrait?2.78:2.85,portrait?2.24:1.91);
                 const loc=(wasHeld?hold:base).clone();
@@ -548,6 +577,14 @@ export async function createScene(canvas, file) {
                         loc.lerp(v(0,2.96,.23),.79*toward);
                     }
                     lift=clamp((loc.y-base.y)/(hold.y-base.y));
+                    // Keep a low toy over its own mat. Let it move sideways
+                    // once clear of the others and retrace the lane on release.
+                    const clear=phase(lift,.37,.98);
+                    const sideways=loc.x-base.x;
+                    const lane=base.x+.046*spread*Math.tanh(sideways/.15);
+                    const limit=wasHeld&&id==='cow' ? -.12:.24*spread;
+                    loc.x=mix(lane,handSide*max(limit,loc.x*handSide),clear);
+                    if(wasHeld)loc.z=mix(base.z,loc.z,clear);
                 }
                 if(taking) {
                     loc.lerp(hold,settle);
@@ -587,7 +624,7 @@ export async function createScene(canvas, file) {
                     const curl=wasHeld?1:mix(at,1,phase(t,.19,.35));
                     const open=giving?phase(t,.599,.712):down?phase(t,.642,.77):0;
                     const grip=curl*(1-open);
-                    const radius={ball:.489,lion:.245,bird:.295,cow:.252}[id];
+                    const radius={ball:.54,lion:.32,bird:.37,cow:.316}[id];
                     const y={ball:.44,lion:.278,bird:.349,cow:.313}[id];
                     const contact=v(s*radius,y,0).multiplyScalar(scale).applyQuaternion(toy.quaternion).add(loc);
                     contact.x+=s*(.11*(1-grip)+.09*arc*(1-grip));
@@ -600,7 +637,7 @@ export async function createScene(canvas, file) {
                     reach(s,view,contact,v(-.046,.01,-.124),
                         v(.16+.18*lift-.062*arc+.14*relaxing,s*(.31-.17*arc+.17*relaxing),s*(.46*relaxing-wristTurn)),
                         amount*(1-release),grip*(id==='ball' ? 0.56:.93),3,1.39*min(1,.56+scale*.65),
-                        mix(.79,1.16,lift)+.12*arc);
+                        mix(.79,1.16,lift)+.12*arc,{back:rear,handoff:giving ? phase(t,0,.35):0});
                     if(active)look=column*.108*lean*(giving?1-settle:1);
                 }
                 hits[id]=bounds(loc.clone().add(v(0,scale*.44,0)),scale*1.07,scale*1.12);

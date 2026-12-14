@@ -42,13 +42,29 @@ to `LLDoWhatISay.open()`. This preview uses a fixed set of recorded commands.
 It skips the lesson selector, public game catalog, study credit and offline exports.
 
 The current demo requires WebGL 2, Web Audio and gzip DecompressionStream.
-The learner can choose either chapter. Across ten toy turns, tap or swipe a
-toy up or down. Tap its empty mat to put it back. To give the cow, pick it
-up and drag it to the teacher or tap her. Across seven room turns, tap the
-closed door panel to knock, tap its handle to open it or swipe left to open
-and right to shut. Tap the cupboard or drag a panel outward or inward.
-Tap the light or pull its cord. The same targets support keyboard activation.
-Wrong actions replay the cue. A delayed hand hint models the gesture.
+The game enters the room immediately. Open the audio context in the Games card
+click and queue the first cue as soon as the scene and recording are ready.
+On a direct link, browsers may require a touch before audio becomes audible.
+Show the pulsing speaker until then and hold the hint timer. Chapters advance
+automatically. The four tabs let learners jump to another scene during a turn.
+Keyboard activation uses the same targets. Wrong actions replay the cue and
+a delayed hand hint models the gesture.
+
+- Room (14 turns). Tap the closed door panel to knock, the handle to open,
+  or swipe left to open and right to shut. Tap or drag the cupboard or lamp.
+  Find the clock, piano and flower. Pull the chair, sit, play, then stand.
+  Keep the chair and piano steps in order. The reach to the back wall begins
+  after the arms pass the piano and flower.
+- Desk (7 turns). Wash, wipe the stain, eat, write on the page, toss the
+  pencil, drink and hand over water. Write before giving up the pencil.
+  Drag the glass to the teacher or tap her after drinking.
+- Toys (10 turns). Tap or swipe toys up and down. Tap the empty mat to put
+  a toy back. Drag the cow to the teacher or tap her. Preserve opposite-side
+  pairs at both aspect ratios. Keep low drags over their own mats and lift
+  above the front row before crossing.
+- Places (7 turns). The teacher describes the apple's position. Tap a spot
+  or drag the apple. Either chair counts for a singular description.
+  Distinguish the two gaps between chairs and between chair and box.
 
 Only the teacher cues are bundled. The source classroom videos and Blender
 project stay outside the plugin. As with the other games, the launcher is private and the media URLs
@@ -69,8 +85,10 @@ teacher-only cuts from the First 14 collection plus the door knock and cow
 handoff from the full recording list. For cupboard-open.mp3 use the second
 take of “Ina dwolav hak” in 20251104 ber hak.mp4 from 77.321 to 78.367
 seconds. Encode each mono clip at 32 kHz and 80 kbps without file metadata.
-Run do-what-i-say.spec.js to exercise all 16 audio buffers
-and actions against the real model on phone and desktop layouts.
+The added cues come from the checked WAV collection in Recording-list.csv
+order. Room additions use 17–19, 32 and 122–124. Desk uses 24, 30, 42–44,
+56 and 58. Places uses 106–112. Run do-what-i-say.spec.js to exercise all
+37 recordings across 38 turns with the real model on phone and desktop.
 
 The Bingöl decks require reviewed clips. Other courses that opt into Dragon
 Hatchery with an owned starter can still teach with isolation audio alone.

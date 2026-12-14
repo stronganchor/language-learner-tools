@@ -50,7 +50,7 @@ dialog.ll-say button.talking {background:var(--gold)}
 .ll-say .ll-say-call {max-width:94vw; width:max-content;padding:8px 11px 10px 25px;gap:15px}
 .ll-say .ll-say-status {font-size:clamp(18px,3.2vmin,30px); letter-spacing:-.025em; color:var(--ivory)}
 .ll-say[data-mode="loading"] .ll-say-call,.ll-say[data-mode="error"] .ll-say-call {bottom:45%;padding:16px 22px}
-.ll-say .ll-say-chapters {display:flex;align-items:center;gap:6px;padding-left:12px;border-left:1px solid #fff5}
+.ll-say .ll-say-chapters {display:flex;align-items:center;gap:6px;padding-right:10px;border-right:1px solid #fff5}
 dialog.ll-say button.ll-say-tab {width:calc(var(--size)*.85);height:calc(var(--size)*.85);color:var(--ivory);background:transparent;box-shadow:none}
 dialog.ll-say button.ll-say-tab[aria-pressed=true] {color:#073c39;background:#a1e4cc}
 dialog.ll-say button.ll-say-start {background:var(--gold);box-shadow:0 3px 0 #bf701f,inset 0 0 0 2px #ffdf92}
@@ -58,8 +58,7 @@ dialog.ll-say button.ll-say-start {background:var(--gold);box-shadow:0 3px 0 #bf
 .ll-say .ll-say-meter i {display:block;border-radius:50%;width:clamp(10px,1.6vmin,16px);aspect-ratio:1;background:#39736b;box-shadow:inset 0 0 0 1.5px #78b1a1}
 .ll-say i.ll-say-now {background:var(--ivory);box-shadow:0 0 0 2px #769e89}
 .ll-say i.ll-say-done {background:var(--gold);box-shadow:inset 0 -2px #ca8131}
-.ll-say .ll-say-badge {width:25px;height:25px}
-.ll-say .ll-say-badge svg,.ll-say .ll-say-reward svg {width:100%;height:100%}
+.ll-say .ll-say-reward svg {width:100%;height:100%}
 .ll-say .ll-say-reward {position:absolute;inset:42% auto auto 44%;width:12%;height:15%;z-index:5;pointer-events:none;opacity:0;color:var(--gold);filter:drop-shadow(0 4px 0 #af5524)}
 .ll-say .ll-say-reward svg {stroke:#fff2b7}
 dialog.ll-say button.ll-say-target {
@@ -93,9 +92,16 @@ dialog.ll-say button[data-object=teacher],dialog.ll-say button[data-object$=Pad]
 dialog.ll-say button:not(.ll-say-target):active {scale:.94}
 @media (max-width:540px),(max-height:500px) {
     .ll-say .ll-say-call {gap:9px;padding:7px 8px 9px 16px;}
-    .ll-say .ll-say-chapters {gap:2px;padding-left:6px}
-    .ll-say .ll-say-bar {padding:4px 10px}
+    .ll-say .ll-say-chapters {gap:1px;padding-right:6px}
+    .ll-say .ll-say-meter {gap:clamp(2px,1vw,5px)}
+    .ll-say .ll-say-meter i {width:clamp(6px,2vw,10px)}
+    dialog.ll-say button.ll-say-tab {width:clamp(31px,9vw,42px);height:clamp(31px,9vw,42px)}
+    .ll-say .ll-say-bar {padding:4px 7px;gap:6px}
 }
+dialog.ll-say button.ll-say-voice.muted {
+    background:var(--gold);outline:4px solid white;animation:ll-say-sound 1s ease-in-out infinite;
+}
+@keyframes ll-say-sound {50% {scale:1.14}}
 @media (prefers-reduced-motion:reduce) {
     dialog.ll-say * {animation:none!important;transition:none!important}
 }

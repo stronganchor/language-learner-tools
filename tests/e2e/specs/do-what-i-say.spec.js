@@ -7,8 +7,8 @@ test.use({
     launchOptions:{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']},
 });
 
-test('Do What I Say uses taps, swipes and direct handoffs through both recorded chapters', async ({page})=>{
-    test.setTimeout(120000);
+test('Do What I Say starts on load and accepts taps, swipes and drags through every scene', async ({page})=>{
+    test.setTimeout(280000);
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.route(host+'**',r=>{
@@ -40,7 +40,7 @@ test('Do What I Say uses taps, swipes and direct handoffs through both recorded 
     },host);
     const game=page.locator('.ll-say');
     const play=game.locator('.ll-say-start');
-    const check=async n=>expect(game).toHaveAttribute('data-mode',n,{timeout:15000});
+    const check=async n=>expect(game).toHaveAttribute('data-mode',n,{timeout:30000});
     const cue=()=>page.evaluate(()=>window.heard.at(-1));
     const object=id=>game.locator('[data-object="'+id+'"]');
     const point=async (id,fraction=.5)=>{
@@ -61,7 +61,15 @@ test('Do What I Say uses taps, swipes and direct handoffs through both recorded 
         await drag(from,{x:from.x+dx,y:from.y+dy});
     };
     const choose=async (id,verb,index)=>{
-        if(verb==='give')return drag(await point(id),await point('teacher'));
+        if(id==='apple'&&verb!=='eat') {
+            const slot=verb==='on'?'on2':verb;
+            if(index%2)return object(slot).tap();
+            return drag(await point('apple'),await point(slot));
+        }
+        if(verb==='pull')return swipe(id,0,64);
+        if(verb==='stand')return swipe(id,0,-68);
+        if(verb==='wipe')return swipe(id,58,0);
+        if(verb==='give'||verb==='toss')return drag(await point(id),await point('teacher'));
         if(id==='door'&&verb==='open')return object('handle').click();
         if(id==='door'&&verb==='shut')return swipe(id,100,0);
         if(id==='cupboard'&&verb==='open')return swipe(id,-90,0,.25);
@@ -70,50 +78,64 @@ test('Do What I Say uses taps, swipes and direct handoffs through both recorded 
         if(verb==='down'&&id==='cow')return swipe(id,0,120);
         return object(id).tap();
     };
-    await check('ready');
-    await play.click();
+    // The first cue is queued without pressing anything. Direct links may
+    // still need the browser's first audio unlock gesture.
     await check('turn');
-    const first=await cue();
-    const toy=first.split('-')[0];
-    expect(first).toMatch(/-up$/);
+    await expect(play).toBeHidden();
+    const roomFirst=await cue();
+    expect(roomFirst).toMatch(/^(light-on|cupboard-open|door-knock|chair-pull|(clock|flower|piano)-find)$/);
     await game.locator('.ll-say-voice').click();
-    expect(await cue()).toBe(first);
-
-    // A cancelled touch must not pick up the toy or leave a stale drag
-    // that turns the next, deliberately wrong, swipe into a synthetic tap.
-    const touch=await page.context().newCDPSession(page);
-    const start=await point(toy);
-    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[start]});
-    await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...start,y:start.y-76}]});
-    await touch.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
-    await touch.detach();
-    await check('turn');
-    const before=await page.evaluate(()=>window.heard.length);
-    await swipe(toy,0,87);
-    await expect.poll(()=>page.evaluate(()=>window.heard.length)).toBeGreaterThan(before);
-    expect(await cue()).toBe(first);
-    await check('turn');
-    await expect(game.locator('.ll-say-done')).toHaveCount(0);
-    await expect(game.locator('[data-verb]')).toHaveCount(0);
+    expect(await cue()).toBe(roomFirst);
+    await expect(game.locator('.ll-say-target')).toHaveCount(8);
     const used=new Set();
-    for (const [part,size] of [10,7].entries()) {
+    const tab=chapter=>game.locator('[data-chapter="'+chapter+'"]');
+    for(const [chapter,size] of [['room',14],['desk',7],['toys',10],['places',7]]) {
+        await check('turn');
+        await expect(tab(chapter)).toHaveAttribute('aria-pressed','true');
+        if(chapter==='desk')await page.setViewportSize({width:1024,height:650});
+        if(chapter==='toys') {
+            await page.setViewportSize({width:390,height:844});
+            await expect.poll(async ()=>(await point('ball')).x).toBeLessThan(390);
+            const first=await cue();
+            const toy=first.split('-')[0];
+            expect(first).toMatch(/-up$/);
+            await game.locator('.ll-say-voice').click();
+            expect(await cue()).toBe(first);
+
+            // A cancelled touch must not pick up the toy or leave a stale drag
+            // that turns the next, deliberately wrong, swipe into a synthetic tap.
+            const touch=await page.context().newCDPSession(page);
+            const start=await point(toy);
+            await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[start]});
+            await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...start,y:start.y-76}]});
+            await touch.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+            await touch.detach();
+            await check('turn');
+            const before=await page.evaluate(()=>window.heard.length);
+            await swipe(toy,0,87);
+            await expect.poll(()=>page.evaluate(()=>window.heard.length)).toBeGreaterThan(before);
+            expect(await cue()).toBe(first);
+            await check('turn');
+            await expect(game.locator('.ll-say-done')).toHaveCount(0);
+            await expect(game.locator('[data-verb]')).toHaveCount(0);
+        }
         for(let i=0;i<size;i++) {
             await check('turn');
             await expect(game.locator('.ll-say-done')).toHaveCount(i);
             const name=await cue();
             used.add(name);
-            await choose(...name.split('-'),i);
-            await expect(game.locator('.ll-say-done')).toHaveCount(i+1);
-            await expect(game.locator('[data-verb]')).toHaveCount(0);
-        }
-        if(!part) {
-            await check('between');
-            await page.setViewportSize({width:1024,height:650});
-            await play.click();
+            await test.step(name,async()=>{
+                await choose(...name.split('-'),i);
+                if(i<size-1)await expect(game.locator('.ll-say-done')).toHaveCount(i+1);
+                await expect(game.locator('[data-verb]')).toHaveCount(0);
+            });
         }
     }
-    expect(used.size).toBe(16);
+    expect(used.size).toBe(37);
     await check('won');await play.click();await check('turn');
+    await tab('desk').click();
+    await check('turn');
+    await expect(object('water')).toBeVisible();
     await game.locator('.ll-say-exit').click();
     await expect(game).toHaveCount(0);
     expect(errors).toEqual([]);
