@@ -31,7 +31,9 @@ A distractor counts against the oldest open call and marks only that word
 as a retry. Letting a tile drift out slows the game without scoring an error.
 The first deliberate attempt records exposure. Each answer uses the online
 Practice tracker, including its recording type and retry queue. Pausing or
-closing flushes pending answers.
+closing flushes pending answers. Resuming after a pause or tab switch replays
+the newest unanswered recording from the beginning and preserves its retry
+state. If all calls have cleared, play continues without a replay.
 
 A clean tap earns 10 game points. The multiplier rises to 2×, 3×, 4× and
 5× on the fifth, tenth, fifteenth and twentieth consecutive first-try hits.

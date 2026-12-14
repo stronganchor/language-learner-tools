@@ -255,6 +255,55 @@ for (const mobile of [false, true]) {
     });
 }
 
+test('resuming replays only the newest unanswered recording and preserves retries', async ({page}) => {
+    const {game, events, errors} = await mount(page);
+    await page.evaluate(() => {
+        // Freeze at the second prompt so no new call can mask a missing or extra replay.
+        window.gameTime = 1;
+        Object.defineProperty(AudioContext.prototype, 'currentTime', {configurable: true, get: () => window.gameTime});
+        const start = AudioBufferSourceNode.prototype.start;
+        window.offsets = [];
+        AudioBufferSourceNode.prototype.start = function (...args) {
+            window.offsets.push(args[1] ?? 0);
+            return start.apply(this, args);
+        };
+    });
+    await game.locator('#wr-start').click();
+    await page.waitForFunction(() => {
+        if (window.heard.length === 2) return true;
+        window.gameTime += 0.1;
+    });
+    const [first, second] = await page.evaluate(() => window.heard);
+    const resume = async (expected, pending) => {
+        await expect(game).toHaveAttribute('data-mode', 'paused');
+        await game.locator('#wr-resume').click();
+        await expect(game).toHaveAttribute('data-mode', 'play');
+        expect(await page.evaluate(() => window.heard)).toEqual(expected);
+        await expect(game.locator('.dots .on')).toHaveCount(pending);
+    };
+    await game.locator('#wr-stop').click();
+    await resume([first, second, second], 2);
+    await answer(page, game, 1);
+    await game.evaluate(root => {
+        const wrong = [...root.querySelectorAll('.orb:not([hidden]) img')].find(img =>
+            !window.heard.includes(parseInt(new URL(img.src).pathname.slice(1), 10)));
+        wrong.parentElement.click();
+        Object.defineProperty(document, 'hidden', {configurable: true, value: true});
+        document.dispatchEvent(new Event('visibilitychange'));
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await resume([first, second, second, first], 1);
+    await answer(page, game, 0);
+    await game.locator('#wr-stop').click();
+    await resume([first, second, second, first], 0);
+    expect(await page.evaluate(() => window.offsets)).toEqual([0, 0, 0, 0]);
+    await expect(game.locator('#wr-score')).toHaveText('15');
+    await expect.poll(() => events.length).toBe(5);
+    expect(events.at(-1)).toMatchObject({word_id: first, is_correct: true, had_wrong_before: true});
+    expect(errors).toEqual([]);
+});
+
 for (const reducedMotion of ['no-preference', 'reduce']) {
     test('wrong taps show a distinct mark and corrections earn one coin with motion set to ' + reducedMotion, async ({page}) => {
         await page.emulateMedia({reducedMotion});

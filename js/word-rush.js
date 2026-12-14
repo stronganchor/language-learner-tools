@@ -313,15 +313,19 @@
             levels.forEach((s, i) => s.classList.toggle('on', i < r.pace));
             meter.setAttribute('aria-label', text.pace + ' ' + Math.max(0, r.pace));
         }
-        function sound(w) {
-            const src = ac.createBufferSource(),
+        function speak(s) {
+            const w = s.item,
+                src = ac.createBufferSource(),
                 gain = ac.createGain();
             src.buffer = w.buffer;
             gain.gain.value = w.gain;
             src.connect(gain);
             gain.connect(ac.destination);
             src.start();
-            return src;
+            listener = src;
+            run.audioEnd = ac.currentTime + w.buffer.duration;
+            run.spokenEnd = run.elapsed + w.buffer.duration;
+            s.prompt.spokenEnd = run.spokenEnd;
         }
         function blip(ok) {
             const osc = ac.createOscillator(),
@@ -383,13 +387,10 @@
             const oldest = Math.min(...choices.map((s) => s.item.called));
             const pool = choices.filter((s) => s.item.called === oldest);
             const s = pool[Math.floor(Math.random() * pool.length)];
-            const duration = s.item.buffer.duration;
-            listener = sound(s.item);
-            r.spokenEnd = r.elapsed + duration;
-            s.prompt = { errors: 0, spokenEnd: r.spokenEnd };
+            s.prompt = { errors: 0 };
+            speak(s);
             r.open.push(s);
             deck.call(s.item);
-            r.audioEnd = ac.currentTime + duration;
             hud();
         }
         function setPace(pace) {
@@ -516,6 +517,7 @@
         function pause() {
             if (mode !== 'play') return;
             cancelAnimationFrame(raf);
+            stopVoice();
             screen('paused');
             ac.suspend().catch(() => {});
             const current = ++stamp;
@@ -532,6 +534,13 @@
             try {
                 await ac.resume();
                 if (closed || mode !== 'paused') return;
+                if (document.hidden) {
+                    ac.suspend().catch(() => {});
+                    return;
+                }
+                // Reuse the newest unanswered call, including any earlier wrong taps.
+                const last = run.open.at(-1);
+                if (last) speak(last);
                 lastTick = ac.currentTime;
                 screen('play');
                 hud();
