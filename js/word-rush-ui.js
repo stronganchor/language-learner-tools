@@ -7,6 +7,7 @@
         play: '<path fill="currentColor" d="M6 4v16l13-8Z"/>',
         speaker: '<path fill="currentColor" d="M3 9h4l5-4v14l-5-4H3Z"/><path d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
         retry: '<path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/>',
+        upload: '<path d="M6 18a5 5 0 0 1-1-9.9 7 7 0 0 1 13.5 1.4A4.4 4.4 0 0 1 18 18M12 21V11m-4 4 4-4 4 4"/>',
         pause: '<path stroke-width="4" d="M8 5v14M16 5v14"/>',
     };
 
@@ -50,6 +51,7 @@
                             <button type="button" class="go" id="wr-resume" data-label="resume" hidden>${icon('play')}</button>
                             <div id="wr-detail"></div>
                         </div>
+                        <div class="wr-coin-shower" aria-hidden="true"></div>
                         <div class="wr-summary" hidden>
                             <div class="wr-emblem" aria-hidden="true">
                                 <span class="wr-gold"></span>
@@ -77,6 +79,12 @@
                             <h2 id="wr-record-label"></h2>
                             <span class="sr" data-copy="score"></span>
                             <b id="wr-final-score"></b>
+                            <div class="wr-earnings">
+                                <span class="wr-family-coin" aria-hidden="true"></span>
+                                <span class="sr" data-copy="coins"></span>
+                                <b id="wr-coins" dir="ltr"></b>
+                                <span id="wr-queued" role="img" data-label="queued" hidden>${icon('upload')}</span>
+                            </div>
                             <div class="wr-stats">
                                 <div><b id="wr-hits"></b><span data-copy="correct"></span></div>
                                 <div><b id="wr-peak"></b><span data-copy="peak"></span></div>
@@ -111,6 +119,46 @@
         // Avoid putting initial focus on the close button during loading.
         root.focus({preventScroll: true});
         return root;
+    }
+
+    // Stagger small wins and fire large ones rapidly. Only create coins in
+    // flight so even an endless run needs a bounded number of elements.
+    function showerCoins(root, count, reduced) {
+        if (!count || reduced.matches || !root.animate) return;
+        const layer = root.querySelector('.wr-coin-shower');
+        const interval = Math.max(16, Math.min(92, 1750 / count));
+        let launched = 0, next = 0;
+        function launch(now) {
+            if (!root.isConnected || reduced.matches) return;
+            // Limit catch-up after a slow frame or a backgrounded tab.
+            next = next ? Math.max(next, now - 2 * interval) : now;
+            const {clientWidth, clientHeight} = layer;
+            while (launched < count && next <= now) {
+                const coin = document.createElement('span');
+                coin.className = 'wr-family-coin';
+                const side = launched % 2 ? 1 : -1;
+                const offset = 10 + 32 * Math.random();
+                const drift = side * (18 + Math.random() * 28 - offset) * clientWidth / 100;
+                const height = clientHeight * (0.66 + Math.random() * 0.37);
+                const size = 0.72 + Math.random() * 0.52;
+                const turns = 1 + Math.floor(Math.random() * 2);
+                coin.style.left = 50 + side * offset + '%';
+                layer.append(coin);
+                const arc = Array.from({length: 17}, (_, i) => {
+                    const t = i / 16;
+                    const x = drift * t;
+                    const y = -4 * height * t * (1 - t);
+                    const lean = side * (t - 0.5) * 70;
+                    return {transform: `translate(${x}px, ${y}px) rotate(${lean}deg) rotateY(${t * 360 * turns}deg) scale(${size})`};
+                });
+                const flight = coin.animate(arc, 1120 + Math.random() * 440);
+                flight.onfinish = () => coin.remove();
+                launched++;
+                next += interval;
+            }
+            if (launched < count) requestAnimationFrame(launch);
+        }
+        requestAnimationFrame(launch);
     }
 
     // Two short showers arc up from the corners, behind the score and controls.
@@ -163,5 +211,5 @@
         return stop;
     }
 
-    window.LLWordRushUI = { mount, celebrate };
+    window.LLWordRushUI = { mount, showerCoins, celebrate };
 })();

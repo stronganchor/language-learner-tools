@@ -13,24 +13,33 @@ final class UserProgressPracticeRecordingTypesTest extends LL_Tools_TestCase
 
     public function test_word_rush_scores_isolation_hits_and_corrections_as_practice(): void
     {
-        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        [$uid, $child] = self::factory()->user->create_many(2, ['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($uid, $child));
         [$id, $cid, $ws] = $this->createScopedWordWithRecordingTypes([
             'question' => 'Find this', 'isolation' => 'Example',
         ]);
-        $events = [];
-        foreach ([[false, false], [true, true], [true, false]] as [$correct, $retry]) {
+        $target = [
+            'mode' => 'practice', 'word_id' => $id, 'category_id' => $cid, 'wordset_id' => $ws,
+            'payload' => [
+                'recording_type' => 'isolation', 'available_recording_types' => ['question', 'isolation'],
+                'game_slug' => 'word-rush', 'event_source' => 'word_rush',
+            ],
+        ];
+        // The first tap earns the exposure coin. A correction and a replayed batch earn no extra coins.
+        foreach ([[false, false, 1], [true, true, 1], [true, false, 2]] as [$correct, $retry, $coins]) {
+            $events = [];
+            if (!$retry) {
+                $events[] = $target + ['event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_exposure'];
+            }
             $events[] = [
-                'event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_outcome', 'mode' => 'practice',
-                'word_id' => $id, 'category_id' => $cid, 'wordset_id' => $ws,
+                'event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_outcome',
                 'is_correct' => $correct, 'had_wrong_before' => $retry,
-                'payload' => [
-                    'recording_type' => 'isolation', 'available_recording_types' => ['question', 'isolation'],
-                    'game_slug' => 'word-rush', 'event_source' => 'word_rush', 'wrong_hit' => !$correct,
-                ],
-            ];
+                'payload' => $target['payload'] + ['wrong_hit' => !$correct],
+            ] + $target;
+            $this->assertSame(count($events), ll_tools_process_progress_events_batch($uid, $events)['processed']);
+            $this->assertSame(count($events), ll_tools_process_progress_events_batch($uid, $events)['duplicates']);
+            $this->assertSame([$uid => $coins, $child => 0], array_column(ll_tools_family_points_standings($uid), 'points', 'id'));
         }
-        $stats = ll_tools_process_progress_events_batch($uid, $events);
-        $this->assertSame(3, (int) $stats['processed']);
         $row = ll_tools_get_user_word_progress_rows($uid, [$id])[$id];
         foreach (['incorrect', 'correct_after_retry', 'correct_clean'] as $counter) {
             $this->assertSame(1, (int) $row[$counter], $counter);

@@ -427,10 +427,53 @@ dialog#ll-wordrush[open] {
 #ll-wordrush[data-record="new"] #wr-record-label { color: #ffda62; }
 #ll-wordrush #wr-final-score {
     display: block;
-    margin: 6px 0 18px;
+    margin: 6px 0 12px;
     font: 900 clamp(48px, 13vw, 84px)/1.12 system-ui, sans-serif;
     color: var(--paper);
     letter-spacing: -.055em;
+}
+#ll-wordrush .wr-earnings {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .25em;
+    width: fit-content;
+    margin: 0 auto 20px;
+    padding: .16em .64em .18em .45em;
+    border-radius: 2em;
+    border: 1px solid #ffcb5459;
+    background: #322615;
+    color: #ffdc70;
+    font: 850 clamp(23px, 4vh, 32px)/1.15 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 0 28px #ffb9201a;
+}
+#ll-wordrush .wr-family-coin {
+    display: block;
+    width: 1.22em;
+    height: 1.22em;
+    background: url('../media/family-points-coin.svg') center / contain no-repeat;
+}
+#ll-wordrush #wr-queued {
+    position: absolute;
+    inset-inline-start: calc(100% + .4em);
+    color: var(--mist);
+}
+#ll-wordrush .wr-coin-shower {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+#ll-wordrush .wr-coin-shower .wr-family-coin {
+    position: absolute;
+    top: 100%;
+    margin-left: -.61em;
+    font-size: clamp(24px, 7vw, 44px);
+}
+@media (prefers-reduced-motion: reduce) {
+    #ll-wordrush .wr-coin-shower { display: none; }
 }
 #ll-wordrush .wr-stats {
     display: flex;
@@ -440,6 +483,10 @@ dialog#ll-wordrush[open] {
     padding: 16px 0;
     color: var(--mist);
     font-size: clamp(12px, 2.5vw, 15px);
+    background: #0d1933bf;
+}
+#ll-wordrush :is(#wr-record-label, #wr-final-score, .wr-stats) {
+    text-shadow: 0 1px 3px #090f23, 0 0 6px #090f23;
 }
 #ll-wordrush .wr-stats > div { flex: 1; padding-inline: 6px; }
 #ll-wordrush .wr-stats > div + div { border-inline-start: 1px solid #9fcaff33; }
@@ -472,6 +519,7 @@ dialog#ll-wordrush[open] {
     #ll-wordrush .wr-emblem .wr-gold { font-size: 44px; }
     #ll-wordrush #wr-record-label { font-size: 19px; }
     #ll-wordrush #wr-final-score { font-size: 40px; margin: 1px 0 6px; }
+    #ll-wordrush .wr-earnings { font-size: 19px; margin-bottom: 8px; }
     #ll-wordrush .wr-stats { padding: 5px 0; font-size: 12px; margin-bottom: 9px; }
 }
 @media (max-width: 520px) {

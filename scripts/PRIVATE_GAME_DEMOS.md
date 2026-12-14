@@ -31,6 +31,9 @@ Each call, including a replay, reserves at least 1.4 seconds before the
 pace-dependent gap. This is the rounded average of a sample of eligible
 isolation clips. Short clips finish in silence and longer clips play in
 full. Picture travel and slowdown timing use the same padded duration.
+Start a new call only when its picture is fully visible and its center is in
+the lower half of the play area. Wait for a fresh candidate if needed.
+Already called pictures remain playable above halfway, including on resume.
 
 Follow [Start games with one action](../docs/USER_INTERFACE_GUIDE.md#start-games-with-one-action).
 Both the Games card and direct link request audio immediately. The loading ring
@@ -63,6 +66,14 @@ best for this site and course under a lock. Only a confirmed improvement
 earns a trophy and confetti. A zero total reads the record without writing.
 These private, self-reported points are independent of Practice. Reduced
 motion keeps the feedback still and the trophy visible without confetti.
+
+The coin total on exit matches [family points](../docs/FAMILY_PROFILES.md#family-points).
+Count one coin for each successfully queued Practice exposure, including
+the first wrong attempt. Retries, corrections, and untouched pictures add
+no more coins. Only the Practice events credit the main page. Never submit
+the game score or the displayed coin count as extra family points. Show the
+upload icon while progress is pending. Launch one coin per exposure on
+exit, independent of the record request. Skip the shower for reduced motion.
 
 Test the server selection in `WordRushTest`, the counters in
 `UserProgressPracticeRecordingTypesTest` and the browser in the two Word Rush

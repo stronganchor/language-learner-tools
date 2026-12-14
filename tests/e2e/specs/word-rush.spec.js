@@ -15,7 +15,7 @@ const shortPage = {json: {success: true, data: {
 }}};
 const unavailable = {status: 503, json: {success: false, data: {code: 'deck_unavailable'}}};
 
-async function serve(page, {hold, tiny, deckResponse, best = 0, failScore, holdScore} = {}) {
+async function serve(page, {hold, tiny, deckResponse, best = 0, failScore, holdScore, holdProgress} = {}) {
     const events = [], decks = [], scores = [], errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route(host + '**', async route => {
@@ -23,6 +23,7 @@ async function serve(page, {hold, tiny, deckResponse, best = 0, failScore, holdS
         const file = new URL(request.url()).pathname.slice(1);
         if (!file) return route.fulfill({contentType: 'text/html', body:
             '<main><section data-ll-wordset-games-root><canvas data-ll-wordset-game-canvas></canvas></section></main>'});
+        if (file === 'media/family-points-coin.svg') return route.fulfill({path: path.join(root, file)});
         if (file.endsWith('.svg')) return route.fulfill({contentType: 'image/svg+xml', headers: {'Cache-Control': 'no-store'}, body:
             '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><text y="64">' + file + '</text></svg>'});
         if (file.endsWith('.mp3')) return route.fulfill({path: path.join(root, 'media/daily-transcription-audio-prime.mp3')});
@@ -53,6 +54,7 @@ async function serve(page, {hold, tiny, deckResponse, best = 0, failScore, holdS
         if (form.get('action') === 'll_user_study_progress_batch') {
             expect(form.get('nonce')).toBe('study');
             events.push(...JSON.parse(form.get('events')));
+            if (holdProgress) await holdProgress;
             return route.fulfill({json: {success: true, data: {}}});
         }
         return route.abort();
@@ -101,8 +103,17 @@ async function mount(page, options) {
         window.starts = [];
         AudioBufferSourceNode.prototype.start = function (...args) {
             if (ids.has(this.buffer)) {
-                window.heard.push(ids.get(this.buffer));
-                window.starts.push({time: this.context.currentTime, duration: this.buffer.duration, rate: this.playbackRate.value});
+                const id = ids.get(this.buffer);
+                // Measure the actual moving square on the frame the learner hears the word.
+                const field = document.querySelector('#ll-wordrush .field').getBoundingClientRect();
+                const tile = document.querySelector('.orb img[src="' + location.origin + '/' + id + '.svg"]')
+                    .parentElement.getBoundingClientRect();
+                window.heard.push(id);
+                window.starts.push({
+                    time: this.context.currentTime, duration: this.buffer.duration, rate: this.playbackRate.value,
+                    center: (tile.top + tile.height / 2 - field.top) / field.height,
+                    bottom: tile.bottom - field.bottom
+                });
             }
             return start.apply(this, args);
         };
@@ -145,6 +156,13 @@ async function answer(page, game, index) {
     await page.waitForFunction(i => window.heard.length > i, index);
     const id = await page.evaluate(i => window.heard[i], index);
     await game.locator('.orb:not([hidden]) img[src="' + host + id + '.svg"]').evaluate(img => img.parentElement.click());
+}
+
+function expectLowerHalf(calls) {
+    for (const call of calls) {
+        expect(call.center).toBeGreaterThanOrEqual(0.5);
+        expect(call.bottom).toBeLessThanOrEqual(0.5); // Allow a fractional CSS pixel.
+    }
 }
 
 async function expectResult(game, state) {
@@ -191,6 +209,33 @@ test('the private deck continues beyond the initial batch without dealing confli
 for (const mobile of [false, true]) {
     test.describe(mobile ? 'Word Rush on phone' : 'Word Rush on desktop', () => {
         test.use(mobile ? {hasTouch: true, viewport: {width: 390, height: 844}} : {viewport: {width: 1366, height: 860}});
+        test('new calls wait for a lower-half picture when the last few drift too high', async ({page}) => {
+            const {game, errors} = await mount(page, {tiny: true, blockAudio: true});
+            await expect(game.locator('#wr-unlock')).toBeVisible();
+            await page.evaluate(() => {
+                window.gameTime = 1;
+                Object.defineProperty(AudioContext.prototype, 'currentTime', {configurable: true, get: () => window.gameTime});
+                Math.random = () => 0; // Exercise the highest eligible row first.
+            });
+            await page.evaluate(() => window.allowAudio());
+            await expect(game).toHaveAttribute('data-mode', 'play');
+            const result = await page.evaluate(async () => {
+                const advance = async () => {
+                    window.gameTime += 0.1;
+                    await new Promise(requestAnimationFrame);
+                };
+                // All six initial tiles have crossed halfway before the third call is due.
+                for (let i = 0; i < 50; i++) await advance();
+                const beforeRefill = window.heard.length;
+                for (let i = 0; i < 240 && window.heard.length < 3; i++) await advance();
+                return {beforeRefill, calls: window.starts};
+            });
+            expect(result.beforeRefill).toBe(2);
+            expect(result.calls).toHaveLength(3);
+            expectLowerHalf(result.calls);
+            expect(errors).toEqual([]);
+        });
+
         test('rounded squares accept all open calls in any order and count one wrong attempt on the oldest', async ({page}) => {
             const {game, events, decks, scores, errors} = await mount(page, {blockAudio: true});
             await expect(game.locator('#wr-unlock')).toBeVisible();
@@ -291,6 +336,7 @@ for (const mobile of [false, true]) {
             await game.locator('#wr-close').click();
             await expectResult(game, 'new');
             await expect(game.locator('#wr-final-score')).toHaveText('25');
+            await expect(game.locator('#wr-coins')).toHaveText('+3');
             await expect(game.locator('#wr-hits')).toHaveText('3');
             await expect(game.locator('#wr-peak')).toHaveText('2');
             await expect(game.locator('#wr-best')).toBeHidden();
@@ -332,6 +378,7 @@ test('resuming replays only the newest unanswered recording and preserves retrie
     await page.evaluate(() => {
         // Freeze at the second prompt so no new call can mask a missing or extra replay.
         window.gameTime = 1;
+        Math.random = () => 0; // The first picture will be above halfway on replay.
         Object.defineProperty(AudioContext.prototype, 'currentTime', {configurable: true, get: () => window.gameTime});
         const start = AudioBufferSourceNode.prototype.start;
         window.offsets = [];
@@ -366,6 +413,7 @@ test('resuming replays only the newest unanswered recording and preserves retrie
         document.dispatchEvent(new Event('visibilitychange'));
     });
     await resume([first, second, second, first], 1);
+    expect(await page.evaluate(() => window.starts.at(-1).center)).toBeLessThan(0.5);
     await answer(page, game, 0);
     await game.locator('#wr-stop').click();
     await resume([first, second, second, first], 0);
@@ -438,6 +486,8 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
         await expect(game.locator('#wr-streak')).toHaveText('0');
         await game.locator('#wr-close').click();
         await expectResult(game, 'new');
+        await expect(game.locator('#wr-coins')).toHaveText('+1');
+        await expect(game.locator('.wr-coin-shower .wr-family-coin')).toHaveCount(reducedMotion === 'reduce' ? 0 : 1);
         await expect(game.locator('canvas.wr-confetti')).toHaveCount(reducedMotion === 'reduce' ? 0 : 1);
         await game.locator('#wr-close').click();
         await expect(game).toHaveCount(0);
@@ -662,12 +712,14 @@ test('the multiplier rewards each clean milestone and an expired call resets it 
     expect(milestones).toEqual([
         [4, 40, null], [5, 60, '×2'], [10, 170, '×3'], [15, 330, '×4'], [20, 540, '×5'], [21, 590, '×5']
     ]);
+    expectLowerHalf(await page.evaluate(() => window.starts));
     await expect(game.locator('#wr-streak')).toHaveText('0');
     await expect(game.locator('#wr-multiplier')).toBeHidden();
     await expect(game.locator('#wr-score')).toHaveText('590');
     await game.locator('#wr-close').click();
     await expectResult(game, 'below');
     await expect(game.locator('#wr-final-score')).toHaveText('590');
+    await expect(game.locator('#wr-coins')).toHaveText('+21');
     await expect(game.locator('#wr-best')).toHaveText('750');
     await expect(game.locator('#wr-peak')).toHaveText('21');
     await expect(game.locator('.wr-confetti')).toHaveCount(0);
@@ -679,15 +731,22 @@ test('the multiplier rewards each clean milestone and an expired call resets it 
 });
 
 test('a failed score check can be retried without awarding points or Practice credit twice', async ({page}) => {
-    const {game, scores, events, errors} = await mount(page, {best: 5, failScore: true});
+    let release;
+    const holdProgress = new Promise(resolve => { release = resolve; });
+    const {game, scores, events, errors} = await mount(page, {best: 5, failScore: true, holdProgress});
     await answer(page, game, 0);
     await page.keyboard.press('Escape');
     await expectResult(game, 'error');
+    await expect(game.locator('#wr-coins')).toHaveText('+1');
+    await expect(game.locator('#wr-queued')).toBeVisible();
     await expect(game.locator('#wr-final-score')).toHaveText('10');
     await expect(game.locator('.wr-confetti')).toHaveCount(0);
     await game.locator('#wr-retry-score').click();
     await expectResult(game, 'new');
     await expect(game.locator('#wr-best')).toHaveText('5');
+    release();
+    await expect(game.locator('#wr-queued')).toBeHidden();
+    await expect(game.locator('#wr-coins')).toHaveText('+1');
     await expect(game.locator('#wr-final-score')).toHaveText('10');
     await expect(game.locator('.wr-confetti')).toHaveCount(1);
     await game.locator('#wr-done').click();
@@ -784,12 +843,75 @@ test('a backlog slows the board, waits for one word at a time and keeps running 
     await game.locator('#wr-close').click();
     await expectResult(game, 'none');
     await expect(game.locator('#wr-final-score')).toHaveText('0');
+    await expect(game.locator('#wr-coins')).toHaveText('+0');
+    await expect(game.locator('.wr-coin-shower .wr-family-coin')).toHaveCount(0);
     await expect(game.locator('.wr-confetti')).toHaveCount(0);
     await game.locator('#wr-done').click();
     expect(await page.evaluate(() => LLFlashcards.ProgressTracker.getQueueSize())).toBe(0);
     expect(events).toEqual([]);
     expect(errors).toEqual([]);
 });
+
+test('a first wrong attempt earns its Practice coin even if the player exits before correcting it', async ({page}) => {
+    const {game, events} = await mount(page);
+    await page.waitForFunction(() => window.heard.length === 1);
+    await game.evaluate(root => {
+        const wrong = [...root.querySelectorAll('.orb:not([hidden]) img')].find(img =>
+            !window.heard.includes(parseInt(new URL(img.src).pathname.slice(1), 10)));
+        wrong.parentElement.click();
+        root.querySelector('#wr-close').click();
+    });
+    await expectResult(game, 'none');
+    await expect(game.locator('#wr-hits')).toHaveText('0');
+    await expect(game.locator('#wr-coins')).toHaveText('+1');
+    await expect.poll(() => events.map(e => e.event_type)).toEqual(['word_exposure', 'word_outcome']);
+});
+
+for (const count of [10, 100]) {
+    test('a run earning ' + count + ' family coins launches exactly that many on exit', async ({page}) => {
+        await page.setViewportSize({width: 390, height: 844});
+        const {game, errors, events} = await mount(page, {tiny: true, blockAudio: true, best: 10000});
+        await expect(game.locator('#wr-unlock')).toBeVisible();
+        await game.evaluate(async (root, target) => {
+            // Step the game clock until all the calls have been answered. Use
+            // real time for the shower and count each coin as it enters the DOM.
+            const frame = window.requestAnimationFrame.bind(window);
+            let now = 0, tick, answered = 0;
+            Object.defineProperty(AudioContext.prototype, 'currentTime', {configurable: true, get: () => now});
+            window.requestAnimationFrame = cb => { tick = cb; return 1; };
+            try {
+                root.querySelector('#wr-unlock').click();
+                while (!tick) await new Promise(resolve => frame(resolve));
+                while (answered < target && now < target * 10) {
+                    if (window.heard.length > answered) {
+                        const src = location.origin + '/' + window.heard[answered++] + '.svg';
+                        root.querySelector('.orb:not([hidden]) img[src="' + src + '"]').parentElement.click();
+                    }
+                    now += 0.1;
+                    tick();
+                }
+            } finally {
+                window.requestAnimationFrame = frame;
+                delete AudioContext.prototype.currentTime;
+            }
+            window.launched = 0;
+            const layer = root.querySelector('.wr-coin-shower');
+            new MutationObserver(changes => {
+                for (const change of changes) window.launched += change.addedNodes.length;
+            }).observe(layer, {childList: true});
+            root.querySelector('#wr-close').click();
+        }, count);
+        await expectResult(game, 'below');
+        await expect(game.locator('#wr-coins')).toHaveText('+' + count);
+        await expect(game.locator('.wr-earnings .wr-family-coin')).toHaveCSS('background-image', /family-points-coin\.svg/);
+        await expect(game.locator('.wr-coin-shower')).toHaveCSS('pointer-events', 'none');
+        await expect.poll(() => page.evaluate(() => window.launched)).toBe(count);
+        await expect(game.locator('.wr-coin-shower .wr-family-coin')).toHaveCount(0);
+        expect(await page.evaluate(() => window.launched)).toBe(count);
+        await expect.poll(() => events.filter(e => e.event_type === 'word_exposure').length).toBe(count);
+        expect(errors).toEqual([]);
+    });
+}
 
 test('closing while the private deck is loading cannot reopen the game or queue answers', async ({page}) => {
     let release;

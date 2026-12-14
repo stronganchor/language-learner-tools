@@ -13680,6 +13680,15 @@
                     event_source: 'word_rush', ...(!correct && { wrong_hit: true })
                 }) : null;
             },
+            // A final flush can resolve while another batch is still queued.
+            // Keep the results indicator in sync until the player leaves.
+            watchPending(update) {
+                const event = 'lltools:offline-sync-state-changed';
+                const check = () => update(tracker.hasPendingWordsetSync(ctx.wordsetId, { includeDeferred: true }));
+                $(document).on(event, check);
+                check();
+                return () => $(document).off(event, check);
+            },
             flush,
             destroy() {
                 const pending = flush();

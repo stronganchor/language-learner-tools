@@ -65,6 +65,7 @@
             waitingToStart = false,
             reloadOnRetry = false,
             stopCelebration = null,
+            stopWatching = null,
             stamp = 0;
 
         function screen(newMode, message = '') {
@@ -166,6 +167,7 @@
                 pace: 0,
                 started: false,
                 hits: 0,
+                coins: 0,
                 score: 0,
                 streak: 0,
                 peak: 0,
@@ -374,12 +376,14 @@
             const gap = recovery[r.pace]?.gap ?? Math.max(0.025, 0.8 - r.pace * 0.102);
             if (r.open.length >= limit || r.elapsed < r.holdUntil ||
                 r.elapsed < r.callEnd + gap || ac.currentTime < r.audioEnd + 0.025) return;
+            // Pick on the playback frame. Wait for a fully visible picture
+            // whose center still has at least half the field to travel.
             const available = slots.filter(
                 (s) =>
                     s.item &&
                     !s.prompt &&
-                    s.y < 1 - (D * 0.39) / H &&
-                    s.y > 0.04 &&
+                    s.y >= 0.5 &&
+                    s.y <= 1 - (D * 0.5) / H &&
                     r.elapsed - s.appeared >= (s.appeared ? 0.2 : 0)
             );
             // Reserve enough travel time at full speed. Long isolation clips
@@ -440,13 +444,13 @@
             // Only deliberate attempts can affect saved Practice. Each heard word
             // keeps its own retry state, even if another prompt is answered first.
             const target = ok ? s : r.open[0];
-            if (
-                (!target.prompt.errors && !progress.expose(target.item)) ||
-                !progress.outcome(target.item, ok, target.prompt.errors > 0)
-            ) {
-                fail(text.sync);
-                return;
+            // The main page counts each Practice exposure as one coin. Count it
+            // here once, even if the first tap was wrong and a correction follows.
+            if (!target.prompt.errors) {
+                if (!progress.expose(target.item)) return fail(text.sync);
+                r.coins++;
             }
+            if (!progress.outcome(target.item, ok, target.prompt.errors > 0)) return fail(text.sync);
             let earned = 0;
             if (ok) {
                 const p = { x: s.x, y: s.y * H, t };
@@ -661,7 +665,7 @@
             $('#wr-best').textContent = points.format(previous);
             $('#wr-best').parentElement.hidden = previous === 0;
             retryScore.hidden = status !== 'error';
-            announcement.textContent = text.score + ' ' + run.score + '. ' + label;
+            announcement.textContent = text.score + ' ' + run.score + '. ' + text.coins + ' ' + run.coins + '. ' + label;
         }
         async function saveScore() {
             const score = run.score;
@@ -705,10 +709,17 @@
             releaseGame();
             screen('result');
             $('#wr-final-score').textContent = points.format(run.score);
+            $('#wr-coins').textContent = '+' + points.format(run.coins);
+            if (run.coins) {
+                const queued = $('#wr-queued');
+                queued.title = text.queued;
+                stopWatching = progress.watchPending(pending => { queued.hidden = !pending; });
+            }
             $('#wr-hits').textContent = run.hits;
             $('#wr-peak').textContent = run.peak;
             done.focus({ preventScroll: true });
             saveScore();
+            window.LLWordRushUI.showerCoins(root, run.coins, reduced);
         }
         function close() {
             if (closed) return;
@@ -718,6 +729,7 @@
             closed = true;
             releaseGame();
             stopCelebration?.();
+            stopWatching?.();
             window.removeEventListener('pagehide', close);
             root.close();
             root.remove();
