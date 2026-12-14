@@ -14,6 +14,7 @@
         const game = $('.game'),
             field = $('.field'),
             lanes = $('.lanes'),
+            feedback = $('.wr-feedback'),
             canvas = $('canvas'),
             gfx = canvas.getContext('2d');
         const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -42,7 +43,6 @@
             slots = [],
             raf = 0,
             particles = [],
-            sparks = [],
             streams = [],
             lastTick = 0,
             deck = null,
@@ -80,7 +80,7 @@
             H = height;
             const step = H / rows;
             const ratio = Math.min(2, devicePixelRatio || 1);
-            D = Math.floor(Math.min((W / cols) * 0.84, step * 0.91));
+            D = Math.floor(Math.min((W / cols) * 0.94, step * 0.97));
             canvas.width = Math.round(W * ratio);
             canvas.height = Math.round(H * ratio);
             gfx.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -132,7 +132,7 @@
             cancelAnimationFrame(raf);
             lanes.replaceChildren();
             slots = [];
-            sparks = [];
+            feedback.replaceChildren();
             streams = [];
             particles = [];
             run = {
@@ -143,6 +143,7 @@
                 streak: 0,
                 slips: 0,
                 open: [],
+                effects: [],
                 spokenEnd: -1,
                 audioEnd: 0,
                 holdUntil: 0,
@@ -189,6 +190,48 @@
                     ')';
             }
         }
+        // Effects live above the moving tiles, independent of the emptied slot.
+        // Using game time keeps them in sync across pause and resume.
+        function showFeedback(s, ok) {
+            const el = document.createElement('div');
+            el.className = ok ? 'wr-coin' : 'wr-wrong';
+            if (ok) {
+                const coin = document.createElement('span');
+                coin.className = 'wr-gold';
+                el.append(coin);
+            }
+            const size = ok ? clamp(D * 0.46, 36, 68) : Math.min(D * 0.78, 108);
+            const x = s.x - size / 2;
+            const y = clamp(s.y * H - size / 2, size * (ok ? 0.55 : 0.06), H - size * 1.08);
+            el.style.fontSize = size + 'px';
+            feedback.append(el);
+            run.effects.push({ el, ok, x, y, size, start: run.elapsed });
+        }
+        function paintFeedback() {
+            const effects = run.effects;
+            for (let i = effects.length - 1; i >= 0; i--) {
+                const { el, ok, x, y, size, start } = effects[i];
+                const k = (run.elapsed - start) / (ok ? 0.72 : 0.5);
+                if (k >= 1) {
+                    el.remove();
+                    effects.splice(i, 1);
+                    continue;
+                }
+                let dx = 0, dy = 0, scale = 1;
+                if (!reduced.matches && ok) {
+                    const lift = Math.min(size * 1.85, y - size * 0.08);
+                    dy = -lift * k * (2 - k);
+                    scale = 0.9 + 0.15 * Math.sin(Math.PI * k);
+                    // Show the face on arrival and at the apex, turning edge-on in between.
+                    const turn = clamp((k - 0.13) / 0.55, 0, 1);
+                    el.firstChild.style.transform = 'scaleX(' + (0.16 + 0.84 * Math.abs(Math.cos(Math.PI * turn))) + ')';
+                } else if (!reduced.matches) {
+                    dx = size * 0.085 * Math.sin(6 * Math.PI * k) * (1 - k) ** 2;
+                }
+                el.style.transform = 'translate3d(' + (x + dx) + 'px,' + (y + dy) + 'px,0) scale(' + scale + ')';
+                el.style.opacity = Math.min(1, (1 - k) * 3.5);
+            }
+        }
         function paint() {
             const g = gfx,
                 t = run.elapsed,
@@ -229,46 +272,7 @@
                 g.restore();
             }
             streams = streams.filter((f) => t - f.t < 0.33);
-            for (const f of sparks) {
-                const k = (t - f.t) / 0.36;
-                if (k >= 1) continue;
-                g.save();
-                g.translate(f.x, f.y);
-                g.globalAlpha = 1 - k * k;
-                g.strokeStyle = f.ok ? '#68ffe1' : '#ff797e';
-                g.fillStyle = g.strokeStyle;
-                g.lineWidth = 4 * (1 - k) + 1;
-                g.lineCap = 'round';
-                if (!reduced.matches) {
-                    g.beginPath();
-                    const side = D * (0.74 + k * 0.36);
-                    if (g.roundRect) g.roundRect(-side / 2, -side / 2, side, side, side * 0.2);
-                    else g.rect(-side / 2, -side / 2, side, side);
-                    g.stroke();
-                    for (let n = 0; n < 11; n++) {
-                        const theta = n * 2.4,
-                            dist = D * (0.38 + (0.31 + 0.18 * Math.cos(n * 3)) * k);
-                        g.beginPath();
-                        g.arc(Math.sin(theta) * dist, Math.cos(theta) * dist, 3.1 * (1 - k), 0, Math.PI * 2);
-                        g.fill();
-                    }
-                }
-                g.lineWidth = 4.5;
-                g.beginPath();
-                if (f.ok) {
-                    g.moveTo(-11, 0);
-                    g.lineTo(-3, 8);
-                    g.lineTo(12, -10);
-                } else {
-                    g.moveTo(-9, -9);
-                    g.lineTo(9, 9);
-                    g.moveTo(9, -9);
-                    g.lineTo(-9, 9);
-                }
-                g.stroke();
-                g.restore();
-            }
-            sparks = sparks.filter((f) => t - f.t < 0.36);
+            paintFeedback();
             if (flash > 0 && !reduced.matches) {
                 g.fillStyle = 'rgba(72,255,210,' + flash * 0.17 + ')';
                 g.fillRect(0, 0, W, H);
@@ -405,9 +409,9 @@
                 fail(text.sync);
                 return;
             }
-            const p = { x: s.x, y: s.y * H, t, ok };
-            sparks.push(p);
+            showFeedback(s, ok);
             if (ok) {
+                const p = { x: s.x, y: s.y * H, t };
                 r.hits++;
                 r.streak++;
                 r.lastHit = t;

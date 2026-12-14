@@ -28,6 +28,12 @@ as a retry. Letting a tile drift out slows the game without scoring an error.
 The first deliberate attempt records exposure. Each answer uses the online
 Practice tracker, including its recording type and retry queue. Pausing or
 closing flushes pending answers.
+
+Each correct tap, including a correction, adds one coin to the current
+run's hit count. A wrong tap shows a red cross. Expirations show neither
+effect. Feedback uses the game clock, ignores pointer input and stays in
+place under reduced motion.
+
 Test the server selection in `WordRushTest`, the counters in
 `UserProgressPracticeRecordingTypesTest` and the browser in the two Word Rush
 specs. Intercept progress when testing with the live owner account.

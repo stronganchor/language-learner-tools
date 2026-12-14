@@ -138,11 +138,22 @@ for (const mobile of [false, true]) {
             await page.waitForFunction(() => window.heard.length >= 3, null, {timeout: 10000});
             const [first, second, third] = await page.evaluate(() => window.heard);
             expect(new Set([first, second, third]).size).toBe(3);
-            const tile = game.locator('.orb img:visible').first();
-            const shape = await tile.evaluate(img => ({
-                width: img.clientWidth, height: img.clientHeight, radius: getComputedStyle(img).borderRadius
-            }));
-            expect(shape.width).toBeGreaterThanOrEqual(42);
+            const shape = await game.evaluate((root, columns) => {
+                const field = root.querySelector('.field');
+                // The last row is waiting to enter below the screen.
+                const rows = root.querySelectorAll('.orb').length / columns - 1;
+                const buttons = [...field.querySelectorAll('.orb:not([hidden])')];
+                const boxes = buttons.map(button => button.getBoundingClientRect());
+                const overlap = boxes.some((a, i) => boxes.slice(i + 1).some(b =>
+                    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
+                const img = buttons[0].querySelector('img');
+                return {
+                    overlap, cell: Math.min(field.clientWidth / columns, field.clientHeight / rows),
+                    width: img.clientWidth, height: img.clientHeight, radius: getComputedStyle(img).borderRadius
+                };
+            }, mobile ? 4 : 5);
+            expect(shape.overlap).toBe(false);
+            expect(shape.width).toBeGreaterThanOrEqual(shape.cell * 0.89);
             expect(Math.abs(shape.width - shape.height)).toBeLessThan(2);
             expect(parseFloat(shape.radius)).toBeGreaterThan(0);
             expect(parseFloat(shape.radius)).toBeLessThan(shape.radius.includes('%') ? 50 : shape.width / 2);
@@ -201,6 +212,71 @@ for (const mobile of [false, true]) {
             expect(await page.evaluate(() => window.exits)).toBe(1);
             expect(errors).toEqual([]);
         });
+    });
+}
+
+for (const reducedMotion of ['no-preference', 'reduce']) {
+    test('wrong taps show a distinct mark and corrections earn one coin with motion set to ' + reducedMotion, async ({page}) => {
+        await page.emulateMedia({reducedMotion});
+        const {game, events, errors} = await mount(page);
+        // Hold game time between frames so a slow machine cannot miss brief feedback.
+        await page.evaluate(() => {
+            window.gameTime = 1;
+            Object.defineProperty(AudioContext.prototype, 'currentTime', {configurable: true, get: () => window.gameTime});
+        });
+        await game.locator('#wr-start').click();
+        await page.waitForFunction(() => window.heard.length === 1);
+        const result = await game.evaluate(async root => {
+            const advance = async frames => {
+                for (let n = 0; n < frames; n++) {
+                    window.gameTime += 0.05;
+                    await new Promise(requestAnimationFrame);
+                }
+            };
+            function feedback(selector) {
+                return [...root.querySelectorAll(selector)].map(el => {
+                    const box = el.getBoundingClientRect();
+                    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+                    return {
+                        x, y, visible: box.width > 0 && box.height > 0 && Number(getComputedStyle(el).opacity) > 0,
+                        blocksTaps: el.contains(document.elementFromPoint(x, y))
+                    };
+                });
+            }
+            const field = root.querySelector('.field').getBoundingClientRect();
+            const choices = [...root.querySelectorAll('.orb:not([hidden])')];
+            const target = choices.find(el => parseInt(new URL(el.firstElementChild.src).pathname.slice(1), 10) === window.heard[0]);
+            const distractor = choices.find(el => el !== target && el.getBoundingClientRect().bottom < field.bottom);
+            distractor.click();
+            await advance(1);
+            const wrong = feedback('.wr-wrong'), unearned = feedback('.wr-coin');
+            target.click();
+            await advance(1);
+            const coin = feedback('.wr-coin'), wrongLater = feedback('.wr-wrong');
+            await advance(5);
+            const later = feedback('.wr-coin');
+            await advance(14);
+            return {
+                wrong, wrongLater, unearned, coin, later, remaining: feedback('.wr-wrong, .wr-coin'),
+                gaps: [target, distractor].every(el => el.hidden && el.disabled && !el.childElementCount)
+            };
+        });
+        expect(result.wrong).toEqual([expect.objectContaining({visible: true, blocksTaps: false})]);
+        expect(result.unearned).toEqual([]);
+        expect(result.coin).toEqual([expect.objectContaining({visible: true, blocksTaps: false})]);
+        expect(result.later).toHaveLength(1);
+        if (reducedMotion === 'reduce') {
+            expect(result.wrongLater).toEqual(result.wrong);
+            expect(result.later).toEqual(result.coin);
+        } else {
+            expect(result.coin[0].y - result.later[0].y).toBeGreaterThan(10);
+        }
+        expect(result.remaining).toEqual([]);
+        expect(result.gaps).toBe(true);
+        await game.locator('#wr-close').click();
+        await expect.poll(() => events.filter(e => e.event_type === 'word_outcome').map(e => e.is_correct))
+            .toEqual([false, true]);
+        expect(errors).toEqual([]);
     });
 }
 

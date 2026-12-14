@@ -3,7 +3,6 @@
 
     const icons = {
         close: '<path d="M5 5l14 14M19 5L5 19"/>',
-        check: '<path d="M4 12l5 5L20 6"/>',
         streak: '<path d="M11 2c2 6-7 7-7 13a8 8 0 0 0 16 0c0-5-3-9-9-13Z"/><path d="M9 21c-2-4 1-6 4-9 0 3 5 5 2 9"/>',
         play: '<path fill="currentColor" d="M6 4v16l13-8Z"/>',
         pause: '<path stroke-width="4" d="M8 5v14M16 5v14"/>',
@@ -25,7 +24,7 @@
                     <div class="brand" aria-hidden="true"><span class="mark"></span><span class="name"></span></div>
                     <button type="button" class="go" id="wr-start" hidden>${icon('play')}<span data-copy="play"></span></button>
                     <div class="digits" hidden>
-                        <span class="num" role="img" data-label="correct">${icon('check')}<b id="wr-hits">0</b></span>
+                        <span class="num" role="img" data-label="correct"><span class="wr-gold" aria-hidden="true"></span><b id="wr-hits">0</b></span>
                         <span class="num" role="img" data-label="streak">${icon('streak')}<b id="wr-streak">0</b></span>
                     </div>
                     <div class="dots" role="img" data-label="pending" hidden></div>
@@ -37,6 +36,7 @@
                     <p id="wr-instructions" data-copy="instructions"></p>
                     <canvas aria-hidden="true"></canvas>
                     <div class="lanes" role="group" data-label="instructions"></div>
+                    <div class="wr-feedback" aria-hidden="true"></div>
                     <div class="sheet">
                         <div class="recap">
                             <h2 id="wr-result" data-copy="loading"></h2>
