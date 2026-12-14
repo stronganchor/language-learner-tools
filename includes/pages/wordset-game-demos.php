@@ -1,6 +1,7 @@
 <?php
 defined('ABSPATH') || exit;
 require_once __DIR__ . '/word-rush.php';
+require_once __DIR__ . '/wordset-village-demo.php';
 
 /** This course also offers a broader Level 1 starter in the public pond. */
 function ll_tools_is_bingol_game_wordset(WP_Term $term): bool {
@@ -345,6 +346,7 @@ function ll_tools_game_demo_text(): array {
         'hungry-monsters' => __('Hungry Monsters', 'll-tools-text-domain'),
         'dragon-hatchery' => __('Dragon Hatchery', 'll-tools-text-domain'),
         'explorer' => __('Explore Bingöl', 'll-tools-text-domain'),
+        'village' => __('A day in the village', 'll-tools-text-domain'),
         'sound' => __('Sound effects', 'll-tools-text-domain'),
         'progress' => __('Progress', 'll-tools-text-domain'),
         'retry' => __('Try again', 'll-tools-text-domain'),
@@ -353,6 +355,7 @@ function ll_tools_game_demo_text(): array {
     ];
     $turkish = [
         'section' => 'Özel demolar', 'hungry-monsters' => 'Aç Canavarlar', 'dragon-hatchery' => 'Ejderha Yumurtaları',
+        'village' => 'Köyde bir gün',
         'explorer' => 'Bingöl’de Keşif', 'sound' => 'Ses efektleri', 'progress' => 'İlerleme', 'retry' => 'Tekrar dene',
         'winMonsters' => 'İki canavar da doydu!', 'winDragon' => 'Tüm ejderhaların yumurtadan çıktı!',
     ];
@@ -625,6 +628,18 @@ function ll_tools_render_game_demos(WP_Term $term, bool $picture_parts): void {
                 </div>
             </article>
             <?php endforeach; ?>
+            <?php if (ll_tools_village_demo_directory() !== '') : ?>
+                <article class="ll-wordset-game-card is-launchable" data-ll-demo-card="village">
+                    <div class="ll-wordset-game-card__preview">
+                        <img src="<?php echo esc_url(home_url('/koyde-bir-gun/card.webp')); ?>" alt="" loading="lazy" decoding="async">
+                    </div>
+                    <div class="ll-wordset-game-card__body"><h3 class="ll-wordset-game-card__title"><?php echo esc_html($text['village']); ?></h3></div>
+                    <div class="ll-wordset-game-card__actions">
+                        <a class="ll-wordset-game-card__launch" data-ll-force-hard-nav="1" href="<?php echo esc_url(home_url('/koyde-bir-gun/')); ?>"
+                           aria-label="<?php echo esc_attr($text['play'] . ' ' . $text['village']); ?>"><?php echo esc_html($text['play']); ?></a>
+                    </div>
+                </article>
+            <?php endif; ?>
             <?php if (function_exists('zo_bingol_explorer_allowed') && zo_bingol_explorer_allowed()) : ?>
                 <article class="ll-wordset-game-card is-launchable" data-ll-demo-card="explorer">
                     <div class="ll-wordset-game-card__preview ll-game-demos__map" aria-hidden="true">

@@ -6,6 +6,20 @@ for Bingöl Merkez. Direct links use `?ll_game=dragon-hatchery` or
 endpoint. The owner-only section is reserved for the remaining previews and
 admin links. Keep its access check separate from the public games.
 
+## A day in the village
+
+Köyde bir gün opens a full-screen outdoor and indoor walk at `/koyde-bir-gun/`.
+The private Games card appears only with the complete runtime installed in
+`.zo-bingol-explorer/yayla/` one level above the WordPress root. Keep the
+assets outside the web root and the plugin archive. See
+`ll_tools_village_demo_types()` for the exact filenames. Serve the binary
+files unchanged because the player unpacks them.
+
+The page, card and every file require `ll_tools_game_demos_allowed()` on
+the Bingöl Merkez course. Test direct GET and HEAD requests as the owner,
+a guest and another signed-in account. Other users should receive a private
+404 for every route, including images and audio.
+
 ## Word Rush
 
 Word Rush (Kelime Yarışı) leads the owner's private section on Bingöl Merkez.
