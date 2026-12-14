@@ -269,26 +269,27 @@ final class VocabLessonFailOpenMaintenanceTest extends LL_Tools_TestCase
 
     public function test_sign_mode_meta_failure_keeps_destructive_vocab_eligibility_incomplete(): void
     {
-        [$wordsetId, $categoryId] = $this->createFixture(false);
+        [$wordsetId, $categoryId] = $this->createFixture(true);
+        $category = ll_tools_resolve_vocab_lesson_category_for_wordset($categoryId, $wordsetId);
+        $this->assertInstanceOf(WP_Term::class, $category);
+        $categoryId = (int) $category->term_id;
         update_term_meta($wordsetId, LL_TOOLS_WORDSET_SIGN_LANGUAGE_MODE_META_KEY, '1');
         update_term_meta($categoryId, 'll_quiz_prompt_type', 'audio');
         update_term_meta($categoryId, 'll_quiz_option_type', 'audio');
-        $category = get_term($categoryId, 'word-category');
-        $this->assertInstanceOf(WP_Term::class, $category);
-        $proven_empty_counts = [
-            'all' => [$categoryId => 0],
-            'with_images' => [$categoryId => 0],
-            'complete' => true,
-        ];
+        // The image-less word reaches the minimum only when images are optional.
+        $counts = ll_tools_get_vocab_lesson_deepest_counts_for_wordset($wordsetId, true);
+        $this->assertTrue($counts['complete']);
+        $this->assertSame(1, $counts['all'][$categoryId] ?? 0);
+        $this->assertSame(0, $counts['with_images'][$categoryId] ?? 0);
 
         $failed = $this->withFailedTermMetaQuery(
             $wordsetId,
-            static function () use ($category, $wordsetId, $proven_empty_counts): array {
+            static function () use ($category, $wordsetId, $counts): array {
                 $complete = true;
                 $eligible = ll_tools_can_generate_vocab_lesson(
                     $category,
                     $wordsetId,
-                    $proven_empty_counts,
+                    $counts,
                     $complete
                 );
                 return [$eligible, $complete];
@@ -307,7 +308,7 @@ final class VocabLessonFailOpenMaintenanceTest extends LL_Tools_TestCase
             ll_tools_can_generate_vocab_lesson(
                 $category,
                 $wordsetId,
-                $proven_empty_counts,
+                $counts,
                 $retry_complete
             )
         );
