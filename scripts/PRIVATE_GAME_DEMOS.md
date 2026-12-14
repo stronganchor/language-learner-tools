@@ -32,9 +32,14 @@ pace-dependent gap. This is the rounded average of a sample of eligible
 isolation clips. Short clips finish in silence and longer clips play in
 full. Picture travel and slowdown timing use the same padded duration.
 
-The Games card starts an endless run once media is ready. The direct link
-shows Play to unlock audio. A tapped square stays empty until it scrolls
-off the top. Fresh pictures enter only from the bottom. Up to four spoken
+Follow [Start games with one action](../docs/USER_INTERFACE_GUIDE.md#start-games-with-one-action).
+Both the Games card and direct link request audio immediately. The loading ring
+and progress bar stay visible while the deck loads. The first word plays once
+the board, tab and audio context are ready. A blocked audio context gets a
+speaker button. If the browser grants permission later, play starts on its own.
+
+Play continues until the learner exits. A tapped square stays empty until
+it scrolls off the top. Fresh pictures enter only from the bottom. Up to four spoken
 words can remain on screen. A hit resolves its own target. A backlog or
 repeated mistakes slow movement and reduce new calls to two, then one,
 without invalidating words already heard. Correct taps rebuild speed.

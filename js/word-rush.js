@@ -28,7 +28,9 @@
         const dots = $('.dots'),
             meter = $('.meter'),
             announcement = $('[role=status]'),
-            go = $('#wr-start'),
+            retry = $('#wr-start'),
+            unlock = $('#wr-unlock'),
+            fill = $('.wr-progress'),
             resumeButton = $('#wr-resume'),
             detail = $('#wr-detail'),
             exit = $('#wr-close'),
@@ -60,6 +62,7 @@
             progress = null,
             closed = false,
             released = false,
+            waitingToStart = false,
             reloadOnRetry = false,
             stopCelebration = null,
             stamp = 0;
@@ -73,7 +76,9 @@
             $('.digits').hidden = !playing && !paused;
             $('#wr-stop').hidden = !playing;
             dots.hidden = meter.hidden = !playing;
-            $('.sheet').hidden = playing || mode === 'ready';
+            $('.sheet').hidden = playing;
+            $('.wr-loader').hidden = mode !== 'loading';
+            lanes.setAttribute('aria-busy', String(mode === 'loading'));
             $('.recap').hidden = mode === 'result';
             $('.wr-summary').hidden = mode !== 'result';
             exit.title = playing || paused ? text.finish : text.back;
@@ -81,14 +86,16 @@
             $('#wr-result').hidden = !message;
             $('#wr-result').textContent = message;
             detail.textContent = '';
-            announcement.textContent = message;
+            announcement.textContent = mode === 'loading' ? text.loading : message;
             for (const s of slots) s.el.disabled = !playing || !s.item;
-            go.hidden = mode !== 'ready' && mode !== 'error';
-            go.disabled = go.hidden;
-            $('#wr-start span').textContent = reloadOnRetry ? text.reload : mode === 'error' ? text.retry : text.play;
+            retry.hidden = mode !== 'error';
+            retry.title = reloadOnRetry ? text.reload : text.retry;
+            retry.setAttribute('aria-label', retry.title);
+            unlock.hidden = mode !== 'ready';
             resumeButton.hidden = !paused;
             if (paused) resumeButton.focus({ preventScroll: true });
-            if (!go.hidden) go.focus({ preventScroll: true });
+            if (!unlock.hidden) unlock.focus({ preventScroll: true });
+            if (!retry.hidden) retry.focus({ preventScroll: true });
         }
         function size() {
             const width = field.clientWidth,
@@ -562,28 +569,31 @@
             cancelAnimationFrame(raf);
             stopVoice();
             deck?.close();
+            waitingToStart = false;
             screen('error', reason);
         }
-        async function prepare(autoStart) {
+        async function prepare() {
             try {
                 stamp++;
-                screen('loading', text.loading);
+                screen('loading');
+                fill.style.transform = 'scaleX(0)';
                 deck?.close();
                 ac ??= new (window.AudioContext || window.webkitAudioContext)();
-                // Unlock sound within the Games card's click. A direct link or
-                // a browser that blocks audio gets one Play button instead.
-                if (autoStart) ac.resume().catch(() => {});
+                // Request audio in the original click. A blocked resume can stay
+                // pending until a gesture, so let media preparation proceed.
+                ac.onstatechange = startWhenReady;
+                ac.resume().catch(() => {});
                 cols = field.clientWidth < 500 ? 4 : 5;
                 const aspect = field.clientHeight / field.clientWidth;
                 rows = aspect > 1.34 ? 5 : aspect < 0.63 ? 3 : 4;
                 deck = window.LLWordRushDeck.create(options, ac);
                 await deck.prepare(cols * rows, (loaded, total) => {
-                    if (!closed) detail.textContent = loaded + ' / ' + total;
+                    if (!closed) fill.style.transform = 'scaleX(' + loaded / total + ')';
                 });
                 if (closed) return;
                 reset();
-                screen('ready');
-                if (autoStart && ac.state === 'running' && !document.hidden) await begin();
+                waitingToStart = true;
+                startWhenReady();
             } catch (err) {
                 // WordPress returns HTTP 400 for a logged-out private AJAX action.
                 reloadOnRetry = [400, 401, 403].includes(err.status);
@@ -592,24 +602,15 @@
                 fail(err.status || err.message === text.loadError ? text.loadError : text.error);
             }
         }
-        async function begin() {
-            if (closed || go.disabled) return;
-            if (reloadOnRetry) {
-                // A fresh Games page renews the credentials for both the deck and Practice.
-                const url = new URL(window.location.href);
-                url.searchParams.set('ll_demo', 'word-rush');
-                window.location.replace(url.href);
+        function startWhenReady() {
+            if (!waitingToStart || closed || document.hidden) return;
+            if (ac.state !== 'running') {
+                if (mode !== 'ready') screen('ready');
                 return;
             }
-            if (mode === 'error') return prepare(true);
-            go.disabled = true;
+            waitingToStart = false;
+            ac.onstatechange = null;
             try {
-                await ac.resume();
-                if (closed) return;
-                if (document.hidden) {
-                    go.disabled = false;
-                    return;
-                }
                 progress ??= window.LLWordsetGames?.createWordRushProgress({ wordsetId: options.wordsetId });
                 if (!progress) {
                     fail(text.sync);
@@ -626,6 +627,7 @@
         }
         function visibility() {
             if (document.hidden) pause();
+            else startWhenReady();
         }
         function releaseGame() {
             if (released) return;
@@ -636,6 +638,7 @@
             deck?.close();
             observer.disconnect();
             document.removeEventListener('visibilitychange', visibility);
+            if (ac) ac.onstatechange = null;
             ac?.close().catch(() => {});
             progress?.destroy().catch(() => {});
             feedback.replaceChildren();
@@ -651,6 +654,8 @@
         }
         function recordStatus(status, label, previous = 0) {
             root.dataset.record = status;
+            $('.wr-checking').hidden = status !== 'pending';
+            $('#wr-record-label').hidden = status === 'pending';
             $('#wr-record-label').textContent = label;
             $('#wr-best-label').textContent = status === 'new' ? text.previous : text.best;
             $('#wr-best').textContent = points.format(previous);
@@ -724,14 +729,27 @@
             saveScore();
         };
         done.onclick = close;
-        go.onclick = begin;
+        retry.onclick = () => {
+            if (mode !== 'error') return;
+            if (!reloadOnRetry) return prepare();
+            // A fresh Games page renews the credentials for both the deck and Practice.
+            const url = new URL(window.location.href);
+            url.searchParams.set('ll_demo', 'word-rush');
+            window.location.replace(url.href);
+        };
+        unlock.onclick = () => {
+            if (mode !== 'ready') return;
+            ac.resume().then(startWhenReady).catch(() => {
+                if (waitingToStart) fail(text.audioError);
+            });
+        };
         $('#wr-stop').onclick = pause;
         resumeButton.onclick = resume;
         document.addEventListener('visibilitychange', visibility);
         window.addEventListener('pagehide', close);
         const observer = new ResizeObserver(size);
         observer.observe(field);
-        prepare(options.autoStart);
+        prepare();
     }
     window.LLWordRush = { open };
 })();

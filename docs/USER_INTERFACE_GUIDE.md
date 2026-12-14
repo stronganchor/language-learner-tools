@@ -2,6 +2,17 @@
 
 Design learner screens so someone can recognize the activity, make the first move, and understand the response even if they cannot read the interface language. Pictures, sound, control placement, and feedback should carry that flow. Use words when reading is part of the activity or when a short label prevents a meaningful mistake. Apply these standards to new and edited UI. The audit below identifies existing patterns and gaps to address when their surfaces change.
 
+## Start games with one action
+
+**One Play action starts the game.** This applies to game cards, level and daily activities, private demos, direct links and offline games. Once the learner has chosen what to play, take them straight to the first playable turn.
+
+1. **Respond on the launch tap or keypress.** Open the game immediately and request audio in that same gesture, before waiting for a download. Keep Close or Back available. Ignore duplicate launches.
+2. **Show progress visually.** Use the shared animated game indicator, a spinner, or a loading animation that fits the game. Show a progress bar when the amount of work is known. Keep loading messages and counts off the visible screen. Announce the localized status once to screen readers. Provide a recognizable still indicator or a progress bar with reduced motion.
+3. **Start the moment the first turn is ready.** Show the actual scene or choices and play the first cue automatically. Skip splash screens, artificial delays and a second Play or Start button. A required lesson selection can be the launch action. Retry should take the learner straight back into play once loading succeeds.
+4. **Handle real interruptions.** Attempt the same automatic start on direct links. If the browser blocks sound needed for play, show a prominent speaker button and hold the turn and its timer. Start when sound becomes available. If the tab is hidden during loading, wait for it to become visible. Closing while loading must cancel the launch. Keep deliberate pauses under the learner's control.
+
+**Use visual cues first throughout the learner interface.** Show what is happening and what the learner can do with an image, recognizable icon, movement or a change on the object itself. If the meaning is still unclear without reading, improve the visual and then use the shortest useful localized text. Keep words that teach the content, distinguish meaningful choices, explain a necessary permission or guide recovery from a failure.
+
 ## Design the action before writing the copy
 
 1. Identify the person, device, and one thing they should do first. A learner matching spoken words, a parent managing profiles, and an editor approving audio need different amounts of visible text.
@@ -103,6 +114,8 @@ The daily pilot uses a profile-specific wordset ID in the `_ll_gender_grammar_da
 
 ## Required acceptance checks
 
+- Launch a game from its real entry point with a slow response. Check that one tap or keyboard activation shows immediate visual progress without visible loading copy, then starts the first turn exactly once without another input. Repeat with cached assets. Close mid-load and check that no later sound, turn or score appears.
+- Try a direct link with audio allowed and blocked. Check the speaker fallback, keyboard access and automatic start when sound becomes available. Hide the tab during loading, then return. Verify the first cue is still available.
 - Follow the first-use path without reading labels. Complete a round, get one wrong, recover, replay a clue, move forward, and return to the original screen.
 - Change the interface to an unfamiliar supported locale. Verify that default play stays understandable and the language menu remains findable. Check a longer translation and right-to-left layout where supported.
 - Test a narrow touch screen, a wider screen, and zoom. Confirm primary hit areas, focus visibility, and a stable layout during loading and feedback.

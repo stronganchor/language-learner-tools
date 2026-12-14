@@ -76,6 +76,7 @@
             <div class="ll-dragon__board"></div>
             <div class="ll-dragon__progress" role="progressbar" aria-valuemin="0"></div>
             <div class="ll-dragon__notice">
+                <span class="ll-game-loading-indicator" aria-hidden="true"></span>
                 <strong role="status"></strong>
                 <button type="button" data-dragon-again hidden></button>
             </div>
@@ -230,6 +231,8 @@
         }
         function message(key, action, handler = start) {
             notice.hidden = false;
+            get('.ll-game-loading-indicator').hidden = key !== 'loading';
+            status.classList.toggle('ll-game-loading-label', key === 'loading');
             status.textContent = text[key];
             again.hidden = !action;
             if (action) {

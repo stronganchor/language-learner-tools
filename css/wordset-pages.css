@@ -41,6 +41,21 @@
     text-align: center;
 }
 
+/* Keep localized loading announcements available to assistive technology. */
+.ll-game-loading-label,
+.ll-level-game-loading .ll-game-popup > [role="status"],
+.ll-game-popup [data-ll-wordset-game-loading-text] {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    border: 0 !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+}
+
 .ll-game-loading-indicator {
     position: relative;
     display: inline-grid;

@@ -175,6 +175,10 @@
         const voice=button(dialog,'voice',text.replayAudio,'replay',repeat);
         const quit=button(dialog,'exit',text.close,'close',close);
         const call=el('div','call');
+        const spinner=document.createElement('span');
+        spinner.className='ll-game-loading-indicator';
+        spinner.setAttribute('aria-hidden','true');
+        call.append(spinner);
         const status=el('div','status',call);
         status.setAttribute('role','status');
         const start=button(call,'start',text.play,'play',begin);
@@ -218,7 +222,11 @@
             voice.disabled=next==='move';
             call.hidden=live;
             tabs.forEach(tab=>tab.disabled=next==='move');
-            start.hidden=next==='loading';
+            const loading=next==='loading';
+            start.hidden=loading;
+            spinner.hidden=!loading;
+            status.classList.toggle('ll-game-loading-label',loading);
+            if(loading)status.textContent=text.loading;
         }
         function offer(label,glyph,caption) {
             status.textContent=caption;
@@ -437,7 +445,6 @@
             const cue=queue[index];
             if(!audio.ready(cue)) {
                 display('loading');
-                status.textContent=text.loading;
                 audio.preload(cue).then(ok=>{
                     if(!signal.aborted && mode==='loading')ok===false?fail():turn();
                 });
@@ -566,7 +573,6 @@
             draw(now);
         }
         display('loading');
-        status.textContent=text.loading;
         async function load() {
             audio=soundBank(base,version,signal);
             const stage=import(assets.base+'js/do-what-i-say-scene.js'+version)

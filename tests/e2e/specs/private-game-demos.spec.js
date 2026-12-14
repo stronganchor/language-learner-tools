@@ -62,7 +62,8 @@ test('Word Rush leads private demos and consumes only its owner shortcut', async
     await page.evaluate(() => window.launches[0].onClose());
     await expect(section.locator('[data-ll-demo-card="word-rush"] button')).toBeFocused();
     await page.keyboard.press('Enter');
-    expect(await page.evaluate(() => window.launches.map(o => o.autoStart))).toEqual([false, true]);
+    expect(await page.evaluate(() => window.launches.map(o => [o.text.title, o.wordsetId])))
+        .toEqual([['Word Rush', 7970], ['Word Rush', 7970]]);
 });
 
 test('the command game consumes only its owner shortcut', async ({page}) => {
@@ -86,6 +87,38 @@ test('the private section hides only when there are no remaining demos', async (
     const section = await renderPrivateSection(page, {adventure: true});
     await expect(section.getByRole('link', {name: 'Play Adventure'})).toBeVisible();
 });
+
+for (const [slug, engine] of [
+    ['do-what-i-say', 'LLDoWhatISay'], ['frog-pond', 'LLFrogPond'],
+    ['dragon-hatchery', 'LLDragonHatchery'], ['hungry-monsters', 'LLHungryMonsters'],
+]) {
+    test(slug + ' shows a spinner and announces loading while scene assets are pending', async ({page}) => {
+        await page.setContent('<button>Play</button>');
+        await page.route(origin + '**', () => {}); // Leave the scene and media pending until close.
+        for (const name of ['wordset-pages', slug]) {
+            await page.addStyleTag({path: path.join(root, 'css', name + '.css')});
+        }
+        await page.addScriptTag({path: path.join(root, 'js', slug + '.js')});
+        await page.evaluate(({engine, words, assets}) => {
+            document.querySelector('button').onclick = () => window[engine].open({
+                words, assets: engine === 'LLFrogPond' ? assets.base : assets, onClose() {},
+                canPair: (a,b) => a.id !== b.id, text: {title: 'Game', loading: 'Preparing game...'}
+            });
+        }, {engine, words, assets});
+        await page.getByRole('button', {name: 'Play'}).click();
+        const game = page.getByRole('dialog');
+        const spinner = game.locator('.ll-game-loading-indicator');
+        const animation = () => spinner.evaluate(el => getComputedStyle(el, '::before').animationName);
+        await expect(spinner).toBeVisible();
+        await expect(game.getByRole('status')).toHaveText('Preparing game...');
+        await expect(game.getByRole('status')).toHaveCSS('clip-path', 'inset(50%)');
+        expect(await animation()).toBe('none');
+        await page.emulateMedia({reducedMotion: 'no-preference'});
+        expect(await animation()).not.toBe('none');
+        await page.keyboard.press('Escape');
+        await expect(game).toHaveCount(0);
+    });
+}
 
 async function mount(page) {
     await page.route(origin + '**', route => {

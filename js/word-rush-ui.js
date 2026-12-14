@@ -5,6 +5,8 @@
         close: '<path d="M5 5l14 14M19 5L5 19"/>',
         streak: '<path d="M11 2c2 6-7 7-7 13a8 8 0 0 0 16 0c0-5-3-9-9-13Z"/><path d="M9 21c-2-4 1-6 4-9 0 3 5 5 2 9"/>',
         play: '<path fill="currentColor" d="M6 4v16l13-8Z"/>',
+        speaker: '<path fill="currentColor" d="M3 9h4l5-4v14l-5-4H3Z"/><path d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
+        retry: '<path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/>',
         pause: '<path stroke-width="4" d="M8 5v14M16 5v14"/>',
     };
 
@@ -22,7 +24,7 @@
             <section class="game">
                 <header>
                     <div class="brand" aria-hidden="true"><span class="mark"></span><span class="name"></span></div>
-                    <button type="button" class="go" id="wr-start" hidden>${icon('play')}<span data-copy="play"></span></button>
+                    <button type="button" class="go" id="wr-start" hidden>${icon('retry')}</button>
                     <div class="digits" hidden>
                         <span class="num" role="img" data-label="score"><span class="wr-gold" aria-hidden="true"></span><b id="wr-score">0</b></span>
                         <span class="num" role="img" data-label="streak">${icon('streak')}<b id="wr-streak">0</b><b id="wr-multiplier" hidden></b></span>
@@ -39,7 +41,12 @@
                     <div class="wr-feedback" aria-hidden="true"></div>
                     <div class="sheet">
                         <div class="recap">
-                            <h2 id="wr-result" data-copy="loading"></h2>
+                            <div class="wr-loader" aria-hidden="true">
+                                <span class="wr-spinner"><span class="mark"></span></span>
+                                <span class="wr-track"><span class="wr-progress"></span></span>
+                            </div>
+                            <h2 id="wr-result" hidden></h2>
+                            <button type="button" class="go" id="wr-unlock" data-label="play" hidden>${icon('speaker')}</button>
                             <button type="button" class="go" id="wr-resume" data-label="resume" hidden>${icon('play')}</button>
                             <div id="wr-detail"></div>
                         </div>
@@ -66,6 +73,7 @@
                                     </g>
                                 </svg>
                             </div>
+                            <span class="wr-spinner wr-checking" aria-hidden="true" hidden></span>
                             <h2 id="wr-record-label"></h2>
                             <span class="sr" data-copy="score"></span>
                             <b id="wr-final-score"></b>

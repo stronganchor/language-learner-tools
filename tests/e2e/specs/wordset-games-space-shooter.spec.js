@@ -1350,7 +1350,8 @@ async function mountGamesPage(page, {
             window.clearTimeout(this._loadTimer);
           }
           const expectedSrc = this._src;
-          this._loadTimer = window.setTimeout(() => {
+          this._loadTimer = window.setTimeout(async () => {
+            if (window.__audioReadyBarrier) await window.__audioReadyBarrier;
             if (this._src !== expectedSrc) {
               return;
             }
@@ -5303,9 +5304,15 @@ test('line up and unscramble launch dedicated sequence stages', async ({ page })
   await expect(gameLaunchButton(page, 'line-up')).toBeEnabled();
   await expect(gameStatus(page, 'line-up')).toHaveText('1 sequences ready');
 
-  await page.evaluate(() => {
-    window.LLWordsetGames.__debug.launch('line-up');
-  });
+  // The first move is available as soon as launch resolves, without an extra timer or tap.
+  const launch = async slug => {
+    expect(await gameLaunchButton(page, slug).evaluate(async button => {
+      button.click();
+      await window.LLWordsetGames.__ctx.pendingLaunch.promise;
+      return document.querySelector('[data-ll-wordset-game-overlay]').hidden;
+    })).toBe(true);
+  };
+  await launch('line-up');
 
   await page.waitForFunction(() => {
     const run = window.LLWordsetGames.__debug.getRunState();
@@ -5335,9 +5342,7 @@ test('line up and unscramble launch dedicated sequence stages', async ({ page })
   await expect(gameLaunchButton(page, 'unscramble')).toBeEnabled();
   await expect(gameStatus(page, 'unscramble')).toHaveText('5 words ready');
 
-  await page.evaluate(() => {
-    window.LLWordsetGames.__debug.launch('unscramble');
-  });
+  await launch('unscramble');
 
   await page.waitForFunction(() => {
     const run = window.LLWordsetGames.__debug.getRunState();
@@ -8442,6 +8447,8 @@ test('space shooter launches with safe option mixes and records progress flows',
   expect(catalogDimensions.rootWidth).toBeGreaterThanOrEqual(catalogDimensions.cardWidth);
 
   await page.evaluate(() => {
+    // Keep the first prompt pending until we have inspected the real loading state.
+    window.__audioReadyBarrier = new Promise(resolve => { window.releasePromptAudio = resolve; });
     window.LLWordsetGames.__debug.launch();
   });
 
@@ -8467,6 +8474,7 @@ test('space shooter launches with safe option mixes and records progress flows',
   });
   expect(stageDimensions.stageWidth).toBeGreaterThan(0);
   expect(stageDimensions.dialogWidth).toBeGreaterThanOrEqual(stageDimensions.stageWidth);
+  await page.evaluate(() => window.releasePromptAudio());
   await page.waitForFunction(() => {
     const run = window.LLWordsetGames.__debug.getRunState();
     return !!(run && run.targetWordId && run.activeCardCount === 4 && !run.awaitingPrompt);
@@ -8803,6 +8811,7 @@ test('a level game retries its signed scope, plays only its level words and retu
       await expect(earlyDialog).toBeVisible();
       await expect(earlyDialog.locator('.ll-game-loading-indicator')).toBeVisible();
       await expect(earlyDialog.getByRole('status')).toHaveText('Preparing game...');
+      await expect(earlyDialog.getByRole('status')).toHaveCSS('clip-path', 'inset(50%)');
       await expect(earlyDialog.getByRole('link', {name:'Cancel'})).toHaveAttribute('href','/wordsets/test-wordset/');
       expect(await earlyDialog.evaluate(el=>el.contains(document.elementFromPoint(innerWidth/2,innerHeight/2)))).toBe(true);
       expect(await page.evaluate(()=>window.LLWordsetGames)).toBeUndefined();
@@ -8818,7 +8827,7 @@ test('a level game retries its signed scope, plays only its level words and retu
   const message = modal.locator('[data-ll-wordset-game-loading-text]');
   await expect(indicator).toBeVisible();
   await expect(message).toHaveText('Preparing game...');
-  expect((await message.boundingBox()).height).toBeGreaterThan(12);
+  await expect(message).toHaveCSS('clip-path', 'inset(50%)');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await indicator.evaluate(node => getComputedStyle(node, '::before').animationName)).toBe('none');
   await page.emulateMedia({ reducedMotion: 'no-preference' });

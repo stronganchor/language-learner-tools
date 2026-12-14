@@ -12,7 +12,6 @@
         flag: '<path d="M5 22V3m0 0q4-2 8 0t8 0v11q-4 2-8 0t-8 0z" fill="#ff684c"/>',
         check: '<path d="m4 12 5 5L20 6"/>',
         gameOver: '<path d="M2 13q2.5-3 5 0t5 0 5 0 5 0M2 19q2.5-3 5 0t5 0 5 0 5 0"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="8" r="1"/>',
-        loading: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
         error: '<path d="M12 3 2 21h20zM12 10v4m0 3v.1"/>',
         again: '<path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/>'
     };
@@ -104,7 +103,8 @@
             + '<div class="ll-frog__stage" hidden><div class="ll-frog__prompt"></div>'
             + '<button type="button" data-frog-audio></button>'
             + '<div class="ll-frog__pads"></div></div>'
-            + '<div class="ll-frog__notice"><strong id="ll-frog-status" role="status"></strong>'
+            + '<div class="ll-frog__notice"><span class="ll-game-loading-indicator" aria-hidden="true"></span>'
+            + '<strong id="ll-frog-status" role="status"></strong>'
             + '<button type="button" data-frog-again aria-describedby="ll-frog-status" hidden></button></div>';
         const get = query => dialog.querySelector(query);
         const canvas = get('canvas'), stage = get('.ll-frog__stage'), prompt = get('.ll-frog__prompt');
@@ -145,8 +145,11 @@
         function message(key,action) {
             stage.hidden = !(key==='gameOver' && state.reveal>=0);
             notice.hidden = false;
+            const loading = key === 'loading';
+            get('.ll-game-loading-indicator').hidden = !loading;
+            status.classList.toggle('ll-game-loading-label', loading);
             status.textContent = text[key];
-            if (preReader) status.nextElementSibling.innerHTML = svg(key === 'win' ? 'check' : key);
+            if (preReader) status.nextElementSibling.innerHTML = loading ? '' : svg(key === 'win' ? 'check' : key);
             again.hidden = !action;
             if (action) {
                 if (preReader) button(again,'again',text[action]);

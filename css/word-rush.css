@@ -313,8 +313,10 @@ dialog#ll-wordrush[open] {
     border-radius: 15px;
     box-shadow: 0 0 24px #38ffd11a;
 }
-#ll-wordrush #wr-resume { width: 76px; min-width: 0; height: 76px; border-radius: 22px; }
-#ll-wordrush #wr-resume svg { width: 36px; height: 36px; }
+#ll-wordrush #wr-start { width: 44px; min-width: 44px; padding: 0; }
+#ll-wordrush #wr-start svg { width: 24px; height: 24px; }
+#ll-wordrush :is(#wr-resume, #wr-unlock) { width: 76px; min-width: 0; height: 76px; border-radius: 22px; }
+#ll-wordrush :is(#wr-resume, #wr-unlock) svg { width: 36px; height: 36px; }
 #ll-wordrush .dots { gap: 6px; margin-inline: auto; }
 #ll-wordrush .dots i { width: 11px; height: 11px; background: var(--steel); border-radius: 50%; }
 #ll-wordrush .dots i.on { background: var(--mint); box-shadow: 0 0 9px #58f9db66; }
@@ -333,20 +335,49 @@ dialog#ll-wordrush[open] {
     touch-action: pan-y;
 }
 #ll-wordrush .recap { width: 100%; max-width: 550px; padding: 10px; margin: auto; overflow-wrap: anywhere; }
-#ll-wordrush[data-mode="loading"] .sheet .recap::before {
+#ll-wordrush .wr-loader { display: grid; justify-items: center; gap: 24px; }
+#ll-wordrush .wr-spinner {
+    display: grid;
+    place-items: center;
+    position: relative;
+    width: 76px;
+    height: 76px;
+}
+#ll-wordrush .wr-spinner .mark { transform: scale(1.45) skew(-11deg); }
+#ll-wordrush .wr-spinner::before {
     content: "";
-    display: block;
-    width: 34px;
-    height: 34px;
-    margin: 0 auto 15px;
+    position: absolute;
+    inset: 0;
     border: 4px solid var(--steel);
     border-top-color: var(--mint);
     border-radius: 50%;
 }
+#ll-wordrush .wr-track {
+    display: block;
+    width: min(50vw, 198px);
+    height: 6px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--steel);
+}
+#ll-wordrush .wr-progress {
+    display: block;
+    height: 100%;
+    background: var(--mint);
+    transform-origin: left;
+    transform: scaleX(0);
+}
+#ll-wordrush:dir(rtl) .wr-progress { transform-origin: right; }
 @media (prefers-reduced-motion: no-preference) {
-    #ll-wordrush .sheet .recap::before { animation: ll-wordrush-loading .85s linear infinite; }
+    #ll-wordrush .wr-spinner::before { animation: ll-wordrush-loading .85s linear infinite; }
+    #ll-wordrush .wr-progress { transition: transform .16s ease-out; }
+    #ll-wordrush #wr-unlock { animation: wr-sound-pulse 1.6s ease-out infinite; }
 }
 @keyframes ll-wordrush-loading { to { transform: rotate(360deg); } }
+@keyframes wr-sound-pulse {
+    from { box-shadow: 0 0 0 0 #58f9db66; }
+    to { box-shadow: 0 0 0 18px #58f9db00; }
+}
 #ll-wordrush #wr-result {
     font: 850 clamp(27px, 5vw, 42px)/1.21 system-ui, sans-serif;
     letter-spacing: -.04em;
@@ -384,6 +415,7 @@ dialog#ll-wordrush[open] {
 #ll-wordrush .wr-emblem svg { display: none; height: 100%; width: auto; }
 #ll-wordrush[data-record="new"] .wr-emblem .wr-gold { display: none; }
 #ll-wordrush[data-record="new"] .wr-emblem svg { display: block; }
+#ll-wordrush .wr-checking { width: 28px; height: 28px; margin: 0 auto; }
 #ll-wordrush #wr-record-label {
     font: 800 clamp(20px, 4vw, 30px)/1.18 system-ui, sans-serif;
     color: var(--mint);

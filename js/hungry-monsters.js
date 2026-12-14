@@ -63,7 +63,10 @@
         dialog.innerHTML = `
             <canvas class="ll-hungry__world" aria-hidden="true"></canvas>
             <img class="ll-hungry__still" hidden alt="">
-            <div class="ll-hungry__loading" role="status"></div>
+            <div class="ll-hungry__loading">
+                <span class="ll-game-loading-indicator" aria-hidden="true"></span>
+                <span class="ll-game-loading-label" role="status"></span>
+            </div>
             <div class="ll-hungry__bar">
                 <div class="ll-hungry__progress" role="progressbar" aria-valuemin="0"></div>
                 <button type="button" data-monsters-close>${icon('close')}</button>
@@ -276,7 +279,9 @@
             notice.hidden = false;
             retry = action;
             state(action ? 'retry' : 'won');
-            get('[role="status"]').textContent = needsGesture ? text.title : (action ? text.error : text.win);
+            const status = notice.querySelector('[role="status"]');
+            status.hidden = needsGesture;
+            status.textContent = needsGesture ? '' : (action ? text.error : text.win);
             again.setAttribute('aria-label', needsGesture ? text.play : (action ? text.retry : text.again));
             again.innerHTML = icon(action ? 'play' : 'again');
             again.focus({preventScroll:true});
@@ -576,7 +581,7 @@
             if (event.key === '1' || event.key === '2') feed(monsters[Number(event.key) - 1]);
         };
         document.body.append(dialog);
-        get('.ll-hungry__loading').textContent = text.loading;
+        get('.ll-game-loading-label').textContent = text.loading;
         dialog.showModal();
         load();
         return close;

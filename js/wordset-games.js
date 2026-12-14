@@ -40,7 +40,6 @@
     const ASSET_PRELOAD_TIMEOUT_MS = 8000;
     const SHORT_PROMPT_AUTO_REPLAY_MIN_MS = 1400;
     const POST_SAFE_LINE_REPLAY_BUFFER_MS = 80;
-    const INITIAL_LOADING_OVERLAY_MIN_MS = 600;
     const INACTIVITY_ROUND_PAUSE_LIMIT = 3;
     const RESUME_ACTION_NEXT_PROMPT = 'next-prompt';
     const PAUSE_REASON_INACTIVITY = 'inactivity';
@@ -4806,7 +4805,7 @@
             && (normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG || normalizedSlug === SPEAKING_STACK_GAME_SLUG)
             ? createSpeakingAudioContext()
             : null;
-        const launch = { audioContext: audioContext, request: null, promise: null, shownAt: currentTimestamp() };
+        const launch = { audioContext: audioContext, request: null, promise: null };
         ctx.pendingLaunch = launch;
         ctx.activeGameSlug = normalizedSlug;
         updateStageGameUi(ctx, normalizedSlug);
@@ -6263,29 +6262,14 @@
                 run.awaitingPrompt = false;
                 return;
             }
-            const applyCandidate = function () {
-                if (!ctx.run || ctx.run !== run || run.ended) {
-                    return;
-                }
-
-                run.awaitingPrompt = false;
-                run.nextPreparedPrompt = null;
-
-                if (applyPreparedPrompt(ctx, run, candidate)) {
-                    hideOverlay(ctx);
-                    return;
-                }
-
-                if (run.bubbleCycle) showBubbleCycleRetry(ctx, run);
-                else endRun(ctx);
-            };
-
-            if (!run.prompt && run.promptsResolved <= 0 && !isBubblePopRun(ctx, run)) {
-                applyInitialPromptWhenReady(ctx, run, applyCandidate);
+            run.awaitingPrompt = false;
+            run.nextPreparedPrompt = null;
+            if (applyPreparedPrompt(ctx, run, candidate)) {
+                hideOverlay(ctx);
                 return;
             }
-
-            applyCandidate();
+            if (run.bubbleCycle) showBubbleCycleRetry(ctx, run);
+            else endRun(ctx);
         }).catch(function () {
             if (!ctx.run || ctx.run !== run) {
                 return;
@@ -7376,33 +7360,6 @@
         if (moveFocus) ctx.$stage.find('.ll-wordset-game-stage__hud [data-ll-wordset-game-run-dismiss]').trigger('focus');
     }
 
-    function applyInitialPromptWhenReady(ctx, run, onReady) {
-        if (!ctx || !run || !ctx.run || ctx.run !== run) {
-            return;
-        }
-
-        if (run.loadingHideTimer) {
-            root.clearTimeout(run.loadingHideTimer);
-            run.loadingHideTimer = 0;
-        }
-
-        const shownAt = Number(run.loadingShownAt) || 0;
-        const remainingMs = Math.max(0, INITIAL_LOADING_OVERLAY_MIN_MS - Math.max(0, currentTimestamp() - shownAt));
-        // Level launches already showed their preparing dialog during navigation.
-        if (ctx.levelGame || remainingMs <= 0) {
-            onReady();
-            return;
-        }
-
-        run.loadingHideTimer = root.setTimeout(function () {
-            run.loadingHideTimer = 0;
-            if (!ctx.run || ctx.run !== run || run.ended) {
-                return;
-            }
-            onReady();
-        }, remainingMs);
-    }
-
     function pauseRun(ctx, options) {
         const opts = (options && typeof options === 'object') ? options : {};
         const run = ctx.run;
@@ -7529,10 +7486,6 @@
         if (run.rafId) {
             root.cancelAnimationFrame(run.rafId);
             run.rafId = 0;
-        }
-        if (run.loadingHideTimer) {
-            root.clearTimeout(run.loadingHideTimer);
-            run.loadingHideTimer = 0;
         }
         run.paused = false;
         run.resumeAction = '';
@@ -9209,8 +9162,6 @@
             lives: 1,
             promptsResolved: 0,
             totalRounds: selectedWords.length,
-            loadingShownAt: ctx.pendingLaunch.shownAt,
-            loadingHideTimer: 0,
             paused: false,
             ended: false,
             rafId: 0
@@ -9220,14 +9171,8 @@
         updatePauseUi(ctx);
         resetLineupStage(ctx);
 
-        const run = ctx.run;
-        applyInitialPromptWhenReady(ctx, run, function () {
-            if (!ctx.run || ctx.run !== run || run.ended) {
-                return;
-            }
-            showUnscrambleWord(ctx, 0);
-            hideOverlay(ctx);
-        });
+        showUnscrambleWord(ctx, 0);
+        hideOverlay(ctx);
     }
 
     function startLineupRun(ctx, entry) {
@@ -9274,8 +9219,6 @@
             totalRounds: selectedSequences.length,
             retryCount: 0,
             perfectSequenceCount: 0,
-            loadingShownAt: ctx.pendingLaunch.shownAt,
-            loadingHideTimer: 0,
             paused: false,
             ended: false,
             rafId: 0,
@@ -9286,14 +9229,8 @@
         updatePauseUi(ctx);
         resetLineupStage(ctx);
 
-        const run = ctx.run;
-        applyInitialPromptWhenReady(ctx, run, function () {
-            if (!ctx.run || ctx.run !== run || run.ended) {
-                return;
-            }
-            showLineupSequence(ctx, 0);
-            hideOverlay(ctx);
-        });
+        showLineupSequence(ctx, 0);
+        hideOverlay(ctx);
     }
 
     function startRun(ctx, entry) {
@@ -9381,8 +9318,6 @@
             promptTimerReadyAt: 0,
             promptTimerRemainingMs: 0,
             decorativeBubbleIdCounter: 0,
-            loadingShownAt: ctx.pendingLaunch.shownAt,
-            loadingHideTimer: 0,
             speedRampTurns: gameConfig.introRampTurns,
             speedRampStartFactor: gameConfig.introRampStartFactor,
             useSameCategoryDistractorsNext: false,

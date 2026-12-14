@@ -69,7 +69,7 @@ async function mount(page, options) {
         'word-rush-ui', 'word-rush-deck', 'word-rush']) {
         await page.addScriptTag({path: path.join(root, 'js', script + '.js')});
     }
-    await page.evaluate(({autoStart, clipSeconds}) => {
+    await page.evaluate(({blockAudio, fromCard, clipSeconds}) => {
         LLWordsetGames.init(document.querySelector('main'), {
             wordsetId: 77, visibleCategoryIds: [64], isLoggedIn: true, ajaxUrl: '/ajax',
             nonce: 'study', progressStorageScope: 'b'.repeat(32)
@@ -106,12 +106,38 @@ async function mount(page, options) {
             }
             return start.apply(this, args);
         };
+        if (blockAudio) {
+            // Keep a real context suspended until a gesture or a delayed browser permission.
+            let allowed = false;
+            document.addEventListener('click', event => {
+                if (event.target.closest('#wr-unlock')) allowed = true;
+            }, true);
+            window.AudioContext = class extends AudioContext {
+                constructor() {
+                    super();
+                    this.suspend();
+                    window.allowAudio = () => { allowed = true; return super.resume(); };
+                }
+                resume() { return allowed ? super.resume() : new Promise(() => {}); }
+            };
+        }
         window.exits = 0;
-        LLWordRush.open({
+        const rush = {
             text: new Proxy({title: 'Word Rush'}, {get: (text, key) => text[key] || String(key)}),
-            wordsetId: 77, autoStart, nonce: 'rush', ajaxUrl: '/ajax', onClose() { window.exits++; }
-        });
-    }, {autoStart: !!options?.autoStart, clipSeconds: options?.clipSeconds});
+            wordsetId: 77, nonce: 'rush', ajaxUrl: '/ajax', onClose() { window.exits++; }
+        };
+        if (fromCard) {
+            document.querySelector('main').insertAdjacentHTML('beforeend', `
+                <section data-ll-game-demos><div class="ll-wordset-games-catalog">
+                    <article data-ll-demo-card="word-rush"><button data-ll-demo-play>Play</button></article>
+                </div></section>`);
+            window.LLToolsGameDemos = {rush};
+        } else LLWordRush.open(rush);
+    }, {blockAudio: options?.blockAudio, fromCard: options?.fromCard, clipSeconds: options?.clipSeconds});
+    if (options?.fromCard) {
+        await page.addScriptTag({path: path.join(root, 'js/wordset-game-demos.js')});
+        await page.locator('[data-ll-demo-play]').click();
+    }
     return result;
 }
 
@@ -125,7 +151,8 @@ async function expectResult(game, state) {
     const label = {new: 'record', tie: 'tied', below: 'below', none: 'none', pending: 'checking', error: 'scoreError'};
     await expect(game).toHaveAttribute('data-mode', 'result');
     await expect(game).toHaveAttribute('data-record', state);
-    await expect(game.locator('#wr-record-label')).toBeVisible();
+    await expect(game.locator('.wr-checking')).toBeVisible({visible: state === 'pending'});
+    await expect(game.locator('#wr-record-label')).toBeVisible({visible: state !== 'pending'});
     await expect(game.locator('#wr-record-label')).toHaveText(label[state]);
 }
 
@@ -165,8 +192,8 @@ for (const mobile of [false, true]) {
     test.describe(mobile ? 'Word Rush on phone' : 'Word Rush on desktop', () => {
         test.use(mobile ? {hasTouch: true, viewport: {width: 390, height: 844}} : {viewport: {width: 1366, height: 860}});
         test('rounded squares accept all open calls in any order and count one wrong attempt on the oldest', async ({page}) => {
-            const {game, events, decks, scores, errors} = await mount(page);
-            await expect(game.locator('#wr-start')).toBeVisible();
+            const {game, events, decks, scores, errors} = await mount(page, {blockAudio: true});
+            await expect(game.locator('#wr-unlock')).toBeVisible();
             await expect(game.locator('#wr-timed,#wr-free,#wr-clock,#wr-end,.banner,footer')).toHaveCount(0);
             expect(await game.locator('.orb:not([hidden]) img').evaluateAll(images =>
                 images.length >= 6 && images.every(img => decoded.has(img) && img.complete && img.naturalWidth > 0)
@@ -182,7 +209,7 @@ for (const mobile of [false, true]) {
                     return random();
                 };
             });
-            await game.locator('#wr-start').click();
+            await game.locator('#wr-unlock').click();
             await page.waitForFunction(() => window.heard.length >= 3, null, {timeout: 10000});
             await page.evaluate(() => new Promise(requestAnimationFrame));
             const [first, second, third] = await page.evaluate(() => window.heard);
@@ -281,12 +308,12 @@ for (const mobile of [false, true]) {
 
 for (const clipSeconds of [0.25, 2]) {
     test('the next word waits for the full interval after a ' + clipSeconds + 's recording', async ({page}) => {
-        const {game, errors} = await mount(page, {clipSeconds});
+        const {game, errors} = await mount(page, {clipSeconds, blockAudio: true});
         await page.evaluate(() => {
             window.gameTime = 1;
             Object.defineProperty(AudioContext.prototype, 'currentTime', {configurable: true, get: () => window.gameTime});
         });
-        await game.locator('#wr-start').click();
+        await game.locator('#wr-unlock').click();
         await page.waitForFunction(() => {
             if (window.heard.length === 2) return true;
             window.gameTime += 0.05;
@@ -301,7 +328,7 @@ for (const clipSeconds of [0.25, 2]) {
 }
 
 test('resuming replays only the newest unanswered recording and preserves retries', async ({page}) => {
-    const {game, events, errors} = await mount(page);
+    const {game, events, errors} = await mount(page, {blockAudio: true});
     await page.evaluate(() => {
         // Freeze at the second prompt so no new call can mask a missing or extra replay.
         window.gameTime = 1;
@@ -313,7 +340,7 @@ test('resuming replays only the newest unanswered recording and preserves retrie
             return start.apply(this, args);
         };
     });
-    await game.locator('#wr-start').click();
+    await game.locator('#wr-unlock').click();
     await page.waitForFunction(() => {
         if (window.heard.length === 2) return true;
         window.gameTime += 0.1;
@@ -352,13 +379,13 @@ test('resuming replays only the newest unanswered recording and preserves retrie
 for (const reducedMotion of ['no-preference', 'reduce']) {
     test('wrong taps show a distinct mark and corrections earn one coin with motion set to ' + reducedMotion, async ({page}) => {
         await page.emulateMedia({reducedMotion});
-        const {game, events, errors} = await mount(page);
+        const {game, events, errors} = await mount(page, {blockAudio: true});
         // Hold game time between frames so a slow machine cannot miss brief feedback.
         await page.evaluate(() => {
             window.gameTime = 1;
             Object.defineProperty(AudioContext.prototype, 'currentTime', {configurable: true, get: () => window.gameTime});
         });
-        await game.locator('#wr-start').click();
+        await game.locator('#wr-unlock').click();
         await page.waitForFunction(() => window.heard.length === 1);
         const result = await game.evaluate(async root => {
             const advance = async frames => {
@@ -423,7 +450,7 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
 test('a phone recovers from truncated deck JSON without another tap', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
     const {game, decks, events, scores, errors} = await mount(page, {
-        autoStart: true, tiny: true,
+        tiny: true,
         deckResponse: n => n === 1 && {status: 200, contentType: 'application/json', body: '{"success":true,"data":{"words":['}
     });
     await expect(game).toHaveAttribute('data-mode', 'play', {timeout: 10000});
@@ -436,7 +463,7 @@ test('a failed refill leaves the short first page playable and retries the same 
     let release;
     const refill = new Promise(resolve => { release = resolve; });
     const {game, decks, events, scores, errors} = await mount(page, {
-        autoStart: true, deckResponse: n => n === 1 ? shortPage : n === 2 ? unavailable : refill
+        deckResponse: n => n === 1 ? shortPage : n === 2 ? unavailable : refill
     });
     try {
         await expect(game).toHaveAttribute('data-mode', 'play', {timeout: 10000});
@@ -466,7 +493,6 @@ test('a persistent deck outage stops after three attempts and Try again can reco
 
 test('a forbidden deck page neither retries nor exposes the partial board', async ({page}) => {
     const {game, decks, events, scores, errors} = await mount(page, {
-        autoStart: true,
         deckResponse: n => n === 1 ? shortPage : {status: 403, json: {success: false, data: {code: 'forbidden'}}}
     });
     await expect(game).toHaveAttribute('data-mode', 'error');
@@ -489,8 +515,23 @@ test('closing during a retry delay cancels the next deck request', async ({page}
     expect({events, scores, errors}).toEqual({events: [], scores: [], errors: []});
 });
 
-test('a Games card immediately starts the smallest usable deck', async ({page}) => {
-    const {game, events, scores, errors} = await mount(page, {tiny: true, autoStart: true});
+test('one Games card click shows a visual loader then plays the first word once', async ({page}) => {
+    let release;
+    const hold = new Promise(resolve => { release = resolve; });
+    const {game, events, scores, errors} = await mount(page, {hold, tiny: true, fromCard: true});
+    try {
+        await expect(game.locator('.wr-loader')).toBeVisible();
+        await expect(game.locator('.wr-progress')).toBeAttached();
+        expect(await game.locator('.wr-loader').evaluate(el => el.getAnimations({subtree: true}).length)).toBeGreaterThan(0);
+        await expect(game.locator('[role=status]')).toHaveText('loading');
+        expect((await game.locator('.sheet').innerText()).trim()).toBe('');
+        expect(await page.evaluate(() => window.heard)).toEqual([]);
+    } finally {
+        release();
+    }
+    await expect(game.locator('.wr-loader')).toBeHidden();
+    await expect(game.locator('#wr-unlock')).toBeHidden();
+    await expect.poll(() => page.evaluate(() => window.heard.length)).toBe(1);
     await expect(game).toHaveAttribute('data-mode', 'play');
     await expect(game.locator('#wr-start')).toBeHidden();
     await expect(game.locator('.dots .on')).toHaveCount(1);
@@ -503,8 +544,47 @@ test('a Games card immediately starts the smallest usable deck', async ({page}) 
     expect(errors).toEqual([]);
 });
 
+test('a tab hidden during loading starts when visible without requiring a gesture', async ({page}) => {
+    let release;
+    const hold = new Promise(resolve => { release = resolve; });
+    const {game, errors} = await mount(page, {hold, tiny: true});
+    await page.evaluate(() => {
+        Object.defineProperty(document, 'hidden', {configurable: true, value: true});
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+    release();
+    await expect(game.locator('.orb img')).toHaveCount(6);
+    expect(await page.evaluate(() => window.heard)).toEqual([]);
+    await page.evaluate(() => {
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await expect(game).toHaveAttribute('data-mode', 'play');
+    await expect.poll(() => page.evaluate(() => window.heard.length)).toBe(1);
+    expect(errors).toEqual([]);
+});
+
+for (const delayed of [false, true]) {
+    test(delayed ? 'delayed audio permission starts play on its own' : 'blocked audio offers an accessible speaker icon',
+        async ({page}) => {
+            const {game, errors} = await mount(page, {tiny: true, blockAudio: true});
+            const speaker = game.locator('#wr-unlock');
+            await expect(speaker).toBeVisible();
+            await expect(speaker).toHaveAccessibleName('play');
+            await expect(speaker.locator('svg')).toBeVisible();
+            expect((await speaker.innerText()).trim()).toBe('');
+            expect(await page.evaluate(() => window.heard)).toEqual([]);
+            if (delayed) await page.evaluate(() => window.allowAudio());
+            else await speaker.press('Enter');
+            await expect(game).toHaveAttribute('data-mode', 'play');
+            await expect(speaker).toBeHidden();
+            await expect.poll(() => page.evaluate(() => window.heard.length)).toBe(1);
+            expect(errors).toEqual([]);
+        });
+}
+
 test('two mistakes at top speed ease off immediately and the existing word still scores', async ({page}) => {
-    const {game, events, scores, errors} = await mount(page, {autoStart: true, best: 125});
+    const {game, events, scores, errors} = await mount(page, {best: 125});
     await expect(game).toHaveAttribute('data-mode', 'play');
     for (let n = 0; n < 8; n++) await answer(page, game, n);
     await expect(game.locator('.meter .on')).toHaveCount(8);
@@ -549,12 +629,12 @@ test('two mistakes at top speed ease off immediately and the existing word still
 });
 
 test('the multiplier rewards each clean milestone and an expired call resets it without hurting Practice', async ({page}) => {
-    const {game, events, scores, errors} = await mount(page, {best: 750});
+    const {game, events, scores, errors} = await mount(page, {best: 750, blockAudio: true});
     await page.evaluate(() => {
         window.gameTime = 1;
         Object.defineProperty(AudioContext.prototype, 'currentTime', {configurable: true, get: () => window.gameTime});
     });
-    await game.locator('#wr-start').click();
+    await game.locator('#wr-unlock').click();
     await expect(game).toHaveAttribute('data-mode', 'play');
     const milestones = await game.evaluate(async root => {
         const advance = async () => {
@@ -599,7 +679,7 @@ test('the multiplier rewards each clean milestone and an expired call resets it 
 });
 
 test('a failed score check can be retried without awarding points or Practice credit twice', async ({page}) => {
-    const {game, scores, events, errors} = await mount(page, {autoStart: true, best: 5, failScore: true});
+    const {game, scores, events, errors} = await mount(page, {best: 5, failScore: true});
     await answer(page, game, 0);
     await page.keyboard.press('Escape');
     await expectResult(game, 'error');
@@ -619,7 +699,7 @@ test('a failed score check can be retried without awarding points or Practice cr
 test('dismissing a pending score never submits it twice or reopens the result', async ({page}) => {
     let release;
     const holdScore = new Promise(resolve => { release = resolve; });
-    const {game, scores, errors} = await mount(page, {autoStart: true, holdScore});
+    const {game, scores, errors} = await mount(page, {holdScore});
     await answer(page, game, 0);
     await game.locator('#wr-close').click();
     await expectResult(game, 'pending');
@@ -638,7 +718,7 @@ test('dismissing a pending score never submits it twice or reopens the result', 
 });
 
 test('leaving the page submits an active run once without showing a scorecard', async ({page}) => {
-    const {game, scores, errors} = await mount(page, {autoStart: true});
+    const {game, scores, errors} = await mount(page);
     await answer(page, game, 0);
     await page.evaluate(() => {
         window.dispatchEvent(new Event('pagehide'));
@@ -651,8 +731,8 @@ test('leaving the page submits an active run once without showing a scorecard', 
 });
 
 test('a backlog slows the board, waits for one word at a time and keeps running past a minute', async ({page}) => {
-    const {game, events, errors} = await mount(page);
-    await expect(game.locator('#wr-start')).toBeVisible();
+    const {game, events, errors} = await mount(page, {blockAudio: true});
+    await expect(game.locator('#wr-unlock')).toBeVisible();
     // Step only the game clock. Keep the real decoding, deck, moving buttons and Practice tracker.
     const report = await game.evaluate(async root => {
         const frame = window.requestAnimationFrame.bind(window);
@@ -660,7 +740,7 @@ test('a backlog slows the board, waits for one word at a time and keeps running 
         Object.defineProperty(AudioContext.prototype, 'currentTime', {configurable: true, get: () => now});
         window.requestAnimationFrame = cb => { tick = cb; return 1; };
         try {
-            root.querySelector('#wr-start').click();
+            root.querySelector('#wr-unlock').click();
             while (!tick) await new Promise(resolve => frame(resolve));
             function advance(seconds) {
                 const count = Math.round(seconds * 20);
