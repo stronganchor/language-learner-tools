@@ -3286,7 +3286,7 @@
                 "includes/shortcodes/flashcard-widget.php:682",
                 "includes/shortcodes/flashcard-widget.php:749",
                 "includes/shortcodes/flashcard-widget.php:832",
-                "includes/shortcodes/quiz-pages-shortcodes.php:2890",
+                "includes/shortcodes/quiz-pages-shortcodes.php:2914",
                 "templates/offline-app-shell-template.php:824",
                 "templates/offline-app-shell-template.php:855",
                 "templates/vocab-lesson-template.php:238"
@@ -3299,7 +3299,7 @@
                 "includes/shortcodes/flashcard-widget.php:682",
                 "includes/shortcodes/flashcard-widget.php:749",
                 "includes/shortcodes/flashcard-widget.php:832",
-                "includes/shortcodes/quiz-pages-shortcodes.php:2890",
+                "includes/shortcodes/quiz-pages-shortcodes.php:2914",
                 "templates/offline-app-shell-template.php:824",
                 "templates/offline-app-shell-template.php:855",
                 "templates/vocab-lesson-template.php:238"
@@ -11208,10 +11208,10 @@
             "msgid": "No quizzes found.",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/quiz-pages-shortcodes.php:3351"
+                "includes/shortcodes/quiz-pages-shortcodes.php:3375"
             ],
             "public_references": [
-                "includes/shortcodes/quiz-pages-shortcodes.php:3351"
+                "includes/shortcodes/quiz-pages-shortcodes.php:3375"
             ]
         },
         {
@@ -11220,10 +11220,10 @@
             "msgid": "Start %s",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/quiz-pages-shortcodes.php:3404"
+                "includes/shortcodes/quiz-pages-shortcodes.php:3428"
             ],
             "public_references": [
-                "includes/shortcodes/quiz-pages-shortcodes.php:3404"
+                "includes/shortcodes/quiz-pages-shortcodes.php:3428"
             ]
         },
         {
@@ -11232,10 +11232,10 @@
             "msgid": "Select a quiz\u2026",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/quiz-pages-shortcodes.php:3446"
+                "includes/shortcodes/quiz-pages-shortcodes.php:3470"
             ],
             "public_references": [
-                "includes/shortcodes/quiz-pages-shortcodes.php:3446"
+                "includes/shortcodes/quiz-pages-shortcodes.php:3470"
             ]
         },
         {
@@ -11244,10 +11244,10 @@
             "msgid": "No quiz pages are available yet.",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/quiz-pages-shortcodes.php:3470"
+                "includes/shortcodes/quiz-pages-shortcodes.php:3494"
             ],
             "public_references": [
-                "includes/shortcodes/quiz-pages-shortcodes.php:3470"
+                "includes/shortcodes/quiz-pages-shortcodes.php:3494"
             ]
         },
         {
@@ -11256,10 +11256,10 @@
             "msgid": "Quiz selection",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/quiz-pages-shortcodes.php:3479"
+                "includes/shortcodes/quiz-pages-shortcodes.php:3503"
             ],
             "public_references": [
-                "includes/shortcodes/quiz-pages-shortcodes.php:3479"
+                "includes/shortcodes/quiz-pages-shortcodes.php:3503"
             ]
         },
         {
@@ -11268,10 +11268,10 @@
             "msgid": "Go",
             "msgid_plural": null,
             "references": [
-                "includes/shortcodes/quiz-pages-shortcodes.php:3494"
+                "includes/shortcodes/quiz-pages-shortcodes.php:3518"
             ],
             "public_references": [
-                "includes/shortcodes/quiz-pages-shortcodes.php:3494"
+                "includes/shortcodes/quiz-pages-shortcodes.php:3518"
             ]
         },
         {

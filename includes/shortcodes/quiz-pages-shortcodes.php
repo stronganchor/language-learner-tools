@@ -2468,7 +2468,7 @@ function ll_get_default_wordset_id_for_category($category, int $min_word_count =
         'wordset_epoch' => $wordset_epoch,
         'content_fallback_epoch' => $content_fallback_epoch,
         'user_id' => (int) get_current_user_id(),
-        'schema' => 3,
+        'schema' => 4,
     ]));
     $cache_group = 'll_tools_quiz_pages';
     $cache_ttl = HOUR_IN_SECONDS;
@@ -2560,10 +2560,34 @@ function ll_get_default_wordset_id_for_category($category, int $min_word_count =
         return $store_result(0);
     }
 
+    $requires_isolated_copy = function_exists('ll_tools_is_wordset_isolation_enabled')
+        && ll_tools_is_wordset_isolation_enabled();
+    if ($requires_isolated_copy) {
+        $origin_complete = true;
+        $source_origin_id = ll_tools_get_category_isolation_source_id($cat_term, $origin_complete);
+        if (!$origin_complete) {
+            $complete = false;
+            return 0;
+        }
+    }
+
     foreach ($wordsets as $ws_id) {
         $ws_id = (int) $ws_id;
         if ($ws_id <= 0 || $ws_id === $owner_wordset_id) {
             continue;
+        }
+
+        // A newly created copy would have no words. Only probe existing copies.
+        if ($requires_isolated_copy) {
+            $wpdb->last_error = '';
+            $copy_id = ll_tools_get_existing_isolated_category_copy_id($source_origin_id, $ws_id);
+            if ($wpdb->last_error !== '') {
+                $complete = false;
+                return 0;
+            }
+            if ($copy_id <= 0) {
+                continue;
+            }
         }
 
         if (function_exists('ll_can_category_generate_quiz')) {
