@@ -162,6 +162,7 @@ js/do-what-i-say.js
 js/do-what-i-say-scene.js
 js/do-what-i-say-toys.js
 js/do-what-i-say-room.js
+js/do-what-i-say-emir.js
 js/do-what-i-say-desk.js
 js/do-what-i-say-places.js
 css/do-what-i-say.css

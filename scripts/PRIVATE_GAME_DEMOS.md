@@ -72,12 +72,16 @@ a delayed hand hint models the gesture.
 
 - Room (14 turns). Tap the closed door panel to knock, the handle to open,
   or swipe left to open and right to shut. Tap or drag the cupboard or lamp.
-  Find the clock, piano and flower. Pull the chair, sit, play, then stand.
-  Keep the chair and piano steps in order. The reach to the back wall begins
-  after the arms pass the piano and flower.
+  Find the clock, piano and flower. Drag the chair out from the table, then
+  tap Emir or the chair to sit or stand. A down swipe sits and an up swipe
+  stands. Keep these three commands together. Switch to the side view only
+  after the pull and stay there through the rise. The piano is a separate
+  station. Play it only after standing and identifying it.
 - Desk (7 turns). Wash, wipe the stain, eat, write on the page, toss the
-  pencil, drink and hand over water. Write before giving up the pencil.
-  Drag the glass to the teacher or tap her after drinking.
+  pencil, drink and hand over water. A pencil tap writes before the page
+  is filled and passes the pencil afterward. A paper tap or stroke writes.
+  A deliberate drop on the teacher or page takes precedence over the tap.
+  Drag the glass to the teacher or tap the glass again after drinking.
 - Toys (10 turns). Tap or swipe toys up and down. Tap the empty mat to put
   a toy back. Drag the cow to the teacher or tap her. Preserve opposite-side
   pairs at both aspect ratios. Keep low drags over their own mats and lift
@@ -98,15 +102,20 @@ directories adjacent. The exporter works in memory and leaves the file intact.
 
 Emir's wrists turn independently of his sleeves. The hand poses grip toys,
 operate the door lever and pinch the cord. The teacher reaches with both
-hands and supports the cow before Emir releases it.
+hands and supports the cow before Emir releases it. The eight full-body
+Emir parts share his standing coordinates. Keep shoes at ground height.
+The seated pose in js/do-what-i-say-emir.js uses the exported knee and
+ankle pivots, a fixed camera and a seat sized to Emir's legs.
 The binary contains gzip-compressed indexed geometry, vertex colors and
 alternate poses consumed by js/do-what-i-say-scene.js. Use the corresponding
 teacher-only cuts from the First 14 collection plus the door knock and cow
 handoff from the full recording list. For cupboard-open.mp3 use the second
 take of “Ina dwolav hak” in 20251104 ber hak.mp4 from 77.321 to 78.367
 seconds. Encode each mono clip at 32 kHz and 80 kbps without file metadata.
-The added cues come from the checked WAV collection in Recording-list.csv
-order. Room additions use 17–19, 32 and 122–124. Desk uses 24, 30, 42–44,
+Use the Bingöl Merkez published question tracks for flower (Vıl, word 3526,
+audio 3529) and clock (Sâ'ât, word 3875, audio 3878). Decode these files as
+WAV before encoding the game copies. In Recording-list.csv order, the
+remaining room additions use 17–19, 32 and 124. Desk uses 24, 30, 42–44,
 56 and 58. Places uses 106–112. Run do-what-i-say.spec.js to exercise all
 37 recordings across 38 turns with the real model on phone and desktop.
 

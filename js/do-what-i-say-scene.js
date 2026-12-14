@@ -1,8 +1,4 @@
 import * as T from './vendor/three-0.180.0.module.js';
-import { makeToy } from './do-what-i-say-toys.js';
-import { makeRoomExtras } from './do-what-i-say-room.js';
-import { makeDesk } from './do-what-i-say-desk.js';
-import { makePlaces } from './do-what-i-say-places.js';
 const { sin, cos, PI, min, max } = Math;
 const clamp = t => max(0, min(1, t));
 const ease = t => (t = clamp(t), t*t*(3-2*t));
@@ -95,7 +91,14 @@ function oak(c,w,h) {
     }
 }
 export async function createScene(canvas, file) {
-    const bank=await unpack(file);
+    // Propagate the launcher's version to the scene modules too. A cached
+    // layout must not supply targets for a different set of actions.
+    const version=new URL(import.meta.url).search;
+    const [bank,{makeToy},{makeRoomExtras},{makeDesk},{makePlaces}]=await Promise.all([
+        unpack(file),import('./do-what-i-say-toys.js'+version),
+        import('./do-what-i-say-room.js'+version),import('./do-what-i-say-desk.js'+version),
+        import('./do-what-i-say-places.js'+version)
+    ]);
     const renderer=new T.WebGLRenderer({canvas, antialias:true, alpha:false, powerPreference:'low-power'});
     const world=new T.Scene(), camera=new T.PerspectiveCamera(52,1,.035,42);
     world.background=new T.Color(0xffe5b9);
@@ -472,7 +475,7 @@ export async function createScene(canvas, file) {
             // The body steps forward first. Keep the camera independent of
             // the swinging panel and the three quick impacts.
             const follow=aim.clone().add(v(-side*(cupboard?0:.19),cupboard ? 0.82:.44,
-                (cupboard?3.26:2.25)+compressed*.72));
+                cupboard?2.63+compressed*.55:2.25+compressed*.72));
             if(!knock&&side<0) {
                 follow.x-=(1.24-.47*compressed)*doorOpen;
                 follow.z+=doorOpen*1.39;

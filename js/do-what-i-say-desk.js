@@ -314,7 +314,12 @@ export function makeDesk({T, world, group, shape, block, sheet, oval, shadow, ti
         const penDrag=dragging('pen');
         const start=position(tray,-.394,.102,0);
         const write=writing?p(.302,.707):0;
-        const toPaper=writing?motion(.177,.314,.707,.86):0;
+        // A dragged pencil is already in Emir's hand. Continue from the
+        // learner's drop point instead of picking it up a second time.
+        const held=approach?.id==='pen'?approach.extend||0:0;
+        const pageProgress=held*(approach?.paper||0);
+        const toPaper=writing?mix(pageProgress,1,p(.075,.306))*(1-p(.707,.86)):
+            pageProgress*(1-p(0,.28));
         const flight=tossing?p(.322,.667):0;
         const catchPen=tossing?p(.67,.75):0;
         const putAway=tossing?p(.788,.988):0;
@@ -325,7 +330,7 @@ export function makeDesk({T, world, group, shape, block, sheet, oval, shadow, ti
             const steps=line.geometry.parameters.tubularSegments;
             line.geometry.setDrawRange(0,line.geometry.index.count*Math.floor(fraction*steps)/steps);
         }
-        if(writing) {
+        if(writing||toPaper) {
             const row=phase(write,.46,.54);
             const u=phase(write,0,.46)-row+phase(write,.54,1);
             const tip=position(book,-.284+u*.63,.133+.095*sin(PI*row),-.11+.24*row+.055*sin(65*u*.62+row));
@@ -333,8 +338,9 @@ export function makeDesk({T, world, group, shape, block, sheet, oval, shadow, ti
             start.y+=.229*sin(PI*toPaper);
         }
         if(penDrag) {
-            start.x+=max(-.64,min(.28,approach.dx*.003))*penDrag;
-            start.y+=max(.04,min(.63,-approach.dy*.003))*penDrag;
+            const free=penDrag*(1-toPaper);
+            start.x+=max(-.64,min(.28,approach.dx*.003))*free;
+            start.y+=max(.04,min(.63,-approach.dy*.003))*free;
         }
         if(tossing) {
             receive((3*p(.131,.599)+catchPen)*(1-putAway));
@@ -351,7 +357,7 @@ export function makeDesk({T, world, group, shape, block, sheet, oval, shadow, ti
         pencil.rotation.set(.163*toPaper,tray.rotation.y*(1-flight)*(1-toPaper),
             -PI*.5+.977*toPaper+.123*sin(PI*flight));
         if(writing||tossing||penDrag) {
-            const grasp=position(pencil,0,writing ? .369-.144*toPaper:.424,0);
+            const grasp=position(pencil,0,writing||toPaper ? .369-.144*toPaper:.424,0);
             if(tossing) {
                 grasp.lerp(position(tray,.057,.665,-.44),p(.296,.427));
             }

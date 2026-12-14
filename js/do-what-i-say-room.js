@@ -1,9 +1,13 @@
+import { makeSeatedBoy } from './do-what-i-say-emir.js';
 // The foreground stays part of the room, including while choosing a different
 // object. Keep the keys separate from the cabinet so they can travel under
 // Emir's fingers. Static painted parts share one draw per piece of furniture.
-export function makeRoomExtras({T,world,group,shape,block,shadow,clock,entrance,light,chest,v,phase,mix,reach,bounds}) {
+export function makeRoomExtras(env) {
+    const {T,world,group,shape,block,shadow,clock,entrance,light,chest,v,phase,mix,reach,bounds,camera}=env;
     const {sin,cos,PI}=Math;
     const roomSet=group(world);
+    const child=makeSeatedBoy(env,roomSet);
+    const table=group(roomSet);
     const piano=group(roomSet), chair=group(roomSet), flower=group(roomSet);
     const sides=[-1,1], brass=0xf3b252, walnut=0x8e421c, ivory=0xfff5d8;
     const painted=new T.MeshStandardMaterial({vertexColors:true,roughness:.62});
@@ -76,6 +80,27 @@ export function makeRoomExtras({T,world,group,shape,block,shadow,clock,entrance,
     for(const i of notes)keys.push(block(piano,.171,.078,.72,ivory,(i-6.5)*.177,1.011,.242));
     shadow(piano,0,.011,.08,4.32,1.74,.74);
 
+    // An open apron leaves space under the table for the cushion and knees.
+    for(const x of [-.721,.721])for(const z of [-.719,.719]) {
+        block(table,.123,1.2,.123,walnut,x,.607,z);
+        block(table,.139,.081,.139,brass,x,.086,z);
+        block(table,.141,.136,.141,0xb76832,x,1.028,z);
+    }
+    block(table,1.588,.069,1.581,walnut,0,1.106,0);
+    block(table,1.75,.106,1.816,0xb6652d,0,1.19,0);
+    block(table,1.77,.044,1.842,brass,0,1.246,0);
+    block(table,1.793,.06,1.866,0xe99b4c,0,1.293,0);
+    for(const [i,color] of [0x164e59,0xbb3420].entries()) {
+        const y=1.35+i*.105;
+        for(const a of [-1,1])block(table,.601,.023,.756,color,-.39,y+.038*a,-.24);
+        block(table,.574,.059,.716,ivory,-.382,y,-.244);
+        block(table,.597,.09,.042,color,-.39,y,-.607);
+    }
+    block(table,.69,.021,.90,ivory,.31,1.343,.186);
+    for(let i=0;i<4;i++)block(table,.46,.008,.014,0x99b1a3,.31,1.357,.116+.105*i);
+    bake(table);
+    shadow(table,0,.011,0,3.525,3.07,.57);
+
     // Spindle chair, with a clear rail to grip and a padded seat.
     for(const s of sides) {
         for(const z of [-.45,.45]) {
@@ -96,6 +121,17 @@ export function makeRoomExtras({T,world,group,shape,block,shadow,clock,entrance,
     block(chair,.87,.028,.014,brass,0,1.83,-.368);
     block(chair,1.07,.094,1.018,0x13595e,0,.988,0);
     bud(chair,0x1c8885,0,1.026,0,.554,.092,.539);
+    // Lower the seat to Emir's knee height but keep the back rail in reach.
+    for(const piece of chair.children) {
+        const y=piece.position.y;
+        if(y<1.11) {
+            piece.position.y*=.632;
+            piece.scale.y*=.632;
+        } else {
+            piece.position.y=.703+(y-1.11)*1.18;
+            piece.scale.y*=1.18;
+        }
+    }
     bake(chair);
     shadow(chair,0,.012,0,1.99,1.84,.69);
 
@@ -127,34 +163,51 @@ export function makeRoomExtras({T,world,group,shape,block,shadow,clock,entrance,
 
     const tip=v(.009,.07,-.312);
     const objects={piano,chair,clock,flower};
-    const center=id=>objects[id].localToWorld(v(0,({piano:1,chair:1.12,clock:.707,flower:1.29})[id],0));
-    function pose({room,lean,distant,compressed:c,view,tilt,action,state,reduced,drag}) {
+    const center=id=>objects[id].localToWorld(v(0,({piano:1,chair:1.006,clock:.707,flower:1.29})[id],0));
+    function pose({room,lean,distant,compressed:c,view,tilt,action,state,reduced,drag,time,ratio}) {
         roomSet.visible=room;
         if(!room)return tilt;
         const {id,verb,t=0}=action||{};
         const play=verb==='play',find=verb==='find',pull=verb==='pull';
         const sit=verb==='sit',stand=verb==='stand';
-        const seat=sit?phase(t,.23,.93):stand?1-phase(t,.07,.78):Number(state.chair==='sit');
         const pulling=drag||action?.drag;
-        const start=pulling?.id==='chair'?pulling.distance*.26:0;
-        const chairOut=pull?mix(start,1,phase(t,.36,.68)):state.chair?1:start;
+        const start=pulling?.id==='chair'?pulling.distance*.40:0;
+        const chairOut=pull?mix(start,1,phase(t,.333,.677)):state.chair?1:start;
         const scale=1-.28*c;
-        piano.position.set(-1.942*scale,.062,.68+.472*c);
+        const level=.062, station=1.055+.694*c;
+        piano.position.set(-2.36*scale,level,.68+.472*c);
         piano.rotation.y=-.094;
-        piano.scale.setScalar(scale);
-        chair.position.set((.513+.187*chairOut)*scale,.062,.075+1.036*chairOut);
-        chair.rotation.y=-.365+.567*chairOut;
+        piano.scale.setScalar(.889*scale);
+        table.scale.setScalar(scale);
+        table.position.set(-.156*scale,level,station);
+        chair.rotation.y=-1.33;
         chair.scale.setScalar(scale);
-        flower.position.set((3.166-.998*c)*scale,.062,1.29+.622*c);
-        flower.scale.setScalar(.751*scale);
+        chair.position.set((1.02+.97*chairOut)*scale,level,station+(.091-.236*chairOut)*scale);
+        flower.position.set((3.48-.18*c)*scale,level,.72+.096*c);
+        flower.scale.setScalar(.704*scale);
         flower.rotation.y=-.188;
         roomSet.updateMatrixWorld();
 
-        const home=v(-.145*seat,4.32+1.04*c-1.45*seat,7.97+.11*c-.29*seat);
-        const slope=.234+.081*c-.138*seat;
+        // Cut to the open side of the table for the two body commands.
+        // Keep the lens and floor still so the change in posture is visible.
+        const sideView=state.chair==='pull'||state.chair==='sit';
+        const home=v(0,4.39+1.07*c,8.21+.12*c);
         const move=distant&&!reduced?lean:0;
         view.lerp(home,1-move);
-        tilt=mix(slope,tilt,move);
+        tilt=mix(.233+.084*c,tilt,move);
+        let seat=null, weight=0;
+        if(sideView) {
+            const lower=phase(t,.177,.777),rise=phase(t,.215,.821);
+            seat=sit?lower+.027*sin(PI*phase(t,.744,.944)):stand?1-rise:Number(state.chair==='sit');
+            weight=sit?phase(t,.05,.493)*(1-phase(t,.517,.907)):
+                stand?phase(t,.03,.303)*(1-phase(t,.335,.844)):0;
+            if(reduced)weight=0;
+            view.set(1.018*scale,level+2.32*scale,station+6.19*scale);
+            camera.fov=Math.max(48,360/PI*Math.atan(.39/ratio));
+            camera.updateProjectionMatrix();
+            tilt=.098;
+        }
+        child.pose(chair,scale,seat,.047*(seat||0)+.398*weight,weight,reduced?0:time);
         for(const [i,key] of keys.entries()) {
             const beat=.33+.12*i;
             const press=play?Math.max(0,1-Math.abs(beat-t)/.055):0;
@@ -173,29 +226,16 @@ export function makeRoomExtras({T,world,group,shape,block,shadow,clock,entrance,
                 const touch=phase(t,.114,.299)*(1-phase(t,.739,.91));
                 reach(s,view,target,tip.clone(),v(-.628,.643*s-.093,2.434*s),touch,touch,0,1.42*scale,.63*scale);
             }
-        } else if((pull||sit||stand)&&!reduced) {
-            const touch=phase(t,.138,.342)*(1-phase(t,.702,.923));
-            const grip=phase(t,.245,.366)*(1-phase(t,.679,.776));
-            const aim=chair.localToWorld(v(.08,2.823,2.116+1.147*c));
-            if(!pull) {
-                aim.x-=(.46+.47*seat)*scale;
-                aim.y-=(.235+1.043*seat)*scale;
-                aim.z-=.272*seat*scale;
-            }
-            view.lerp(aim,.849*lean);
-            tilt=mix(tilt,.415-.147*c+(pull?0:.11-.254*seat),lean);
-            if(pull) {
-                const target=chair.localToWorld(v(.259,1.893,-.424));
-                reach(1,view,target,v(-.093,.024,-.181),v(-.245,.48+chair.rotation.y,1.042),touch,grip,5,1.523*scale,.82*scale);
-            } else {
-                // Brace on the seat while lowering or pushing up.
-                for(const s of sides) {
-                    const target=chair.localToWorld(v(.334*s,1.137,.267));
-                    reach(s,view,target,v(-.024,.006,-.194),v(-.166,.063+s*.395,s*1.54),
-                        touch,.194*grip,3,1.274*scale,.65*scale);
-                }
-            }
-        } else if(find||(reduced&&action)) {
+        } else if(pull&&!reduced) {
+            const touch=phase(t,.104,.306)*(1-phase(t,.714,.873));
+            const grip=phase(t,.22,.32)*(1-phase(t,.68,.78));
+            const aim=chair.position.clone().add(v(-.056-.61*chairOut,2.425,3.76+.642*c).multiplyScalar(scale));
+            view.lerp(aim,lean);
+            tilt=mix(tilt,.312,lean);
+            const target=chair.localToWorld(v(-.025,1.617+.098*(1-grip),-.389));
+            reach(1,view,target,v(-.096,-.075,-.19),v(-.57,1.03,.91),
+                touch,.96*grip,5,1.31*scale,1.35*scale);
+        } else if(find||(reduced&&action&&!sideView)) {
             // With reduced motion keep the broad view and point. Reaching
             // all the way across the room would send a sleeve through props.
             const s=id==='piano'||id==='door'?-1:1;
@@ -217,9 +257,18 @@ export function makeRoomExtras({T,world,group,shape,block,shadow,clock,entrance,
         // knocks on the middle of the panel on phones narrower than 390px.
         const {door,handle}=hits;
         handle.x=Math.max(handle.x,door.x+handle.w/2+3);
+        const boy=child.target();
+        if(boy)hits.boy=boy;
         for(const [id,w,h] of [['clock',1.49,1.49],['piano',2.87,1.85],['chair',1.36,2.17],['flower',1.29,2.42]]) {
             const s=objects[id].scale.x;
             hits[id]=bounds(center(id),w*s,h*s);
+        }
+        if(boy) {
+            // Keep the seat/back and torso separately tappable on narrow phones.
+            const r=hits.chair;
+            r.x+=r.w*.163;
+            r.w=Math.min(r.w,(r.x-boy.x)*1.52);
+            boy.w=Math.min(boy.w,(r.x-boy.x)*1.52);
         }
     }
     return {pose,targets};

@@ -47,14 +47,27 @@ fingers('Pinch','[(-55,-112,-158),(-48,-95,-147),(-26,-69,-118),(-10,-57,-119)][
 fingers('Clasp','(-32+2*j,-93,-142)',[
     (.085,-.021,.082),(.106,-.047,.093),(.120,-.069,.097),(.142,-.095,.094),
     (.155,-.115,.088),(.165,-.13,.079),(.176,-.141,.065),(.189,-.144,.052)])
+child=O['Emir • guide']
+child_head=O['Look • head pivot']
+for pivot in [O['Torso and head'],child_head]:
+    pivot.animation_data_clear()
+    pivot.rotation_euler=(0,0,0)
+O['Steps • Emir • guide'].data.pose_position='REST'
+# Keep the top of the jeans inside the hoodie after the two surfaces are
+# simplified independently, especially at the back as Emir turns to sit.
+O['Hips'].scale.x=.375
+O['Hips'].scale.y=.237
+corneas={o for o in child_head.children_recursive if o.name.startswith('Eye.')}
 for ob in s.objects:
     for mod in ob.modifiers:
         if mod.type=='SUBSURF':
             mod.levels=min(mod.levels,1)
-    if ob.type=='CURVE':
+    if ob in corneas:
+        ob.modifiers.new('Iris detail','SUBSURF').levels=1
+    elif ob.type=='CURVE':
         ob.data.bevel_resolution=0
         ob.data.resolution_u=min(ob.data.resolution_u,4)
-    elif ob.type=='MESH' and ob!=boy and not ob.name.startswith(('Yen •','Teacher •')) and ob.name not in ('Cavity','Teeth','Lower lip','Upper lip') and len(ob.data.polygons)>80:
+    elif ob.type=='MESH' and not ob.name.startswith(('Yen •','Teacher •','Emir •')) and ob.name not in ('Cavity','Teeth','Lower lip','Upper lip') and len(ob.data.polygons)>80:
         if ob.name.startswith(('Hemming','Stepped','Raised','Carved','Cabinet','Casework')):continue
         r=ob.modifiers.new('Interactive detail','DECIMATE')
         r.ratio=.34 if len(ob.data.polygons)>900 else .55
@@ -80,7 +93,15 @@ def gather(objects,base):
         if ob.type not in ('CURVE','MESH'):continue
         e=ob.evaluated_get(dg)
         m=e.to_mesh()
-        tr=(palm if ob==boy else up@base.matrix_world.inverted()@e.matrix_world)
+        tr=(palm if ob==boy and base==boy else up@base.matrix_world.inverted()@e.matrix_world)
+        if ob in corneas:
+            # The film paints both irises in a shader. Sample its radial
+            # colour ramp and two catchlights on the open, forward-facing eye.
+            x,_,z=read(m.vertices,'co').T*np.array([[.128],[0],[.1035]])
+            ramp=next(a.color_ramp for a in m.materials[0].node_tree.nodes if a.type=='VALTORGB')
+            iris=np.array([ramp.evaluate(r)[:3] for r in np.hypot(x,z).tolist()])
+            for u,w,r in [(-.025,.034,.018),(.029,-.019,.007)]:
+                iris[np.hypot(x-u,z-w)<r]=[1,.991,.935]
         m.transform(tr)
         m.update()
         m.calc_loop_triangles()
@@ -95,6 +116,7 @@ def gather(objects,base):
         ids=np.zeros(len(p),int)
         ids[t]=read(m.loop_triangles,'material_index',1,np.int32)
         c=materials[ids]
+        if ob in corneas:c=iris
         for attr in m.color_attributes:
             if attr.domain=='POINT' and attr.name in ('warmth','fingertips'):
                 c=read(attr.data,'color',4)[:,:3]
@@ -192,6 +214,28 @@ for k,obj in [('lamp','Çıla • porcelain and pleated linen'),('cabinet','Cher
             group(part,sub,pieces,.15)
             obs=[o for o in obs if o not in below(sub)]
     group(k,obj,obs,.16 if k not in ('carpet','curtains') else 0)
+
+# Keep the child's standing rest coordinates on every part. The room can
+# flex the continuous denim and sleeves about the original knee and elbow,
+# while each shoe and its cuff rotate together about the ankle.
+bpy.context.view_layer.update()  # Release the last first-person clasp.
+torso=O['Torso and head']
+shoulders=[o for o in torso.children if o.name.startswith('Stride • shoulder')]
+group('emirBody',child,[O['Hips']]+[o for o in torso.children if o not in shoulders+[child_head]],.16)
+group('emirHead',child,[o for o in child_head.children_recursive if not o.name.startswith('Blink')],.095)
+for shoulder in shoulders:
+    side='L' if shoulder.location.x<0 else 'R'
+    group('emirArm'+side,child,shoulder.children_recursive,.065)
+for leg in child.children:
+    if not leg.name.startswith('Leg.'):continue
+    side='L' if leg.location.x<0 else 'R'
+    ankle=next(o for o in leg.children if o.name.startswith('Ankle • contact'))
+    group('emirLeg'+side,child,[o for o in leg.children if o!=ankle],.055)
+    group('emirFoot'+side,child,ankle.children_recursive,.09)
+floor=min(groups['emirFoot'+side][0][0][:,1].min() for side in 'LR')
+for key,(mesh,_,_) in groups.items():
+    if key.startswith('emir'):mesh[0][:,1]-=floor
+
 def shade(p,n,c,t,r):
     if r==0:return c
     b=BVHTree.FromPolygons(p.tolist(),t.tolist(),all_triangles=True)

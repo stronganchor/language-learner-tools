@@ -35,11 +35,11 @@
     // Shuffle independent groups while respecting the physical prerequisites.
     function sequence(chapter) {
         if(chapter==='room') {
-            const intro=shuffle(['chair-pull','clock-find','flower-find','piano-find',
-                'light-on','door-knock','cupboard-open']);
-            const rest=shuffle(['light-off','cupboard-shut','door-open']);
-            // Keep the seated actions together so the learner can reach the keys.
-            rest.splice(1,0,'chair-sit','piano-play','chair-stand');
+            const intro=shuffle(['clock-find','flower-find','piano-find','light-on','door-knock','cupboard-open']);
+            const rest=shuffle(['light-off','cupboard-shut','door-open','piano-play']);
+            // Keep one continuous physical sequence at the table. The piano
+            // is across the room, so Emir stands before going to play it.
+            intro.splice(Math.floor(Math.random()*(intro.length+1)),0,'chair-pull','chair-sit','chair-stand');
             return [...intro,...rest,'door-shut'];
         }
         if(chapter==='desk') {
@@ -279,19 +279,22 @@
         }
         function hint() {
             const [id,verb]=queue[index].split('-');
-            const node=targets[verb==='open'&&id==='door'?'handle':id];
+            const from=verb==='write'?'pen':verb==='stand'?'boy':
+                verb==='open'&&id==='door'?'handle':id;
+            const node=targets[from];
             if(node.classList.contains('guided'))return;
             let dx=0,dy=0;
-            const {x,y,h}=hits[id];
-            if(placing || verb==='give' || verb==='toss') {
-                const to=placing?verb:'teacher';
+            const {x,y,h}=hits[from];
+            if(placing || verb==='give' || verb==='toss' || verb==='write') {
+                const to=placing?verb:verb==='write'?'paper':'teacher';
                 dx=hits[to].x-x;dy=hits[to].y-y;
                 targets[to].classList.add('receiver');
             } else if(verb==='down') {
                 dx=hits[id+'Pad'].x-x;dy=hits[id+'Pad'].y-y;
             } else if(verb==='up')dy=-Math.min(h,canvas.clientHeight*.21);
-            else if(verb==='wipe'||verb==='write')dx=Math.min(h*.56,60);
-            else if(verb==='pull'||verb==='sit'||verb==='stand')dy=(verb==='stand'?-1:1)*55;
+            else if(verb==='wipe')dx=Math.min(h*.56,60);
+            else if(verb==='pull')dx=Math.min(74,h*.52);
+            else if(verb==='sit'||verb==='stand')dy=(verb==='stand'?-1:1)*55;
             else if(id==='light')dy=Math.min(h*.36,56);
             else if(id==='cupboard')dx=(verb==='open'?-1:1)*Math.min(h*.42,68);
             else if(verb==='shut')dx=Math.min(h*.2,68);
@@ -308,16 +311,20 @@
         function tapped(id) {
             if(placing)return ['apple',positionOf(id)];
             if(desk) {
-                if(id==='teacher')return ['water','give'];
+                // A tap uses what is already on the desk. An explicit drop
+                // takes precedence, including when it is the wrong action.
+                if(id==='teacher')return state.paper&&!state.pen?['pen','toss']:['water','give'];
+                if(id==='pen'&&!state.paper)return ['paper','write'];
+                if(id==='water'&&state.water==='drink')return ['water','give'];
                 return [id,({cloth:'wipe',paper:'write',pen:'toss',water:'drink',apple:'eat',hands:'wash'})[id]];
             }
-            if(id==='chair')return [id,!state.chair?'pull':state.chair==='sit'?'stand':'sit'];
-            if(id==='piano')return [id,state.chair==='sit'?'play':'find'];
+            if(id==='chair'||id==='boy')return ['chair',!state.chair?'pull':state.chair==='sit'?'stand':'sit'];
+            if(id==='piano')return [id,state.piano?'play':'find'];
             if(id==='flower'||id==='clock')return [id,'find'];
             if(id==='handle')return ['door','open'];
             if(id==='teacher')return ['cow','give'];
             if(id.endsWith('Pad'))return [id.slice(0,-3),'down'];
-            if(id==='door')return [id,state.door?'shut':'knock'];
+            if(id==='door')return [id,state.door?'shut':state.knocked?'open':'knock'];
             if(id==='light')return [id,state.light?'off':'on'];
             if(id==='cupboard')return [id,state.cupboard?'shut':'open'];
             return [id,state[id]?'down':'up'];
@@ -338,10 +345,16 @@
             if(d.travel<13||d.origin.endsWith('Pad')||d.origin==='teacher')return tapped(d.origin);
             const {id,dx,dy}=d;
             if(desk) {
-                if(id==='water' && inside('teacher',d.x+dx,d.y+dy,18))return ['water','give'];
+                if(id==='pen') {
+                    if(d.over==='teacher')return ['pen','toss'];
+                    if(d.over==='paper')return ['paper','write'];
+                    if(d.over)return [d.over,'drop'];
+                }
+                if(id==='water'&&d.over==='teacher')return ['water','give'];
                 return tapped(id);
             }
-            if(id==='chair'&&Math.abs(dy)>25 && dy<0)return [id,'stand'];
+            if(id==='chair'&&state.chair&&Math.abs(dy)>25&&Math.abs(dy)>Math.abs(dx)*.66)
+                return ['chair',dy<0?'stand':'sit'];
             if(id==='door') {
                 if(Math.abs(dx)>Math.abs(dy)*.55)return [id,dx<0?'open':'shut'];
                 return [id,dy>0?'open':'shut'];
@@ -353,7 +366,7 @@
                 return [id,out>0?'open':'shut'];
             }
             if(room)return tapped(id);
-            if(state[id] && inside('teacher',d.x+dx,d.y+dy,12) && Math.abs(dx)>13 && Math.abs(dx)>Math.abs(dy)*.32)
+            if(state[id] && inside('teacher',d.x+dx,d.y+dy,24))
                 return [id,'give'];
             if(Math.abs(dy)>13)return [id,dy<0?'up':'down'];
             return tapped(id);
@@ -373,7 +386,7 @@
         function startPointer(e,id) {
             if(mode!=='turn'||drag||!e.isPrimary||e.button!==0||!audio.audible())return;
             returning=null;
-            const object=id==='handle'?'door':id;
+            const object=id==='handle'?'door':id==='boy'?'chair':id;
             clearHint();
             drag={origin:id,id:object,side:sideFor(object),pointer:e.pointerId,
                 x:e.clientX,y:e.clientY,dx:0,dy:0,travel:0,extend:0,distance:0};
@@ -393,8 +406,21 @@
                 const near=nearestSpot(e.clientX,e.clientY);
                 for(const key of spots)targets[key].classList.toggle('receiver',key===near);
             }
-            targets.teacher?.classList.toggle('receiver',
-                (d.id==='cow'&&!!state.cow||desk&&['pen','water'].includes(d.id))&&inside('teacher',e.clientX,e.clientY,18));
+            if(desk&&d.started&&(d.id==='pen'||d.id==='water')) {
+                const x=e.clientX,y=e.clientY;
+                const from=hits.pen,to=hits.paper;
+                const onPage=d.id==='pen'&&inside('paper',x,y,18);
+                d.over=onPage?'paper':inside('teacher',x,y,24)?'teacher':
+                    ['hands','cloth','apple','water'].find(key=>key!==d.id&&inside(key,x,y));
+                if(d.id==='pen') {
+                    const span=Math.hypot(from.x-to.x,from.y-to.y);
+                    d.paper=Math.max(0,1-Math.hypot(x-to.x,y-to.y)/span);
+                    targets.paper.classList.toggle('receiver',onPage);
+                }
+                targets.teacher.classList.toggle('receiver',d.over==='teacher');
+            } else if(d.id==='cow'&&state.cow) {
+                targets.teacher.classList.toggle('receiver',inside('teacher',e.clientX,e.clientY,24));
+            }
         }
         function endPointer(e) {
             if(!drag||e.pointerId!==drag.pointer)return;
@@ -404,7 +430,7 @@
             resetPointer(!attempt);
             if(!attempt)return;
             const [id,verb]=attempt;
-            answer(id,verb,d.started&&d.id===id&&d.travel>=13?d:null,d.spot||d.origin);
+            answer(id,verb,d.started&&(d.id===id||d.id==='pen')&&d.travel>=13?d:null,d.spot||d.origin);
         }
         function turn() {
             errors=0;hinted=false;
@@ -427,7 +453,8 @@
             meter.setAttribute('aria-label',text.progress+' '+index+' / '+queue.length);
             for(let i=0;i<queue.length;i++)el('i',i<index?'done':i===index?'now':'dot',meter);
             field.replaceChildren();targets={};
-            const ids=room?[...furniture,...(state.door?[]:['handle'])]:
+            const ids=room?[...furniture,...(state.door?[]:['handle']),
+                ...(['pull','sit'].includes(state.chair)?['boy']:[])]:
                 desk?['teacher',...supplies.filter(id=>state[id]!=='toss')]:
                 placing?[...spots,'apple']:[
                 ...(state.cow?['teacher']:[]),
@@ -436,7 +463,7 @@
             for(const id of ids) {
                 const [object,verb]=tapped(id);
                 const label=placing?(id==='apple'?text.apple:text[verb==='on'?'seat':verb]):
-                    verb==='play'?text.playPiano:text[verb]+' · '+text[object];
+                    verb==='play'?text.playPiano:text[verb]+' · '+text[id==='pen'?'pen':id==='boy'?'boy':object];
                 const b=targets[id]=button(field,'target',label,null,e=>{
                     // Keyboard and assistive activation. Pointer actions commit
                     // on release and must not also trigger a synthetic click.
@@ -480,7 +507,8 @@
             action=null;
             if(placing)state.apple=spot;
             else if(desk||id==='chair')state[id]=verb;
-            else if(room)state[id]=verb==='open'||verb==='on';
+            else if(verb==='knock')state.knocked=true;
+            else if(room)state[id]=verb==='open'||verb==='on'||verb==='find';
             else if(verb==='up')state[id]=side;
             else if(verb==='down')delete state[id];
             else state[id]='given';

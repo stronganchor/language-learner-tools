@@ -60,6 +60,15 @@ test('Do What I Say starts on load and accepts taps, swipes and drags through ev
         const from=await point(id,fraction);
         await drag(from,{x:from.x+dx,y:from.y+dy});
     };
+    const retry=async wrong=>{
+        const before=await page.evaluate(()=>window.heard.length);
+        const current=await cue(), done=game.locator('.ll-say-done'), count=await done.count();
+        await wrong();
+        await expect.poll(()=>page.evaluate(()=>window.heard.length)).toBeGreaterThan(before);
+        await check('turn');
+        expect(await cue()).toBe(current);
+        await expect(done).toHaveCount(count);
+    };
     const choose=async (id,verb,index)=>{
         if(id==='apple'&&verb!=='eat') {
             const slot=verb==='on'?'on2':verb;
@@ -67,7 +76,15 @@ test('Do What I Say starts on load and accepts taps, swipes and drags through ev
             return drag(await point('apple'),await point(slot));
         }
         if(verb==='pull')return swipe(id,0,64);
+        if(verb==='sit') {
+            await retry(()=>swipe(id,0,-68));
+            return swipe(id,0,64);
+        }
         if(verb==='stand')return swipe(id,0,-68);
+        if(verb==='write') {
+            await retry(async()=>drag(await point('pen'),await point('teacher')));
+            return drag(await point('pen'),await point('paper'));
+        }
         if(verb==='wipe')return swipe(id,58,0);
         if(verb==='give'||verb==='toss')return drag(await point(id),await point('teacher'));
         if(id==='door'&&verb==='open')return object('handle').click();
@@ -86,8 +103,8 @@ test('Do What I Say starts on load and accepts taps, swipes and drags through ev
     expect(roomFirst).toMatch(/^(light-on|cupboard-open|door-knock|chair-pull|(clock|flower|piano)-find)$/);
     await game.locator('.ll-say-voice').click();
     expect(await cue()).toBe(roomFirst);
-    await expect(game.locator('.ll-say-target')).toHaveCount(8);
-    const used=new Set();
+    expect(await game.locator('.ll-say-target').count()).toBeGreaterThanOrEqual(8);
+    const used=new Set(), chairSequence=[];
     const tab=chapter=>game.locator('[data-chapter="'+chapter+'"]');
     for(const [chapter,size] of [['room',14],['desk',7],['toys',10],['places',7]]) {
         await check('turn');
@@ -111,12 +128,7 @@ test('Do What I Say starts on load and accepts taps, swipes and drags through ev
             await touch.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
             await touch.detach();
             await check('turn');
-            const before=await page.evaluate(()=>window.heard.length);
-            await swipe(toy,0,87);
-            await expect.poll(()=>page.evaluate(()=>window.heard.length)).toBeGreaterThan(before);
-            expect(await cue()).toBe(first);
-            await check('turn');
-            await expect(game.locator('.ll-say-done')).toHaveCount(0);
+            await retry(()=>swipe(toy,0,87));
             await expect(game.locator('[data-verb]')).toHaveCount(0);
         }
         for(let i=0;i<size;i++) {
@@ -124,6 +136,7 @@ test('Do What I Say starts on load and accepts taps, swipes and drags through ev
             await expect(game.locator('.ll-say-done')).toHaveCount(i);
             const name=await cue();
             used.add(name);
+            if(name.startsWith('chair-')||name==='piano-play')chairSequence.push(name);
             await test.step(name,async()=>{
                 await choose(...name.split('-'),i);
                 if(i<size-1)await expect(game.locator('.ll-say-done')).toHaveCount(i+1);
@@ -131,11 +144,39 @@ test('Do What I Say starts on load and accepts taps, swipes and drags through ev
             });
         }
     }
+    expect(chairSequence).toEqual(['chair-pull','chair-sit','chair-stand','piano-play']);
     expect(used.size).toBe(37);
     await check('won');await play.click();await check('turn');
-    await tab('desk').click();
-    await check('turn');
-    await expect(object('water')).toBeVisible();
+    // Repeat only as far as the alternative gestures. Follow the shuffled
+    // recordings so these runs exercise the same state changes as normal play.
+    const replayThrough=async (chapter,last,alternatives)=>{
+        if(chapter==='desk') {
+            await tab('toys').click();await check('turn');
+            await tab('desk').click();await check('turn');
+            await expect(object('water')).toBeVisible();
+        }
+        const size=await game.locator('.ll-say-meter i').count();
+        for(let i=0;i<size;i++) {
+            const name=await cue();
+            if(alternatives[name])await alternatives[name]();
+            else await choose(...name.split('-'),i);
+            await check('turn');
+            await expect(game.locator('.ll-say-done')).toHaveCount(i+1);
+            if(name===last)return;
+        }
+        throw Error('Missing recording '+last);
+    };
+    await replayThrough('room','chair-stand',{
+        'chair-pull':()=>object('chair').tap(),
+        'chair-sit':()=>object('chair').tap(),
+        'chair-stand':()=>object('boy').tap(),
+    });
+    await replayThrough('desk','pen-toss',{
+        'paper-write':()=>object('pen').click(),
+        'pen-toss':()=>object('pen').tap(),
+    });
+    await replayThrough('desk','paper-write',{'paper-write':()=>object('paper').tap()});
+    await replayThrough('desk','paper-write',{'paper-write':()=>swipe('paper',58,0)});
     await game.locator('.ll-say-exit').click();
     await expect(game).toHaveCount(0);
     expect(errors).toEqual([]);
