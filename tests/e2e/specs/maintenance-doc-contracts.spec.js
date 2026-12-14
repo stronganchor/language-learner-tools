@@ -520,11 +520,11 @@ test('PHP include and template files block direct web access', async () => {
 
 test('live smoke default admin-ajax allowlist is documented', async () => {
   const readme = fs.readFileSync(path.join(repoRoot, 'tests', 'README.md'), 'utf8');
-  const liveSmokeSpec = fs.readFileSync(
-    path.join(repoRoot, 'tests', 'e2e', 'live-smoke', 'live-sites.spec.js'),
+  const networkPolicy = fs.readFileSync(
+    path.join(repoRoot, 'tests', 'e2e', 'live-smoke', 'network-policy.js'),
     'utf8'
   );
-  const allowlistMatch = liveSmokeSpec.match(/const allowed = new Set\(\[([\s\S]*?)\]\);/);
+  const allowlistMatch = networkPolicy.match(/const allowed = new Set\(\[([\s\S]*?)\]\);/);
 
   expect(allowlistMatch, 'Could not find the live-smoke default admin-ajax allowlist.').not.toBeNull();
 

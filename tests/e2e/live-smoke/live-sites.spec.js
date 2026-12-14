@@ -8,6 +8,9 @@ const {
   navigateViaMostLessonsWordsetButton
 } = require('./ui-readiness');
 const {
+  parseRequestDetails,
+  isAllowedSameOriginNonGetRequest,
+  installSameOriginNonGetGuard,
   isExpectedCloudflareRumAbort,
   isExpectedPopupMediaCleanupAbort,
   isExpectedCategorySearchWarmingResponse,
@@ -105,85 +108,6 @@ function resolveSmokeUrl(rawUrl, baseUrl) {
   const value = String(rawUrl || baseUrl || '').trim();
   expect(value, 'Smoke check URL should not be empty.').not.toBe('');
   return new URL(value, baseUrl).toString();
-}
-
-function parseRequestDetails(request) {
-  const url = request.url();
-  const method = String(request.method() || '').toUpperCase();
-
-  let parsedUrl = null;
-  try {
-    parsedUrl = new URL(url);
-  } catch (_) {
-    parsedUrl = null;
-  }
-
-  const details = {
-    method,
-    url,
-    pathname: parsedUrl ? parsedUrl.pathname : '',
-    adminAjaxAction: '',
-    postData: ''
-  };
-
-  if (method !== 'POST') {
-    return details;
-  }
-
-  const postData = String(request.postData() || '');
-  details.postData = postData;
-  if (!postData) {
-    return details;
-  }
-
-  const params = new URLSearchParams(postData);
-  details.adminAjaxAction = String(params.get('action') || '').trim();
-  return details;
-}
-
-function getAllowedAdminAjaxActions(networkConfig) {
-  const configured = normalizeList(networkConfig.allowedAdminAjaxActions);
-  const allowed = new Set([
-    'll_get_words_by_category',
-    'll_get_flashcard_payload_page',
-    'll_tools_wordset_page_lazy_cards',
-    'll_tools_wordset_page_category_search',
-    'll_tools_wordset_buttons_status',
-    'll_tools_get_vocab_lesson_grid'
-  ]);
-  configured.forEach((action) => allowed.add(action));
-  return allowed;
-}
-
-function getAllowedSameOriginNonGetPaths(networkConfig) {
-  const allowed = new Set([
-    '/cdn-cgi/rum'
-  ]);
-
-  normalizeList(networkConfig.allowedSameOriginNonGetPaths).forEach((rawPath) => {
-    const pathname = String(rawPath || '').trim().split('?')[0];
-    if (pathname.startsWith('/')) {
-      allowed.add(pathname);
-    }
-  });
-
-  return allowed;
-}
-
-function isAllowedSameOriginNonGetRequest(details, networkConfig) {
-  if (!details || details.method === 'GET') {
-    return true;
-  }
-
-  if (getAllowedSameOriginNonGetPaths(networkConfig).has(details.pathname || '')) {
-    return true;
-  }
-
-  if (details.method === 'POST' && /\/wp-admin\/admin-ajax\.php$/i.test(details.pathname || '')) {
-    return getAllowedAdminAjaxActions(networkConfig).has(details.adminAjaxAction);
-  }
-
-  return false;
 }
 
 function loadSites() {
@@ -477,6 +401,8 @@ if (loadSitesError) {
         sameOriginNonGetRequests: [],
         allowedSameOriginNonGetRequests: [],
         unexpectedSameOriginNonGetRequests: [],
+        blockedSameOriginNonGetRequests: [],
+        allowedNonGetTransportErrors: [],
         expectedSameOriginRequestAborts: [],
         sameOriginRequestFailures: [],
         sameOriginServerErrors: [],
@@ -496,6 +422,17 @@ if (loadSitesError) {
       const popupMediaCleanupAbortUrls = new Set();
       const imageRequests = createSameOriginImageTracker(page, siteUrl.origin);
       page.once('close', () => imageRequests.dispose());
+
+      await installSameOriginNonGetGuard(page.context(), siteUrl.origin, network, {
+        onBlocked: async (details) => {
+          summary.blockedSameOriginNonGetRequests.push(details);
+          await attachJson(testInfo, 'blocked-non-get', details);
+        },
+        onTransportFailure: async (details) => {
+          summary.allowedNonGetTransportErrors.push(details);
+          await attachJson(testInfo, 'non-get-transport-error', details);
+        }
+      });
 
       page.on('console', (message) => {
         if (message.type() === 'error') {
@@ -745,6 +682,9 @@ if (loadSitesError) {
         await openQuiz();
       }
 
+      if (PAUSE_MS > 0) {
+        await page.waitForTimeout(PAUSE_MS);
+      }
       await Promise.all(pendingResponseAudits);
       imageRequests.dispose();
 
@@ -793,6 +733,8 @@ if (loadSitesError) {
 
       await attachJson(testInfo, 'summary', summary);
 
+      expect(summary.blockedSameOriginNonGetRequests, 'Blocked same-origin non-GET request attempts.').toEqual([]);
+      expect(summary.allowedNonGetTransportErrors, 'An allowed same-origin non-GET request could not be forwarded.').toEqual([]);
       expect(summary.consoleErrors, 'Console errors were raised.').toEqual([]);
       expect(summary.pageErrors, 'Unhandled page errors were raised.').toEqual([]);
       expect(summary.sameOriginRequestFailures, 'Same-origin requests failed.').toEqual([]);
@@ -813,10 +755,6 @@ if (loadSitesError) {
           summary.sameOriginNonGetRequests.length,
           'Too many total same-origin non-GET requests were made during the smoke test.'
         ).toBeLessThanOrEqual(network.maxTotalSameOriginNonGetRequests);
-      }
-
-      if (PAUSE_MS > 0) {
-        await page.waitForTimeout(PAUSE_MS);
       }
     });
   }

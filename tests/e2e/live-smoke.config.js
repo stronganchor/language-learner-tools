@@ -21,6 +21,7 @@ module.exports = defineConfig({
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
     ignoreHTTPSErrors: true,
+    serviceWorkers: 'block',
     viewport: { width: 1366, height: 900 }
   },
   projects: [

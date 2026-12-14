@@ -1,7 +1,9 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
+const http = require('node:http');
 const path = require('path');
 const {
+  installSameOriginNonGetGuard,
   isExpectedCloudflareRumAbort,
   isExpectedPopupMediaCleanupAbort,
   isExpectedCategorySearchWarmingResponse,
@@ -11,6 +13,127 @@ const {
 } = require('../live-smoke/network-policy');
 
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
+
+test('live smoke sends allowlisted reads and blocks guest writes before the origin receives them', async ({ page }) => {
+  const received = [];
+  const server = http.createServer(async (request, response) => {
+    if (request.method === 'GET') {
+      response.writeHead(200, { 'content-type': 'text/html' });
+      response.end('<title>Live smoke transport fixture</title>');
+      return;
+    }
+
+    let body = '';
+    for await (const chunk of request) {
+      body += chunk;
+    }
+    received.push({ method: request.method, path: request.url, action: new URLSearchParams(body).get('action') });
+
+    if (request.url === '/redirect-read') {
+      response.writeHead(307, { location: '/redirect-target' });
+      response.end();
+    } else if (request.url === '/broken-read') {
+      request.socket.destroy();
+    } else {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end('{"success":true}');
+    }
+  });
+
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  try {
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const blocked = [];
+    const transportFailures = [];
+    await installSameOriginNonGetGuard(page.context(), origin, {
+      allowedSameOriginNonGetPaths: ['/redirect-read', '/broken-read']
+    }, {
+      onBlocked: (details) => blocked.push(details),
+      onTransportFailure: (details) => transportFailures.push(details)
+    });
+    await page.goto(origin);
+
+    const results = await page.evaluate(async () => {
+      async function send(url, body, method = 'POST') {
+        try {
+          const response = await fetch(url, { method, body });
+          return response.status;
+        } catch (_) {
+          return 'blocked';
+        }
+      }
+      const ajax = '/wp-admin/admin-ajax.php';
+      const readAction = 'll_get_flashcard_payload_page';
+      const writeAction = 'll_tools_record_guest_activity';
+      return [
+        await send(ajax, new URLSearchParams({ action: readAction })),
+        await send(ajax, new URLSearchParams({ action: writeAction })),
+        await send(ajax, new URLSearchParams([['action', readAction], ['action', writeAction]])),
+        await send(ajax, new URLSearchParams([['action', readAction], [' action', writeAction]])),
+        await send(`${ajax}?action=${writeAction}`, new URLSearchParams({ action: readAction })),
+        await send(ajax, `action=${readAction}`),
+        await send('/cdn-cgi/rum', '{}'),
+        await send('/cdn-cgi/rum', '{}', 'PUT'),
+        await send('/redirect-read', new URLSearchParams({ action: 'public_read' })),
+        await send('/broken-read', new URLSearchParams({ action: 'public_read' }))
+      ];
+    });
+
+    expect(results).toEqual([200, 'blocked', 'blocked', 'blocked', 'blocked', 'blocked', 200, 'blocked', 'blocked', 'blocked']);
+    expect(received).toEqual([
+      { method: 'POST', path: '/wp-admin/admin-ajax.php', action: 'll_get_flashcard_payload_page' },
+      { method: 'POST', path: '/cdn-cgi/rum', action: null },
+      { method: 'POST', path: '/redirect-read', action: 'public_read' },
+      { method: 'POST', path: '/broken-read', action: 'public_read' }
+    ]);
+    expect(blocked[0]).toEqual({
+      method: 'POST',
+      url: `${origin}/wp-admin/admin-ajax.php`,
+      pathname: '/wp-admin/admin-ajax.php',
+      adminAjaxAction: 'll_tools_record_guest_activity',
+      reason: 'not-allowlisted'
+    });
+    expect(blocked.slice(1, 6)).toEqual([
+      expect.objectContaining({ pathname: '/wp-admin/admin-ajax.php', adminAjaxAction: '', reason: 'not-allowlisted' }),
+      expect.objectContaining({ pathname: '/wp-admin/admin-ajax.php', adminAjaxAction: '', reason: 'not-allowlisted' }),
+      expect.objectContaining({ pathname: '/wp-admin/admin-ajax.php', adminAjaxAction: '', reason: 'not-allowlisted' }),
+      expect.objectContaining({ pathname: '/wp-admin/admin-ajax.php', adminAjaxAction: '', reason: 'not-allowlisted' }),
+      expect.objectContaining({ pathname: '/cdn-cgi/rum', method: 'PUT', reason: 'not-allowlisted' })
+    ]);
+    expect(blocked[6]).toEqual({
+      method: 'POST',
+      url: `${origin}/redirect-read`,
+      pathname: '/redirect-read',
+      adminAjaxAction: 'public_read',
+      reason: 'method-preserving-redirect',
+      status: 307,
+      location: '/redirect-target'
+    });
+    expect(blocked).toHaveLength(7);
+    expect(transportFailures).toEqual([
+      expect.objectContaining({ pathname: '/broken-read', error: expect.stringMatching(/socket hang up|ECONNRESET/i) })
+    ]);
+  } finally {
+    await new Promise((resolve) => {
+      server.close(resolve);
+      server.closeAllConnections();
+    });
+  }
+});
+
+test('live smoke blocks service workers and audits intercepted attempts before passing', async () => {
+  const config = fs.readFileSync(path.join(repoRoot, 'tests/e2e/live-smoke.config.js'), 'utf8');
+  const source = fs.readFileSync(path.join(repoRoot, 'tests/e2e/live-smoke/live-sites.spec.js'), 'utf8');
+  const guardStart = source.indexOf('await installSameOriginNonGetGuard(');
+  expect(config).toContain("serviceWorkers: 'block'");
+  expect(guardStart).toBeGreaterThanOrEqual(0);
+  expect(guardStart).toBeLessThan(source.indexOf('await page.goto('));
+  expect(source).toContain("await attachJson(testInfo, 'blocked-non-get', details)");
+  expect(source).toContain("expect(summary.blockedSameOriginNonGetRequests, 'Blocked same-origin non-GET request attempts.').toEqual([])");
+});
 
 test('live smoke ignores only aborted Cloudflare RUM beacons', async () => {
   expect(isExpectedCloudflareRumAbort(
