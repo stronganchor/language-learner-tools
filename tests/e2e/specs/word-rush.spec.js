@@ -161,7 +161,7 @@ async function answer(page, game, index) {
 function expectLowerHalf(calls) {
     for (const call of calls) {
         expect(call.center).toBeGreaterThanOrEqual(0.5);
-        expect(call.bottom).toBeLessThanOrEqual(0.5); // Allow a fractional CSS pixel.
+        expect(call.bottom).toBeLessThanOrEqual(0);
     }
 }
 
@@ -173,6 +173,21 @@ async function expectResult(game, state) {
     await expect(game.locator('#wr-record-label')).toBeVisible({visible: state !== 'pending'});
     await expect(game.locator('#wr-record-label')).toHaveText(label[state]);
 }
+
+test('a fractional phone height keeps the first picture below the exact midpoint', async ({page}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    const {game} = await mount(page, {blockAudio: true});
+    await expect(game.locator('#wr-unlock')).toBeVisible();
+    await page.evaluate(() => {
+        // The board is 776.484375 CSS pixels tall but clientHeight reports 776.
+        // Freeze the opening frame and prefer the highest available row.
+        Object.defineProperty(AudioContext.prototype, 'currentTime', {configurable: true, get: () => 1});
+        Math.random = () => 0;
+        window.allowAudio();
+    });
+    await page.waitForFunction(() => window.starts.length === 1);
+    expectLowerHalf(await page.evaluate(() => window.starts));
+});
 
 test('the private deck continues beyond the initial batch without dealing conflicting isolation choices', async ({page}) => {
     const {decks, errors} = await serve(page);

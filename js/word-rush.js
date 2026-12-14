@@ -377,13 +377,14 @@
             if (r.open.length >= limit || r.elapsed < r.holdUntil ||
                 r.elapsed < r.callEnd + gap || ac.currentTime < r.audioEnd + 0.025) return;
             // Pick on the playback frame. Wait for a fully visible picture
-            // whose center still has at least half the field to travel.
+            // whose center still has at least half the field to travel. Inset
+            // both edges by a pixel because clientHeight rounds fractional CSS pixels.
             const available = slots.filter(
                 (s) =>
                     s.item &&
                     !s.prompt &&
-                    s.y >= 0.5 &&
-                    s.y <= 1 - (D * 0.5) / H &&
+                    s.y * H >= H * 0.5 + 1 &&
+                    s.y * H + D * 0.5 <= H - 1 &&
                     r.elapsed - s.appeared >= (s.appeared ? 0.2 : 0)
             );
             // Reserve enough travel time at full speed. Long isolation clips
