@@ -77,10 +77,11 @@ function ll_tools_wordset_games_starter_category_id(int $wordset_id, ?bool &$com
 /**
  * Read the learner's current targets without generating or updating a daily board.
  * Never use these IDs to grant access. Every game intersects them with its own
- * eligible candidates before capping media hydration.
+ * eligible candidates before capping media hydration. Pass null for a paged
+ * deck that discovers eligible lessons only after looking up the goal IDs.
  */
-function ll_tools_wordset_games_priorities(int $ws, int $uid, array $categories, bool $check_answers = true): array {
-    if ($uid <= 0 || $ws <= 0 || !$categories) { return []; }
+function ll_tools_wordset_games_priorities(int $ws, int $uid, ?array $categories, bool $check_answers = true, bool $include_hard = false): array {
+    if ($uid <= 0 || $ws <= 0 || $categories === []) { return []; }
     $now = time();
     $board = ll_tools_wordset_level_daily_has_board($uid, $ws, $now)
         ? get_user_meta($uid, ll_tools_wordset_level_daily_meta_key(), true)['goals'][$ws]['items'] : null;
@@ -91,7 +92,10 @@ function ll_tools_wordset_games_priorities(int $ws, int $uid, array $categories,
     $goals = [];
     $stars = array_fill_keys(ll_tools_get_user_study_starred_word_ids($uid), true);
     $reasons = ll_tools_wordset_level_daily_reasons(ll_tools_is_young_child_profile($uid), ll_tools_is_middle_child_profile($uid));
-    foreach (array_intersect($reasons, ['starred', 'due', 'working']) as $reason) {
+    $hard = $include_hard && in_array('hard', $reasons, true);
+    $targets = ['starred', 'due', 'working'];
+    if ($hard) { $targets[] = 'hard'; }
+    foreach (array_intersect($reasons, $targets) as $reason) {
         $item = $board[$reason] ?? [];
         $credit = $reason === 'starred' ? $review : $answers;
         $remaining = [];
@@ -110,11 +114,17 @@ function ll_tools_wordset_games_priorities(int $ws, int $uid, array $categories,
         }
     }
     $stars = array_diff_key($stars, $review);
+    $live_due = $board === null && ll_tools_child_profile_allows_due_review($uid);
+    $days = $categories === null ? null : [];
+    if ($live_due && $categories) { $days = ll_tools_wordset_games_priority_days($ws, $uid, $categories); }
+    return compact('ws', 'uid', 'now', 'goals', 'stars', 'answers', 'live_due', 'hard', 'days');
+}
+
+function ll_tools_wordset_games_priority_days(int $ws, int $uid, array $categories): array {
     // Direct visits can precede today's overview. Use the learner's review
     // intervals on the compact batches we already read, without loading a course.
-    $live_due = $board === null && ll_tools_child_profile_allows_due_review($uid);
     $days = [];
-    if ($live_due && get_user_meta($uid, LL_TOOLS_LEVEL_REVIEW_INTERVALS_META, true)) {
+    if ($categories && get_user_meta($uid, LL_TOOLS_LEVEL_REVIEW_INTERVALS_META, true)) {
         $groups = ll_tools_wordset_curriculum_groups($ws, $categories);
         if (!is_wp_error($groups)) {
             $intervals = ll_tools_wordset_level_intervals($uid, $ws, array_keys($groups['levels']));
@@ -125,7 +135,7 @@ function ll_tools_wordset_games_priorities(int $ws, int $uid, array $categories,
             }
         }
     }
-    return compact('ws', 'uid', 'now', 'goals', 'stars', 'answers', 'live_due', 'days');
+    return $days;
 }
 
 /** Higher ranks win before each cap. Only an integer travels with an authorized card. */
@@ -133,10 +143,13 @@ function ll_tools_wordset_games_rank_batch(array $priorities, array $rows, array
     if (!$priorities) { return []; }
     $due = [];
     if ($priorities['live_due'] && $rows) {
+        $days = $priorities['days'] ?? ll_tools_wordset_games_priority_days(
+            $priorities['ws'], $priorities['uid'], array_unique(array_merge(...array_values($categories_by_word)))
+        );
         $intervals = [];
         foreach ($categories_by_word as $id => $categories) {
             foreach ($categories as $cid) {
-                $intervals[$id] = min($intervals[$id] ?? 365, $priorities['days'][$cid] ?? 30);
+                $intervals[$id] = min($intervals[$id] ?? 365, $days[$cid] ?? 30);
             }
         }
         $rows = array_intersect_key($rows, $categories_by_word);
@@ -156,7 +169,8 @@ function ll_tools_wordset_games_rank_batch(array $priorities, array $rows, array
         if ($goals) {
             $ranks[$id] = 2 + $goals;
         } elseif (!isset($priorities['answers'][$id])) {
-            if (isset($priorities['stars'][$id]) || isset($due[$id])) {
+            if (isset($priorities['stars'][$id]) || isset($due[$id])
+                || (!empty($priorities['hard']) && ll_tools_user_progress_word_is_hard($rows[$id] ?? []))) {
                 $ranks[$id] = 2;
             } elseif (ll_tools_user_progress_word_status($rows[$id] ?? []) === 'studied') {
                 $ranks[$id] = 1;

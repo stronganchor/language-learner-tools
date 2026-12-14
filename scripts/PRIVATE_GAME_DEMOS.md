@@ -12,14 +12,29 @@ Word Rush (Kelime Yarışı) leads the owner's private section on Bingöl Merkez
 Use `?ll_demo=word-rush`. The launcher and the authenticated, nonce-checked
 `ll_tools_word_rush_deck` and `ll_tools_word_rush_score` actions require
 `ll_tools_game_demos_allowed()`.
-Only opening the game requests a deck. Starting at a random position in this
-user's progress index, the game reads successive pages and wraps once. Each
-card must belong to the course, be learned or in progress, and resolve a usable
+Only opening the game requests a deck. Each card must belong to the course,
+be learned or in progress, and resolve a usable
 picture and published isolation recording. Like Bubble Pop, Word Rush excludes
 a word from targets and distractors if any lesson in this course shows its
 picture with a title or translation in a quiz prompt or answer. Lesson game
 settings do not limit the deck. Only a small buffer of pictures and recordings
 is preloaded.
+
+Use the shared game priorities for the current course and day. Word Rush
+includes Hard alongside Due, Starred and In Progress. Unfinished goals
+and words that count toward multiple goals get priority. Before a daily
+board exists, rank fresh stars and live progress in bounded batches using
+the learner's review intervals. Opening the game never creates a board.
+
+Start with outstanding goal IDs and fresh stars, then rotate through the
+study index from a random position and wrap once. Read at most 192 candidate
+IDs and return up to 48 cards per request. A short-lived learner and course
+transient keeps the initial ID order stable while Practice answers change
+goal credit. Its opaque cursor carries no lists. Recheck eligibility on
+every page. Send only `game_priority` with each authorized card.
+Rank both the decoded queue and the pictures ready to call. Shuffle ties
+and lane positions, honor picture conflicts, and prefer unheard words on
+small decks before repeating a goal.
 
 A failed or incomplete deck download gets up to two retries with the same
 cursor within the loading deadline. If six compatible cards are ready, a

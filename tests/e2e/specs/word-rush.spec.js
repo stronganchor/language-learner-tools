@@ -189,6 +189,73 @@ test('a fractional phone height keeps the first picture below the exact midpoint
     expectLowerHalf(await page.evaluate(() => window.starts));
 });
 
+test('goals win the opening deal and spoken calls despite slow media and a conflicting goal', async ({page}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    const ranked = words.slice(0, 24).map(word => ({
+        ...word, game_priority: ({1: 14, 2: 9, 3: 8})[word.id] || 0
+    }));
+    await page.addInitScript(() => {
+        // Make the best goal finish late and deal the first card on the right.
+        Math.random = () => 0.999;
+        let release, others = 0;
+        const wait = new Promise(resolve => { release = resolve; });
+        const decode = HTMLImageElement.prototype.decode;
+        HTMLImageElement.prototype.decode = async function () {
+            await decode.call(this);
+            if (this.src.endsWith('/1.svg')) await wait;
+            else if (++others === 12) release();
+        };
+    });
+    const {game, errors} = await mount(page, {blockAudio: true, deckResponse: () =>
+        ({json: {success: true, data: {words: ranked, cursor: '', more: false}}})});
+    await expect(game.locator('#wr-unlock')).toBeVisible();
+    await expect(game.locator('.orb img[src="' + host + '2.svg"]')).toHaveCount(0);
+    const position = await game.locator('.orb img[src="' + host + '1.svg"]').boundingBox();
+    expect(position.x).toBeGreaterThan(260);
+    await page.evaluate(() => {
+        // A random target would now favor the opposite side.
+        Math.random = () => 0;
+        window.gameTime = 1;
+        Object.defineProperty(AudioContext.prototype, 'currentTime', {configurable: true, get: () => window.gameTime});
+        window.allowAudio();
+    });
+    // Leave the first card on screen so its conflicting alternative stays excluded.
+    await page.waitForFunction(() => window.heard.length === 1);
+    await page.waitForFunction(() => {
+        if (window.heard.length >= 2) return true;
+        window.gameTime += 0.1;
+    });
+    expect(await page.evaluate(() => window.heard)).toEqual([1, 3]);
+    expectLowerHalf(await page.evaluate(() => window.starts));
+    expect(errors).toEqual([]);
+});
+
+test('a goal on a small deck waits its turn behind unheard cards when it returns', async ({page}) => {
+    const ranked = words.filter(w => w.id % 2).slice(0, 6).map(w => ({...w, game_priority: w.id === 1 ? 8 : 0}));
+    const {errors} = await serve(page, {deckResponse: () =>
+        ({json: {success: true, data: {words: ranked, cursor: '', more: false}}})});
+    for (const script of ['flashcard-widget/option-conflicts', 'word-rush-deck']) {
+        await page.addScriptTag({path: path.join(root, 'js', script + '.js')});
+    }
+    const order = await page.evaluate(async () => {
+        const ac = new AudioContext();
+        const deck = LLWordRushDeck.create({wordsetId: 77, nonce: 'rush', ajaxUrl: '/ajax'}, ac);
+        await deck.prepare(6);
+        const goal = deck.take([]);
+        deck.call(goal);
+        deck.release(goal);
+        const fresh = deck.take([]);
+        const next = deck.pickTarget([{item: goal}, {item: fresh}]);
+        deck.close();
+        await ac.close();
+        return [goal.id, fresh.id, next.item.id];
+    });
+    expect(order[0]).toBe(1);
+    expect(order[1]).not.toBe(1);
+    expect(order[2]).toBe(order[1]);
+    expect(errors).toEqual([]);
+});
+
 test('the private deck continues beyond the initial batch without dealing conflicting isolation choices', async ({page}) => {
     const {decks, errors} = await serve(page);
     for (const script of ['flashcard-widget/option-conflicts', 'word-rush-deck']) {

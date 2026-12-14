@@ -191,10 +191,14 @@
                     slots.push(slot);
                 }
             }
-            // With only a few eligible words, the first one must still have
-            // enough screen time to be called immediately.
+            // Give the highest-ranked cards the most travel time. Shuffle lanes
+            // within each row so the first target has no fixed answer position.
             for (let row = rows - 1; row >= 0; row--) {
-                for (let lane = 0; lane < cols; lane++) refill(slots[row * cols + lane]);
+                const available = slots.slice(row * cols, (row + 1) * cols);
+                while (available.length) {
+                    const lane = Math.floor(Math.random() * available.length);
+                    refill(available.splice(lane, 1)[0]);
+                }
             }
             for (const s of slots.slice(rows * cols)) refill(s);
             if (slots.filter((s) => s.item).length < 6) throw new Error(text.empty);
@@ -403,9 +407,7 @@
                 return;
             }
             r.idleSince = 0;
-            const oldest = Math.min(...choices.map((s) => s.item.called));
-            const pool = choices.filter((s) => s.item.called === oldest);
-            const s = pool[Math.floor(Math.random() * pool.length)];
+            const s = deck.pickTarget(choices);
             s.prompt = { errors: 0 };
             speak(s);
             r.open.push(s);
@@ -455,6 +457,7 @@
             let earned = 0;
             if (ok) {
                 const p = { x: s.x, y: s.y * H, t };
+                s.item.game_priority = 0;
                 r.hits++;
                 // A correction earns credit without affecting a new clean streak
                 // that may have started on other calls since the wrong tap.

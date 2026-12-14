@@ -5,6 +5,9 @@
     // Keep only the board, a small refill queue and a single page of metadata.
     const conflicts = window.LLToolsOptionConflicts;
     const context = { imageOptions: true, promptRecordingType: 'isolation' };
+    // Unheard cards come first. A high-ranked goal on a tiny board must
+    // still take its turn before repeating.
+    const byPriority = (a, b) => a.called - b.called || b.game_priority - a.game_priority;
     function clashes(a, b) {
         return (
             a.id === b.id ||
@@ -110,6 +113,13 @@
                 });
         }
 
+        // Decoding can finish in any order. Keep both the opening deal and
+        // subsequent refills ranked, including cards returning to a small deck.
+        function enqueue(card) {
+            ready.push(card);
+            ready.sort(byPriority);
+        }
+
         async function preload(word) {
             if (closed || !word?.id || !word.image || !word.audio) return;
             try {
@@ -123,8 +133,9 @@
                 for (let n = 0; n < pcm.length; n++) peak = Math.max(peak, Math.abs(pcm[n]));
                 const clip = conflicts.findPromptAudioEntry(word, word.audio, 'isolation');
                 loaded++;
-                ready.push({
+                enqueue({
                     ...word,
+                    game_priority: Number(word.game_priority) || 0,
                     clip,
                     pic,
                     buffer,
@@ -204,24 +215,28 @@
                 if (!closed && ready.length < 6) throw new Error(options.text.empty);
             },
             take(board) {
-                let choice = -1;
-                for (let i = 0; i < ready.length; i++) {
-                    const card = ready[i];
-                    if (board.some((s) => s.item && clashes(card, s.item))) continue;
-                    if (choice === -1 || ready[choice].called > card.called) choice = i;
-                    if (!card.called) break;
-                }
+                const choice = ready.findIndex(card => !board.some(s => s.item && clashes(card, s.item)));
                 const next = choice === -1 ? null : ready.splice(choice, 1)[0];
                 pump();
                 return next;
+            },
+            pickTarget(choices) {
+                choices.sort((a, b) => byPriority(a.item, b.item));
+                const pool = choices.filter(s => byPriority(s.item, choices[0].item) === 0);
+                return pool[Math.floor(Math.random() * pool.length)];
             },
             call(card) {
                 card.called = ++heard;
             },
             release(card) {
                 if (!card || closed) return;
-                if (failed || (!more && !waiting.length && loaded <= 48) || (!card.called && ready.length < 28))
-                    ready.push(card);
+                if (failed || (!more && !waiting.length && loaded <= 48) || (!card.called && ready.length < 28)) {
+                    enqueue(card);
+                } else if (!card.called && byPriority(card, ready.at(-1)) < 0) {
+                    // Keep an uncalled goal over a lower-ranked spare when the queue is full.
+                    ready.pop();
+                    enqueue(card);
+                }
                 pump();
             },
             close() {

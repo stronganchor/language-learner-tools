@@ -58,7 +58,7 @@ function ll_tools_word_rush_personal_best(int $wordset_id, int $score): ?array {
 function ll_tools_word_rush_deck_ajax(): void {
     $term = ll_tools_word_rush_request_term();
     $cursor = wp_unslash($_POST['cursor'] ?? '');
-    if (!is_string($cursor) || ($cursor !== '' && !preg_match('/^[1-9]\d{0,17}:[1-9]\d{0,17}$/D', $cursor))) {
+    if (!is_string($cursor) || ($cursor !== '' && !preg_match('/^[1-9]\d{0,17}:\d{1,18}(?::[a-f0-9]{24}:\d{1,10})?$/D', $cursor))) {
         wp_send_json_error(['code' => 'invalid_cursor'], 400);
     }
     $page = ll_tools_word_rush_page($term, $cursor);
@@ -69,16 +69,24 @@ function ll_tools_word_rush_deck_ajax(): void {
 }
 
 /**
- * Pick a random position, not a random post ID. Only the initial seek counts
- * entries in the learner's (user_id, word_id) index. Shared words keep their
- * study history even when the most recent event was in a different course.
- * The cursor is a position only. Every page rechecks access and membership.
+ * Keep the goal order fixed for a single traversal. Successful answers can
+ * change today's roster while the next page is loading. The private snapshot
+ * holds only IDs, never cards, and grants no access to a word.
  */
 function ll_tools_word_rush_page(WP_Term $term, string $cursor): ?array {
     global $wpdb;
     $uid = get_current_user_id();
+    $ws = (int) $term->term_id;
     $table = ll_tools_user_progress_table_names()['words'];
     $empty = ['words' => [], 'cursor' => '', 'more' => false];
+    $limit = 48;
+    $budget = 4 * $limit;
+    $key = "llwr_{$uid}_{$ws}_";
+    $token = '';
+    $offset = 0;
+    $order = [];
+    $priorities = ll_tools_wordset_games_priorities($ws, $uid, null, include_hard: true);
+
     if ($cursor === '') {
         $count = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $table WHERE user_id = %d", $uid));
         if ($wpdb->last_error !== '') { return null; }
@@ -88,59 +96,114 @@ function ll_tools_word_rush_page(WP_Term $term, string $cursor): ?array {
             $uid, wp_rand(0, $count - 1)
         ));
         if (!$pivot || $wpdb->last_error !== '') { return null; }
-        $after = $pivot - 1;
-        $wrapped = false;
+        $after = 0;
+        // Look up the whole compact goal list independently of the random
+        // progress window, including fresh stars outside the frozen board.
+        $goals = $priorities['goals'];
+        $order = array_keys($goals + $priorities['stars']);
+        shuffle($order);
+        usort($order, static fn($a, $b) => ($goals[$b] ?? 0) <=> ($goals[$a] ?? 0));
     } else {
-        [$pivot, $after] = array_map('intval', explode(':', $cursor));
-        $wrapped = $after < $pivot;
+        $parts = explode(':', $cursor);
+        $pivot = (int) $parts[0];
+        $after = (int) $parts[1];
+        if (isset($parts[2])) {
+            $token = $parts[2];
+            $offset = (int) $parts[3];
+            $saved = get_transient($key . $token);
+            // Cache eviction must not strand an endless game. Continue the
+            // normal studied-word rotation, which includes all these words.
+            if (is_array($saved)) { $order = $saved; }
+            else { $token = ''; $offset = 0; }
+        }
     }
 
-    // Read up to four candidate windows, with one lookahead. Wrap exactly
-    // once and stop before the starting word, including on a sparse page.
-    $limit = 48;
-    $budget = 4 * $limit;
-    $rows = [];
-    do {
-        $end = $wrapped ? $wpdb->prepare(' AND word_id < %d', $pivot) : '';
-        $batch = $wpdb->get_results($wpdb->prepare(
-            "SELECT word_id, total_coverage, correct_clean, correct_after_retry, incorrect
-             FROM $table WHERE user_id = %d AND word_id > %d $end ORDER BY word_id LIMIT %d",
-            $uid, $after, $budget + 1 - count($rows)
-        ), ARRAY_A);
-        if ($wpdb->last_error !== '') { return null; }
-        array_push($rows, ...$batch);
-        if ($wrapped || count($rows) > $budget) { break; }
-        $wrapped = true;
-        $after = 0;
-    } while ($pivot > 1);
-    if (!$rows) { return $empty; }
-
-    $more = count($rows) > $budget;
-    if ($more) { array_pop($rows); }
-    $last = (int) end($rows)['word_id'];
-    $studied = array_column(array_filter($rows, 'll_tools_user_progress_word_is_studied'), 'word_id');
+    // Fill the tail of a short goal page with ordinary studied words. The
+    // progress index wraps once, including words last seen in another course.
+    $preferred = array_slice($order, $offset, $budget);
+    $remaining = $budget - count($preferred);
+    $ordinary = ll_tools_word_rush_progress_window($uid, $pivot, $after, $remaining);
+    if ($ordinary === null) { return null; }
+    $more = count($ordinary) > $remaining || $offset + count($preferred) < count($order);
+    if (count($ordinary) > $remaining) { array_pop($ordinary); }
+    $ids = array_merge($preferred, array_diff($ordinary, $order));
+    $rows = ll_tools_get_user_word_progress_summary_rows($uid, $ids, $complete);
+    if (!$complete) { return null; }
+    $studied = array_filter($ids, static fn($id) => ll_tools_user_progress_word_is_studied($rows[$id] ?? []));
     $candidates = ll_tools_word_rush_candidates($term, $studied);
     if ($candidates === null) { return null; }
+    $memberships = array_map(static fn($candidate) => $candidate['categories'], $candidates);
+    $ranks = ll_tools_wordset_games_rank_batch($priorities, $rows, $memberships);
+    // If the whole goal list fitted, include live priorities from the first
+    // progress window before the 48-card cap. This also covers direct visits
+    // before today's board exists. Keep ordinary rows in their index order.
+    if ($cursor === '' && $ordinary && $ranks) {
+        $order = array_keys($ranks);
+        shuffle($order);
+        usort($order, static fn($a, $b) => $ranks[$b] <=> $ranks[$a]);
+        $preferred = $order;
+        $candidates = array_replace(array_fill_keys($order, null), $candidates);
+    }
 
     $words = [];
     $uploads = wp_get_upload_dir();
+    $next_offset = $offset + count($preferred);
+    $next_after = $ordinary ? (int) end($ordinary) : $after;
     foreach (array_chunk($candidates, $limit, true) as $chunk) {
         $cards = ll_tools_word_rush_cards($term, $chunk, $uploads);
         if ($cards === null) { return null; }
         foreach ($chunk as $word_id => $_) {
             if (!isset($cards[$word_id])) { continue; }
-            $words[] = $cards[$word_id];
+            $words[] = ['game_priority' => $ranks[$word_id] ?? 0] + $cards[$word_id];
             if (count($words) === $limit) {
                 if ($word_id !== array_key_last($candidates)) {
                     $more = true;
-                    $last = $word_id;
+                    $at = array_search($word_id, $preferred, true);
+                    if ($at !== false) {
+                        $next_offset = $offset + $at + 1;
+                        $next_after = $after;
+                    } else {
+                        $next_after = $word_id;
+                    }
                 }
                 break 2;
             }
         }
     }
+    // Sort the emitted cards, never the keyset position used for backfill.
     shuffle($words);
-    return ['words' => $words, 'cursor' => $more ? "$pivot:$last" : '', 'more' => $more];
+    usort($words, static fn($a, $b) => $b['game_priority'] <=> $a['game_priority']);
+    $next = '';
+    if ($more) {
+        if ($order && !$token) {
+            $token = bin2hex(random_bytes(12));
+            if (!set_transient($key . $token, $order, 6 * HOUR_IN_SECONDS)) { return null; }
+        }
+        $next = "$pivot:$next_after" . ($token ? ":$token:$next_offset" : '');
+    }
+    return ['words' => $words, 'cursor' => $next, 'more' => $more];
+}
+
+/** Return at most the remaining budget plus a single lookahead. Zero starts at the pivot. */
+function ll_tools_word_rush_progress_window(int $uid, int $pivot, int $after, int $limit): ?array {
+    global $wpdb;
+    $table = ll_tools_user_progress_table_names()['words'];
+    $wrapped = $after > 0 && $after < $pivot;
+    if (!$after) { $after = $pivot - 1; }
+    $ids = [];
+    do {
+        $end = $wrapped ? $wpdb->prepare(' AND word_id < %d', $pivot) : '';
+        $batch = $wpdb->get_col($wpdb->prepare(
+            "SELECT word_id FROM $table WHERE user_id = %d AND word_id > %d $end ORDER BY word_id LIMIT %d",
+            $uid, $after, $limit + 1 - count($ids)
+        ));
+        if ($wpdb->last_error !== '') { return null; }
+        array_push($ids, ...$batch);
+        if ($wrapped || count($ids) > $limit) { break; }
+        $wrapped = true;
+        $after = 0;
+    } while ($pivot > 1);
+    return array_map('intval', $ids);
 }
 
 /** One public isolation recording per current course word, irrespective of lesson game settings. */
@@ -189,14 +252,12 @@ function ll_tools_word_rush_candidates(WP_Term $term, array $ids): ?array {
     if (!$complete) { return null; }
     $ignored = ll_tools_get_user_study_goals($uid)['ignored_category_ids'] ?? [];
     $allowed = array_diff_key(array_column($visible, null, 'term_id'), array_flip($ignored));
+    $allowed = array_filter($allowed, static fn($term) => $term->slug !== 'uncategorized');
     $out = [];
     foreach ($ids as $id) {
-        foreach ($memberships[$id] ?? [] as $cid) {
-            if (isset($allowed[$cid]) && $allowed[$cid]->slug !== 'uncategorized') {
-                $out[$id] = ['term' => $allowed[$cid], 'clip' => (int) $by_id[$id]];
-                break;
-            }
-        }
+        $categories = array_values(array_filter($memberships[$id] ?? [], static fn($cid) => isset($allowed[$cid])));
+        if (!$categories) { continue; }
+        $out[$id] = ['term' => $allowed[$categories[0]], 'clip' => (int) $by_id[$id], 'categories' => $categories];
     }
     return $out;
 }

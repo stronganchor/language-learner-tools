@@ -208,6 +208,86 @@ final class WordRushTest extends LL_Tools_TestCase
         $this->assertEqualsCanonicalizing(['isolation', 'question'], $card['practice_recording_types']);
     }
 
+    private function rankedDeck(): array
+    {
+        $this->completeLlToolsSimulatedRequest();
+        $result = $this->request();
+        $this->assertTrue($result['success']);
+        $words = $result['data']['words'];
+        $ranks = array_column($words, 'game_priority', 'id');
+        $this->assertCount(count($words), $ranks);
+        foreach ($ranks as $rank) { $this->assertIsInt($rank); }
+        $sorted = array_values($ranks);
+        rsort($sorted);
+        $this->assertSame($sorted, array_values($ranks));
+        return $ranks;
+    }
+
+    public function test_outstanding_goals_take_priority_until_answered_without_granting_eligibility(): void
+    {
+        $learned = ['mastery_unlocked' => 1, 'correct_clean' => 5];
+        $overlap = $this->word(['incorrect' => 2]);
+        $due = $this->word($learned);
+        // A frozen Hard goal still needs an answer even if the live difficulty has fallen.
+        $hard = $this->word($learned);
+        $star = $this->word($learned);
+        $removed = $this->word($learned);
+        $working = $this->word();
+        $unstudied = $this->word(null);
+        foreach ([$overlap, $due, $hard, $star, $removed, $working, $unstudied] as $id) {
+            $this->clip($id, 'isolation');
+        }
+        update_user_meta(2, LL_TOOLS_USER_STARRED_META, [$overlap, $star, $unstudied]);
+        update_user_meta(2, ll_tools_wordset_level_daily_meta_key(), [
+            'day' => ll_tools_wordset_level_day_start(time())->format('Y-m-d'),
+            'goals' => [7970 => ['items' => [
+                'due' => ['ids' => [$overlap, $due], 'target' => 2],
+                'hard' => ['ids' => [$overlap, $hard], 'target' => 2],
+                'starred' => ['ids' => [$overlap, $star, $removed, $unstudied], 'target' => 4],
+                'working' => ['ids' => [$overlap, $working], 'target' => 2],
+            ]]],
+        ]);
+        $ranks = $this->rankedDeck();
+        $this->assertEqualsCanonicalizing([$overlap, $due, $hard, $star, $removed, $working], array_keys($ranks));
+        $this->assertSame(0, $ranks[$removed]);
+        foreach ([$due, $hard, $star, $working] as $id) {
+            $this->assertGreaterThan(2, $ranks[$id]);
+            $this->assertGreaterThan($ranks[$id], $ranks[$overlap]);
+        }
+
+        foreach ([false, true] as $correct) {
+            $saved = ll_tools_process_progress_events_batch(2, [[
+                'event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_outcome', 'mode' => 'practice',
+                'word_id' => $overlap, 'category_id' => $this->lesson, 'wordset_id' => 7970,
+                'is_correct' => $correct, 'had_wrong_before' => $correct,
+                'payload' => ['game_slug' => 'word-rush', 'event_source' => 'word_rush', 'recording_type' => 'isolation'],
+            ]]);
+            $this->assertSame(1, $saved['processed']);
+            $this->assertSame($correct ? 0 : $ranks[$overlap], $this->rankedDeck()[$overlap]);
+        }
+    }
+
+    public function test_direct_launch_ranks_live_reviews_and_in_progress_words_without_creating_daily_goals(): void
+    {
+        $learned = ['mastery_unlocked' => 1, 'correct_clean' => 5, 'stage' => 6];
+        $ordinary = $this->word($learned);
+        $hard = $this->word($learned + ['incorrect' => 1, 'current_correct_streak' => 0]);
+        $due = $this->word($learned + ['last_seen_at' => gmdate('Y-m-d H:i:s', time() - 31 * DAY_IN_SECONDS)]);
+        $star = $this->word($learned);
+        $working = $this->word();
+        foreach ([$ordinary, $hard, $due, $star, $working] as $id) {
+            $this->clip($id, 'isolation');
+        }
+        update_user_meta(2, LL_TOOLS_USER_STARRED_META, [$star]);
+        $ranks = $this->rankedDeck();
+        $this->assertSame(0, $ranks[$ordinary]);
+        $this->assertGreaterThan($ranks[$ordinary], $ranks[$working]);
+        foreach ([$hard, $due, $star] as $id) {
+            $this->assertGreaterThan($ranks[$working], $ranks[$id]);
+        }
+        $this->assertFalse(ll_tools_wordset_level_daily_has_board(2, 7970, time()));
+    }
+
     public function test_quiz_captions_exclude_the_whole_word_from_the_picture_deck(): void
     {
         $plain = $this->word();
@@ -261,6 +341,29 @@ final class WordRushTest extends LL_Tools_TestCase
         $this->assertSame('', $second['cursor']);
         $this->assertEqualsCanonicalizing($ids, array_column(array_merge($first['words'], $second['words']), 'id'));
 
+        // A late goal must outrank the page cap. Recording credit for it
+        // during play must not shift the following page or deal it twice.
+        $goal = end($ids);
+        update_user_meta(2, ll_tools_wordset_level_daily_meta_key(), [
+            'day' => ll_tools_wordset_level_day_start(time())->format('Y-m-d'),
+            'goals' => [7970 => ['items' => [
+                'working' => ['ids' => $ids, 'target' => 50],
+                'hard' => ['ids' => [$goal], 'target' => 1],
+            ]]],
+        ]);
+        $this->completeLlToolsSimulatedRequest();
+        $first = $this->request()['data'];
+        $this->assertSame($goal, $first['words'][0]['id']);
+        $this->assertCount(48, $first['words']);
+        ll_tools_process_progress_events_batch(2, [[
+            'event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_outcome', 'mode' => 'practice',
+            'word_id' => $goal, 'wordset_id' => 7970, 'category_id' => $this->lesson, 'is_correct' => true,
+        ]]);
+        $this->completeLlToolsSimulatedRequest();
+        $second = $this->request(['cursor' => $first['cursor']])['data'];
+        $this->assertFalse($second['more']);
+        $this->assertEqualsCanonicalizing($ids, array_column(array_merge($first['words'], $second['words']), 'id'));
+
         $last = end($ids);
         for ($i = 1; $i <= 193; ++$i) {
             $this->study($last + 5000 + $i, []);
@@ -271,5 +374,26 @@ final class WordRushTest extends LL_Tools_TestCase
         $next = $this->request(['cursor' => $sparse['cursor']])['data'];
         $this->assertCount(48, $next['words']);
         $this->assertTrue($next['more']);
+
+        // Force the random pivot into a full window of rows with no media.
+        // The board still supplies all eligible goals by ID, outside that window.
+        $force = static fn(string $sql): string => str_contains($sql, 'ORDER BY word_id LIMIT 1 OFFSET')
+            ? preg_replace('/OFFSET [0-9]+/', 'OFFSET 51', $sql) : $sql;
+        add_filter('query', $force);
+        try {
+            $first = $this->request()['data'];
+        } finally {
+            remove_filter('query', $force);
+        }
+        $this->assertCount(48, $first['words']);
+        $this->assertNotContains($goal, array_column($first['words'], 'id'));
+        $this->assertGreaterThan(2, min(array_column($first['words'], 'game_priority')));
+        $seen = array_column($first['words'], 'id');
+        for ($page = $first, $i = 0; $page['more'] && $i < 4; ++$i) {
+            $page = $this->request(['cursor' => $page['cursor']])['data'];
+            array_push($seen, ...array_column($page['words'], 'id'));
+        }
+        $this->assertFalse($page['more']);
+        $this->assertEqualsCanonicalizing($ids, $seen);
     }
 }
