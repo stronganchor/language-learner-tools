@@ -24,8 +24,8 @@
                     <div class="brand" aria-hidden="true"><span class="mark"></span><span class="name"></span></div>
                     <button type="button" class="go" id="wr-start" hidden>${icon('play')}<span data-copy="play"></span></button>
                     <div class="digits" hidden>
-                        <span class="num" role="img" data-label="correct"><span class="wr-gold" aria-hidden="true"></span><b id="wr-hits">0</b></span>
-                        <span class="num" role="img" data-label="streak">${icon('streak')}<b id="wr-streak">0</b></span>
+                        <span class="num" role="img" data-label="score"><span class="wr-gold" aria-hidden="true"></span><b id="wr-score">0</b></span>
+                        <span class="num" role="img" data-label="streak">${icon('streak')}<b id="wr-streak">0</b><b id="wr-multiplier" hidden></b></span>
                     </div>
                     <div class="dots" role="img" data-label="pending" hidden></div>
                     <div class="meter" role="img" data-label="pace" hidden></div>
@@ -42,6 +42,40 @@
                             <h2 id="wr-result" data-copy="loading"></h2>
                             <button type="button" class="go" id="wr-resume" data-label="resume" hidden>${icon('play')}</button>
                             <div id="wr-detail"></div>
+                        </div>
+                        <div class="wr-summary" hidden>
+                            <div class="wr-emblem" aria-hidden="true">
+                                <span class="wr-gold"></span>
+                                <svg viewBox="0 0 150 112" focusable="false">
+                                    <defs>
+                                        <linearGradient id="wr-metal">
+                                            <stop stop-color="#ec8515"/><stop offset=".28" stop-color="#ffdc53"/>
+                                            <stop offset=".45" stop-color="#fff9ac"/><stop offset=".75" stop-color="#ffbd25"/>
+                                            <stop offset="1" stop-color="#de6708"/>
+                                        </linearGradient>
+                                    </defs>
+                                    <g stroke-linejoin="round" stroke-linecap="round">
+                                        <path d="M46 23H27Q29 53 56 55M104 23H123Q121 53 94 55" fill="none" stroke="#ffc537" stroke-width="7"/>
+                                        <path d="M44 16H106Q105 61 80 68L81 80L94 87H56L69 80L70 68Q45 61 44 16Z" fill="url(#wr-metal)" stroke="#ffcd50" stroke-width="2"/>
+                                        <path d="M42 15H108M55 88H95" stroke="#fff4a7" stroke-width="6"/>
+                                        <path d="M75 26L80 36L91 38L83 46L85 57L75 52L65 57L67 46L59 38L70 36Z" fill="#de790b" stroke="#ffed89" stroke-width="2"/>
+                                        <rect x="51" y="90" width="48" height="11" rx="3" fill="#b26118"/>
+                                        <rect x="55" y="90" width="40" height="7" rx="2" fill="url(#wr-metal)"/>
+                                        <path d="M22 56L25 65L34 68L25 71L22 80L19 71L10 68L19 65Z M121 2L123 8L129 10L123 12L121 18L119 12L113 10L119 8Z" fill="#fff7b0"/>
+                                        <path d="M127 58L130 67L139 70L130 73L127 82L124 73L115 70L124 67Z M30 2L32 8L38 10L32 12L30 18L28 12L22 10L28 8Z" fill="#61ffdc"/>
+                                    </g>
+                                </svg>
+                            </div>
+                            <h2 id="wr-record-label"></h2>
+                            <span class="sr" data-copy="score"></span>
+                            <b id="wr-final-score"></b>
+                            <div class="wr-stats">
+                                <div><b id="wr-hits"></b><span data-copy="correct"></span></div>
+                                <div><b id="wr-peak"></b><span data-copy="peak"></span></div>
+                                <div hidden><b id="wr-best"></b><span id="wr-best-label"></span></div>
+                            </div>
+                            <button type="button" id="wr-retry-score" data-copy="retry" hidden></button>
+                            <button type="button" class="go" id="wr-done" data-copy="back"></button>
                         </div>
                     </div>
                 </div>
@@ -71,5 +105,55 @@
         return root;
     }
 
-    window.LLWordRushUI = { mount };
+    // Two short showers arc up from the corners, behind the score and controls.
+    function celebrate(root, reduced) {
+        if (reduced.matches) return;
+        const canvas = document.createElement('canvas');
+        canvas.className = 'wr-confetti';
+        canvas.setAttribute('aria-hidden', 'true');
+        root.querySelector('.sheet').prepend(canvas);
+        const ctx = canvas.getContext('2d');
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        const ratio = Math.min(2, window.devicePixelRatio || 1);
+        canvas.width = Math.round(w * ratio);
+        canvas.height = Math.round(h * ratio);
+        ctx.scale(ratio, ratio);
+        const palette = ['#ffce42', '#5bffe0', '#fa879e', '#b19aff', '#fff9b5'];
+        const pieces = Array.from({length: 92}, (_, i) => ({
+            side: i % 2, delay: Math.random() * 0.17,
+            vx: w * (0.05 + Math.random() * 0.49), vy: h * (1.65 + Math.random() * 1.05),
+            spin: (Math.random() - 0.5) * 18, phase: Math.random() * Math.PI,
+            size: Math.random() * 4 + 4, color: palette[i % palette.length],
+        }));
+        let frame;
+        const stop = () => {
+            cancelAnimationFrame(frame);
+            canvas.remove();
+        };
+        const start = performance.now();
+        function draw(now) {
+            const elapsed = (now - start) / 1000;
+            if (elapsed >= 2.1 || !root.isConnected || reduced.matches) return stop();
+            ctx.clearRect(0, 0, w, h);
+            ctx.globalAlpha = Math.min(1, (2.1 - elapsed) * 3);
+            for (const p of pieces) {
+                const t = elapsed - p.delay;
+                if (t < 0) continue;
+                const angle = p.phase + t * p.spin;
+                const x = w * 0.05 + p.vx * t + 8 * Math.sin(6 * t + p.phase);
+                const y = h * 0.88 - p.vy * t + h * 1.48 * t * t;
+                ctx.save();
+                ctx.translate(p.side ? w - x : x, y);
+                ctx.rotate(angle);
+                ctx.fillStyle = p.color;
+                ctx.fillRect(-p.size / 2, -p.size, p.size * Math.cos(angle), p.size * 1.7);
+                ctx.restore();
+            }
+            frame = requestAnimationFrame(draw);
+        }
+        frame = requestAnimationFrame(draw);
+        return stop;
+    }
+
+    window.LLWordRushUI = { mount, celebrate };
 })();

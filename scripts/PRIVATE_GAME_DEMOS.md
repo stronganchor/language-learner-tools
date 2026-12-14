@@ -9,8 +9,9 @@ admin links. Keep its access check separate from the public games.
 ## Word Rush
 
 Word Rush (Kelime Yarışı) leads the owner's private section on Bingöl Merkez.
-Use `?ll_demo=word-rush`. Both the launcher and the authenticated, nonce-checked
-`ll_tools_word_rush_deck` action require `ll_tools_game_demos_allowed()`.
+Use `?ll_demo=word-rush`. The launcher and the authenticated, nonce-checked
+`ll_tools_word_rush_deck` and `ll_tools_word_rush_score` actions require
+`ll_tools_game_demos_allowed()`.
 Only opening the game requests a deck. Starting at a random position in this
 user's progress index, the game reads successive pages and wraps once. Each
 card must belong to the course, be learned or in progress, and resolve a usable
@@ -32,14 +33,22 @@ The first deliberate attempt records exposure. Each answer uses the online
 Practice tracker, including its recording type and retry queue. Pausing or
 closing flushes pending answers.
 
-Each correct tap, including a correction, adds one coin to the current
-run's hit count. A wrong tap shows a red cross. Expirations show neither
-effect. Feedback uses the game clock, ignores pointer input and stays in
-place under reduced motion.
+A clean tap earns 10 game points. The multiplier rises to 2×, 3×, 4× and
+5× on the fifth, tenth, fifteenth and twentieth consecutive first-try hits.
+A wrong tap or expired call resets the streak. A correction earns 5 points
+and leaves any new streak intact. The coin shows the points earned. A wrong
+tap shows a red cross. Expirations show neither effect.
+
+Closing an active or paused run shows the score and longest streak and
+submits the final point total once. The server compares it with the account's
+best for this site and course under a lock. Only a confirmed improvement
+earns a trophy and confetti. A zero total reads the record without writing.
+These private, self-reported points are independent of Practice. Reduced
+motion keeps the feedback still and the trophy visible without confetti.
 
 Test the server selection in `WordRushTest`, the counters in
 `UserProgressPracticeRecordingTypesTest` and the browser in the two Word Rush
-specs. Intercept progress when testing with the live owner account.
+specs. Intercept Practice events and positive scores when testing with the live owner account.
 
 ## Do What I Say
 

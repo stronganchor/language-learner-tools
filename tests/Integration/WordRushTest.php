@@ -82,7 +82,7 @@ final class WordRushTest extends LL_Tools_TestCase
         return $id;
     }
 
-    private function request(array $parameters = []): array
+    private function request(array $parameters = [], string $action = 'deck'): array
     {
         $post = $_POST;
         $request = $_REQUEST;
@@ -92,7 +92,7 @@ final class WordRushTest extends LL_Tools_TestCase
         add_filter('wp_die_ajax_handler', $stop);
         ob_start();
         try {
-            do_action('wp_ajax_ll_tools_word_rush_deck');
+            do_action('wp_ajax_ll_tools_word_rush_' . $action);
         } catch (RuntimeException $e) {
             $this->assertSame('wp_die', $e->getMessage());
         } finally {
@@ -122,6 +122,45 @@ final class WordRushTest extends LL_Tools_TestCase
         }
         wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
         $this->assertFalse($this->request()['success']);
+    }
+
+    public function test_personal_best_requires_the_demo_owner_nonce_and_a_bounded_score(): void
+    {
+        $this->assertFalse(has_action('wp_ajax_nopriv_ll_tools_word_rush_score'));
+        $other = self::factory()->term->create(['taxonomy' => 'wordset']);
+        foreach ([['nonce' => 'bad'], ['wordset_id' => $other]] as $invalid) {
+            $this->assertSame('forbidden', $this->request($invalid + ['score' => '25'], 'score')['data']['code']);
+        }
+        foreach ([null, [], '', -1, '2.5', '1e3', '2147483648'] as $invalid) {
+            $result = $this->request(['score' => $invalid], 'score');
+            $this->assertSame(['success' => false, 'data' => ['code' => 'invalid_score']], $result);
+        }
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $this->assertSame('forbidden', $this->request(['score' => 30, 'user_id' => 2], 'score')['data']['code']);
+    }
+
+    public function test_personal_best_only_celebrates_a_confirmed_improvement(): void
+    {
+        foreach ([[0, 0], [50, 0], [50, 50], [20, 50], [0, 50], [80, 50]] as [$score, $previous]) {
+            $this->completeLlToolsSimulatedRequest();
+            $result = $this->request(['score' => (string) $score], 'score');
+            $this->assertSame(['success' => true, 'data' => [
+                'best' => max($score, $previous), 'previous' => $previous, 'record' => $score > $previous,
+            ]], $result);
+        }
+
+        // A persistence filter can report success without actually storing the higher score.
+        $skip = static fn($check, $user, $key) => str_starts_with($key, '_ll_tools_word_rush_best_') ? true : $check;
+        add_filter('update_user_metadata', $skip, 10, 3);
+        try {
+            $this->assertSame(['success' => false, 'data' => ['code' => 'score_unavailable']],
+                $this->request(['score' => '99'], 'score'));
+        } finally {
+            remove_filter('update_user_metadata', $skip, 10);
+        }
+        $this->assertSame(['best' => 80, 'previous' => 80, 'record' => false], $this->request(['score' => '0'], 'score')['data']);
+        $this->assertSame(['best' => 2147483647, 'previous' => 80, 'record' => true],
+            $this->request(['score' => '2147483647'], 'score')['data']);
     }
 
     public function test_only_visible_studied_and_learned_picture_words_with_public_isolation_are_returned(): void

@@ -6,10 +6,12 @@
         '-2': { limit: 1, gap: 2.2, travel: 15.5 },
     };
 
+    const multiplier = (streak) => Math.min(5, 1 + Math.floor(streak / 5));
+
     function open(options) {
         if (document.getElementById('ll-wordrush')) return;
         const text = options.text;
-        const root = window.LLWordRushUI.mount(text, close),
+        const root = window.LLWordRushUI.mount(text, finish),
             $ = (s) => root.querySelector(s);
         const game = $('.game'),
             field = $('.field'),
@@ -23,7 +25,11 @@
             announcement = $('[role=status]'),
             go = $('#wr-start'),
             resumeButton = $('#wr-resume'),
-            detail = $('#wr-detail');
+            detail = $('#wr-detail'),
+            exit = $('#wr-close'),
+            done = $('#wr-done'),
+            retryScore = $('#wr-retry-score');
+        const points = new Intl.NumberFormat();
         const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
         function parts(el, n) {
             for (let j = 0; j < n; j++) el.append(document.createElement('i'));
@@ -48,6 +54,8 @@
             deck = null,
             progress = null,
             closed = false,
+            released = false,
+            stopCelebration = null,
             stamp = 0;
 
         function screen(newMode, message = '') {
@@ -60,6 +68,10 @@
             $('#wr-stop').hidden = !playing;
             dots.hidden = meter.hidden = !playing;
             $('.sheet').hidden = playing || mode === 'ready';
+            $('.recap').hidden = mode === 'result';
+            $('.wr-summary').hidden = mode !== 'result';
+            exit.title = playing || paused ? text.finish : text.back;
+            exit.setAttribute('aria-label', exit.title);
             $('#wr-result').hidden = !message;
             $('#wr-result').textContent = message;
             detail.textContent = '';
@@ -139,8 +151,11 @@
                 time: 0,
                 elapsed: 0,
                 pace: 0,
+                started: false,
                 hits: 0,
+                score: 0,
                 streak: 0,
+                peak: 0,
                 slips: 0,
                 open: [],
                 effects: [],
@@ -192,13 +207,16 @@
         }
         // Effects live above the moving tiles, independent of the emptied slot.
         // Using game time keeps them in sync across pause and resume.
-        function showFeedback(s, ok) {
+        function showFeedback(s, earned) {
+            const ok = earned > 0;
             const el = document.createElement('div');
             el.className = ok ? 'wr-coin' : 'wr-wrong';
             if (ok) {
                 const coin = document.createElement('span');
                 coin.className = 'wr-gold';
-                el.append(coin);
+                const gain = document.createElement('b');
+                gain.textContent = '+' + earned;
+                el.append(coin, gain);
             }
             const size = ok ? clamp(D * 0.46, 36, 68) : Math.min(D * 0.78, 108);
             const x = s.x - size / 2;
@@ -280,10 +298,15 @@
         }
         function hud() {
             const r = run;
-            $('#wr-hits').textContent = r.hits;
+            const factor = multiplier(r.streak);
+            const badge = $('#wr-multiplier');
+            badge.hidden = factor === 1;
+            badge.textContent = '×' + factor;
+            $('#wr-score').textContent = points.format(r.score);
             $('#wr-streak').textContent = r.streak;
-            $('#wr-hits').parentElement.setAttribute('aria-label', text.correct + ' ' + r.hits);
-            $('#wr-streak').parentElement.setAttribute('aria-label', text.streak + ' ' + r.streak);
+            $('#wr-score').parentElement.setAttribute('aria-label', text.score + ' ' + r.score);
+            $('#wr-streak').parentElement.setAttribute('aria-label',
+                text.streak + ' ' + r.streak + (badge.hidden ? '' : ' ' + badge.textContent));
             game.classList.toggle('rush', r.pace === 8 && mode === 'play');
             signals.forEach((s, i) => s.classList.toggle('on', i < r.open.length));
             dots.setAttribute('aria-label', text.pending + ' ' + r.open.length);
@@ -304,7 +327,7 @@
             const osc = ac.createOscillator(),
                 gain = ac.createGain(),
                 t = ac.currentTime;
-            const note = ok ? [587, 660, 784, 880, 988, 1175][(run.streak - 1) % 6] : 177;
+            const note = ok ? [587, 660, 784, 880, 988, 1175][Math.max(0, run.streak - 1) % 6] : 177;
             osc.type = 'sine';
             osc.frequency.setValueAtTime(note, t);
             osc.frequency.exponentialRampToValueAtTime(ok ? note * 1.32 : 98, t + 0.059);
@@ -409,11 +432,20 @@
                 fail(text.sync);
                 return;
             }
-            showFeedback(s, ok);
+            let earned = 0;
             if (ok) {
                 const p = { x: s.x, y: s.y * H, t };
                 r.hits++;
-                r.streak++;
+                // A correction earns credit without affecting a new clean streak
+                // that may have started on other calls since the wrong tap.
+                if (s.prompt.errors) {
+                    earned = 5;
+                } else {
+                    r.streak++;
+                    r.peak = Math.max(r.peak, r.streak);
+                    earned = 10 * multiplier(r.streak);
+                }
+                r.score += earned;
                 r.lastHit = t;
                 r.slips = 0;
                 setPace(Math.min(8, r.pace + 1));
@@ -426,6 +458,7 @@
                 r.lastBad = t;
                 slowDown(2);
             }
+            showFeedback(s, earned);
             blip(ok);
             drop(s);
             hud();
@@ -555,6 +588,7 @@
                     fail(text.sync);
                     return;
                 }
+                run.started = true;
                 lastTick = ac.currentTime;
                 screen('play');
                 hud();
@@ -566,22 +600,103 @@
         function visibility() {
             if (document.hidden) pause();
         }
-        function close() {
-            if (closed) return;
-            closed = true;
+        function releaseGame() {
+            if (released) return;
+            released = true;
             stamp++;
             cancelAnimationFrame(raf);
             stopVoice();
             deck?.close();
             observer.disconnect();
             document.removeEventListener('visibilitychange', visibility);
-            window.removeEventListener('pagehide', close);
             ac?.close().catch(() => {});
             progress?.destroy().catch(() => {});
+            feedback.replaceChildren();
+            lanes.replaceChildren();
+            slots = [];
+            if (run) {
+                run.effects = [];
+                run.open = [];
+                streams = [];
+                run.heatFx = 0;
+                paint();
+            }
+        }
+        function recordStatus(status, label, previous = 0) {
+            root.dataset.record = status;
+            $('#wr-record-label').textContent = label;
+            $('#wr-best-label').textContent = status === 'new' ? text.previous : text.best;
+            $('#wr-best').textContent = points.format(previous);
+            $('#wr-best').parentElement.hidden = previous === 0;
+            retryScore.hidden = status !== 'error';
+            announcement.textContent = text.score + ' ' + run.score + '. ' + label;
+        }
+        async function saveScore() {
+            const score = run.score;
+            recordStatus('pending', text.checking);
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 12000);
+            try {
+                // Keep this request alive if the player immediately returns to Games.
+                const response = await fetch(options.ajaxUrl, {
+                    method: 'POST', credentials: 'same-origin', signal: controller.signal, keepalive: true,
+                    body: new URLSearchParams({
+                        action: 'll_tools_word_rush_score', nonce: options.nonce, wordset_id: options.wordsetId, score,
+                    }),
+                });
+                const result = await response.json();
+                if (closed) return;
+                const { previous, best, record } = result.data || {};
+                if (!response.ok || !result.success || !Number.isInteger(previous) || previous < 0 ||
+                    best !== Math.max(score, previous) || record !== (score > previous)) {
+                    throw new Error(text.scoreError);
+                }
+                if (record) {
+                    recordStatus('new', text.record, previous);
+                    stopCelebration = window.LLWordRushUI.celebrate(root, reduced);
+                } else if (!best) {
+                    recordStatus('none', text.none);
+                } else if (score === best) {
+                    recordStatus('tie', text.tied, best);
+                } else {
+                    recordStatus('below', text.below, best);
+                }
+            } catch {
+                if (!closed) recordStatus('error', text.scoreError);
+            } finally {
+                clearTimeout(timeout);
+            }
+        }
+        function finish() {
+            if (closed) return;
+            if (!run?.started || mode === 'result') return close();
+            releaseGame();
+            screen('result');
+            $('#wr-final-score').textContent = points.format(run.score);
+            $('#wr-hits').textContent = run.hits;
+            $('#wr-peak').textContent = run.peak;
+            done.focus({ preventScroll: true });
+            saveScore();
+        }
+        function close() {
+            if (closed) return;
+            // Page navigation bypasses the scorecard. Send the run once on
+            // pagehide, using the same keepalive request as a normal finish.
+            if (run?.started && mode !== 'result') saveScore();
+            closed = true;
+            releaseGame();
+            stopCelebration?.();
+            window.removeEventListener('pagehide', close);
             root.close();
             root.remove();
             options.onClose?.();
         }
+        retryScore.onclick = () => {
+            if (root.dataset.record !== 'error') return;
+            done.focus({ preventScroll: true });
+            saveScore();
+        };
+        done.onclick = close;
         go.onclick = begin;
         $('#wr-stop').onclick = pause;
         resumeButton.onclick = resume;

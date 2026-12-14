@@ -10,8 +10,8 @@ const words = Array.from({length: 80}, (_, i) => ({
     audio_files: [{url: host + (i + 1) + '.mp3', recording_type: 'isolation', option_blocked_ids: i % 2 ? [] : [i + 2]}]
 }));
 
-async function serve(page, {hold, tiny} = {}) {
-    const events = [], decks = [], errors = [];
+async function serve(page, {hold, tiny, best = 0, failScore, holdScore} = {}) {
+    const events = [], decks = [], scores = [], errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route(host + '**', async route => {
         const request = route.request();
@@ -31,6 +31,18 @@ async function serve(page, {hold, tiny} = {}) {
                 cursor: tiny || next ? '' : 'second', more: !tiny && !next
             }}});
         }
+        if (form.get('action') === 'll_tools_word_rush_score') {
+            expect(request.method()).toBe('POST');
+            expect(Object.fromEntries(form)).toMatchObject({nonce: 'rush', wordset_id: '77'});
+            expect(form.get('score')).toMatch(/^\d+$/);
+            const score = Number(form.get('score'));
+            scores.push(score);
+            if (failScore && scores.length === 1) return route.fulfill({status: 503, json: {success: false}});
+            if (holdScore) await holdScore;
+            const previous = best;
+            best = Math.max(previous, score);
+            return route.fulfill({json: {success: true, data: {previous, best, record: score > previous}}});
+        }
         if (form.get('action') === 'll_user_study_progress_batch') {
             expect(form.get('nonce')).toBe('study');
             events.push(...JSON.parse(form.get('events')));
@@ -39,7 +51,7 @@ async function serve(page, {hold, tiny} = {}) {
         return route.abort();
     });
     await page.goto(host);
-    return {events, decks, errors, game: page.locator('#ll-wordrush')};
+    return {events, decks, scores, errors, game: page.locator('#ll-wordrush')};
 }
 
 async function mount(page, options) {
@@ -90,6 +102,20 @@ async function mount(page, options) {
     return result;
 }
 
+async function answer(page, game, index) {
+    await page.waitForFunction(i => window.heard.length > i, index);
+    const id = await page.evaluate(i => window.heard[i], index);
+    await game.locator('.orb:not([hidden]) img[src="' + host + id + '.svg"]').evaluate(img => img.parentElement.click());
+}
+
+async function expectResult(game, state) {
+    const label = {new: 'record', tie: 'tied', below: 'below', none: 'none', pending: 'checking', error: 'scoreError'};
+    await expect(game).toHaveAttribute('data-mode', 'result');
+    await expect(game).toHaveAttribute('data-record', state);
+    await expect(game.locator('#wr-record-label')).toBeVisible();
+    await expect(game.locator('#wr-record-label')).toHaveText(label[state]);
+}
+
 test('the private deck continues beyond the initial batch without dealing conflicting isolation choices', async ({page}) => {
     const {decks, errors} = await serve(page);
     for (const script of ['flashcard-widget/option-conflicts', 'word-rush-deck']) {
@@ -126,7 +152,7 @@ for (const mobile of [false, true]) {
     test.describe(mobile ? 'Word Rush on phone' : 'Word Rush on desktop', () => {
         test.use(mobile ? {hasTouch: true, viewport: {width: 390, height: 844}} : {viewport: {width: 1366, height: 860}});
         test('rounded squares accept all open calls in any order and count one wrong attempt on the oldest', async ({page}) => {
-            const {game, events, decks, errors} = await mount(page);
+            const {game, events, decks, scores, errors} = await mount(page);
             await expect(game.locator('#wr-start')).toBeVisible();
             await expect(game.locator('#wr-timed,#wr-free,#wr-clock,#wr-end,.banner,footer')).toHaveCount(0);
             expect(await game.locator('.orb:not([hidden]) img').evaluateAll(images =>
@@ -187,7 +213,10 @@ for (const mobile of [false, true]) {
             });
             await tap(null);
             for (const id of [third, first, second]) await tap(id);
-            await expect(game.locator('#wr-hits')).toHaveText('3');
+            // The correction gives partial credit without advancing or erasing the two clean hits.
+            await expect(game.locator('#wr-score')).toHaveText('25');
+            await expect(game.locator('#wr-streak')).toHaveText('2');
+            await expect(game.locator('#wr-multiplier')).toBeHidden();
             await expect(game.locator('.meter .on')).toHaveCount(2);
             // The old refill would pop a new image into each gap after 550 ms.
             await page.waitForTimeout(750);
@@ -206,9 +235,20 @@ for (const mobile of [false, true]) {
             }
             await game.locator('#wr-resume').click();
             await expect(game).toHaveAttribute('data-mode', 'play');
-            await expect(game.locator('#wr-hits')).toHaveText('3');
+            await expect(game.locator('#wr-score')).toHaveText('25');
+            expect(scores).toEqual([]);
             await game.locator('#wr-close').click();
+            await expectResult(game, 'new');
+            await expect(game.locator('#wr-final-score')).toHaveText('25');
+            await expect(game.locator('#wr-hits')).toHaveText('3');
+            await expect(game.locator('#wr-peak')).toHaveText('2');
+            await expect(game.locator('#wr-best')).toBeHidden();
+            await expect(game.locator('canvas.wr-confetti')).toBeVisible();
+            expect(await page.evaluate(() => window.exits)).toBe(0);
+            await game.locator('#wr-done').click();
             await expect(game).toHaveCount(0);
+            expect(scores).toEqual([25]);
+            expect(events).toHaveLength(7);
             expect(await page.evaluate(() => window.exits)).toBe(1);
             expect(errors).toEqual([]);
         });
@@ -273,7 +313,13 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
         }
         expect(result.remaining).toEqual([]);
         expect(result.gaps).toBe(true);
+        await expect(game.locator('#wr-score')).toHaveText('5');
+        await expect(game.locator('#wr-streak')).toHaveText('0');
         await game.locator('#wr-close').click();
+        await expectResult(game, 'new');
+        await expect(game.locator('canvas.wr-confetti')).toHaveCount(reducedMotion === 'reduce' ? 0 : 1);
+        await game.locator('#wr-close').click();
+        await expect(game).toHaveCount(0);
         await expect.poll(() => events.filter(e => e.event_type === 'word_outcome').map(e => e.is_correct))
             .toEqual([false, true]);
         expect(errors).toEqual([]);
@@ -281,28 +327,26 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
 }
 
 test('a Games card immediately starts the smallest usable deck', async ({page}) => {
-    const {game, events, errors} = await mount(page, {tiny: true, autoStart: true});
+    const {game, events, scores, errors} = await mount(page, {tiny: true, autoStart: true});
     await expect(game).toHaveAttribute('data-mode', 'play');
     await expect(game.locator('#wr-start')).toBeHidden();
     await expect(game.locator('.dots .on')).toHaveCount(1);
     await expect(game.locator('.orb:not([hidden])')).toHaveCount(6);
     await game.locator('#wr-close').click();
+    await expectResult(game, 'none');
+    await game.locator('#wr-done').click();
+    expect(scores).toEqual([0]);
     expect(events).toEqual([]);
     expect(errors).toEqual([]);
 });
 
 test('two mistakes at top speed ease off immediately and the existing word still scores', async ({page}) => {
-    const {game, events, errors} = await mount(page, {autoStart: true});
+    const {game, events, scores, errors} = await mount(page, {autoStart: true, best: 125});
     await expect(game).toHaveAttribute('data-mode', 'play');
-    const answer = async (index) => {
-        const id = await page.evaluate(i => window.heard[i], index);
-        await game.locator('.orb:not([hidden]) img[src="' + host + id + '.svg"]').evaluate(img => img.parentElement.click());
-    };
-    for (let n = 0; n < 8; n++) {
-        await page.waitForFunction(i => window.heard.length > i, n);
-        await answer(n);
-    }
+    for (let n = 0; n < 8; n++) await answer(page, game, n);
     await expect(game.locator('.meter .on')).toHaveCount(8);
+    await expect(game.locator('#wr-score')).toHaveText('120');
+    await expect(game.locator('#wr-multiplier')).toHaveText('×2');
     await page.waitForFunction(() => window.heard.length === 9);
     const distractor = () => game.evaluate(root => {
         const field = root.querySelector('.field').getBoundingClientRect();
@@ -315,16 +359,129 @@ test('two mistakes at top speed ease off immediately and the existing word still
     });
     await distractor();
     await expect(game.locator('.meter .on')).toHaveCount(6);
+    await expect(game.locator('#wr-streak')).toHaveText('0');
+    await expect(game.locator('#wr-multiplier')).toBeHidden();
     await page.waitForTimeout(250);
     await distractor();
     await expect(game.locator('.meter .on')).toHaveCount(0);
     await page.waitForTimeout(1400);
     expect(await page.evaluate(() => window.heard.length)).toBe(9);
-    await answer(8);
+    await answer(page, game, 8);
+    await expect(game.locator('#wr-score')).toHaveText('125');
+    await game.locator('#wr-stop').click();
+    await page.keyboard.press('Escape');
+    await expectResult(game, 'tie');
     await expect(game.locator('#wr-hits')).toHaveText('9');
-    await game.locator('#wr-close').click();
+    await expect(game.locator('#wr-peak')).toHaveText('8');
+    await expect(game.locator('#wr-best')).toHaveText('125');
+    await expect(game.locator('.wr-confetti')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(game).toHaveCount(0);
+    expect(scores).toEqual([125]);
     await expect.poll(() => events.filter(e => e.event_type === 'word_outcome').length).toBe(11);
     expect(events.at(-1)).toMatchObject({is_correct: true, had_wrong_before: true});
+    expect(errors).toEqual([]);
+});
+
+test('the multiplier rewards each clean milestone and an expired call resets it without hurting Practice', async ({page}) => {
+    const {game, events, scores, errors} = await mount(page, {best: 750});
+    await page.evaluate(() => {
+        window.gameTime = 1;
+        Object.defineProperty(AudioContext.prototype, 'currentTime', {configurable: true, get: () => window.gameTime});
+    });
+    await game.locator('#wr-start').click();
+    await expect(game).toHaveAttribute('data-mode', 'play');
+    const milestones = await game.evaluate(async root => {
+        const advance = async () => {
+            window.gameTime += 0.1;
+            await new Promise(requestAnimationFrame);
+        };
+        const report = [];
+        let caught = 0;
+        // Tap each clip as it starts. Only the game clock is accelerated.
+        for (let frame = 0; frame < 400 && caught < 21; frame++) {
+            await advance();
+            if (window.heard.length === caught) continue;
+            const id = window.heard[caught++];
+            const img = root.querySelector('.orb:not([hidden]) img[src="' + location.origin + '/' + id + '.svg"]');
+            img.parentElement.click();
+            if ([4, 5, 10, 15, 20, 21].includes(caught)) {
+                const multiplier = root.querySelector('#wr-multiplier');
+                report.push([caught, Number(root.querySelector('#wr-score').textContent),
+                    multiplier.hidden ? null : multiplier.textContent]);
+            }
+        }
+        for (let n = 0; n < 200 && root.querySelector('#wr-streak').textContent !== '0'; n++) await advance();
+        return report;
+    });
+    expect(milestones).toEqual([
+        [4, 40, null], [5, 60, '×2'], [10, 170, '×3'], [15, 330, '×4'], [20, 540, '×5'], [21, 590, '×5']
+    ]);
+    await expect(game.locator('#wr-streak')).toHaveText('0');
+    await expect(game.locator('#wr-multiplier')).toBeHidden();
+    await expect(game.locator('#wr-score')).toHaveText('590');
+    await game.locator('#wr-close').click();
+    await expectResult(game, 'below');
+    await expect(game.locator('#wr-final-score')).toHaveText('590');
+    await expect(game.locator('#wr-best')).toHaveText('750');
+    await expect(game.locator('#wr-peak')).toHaveText('21');
+    await expect(game.locator('.wr-confetti')).toHaveCount(0);
+    await game.locator('#wr-done').click();
+    expect(scores).toEqual([590]);
+    await expect.poll(() => events.filter(e => e.event_type === 'word_outcome').map(e => e.is_correct))
+        .toEqual(Array(21).fill(true));
+    expect(errors).toEqual([]);
+});
+
+test('a failed score check can be retried without awarding points or Practice credit twice', async ({page}) => {
+    const {game, scores, events, errors} = await mount(page, {autoStart: true, best: 5, failScore: true});
+    await answer(page, game, 0);
+    await page.keyboard.press('Escape');
+    await expectResult(game, 'error');
+    await expect(game.locator('#wr-final-score')).toHaveText('10');
+    await expect(game.locator('.wr-confetti')).toHaveCount(0);
+    await game.locator('#wr-retry-score').click();
+    await expectResult(game, 'new');
+    await expect(game.locator('#wr-best')).toHaveText('5');
+    await expect(game.locator('#wr-final-score')).toHaveText('10');
+    await expect(game.locator('.wr-confetti')).toHaveCount(1);
+    await game.locator('#wr-done').click();
+    expect(scores).toEqual([10, 10]);
+    await expect.poll(() => events.map(e => e.event_type)).toEqual(['word_exposure', 'word_outcome']);
+    expect(errors).toEqual([]);
+});
+
+test('dismissing a pending score never submits it twice or reopens the result', async ({page}) => {
+    let release;
+    const holdScore = new Promise(resolve => { release = resolve; });
+    const {game, scores, errors} = await mount(page, {autoStart: true, holdScore});
+    await answer(page, game, 0);
+    await game.locator('#wr-close').click();
+    await expectResult(game, 'pending');
+    await expect(game.locator('#wr-final-score')).toHaveText('10');
+    await expect.poll(() => scores.length).toBe(1);
+    await expect(game.locator('.wr-confetti')).toHaveCount(0);
+    const saved = page.waitForResponse(r => r.request().postData()?.includes('ll_tools_word_rush_score'));
+    await game.locator('#wr-close').click();
+    release();
+    await saved;
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(game).toHaveCount(0);
+    expect(await page.evaluate(() => window.exits)).toBe(1);
+    expect(scores).toEqual([10]);
+    expect(errors).toEqual([]);
+});
+
+test('leaving the page submits an active run once without showing a scorecard', async ({page}) => {
+    const {game, scores, errors} = await mount(page, {autoStart: true});
+    await answer(page, game, 0);
+    await page.evaluate(() => {
+        window.dispatchEvent(new Event('pagehide'));
+        window.dispatchEvent(new Event('pagehide'));
+    });
+    await expect.poll(() => scores).toEqual([10]);
+    await expect(game).toHaveCount(0);
+    expect(await page.evaluate(() => window.exits)).toBe(1);
     expect(errors).toEqual([]);
 });
 
@@ -380,6 +537,10 @@ test('a backlog slows the board, waits for one word at a time and keeps running 
     expect(report.heard).toBeGreaterThanOrEqual(6);
     await game.locator('#wr-stop').click();
     await game.locator('#wr-close').click();
+    await expectResult(game, 'none');
+    await expect(game.locator('#wr-final-score')).toHaveText('0');
+    await expect(game.locator('.wr-confetti')).toHaveCount(0);
+    await game.locator('#wr-done').click();
     expect(await page.evaluate(() => LLFlashcards.ProgressTracker.getQueueSize())).toBe(0);
     expect(events).toEqual([]);
     expect(errors).toEqual([]);
@@ -388,13 +549,14 @@ test('a backlog slows the board, waits for one word at a time and keeps running 
 test('closing while the private deck is loading cannot reopen the game or queue answers', async ({page}) => {
     let release;
     const hold = new Promise(resolve => { release = resolve; });
-    const {game, events, decks, errors} = await mount(page, {hold});
+    const {game, events, decks, scores, errors} = await mount(page, {hold});
     await expect.poll(() => decks.length).toBeGreaterThan(0);
     await game.locator('#wr-close').click();
     release();
     await expect(game).toHaveCount(0);
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     expect(await page.evaluate(() => [window.heard, window.exits])).toEqual([[], 1]);
+    expect(scores).toEqual([]);
     expect(events).toEqual([]);
     expect(errors).toEqual([]);
 });

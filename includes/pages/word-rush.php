@@ -2,15 +2,61 @@
 defined('ABSPATH') || exit;
 
 add_action('wp_ajax_ll_tools_word_rush_deck', 'll_tools_word_rush_deck_ajax');
+add_action('wp_ajax_ll_tools_word_rush_score', 'll_tools_word_rush_score_ajax');
 
-function ll_tools_word_rush_deck_ajax(): void {
+function ll_tools_word_rush_request_term(): WP_Term {
     $ws = filter_var($_POST['wordset_id'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     $term = $ws ? get_term($ws, 'wordset') : null;
     if (!current_user_can('view_ll_tools') || !$term instanceof WP_Term || !ll_tools_game_demos_allowed($term)
         || !check_ajax_referer('ll_tools_word_rush_deck', 'nonce', false)) {
         wp_send_json_error(['code' => 'forbidden'], 403);
     }
+    return $term;
+}
 
+function ll_tools_word_rush_score_ajax(): void {
+    $term = ll_tools_word_rush_request_term();
+    $raw = $_POST['score'] ?? null;
+    $score = filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 2147483647]]);
+    if ($score === false || ($raw !== $score && $raw !== (string) $score)) {
+        wp_send_json_error(['code' => 'invalid_score'], 400);
+    }
+
+    $result = ll_tools_word_rush_personal_best((int) $term->term_id, $score);
+    if ($result === null) {
+        wp_send_json_error(['code' => 'score_unavailable'], 503);
+    }
+    wp_send_json_success($result);
+}
+
+/** Keep private game points separate from Practice. A zero score only reads the record. */
+function ll_tools_word_rush_personal_best(int $wordset_id, int $score): ?array {
+    global $wpdb;
+
+    $uid = get_current_user_id();
+    $key = '_ll_tools_word_rush_best_' . get_current_blog_id() . '_' . $wordset_id;
+    // Serialize the first insert as well as subsequent improvements across tabs and devices.
+    $lock = 'llwr-' . md5(DB_NAME . ':' . $wpdb->usermeta . ':' . $uid . ':' . $key);
+    if ((int) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 2)', $lock)) !== 1) {
+        return null;
+    }
+    try {
+        // Login may have primed user metadata before another request raised the record.
+        $read = $wpdb->prepare("SELECT meta_value FROM {$wpdb->usermeta} WHERE user_id = %d AND meta_key = %s LIMIT 1", $uid, $key);
+        $previous = (int) $wpdb->get_var($read);
+        if ($wpdb->last_error !== '') { return null; }
+        $record = $score > $previous;
+        if ($record && (!update_user_meta($uid, $key, $score, $previous) || (int) $wpdb->get_var($read) !== $score)) {
+            return null;
+        }
+        return ['best' => max($score, $previous), 'previous' => $previous, 'record' => $record];
+    } finally {
+        $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
+    }
+}
+
+function ll_tools_word_rush_deck_ajax(): void {
+    $term = ll_tools_word_rush_request_term();
     $cursor = wp_unslash($_POST['cursor'] ?? '');
     if (!is_string($cursor) || ($cursor !== '' && !preg_match('/^[1-9]\d{0,17}:[1-9]\d{0,17}$/D', $cursor))) {
         wp_send_json_error(['code' => 'invalid_cursor'], 400);
