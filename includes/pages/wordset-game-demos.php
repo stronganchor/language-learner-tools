@@ -9,7 +9,7 @@ function ll_tools_is_bingol_game_wordset(WP_Term $term): bool {
         && wp_parse_url(home_url('/'), PHP_URL_HOST) === 'zazacaogren.com';
 }
 
-/** The two public games use this course's recorded questions and agreement system. */
+/** Scope the public listening games to this course and its current viewers. */
 function ll_tools_bingol_picture_game_term(int $wordset_id): ?WP_Term {
     if ($wordset_id !== 7970) {
         return null;
@@ -550,19 +550,9 @@ function ll_tools_enqueue_game_demos(WP_Term $term): void {
     ll_enqueue_asset_by_timestamp('/css/wordset-game-demos.css', 'll-wordset-game-demos-css', ['ll-wordset-pages-css']);
     ll_enqueue_asset_by_timestamp('/css/do-what-i-say.css', 'll-do-what-i-say-css', ['ll-wordset-game-demos-css']);
     ll_enqueue_asset_by_timestamp('/js/do-what-i-say.js', 'll-do-what-i-say', [], true);
-    ll_enqueue_asset_by_timestamp('/css/word-rush.css', 'll-word-rush-css', ['ll-wordset-game-demos-css']);
-    ll_enqueue_asset_by_timestamp('/js/word-rush-ui.js', 'll-word-rush-ui', [], true);
-    ll_enqueue_asset_by_timestamp('/js/word-rush-deck.js', 'll-word-rush-deck', ['ll-tools-option-conflicts'], true);
-    ll_enqueue_asset_by_timestamp('/js/word-rush.js', 'll-word-rush', ['ll-word-rush-ui', 'll-word-rush-deck', 'll-wordset-pages-js'], true);
-    ll_enqueue_asset_by_timestamp('/js/wordset-game-demos.js', 'll-wordset-game-demos', ['ll-do-what-i-say', 'll-word-rush'], true);
+    ll_enqueue_asset_by_timestamp('/js/wordset-game-demos.js', 'll-wordset-game-demos', ['ll-do-what-i-say', 'll-wordset-pages-js'], true);
     wp_localize_script('ll-wordset-game-demos', 'LLToolsGameDemos', [
         'text' => ll_tools_game_demo_text(),
-        'rush' => [
-            'text' => ll_tools_word_rush_text(),
-            'wordsetId' => (int) $term->term_id,
-            'ajaxUrl' => admin_url('admin-ajax.php'),
-            'nonce' => wp_create_nonce('ll_tools_word_rush_deck'),
-        ],
         'say' => [
             'text' => ll_tools_do_what_i_say_text(),
             'assets' => ['base' => LL_TOOLS_BASE_URL, 'version' => LL_TOOLS_VERSION],
@@ -601,7 +591,6 @@ function ll_tools_render_game_demos(WP_Term $term, bool $picture_parts): void {
     }
     $text = ll_tools_game_demo_text();
     $cards = [
-        'word-rush' => [ll_tools_word_rush_text()['title'], 'media/game-preview-word-rush.webp'],
         'do-what-i-say' => [ll_tools_do_what_i_say_text()['title'], 'media/do-what-i-say/card.webp'],
     ];
     ?>

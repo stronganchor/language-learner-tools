@@ -16,6 +16,16 @@
             + 'stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">' + icons[key] + '</svg>';
     }
 
+    const gem = `<svg class="wr-gem" aria-hidden="true" focusable="false" viewBox="0 0 32 32">
+        <path fill="#21cfda" d="M2 12 9 4h14l7 8-14 17Z"/>
+        <path fill="#a1fff3" d="M2 12 9 4h14l7 8Z"/>
+        <path fill="#fff" d="m2 12 7-8 2 8Z"/>
+        <path fill="#46eadb" d="m11 12 5-8 5 8Z"/>
+        <path fill="#09a4ce" d="M2 12h9l5 17Z"/>
+        <path fill="#2765cc" d="M30 12h-9l-5 17Z"/>
+        <path fill="none" stroke="#bafff9" stroke-width="1.6" stroke-linejoin="round" d="M2 12 9 4h14l7 8-14 17Z"/>
+    </svg>`;
+
     function mount(text, onClose) {
         const root = document.createElement('dialog');
         root.id = 'll-wordrush';
@@ -27,7 +37,7 @@
                     <div class="brand" aria-hidden="true"><span class="mark"></span><span class="name"></span></div>
                     <button type="button" class="go" id="wr-start" hidden>${icon('retry')}</button>
                     <div class="digits" hidden>
-                        <span class="num" role="img" data-label="score"><span class="wr-gold" aria-hidden="true"></span><b id="wr-score">0</b></span>
+                        <span class="num" role="img" data-label="score">${gem}<b id="wr-score">0</b></span>
                         <span class="num" role="img" data-label="streak">${icon('streak')}<b id="wr-streak">0</b><b id="wr-multiplier" hidden></b></span>
                     </div>
                     <div class="dots" role="img" data-label="pending" hidden></div>
@@ -54,7 +64,6 @@
                         <div class="wr-coin-shower" aria-hidden="true"></div>
                         <div class="wr-summary" hidden>
                             <div class="wr-emblem" aria-hidden="true">
-                                <span class="wr-gold"></span>
                                 <svg viewBox="0 0 150 112" focusable="false">
                                     <defs>
                                         <linearGradient id="wr-metal">
@@ -78,7 +87,7 @@
                             <span class="wr-spinner wr-checking" aria-hidden="true" hidden></span>
                             <h2 id="wr-record-label"></h2>
                             <span class="sr" data-copy="score"></span>
-                            <b id="wr-final-score"></b>
+                            <div class="wr-total">${gem}<b id="wr-final-score"></b></div>
                             <div class="wr-earnings">
                                 <span class="wr-family-coin" aria-hidden="true"></span>
                                 <span class="sr" data-copy="coins"></span>
@@ -88,7 +97,7 @@
                             <div class="wr-stats">
                                 <div><b id="wr-hits"></b><span data-copy="correct"></span></div>
                                 <div><b id="wr-peak"></b><span data-copy="peak"></span></div>
-                                <div hidden><b id="wr-best"></b><span id="wr-best-label"></span></div>
+                                <div hidden>${gem}<b id="wr-best"></b><span id="wr-best-label"></span></div>
                             </div>
                             <button type="button" id="wr-retry-score" data-copy="retry" hidden></button>
                             <button type="button" class="go" id="wr-done" data-copy="back"></button>

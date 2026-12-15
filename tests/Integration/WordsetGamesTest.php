@@ -94,14 +94,14 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             ll_tools_render_game_demos($term, false);
             $html = ob_get_clean();
             $this->assertStringContainsString('data-ll-demo-card="do-what-i-say"', $html);
-            $this->assertStringContainsString('data-ll-demo-card="word-rush"', $html);
+            $this->assertStringNotContainsString('word-rush', $html);
             $this->assertStringNotContainsString('data-ll-demo-card="village"', $html);
             $this->assertArrayNotHasKey('village', ll_tools_wordset_games_shell_catalog(false, $owner, $ws));
             $this->assertFalse(ll_tools_wordset_games_guest_can_play('village', $ws));
-            $this->assertLessThan(strpos($html, 'do-what-i-say'), strpos($html, 'word-rush'));
-            $this->assertArrayNotHasKey('word-rush', ll_tools_wordset_games_shell_catalog(false, $owner, $ws));
+            $this->assertArrayHasKey('word-rush', ll_tools_wordset_games_shell_catalog(false, $owner, $ws));
+            // Word Rush launches its own paged deck, never the fixed-pool launch action.
             $this->assertNull(ll_tools_wordset_games_build_launch_entry('word-rush', $ws, $owner));
-            $this->assertFalse(ll_tools_wordset_games_guest_can_play('word-rush', $ws));
+            $this->assertTrue(ll_tools_wordset_games_guest_can_play('word-rush', $ws));
             $this->assertStringContainsString('media/do-what-i-say/card.webp', $html);
             $this->assertStringContainsString('data-ll-demo-play', $html);
             $this->assertStringNotContainsString('data-ll-wordset-game-launch', $html);
@@ -150,6 +150,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         wp_set_current_user(0);
         $this->assertNull(ll_tools_wordset_games_build_launch_entry('hungry-monsters', $ws));
         $this->assertNull(ll_tools_wordset_games_build_launch_entry('dragon-hatchery', $ws));
+        $this->assertArrayNotHasKey('word-rush', ll_tools_wordset_games_shell_catalog(false, 0, $ws));
         $site = static fn(): string => 'https://zazacaogren.com/';
         add_filter('home_url', $site);
         try {
@@ -157,6 +158,8 @@ final class WordsetGamesTest extends LL_Tools_TestCase
                 wp_set_current_user($uid);
                 $catalog = ll_tools_wordset_games_build_catalog($ws, $uid, false);
                 $this->assertFalse(ll_tools_game_demos_allowed(get_term($ws, 'wordset')));
+                $this->assertArrayHasKey('word-rush', ll_tools_wordset_games_shell_catalog(false, $uid, $ws));
+                $this->assertTrue(ll_tools_wordset_games_guest_can_play('word-rush', $ws));
                 foreach (['hungry-monsters' => [$ids[0], $ids[1], $ids[3]], 'dragon-hatchery' => array_slice($ids, 0, 3)] as $slug => $expected) {
                     $this->assertTrue(ll_tools_wordset_games_guest_can_play($slug, $ws));
                     $this->assertTrue($catalog[$slug]['payload_deferred']);
@@ -185,13 +188,49 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             $offline = ll_tools_wordset_games_build_catalog($ws, $user, true, [$cid]);
             $this->assertArrayNotHasKey('hungry-monsters', $offline);
             $this->assertArrayNotHasKey('dragon-hatchery', $offline);
+            $this->assertArrayNotHasKey('word-rush', $offline);
             wp_set_current_user(0);
             update_term_meta($ws, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
+            $this->assertFalse(ll_tools_wordset_games_guest_can_play('word-rush', $ws));
+            $this->assertArrayNotHasKey('word-rush', ll_tools_wordset_games_shell_catalog(false, 0, $ws));
             $this->assertNull(ll_tools_wordset_games_build_launch_entry('hungry-monsters', $ws));
             $this->assertNull(ll_tools_wordset_games_build_launch_entry('dragon-hatchery', $ws));
         } finally {
             remove_filter('home_url', $site);
             $_REQUEST = $_POST = [];
+        }
+    }
+
+    public function test_bingol_guest_games_page_enqueues_word_rush_without_private_demo_assets_or_deck_data(): void
+    {
+        [$ws] = $this->createBingolPictureFixture();
+        wp_set_current_user(0);
+        // Simulate a new page without carrying its catalog assets into child homes.
+        $scripts = wp_scripts();
+        $styles = wp_styles();
+        unset($GLOBALS['wp_scripts'], $GLOBALS['wp_styles']);
+        $site = static fn(): string => 'https://zazacaogren.com/';
+        add_filter('home_url', $site);
+        try {
+            set_query_var('ll_wordset_page', 'bingol-merkez');
+            set_query_var('ll_wordset_view', 'games');
+            $html = ll_tools_render_wordset_page_content($ws);
+            $this->assertSame(1, substr_count($html, 'data-game-slug="word-rush"'));
+            $this->assertStringContainsString('media/game-preview-word-rush.webp', $html);
+            $this->assertStringNotContainsString('data-ll-game-demos', $html);
+            $this->assertFalse(wp_script_is('ll-wordset-game-demos', 'enqueued'));
+            $this->assertTrue(wp_style_is('ll-word-rush-css', 'enqueued'));
+            $this->assertContains('ll-word-rush', wp_scripts()->registered['ll-wordset-games-js']->deps);
+            $localized = (string) wp_scripts()->get_data('ll-wordset-pages-js', 'data');
+            preg_match('/var llWordsetPageData = (\{.*\});/s', $localized, $matches);
+            $games = json_decode($matches[1], true, 512, JSON_THROW_ON_ERROR)['games'];
+            $this->assertSame(wp_create_nonce('ll_tools_word_rush_deck'), $games['wordRush']['nonce']);
+            $this->assertSame($games['catalog']['word-rush']['title'], $games['wordRush']['text']['title']);
+            $this->assertArrayNotHasKey('words', $games['wordRush']);
+        } finally {
+            $GLOBALS['wp_scripts'] = $scripts;
+            $GLOBALS['wp_styles'] = $styles;
+            remove_filter('home_url', $site);
         }
     }
 

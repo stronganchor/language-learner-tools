@@ -2,13 +2,14 @@
 defined('ABSPATH') || exit;
 
 add_action('wp_ajax_ll_tools_word_rush_deck', 'll_tools_word_rush_deck_ajax');
+add_action('wp_ajax_nopriv_ll_tools_word_rush_deck', 'll_tools_word_rush_deck_ajax');
 add_action('wp_ajax_ll_tools_word_rush_score', 'll_tools_word_rush_score_ajax');
 
-function ll_tools_word_rush_request_term(): WP_Term {
+function ll_tools_word_rush_request_term(bool $allow_guest = false): WP_Term {
     $ws = filter_var($_POST['wordset_id'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-    $term = $ws ? get_term($ws, 'wordset') : null;
-    if (!current_user_can('view_ll_tools') || !$term instanceof WP_Term || !ll_tools_game_demos_allowed($term)
-        || !check_ajax_referer('ll_tools_word_rush_deck', 'nonce', false)) {
+    $term = $ws ? ll_tools_bingol_picture_game_term($ws) : null;
+    if (!$term || !check_ajax_referer('ll_tools_word_rush_deck', 'nonce', false)
+        || (is_user_logged_in() ? !ll_tools_user_study_can_access() : !$allow_guest)) {
         wp_send_json_error(['code' => 'forbidden'], 403);
     }
     return $term;
@@ -56,16 +57,53 @@ function ll_tools_word_rush_personal_best(int $wordset_id, int $score): ?array {
 }
 
 function ll_tools_word_rush_deck_ajax(): void {
-    $term = ll_tools_word_rush_request_term();
+    $term = ll_tools_word_rush_request_term(allow_guest: true);
+    $starter = !is_user_logged_in() || ($_POST['starter'] ?? '') === '1';
     $cursor = wp_unslash($_POST['cursor'] ?? '');
-    if (!is_string($cursor) || ($cursor !== '' && !preg_match('/^[1-9]\d{0,17}:\d{1,18}(?::[a-f0-9]{24}:\d{1,10})?$/D', $cursor))) {
+    if (!is_string($cursor) || ($cursor !== '' && ($starter || !preg_match('/^[1-9]\d{0,17}:\d{1,18}(?::[a-f0-9]{24}:\d{1,10})?$/D', $cursor)))) {
         wp_send_json_error(['code' => 'invalid_cursor'], 400);
     }
-    $page = ll_tools_word_rush_page($term, $cursor);
+    $page = $starter ? ll_tools_word_rush_starter_page($term) : ll_tools_word_rush_page($term, $cursor);
     if ($page === null) {
         wp_send_json_error(['code' => 'deck_unavailable'], 503);
     }
     wp_send_json_success($page);
+}
+
+/** Guests and learners without a playable studied board get one public starter page.
+ * Never read another player's progress, use a client-supplied lesson or follow a cursor.
+ */
+function ll_tools_word_rush_starter_page(WP_Term $term): ?array {
+    $ws = (int) $term->term_id;
+    $uid = get_current_user_id();
+    $window = ll_tools_wordset_games_bingol_first_level_window($ws, $uid);
+    if ($window === null) { return null; }
+    if (!$window) {
+        $starter = ll_tools_wordset_games_starter_category_id($ws, $complete);
+        if (!$complete) { return null; }
+        $visible = ll_tools_wordset_games_visible_categories($ws, $uid, 'bubble-pop', $complete);
+        if (!$complete) { return null; }
+        if (!$starter || !in_array($starter, array_column($visible, 'id'), true)) {
+            return ['words' => [], 'cursor' => '', 'more' => false];
+        }
+        $ids = ll_tools_wordset_games_query_word_ids_for_category_batch($ws, $starter, 192, 0, $complete);
+        if (!$complete) { return null; }
+        $window = ['ids' => $ids, 'category_ids' => [$starter]];
+    }
+    $ids = $window['ids'];
+    shuffle($ids);
+    $candidates = ll_tools_word_rush_candidates($term, array_slice($ids, 0, 192), $window['category_ids']);
+    if ($candidates === null) { return null; }
+    $words = [];
+    $uploads = wp_get_upload_dir();
+    foreach (array_chunk($candidates, 48, true) as $chunk) {
+        $cards = ll_tools_word_rush_cards($term, $chunk, $uploads);
+        if ($cards === null) { return null; }
+        array_push($words, ...array_values($cards));
+        if (count($words) >= 48) { break; }
+    }
+    shuffle($words);
+    return ['words' => array_slice($words, 0, 48), 'cursor' => '', 'more' => false];
 }
 
 /**
@@ -207,7 +245,7 @@ function ll_tools_word_rush_progress_window(int $uid, int $pivot, int $after, in
 }
 
 /** One public isolation recording per current course word, irrespective of lesson game settings. */
-function ll_tools_word_rush_candidates(WP_Term $term, array $ids): ?array {
+function ll_tools_word_rush_candidates(WP_Term $term, array $ids, ?array $starter_categories = null): ?array {
     global $wpdb;
     if (!$ids) { return []; }
     $uid = get_current_user_id();
@@ -252,7 +290,17 @@ function ll_tools_word_rush_candidates(WP_Term $term, array $ids): ?array {
     if (!$complete) { return null; }
     $ignored = ll_tools_get_user_study_goals($uid)['ignored_category_ids'] ?? [];
     $allowed = array_diff_key(array_column($visible, null, 'term_id'), array_flip($ignored));
-    $allowed = array_filter($allowed, static fn($term) => $term->slug !== 'uncategorized');
+    if ($starter_categories !== null) {
+        $allowed = array_intersect_key($allowed, array_flip($starter_categories));
+    }
+    // A shared word can have another course's lesson alongside a hidden one here.
+    foreach ($allowed as $cid => $lesson) {
+        $owner = ll_tools_get_category_wordset_owner_id($lesson, $complete);
+        if (!$complete) { return null; }
+        if ($lesson->slug === 'uncategorized' || ($owner && $owner !== (int) $term->term_id)) {
+            unset($allowed[$cid]);
+        }
+    }
     $out = [];
     foreach ($ids as $id) {
         $categories = array_values(array_filter($memberships[$id] ?? [], static fn($cid) => isset($allowed[$cid])));

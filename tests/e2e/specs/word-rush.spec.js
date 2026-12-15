@@ -71,11 +71,7 @@ async function mount(page, options) {
         'word-rush-ui', 'word-rush-deck', 'word-rush']) {
         await page.addScriptTag({path: path.join(root, 'js', script + '.js')});
     }
-    await page.evaluate(({blockAudio, fromCard, clipSeconds}) => {
-        LLWordsetGames.init(document.querySelector('main'), {
-            wordsetId: 77, visibleCategoryIds: [64], isLoggedIn: true, ajaxUrl: '/ajax',
-            nonce: 'study', progressStorageScope: 'b'.repeat(32)
-        });
+    await page.evaluate(({blockAudio, fromCard, clipSeconds, guest}) => {
         // Observe actual decoded clip starts, not a correct-answer flag supplied by the game.
         const urls = new WeakMap(), ids = new WeakMap();
         const decodeImage = HTMLImageElement.prototype.decode;
@@ -138,16 +134,18 @@ async function mount(page, options) {
             wordsetId: 77, nonce: 'rush', ajaxUrl: '/ajax', onClose() { window.exits++; }
         };
         if (fromCard) {
-            document.querySelector('main').insertAdjacentHTML('beforeend', `
-                <section data-ll-game-demos><div class="ll-wordset-games-catalog">
-                    <article data-ll-demo-card="word-rush"><button data-ll-demo-play>Play</button></article>
-                </div></section>`);
-            window.LLToolsGameDemos = {rush};
-        } else LLWordRush.open(rush);
-    }, {blockAudio: options?.blockAudio, fromCard: options?.fromCard, clipSeconds: options?.clipSeconds});
+            document.querySelector('[data-ll-wordset-games-root]').insertAdjacentHTML('afterbegin',
+                '<div data-ll-wordset-games-catalog></div>');
+        }
+        LLWordsetGames.init(document.querySelector('main'), {
+            wordsetId: 77, visibleCategoryIds: [64], isLoggedIn: !guest, ajaxUrl: '/ajax',
+            nonce: guest ? '' : 'study', publicGamesNonce: guest ? 'public' : '', progressStorageScope: 'b'.repeat(32),
+            games: fromCard ? {catalog: {'word-rush': {title: 'Word Rush'}}, wordRush: {text: rush.text, nonce: 'rush'}} : {}
+        });
+        if (!fromCard) LLWordRush.open({...rush, guest});
+    }, {blockAudio: options?.blockAudio, fromCard: options?.fromCard, clipSeconds: options?.clipSeconds, guest: options?.guest});
     if (options?.fromCard) {
-        await page.addScriptTag({path: path.join(root, 'js/wordset-game-demos.js')});
-        await page.locator('[data-ll-demo-play]').click();
+        await page.locator('[data-game-slug="word-rush"] [data-ll-wordset-game-launch]').click();
     }
     return result;
 }
@@ -189,6 +187,83 @@ test('a fractional phone height keeps the first picture below the exact midpoint
     expectLowerHalf(await page.evaluate(() => window.starts));
 });
 
+for (const [width, height, columns] of [[390, 844, 4], [1366, 860, 5], [844, 390, 5]]) {
+    test(`the first call is visible in exactly two rows at ${width}x${height} before more scroll in`, async ({page}) => {
+        await page.setViewportSize({width, height});
+        const {game, errors} = await mount(page, {blockAudio: true});
+        await expect(game.locator('#wr-unlock')).toBeVisible();
+        await page.evaluate(() => {
+            window.gameTime = 1;
+            Object.defineProperty(AudioContext.prototype, 'currentTime', {configurable: true, get: () => window.gameTime});
+            window.allowAudio();
+        });
+        await page.waitForFunction(() => window.heard.length === 1);
+        await expect(game.locator('.digits .wr-gem')).toBeVisible();
+        await expect(game.locator('.digits .wr-family-coin')).toHaveCount(0);
+        const opening = await game.evaluate(root => {
+            const field = root.querySelector('.field').getBoundingClientRect();
+            const rows = new Map();
+            const tiles = [...root.querySelectorAll('.orb:not([hidden])')];
+            let target = false;
+            for (const tile of tiles) {
+                const rect = tile.getBoundingClientRect();
+                const image = tile.querySelector('img');
+                if (tile.disabled || !decoded.has(image) || rect.top < field.top || rect.bottom > field.bottom) {
+                    throw new Error('Every opening picture must be ready and fully visible');
+                }
+                rows.set(rect.top, (rows.get(rect.top) || 0) + 1);
+                if (image.src === location.origin + '/' + window.heard[0] + '.svg') target = true;
+            }
+            return {target, rows: [...rows.values()], calls: window.starts};
+        });
+        expect(opening.rows).toEqual([columns, columns]);
+        expect(opening.target).toBe(true);
+        expectLowerHalf(opening.calls);
+        // The remaining rows arrive from below. Never fill the blank upper area in place.
+        const entering = await game.evaluate(async root => {
+            const tiles = () => [...root.querySelectorAll('.orb:not([hidden])')];
+            const first = new Set(tiles());
+            for (let frame = 0; frame < 50; frame++) {
+                window.gameTime += 0.1;
+                await new Promise(requestAnimationFrame);
+                const added = tiles().filter(el => !first.has(el));
+                if (added.length) return added.every(el =>
+                    el.getBoundingClientRect().top >= root.querySelector('.field').getBoundingClientRect().bottom - 1);
+            }
+            return false;
+        });
+        expect(entering).toBe(true);
+        expect(errors).toEqual([]);
+    });
+}
+
+test('a guest can play and pause from the public card without account writes or coin claims', async ({page}) => {
+    const {game, decks, events, scores, errors} = await mount(page, {guest: true, fromCard: true, tiny: true});
+    await answer(page, game, 0);
+    await game.locator('#wr-stop').click();
+    await game.locator('#wr-resume').click();
+    await game.locator('#wr-close').click();
+    await expect(game.locator('#wr-final-score')).toHaveText('10');
+    await expect(game.locator('.wr-total .wr-gem')).toBeVisible();
+    await expect(game.locator('.wr-earnings')).toBeHidden();
+    await expect(game.locator('#wr-best')).toBeHidden();
+    await expect(game.locator('#wr-retry-score')).toBeHidden();
+    await game.locator('#wr-done').click();
+    await expect(game).toHaveCount(0);
+    expect(decks).toHaveLength(1);
+    expect({events, scores, errors}).toEqual({events: [], scores: [], errors: []});
+});
+
+test('a learner with too few compatible pictures finishes the study pages before requesting a starter', async ({page}) => {
+    const {game, decks, errors} = await mount(page, {deckResponse: n => ({json: {success: true, data: {
+        words: n === 1 ? words.slice(0, 4) : n === 2 ? words.slice(4, 8) : words.slice(8, 24),
+        more: n === 1, cursor: n === 1 ? 'second' : ''
+    }}})});
+    await expect(game).toHaveAttribute('data-mode', 'play');
+    expect(decks.map(d => [d.cursor, d.starter])).toEqual([['', undefined], ['second', undefined], ['', '1']]);
+    expect(errors).toEqual([]);
+});
+
 test('goals win the opening deal and spoken calls despite slow media and a conflicting goal', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
     const ranked = words.slice(0, 24).map(word => ({
@@ -203,7 +278,7 @@ test('goals win the opening deal and spoken calls despite slow media and a confl
         HTMLImageElement.prototype.decode = async function () {
             await decode.call(this);
             if (this.src.endsWith('/1.svg')) await wait;
-            else if (++others === 12) release();
+            else if (++others === 6) release();
         };
     });
     const {game, errors} = await mount(page, {blockAudio: true, deckResponse: () =>
@@ -256,7 +331,7 @@ test('a goal on a small deck waits its turn behind unheard cards when it returns
     expect(errors).toEqual([]);
 });
 
-test('the private deck continues beyond the initial batch without dealing conflicting isolation choices', async ({page}) => {
+test('the study deck continues beyond the initial batch without dealing conflicting isolation choices', async ({page}) => {
     const {decks, errors} = await serve(page);
     for (const script of ['flashcard-widget/option-conflicts', 'word-rush-deck']) {
         await page.addScriptTag({path: path.join(root, 'js', script + '.js')});
@@ -418,6 +493,8 @@ for (const mobile of [false, true]) {
             await game.locator('#wr-close').click();
             await expectResult(game, 'new');
             await expect(game.locator('#wr-final-score')).toHaveText('25');
+            await expect(game.locator('.wr-total .wr-gem')).toBeVisible();
+            await expect(game.locator('.wr-earnings .wr-family-coin')).toBeVisible();
             await expect(game.locator('#wr-coins')).toHaveText('+3');
             await expect(game.locator('#wr-hits')).toHaveText('3');
             await expect(game.locator('#wr-peak')).toHaveText('2');
@@ -507,7 +584,7 @@ test('resuming replays only the newest unanswered recording and preserves retrie
 });
 
 for (const reducedMotion of ['no-preference', 'reduce']) {
-    test('wrong taps show a distinct mark and corrections earn one coin with motion set to ' + reducedMotion, async ({page}) => {
+    test('wrong taps show a cross and corrections show points separately from the one earned coin with motion set to ' + reducedMotion, async ({page}) => {
         await page.emulateMedia({reducedMotion});
         const {game, events, errors} = await mount(page, {blockAudio: true});
         // Hold game time between frames so a slow machine cannot miss brief feedback.
@@ -540,27 +617,29 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
             const distractor = choices.find(el => el !== target && el.getBoundingClientRect().bottom < field.bottom);
             distractor.click();
             await advance(1);
-            const wrong = feedback('.wr-wrong'), unearned = feedback('.wr-coin');
+            const wrong = feedback('.wr-wrong'), unearned = feedback('.wr-points');
             target.click();
             await advance(1);
-            const coin = feedback('.wr-coin'), wrongLater = feedback('.wr-wrong');
+            const gain = root.querySelector('.wr-points .wr-gem + b')?.textContent;
+            const points = feedback('.wr-points'), wrongLater = feedback('.wr-wrong');
             await advance(5);
-            const later = feedback('.wr-coin');
+            const later = feedback('.wr-points');
             await advance(14);
             return {
-                wrong, wrongLater, unearned, coin, later, remaining: feedback('.wr-wrong, .wr-coin'),
+                wrong, wrongLater, unearned, gain, points, later, remaining: feedback('.wr-wrong, .wr-points'),
                 gaps: [target, distractor].every(el => el.hidden && el.disabled && !el.childElementCount)
             };
         });
         expect(result.wrong).toEqual([expect.objectContaining({visible: true, blocksTaps: false})]);
         expect(result.unearned).toEqual([]);
-        expect(result.coin).toEqual([expect.objectContaining({visible: true, blocksTaps: false})]);
+        expect(result.gain).toBe('+5');
+        expect(result.points).toEqual([expect.objectContaining({visible: true, blocksTaps: false})]);
         expect(result.later).toHaveLength(1);
         if (reducedMotion === 'reduce') {
             expect(result.wrongLater).toEqual(result.wrong);
-            expect(result.later).toEqual(result.coin);
+            expect(result.later).toEqual(result.points);
         } else {
-            expect(result.coin[0].y - result.later[0].y).toBeGreaterThan(10);
+            expect(result.points[0].y - result.later[0].y).toBeGreaterThan(10);
         }
         expect(result.remaining).toEqual([]);
         expect(result.gaps).toBe(true);
@@ -633,15 +712,20 @@ test('a forbidden deck page neither retries nor exposes the partial board', asyn
     expect(await page.evaluate(() => window.heard)).toEqual([]);
     await expect(game.locator('#wr-result')).toHaveText('sessionError');
     await game.getByRole('button', {name: 'reload'}).click();
-    await expect(page).toHaveURL(host + '?ll_demo=word-rush');
+    await expect(page).toHaveURL(host + '?ll_game=word-rush');
     expect({events, scores, errors}).toEqual({events: [], scores: [], errors: []});
 });
 
 test('closing during a retry delay cancels the next deck request', async ({page}) => {
+    // Keep the 500 ms retry window open even on a busy test machine.
+    await page.clock.install({time: new Date('2026-01-01T12:00:00Z')});
+    await page.clock.pauseAt(new Date('2026-01-01T12:01:00Z'));
+    const first = page.waitForResponse(r => r.url() === host + 'ajax' && r.status() === 503);
     const {game, decks, events, scores, errors} = await mount(page, {deckResponse: () => unavailable});
-    await expect.poll(() => decks.length).toBe(1);
-    await game.locator('#wr-close').click();
-    await page.waitForTimeout(700);
+    await (await first).finished();
+    await page.clock.runFor(100);
+    await game.locator('#wr-close').evaluate(button => button.click());
+    await page.clock.runFor(700);
     await expect(game).toHaveCount(0);
     expect(decks).toHaveLength(1);
     expect({events, scores, errors}).toEqual({events: [], scores: [], errors: []});
@@ -995,7 +1079,7 @@ for (const count of [10, 100]) {
     });
 }
 
-test('closing while the private deck is loading cannot reopen the game or queue answers', async ({page}) => {
+test('closing while the study deck is loading cannot reopen the game or queue answers', async ({page}) => {
     let release;
     const hold = new Promise(resolve => { release = resolve; });
     const {game, events, decks, scores, errors} = await mount(page, {hold});

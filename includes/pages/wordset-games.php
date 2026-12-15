@@ -171,6 +171,7 @@ function ll_tools_wordset_games_preview_assets(): array {
         'frog-pond' => 'media/game-preview-frog-pond.webp',
         'dragon-hatchery' => 'media/game-preview-dragon-hatchery.webp',
         'hungry-monsters' => 'media/game-preview-hungry-monsters-apple.webp',
+        'word-rush' => 'media/game-preview-word-rush.webp',
         'line-up' => 'media/game-preview-line-up-opening.webp',
         'unscramble' => 'media/game-preview-unscramble-opening.webp',
         'busy-pictures' => 'media/game-preview-busy-pictures-cow-opening.webp',
@@ -294,6 +295,9 @@ function ll_tools_wordset_games_picture_starter(int $wordset_id): int {
 
 /** Public games only read published words. Hosted speaking, scores and level sessions keep their own access checks. */
 function ll_tools_wordset_games_guest_can_play(string $slug, int $wordset_id = 0): bool {
+    if ($slug === 'word-rush') {
+        return ll_tools_bingol_picture_game_term($wordset_id) !== null;
+    }
     if ($slug === 'hungry-monsters') {
         $term = ll_tools_bingol_picture_game_term($wordset_id);
         return $term && ll_tools_bingol_monsters_available($term);
@@ -349,6 +353,14 @@ function ll_tools_wordset_games_base_catalog(?int $user_id = null, int $wordset_
 /** Initial card labels only. The bootstrap checks which games and words this learner can play. */
 function ll_tools_wordset_games_shell_catalog(bool $include_native_speaking = true, ?int $user_id = null, int $wordset_id = 0): array {
     $cards = ll_tools_wordset_games_base_catalog($user_id, $wordset_id);
+    if (ll_tools_bingol_picture_game_term($wordset_id)) {
+        $text = ll_tools_word_rush_text();
+        $cards['word-rush'] = [
+            'slug' => 'word-rush',
+            'title' => $text['title'],
+            'description' => $text['instructions'],
+        ];
+    }
     if (!isset($cards['space-shooter'])) {
         return $cards;
     }
@@ -4652,21 +4664,23 @@ function ll_tools_wordset_games_bubble_catalog_entry(array $card, array $pool, b
     ], $include_payload);
 }
 
-/** Broaden only the default Bingöl starter. Project the curriculum onto the same
- * visible lessons as Bubble Pop before reading any words. Keep guest counts and
- * launches stable and bounded even if the course acquires oversized lessons.
+/** Share the bounded Bingöl starter window, before each game's own media checks.
+ * An empty window leaves custom starters to the caller. Null means a failed read.
  */
-function ll_tools_wordset_games_frog_first_level_pool(int $wordset_id, int $uid, bool $include_payload): ?array {
-    $term = get_term($wordset_id, 'wordset');
-    if (!$term instanceof WP_Term || !ll_tools_is_bingol_game_wordset($term)
-        || get_term_meta($wordset_id, 'll_tools_games_starter_category_id', true) !== ''
-        || apply_filters('ll_tools_wordset_games_starter_lesson_name', 'Hayvanlar 1', $wordset_id) !== 'Hayvanlar 1') {
-        return null;
+function ll_tools_wordset_games_bingol_first_level_window(int $wordset_id, int $uid): ?array {
+    global $wpdb;
+    $wpdb->last_error = '';
+    $configured = get_term_meta($wordset_id, 'll_tools_games_starter_category_id', true);
+    if ($wpdb->last_error !== '') { return null; }
+    if ($configured !== '' || apply_filters('ll_tools_wordset_games_starter_lesson_name', 'Hayvanlar 1', $wordset_id) !== 'Hayvanlar 1') {
+        return [];
     }
     $visible = ll_tools_wordset_games_visible_categories($wordset_id, $uid, 'bubble-pop', $complete);
-    if (!$complete || !$visible) { return null; }
+    if (!$complete) { return null; }
+    if (!$visible) { return []; }
     $groups = ll_tools_wordset_curriculum_groups($wordset_id, array_column($visible, 'id'));
-    if (is_wp_error($groups) || empty($groups['levels'][1])) { return null; }
+    if (is_wp_error($groups)) { return null; }
+    if (empty($groups['levels'][1])) { return []; }
 
     // Rotate oversized lesson and word windows daily so a cap never permanently
     // hides later entries. The catalog and launch share this same bounded sample.
@@ -4694,8 +4708,18 @@ function ll_tools_wordset_games_frog_first_level_pool(int $wordset_id, int $uid,
         if (!$complete) { return null; }
         foreach ($batch as $id) { $ids[$id] = $id; }
     }
+    return ['ids' => array_values($ids), 'category_ids' => $category_ids, 'visible' => $visible];
+}
+
+function ll_tools_wordset_games_frog_first_level_pool(int $wordset_id, int $uid, bool $include_payload): ?array {
+    $term = get_term($wordset_id, 'wordset');
+    if (!$term instanceof WP_Term || !ll_tools_is_bingol_game_wordset($term)) { return null; }
+    $window = ll_tools_wordset_games_bingol_first_level_window($wordset_id, $uid);
+    if (!$window) { return null; }
+    $category_ids = $window['category_ids'];
+    $visible = $window['visible'];
     $priorities = $include_payload ? ll_tools_wordset_games_priorities($wordset_id, $uid, $category_ids) : [];
-    $rows = ll_tools_wordset_games_collect_practice_candidate_rows_for_word_ids(array_values($ids), $uid, $category_ids, $complete, $priorities);
+    $rows = ll_tools_wordset_games_collect_practice_candidate_rows_for_word_ids($window['ids'], $uid, $category_ids, $complete, $priorities);
     if (!$complete || !$rows) { return null; }
     $captioned = ll_tools_wordset_games_bubble_captioned_words(array_column($rows, 'id'), $wordset_id, $complete);
     if (!$complete) { return null; }

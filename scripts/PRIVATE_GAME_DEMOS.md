@@ -22,17 +22,24 @@ a guest and another signed-in account. Other users should receive a private
 
 ## Word Rush
 
-Word Rush (Kelime Yarışı) leads the owner's private section on Bingöl Merkez.
-Use `?ll_demo=word-rush`. The launcher and the authenticated, nonce-checked
-`ll_tools_word_rush_deck` and `ll_tools_word_rush_score` actions require
-`ll_tools_game_demos_allowed()`.
-Only opening the game requests a deck. Each card must belong to the course,
-be learned or in progress, and resolve a usable
-picture and published isolation recording. Like Bubble Pop, Word Rush excludes
+Word Rush (Kelime Yarışı) is public on the Bingöl Merkez Games page.
+Use `?ll_game=word-rush`. The old `?ll_demo=word-rush` link also opens the
+public game. The card uses the normal Games catalog and launches its own
+paged deck on Play. The `ll_tools_word_rush_deck` action checks a nonce
+and course access for every request. Each card needs a usable picture
+and a published isolation recording. Like Bubble Pop, Word Rush excludes
 a word from targets and distractors if any lesson in this course shows its
 picture with a title or translation in a quiz prompt or answer. Lesson game
-settings do not limit the deck. Only a small buffer of pictures and recordings
-is preloaded.
+settings do not limit the learner's studied deck. Only a small buffer of
+pictures and recordings is preloaded.
+
+Guests use a single starter page and see their game points without account
+writes, personal bests or coin awards. The starter uses the bounded Level 1
+lesson window shared with Frog Pond or the configured starter lesson.
+Signed-in learners use learned and in-progress course words. Request a
+starter with an empty cursor and `starter=1` only after exhausting a deck
+with fewer than six compatible pictures. Only authenticated learners may
+read their study pages or use `ll_tools_word_rush_score`.
 
 Use the shared game priorities for the current course and day. Word Rush
 includes Hard alongside Due, Starred and In Progress. Unfinished goals
@@ -70,6 +77,9 @@ and progress bar stay visible while the deck loads. The first word plays once
 the board, tab and audio context are ready. A blocked audio context gets a
 speaker button. If the browser grants permission later, play starts on its own.
 
+Deal only the two bottom rows. The first call comes from those pictures.
+Unused slots stay hidden until they wrap below the board.
+
 Play continues until the learner exits. A tapped square stays empty until
 it scrolls off the top. Fresh pictures enter only from the bottom. Up to four spoken
 words can remain on screen. A hit resolves its own target. A backlog or
@@ -77,8 +87,9 @@ repeated mistakes slow movement and reduce new calls to two, then one,
 without invalidating words already heard. Correct taps rebuild speed.
 A distractor counts against the oldest open call and marks only that word
 as a retry. Letting a tile drift out slows the game without scoring an error.
-The first deliberate attempt records exposure. Each answer uses the online
-Practice tracker, including its recording type and retry queue. Pausing or
+For signed-in learners, the first deliberate attempt records exposure.
+Each answer uses the online Practice tracker, including its recording type
+and retry queue. Pausing or
 closing flushes pending answers. Resuming after a pause or tab switch replays
 the newest unanswered recording from the beginning and preserves its retry
 state. If all calls have cleared, play continues without a replay.
@@ -86,12 +97,13 @@ state. If all calls have cleared, play continues without a replay.
 A clean tap earns 10 game points. The multiplier rises to 2×, 3×, 4× and
 5× on the fifth, tenth, fifteenth and twentieth consecutive first-try hits.
 A wrong tap or expired call resets the streak. A correction earns 5 points
-and leaves any new streak intact. The coin shows the points earned. A wrong
-tap shows a red cross. Expirations show neither effect.
+and leaves any new streak intact. A turquoise gem marks points on each hit,
+in the header and on the scorecard. A wrong tap shows a red cross.
+Expirations show neither effect.
 
-Closing an active or paused run shows the score and longest streak and
-submits the final point total once. The server compares it with the account's
-best for this site and course under a lock. Only a confirmed improvement
+Closing an active or paused run shows the score and longest streak.
+Signed-in runs submit the final point total once. The server compares it
+with the account's best for this site and course under a lock. Only a confirmed improvement
 earns a trophy and confetti. A zero total reads the record without writing.
 These private, self-reported points are independent of Practice. Reduced
 motion keeps the feedback still and the trophy visible without confetti.
@@ -110,7 +122,7 @@ specs. Intercept Practice events and positive scores when testing with the live 
 
 ## Do What I Say
 
-Do What I Say (Dediğimi Yap) follows Word Rush. The owner can use
+Do What I Say (Dediğimi Yap) remains a private preview. The owner can use
 `?ll_demo=do-what-i-say` on the Bingöl Merkez Games page to open it directly.
 Only `ll_tools_game_demos_allowed()` grants access to the card and launcher.
 `js/wordset-game-demos.js` passes the localized labels and plugin asset root

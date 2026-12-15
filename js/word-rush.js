@@ -10,12 +10,14 @@
     // plays once at normal speed, leaving the remainder silent before the pace gap.
     const callDuration = (item) => Math.max(1.4, item.buffer.duration);
     const responseSeconds = 1.4;
+    const openingRows = 2;
 
     const multiplier = (streak) => Math.min(5, 1 + Math.floor(streak / 5));
 
     function open(options) {
         if (document.getElementById('ll-wordrush')) return;
         const text = options.text;
+        const guest = options.guest === true;
         const root = window.LLWordRushUI.mount(text, finish),
             $ = (s) => root.querySelector(s);
         const game = $('.game'),
@@ -121,9 +123,10 @@
             el.type = 'button';
             el.className = 'orb';
             el.style.width = el.style.height = D + 'px';
+            el.hidden = true;
             el.disabled = true;
             lanes.append(el);
-            const s = { el, lane, y, x: 0, item: null, prompt: null, after: 0, phase: Math.random() * 6.28 };
+            const s = { el, lane, y, x: 0, item: null, prompt: null, after: Infinity, phase: Math.random() * 6.28 };
             el.addEventListener('pointerdown', (e) => {
                 if (e.button !== 0 || mode !== 'play') return;
                 e.preventDefault();
@@ -191,16 +194,16 @@
                     slots.push(slot);
                 }
             }
-            // Give the highest-ranked cards the most travel time. Shuffle lanes
-            // within each row so the first target has no fixed answer position.
-            for (let row = rows - 1; row >= 0; row--) {
+            // Deal only the bottom two rows. Empty rows stay hidden until they
+            // wrap underneath, so new pictures never pop into the open space.
+            // Shuffle lanes and give the highest-ranked cards the most travel.
+            for (let row = rows - 1; row >= rows - openingRows; row--) {
                 const available = slots.slice(row * cols, (row + 1) * cols);
                 while (available.length) {
                     const lane = Math.floor(Math.random() * available.length);
                     refill(available.splice(lane, 1)[0]);
                 }
             }
-            for (const s of slots.slice(rows * cols)) refill(s);
             if (slots.filter((s) => s.item).length < 6) throw new Error(text.empty);
             for (let n = 0; n < 98; n++)
                 particles.push({ x: Math.random(), y: Math.random(), r: Math.random() ** 3, b: Math.random() });
@@ -229,13 +232,11 @@
         function showFeedback(s, earned) {
             const ok = earned > 0;
             const el = document.createElement('div');
-            el.className = ok ? 'wr-coin' : 'wr-wrong';
+            el.className = ok ? 'wr-points' : 'wr-wrong';
             if (ok) {
-                const coin = document.createElement('span');
-                coin.className = 'wr-gold';
                 const gain = document.createElement('b');
                 gain.textContent = '+' + earned;
-                el.append(coin, gain);
+                el.append($('.digits .wr-gem').cloneNode(true), gain);
             }
             const size = ok ? clamp(D * 0.46, 36, 68) : Math.min(D * 0.78, 108);
             const x = s.x - size / 2;
@@ -259,9 +260,7 @@
                     const lift = Math.min(size * 1.85, y - size * 0.08);
                     dy = -lift * k * (2 - k);
                     scale = 0.9 + 0.15 * Math.sin(Math.PI * k);
-                    // Show the face on arrival and at the apex, turning edge-on in between.
-                    const turn = clamp((k - 0.13) / 0.55, 0, 1);
-                    el.firstChild.style.transform = 'scaleX(' + (0.16 + 0.84 * Math.abs(Math.cos(Math.PI * turn))) + ')';
+                    el.firstChild.style.transform = 'rotate(' + (12 * Math.sin(2 * Math.PI * k)) + 'deg)';
                 } else if (!reduced.matches) {
                     dx = size * 0.085 * Math.sin(6 * Math.PI * k) * (1 - k) ** 2;
                 }
@@ -449,11 +448,11 @@
             const target = ok ? s : r.open[0];
             // The main page counts each Practice exposure as one coin. Count it
             // here once, even if the first tap was wrong and a correction follows.
-            if (!target.prompt.errors) {
+            if (progress && !target.prompt.errors) {
                 if (!progress.expose(target.item)) return fail(text.sync);
                 r.coins++;
             }
-            if (!progress.outcome(target.item, ok, target.prompt.errors > 0)) return fail(text.sync);
+            if (progress && !progress.outcome(target.item, ok, target.prompt.errors > 0)) return fail(text.sync);
             let earned = 0;
             if (ok) {
                 const p = { x: s.x, y: s.y * H, t };
@@ -546,7 +545,7 @@
             const queued = () => {
                 if (current === stamp && mode === 'paused' && !closed) detail.textContent = text.queued;
             };
-            progress.flush().then((result) => {
+            progress?.flush().then((result) => {
                 if (result?.failed || result?.partial_failure || result?.deferred ||
                     result?.stale_context || result?.queued) queued();
             }).catch(queued);
@@ -595,7 +594,7 @@
                 const aspect = field.clientHeight / field.clientWidth;
                 rows = aspect > 1.34 ? 5 : aspect < 0.63 ? 3 : 4;
                 deck = window.LLWordRushDeck.create(options, ac);
-                await deck.prepare(cols * rows, (loaded, total) => {
+                await deck.prepare(cols * openingRows, (loaded, total) => {
                     if (!closed) fill.style.transform = 'scaleX(' + loaded / total + ')';
                 });
                 if (closed) return;
@@ -603,7 +602,7 @@
                 waitingToStart = true;
                 startWhenReady();
             } catch (err) {
-                // WordPress returns HTTP 400 for a logged-out private AJAX action.
+                // A stale session or nonce requires a fresh Games page.
                 reloadOnRetry = [400, 401, 403].includes(err.status);
                 if (reloadOnRetry) return fail(text.sessionError);
                 if (err.message === text.empty) return fail(text.empty);
@@ -619,10 +618,9 @@
             waitingToStart = false;
             ac.onstatechange = null;
             try {
-                progress ??= window.LLWordsetGames?.createWordRushProgress({ wordsetId: options.wordsetId });
-                if (!progress) {
-                    fail(text.sync);
-                    return;
+                if (!guest) {
+                    progress ??= window.LLWordsetGames?.createWordRushProgress({ wordsetId: options.wordsetId });
+                    if (!progress) return fail(text.sync);
                 }
                 run.started = true;
                 lastTick = ac.currentTime;
@@ -713,6 +711,7 @@
             releaseGame();
             screen('result');
             $('#wr-final-score').textContent = points.format(run.score);
+            $('.wr-earnings').hidden = guest;
             $('#wr-coins').textContent = '+' + points.format(run.coins);
             if (run.coins) {
                 const queued = $('#wr-queued');
@@ -722,6 +721,11 @@
             $('#wr-hits').textContent = run.hits;
             $('#wr-peak').textContent = run.peak;
             done.focus({ preventScroll: true });
+            if (guest) {
+                $('#wr-record-label').textContent = text.score;
+                announcement.textContent = text.score + ' ' + run.score;
+                return;
+            }
             saveScore();
             window.LLWordRushUI.showerCoins(root, run.coins, reduced);
         }
@@ -729,7 +733,7 @@
             if (closed) return;
             // Page navigation bypasses the scorecard. Send the run once on
             // pagehide, using the same keepalive request as a normal finish.
-            if (run?.started && mode !== 'result') saveScore();
+            if (!guest && run?.started && mode !== 'result') saveScore();
             closed = true;
             releaseGame();
             stopCelebration?.();
@@ -750,7 +754,7 @@
             if (!reloadOnRetry) return prepare();
             // A fresh Games page renews the credentials for both the deck and Practice.
             const url = new URL(window.location.href);
-            url.searchParams.set('ll_demo', 'word-rush');
+            url.searchParams.set('ll_game', 'word-rush');
             window.location.replace(url.href);
         };
         unlock.onclick = () => {
@@ -766,6 +770,7 @@
         const observer = new ResizeObserver(size);
         observer.observe(field);
         prepare();
+        return close;
     }
     window.LLWordRush = { open };
 })();

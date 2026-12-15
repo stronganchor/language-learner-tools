@@ -31,7 +31,8 @@
             filling = null,
             failed = false,
             heard = 0;
-        let retries = 0,
+        let starter = false,
+            retries = 0,
             retryAt = 0,
             loaded = 0;
 
@@ -54,14 +55,14 @@
             }
         }
 
-        function canStart() {
-            // Match the first deal. Six decoded cards can still conflict with each other.
+        function openingCount(limit) {
+            // Match the first deal. Decoded pictures can still conflict with each other.
             const board = [];
             for (const card of ready) {
                 if (!board.some(other => clashes(card, other))) board.push(card);
-                if (board.length === 6) return true;
+                if (board.length === limit) break;
             }
-            return false;
+            return board.length;
         }
 
         async function page(timeout) {
@@ -71,6 +72,7 @@
                 wordset_id: options.wordsetId,
                 cursor,
             });
+            if (starter) body.set('starter', '1');
             const result = await request(
                 options.ajaxUrl,
                 { method: 'POST', body, credentials: 'same-origin', cache: 'no-store' },
@@ -168,7 +170,7 @@
                     retryAt = performance.now() + Math.max(delay, backoff || 0);
                     if (retryAt >= deadline) throw new Error(options.text.loadError);
                     // Let the refill queue retry in the background if the first board can play.
-                    if (starting && canStart()) return false;
+                    if (starting && openingCount(6) === 6) return false;
                 }
             }
             return false;
@@ -178,13 +180,27 @@
             // Keep one cursor owner. Do not stop at sparse progress windows.
             // A deadline limits consecutive unavailable windows or broken files.
             const deadline = performance.now() + 30000;
-            while (!closed && ready.length < target && performance.now() < deadline) {
-                if (!waiting.length && (!more || !(await readPage(deadline, starting)))) break;
-                const batch = waiting.splice(0, target - ready.length);
+            // Decode just the opening rows. Allow bounded replacements for
+            // conflicts without preloading a whole screen of pictures.
+            const limit = starting ? 2 * target + 4 : target;
+            while (!closed && ready.length < limit && performance.now() < deadline) {
+                const count = starting ? openingCount(target) : ready.length;
+                if (count >= target) break;
+                if (!waiting.length) {
+                    if (!more) {
+                        // Keep an established learner's pool studied-only whenever
+                        // possible. Only a genuinely exhausted small pool needs help.
+                        if (!starting || count >= 6 || options.guest || starter) break;
+                        starter = true;
+                        cursor = '';
+                    }
+                    if (!(await readPage(deadline, starting))) break;
+                }
+                const batch = waiting.splice(0, Math.min(limit - ready.length, target - count));
                 async function worker() {
                     while (!closed && batch.length) {
                         await preload(batch.shift());
-                        if (!closed) onLoad?.(ready.length, target);
+                        if (!closed) onLoad?.(openingCount(target), target);
                     }
                 }
                 await Promise.all(Array.from({ length: Math.min(5, batch.length) }, worker));
@@ -196,7 +212,7 @@
             if (!more && !waiting.length) {
                 // A long run can traverse the whole course. Start another pass
                 // rather than circulating only its final page. Tiny decks stay local.
-                if (loaded <= 48) return;
+                if (loaded <= 48 || starter) return;
                 loaded = 0;
                 more = true;
             }
@@ -211,8 +227,8 @@
 
         return {
             async prepare(count, onLoad) {
-                await load(count + 4, onLoad, true);
-                if (!closed && ready.length < 6) throw new Error(options.text.empty);
+                await load(count, onLoad, true);
+                if (!closed && openingCount(6) < 6) throw new Error(options.text.empty);
             },
             take(board) {
                 const choice = ready.findIndex(card => !board.some(s => s.item && clashes(card, s.item)));
@@ -230,7 +246,7 @@
             },
             release(card) {
                 if (!card || closed) return;
-                if (failed || (!more && !waiting.length && loaded <= 48) || (!card.called && ready.length < 28)) {
+                if (failed || (!more && !waiting.length && (loaded <= 48 || starter)) || (!card.called && ready.length < 28)) {
                     enqueue(card);
                 } else if (!card.called && byPriority(card, ready.at(-1)) < 0) {
                     // Keep an uncalled goal over a lower-ranked spare when the queue is full.

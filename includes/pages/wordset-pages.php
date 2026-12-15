@@ -27875,6 +27875,16 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             ],
         ];
     }
+    if ($view === 'games' && isset($games_catalog['word-rush'])) {
+        ll_enqueue_asset_by_timestamp('/js/word-rush-ui.js', 'll-word-rush-ui', [], true);
+        ll_enqueue_asset_by_timestamp('/js/word-rush-deck.js', 'll-word-rush-deck', ['ll-tools-option-conflicts'], true);
+        ll_enqueue_asset_by_timestamp('/js/word-rush.js', 'll-word-rush', ['ll-word-rush-ui', 'll-word-rush-deck'], true);
+        wp_scripts()->registered['ll-wordset-games-js']->deps[] = 'll-word-rush';
+        $localized_games['wordRush'] = [
+            'text' => ll_tools_word_rush_text(),
+            'nonce' => wp_create_nonce('ll_tools_word_rush_deck'),
+        ];
+    }
     if ($has_games_runtime && (isset($games_catalog['hungry-monsters'])
         || ($young_picture_game && ll_tools_bingol_monsters_available($wordset_term)))) {
         ll_enqueue_asset_by_timestamp('/js/hungry-monsters.js', 'll-hungry-monsters', [], true);
@@ -30159,6 +30169,9 @@ function ll_tools_wordset_page_enqueue_styles(): void {
         ll_enqueue_asset_by_timestamp('/css/frog-pond.css', 'll-tools-frog-pond-css', ['ll-wordset-games-css']);
         $term = ll_tools_get_wordset_page_term();
         $bingol = $term instanceof WP_Term && ll_tools_is_bingol_game_wordset($term);
+        if ($view === 'games' && $bingol && ll_tools_user_can_view_wordset($term)) {
+            ll_enqueue_asset_by_timestamp('/css/word-rush.css', 'll-word-rush-css', ['ll-wordset-games-css']);
+        }
         if ($term instanceof WP_Term && ($bingol || ll_tools_wordset_games_picture_starter((int) $term->term_id))) {
             ll_enqueue_asset_by_timestamp('/css/dragon-hatchery.css', 'll-dragon-hatchery-css', ['ll-wordset-games-css']);
         }

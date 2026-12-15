@@ -396,7 +396,7 @@ async function closeRunPopup(page) {
 async function openCatalogHistoryEntry(page, path = '/wordsets/test-wordset/games/') {
   // WebKit cannot restore an initial about:blank document from a pushed game history entry.
   const url = 'https://catalog-games.example.test' + path;
-  await page.route(url,route=>route.fulfill({contentType:'text/html',body:'<body></body>'}),{times:1});
+  await page.route(url.split('#')[0],route=>route.fulfill({contentType:'text/html',body:'<body></body>'}),{times:1});
   await page.goto(url);
 }
 
@@ -2507,6 +2507,58 @@ for (const showWords of [false, true]) {
     await expect.poll(() => page.evaluate(() => window.pond)).toBeNull();
     await expect(page).toHaveURL(/games\/\?keep=1$/);
     await expect(gameLaunchButton(page, 'frog-pond')).toBeEnabled();
+  });
+}
+
+for (const [shortcut, isLoggedIn] of [['&ll_game', false], ['#ll_game', true], ['&ll_demo', true]]) {
+  test(`Word Rush opens for ${isLoggedIn ? 'learners' : 'guests'} from ${shortcut} and the public Games card`, async ({page}) => {
+    // A public shortcut takes precedence over a stale private demo on the same link.
+    const staleDemo = shortcut === '#ll_game' ? '&ll_demo=do-what-i-say' : '';
+    await openCatalogHistoryEntry(page, '/games/?keep=1' + staleDemo + shortcut + '=word-rush');
+    const cfg = buildGamesConfig(isLoggedIn);
+    cfg.games.catalog = {'word-rush': {title: 'Word Rush'}};
+    cfg.games.wordRush = {text: {title: 'Word Rush'}, nonce: 'rush-77'};
+    await page.setContent(buildGamesMarkup(false, cfg.games.catalog));
+    for (const content of [jquerySource, optionConflictsSource, wordsetGamesSource]) await page.addScriptTag({content});
+    await page.evaluate(cfg => {
+      // The game owns its paged deck. Other games' counts must not block its audio gesture.
+      window.actions = [];
+      window.jQuery.post = (_, {action}) => {
+        window.actions.push(action);
+        const request = window.jQuery.Deferred();
+        window.finishCatalog = () => request.resolve({success: true, data: {games: {}}});
+        return request.promise();
+      };
+      window.launches = [];
+      window.LLWordRush = {open({onClose, text, wordsetId, ajaxUrl, guest, nonce}) {
+        window.launches.push({title: text.title, wordsetId, ajaxUrl, guest, nonce});
+        window.exitRush = () => { window.exitRush = null; onClose(); };
+        return window.exitRush;
+      }};
+      window.LLWordsetGames.init(document.querySelector('[data-ll-wordset-page]'), cfg);
+    }, cfg);
+    const expected = {title: 'Word Rush', wordsetId: 77, ajaxUrl: cfg.ajaxUrl, guest: !isLoggedIn, nonce: 'rush-77'};
+    expect(await page.evaluate(() => window.launches)).toEqual([expected]);
+    await expect(page).toHaveURL(/games\/\?keep=1$/);
+    await page.evaluate(() => window.exitRush());
+    const play = gameLaunchButton(page, 'word-rush');
+    await expect(play).toBeFocused();
+    await expect(play).toHaveAttribute('aria-haspopup', 'dialog');
+    await expect(gameCard(page, 'word-rush')).not.toHaveAttribute('aria-busy', 'true');
+    await page.waitForFunction(() => !history.state?.llWordsetGameGuard);
+    // A rapid second click should be ignored. The first must open before its gesture ends.
+    expect(await play.evaluate(button => {
+      button.click();
+      button.click();
+      return window.launches;
+    })).toEqual([expected, expected]);
+    await page.evaluate(() => window.finishCatalog());
+    await page.goBack();
+    await page.waitForFunction(() => window.exitRush === null);
+    await expect(play).toBeEnabled();
+    await expect(page).toHaveURL(/games\/\?keep=1$/);
+    expect(await page.evaluate(() => window.actions)).toEqual([cfg.games.bootstrapAction]);
+    expect(await page.evaluate(() => window.launches)).toEqual([expected, expected]);
   });
 }
 

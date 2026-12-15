@@ -92,7 +92,8 @@ final class WordRushTest extends LL_Tools_TestCase
         add_filter('wp_die_ajax_handler', $stop);
         ob_start();
         try {
-            do_action('wp_ajax_ll_tools_word_rush_' . $action);
+            $prefix = is_user_logged_in() ? 'wp_ajax_' : 'wp_ajax_nopriv_';
+            do_action($prefix . 'll_tools_word_rush_' . $action);
         } catch (RuntimeException $e) {
             $this->assertSame('wp_die', $e->getMessage());
         } finally {
@@ -105,26 +106,95 @@ final class WordRushTest extends LL_Tools_TestCase
         return json_decode($output, true, 512, JSON_THROW_ON_ERROR);
     }
 
-    public function test_owner_gate_nonce_and_no_fallback_to_starter_or_guest(): void
+    public function test_learner_deck_is_scoped_to_the_current_user_and_visible_course(): void
     {
-        $this->assertFalse(has_action('wp_ajax_nopriv_ll_tools_word_rush_deck'));
         $this->assertSame(['success' => true, 'data' => ['words' => [], 'cursor' => '', 'more' => false]], $this->request());
         $this->assertFalse($this->request(['nonce' => 'bad'])['success']);
         $this->assertFalse($this->request(['wordset_id' => self::factory()->term->create(['taxonomy' => 'wordset'])])['success']);
         $this->assertFalse($this->request(['cursor' => '2:999;'])['success']);
         $this->assertFalse($this->request(['cursor' => []])['success']);
-        $deny = static fn(array $caps) => ['view_ll_tools' => false] + $caps;
-        add_filter('user_has_cap', $deny, 99);
+        $student = self::factory()->user->create(['role' => 'subscriber']);
+        $this->clip($this->word(), 'isolation');
+        $mine = $this->word(['user_id' => $student, 'incorrect' => 1]);
+        $this->clip($mine, 'isolation');
+        $hidden = $this->lesson(7970);
+        update_term_meta($hidden, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'private');
+        $shared = $this->word(['user_id' => $student, 'incorrect' => 1], $hidden);
+        $other = self::factory()->term->create(['taxonomy' => 'wordset']);
+        // Assign both courses first, or isolation creates a visible local copy
+        // of the other lesson and the word really is playable here.
+        $foreign = $this->lesson($other);
+        wp_set_post_terms($shared, [$other], 'wordset', true);
+        wp_set_post_terms($shared, [$hidden, $foreign], 'word-category');
+        $this->assertEqualsCanonicalizing([$hidden, $foreign], wp_get_post_terms($shared, 'word-category', ['fields' => 'ids']));
+        $this->clip($shared, 'isolation');
+        wp_set_current_user($student);
+        $this->completeLlToolsSimulatedRequest();
+        $this->assertSame([$mine], array_column($this->request(['user_id' => 2])['data']['words'], 'id'));
+        add_filter('ll_tools_allow_basic_user_study_access', '__return_false');
         try {
             $this->assertFalse($this->request()['success']);
+            $this->assertFalse($this->request(['starter' => '1'])['success']);
+            $this->assertFalse($this->request(['score' => 1], 'score')['success']);
         } finally {
-            remove_filter('user_has_cap', $deny, 99);
+            remove_filter('ll_tools_allow_basic_user_study_access', '__return_false');
         }
-        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        update_term_meta(7970, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
+        $this->assertFalse($this->request()['success']);
+        $this->assertFalse($this->request(['score' => 1], 'score')['success']);
+        wp_set_current_user(0);
         $this->assertFalse($this->request()['success']);
     }
 
-    public function test_personal_best_requires_the_demo_owner_nonce_and_a_bounded_score(): void
+    public function test_guest_and_explicit_starter_use_only_visible_level_one_pictures_with_isolation(): void
+    {
+        $student = self::factory()->user->create(['role' => 'subscriber']);
+        $second = $this->lesson(7970);
+        $advanced = $this->lesson(7970);
+        foreach ([$this->lesson, $second, $advanced] as $cid) {
+            update_term_meta($cid, 'll_quiz_prompt_type', 'audio');
+            update_term_meta($cid, 'll_quiz_option_type', 'image');
+            update_term_meta($cid, LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY, ['bubble-pop']);
+        }
+        update_term_meta(7970, 'll_wordset_category_ordering_mode', 'prerequisite');
+        update_term_meta(7970, 'll_wordset_category_prerequisites', [$advanced => [$this->lesson]]);
+        $first = [];
+        for ($n = 0; $n < 6; ++$n) {
+            $first[] = $id = $this->word(null);
+            $this->clip($id, 'isolation');
+        }
+        $also = $this->word(null, $second);
+        $this->clip($also, 'isolation');
+        $this->clip($this->word(['correct_clean' => 1], $advanced), 'isolation');
+        $this->clip($this->word(null, $this->lesson(7970)), 'isolation');
+        $this->clip($this->word(null), 'question');
+        $this->clip($this->word(null), 'isolation', 'protected');
+        $locked = $this->word(null);
+        $this->clip($locked, 'isolation');
+        wp_update_post(['ID' => $locked, 'post_password' => 'protected']);
+        wp_set_current_user(0);
+        $this->completeLlToolsSimulatedRequest();
+        $this->assertTrue(has_action('wp_ajax_nopriv_ll_tools_word_rush_deck'));
+        $this->assertFalse($this->request(['nonce' => 'bad'])['success']);
+        $this->assertFalse($this->request(['cursor' => '1:42'])['success']);
+        $page = $this->request(['user_id' => 2])['data'];
+        $this->assertFalse($page['more']);
+        $this->assertSame('', $page['cursor']);
+        $this->assertEqualsCanonicalizing([...$first, $also], array_column($page['words'], 'id'));
+        $this->assertSame([], array_column($page['words'], 'game_priority'));
+        wp_set_current_user($student);
+        update_user_meta($student, LL_TOOLS_USER_GOALS_META, ['ignored_category_ids' => [$second]]);
+        $this->completeLlToolsSimulatedRequest();
+        $this->assertSame([], $this->request()['data']['words']);
+        $this->assertEqualsCanonicalizing($first, array_column($this->request(['starter' => '1'])['data']['words'], 'id'));
+        update_term_meta(7970, 'll_tools_games_starter_category_id', $second);
+        $this->assertSame([], $this->request(['starter' => '1'])['data']['words']);
+        wp_set_current_user(0);
+        $this->completeLlToolsSimulatedRequest();
+        $this->assertSame([$also], array_column($this->request()['data']['words'], 'id'));
+    }
+
+    public function test_personal_best_requires_a_learner_nonce_and_a_bounded_score(): void
     {
         $this->assertFalse(has_action('wp_ajax_nopriv_ll_tools_word_rush_score'));
         $other = self::factory()->term->create(['taxonomy' => 'wordset']);
@@ -135,8 +205,10 @@ final class WordRushTest extends LL_Tools_TestCase
             $result = $this->request(['score' => $invalid], 'score');
             $this->assertSame(['success' => false, 'data' => ['code' => 'invalid_score']], $result);
         }
-        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
-        $this->assertSame('forbidden', $this->request(['score' => 30, 'user_id' => 2], 'score')['data']['code']);
+        wp_set_current_user(self::factory()->user->create(['role' => 'subscriber']));
+        $this->assertSame(30, $this->request(['score' => 30, 'user_id' => 2], 'score')['data']['best']);
+        wp_set_current_user(2);
+        $this->assertSame(0, $this->request(['score' => 0], 'score')['data']['best']);
     }
 
     public function test_personal_best_only_celebrates_a_confirmed_improvement(): void

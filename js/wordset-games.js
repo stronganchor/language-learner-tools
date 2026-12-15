@@ -10,6 +10,7 @@
     const FROG_POND_GAME_SLUG = 'frog-pond';
     const DRAGON_GAME_SLUG = 'dragon-hatchery';
     const MONSTERS_GAME_SLUG = 'hungry-monsters';
+    const WORD_RUSH_GAME_SLUG = 'word-rush';
     const CHILD_PICTURE_GAMES = [BUBBLE_POP_GAME_SLUG, FROG_POND_GAME_SLUG, DRAGON_GAME_SLUG, MONSTERS_GAME_SLUG];
     const BUBBLE_POP_CARD_COUNT = 4;
     const BUBBLE_POP_FIRST_BONUS_LIFE = 60;
@@ -4117,6 +4118,10 @@
     }
 
     function canPlayCatalogCard(ctx, slug) {
+        if (slug === WORD_RUSH_GAME_SLUG) {
+            return !!(ctx.wordRush?.nonce && !ctx.offlineMode && (ctx.isLoggedIn || ctx.publicGamesNonce)
+                && typeof root.LLWordRush?.open === 'function');
+        }
         return !!(ctx && (ctx.isLoggedIn || ctx.offlineMode || isBrowserSpeakingGame(ctx, slug)
             || (ctx.publicGamesNonce && [DEFAULT_GAME_SLUG, ...CHILD_PICTURE_GAMES, UNSCRAMBLE_GAME_SLUG, LINEUP_GAME_SLUG].includes(slug))));
     }
@@ -4165,6 +4170,16 @@
         const normalizedSlug = normalizeGameSlug(slug);
         const card = ctx && ctx.catalogCards ? ctx.catalogCards[normalizedSlug] : null;
         if (!card) {
+            return;
+        }
+        // This card owns a paged deck. It can launch from the original tap
+        // without waiting for another game's counts or loading a second board.
+        if (normalizedSlug === WORD_RUSH_GAME_SLUG) {
+            const ready = canPlayCatalogCard(ctx, normalizedSlug);
+            card.$card.removeAttr('data-ll-wordset-game-pending aria-busy').toggleClass('is-launchable', ready);
+            card.$count.prop('hidden', true);
+            card.$status.text(ready ? '' : gameText(ctx, 'gamesLoadError'));
+            card.$launchButton.prop('disabled', !ready).attr('aria-haspopup', 'dialog');
             return;
         }
         if (card.nativeShell) {
@@ -4498,6 +4513,9 @@
 
     function getPreparedCatalogEntry(ctx, slug) {
         const normalizedSlug = normalizeGameSlug(slug || getDefaultCatalogSlug(ctx));
+        if (normalizedSlug === WORD_RUSH_GAME_SLUG && ctx.catalogCards[normalizedSlug]) {
+            return { slug: normalizedSlug, launchable: canPlayCatalogCard(ctx, normalizedSlug) };
+        }
         if (isBrowserSpeakingGame(ctx, normalizedSlug)) {
             return ctx.browserSpeakingEntries[normalizedSlug] || null;
         }
@@ -4781,7 +4799,7 @@
     }
 
     function launchGame(ctx, slug, fromCatalogShortcut = false) {
-        if (ctx.returningToWordset) return Promise.resolve(null);
+        if (ctx.returningToWordset || ctx.closePictureGame) return Promise.resolve(null);
         const normalizedSlug = normalizeGameSlug(slug || getDefaultCatalogSlug(ctx));
         const scope = ctx.levelGame;
         if (scope && scope.slug !== normalizedSlug) return Promise.resolve(null);
@@ -4799,6 +4817,23 @@
         }
         if (ctx.pendingLaunch) {
             return ctx.pendingLaunch.promise;
+        }
+
+        if (normalizedSlug === WORD_RUSH_GAME_SLUG) {
+            const close = root.LLWordRush.open({
+                ...ctx.wordRush, guest: !ctx.isLoggedIn, wordsetId: ctx.wordsetId, ajaxUrl: ctx.ajaxUrl,
+                onClose() {
+                    if (ctx.closePictureGame !== close) return;
+                    ctx.closePictureGame = null;
+                    showCatalog(ctx);
+                    ctx.catalogCards[normalizedSlug].$launchButton.get(0)?.focus({ preventScroll: true });
+                }
+            });
+            if (typeof close === 'function') {
+                ctx.closePictureGame = close;
+                activateGameInteractionGuard();
+            }
+            return Promise.resolve(null);
         }
 
         const audioContext = ensureSpeakingSupported()
@@ -13473,6 +13508,7 @@
             catalogEntries: {},
             activeGameSlug: '',
             frogPond: gamesCfg.frogPond,
+            wordRush: gamesCfg.wordRush,
             dragonHatchery: gamesCfg.dragonHatchery,
             hungryMonsters: gamesCfg.hungryMonsters,
             closePictureGame: null,
@@ -13753,11 +13789,15 @@
         } else if (ctx.isLoggedIn || ctx.publicGamesNonce || ctx.offlineMode || ctx.staticCatalog) {
             bootstrapCatalog(ctx);
             const url = new URL(root.location.href);
-            const pictureSlug = url.searchParams.get('ll_game') || handoff.get('ll_game');
+            const legacyRush = url.searchParams.get('ll_demo') === WORD_RUSH_GAME_SLUG && !handoff.has('ll_level_game');
+            const pictureSlug = url.searchParams.get('ll_game') || handoff.get('ll_game')
+                || (legacyRush ? WORD_RUSH_GAME_SLUG : '');
             if (((pictureSlug === FROG_POND_GAME_SLUG && ctx.frogPond)
                 || (pictureSlug === DRAGON_GAME_SLUG && ctx.dragonHatchery)
+                || (pictureSlug === WORD_RUSH_GAME_SLUG && canPlayCatalogCard(ctx, pictureSlug))
                 || (pictureSlug === MONSTERS_GAME_SLUG && ctx.hungryMonsters)) && ctx.catalogCards[pictureSlug]) {
                 url.searchParams.delete('ll_game');
+                url.searchParams.delete('ll_demo');
                 if (handoff.get('ll_game') === pictureSlug) {
                     handoff.delete('ll_game');
                     url.hash = handoff.toString();
@@ -13964,8 +14004,7 @@
                 return;
             }
             const requestedSlug = normalizeGameSlug(slug || getDefaultCatalogSlug(api.__ctx));
-            const entry = api.__ctx.catalogEntries[requestedSlug]
-                || (requestedSlug === getDefaultCatalogSlug(api.__ctx) ? api.__ctx.catalogEntry : null);
+            const entry = getPreparedCatalogEntry(api.__ctx, requestedSlug);
             if (entry && entry.launchable) {
                 launchGame(api.__ctx, requestedSlug);
             }

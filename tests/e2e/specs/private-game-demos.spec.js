@@ -41,7 +41,7 @@ async function renderPrivateSection(page, {adventure = false, explorer = false, 
     return page.locator('[data-ll-game-demos]');
 }
 
-test('the private section prepends the authorized adventure without either public game', async ({page}) => {
+test('the private section prepends the authorized adventure without public games', async ({page}) => {
     const section = await renderPrivateSection(page, {adventure: true, explorer: true});
     const link = section.getByRole('link', {name: 'Play Adventure'});
     await expect(link).toHaveAttribute('href', '/adventure/');
@@ -51,19 +51,13 @@ test('the private section prepends the authorized adventure without either publi
         .toEqual(['adventure', 'explorer']);
 });
 
-test('Word Rush leads private demos and consumes only its owner shortcut', async ({page}) => {
+test('the private launcher leaves old Word Rush shortcuts to the public catalog even on cached demo markup', async ({page}) => {
     await page.route(origin + '**', route => route.fulfill({body: '', contentType: 'text/html'}));
     await page.goto(origin + '?ll_demo=word-rush&keep=1');
     const section = await renderPrivateSection(page, {rush: true, say: true, adventure: true});
-    await expect(page).toHaveURL(origin + '?keep=1');
-    expect(await section.locator('[data-ll-demo-card]').evaluateAll(cards => cards.map(c => c.dataset.llDemoCard)))
-        .toEqual(['word-rush', 'do-what-i-say', 'adventure']);
-    expect(await page.evaluate(() => window.launches.map(o => [o.text.title, o.wordsetId]))).toEqual([['Word Rush', 7970]]);
-    await page.evaluate(() => window.launches[0].onClose());
-    await expect(section.locator('[data-ll-demo-card="word-rush"] button')).toBeFocused();
-    await page.keyboard.press('Enter');
-    expect(await page.evaluate(() => window.launches.map(o => [o.text.title, o.wordsetId])))
-        .toEqual([['Word Rush', 7970], ['Word Rush', 7970]]);
+    await expect(page).toHaveURL(origin + '?ll_demo=word-rush&keep=1');
+    await section.locator('[data-ll-demo-card="word-rush"] button').dispatchEvent('click');
+    expect(await page.evaluate(() => window.launches)).toEqual([]);
 });
 
 test('the command game consumes only its owner shortcut', async ({page}) => {
