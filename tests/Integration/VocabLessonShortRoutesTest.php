@@ -151,6 +151,112 @@ final class VocabLessonShortRoutesTest extends LL_Tools_TestCase
         $this->assertSame('', ll_tools_vocab_lesson_get_legacy_redirect_url());
     }
 
+    public function test_word_title_and_translation_reach_the_same_card_for_get_and_head(): void
+    {
+        [$wordset, $lesson, $word] = $this->createWordLinkFixture();
+        foreach (['simbwale', 'sincap/', rawurlencode('sımbwale')] as $slug) {
+            $this->go_to(home_url('/' . $wordset->slug . '/' . $slug . '?ll_locale=tr'));
+            foreach (['GET', 'HEAD'] as $method) {
+                $_SERVER['REQUEST_METHOD'] = $method;
+                $this->assertSame(
+                    get_permalink($lesson) . '?ll_locale=tr#word-' . $word,
+                    ll_tools_vocab_lesson_get_word_redirect_url(),
+                    $method . ' ' . $slug
+                );
+            }
+            $_SERVER['REQUEST_METHOD'] = 'POST';
+            $this->assertSame('', ll_tools_vocab_lesson_get_word_redirect_url());
+        }
+        $this->go_to(get_permalink($lesson));
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $this->assertSame($lesson, get_queried_object_id());
+        $this->assertSame('', ll_tools_vocab_lesson_get_word_redirect_url());
+    }
+
+    public function test_ambiguous_aliases_do_not_claim_another_card_or_category(): void
+    {
+        [$wordset] = $this->createWordLinkFixture(true);
+        foreach (['sincap', 'sinc', 'unknown'] as $slug) {
+            $this->go_to(home_url('/' . $wordset->slug . '/' . $slug . '/'));
+            $_SERVER['REQUEST_METHOD'] = 'GET';
+            $this->assertTrue(is_404());
+            $this->assertSame('', ll_tools_vocab_lesson_get_word_redirect_url());
+        }
+        $category_lesson = $this->createLesson($wordset, 'simbwale-' . $wordset->slug);
+        $this->go_to(home_url('/' . $wordset->slug . '/simbwale/'));
+        $this->assertSame($category_lesson, get_queried_object_id());
+        $this->assertSame('', ll_tools_vocab_lesson_get_word_redirect_url());
+        $this->createLesson($wordset, 'simbwale-' . $wordset->slug . '-' . $wordset->slug);
+        $this->go_to(home_url('/' . $wordset->slug . '/simbwale/'));
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $this->assertTrue(is_404());
+        $this->assertSame('', ll_tools_vocab_lesson_get_word_redirect_url());
+    }
+
+    public function test_word_alias_cannot_disclose_restricted_lessons_or_hidden_words(): void
+    {
+        [$wordset, $lesson, $word, $category] = $this->createWordLinkFixture();
+        $this->go_to(home_url('/' . $wordset->slug . '/sincap/'));
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $this->assertNotSame('', ll_tools_vocab_lesson_get_word_redirect_url());
+        update_term_meta($category, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'private');
+        $this->assertSame('', ll_tools_vocab_lesson_get_word_redirect_url());
+        delete_term_meta($category, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY);
+        update_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_PREVIEW_ONLY_META, '1');
+        $this->assertSame('', ll_tools_vocab_lesson_get_word_redirect_url());
+        delete_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_PREVIEW_ONLY_META);
+        update_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_ACTIVITIES_META, ['embedded_mode' => 'practice']);
+        $this->assertSame('', ll_tools_vocab_lesson_get_word_redirect_url());
+        delete_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_ACTIVITIES_META);
+        wp_update_post(['ID' => $lesson, 'post_password' => 'protected']);
+        $this->assertSame('', ll_tools_vocab_lesson_get_word_redirect_url());
+        wp_update_post(['ID' => $lesson, 'post_password' => '']);
+        $this->assertNotSame('', ll_tools_vocab_lesson_get_word_redirect_url());
+        wp_update_post(['ID' => $word, 'post_status' => 'draft']);
+        $this->assertSame('', ll_tools_vocab_lesson_get_word_redirect_url());
+    }
+
+    public function test_alias_waits_for_a_stable_search_index_without_affecting_the_lesson(): void
+    {
+        [$wordset, $lesson] = $this->createWordLinkFixture();
+        $wordset_id = (int) $wordset->term_id;
+        $lock = ll_tools_acquire_wordset_category_search_lock($wordset_id, 30);
+        $this->assertTrue((bool) $lock['acquired']);
+        try {
+            $this->assertSame([], ll_tools_vocab_lesson_find_word_alias($wordset_id, 'sincap'));
+            $this->assertSame($lesson, ll_tools_find_vocab_lesson_post_id($wordset->slug, 'animals'));
+        } finally {
+            ll_tools_release_wordset_category_search_lock($lock);
+        }
+        $this->assertNotEmpty(ll_tools_vocab_lesson_find_word_alias($wordset_id, 'sincap'));
+    }
+
+    private function createWordLinkFixture(bool $duplicate = false): array
+    {
+        $wordset = $this->createWordset('word-links');
+        $lesson = $this->createLesson($wordset, 'animals-word-links');
+        $category = (int) get_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, true);
+        update_term_meta($category, 'll_quiz_prompt_type', 'text_title');
+        update_term_meta($category, 'll_quiz_option_type', 'text_translation');
+        $words = [];
+        foreach ($duplicate ? ['Sımbwale', 'Other name'] : ['Sımbwale'] as $title) {
+            $word = self::factory()->post->create([
+                'post_type' => 'words',
+                'post_status' => 'publish',
+                'post_title' => $title,
+                'meta_input' => ['word_translation' => 'Sincap'],
+            ]);
+            wp_set_object_terms($word, [(int) $wordset->term_id], 'wordset');
+            wp_set_object_terms($word, [$category], 'word-category');
+            $words[] = $word;
+        }
+        $state = ll_tools_wordset_category_search_process_rebuild_batch((int) $wordset->term_id);
+        $this->assertSame('completed', $state['status']);
+        $this->installLessonRewrite($wordset);
+        wp_set_current_user(0);
+        return [$wordset, $lesson, $words[0], $category];
+    }
+
     private function createWordset(string $slug): WP_Term
     {
         $wordset = self::factory()->term->create_and_get([

@@ -37,6 +37,51 @@
 
     const activityCfg = cfg.activity || {};
 
+    // The first response may be a skeleton or just the first page of cards.
+    // Later appends must not pull the reader back to an already revealed word.
+    let linkedWord = null;
+    function revealLinkedWord() {
+        const match = /^#word-([1-9][0-9]*)$/.exec(window.location.hash);
+        const card = match && document.querySelector(
+            '.ll-vocab-lesson-page [data-ll-word-grid] > .word-item[data-word-id="' + match[1] + '"]' +
+            ':not([data-ll-word-presentation-hidden]):not(.ll-word-item--draft):not([hidden])'
+        );
+        if (card === linkedWord) { return; }
+        if (linkedWord) { linkedWord.classList.remove('ll-lesson-word-target'); }
+        linkedWord = card;
+        if (!card) { return; }
+
+        card.classList.add('ll-lesson-word-target');
+        window.requestAnimationFrame(function () {
+            if (card !== linkedWord || !card.isConnected || card.closest('[hidden]')) { return; }
+            if (!card.hasAttribute('tabindex')) { card.tabIndex = -1; }
+            card.focus({ preventScroll: true });
+            const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            card.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reducedMotion ? 'instant' : 'smooth' });
+        });
+    }
+
+    async function copyLessonWordLink(event) {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0) { return; }
+        event.preventDefault();
+        const link = this;
+        try {
+            await navigator.clipboard.writeText(link.href);
+        } catch (_) {
+            // A browser can deny clipboard access, including inside a webview.
+            window.prompt(link.title, link.href);
+            return;
+        }
+        const $status = $('[data-ll-word-link-status]');
+        $status.text(getGridMessage('linkCopied', 'Copied'));
+        $(link).addClass('is-copied');
+        window.clearTimeout($(link).data('llCopyTimer'));
+        $(link).data('llCopyTimer', window.setTimeout(function () {
+            $(link).removeClass('is-copied');
+            $status.empty();
+        }, 1800));
+    }
+
     let activityFrameController = null;
 
     function stopEmbeddedActivityWatcher() {
@@ -1223,6 +1268,10 @@
     }
 
     $(function () {
+        $(document).on('click', '.ll-vocab-lesson-page .ll-lesson-word-link', copyLessonWordLink);
+        $(document).on('lltools:word-grid-rendered', revealLinkedWord);
+        $(window).on('hashchange', revealLinkedWord);
+        revealLinkedWord();
         const $activityHost = $('[data-ll-lesson-activity-host]').first();
         const $activityFrame = $activityHost.find('[data-ll-lesson-activity-frame]').first();
         watchEmbeddedActivity($activityHost, $activityFrame, $activityFrame.attr('src') || '');

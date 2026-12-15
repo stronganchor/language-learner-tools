@@ -383,7 +383,7 @@ if (have_posts()) {
         }
         return implode(' ', $parts);
     };
-    if ($embedded_mode !== '' || $defer_grid || $can_edit_category_title || $can_manage_category_settings || $has_print_settings) {
+    if ($wordset_id > 0 || $embedded_mode !== '' || $defer_grid || $can_edit_category_title || $can_manage_category_settings || $has_print_settings) {
         if ($defer_grid) {
             $grid_context = ll_tools_word_grid_resolve_context([
                 'category' => $category_slug,
@@ -443,6 +443,7 @@ if (have_posts()) {
                 'i18n' => [
                     'loading' => __('Loading lesson words...', 'll-tools-text-domain'),
                     'loaded' => __('Lesson words loaded.', 'll-tools-text-domain'),
+                    'linkCopied' => __('Copied', 'll-tools-text-domain'),
                     'error' => __('Unable to load this lesson right now.', 'll-tools-text-domain'),
                     'retry' => __('Retry', 'll-tools-text-domain'),
                 ],
@@ -1608,6 +1609,7 @@ if (have_posts()) {
                     <p><?php echo esc_html__('This activity is currently unavailable.', 'll-tools-text-domain'); ?></p>
                 <?php endif; ?>
             </div>
+            <span class="screen-reader-text" role="status" data-ll-word-link-status></span>
             <div data-ll-lesson-study-content <?php if ($embedded_mode !== '') : ?>hidden<?php endif; ?>>
             <?php if ($embedded_mode === '') : ?>
             <?php if ($defer_grid && $grid_initial_html !== '') : ?>

@@ -6114,6 +6114,10 @@ function ll_tools_word_grid_render_for_context(
         }
         $word_grid_render_index = 0;
         $prioritize_initial_lesson_images = ll_tools_word_grid_is_lesson_context($context);
+        $share_lesson_url = $lesson_id > 0 && empty($context['editor_context'])
+            && !ll_tools_is_young_child_profile() && get_post_status($lesson_id) === 'publish'
+            && get_post_type($lesson_id) === 'll_vocab_lesson' && !ll_tools_vocab_lesson_is_preview_only($lesson_id)
+            ? (string) get_permalink($lesson_id) : '';
         while ($query->have_posts()) {
             $query->the_post();
             $word_grid_render_index++;
@@ -6410,7 +6414,9 @@ function ll_tools_word_grid_render_for_context(
             }
 
             $actions_row_html = '';
-            if ($show_stars || $can_edit_words) {
+            $share_word = $share_lesson_url !== '' && $word_status === 'publish' && !$is_presentation_hidden_word
+                && get_post_field('post_password', $word_id, 'raw') === '';
+            if ($show_stars || $can_edit_words || $share_word) {
                 $actions_row_html .= '<div class="ll-word-actions-row">';
                 if ($can_edit_words && $lesson_id > 0) {
                     $order_handle_label = __('Drag to reorder word', 'll-tools-text-domain');
@@ -6436,6 +6442,16 @@ function ll_tools_word_grid_render_for_context(
                     $actions_row_html .= '<svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M4 20.5h4l10-10-4-4-10 10v4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
                     $actions_row_html .= '</span>';
                     $actions_row_html .= '</button>';
+                }
+                if ($share_word) {
+                    $share_label = __('Copy link', 'll-tools-text-domain');
+                    if (!$hide_text_for_word && $word_text !== '') {
+                        $share_label .= ' — ' . $word_text;
+                    }
+                    $actions_row_html .= '<a class="ll-lesson-word-link" href="' . esc_url($share_lesson_url . '#word-' . $word_id) . '" title="' . esc_attr($share_label) . '" aria-label="' . esc_attr($share_label) . '">';
+                    $actions_row_html .= '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
+                    $actions_row_html .= '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>';
+                    $actions_row_html .= '<path d="m5 12 4 4 10-10"/></svg></a>';
                 }
                 $actions_row_html .= '</div>';
             }

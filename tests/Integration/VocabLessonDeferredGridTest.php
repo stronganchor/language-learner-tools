@@ -6,6 +6,16 @@ final class VocabLessonDeferredGridTest extends LL_Tools_TestCase
     private const ONE_PIXEL_PNG_BASE64 =
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO8Bf6kAAAAASUVORK5CYII=';
 
+    public function test_public_lesson_grid_links_to_the_card_without_request_parameters(): void
+    {
+        wp_set_current_user(0);
+        $fixture = $this->createDeferredGridFixture('Shared word');
+        $response = $this->postVocabLessonGridAjax($fixture['lesson_id']);
+        $this->assertTrue($response['success']);
+        $href = get_permalink($fixture['lesson_id']) . '#word-' . $fixture['word_id'];
+        $this->assertStringContainsString('class="ll-lesson-word-link" href="' . esc_url($href) . '"', $response['data']['html']);
+    }
+
     public function test_prompt_card_grid_preserves_learner_stars_when_localizing_lesson_assets(): void
     {
         $uid = self::factory()->user->create(['role' => 'subscriber']);
@@ -752,7 +762,10 @@ final class VocabLessonDeferredGridTest extends LL_Tools_TestCase
         $this->assertStringContainsString('Alpha Visible', $public_html);
         $this->assertStringContainsString('Zebra Visible', $public_html);
         $this->assertStringNotContainsString('Middle Hidden', $public_html);
-        $this->assertStringNotContainsString('presentation-hidden', $public_html);
+        // The public permalink itself includes the fixture's "presentation-hidden" slug.
+        $this->assertStringNotContainsString('ll-word-item--presentation-hidden', $public_html);
+        $this->assertStringNotContainsString('data-ll-word-presentation-hidden', $public_html);
+        $this->assertStringNotContainsString('#word-' . $hidden_id . '"', $public_html);
 
         $admin_id = self::factory()->user->create(['role' => 'administrator']);
         $admin = get_user_by('id', $admin_id);
@@ -785,6 +798,7 @@ final class VocabLessonDeferredGridTest extends LL_Tools_TestCase
         $this->assertStringContainsString('data-ll-word-status="publish" data-ll-word-presentation-hidden="1"', $staff_html);
         $this->assertStringContainsString('ll-word-draft-notice__badge">Hidden', $staff_html);
         $this->assertStringContainsString('Published but hidden. Reason: missing image.', $staff_html);
+        $this->assertStringNotContainsString('#word-' . $hidden_id . '"', $staff_html);
 
         $position_alpha = strpos($staff_html, 'Alpha Visible');
         $position_zebra = strpos($staff_html, 'Zebra Visible');

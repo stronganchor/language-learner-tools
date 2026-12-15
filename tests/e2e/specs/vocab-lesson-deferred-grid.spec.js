@@ -410,7 +410,7 @@ test('hidden lesson feedback stays invisible when theme overrides hidden styling
 });
 
 async function prepareControlledPagedLesson(page, options = {}) {
-  await page.goto('about:blank');
+  await page.goto('about:blank' + (options.hash || ''));
   await page.setContent(buildDeferredLessonMarkup().replace('data-ll-vocab-lesson-grid-shell', 'data-ll-vocab-lesson-grid-shell data-ll-grid-paged="1"'));
   await page.addScriptTag({ content: jquerySource });
   await page.evaluate((options) => {
@@ -443,11 +443,68 @@ async function settleLessonPage(page, index, ids, nextCursor = '') {
     window.lessonRequests[index].deferred.resolve({ success: true, data: {
       paged: true, has_more: !!nextCursor, next_cursor: nextCursor,
       loaded: ids.length, total: 4, scanned: 4,
-      html: '<div data-ll-word-grid data-ll-wordset-id="1" data-ll-category-id="99">'
+      html: '<div class="word-grid ll-word-grid" data-ll-word-grid data-ll-wordset-id="1" data-ll-category-id="99">'
         + ids.map(id => `<article class="word-item" data-word-id="${id}">${id}</article>`).join('') + '</div>'
     } });
   }, { index, ids, nextCursor });
 }
+
+test('a word link waits for its page, centers once, and follows hash changes', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await prepareControlledPagedLesson(page, { hash: '#word-11' });
+  await page.addStyleTag({ content: vocabLessonCssSource + '.word-item { height: 250px; }' });
+  const target = page.locator('.ll-lesson-word-target');
+  await expect(target).toHaveCount(0);
+  await settleLessonPage(page, 0, [1, 2, 3, 4, 5], 'second');
+  await expect.poll(() => page.evaluate(() => window.lessonRequests.length)).toBe(2);
+  await expect(target).toHaveCount(0);
+  await settleLessonPage(page, 1, [10, 11, 12, 13], 'third');
+  await expect(target).toHaveAttribute('data-word-id', '11');
+  await expect(target).toBeFocused();
+  await expect(target).toHaveCSS('animation-name', 'll-lesson-word-glow');
+  await expect.poll(() => target.evaluate(el => Math.abs(el.getBoundingClientRect().top + el.offsetHeight / 2 - innerHeight / 2))).toBeLessThan(3);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await settleLessonPage(page, 2, [14, 15]);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await page.evaluate(() => { location.hash = 'word-3'; });
+  await expect(target).toHaveAttribute('data-word-id', '3');
+  await page.evaluate(() => { location.hash = 'word-123456'; });
+  await expect(target).toHaveCount(0);
+});
+
+test('existing cards support reduced motion, copy feedback and clipboard denial', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('about:blank#word-7263');
+  const url = 'https://example.test/lesson/#word-7263';
+  await page.setContent(`<div class="ll-vocab-lesson-page">
+    <span data-ll-word-link-status role="status"></span>
+    <div class="word-grid ll-word-grid" data-ll-word-grid>
+      <div class="word-item" data-word-id="7263"><a class="ll-lesson-word-link" href="${url}" title="Copy link">Copy</a></div>
+      <div class="word-item ll-word-item--draft" data-word-id="7264"></div>
+    </div></div>`);
+  await page.addStyleTag({ content: vocabLessonCssSource });
+  await page.addScriptTag({ content: jquerySource });
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async url => { window.copied = url; } } });
+    window.prompt = (title, url) => { window.fallback = url; };
+  });
+  await page.addScriptTag({ content: vocabLessonScriptSource });
+  const target = page.locator('.ll-lesson-word-target');
+  await expect(target).toBeFocused();
+  await expect(target).toHaveCSS('animation-name', 'none');
+  await expect(target).toHaveCSS('outline-style', 'solid');
+  const link = page.getByRole('link');
+  await link.click();
+  await expect(link).toHaveClass(/is-copied/);
+  await expect(page.getByRole('status')).toHaveText('Copied');
+  expect(await page.evaluate(() => window.copied)).toBe(url);
+  await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error('denied'); }; });
+  await link.press('Enter');
+  expect(await page.evaluate(() => window.fallback)).toBe(url);
+  await page.evaluate(() => { location.hash = 'word-7264'; });
+  await expect(target).toHaveCount(0);
+});
 
 test('copy restarts partial lesson order, fences old responses, and preserves copy focus without duplicates', async ({ page }) => {
   await prepareControlledPagedLesson(page);

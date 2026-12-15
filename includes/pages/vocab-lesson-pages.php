@@ -2,6 +2,7 @@
 // /includes/pages/vocab-lesson-pages.php
 if (!defined('WPINC')) { die; }
 require_once LL_TOOLS_BASE_PATH . '/includes/lib/vocab-lesson-activities.php';
+require_once LL_TOOLS_BASE_PATH . '/includes/lib/vocab-lesson-word-links.php';
 
 /**
  * Auto-generated vocab lesson pages:
@@ -4633,7 +4634,8 @@ function ll_tools_find_published_vocab_lesson_ids(int $wordset_id, array $catego
     ]);
 }
 
-function ll_tools_find_vocab_lesson_post_id(string $wordset_slug, string $category_slug): int {
+function ll_tools_find_vocab_lesson_post_id(string $wordset_slug, string $category_slug, ?bool &$ambiguous = null): int {
+    $ambiguous = false;
     $wordset_slug = sanitize_title($wordset_slug);
     $category_slug = sanitize_title($category_slug);
     if ($wordset_slug === '' || $category_slug === '') {
@@ -4684,6 +4686,7 @@ function ll_tools_find_vocab_lesson_post_id(string $wordset_slug, string $catego
 
     // Ask for two rows so an ambiguous alias never takes over a lesson URL.
     $posts = ll_tools_find_published_vocab_lesson_ids($wordset_id, $candidate_ids, 2);
+    $ambiguous = count($posts) > 1;
     return count($posts) === 1 ? (int) $posts[0] : 0;
 }
 
@@ -4750,7 +4753,7 @@ function ll_tools_route_vocab_lesson_request($query_vars) {
     }
 
     $GLOBALS['ll_tools_vocab_lesson_request'] = true;
-    $post_id = ll_tools_find_vocab_lesson_post_id($wordset_slug, $category_slug);
+    $post_id = ll_tools_find_vocab_lesson_post_id($wordset_slug, $category_slug, $ambiguous);
     if ($post_id > 0) {
         $query_vars = [
             'p' => $post_id,
@@ -4759,6 +4762,8 @@ function ll_tools_route_vocab_lesson_request($query_vars) {
         return $query_vars;
     }
 
+    // Keep the normal 404 unless a unique, visible word can be resolved at template_redirect.
+    $query_vars['_ll_try_lesson_word'] = !$ambiguous;
     $query_vars['post_type'] = 'll_vocab_lesson';
     $query_vars['error'] = '404';
     return $query_vars;

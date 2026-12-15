@@ -19,6 +19,61 @@
     box-sizing: border-box;
 }
 
+.ll-vocab-lesson-page .word-grid .ll-word-actions-row a.ll-lesson-word-link {
+    display: inline-flex;
+    position: relative;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    margin: 0;
+    color: #475569;
+    background: var(--ll-vlp-card);
+    border: 1px solid #cbd5e1;
+    border-radius: 50%;
+    box-shadow: none;
+    text-decoration: none;
+    touch-action: manipulation;
+}
+
+.ll-vocab-lesson-page .word-grid .ll-word-actions-row a.ll-lesson-word-link:is(:hover, :focus-visible) {
+    color: #1d4ed8;
+    border-color: currentColor;
+    background: #eff6ff;
+}
+
+.ll-vocab-lesson-page .ll-lesson-word-link svg { width: 18px; height: 18px; }
+.ll-vocab-lesson-page .ll-lesson-word-link:not(.is-copied) path:last-child,
+.ll-vocab-lesson-page .ll-lesson-word-link.is-copied path:first-child { display: none; }
+.ll-vocab-lesson-page .word-grid .ll-word-actions-row a.ll-lesson-word-link.is-copied {
+    color: #fff;
+    border-color: #15803d;
+    background: #15803d;
+}
+
+.ll-vocab-lesson-page .word-grid.ll-word-grid > .word-item.ll-lesson-word-target {
+    content-visibility: visible;
+    border-radius: 16px;
+    outline: 3px solid #2563eb;
+    outline-offset: -3px;
+    background: #eff6ff;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .ll-vocab-lesson-page .word-grid.ll-word-grid > .word-item.ll-lesson-word-target {
+        animation: ll-lesson-word-glow 1.35s ease-in-out .4s 2;
+    }
+}
+
+@keyframes ll-lesson-word-glow {
+    50% {
+        box-shadow: inset 0 0 26px rgba(37, 99, 235, .24), 0 0 18px rgba(37, 99, 235, .38);
+        background: #dbeafe;
+    }
+}
+
 .ll-vocab-lesson-hero {
     display: flex;
     flex-wrap: wrap;
