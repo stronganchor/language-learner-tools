@@ -25,8 +25,11 @@ Review the downloaded video before publishing it elsewhere.
   nonce `ll_tools_category_video`. Sources are scoped by current wordset and
   category visibility and exact category ownership/membership.
 - `ll_tools_category_video_sources` pages wordsets, categories, then speakers
-  with a 100-row keyset. `ll_tools_category_video_items` reads 25 candidate words
-  at a time and returns an explicit continuation cursor and skipped reasons.
+  with a 100-row keyset. Speaker discovery groups recordings by speaker ID
+  before paging and joins display names for the page in the same query. Missing
+  user records keep their speaker IDs and use a localized fallback label.
+  `ll_tools_category_video_items` reads 25 candidate words at a time and returns
+  an explicit continuation cursor and skipped reasons.
 - Only published, non-password-protected words and isolation recordings are
   considered. The first positive speaker metadata row takes precedence over legacy author
   fallback. The newest suitable recording is selected deterministically,
@@ -72,7 +75,8 @@ Review the downloaded video before publishing it elsewhere.
   dependency, suitable for another LL Tools surface later.
 - `css/category-video-export.css`: scoped, responsive admin layout.
 - `tests/Integration/CategoryVideoDataTest.php`: source scope, provenance,
-  review flags, query failure, bounded paging and no image mutations.
+  review flags, query failure, bounded paging, grouped speaker cursors and
+  missing user labels, and protection against image mutations.
 - `tests/e2e/specs/category-video-export.spec.js`: real browser encoder/decoder,
   audio/video tracks, media failures and cancel/restart; generated media fixtures.
 - `tests/e2e/specs/category-video-admin.spec.js`: authenticated admin UI with
