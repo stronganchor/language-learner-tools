@@ -307,6 +307,21 @@ return [
         ['path' => 'includes/pages/picture-parts-extremities.php'],
         ['path' => 'includes/pages/picture-parts-anatomy.php'],
         [
+            'path' => 'includes/pages/wordset-game-demos.php',
+            'symbols' => ['ll_tools_word_rush_text'],
+        ],
+        [
+            'path' => 'includes/pages/wordset-gender-game.php',
+            'regions' => [
+                [
+                    'name' => 'word-rush-loading-announcement',
+                    'symbol' => 'll_tools_gender_game_text',
+                    'start' => "__('Loading the game'",
+                    'end' => "__('Loading the game'",
+                ],
+            ],
+        ],
+        [
             'path' => 'includes/pages/wordset-games.php',
             'symbols' => [
                 'll_tools_wordset_games_base_catalog',

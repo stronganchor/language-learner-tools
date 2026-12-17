@@ -727,8 +727,12 @@ final class PublicUiTranslationManifestTest extends LL_Tools_TestCase
         $this->assertContains('Course levels', $msgids);
         $this->assertContains('Create an account to track your next lessons', $msgids);
         $this->assertContains('Could not save this review interval. Please try again.', $msgids);
+        $this->assertContains('Word Rush', $msgids);
+        $this->assertContains('Loading the game', $msgids);
+        $this->assertContains('Tap the pictures you hear in any order before they leave the screen.', $msgids);
 
         $this->assertNotContains('Create manager account', $msgids);
+        $this->assertNotContains('A day in the village', $msgids);
         $this->assertNotContains('Loading queue categories...', $msgids);
         $this->assertNotContains('Recording text', $msgids);
         $this->assertNotContains('Internal review note', $msgids);
