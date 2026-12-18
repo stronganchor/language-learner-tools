@@ -106,12 +106,12 @@ async function mountSearchTransitionFixture(page, options = {}) {
       i18n: { searchRetry: 'Retry' }
     };
     const mock = window.__llSearchTransitions = { calls: [], reads: [], writes: [], holdReads: false,
-      text: 'Original', ipa: 'original ipa', note: '', reviewed: false };
+      text: 'Original', ipa: 'original ipa', note: '', reviewFields: { recording_text: true, recording_ipa: false } };
     const recording = (wordsetId = 7) => ({
       recording_id: wordsetId === 7 ? 101 : 201, word_id: wordsetId === 7 ? 55 : 65,
       word_text: 'Word ' + wordsetId, recording_text: mock.text, recording_ipa: mock.ipa,
       categories: [], issues: [], ignored_issues: [], image: {},
-      review_fields: { recording_text: !mock.reviewed, recording_ipa: false }, needs_review: !mock.reviewed,
+      review_fields: { ...mock.reviewFields }, needs_review: Object.values(mock.reviewFields).some(Boolean),
       internal_review_note: mock.note, can_manage_internal_review_note: true
     });
     window.jQuery.post = (_url, data) => {
@@ -137,7 +137,7 @@ async function mountSearchTransitionFixture(page, options = {}) {
       } else {
         request.finish = () => {
           if (data.action === 'll_tools_update_ipa_keyboard_recording') { mock.text = data.recording_text; mock.ipa = data.recording_ipa; }
-          if (data.action === 'll_tools_set_ipa_keyboard_transcription_review_state') mock.reviewed = !Number(data.needs_review);
+          if (data.action === 'll_tools_set_ipa_keyboard_transcription_review_state') mock.reviewFields[data.review_field] = !!Number(data.needs_review);
           if (data.action === 'll_tools_save_internal_review_note') mock.note = data.note;
           deferred.resolve({ success: true, data: { ...base(), recording: recording(), note: mock.note, keyboard_symbols: [] } });
         };
@@ -215,6 +215,43 @@ test('wordset and tab changes wait for drafts with the latest transition winning
   await expect(page.locator('#ll-ipa-wordset')).toHaveValue('8');
   expect(await page.evaluate(() => window.__llSearchTransitions.writes.map(request => request.data.wordset_id))).toEqual([7, 7]);
 });
+
+for (const field of ['text', 'ipa']) {
+  test(`clicking the ${field} review flag saves the latest edit before changing review state`, async ({ page }) => {
+    await mountSearchTransitionFixture(page);
+    const key = 'recording_' + field;
+    const input = page.locator(`.ll-ipa-search-${field}-input`);
+    const toggle = page.locator(`.ll-ipa-review-toggle[data-review-field="${key}"]`);
+    const writes = () => page.evaluate(() => window.__llSearchTransitions.writes.map(request => request.data));
+
+    await input.fill('First edit');
+    // Click directly from the input, without triggering a separate blur save.
+    await toggle.click();
+    await expect.poll(writes).toEqual([
+      expect.objectContaining({ action: 'll_tools_update_ipa_keyboard_recording', [key]: 'First edit' })
+    ]);
+
+    await input.fill('Newest edit');
+    await page.evaluate(() => window.__llSearchTransitions.writes[0].finish());
+    await expect.poll(writes).toEqual([
+      expect.anything(),
+      expect.objectContaining({ action: 'll_tools_update_ipa_keyboard_recording', [key]: 'Newest edit' })
+    ]);
+    await page.evaluate(() => window.__llSearchTransitions.writes[1].finish());
+    await expect.poll(writes).toEqual([
+      expect.anything(), expect.anything(),
+      expect.objectContaining({
+        action: 'll_tools_set_ipa_keyboard_transcription_review_state',
+        recording_id: 101, review_field: key, needs_review: field === 'text' ? 0 : 1
+      })
+    ]);
+    await page.evaluate(() => window.__llSearchTransitions.writes[2].finish());
+    await expect(input).toHaveValue('Newest edit');
+    await expect(toggle).toBeEnabled();
+    await expect(page.locator('tr[data-recording-id="101"]')).toHaveAttribute('data-review-' + field, field === 'text' ? '0' : '1');
+    expect(await writes()).toHaveLength(3);
+  });
+}
 
 for (const kind of ['review flag', 'internal note']) {
   test(`search waits for a pending ${kind} before replacing recording rows`, async ({ page }) => {

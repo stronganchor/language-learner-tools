@@ -529,6 +529,57 @@ final class IpaKeyboardAdminAjaxTest extends LL_Tools_TestCase
         $this->assertContains(99999999, $missing);
     }
 
+    public function test_review_toggles_use_bounded_keyboard_inventory_for_both_fields(): void
+    {
+        $user_id = $this->create_viewer_user();
+        $wordset_id = $this->create_wordset('Bounded review flags');
+        $fixture = $this->create_aggregate_fixture($wordset_id);
+        $recording_id = $fixture['review_recording_id'];
+        wp_set_current_user($user_id);
+
+        ll_tools_ipa_keyboard_start_aggregate_rebuild($wordset_id);
+        $job = ll_tools_ipa_keyboard_process_aggregate_rebuild($wordset_id);
+        $this->assertSame('complete', $job['state']);
+        $unbounded = [];
+        $guard = static function (WP_Query $query) use (&$unbounded): void {
+            if ((int) $query->get('posts_per_page') === -1
+                && array_intersect(['words', 'word_audio'], (array) $query->get('post_type'))) {
+                $unbounded[] = $query->get('post_type');
+            }
+        };
+        add_action('pre_get_posts', $guard);
+        try {
+            foreach (['recording_ipa', 'recording_text'] as $field) {
+                foreach ($field === 'recording_ipa' ? [0, 1] : [1, 0] as $needs_review) {
+                    $_POST = [
+                        'nonce' => wp_create_nonce('ll_ipa_keyboard_admin'),
+                        'wordset_id' => $wordset_id,
+                        'recording_id' => $recording_id,
+                        'review_field' => $field,
+                        'needs_review' => $needs_review,
+                    ];
+                    $_REQUEST = $_POST;
+                    $response = $this->runJsonEndpoint(static function (): void {
+                        ll_tools_set_ipa_keyboard_transcription_review_state_handler();
+                    });
+                    $this->assertTrue($response['success'], wp_json_encode($response));
+                    $data = $response['data'];
+                    $this->assertSame((bool) $needs_review, $data['recording']['review_fields'][$field]);
+                    $this->assertSame('ipa', $data['transcription']['mode']);
+                    // Four more reviewed recordings share this symbol.
+                    $this->assertContains("\u{026C}", $data['transcription']['keyboard_symbols']);
+                    if ($field === 'recording_ipa') {
+                        $summary = get_term_meta($wordset_id, ll_tools_ipa_keyboard_symbol_summary_meta_key(), true);
+                        $this->assertSame(5 - $needs_review, $summary['recording_counts']["\u{026C}"]);
+                    }
+                }
+            }
+        } finally {
+            remove_action('pre_get_posts', $guard);
+        }
+        $this->assertSame([], $unbounded);
+    }
+
     public function test_set_review_state_handler_can_mark_and_clear_recording_review(): void
     {
         $user_id = $this->create_viewer_user();

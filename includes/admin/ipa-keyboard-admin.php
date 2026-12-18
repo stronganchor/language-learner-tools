@@ -10536,7 +10536,7 @@ function ll_tools_set_ipa_keyboard_transcription_review_state_handler() {
     $is_reviewed = !function_exists('ll_tools_word_grid_recording_ipa_is_reviewed')
         || ll_tools_word_grid_recording_ipa_is_reviewed($recording_id);
     if ($review_field === 'recording_ipa' && $was_reviewed !== $is_reviewed) {
-        $transcription_mode = (string) (ll_tools_ipa_keyboard_get_transcription_config($wordset_id)['mode'] ?? 'ipa');
+        $transcription_mode = ll_tools_ipa_keyboard_get_transcription_mode_for_wordset($wordset_id);
         $symbol_counts = ll_tools_ipa_keyboard_count_special_symbols(
             (string) get_post_meta($recording_id, 'recording_ipa', true),
             $transcription_mode
@@ -10560,7 +10560,7 @@ function ll_tools_set_ipa_keyboard_transcription_review_state_handler() {
 
     wp_send_json_success([
         'recording' => $payload,
-        'transcription' => ll_tools_ipa_keyboard_get_transcription_config($wordset_id),
+        'transcription' => ll_tools_ipa_keyboard_get_transcription_config($wordset_id, true, [$payload]),
     ]);
 }
 

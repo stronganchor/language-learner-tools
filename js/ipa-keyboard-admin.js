@@ -5435,6 +5435,15 @@
         }
     }
 
+    // Queued buttons also show Saving, but they must not block the edits
+    // that need to finish before their review requests can start.
+    function searchReviewRequestInFlight($row) {
+        const pending = getPendingSearchReviewStates($row.attr('data-recording-id'));
+        return searchReviewFields.some(function (field) {
+            return !pending[field] && searchReviewFieldIsSaving($row, field);
+        });
+    }
+
     function flushPendingSearchReviewState(recordingId) {
         const key = String(recordingId || '');
         if (!key || !hasPendingSearchReviewState(recordingId)) {
@@ -5442,7 +5451,7 @@
         }
 
         const $row = getSearchRowByRecordingId(recordingId);
-        if ($row.length && searchReviewStateIsSaving($row)) {
+        if ($row.length && searchReviewRequestInFlight($row)) {
             return;
         }
 
@@ -5538,7 +5547,7 @@
             return;
         }
 
-        if (searchReviewStateIsSaving($row) && !(options && options.afterReviewState)) {
+        if (searchReviewRequestInFlight($row) && !(options && options.afterReviewState)) {
             $row.data('llSearchRowPending', true);
             setSearchRowDirtyState($row, searchRowHasUnsavedChanges($row));
             return;
