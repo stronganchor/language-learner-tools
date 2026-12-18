@@ -155,21 +155,22 @@
     }
 
     let pending = false;
-    const selectors = '[data-ll-zza-switch] select';
-    const buttons = () => Array.from(doc.querySelectorAll(selectors));
+    function setPending(value) {
+        pending = value;
+        doc.querySelectorAll('[data-ll-zza-switch]').forEach(trigger => {
+            if (value) trigger.setAttribute('aria-disabled', 'true');
+            else trigger.removeAttribute('aria-disabled');
+        });
+    }
     const canSwitch = () => doc.dispatchEvent(new CustomEvent('lltools:zza-before-switch', { cancelable: true }));
     async function setChoice(next) {
         if (pending || next === choice) return;
-        const restore = () => {
-            pending = false;
-            buttons().forEach(s => { s.disabled = false; s.value = choice; });
-        };
+        const restore = () => setPending(false);
         if (!canSwitch()) { restore(); win.alert(cfg.i18n.busy); return; }
         if (doc.querySelector('form#post') && win.wp?.autosave?.server?.postChanged?.() && !win.confirm(cfg.i18n.confirm)) {
             restore(); return;
         }
-        pending = true;
-        buttons().forEach(s => { s.disabled = true; });
+        setPending(true);
         try {
             if (cfg.account) {
                 const abort = new AbortController();
@@ -195,28 +196,97 @@
             win.alert(cfg.i18n.error);
         }
     }
+
+    // Keep the current choice on screen until its replacement has been saved and loaded.
+    const alphabets = [
+        ['jacobson', 'Jacobson', 'ı · i · ğ'],
+        ['bedirxan', 'Bedirxan', 'i · î · x']
+    ];
+    function closeMenu(menu, returnFocus = false) {
+        menu.open = false;
+        if (returnFocus) menu.querySelector('summary').focus({ preventScroll: true });
+    }
+    function fitMenu(menu) {
+        if (!menu.open) return;
+        const panel = menu.querySelector('.ll-zza-menu__panel');
+        // On phones the row, including any recorder shortcut, anchors both dropdowns.
+        const anchor = panel.offsetParent;
+        if (!anchor) return;
+        const trigger = menu.querySelector('summary').getBoundingClientRect();
+        const width = panel.offsetWidth;
+        const start = win.getComputedStyle(menu).direction === 'rtl' ? trigger.left : trigger.right - width;
+        const left = Math.max(12, Math.min(start, doc.documentElement.clientWidth - width - 12));
+        panel.style.left = (left - anchor.getBoundingClientRect().left - anchor.clientLeft) + 'px';
+    }
+    function dismissOtherMenus(event) {
+        doc.querySelectorAll('.ll-zza-menu[open]').forEach(menu => {
+            if (!menu.contains(event.target)) closeMenu(menu);
+        });
+    }
+    doc.addEventListener('click', dismissOtherMenus);
+    doc.addEventListener('focusin', dismissOtherMenus);
+    doc.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        const menu = doc.querySelector('.ll-zza-menu[open]');
+        if (menu) {
+            event.preventDefault();
+            closeMenu(menu, true);
+        }
+    });
+    win.addEventListener('resize', () => doc.querySelectorAll('.ll-zza-menu[open]').forEach(fitMenu));
+
     function mount(container) {
         if (!container || container.querySelector('[data-ll-zza-switch]')) return;
-        const shell = doc.createElement('label');
-        shell.setAttribute('data-ll-zza-switch', '');
-        shell.title = cfg.i18n.label + ' · ' + (bedirxan ? 'Bedirxan' : 'Jacobson');
-        const face = doc.createElement('span');
-        face.setAttribute('aria-hidden', 'true');
-        face.textContent = bedirxan ? 'i · î' : 'ı · i';
-        const select = doc.createElement('select');
-        select.setAttribute('aria-label', cfg.i18n.label);
-        select.autocomplete = 'off';
-        for (const [id, label] of [['jacobson','Jacobson (ı · i · ğ)'],['bedirxan','Bedirxan (i · î · x)']]) {
-            const option = doc.createElement('option');
-            option.value = id;
-            option.textContent = label;
-            select.append(option);
-        }
-        select.value = choice;
-        select.addEventListener('change', () => setChoice(select.value));
-        shell.append(face, select);
-        container.append(shell);
-        return shell;
+        const menu = doc.createElement('details');
+        menu.className = 'll-zza-menu';
+        menu.setAttribute('data-ll-zza-skip', '');
+        const trigger = doc.createElement('summary');
+        trigger.setAttribute('data-ll-zza-switch', '');
+        trigger.title = cfg.i18n.label + ' · ' + (bedirxan ? 'Bedirxan' : 'Jacobson');
+        trigger.setAttribute('aria-label', trigger.title);
+        trigger.textContent = bedirxan ? 'i · î' : 'ı · i';
+        trigger.addEventListener('click', event => { if (pending) event.preventDefault(); });
+
+        const panel = doc.createElement('div');
+        panel.className = 'll-zza-menu__panel';
+        panel.setAttribute('role', 'group');
+        panel.setAttribute('aria-label', cfg.i18n.label);
+        const options = alphabets.map(([id, name, letters]) => {
+            const button = doc.createElement('button');
+            button.type = 'button';
+            button.className = 'll-zza-menu__option';
+            button.value = id;
+            button.setAttribute('aria-pressed', String(id === choice));
+            const example = doc.createElement('span');
+            example.textContent = letters;
+            button.append(name, example);
+            button.addEventListener('click', () => {
+                closeMenu(menu, true);
+                setChoice(id);
+            });
+            panel.append(button);
+            return button;
+        });
+        menu.addEventListener('toggle', () => fitMenu(menu));
+        menu.addEventListener('keydown', event => {
+            if (pending || event.altKey || event.ctrlKey || event.metaKey) return;
+            const i = options.indexOf(event.target);
+            let next;
+            switch (event.key) {
+                case 'ArrowDown': next = (i + 1) % options.length; break;
+                case 'ArrowUp': next = i <= 0 ? options.length - 1 : i - 1; break;
+                case 'Home': next = 0; break;
+                case 'End': next = options.length - 1; break;
+                default: return;
+            }
+            event.preventDefault();
+            if (!menu.open) trigger.click();
+            fitMenu(menu);
+            options[next].focus();
+        });
+        menu.append(trigger, panel);
+        container.append(menu);
+        return trigger;
     }
     const isTargetWordset = id => (cfg.targetSets || []).includes(Number(id));
     function isTargetPair(id, title, translation) {
@@ -246,7 +316,10 @@
                     if (!cfg.account && (win.localStorage.getItem(guestKey) || 'jacobson') !== choice) win.location.reload();
                 } catch (_) { /* Storage unavailable. */ }
             }
-            buttons().forEach(s => { s.value = choice; });
+            if (e.persisted) {
+                setPending(false);
+                doc.querySelectorAll('.ll-zza-menu[open]').forEach(menu => closeMenu(menu));
+            }
         });
         if (!bedirxan) return;
         project(doc);

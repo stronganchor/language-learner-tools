@@ -26,17 +26,22 @@ async function mount(page, config = {}) {
       '<input value="İç"><span id="prompt">İç</span></body></html>' });
   });
   await page.goto('/');
-  return { sent, select: page.getByRole('combobox', { name: 'Zazaki alphabet' }) };
+  const trigger = page.locator('[data-ll-zza-switch]');
+  const choose = async name => {
+    await trigger.click();
+    await page.getByRole('button', { name: new RegExp(name, 'i') }).click();
+  };
+  return { sent, trigger, choose };
 }
 
 test('guest choice survives reload and projects only marked, eligible text once', async ({ page }) => {
-  const { sent, select } = await mount(page);
-  await expect(select).toHaveValue('jacobson');
+  const { sent, trigger, choose } = await mount(page);
+  await expect(trigger).toHaveAccessibleName('Zazaki alphabet · Jacobson');
   await expect(page.locator('#text')).toHaveText('Dayki kêynek vana bıdı.');
-  await select.selectOption('bedirxan');
+  await choose('bedirxan');
   await expect(page.locator('#text')).toHaveText('Daykî kêynek vana bidi.');
   await page.reload();
-  await expect(select).toHaveValue('bedirxan');
+  await expect(trigger).toHaveAccessibleName('Zazaki alphabet · Bedirxan');
   await page.evaluate(() => {
     for (const i of document.querySelectorAll('i')) i.innerHTML = '<b>' + i.textContent + '</b>';
     const wrap = document.querySelector('[data-ll-zza]');
@@ -47,34 +52,60 @@ test('guest choice survives reload and projects only marked, eligible text once'
   await expect(page.locator('i b')).toHaveText(['İç', 'i']);
   await expect(page.locator('input')).toHaveValue('İç');
   await expect(page.locator('#prompt')).toHaveText('İç');
-  await select.selectOption('jacobson');
+  await choose('jacobson');
   await expect(page.locator('#text')).toHaveText('Dayki kêynek vana bıdı.');
   expect(sent).toEqual([]);
 });
 
 test('account choice waits for pending work and persists only the personal setting', async ({ page }) => {
-  const { sent, select } = await mount(page, { admin: '1', account: '1' });
+  const { sent, trigger, choose } = await mount(page, { admin: '1', account: '1' });
   await page.evaluate(() => document.addEventListener('lltools:zza-before-switch', e => e.preventDefault(), { once: true }));
   const alerts = [];
   page.on('dialog', async dialog => { alerts.push(dialog.message()); await dialog.accept(); });
-  await select.selectOption('bedirxan');
-  await expect(select).toHaveValue('jacobson');
+  await choose('bedirxan');
+  await expect(trigger).toHaveAccessibleName('Zazaki alphabet · Jacobson');
   expect(sent).toEqual([]);
   expect(alerts).toEqual(['Busy']);
-  await select.selectOption('bedirxan');
+  await choose('bedirxan');
   await expect(page.locator('#text')).toHaveText('Daykî kêynek vana bidi.');
   expect(sent).toEqual([{ action: 'll_zza_alphabet', nonce: 'only-me', alphabet: 'bedirxan' }]);
   expect(await page.evaluate(() => localStorage.getItem('ll_zza_alphabet_v1'))).toBeNull();
 });
 
 test('a rejected preference cannot change an active editor', async ({ page }) => {
-  const { sent, select } = await mount(page, { admin: '1', account: '1', fail: true });
+  const { sent, trigger, choose } = await mount(page, { admin: '1', account: '1', fail: true });
   page.once('dialog', dialog => dialog.accept());
-  await select.selectOption('bedirxan');
-  await expect(select).toHaveValue('jacobson');
-  await expect(select).toBeEnabled();
+  await Promise.all([page.waitForEvent('dialog'), choose('bedirxan')]);
+  await expect(trigger).toHaveAccessibleName('Zazaki alphabet · Jacobson');
+  await expect(trigger).not.toHaveAttribute('aria-disabled', 'true');
   expect(sent).toHaveLength(1);
   await expect(page.locator('#text')).toHaveText('Dayki kêynek vana bıdı.');
+});
+
+test('alphabet menu supports keyboard, outside dismissal and choosing the current item without saving', async ({ page }) => {
+  const { sent, trigger } = await mount(page, { account: '1' });
+  const current = page.getByRole('button', { name: /Jacobson/, pressed: true });
+  const other = page.getByRole('button', { name: /Bedirxan/, pressed: false });
+  const group = page.getByRole('group', { name: 'Zazaki alphabet' });
+  await trigger.focus();
+  await trigger.press('ArrowDown');
+  await expect(current).toBeFocused();
+  await current.press('ArrowDown');
+  await expect(other).toBeFocused();
+  await other.press('Escape');
+  await expect(group).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.press('Space');
+  await current.click();
+  await expect(group).toBeHidden();
+  await trigger.click();
+  await page.locator('#text').click();
+  await expect(group).toBeHidden();
+  await trigger.press('ArrowUp');
+  await expect(other).toBeFocused();
+  await other.press('Tab');
+  await expect(group).toBeHidden();
+  expect(sent).toEqual([]);
 });
 
 test('reversing an edit protects existing distinctions and only takes clear aligned evidence', async ({ page }) => {
@@ -142,4 +173,16 @@ test('the compact language, alphabet and points controls share a touch size and 
       expect(item.right).toBeLessThanOrEqual(width);
     }
   }
+  const trigger = page.locator('[data-ll-zza-switch]');
+  const panel = page.locator('.ll-zza-menu__panel');
+  await trigger.click();
+  for (const width of [320, 1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect.poll(async () => {
+      const box = await panel.boundingBox();
+      return !!box && box.x >= 8 && box.x + box.width <= width - 8;
+    }).toBe(true);
+  }
+  await page.locator('.ll-lang-switcher__summary').click();
+  await expect(panel).toBeHidden();
 });
