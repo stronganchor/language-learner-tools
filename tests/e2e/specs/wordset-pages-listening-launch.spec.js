@@ -19,8 +19,10 @@ function buildWordsetMarkup() {
         <button type="button" data-ll-wordset-start-mode data-mode="practice">Practice</button>
         <button type="button" data-ll-wordset-start-mode data-mode="listening">Listen</button>
         <button type="button" data-ll-wordset-start-mode data-mode="gender">Gender</button>
-        <button type="button" data-ll-wordset-category-mode data-mode="practice" data-cat-id="11">Cat A Practice</button>
-        <button type="button" data-ll-wordset-category-mode data-mode="learning" data-cat-id="11">Cat A Learn</button>
+        <article class="ll-wordset-card" data-cat-id="11">
+          <button type="button" data-ll-wordset-category-mode data-mode="practice" data-cat-id="11">Cat A Practice</button>
+          <button type="button" data-ll-wordset-category-mode data-mode="learning" data-cat-id="11">Cat A Learn</button>
+        </article>
         <label><input type="checkbox" data-ll-wordset-select value="11" />Cat A</label>
         <label><input type="checkbox" data-ll-wordset-select value="22" />Cat B</label>
         <label><input type="checkbox" data-ll-wordset-select value="33" />Cat C</label>
@@ -1101,6 +1103,63 @@ test('logged-out select-all shows real word count and allows listening launch', 
   expect(launch.mode).toBe('listening');
   expect(launch.sessionWordIds).toEqual([]);
   expect(launch.categoryIds.slice().sort((a, b) => a - b)).toEqual([11, 22, 33]);
+});
+
+test('guest top Practice hands all visible mixed lessons to the widget without fetching every category first', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const config = buildPageConfig({ isLoggedIn: false });
+  const categories = config.categories.map(category => ({ ...category, count: 8 }));
+  Object.assign(categories[1], { mode: 'text', option_type: 'text', aspect_bucket: 'text' });
+  categories[2].aspect_bucket = 'ratio:16_9';
+  categories.push(
+    { ...categories[0], id: 44, slug: 'cat-d', name: 'Cat D' },
+    { ...categories[0], id: 55, slug: 'ignored', name: 'Ignored', hidden: true },
+    { ...categories[0], id: 66, slug: 'private', name: 'Private', is_public: false }
+  );
+  await mountWordsetPage(page, {
+    isLoggedIn: false,
+    wordsByCategory: Object.fromEntries(categories.map(({ id, count }) => [id, buildCategoryWordRows(id, count)])),
+    configPatch: {
+      categories,
+      visibleCategoryIds: [11, 22, 33, 44],
+      hiddenCategoryIds: [55],
+      goals: { ...config.goals, ignored_category_ids: [55] },
+      nextActivity: null,
+      recommendationQueue: []
+    }
+  });
+
+  await page.locator('[data-ll-wordset-start-mode][data-mode="practice"]').click();
+  await expect.poll(() => page.evaluate(() => window.__llLaunches.length)).toBe(1);
+  const { launch, requests, alerts } = await page.evaluate(() => ({
+    launch: window.__llLaunches[0],
+    requests: window.__llPublicCategoryRequests.categories,
+    alerts: window.__llAlerts
+  }));
+  expect(requests).toEqual([]);
+  expect(alerts).toEqual([]);
+  expect(launch.mode).toBe('practice');
+  expect(launch.catNames.sort()).toEqual(['Cat A', 'Cat B', 'Cat C', 'Cat D']);
+  expect(launch.categoryIds.sort((a, b) => a - b)).toEqual([11, 22, 33, 44]);
+  expect(launch.sessionWordIds).toEqual([]);
+  expect(launch.boundedSelectionPlan).toBe(false);
+});
+
+test('guest lesson Practice gives just the chosen category to the widget once', async ({ page }) => {
+  const config = buildPageConfig({ isLoggedIn: false });
+  config.categories[0].count = 8;
+  await mountWordsetPage(page, {
+    isLoggedIn: false,
+    wordsByCategory: { 11: buildCategoryWordRows(11, 8) },
+    configPatch: { categories: config.categories }
+  });
+  await page.locator('[data-ll-wordset-category-mode][data-mode="practice"][data-cat-id="11"]').click();
+  await expect.poll(() => page.evaluate(() => window.__llLaunches.length)).toBe(1);
+  expect(await page.evaluate(() => ({
+    ids: window.__llLaunches[0].categoryIds,
+    incremental: window.llToolsFlashcardsData.incrementalPractice,
+    requests: window.__llPublicCategoryRequests.categories
+  }))).toEqual({ ids: [11], incremental: true, requests: [] });
 });
 
 test('logged-out public practice hydration serializes category cache misses', async ({ page }) => {

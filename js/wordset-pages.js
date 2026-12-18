@@ -17913,6 +17913,8 @@
             Number(launchDetails.recommended_learn_minimum) || 0
         );
         const sessionIds = uniqueIntList(sessionWordIds || []);
+        const incrementalPractice = opts.incrementalPractice === true && finalMode === 'practice'
+            && !sessionIds.length && !boundedSelectionPlan && !appendToLogicalSession;
         const providedLaunchUi = (opts.launchUi && typeof opts.launchUi === 'object') ? opts.launchUi : null;
         const hasProvidedLaunchUi = !!(providedLaunchUi &&
             providedLaunchUi.$popup && providedLaunchUi.$popup.length &&
@@ -18026,7 +18028,7 @@
                 selectedCats,
                 effectiveLookup
             );
-            if (estimatedResultsTotal <= 0 && !effectiveSessionIds.length) {
+            if (incrementalPractice || (estimatedResultsTotal <= 0 && !effectiveSessionIds.length)) {
                 estimatedResultsTotal = selectedCats.reduce(function (sum, cat) {
                     return sum + Math.max(0, parseInt(cat && cat.count, 10) || 0);
                 }, 0);
@@ -18120,6 +18122,7 @@
             flashData.categoriesPreselected = true;
             flashData.firstCategoryName = String(firstCategory.name || '');
             flashData.firstCategoryData = firstRows;
+            flashData.incrementalPractice = incrementalPractice;
             flashData.levelListeningStarterPage = opts.levelListeningStarterPage || null;
             flashData.wordset = wordsetSlug || String(wordsetId || '');
             flashData.wordsetIds = wordsetId > 0 ? [wordsetId] : [];
@@ -18294,7 +18297,7 @@
         };
 
         const shouldFastStartListeningWithoutSession = finalMode === 'listening' && sessionIds.length === 0;
-        if (shouldFastStartListeningWithoutSession) {
+        if (shouldFastStartListeningWithoutSession || incrementalPractice) {
             let selectedCats = ids.map(getCategoryById).filter(cat => cat && categoryIdIsLaunchable(cat.id));
             if (!selectedCats.length) {
                 abortLaunch(i18n.noCategoriesSelected || '');
@@ -18701,6 +18704,26 @@
                 abortSelectionLaunch(i18n.selectionLaunchError || i18n.saveError || '');
             });
             return;
+        }
+
+        // The guest wordset and lesson buttons have no word-level selection to resolve.
+        // Hand the eligible categories to the widget once. It fetches the first
+        // question's category and prepares subsequent ones as play progresses.
+        if (!isLoggedIn && normalizedMode === 'practice' && !criteriaKey
+            && ['wordset_top_start_fallback', 'wordset_category_start'].includes(selectionOptions.source)) {
+            const practiceIds = filterCategoryIdsForMode('practice', selectedIds, { skipCompatibilityFilter: true });
+            const counts = practiceIds.map(id => parseInt(getCategoryById(id)?.count, 10));
+            // One category must meet the minimum by itself. Smaller categories
+            // may share words and need the existing exact, deduplicated check.
+            if (counts.every(count => count > 0) && counts.some(count => count >= minimumWordCount)) {
+                launchFlashcards(normalizedMode, practiceIds, [], withSelectionLaunchGuards({
+                    source: 'wordset_selection_start',
+                    incrementalPractice: true,
+                    details: { preserve_mixed_presentation: true, allow_session_category_display: true },
+                    launchUi: launchUi
+                }));
+                return;
+            }
         }
 
         ensureWordsForCategories(selectedIds, {

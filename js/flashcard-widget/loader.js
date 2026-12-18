@@ -1395,7 +1395,10 @@
         function loadResourcesForCategory(categoryName, callback, options) {
             const opts = options || {};
             const earlyCallback = opts.earlyCallback === true;
-            const skipCategoryPreload = opts.skipCategoryPreload === true;
+            // Keep background categories from downloading every recording and
+            // picture ahead of the current prompt. Each round loads its own media.
+            const skipCategoryPreload = opts.skipCategoryPreload === true
+                || (quizAttemptMode === 'practice' && window.llToolsFlashcardsData?.incrementalPractice === true);
             const requestIsCurrent = function () {
                 return !opts.signal?.aborted && (typeof opts.isRequestCurrent !== 'function' || opts.isRequestCurrent() !== false);
             };
