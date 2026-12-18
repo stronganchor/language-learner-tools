@@ -1,0 +1,114 @@
+/* Same height as the language and account menus. A native select keeps the mobile picker accessible. */
+[data-ll-zza-slot] {
+    display: inline-flex;
+    flex: none;
+    vertical-align: middle;
+    align-items: center;
+}
+[data-ll-zza-switch] {
+    box-sizing: border-box;
+    display: inline-flex;
+    position: relative;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 44px;
+    min-width: 59px;
+    padding: 6px 12px;
+    margin: 0;
+    background: #fff;
+    color: #26463f;
+    border: 1px solid #d7c5a9;
+    border-radius: 12px;
+    font: 600 16px/1.15 system-ui, sans-serif;
+    text-transform: none;
+    direction: ltr;
+    white-space: nowrap;
+}
+[data-ll-zza-switch]::after {
+    content: "";
+    box-sizing: border-box;
+    height: 7px;
+    width: 7px;
+    margin-top: -3px;
+    border: solid currentColor;
+    border-width: 0 1.7px 1.7px 0;
+    transform: rotate(45deg);
+}
+[data-ll-zza-switch] select {
+    appearance: auto !important;
+    position: absolute !important;
+    inset: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    min-height: 44px !important;
+    height: 100% !important;
+    cursor: pointer;
+    opacity: 0 !important;
+    font-size: 16px !important;
+}
+[data-ll-zza-switch]:hover {
+    border-color: #1f6b5c;
+    color: #0f5d52;
+}
+[data-ll-zza-switch]:focus-within {
+    outline: 3px solid #146252;
+    outline-offset: 2px;
+}
+[data-ll-zza-switch]:has(select:disabled) {
+    opacity: .65;
+}
+.wp-admin [data-ll-zza-slot] {
+    margin: .5rem 0;
+}
+@media (min-width: 601px) and (max-width: 650px) {
+    .ll-tools-compact-site-header__inner:has([data-ll-zza-switch]) {
+        column-gap: 4px;
+    }
+    .ll-tools-compact-site-header__inner:has([data-ll-zza-switch]) .ll-tools-compact-site-header__title {
+        font-size: 17px;
+    }
+}
+@media (max-width: 600px) {
+    .ll-tools-compact-site-header__controls:has([data-ll-zza-switch]) {
+        gap: 5px;
+    }
+    [data-ll-zza-switch] {
+        padding: 6px 8px;
+        gap: 5px;
+        min-width: 52px;
+    }
+}
+@media (max-width: 480px) {
+    .ll-tools-compact-site-header__inner:has([data-ll-zza-switch]) {
+        column-gap: 5px;
+    }
+    .ll-tools-compact-site-header__inner:has([data-ll-zza-switch]) .ll-tools-compact-site-header__brand {
+        flex: 1 1 42px;
+        margin-inline-end: auto;
+    }
+    .ll-tools-compact-site-header__inner:has([data-ll-zza-switch]) .ll-tools-compact-site-header__logo {
+        width: 38px;
+        height: 38px;
+    }
+    .ll-tools-compact-site-header__inner:has([data-ll-zza-switch]) .ll-tools-compact-site-header__title {
+        font-size: 14px;
+        line-height: 1.15;
+        overflow-wrap: normal;
+    }
+}
+@media (max-width: 379px) {
+    .ll-tools-compact-site-header__inner:has([data-ll-zza-switch]) .ll-tools-compact-site-header__brand:has(img) .ll-tools-compact-site-header__title {
+        clip-path: inset(50%);
+        height: 1px;
+        width: 1px;
+        position: absolute;
+        overflow: hidden;
+    }
+}
+@media print {
+    [data-ll-zza-slot], [data-ll-zza-switch] { display: none !important; }
+}

@@ -3,6 +3,7 @@
     'use strict';
 
     function create({container, ajaxUrl, wordsetId, nonce, primeAudio, labels, icon, onClose, onLateSave}) {
+        const alphabet = root.LLZazaki;
         const dialog = document.createElement('dialog');
         dialog.className = 'll-daily-transcription';
         if (!dialog.showModal) return null;
@@ -60,6 +61,17 @@
         let session = null;
         let pendingWrite = null;
         let picture = null;
+
+        function displayedText(item) {
+            const text = item.text || '';
+            return alphabet ? alphabet.display(text) : text;
+        }
+
+        function guardAlphabetSwitch(event) {
+            if (pendingWrite || session?.drafts.size || (session?.item && input.value !== displayedText(session.item))) {
+                event.preventDefault();
+            }
+        }
 
         function showPicture(item) {
             picture?.remove();
@@ -131,7 +143,7 @@
             const changesProgress = isUndo || operation === 'approve';
             const draftKey = current.item && current.item.id + ':' + current.item.revision;
             if (draftKey && operation !== 'approve') {
-                if (input.value !== (current.item.text || '')) current.drafts.set(draftKey, input.value);
+                if (input.value !== displayedText(current.item)) current.drafts.set(draftKey, input.value);
                 else current.drafts.delete(draftKey);
             }
             current.operation = operation;
@@ -143,7 +155,10 @@
                 fields.recording_id = isUndo ? current.undo.recording_id : current.item.id;
                 fields.revision = isUndo ? current.undo.revision : current.item.revision;
             }
-            if (operation === 'approve') fields.text = input.value;
+            if (operation === 'approve') {
+                const source = current.item.text || '';
+                fields.text = alphabet ? alphabet.toSource(input.value, source, '') : input.value;
+            }
             const fallbackError = load ? labels.orthographyLoadError : isUndo ? labels.orthographyUndoError : labels.orthographySaveError;
             current.request = $.ajax({url: ajaxUrl, method: 'POST', dataType: 'json', timeout: 20000, data: fields});
             if (!load) pendingWrite = current.request;
@@ -189,7 +204,10 @@
                     return;
                 }
                 const item = current.item;
-                input.value = current.drafts.get(item.id + ':' + item.revision) ?? item.text ?? '';
+                const draft = current.drafts.get(item.id + ':' + item.revision);
+                if (alphabet) alphabet.bindInput(input, item.text || '');
+                else input.value = item.text || '';
+                if (draft !== undefined) input.value = draft;
                 if (isUndo) input.focus();
                 current.playbackReady.then(() => {
                     if (session === current && current.item === item && current.playedItem !== item) play();
@@ -203,6 +221,7 @@
 
         function endSession() {
             if (!session) return;
+            document.removeEventListener('lltools:zza-before-switch', guardAlphabetSwitch);
             const old = session;
             session = null;
             if (old.operation === 'load') old.request?.abort();
@@ -221,6 +240,7 @@
             if (!dialog.isConnected) container.append(dialog);
             const current = {day, target: Number(goal.target), done: Number(goal.done), item: null, request: null, undo: null, drafts: new Map(), changed: false};
             session = current;
+            document.addEventListener('lltools:zza-before-switch', guardAlphabetSwitch);
             form.hidden = true;
             undo.hidden = true;
             retry.hidden = true;

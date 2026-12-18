@@ -1246,7 +1246,7 @@ function ll_tools_render_compact_site_header(string $language_switcher): string 
                 <<?php echo esc_html($title_tag); ?> class="<?php echo $pictorial ? 'screen-reader-text' : 'll-tools-compact-site-header__title'; ?>"><?php echo esc_html(get_bloginfo('name')); ?></<?php echo esc_html($title_tag); ?>>
             </a>
             <div class="ll-tools-compact-site-header__controls">
-                <?php if (!$pictorial) echo $language_switcher; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                <?php if (!$pictorial) echo $language_switcher . ll_tools_zza_switch(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                 <?php echo do_shortcode(ll_tools_compact_site_header_expand_account() ? '[ll_account_menu expand="auto"]' : '[ll_account_menu]'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
             </div>
         </div>
@@ -1286,7 +1286,7 @@ function ll_tools_render_header_language_switcher(): void {
     }
 
     echo '<div class="ll-tools-header-language-switcher" role="region" aria-label="' . esc_attr__('Language', 'll-tools-text-domain') . '">';
-    echo $markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+    echo $markup . ll_tools_zza_switch(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
     echo '</div>';
 }
 add_action('wp_body_open', 'll_tools_render_header_language_switcher', 20);

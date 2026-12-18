@@ -1,6 +1,24 @@
 (function () {
     'use strict';
     const config = window.llWordsetTranscriptionReview;
+    const alphabet = window.LLZazaki;
+
+    function showField(input, field, value) {
+        if (field === 'recording_text' && alphabet) alphabet.bindInput(input, value || '');
+        else input.value = value || '';
+    }
+
+    function fieldForStorage(state, field, value) {
+        if (field !== 'recording_text' || !alphabet?.isBedirxan()) return value;
+        // A pending reply may already have advanced state.row. The draft
+        // still belongs to the version shown when this field was bound.
+        const source = state.inputs.recording_text.dataset.llZzaOriginal ?? state.row.recording_text ?? '';
+        if (value === alphabet.display(source)) return source;
+        const ipa = state.inputs.recording_ipa.value;
+        const reviewed = state.row.review_fields?.recording_ipa === false && ipa === state.row.recording_ipa
+            && !state.queue.has('recording_ipa');
+        return alphabet.toSource(value, source, reviewed ? ipa : '');
+    }
     const root = document.querySelector('[data-ll-transcription-review]');
     if (!config || !root) return;
     const messages = config.messages || {};
@@ -66,7 +84,7 @@
         if (state.running || state.failed || !state.queue.size) return;
         window.clearTimeout(state.timer);
         const field = state.queue.keys().next().value;
-        const value = state.queue.get(field);
+        const value = fieldForStorage(state, field, state.queue.get(field));
         state.queue.delete(field);
         state.running = true;
         state.message.textContent = messages.saving;
@@ -80,7 +98,7 @@
             state.row.revisions[field] = row.revisions[field];
             if (field === 'review_note') state.row.revisions.review_fields = row.revisions.review_fields;
             state.row[field] = row[field];
-            if (state.inputs[field] && !state.queue.has(field)) state.inputs[field].value = row[field];
+            if (state.inputs[field] && !state.queue.has(field)) showField(state.inputs[field], field, row[field]);
             if (field === 'review_fields') {
                 state.row.review_note = row.review_note;
                 state.row.revisions.review_note = row.revisions.review_note;
@@ -109,14 +127,16 @@
         const card = element('article', 'll-transcription-review__card');
         card.dataset.recordingId = row.recording_id;
         const heading = element('div', 'll-transcription-review__heading');
-        heading.append(element('h3', '', row.word_text), element('span', '', row.word_translation));
+        const title = alphabet?.isTargetPair(config.wordsetId, row.word_text, row.word_translation)
+            ? alphabet.display(row.word_text) : row.word_text;
+        heading.append(element('h3', '', title), element('span', '', row.word_translation));
         card.append(heading, element('p', 'll-transcription-review__type', row.recording_type));
         if (row.audio_url) {
             const audio = element('audio');
             audio.controls = true;
             audio.preload = 'none';
             audio.src = row.audio_url;
-            audio.setAttribute('aria-label', messages.audio + ': ' + row.word_text);
+            audio.setAttribute('aria-label', messages.audio + ': ' + title);
             audio.addEventListener('play', () => root.querySelectorAll('audio').forEach(other => { if (other !== audio) other.pause(); }));
             card.append(audio);
         }
@@ -127,7 +147,7 @@
             input.rows = field === 'review_note' ? 2 : 1;
             input.maxLength = 2000;
             input.dir = 'auto';
-            input.value = row[field] || '';
+            showField(input, field, row[field]);
             input.dataset.reviewField = field;
             input.addEventListener('input', () => queue(state, field, input.value));
             input.addEventListener('blur', () => saveNext(state));
@@ -223,6 +243,7 @@
     });
     previous.addEventListener('click', () => load(pageIndex - 1, search));
     next.addEventListener('click', () => { cursors[pageIndex + 1] = nextCursor; load(pageIndex + 1, search); });
+    document.addEventListener('lltools:zza-before-switch', event => { if (dirty()) event.preventDefault(); });
     window.addEventListener('beforeunload', event => { if (dirty()) { event.preventDefault(); event.returnValue = ''; } });
     load(0, search);
 }());

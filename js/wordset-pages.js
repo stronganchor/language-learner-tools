@@ -305,8 +305,15 @@
         return 'isolation';
     }
 
+    function progressWordTitle(row) {
+        const title = String(row?.title || '').trim();
+        const translation = String(row?.translation || '').trim();
+        return translation && translation !== title && window.LLZazaki?.isTargetWordset(wordsetId)
+            ? window.LLZazaki.display(title) : title;
+    }
+
     function buildProgressWordAudioLabel(row) {
-        const wordLabel = String(row && (row.title || row.translation) || '').trim();
+        const wordLabel = progressWordTitle(row) || String(row?.translation || '').trim();
         const playAudioFor = String(i18n.analyticsPlayAudioFor || '').trim();
         const playAudio = String(i18n.analyticsPlayAudio || '').trim();
         if (wordLabel) {
@@ -5016,7 +5023,8 @@
             const title = normalizeSearchText(row && row.title);
             const translation = normalizeSearchText(row && row.translation);
             const partOfSpeech = normalizeSearchText(analyticsWordPartOfSpeechLabel(row));
-            return title.indexOf(query) !== -1 || translation.indexOf(query) !== -1 || partOfSpeech.indexOf(query) !== -1;
+            return title.indexOf(query) !== -1 || translation.indexOf(query) !== -1 || partOfSpeech.indexOf(query) !== -1
+                || normalizeSearchText(progressWordTitle(row)).indexOf(query) !== -1;
         });
     }
 
@@ -7242,7 +7250,7 @@
         }
         $starCell.appendTo($tr);
 
-        const primaryWord = String(row.title || '').trim();
+        const primaryWord = progressWordTitle(row);
         const secondaryWord = String(row.translation || '').trim();
         const imageUrl = String(row.image || '').trim();
         const $wordCell = $('<td>');
@@ -10798,8 +10806,12 @@
     function buildSearchWordMatchMarkup(match, query) {
         const source = (match && typeof match === 'object') ? match : {};
         const normalizedQuery = getMainCategorySearchQueryKey(query || '');
-        const title = String(source.title || '').trim();
-        const translation = String(source.translation || '').trim();
+        let title = String(source.title || '').trim();
+        let translation = String(source.translation || '').trim();
+        if (window.LLZazaki && title && translation && title !== translation) {
+            if (categorySearchCfg.zzaField === 'title') title = window.LLZazaki.display(title);
+            if (categorySearchCfg.zzaField === 'translation') translation = window.LLZazaki.display(translation);
+        }
         const image = String(source.image || '').trim();
         const titleMatches = getSearchTextMatchStrength(title, normalizedQuery) > 0;
         const translationMatches = getSearchTextMatchStrength(translation, normalizedQuery) > 0;
@@ -20293,6 +20305,12 @@
             }
 
             if (typeof data.word_text === 'string') {
+                if (window.LLZazaki) {
+                    const translation = data.word_translation ?? $row.find('.ll-wordset-editor-word-translation').first().text();
+                    const paired = window.LLZazaki.isTargetPair($editor.attr('data-ll-wordset-id') || wordsetId, data.word_text, translation);
+                    $row.find('.ll-wordset-editor-word-title, [data-ll-wordset-editor-field-value="word_text"]')
+                        .attr('data-ll-zza', paired ? '' : null);
+                }
                 $row.find('.ll-wordset-editor-word-title').first().text(data.word_text);
                 updateExistingEditorField($row, 'word_text', data.word_text);
             }

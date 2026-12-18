@@ -4211,7 +4211,7 @@ function ll_tools_wordset_editor_recording_play_button(array $recording_row, str
     return $button;
 }
 
-function ll_tools_wordset_editor_render_word_text_field(array $field): string {
+function ll_tools_wordset_editor_render_word_text_field(array $field, bool $zazaki_title = false): string {
     $key = sanitize_key((string) ($field['key'] ?? ''));
     $label = trim((string) ($field['label'] ?? ''));
     $value = trim((string) ($field['value'] ?? ''));
@@ -4221,7 +4221,8 @@ function ll_tools_wordset_editor_render_word_text_field(array $field): string {
 
     return '<div class="ll-wordset-editor-word-field" data-ll-wordset-editor-field="' . esc_attr($key) . '">'
         . '<dt>' . esc_html($label) . '</dt>'
-        . '<dd data-ll-wordset-editor-field-value="' . esc_attr($key) . '">' . esc_html($value) . '</dd>'
+        . '<dd data-ll-wordset-editor-field-value="' . esc_attr($key) . '"'
+        . ($zazaki_title && $key === 'word_text' ? ' data-ll-zza' : '') . '>' . esc_html($value) . '</dd>'
         . '</div>';
 }
 
@@ -4258,7 +4259,8 @@ function ll_tools_wordset_editor_render_recording_text_field(string $key, string
 
     return '<div class="ll-wordset-editor-recording-text-field" data-ll-wordset-editor-recording-field="' . esc_attr($key) . '">'
         . '<dt>' . esc_html($label) . '</dt>'
-        . '<dd data-ll-wordset-editor-recording-field-value="' . esc_attr($key) . '">' . esc_html($value) . '</dd>'
+        . '<dd data-ll-wordset-editor-recording-field-value="' . esc_attr($key) . '"'
+        . ($key === 'recording_text' ? ' data-ll-zza' : '') . '>' . esc_html($value) . '</dd>'
         . '</div>';
 }
 
@@ -4907,6 +4909,8 @@ function ll_tools_wordset_page_render_settings_editor_tool(WP_Term $wordset_term
                                 ];
                             }
                         }
+                        $zazaki_title = function_exists('ll_tools_zza_target_pair')
+                            && ll_tools_zza_target_pair($wordset_id, (string) ($row['title'] ?? ''), (string) ($row['translation'] ?? ''));
                         $text_fields = (array) ($row['text_fields'] ?? []);
                         $metadata_tags = (array) ($row['metadata_tags'] ?? []);
                         ?>
@@ -4923,7 +4927,7 @@ function ll_tools_wordset_page_render_settings_editor_tool(WP_Term $wordset_term
                                         </span>
                                     <?php endif; ?>
                                     <span class="ll-wordset-editor-word-main">
-                                        <strong class="ll-wordset-editor-word-title"><?php echo esc_html((string) ($row['title'] ?? '')); ?></strong>
+                                        <strong class="ll-wordset-editor-word-title"<?php if ($zazaki_title) : ?> data-ll-zza<?php endif; ?>><?php echo esc_html((string) ($row['title'] ?? '')); ?></strong>
                                         <?php if ((string) ($row['translation'] ?? '') !== '') : ?>
                                             <span class="ll-wordset-editor-word-translation"><?php echo esc_html((string) ($row['translation'] ?? '')); ?></span>
                                         <?php endif; ?>
@@ -4990,7 +4994,7 @@ function ll_tools_wordset_page_render_settings_editor_tool(WP_Term $wordset_term
                                         <?php if (!empty($text_fields)) : ?>
                                             <dl class="ll-wordset-editor-word-fields">
                                                 <?php foreach ($text_fields as $text_field) : ?>
-                                                    <?php echo ll_tools_wordset_editor_render_word_text_field((array) $text_field); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                                    <?php echo ll_tools_wordset_editor_render_word_text_field((array) $text_field, $zazaki_title); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                                                 <?php endforeach; ?>
                                             </dl>
                                         <?php endif; ?>

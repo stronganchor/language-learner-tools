@@ -1,0 +1,101 @@
+const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+const path = require('path');
+const runtime = fs.readFileSync(path.resolve(__dirname, '../../../js/zazaki-alphabet.js'), 'utf8');
+
+async function mount(page, config = {}) {
+  const cfg = Object.assign({
+    i18n: { label: 'Zazaki alphabet', busy: 'Busy', error: 'Error' }, stored: 'jacobson',
+    account: '', ajax: '/admin-ajax.php', nonce: 'only-me', targetSets: [7970]
+  }, config);
+  const sent = [];
+  await page.route('**/*', route => {
+    const req = route.request();
+    if (req.url().endsWith('/admin-ajax.php')) {
+      const body = Object.fromEntries(new URLSearchParams(req.postData()));
+      sent.push(body);
+      if (cfg.fail) return route.fulfill({ status: 403, json: { success: false } });
+      cfg.stored = body.alphabet;
+      return route.fulfill({ json: { success: true, data: { alphabet: body.alphabet } } });
+    }
+    const header = cfg.admin ? '<div class="wrap"><h1>Transcription Manager</h1></div>' : '<header><span data-ll-zza-slot></span></header>';
+    return route.fulfill({ contentType: 'text/html; charset=utf-8', body:
+      '<html lang="tr"><head><script>window.llZzaConfig=' + JSON.stringify(cfg) + ';' + runtime + '</script></head>' +
+      '<body class="tools_page_ll-ipa-keyboard">' + header +
+      '<div data-ll-zza><span id="text">Dayki kêynek vana bıdı.</span><i lang="tr">İç</i><i lang="zza-fonipa">i</i></div>' +
+      '<input value="İç"><span id="prompt">İç</span></body></html>' });
+  });
+  await page.goto('/');
+  return { sent, select: page.getByRole('combobox', { name: 'Zazaki alphabet' }) };
+}
+
+test('guest choice survives reload and projects only marked, eligible text once', async ({ page }) => {
+  const { sent, select } = await mount(page);
+  await expect(select).toHaveValue('jacobson');
+  await expect(page.locator('#text')).toHaveText('Dayki kêynek vana bıdı.');
+  await select.selectOption('bedirxan');
+  await expect(page.locator('#text')).toHaveText('Daykî kêynek vana bidi.');
+  await page.reload();
+  await expect(select).toHaveValue('bedirxan');
+  await page.evaluate(() => {
+    for (const i of document.querySelectorAll('i')) i.innerHTML = '<b>' + i.textContent + '</b>';
+    const wrap = document.querySelector('[data-ll-zza]');
+    wrap.insertAdjacentHTML('beforeend', '<p>Ğele Xiyar ı i</p>');
+    LLZazaki.project(wrap);
+  });
+  await expect(page.locator('p')).toHaveText('Xele Xîyar i î');
+  await expect(page.locator('i b')).toHaveText(['İç', 'i']);
+  await expect(page.locator('input')).toHaveValue('İç');
+  await expect(page.locator('#prompt')).toHaveText('İç');
+  await select.selectOption('jacobson');
+  await expect(page.locator('#text')).toHaveText('Dayki kêynek vana bıdı.');
+  expect(sent).toEqual([]);
+});
+
+test('account choice waits for pending work and persists only the personal setting', async ({ page }) => {
+  const { sent, select } = await mount(page, { admin: '1', account: '1' });
+  await page.evaluate(() => document.addEventListener('lltools:zza-before-switch', e => e.preventDefault(), { once: true }));
+  const alerts = [];
+  page.on('dialog', async dialog => { alerts.push(dialog.message()); await dialog.accept(); });
+  await select.selectOption('bedirxan');
+  await expect(select).toHaveValue('jacobson');
+  expect(sent).toEqual([]);
+  expect(alerts).toEqual(['Busy']);
+  await select.selectOption('bedirxan');
+  await expect(page.locator('#text')).toHaveText('Daykî kêynek vana bidi.');
+  expect(sent).toEqual([{ action: 'll_zza_alphabet', nonce: 'only-me', alphabet: 'bedirxan' }]);
+  expect(await page.evaluate(() => localStorage.getItem('ll_zza_alphabet_v1'))).toBeNull();
+});
+
+test('a rejected preference cannot change an active editor', async ({ page }) => {
+  const { sent, select } = await mount(page, { admin: '1', account: '1', fail: true });
+  page.once('dialog', dialog => dialog.accept());
+  await select.selectOption('bedirxan');
+  await expect(select).toHaveValue('jacobson');
+  await expect(select).toBeEnabled();
+  expect(sent).toHaveLength(1);
+  await expect(page.locator('#text')).toHaveText('Dayki kêynek vana bıdı.');
+});
+
+test('reversing an edit protects existing distinctions and only takes clear aligned evidence', async ({ page }) => {
+  await mount(page, { stored: 'bedirxan', account: '1' });
+  const cases = [
+    ['Îsar I xîyar', '', '', 'İsar I xiyar'],
+    ['Bîngol!', 'Bîngol', '', 'Bîngol!'],
+    ['Xê.', 'ğa xê', '', 'Xê.'],
+    ['xê', 'xa ğê', '', 'ğê'],
+    ['xa xê', 'ğê', '', 'xa ğê'],
+    ['xele xîyar', 'ğele', '', 'ğele xiyar'],
+    ['xele xîyar', '', 'ʁɛlɛ χijaɾ', 'ğele xiyar'],
+    ['xele xîyar', '', 'ʁɛlɛ', 'xele xiyar'],
+    ['xele', '', 'ɣɛlɛ', 'ğele'],
+    ['xele', '', 'ʁɛχlɛ', 'xele'],
+    ['xele', '', 'ʁɛlɛ?', 'xele'],
+    ['xele.', 'xele', 'ʁɛlɛ', 'xele.'],
+    ['Xa xê', 'Ğa xê', 'χa ʁe', 'Ğa xê'],
+    ['xi', '', '', 'xı']
+  ];
+  for (const [edited, original, ipa, expected] of cases) {
+    expect(await page.evaluate(args => LLZazaki.toSource(...args), [edited, original, ipa]), edited).toBe(expected);
+  }
+});

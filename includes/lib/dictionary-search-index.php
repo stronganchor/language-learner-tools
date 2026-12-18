@@ -1124,6 +1124,33 @@ function ll_tools_dictionary_lookup_split_chars(string $value): array {
 }
 
 /**
+ * Try a Bedirxan reading alongside the literal query in the existing headword
+ * index. x can represent either x or ğ. Keep whole keys and bound work even
+ * when the visitor types a long run of x. Never use an alias as stored text.
+ */
+function ll_tools_dictionary_zza_headword_variants(string $lookup, string $scope): array {
+    if (!in_array($scope, ['headword', 'all'], true) || !function_exists('ll_tools_zza_enabled')
+        || !ll_tools_zza_enabled() || $lookup === '') {
+        return [];
+    }
+    $reading = strtr($lookup, ["i\u{0302}" => 'î', "i\u{0307}" => 'i']);
+    $base = strtr($reading, ['i' => 'ı', 'î' => 'i']);
+    $variants = [$reading, $base, str_replace('x', 'ğ', $base)];
+    $count = substr_count($base, 'x');
+    if ($count >= 2 && $count <= 3) {
+        $parts = explode('x', $base);
+        for ($mask = 1; $mask < (1 << $count) - 1; $mask++) {
+            $key = $parts[0];
+            for ($i = 0; $i < $count; $i++) {
+                $key .= (($mask & (1 << $i)) ? 'ğ' : 'x') . $parts[$i + 1];
+            }
+            $variants[] = $key;
+        }
+    }
+    return array_values(array_diff(array_unique($variants), [$lookup]));
+}
+
+/**
  * Build lookup-table variants for a wordset's configured close-character groups.
  *
  * @return string[]
@@ -1349,6 +1376,7 @@ function ll_tools_dictionary_query_entry_ids_from_lookup_table(string $search, a
     }
 
     $is_short_query = ll_tools_dictionary_is_short_search_lookup($lookup);
+    $headword_variants = ll_tools_dictionary_zza_headword_variants($lookup, $search_scope);
     $has_close_config = !$is_short_query
         && function_exists('ll_tools_dictionary_wordset_has_close_search_config')
         && ll_tools_dictionary_wordset_has_close_search_config($wordset_id);
@@ -1379,6 +1407,7 @@ function ll_tools_dictionary_query_entry_ids_from_lookup_table(string $search, a
         'allow_contains' => $allow_contains ? 1 : 0,
         'short_query_mode' => $is_short_query ? 1 : 0,
         'lookup_table_version' => LL_TOOLS_DICTIONARY_LOOKUP_TABLE_VERSION,
+        'headword_variants' => $headword_variants,
         'close_config' => function_exists('ll_tools_dictionary_get_close_match_config_hash')
             ? ll_tools_dictionary_get_close_match_config_hash($wordset_id)
             : '',
@@ -1416,6 +1445,7 @@ function ll_tools_dictionary_query_entry_ids_from_lookup_table(string $search, a
         $status_placeholders,
         $statuses,
         $lookup,
+        $headword_variants,
         $normal_kinds,
         $limit,
         $include_password_protected
@@ -1491,8 +1521,14 @@ function ll_tools_dictionary_query_entry_ids_from_lookup_table(string $search, a
         foreach ($normal_kinds as $kind) {
             $append_results((string) $kind, '=', $lookup);
         }
+        foreach ($headword_variants as $variant) {
+            $append_results('headword', '=', $variant);
+        }
         foreach ($normal_kinds as $kind) {
             $append_results((string) $kind, 'LIKE', $prefix_lookup);
+        }
+        foreach ($headword_variants as $variant) {
+            $append_results('headword', 'LIKE', $wpdb->esc_like($variant) . '%');
         }
 
         return $query_failed ? null : $ids;
@@ -1528,6 +1564,7 @@ function ll_tools_dictionary_query_entry_ids_from_lookup_table(string $search, a
         $status_placeholders,
         $statuses,
         $lookup,
+        $headword_variants,
         $close_variants,
         $apostrophe_variants,
         $normal_kinds,
@@ -1566,6 +1603,9 @@ function ll_tools_dictionary_query_entry_ids_from_lookup_table(string $search, a
             }
         } else {
             $prefix_lookup = $wpdb->esc_like($lookup) . '%';
+            foreach ($headword_variants as $variant) {
+                $add_clause('headword', 'l.lookup_value', '=', $variant, 0);
+            }
             foreach ($normal_kinds as $kind) {
                 $exact_rank = ($kind === 'headword') ? 0 : 1;
                 $prefix_rank = ($kind === 'headword') ? 2 : 3;
@@ -1573,6 +1613,9 @@ function ll_tools_dictionary_query_entry_ids_from_lookup_table(string $search, a
                 $add_clause((string) $kind, 'l.lookup_value', 'LIKE', $prefix_lookup, $prefix_rank);
             }
 
+            foreach ($headword_variants as $variant) {
+                $add_clause('headword', 'l.lookup_value', 'LIKE', $wpdb->esc_like($variant) . '%', 2);
+            }
             foreach ($close_variants as $variant) {
                 $prefix_variant = $wpdb->esc_like((string) $variant) . '%';
                 foreach ($normal_kinds as $kind) {

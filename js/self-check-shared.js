@@ -12,10 +12,9 @@
     function getWordText(word) {
         if (!word || typeof word !== 'object') { return ''; }
         const label = (typeof word.label === 'string') ? word.label.trim() : '';
-        if (label) { return label; }
         const title = (typeof word.title === 'string') ? word.title.trim() : '';
-        if (title) { return title; }
-        return '';
+        const value = label || title;
+        return OptionConflicts?.displayWordText ? OptionConflicts.displayWordText(word, value) : value;
     }
 
     function isTextOptionType(mode) {

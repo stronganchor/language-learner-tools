@@ -8986,6 +8986,9 @@ function ll_tools_ipa_keyboard_recording_matches_search(
         (string) ($payload['word_text'] ?? ''),
         (string) ($payload['recording_text'] ?? ''),
     ];
+    if ($scope !== 'transcription' && ll_tools_zza_enabled()) {
+        $written_values[] = ll_tools_zza_bedirxan($written_values[1]);
+    }
     $transcription_values = [
         (string) ($payload['recording_ipa'] ?? ''),
     ];

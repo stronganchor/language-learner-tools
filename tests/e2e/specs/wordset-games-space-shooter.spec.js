@@ -5616,12 +5616,19 @@ async function finishOneUnscrambleMove(page, swaps) {
 
 for (const sample of [
   { language:'Zazaki', locale:'tr', ui:'en', answer:'MIcÊ Lwecın', display:'mıcê lwecın', equivalent:[1,9] },
+  { language:'Zazaki (Bedirxan)', locale:'tr', ui:'tr', answer:'MIcÊ Lwecın', display:'micê lwecin', equivalent:[1,9], bedirxan:true },
   { language:'Turkish', locale:'tr', ui:'en', answer:'Ilık İzmir', display:'ılık izmir', equivalent:[0,2], distinct:[0,5] },
   { language:'English', locale:'en', ui:'tr', answer:'INDiGO', display:'indigo', equivalent:[0,3] },
   { language:'Greek', locale:'el', ui:'en', answer:'ΝΟΣΟΣ', display:'νοσος', equivalent:[1,3], distinct:[2,4] }
 ]) {
   test(`Unscramble displays and scores lowercase ${sample.language} tiles with the interface in ${sample.ui}`, async ({ page }) => {
     const [word] = buildUnscrambleWords(1,[sample.answer]);
+    if (sample.bedirxan) {
+      await page.evaluate(() => {
+        window.llZzaConfig = {stored: 'bedirxan', account: true, targetSets: [77]};
+      });
+      await page.addScriptTag({path: path.resolve(__dirname, '../../../js/zazaki-alphabet.js')});
+    }
     await mountGamesPage(page, {
       isLoggedIn:true, documentLanguage:sample.ui, unscrambleWords:[word],
       configOverrides:{games:{

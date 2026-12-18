@@ -94,6 +94,10 @@
         return Array.from(genders.values()).find(option => option.role === opposite)?.key;
     }
 
+    function genderText(text, language) {
+        return window.LLZazaki && /^(zza|diq|kiu)$/i.test(language) ? window.LLZazaki.display(text) : text;
+    }
+
     function prepareGame(settings) {
         const genders = new Map(['masculine', 'feminine'].map(key => [key, {key, role: key, label: t[key]}]));
         if (Array.isArray(settings.genderOptions)) {
@@ -123,6 +127,8 @@
                 if (item.image && item.isolation && pictureFoils.length) entry.formats.picture = {item, foils: pictureFoils};
             }
             if (item.agreementClip && item.agreementChoice && item.alternateAgreementChoice && item.sentenceText && item.alternateText
+                && (!window.LLZazaki?.isBedirxan() || genderText(item.sentenceText, settings.wordLanguage || 'zza')
+                    !== genderText(item.alternateText, settings.wordLanguage || 'zza'))
                 && oppositeGender(genders, item.gender)) {
                 entry.formats.text = {item, foils: []};
             }
@@ -313,7 +319,7 @@
                 blank.setAttribute('aria-hidden', 'true');
                 line.append(blank);
             }
-            line.append(document.createTextNode(part));
+            line.append(document.createTextNode(genderText(part, language)));
         });
         return line;
     }
@@ -468,7 +474,8 @@
         } else if (variant !== 'picture') {
             if (target.image) prompt.append(image(target.image));
             if (target.wordText && (!target.image || !target.isolation)) {
-                const word = element('p', 'll-gender-game__prompt-word', target.wordText);
+                const word = element('p', 'll-gender-game__prompt-word', target.wordTextFromIsolation
+                    ? genderText(target.wordText, wordLanguage) : target.wordText);
                 if (wordLanguage) word.lang = wordLanguage;
                 prompt.append(word);
             }

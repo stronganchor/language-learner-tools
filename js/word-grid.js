@@ -2,6 +2,7 @@
     'use strict';
 
     const cfg = window.llToolsWordGridData || {};
+    const alphabet = window.LLZazaki;
     const ajaxUrl = cfg.ajaxUrl || '';
     const nonce = cfg.nonce || '';
     const i18n = cfg.i18n || {};
@@ -3033,7 +3034,74 @@
         $item.toggleClass('ll-word-recordings-open', open);
     }
 
+    // Even a Zazaki wordset may contain Turkish-only prompts. Decide
+    // from the saved pair, never from the converted display or a live draft.
+    function bindWordTitle($item, input, source, translation) {
+        const id = $item.closest('[data-ll-word-grid]').attr('data-ll-wordset-id');
+        if (alphabet && (alphabet.isTargetPair(id, source, translation)
+            || (source === '' && translation.trim() && alphabet.isTargetWordset(id)))) {
+            alphabet.bindInput(input, source);
+        } else {
+            delete input.dataset.llZzaOriginal;
+            input.value = source;
+        }
+    }
+
+    function showWordTitle($item, source, translation) {
+        const $title = $item.find('[data-ll-word-text]');
+        if (alphabet) {
+            const id = $item.closest('[data-ll-word-grid]').attr('data-ll-wordset-id');
+            $title.attr('data-ll-zza', alphabet.isTargetPair(id, source, translation) ? '' : null);
+        }
+        $title.attr('dir', 'auto').text(protectMaqafNoBreak(source));
+    }
+
+    function wordInputForStorage(input) {
+        if (!input) return '';
+        const source = input.dataset.llZzaOriginal;
+        return alphabet && source !== undefined ? alphabet.toSource(input.value, source, '') : input.value;
+    }
+
+    function setWordTitleInputs($item, source, translation = getInlineWordSavedValue($item, 'translation')) {
+        showWordTitle($item, source, translation);
+        syncInlineWordEditorValue($item, 'word', source);
+        $item.find('[data-ll-word-input="word"], [data-ll-inline-word-input="word"]').each(function () {
+            bindWordTitle($item, this, source, translation || '');
+        });
+    }
+
+    function setRecordingText($recording, source) {
+        const $input = $recording.find('[data-ll-recording-input="text"]');
+        if (!alphabet) {
+            $input.val(source);
+            return;
+        }
+        $input.each(function () { alphabet.bindInput(this, source); });
+    }
+
+    function recordingTextForStorage($recording) {
+        const input = $recording.find('[data-ll-recording-input="text"]').get(0);
+        const value = input ? input.value : '';
+        if (!input || !alphabet || !alphabet.isBedirxan()) return value;
+        const source = input.dataset.llZzaOriginal ?? input.defaultValue;
+        if (value === alphabet.display(source)) return source;
+        const $ipa = $recording.find('[data-ll-recording-input="ipa"]').first();
+        const $review = $recording.find('[data-ll-recording-review-toggle][data-review-field="recording_ipa"]').first();
+        const trusted = $review.data('originalPressed') === '0' && $review.attr('aria-pressed') === 'false'
+            && $ipa.length && $ipa.val() === $ipa.data('original');
+        return alphabet.toSource(value, source, trusted ? $ipa.val() : '');
+    }
+
     function cacheOriginalInputs($item) {
+        if (alphabet) {
+            const translation = $item.find('[data-ll-word-input="translation"], [data-ll-inline-word-input="translation"]').first().val() || '';
+            $item.find('[data-ll-word-input="word"], [data-ll-inline-word-input="word"]').each(function () {
+                if (this.dataset.llZzaOriginal === undefined) bindWordTitle($item, this, this.value, translation);
+            });
+            $item.find('[data-ll-recording-input="text"]').each(function () {
+                if (this.dataset.llZzaOriginal === undefined) alphabet.bindInput(this, this.value);
+            });
+        }
         $item.find(EDITABLE_INPUT_SELECTOR).each(function () {
             const $input = $(this);
             if ($input.is(':checkbox')) {
@@ -3272,6 +3340,8 @@
             }
         }
 
+        const input = $item.find('[data-ll-word-input="' + fieldName + '"]').get(0);
+        if (input) return input.dataset.llZzaOriginal ?? input.value;
         const selector = fieldName === 'translation' ? '[data-ll-word-translation]' : '[data-ll-word-text]';
         const $display = $item.find(selector).first();
         return ($display.text() || '').toString();
@@ -3326,7 +3396,8 @@
         if (restoreValue) {
             const $input = $editor.find('[data-ll-inline-word-input]').first();
             if ($input.length) {
-                $input.val(($input.attr('value') || '').toString());
+                const original = ($input.attr('value') || '').toString();
+                $input.val(alphabet && $input.get(0).dataset.llZzaOriginal !== undefined ? alphabet.display(original) : original);
             }
         }
 
@@ -3361,7 +3432,7 @@
             return false;
         }
 
-        const editedValue = ($editor.find('[data-ll-inline-word-input]').first().val() || '').toString();
+        const editedValue = wordInputForStorage($editor.find('[data-ll-inline-word-input]').get(0));
         let wordText = getInlineWordSavedValue($item, 'word');
         let wordTranslation = getInlineWordSavedValue($item, 'translation');
         const savedValue = fieldName === 'translation' ? wordTranslation : wordText;
@@ -3404,9 +3475,7 @@
 
             const data = (response.data && typeof response.data === 'object') ? response.data : {};
             if (typeof data.word_text === 'string') {
-                $item.find('[data-ll-word-text]').attr('dir', 'auto').text(protectMaqafNoBreak(data.word_text));
-                $item.find('[data-ll-word-input="word"]').val(data.word_text);
-                syncInlineWordEditorValue($item, 'word', data.word_text);
+                setWordTitleInputs($item, data.word_text, data.word_translation);
             }
             if (typeof data.word_translation === 'string') {
                 $item.find('[data-ll-word-translation]').attr('dir', 'auto').text(protectMaqafNoBreak(data.word_translation));
@@ -4054,7 +4123,8 @@
         const $root = ($scope && $scope.jquery) ? $scope : $($scope || []);
         if (!$root.length) { return; }
 
-        $root.find('.word-item').each(function () {
+        // The standalone editor modal sends the item itself as the scope.
+        $root.find('.word-item').addBack('.word-item').each(function () {
             const $item = $(this);
             cacheOriginalInputs($item);
             setMetaFieldState($item);
@@ -4083,7 +4153,7 @@
             const $rec = $(this);
             const recId = parseInt($rec.attr('data-recording-id'), 10) || 0;
             if (!recId) { return; }
-            const text = ($rec.find('[data-ll-recording-input="text"]').val() || '').toString();
+            const text = recordingTextForStorage($rec);
             const translation = ($rec.find('[data-ll-recording-input="translation"]').val() || '').toString();
             const $ipaInput = $rec.find('[data-ll-recording-input="ipa"]').first();
             const type = ($rec.find('[data-ll-recording-input="type"]').val() || $rec.attr('data-recording-type') || '').toString();
@@ -4611,7 +4681,9 @@
             }
             $main.attr('dir', 'auto');
             $main.toggleClass('ll-word-recording-text-main--needs-review', !!(parts.reviewFields && parts.reviewFields.recording_text));
-            $main.text(protectMaqafNoBreak(parts.text));
+            $main.removeAttr('data-ll-zza');
+            const caption = alphabet && !parts.alreadyDisplayed ? alphabet.display(parts.text) : parts.text;
+            $main.text(protectMaqafNoBreak(caption));
         } else {
             $main.remove();
         }
@@ -6191,8 +6263,8 @@
         if (!$input || !$input.length) { return state; }
         const $recording = $input.closest('.ll-word-edit-recording');
         if (!$recording.length) { return state; }
-        const textValue = ($recording.find('[data-ll-recording-input="text"]').val() || '').toString();
-        state.textValue = textValue;
+        const textValue = recordingTextForStorage($recording);
+        state.textValue = alphabet ? alphabet.display(textValue) : textValue;
         const letters = getTextLetters(textValue);
         state.letters = letters;
         if (!letters.length) { return state; }
@@ -6613,6 +6685,14 @@
     }
 
     if (canEdit && ajaxUrl && editNonce) {
+        document.addEventListener('lltools:zza-before-switch', function (event) {
+            const $inline = $grids.find('[data-ll-inline-recording-text-input]');
+            if ($inline.toArray().some(input => input.value !== $(input).data('llOriginalValue'))
+                || $grids.find('[data-ll-inline-word-input]').toArray().some(input => wordInputForStorage(input) !== input.defaultValue)
+                || $grids.find('.word-item').toArray().some(item => wordCopyNeedsSave($(item)))) {
+                event.preventDefault();
+            }
+        });
         syncEditModalBodyLock();
         $grids.find('.word-item').each(function () {
             cacheOriginalInputs($(this));
@@ -8654,7 +8734,7 @@
                         return;
                     }
                     if (typeof data.word_text === 'string') {
-                        $item.find('[data-ll-word-text]').attr('dir', 'auto').text(protectMaqafNoBreak(data.word_text));
+                        showWordTitle($item, data.word_text, data.word_translation);
                     }
                     if (typeof data.word_translation === 'string') {
                         $item.find('[data-ll-word-translation]').attr('dir', 'auto').text(protectMaqafNoBreak(data.word_translation));
@@ -9554,7 +9634,7 @@
             const wordId = parseInt($item.data('word-id'), 10) || 0;
             if (!wordId || $item.hasClass('ll-word-save-pending')) { return; }
 
-            const wordText = ($item.find('[data-ll-word-input="word"]').val() || '').toString();
+            const wordText = wordInputForStorage($item.find('[data-ll-word-input="word"]').get(0));
             const wordTranslation = ($item.find('[data-ll-word-input="translation"]').val() || '').toString();
             const wordNote = ($item.find('[data-ll-word-input="note"]').val() || '').toString();
             const partOfSpeech = ($item.find('[data-ll-word-input="part_of_speech"]').val() || '').toString();
@@ -9598,7 +9678,7 @@
                 const $rec = $(this);
                 const recId = parseInt($rec.attr('data-recording-id'), 10) || 0;
                 if (!recId) { return; }
-                const text = ($rec.find('[data-ll-recording-input="text"]').val() || '').toString();
+                const text = recordingTextForStorage($rec);
                 const translation = ($rec.find('[data-ll-recording-input="translation"]').val() || '').toString();
                 const $ipaInput = $rec.find('[data-ll-recording-input="ipa"]').first();
                 const type = ($rec.find('[data-ll-recording-input="type"]').val() || $rec.attr('data-recording-type') || '').toString();
@@ -9616,7 +9696,7 @@
             setEditStatus($item, editMessages.saving, false);
 
             if (typeof wordText === 'string') {
-                $item.find('[data-ll-word-text]').attr('dir', 'auto').text(protectMaqafNoBreak(wordText));
+                showWordTitle($item, wordText, wordTranslation);
             }
             if (typeof wordTranslation === 'string') {
                 $item.find('[data-ll-word-translation]').attr('dir', 'auto').text(protectMaqafNoBreak(wordTranslation));
@@ -9705,9 +9785,7 @@
                 }
                 const data = response.data || {};
                 if (typeof data.word_text === 'string') {
-                    $item.find('[data-ll-word-text]').attr('dir', 'auto').text(protectMaqafNoBreak(data.word_text));
-                    $item.find('[data-ll-word-input="word"]').val(data.word_text);
-                    syncInlineWordEditorValue($item, 'word', data.word_text);
+                    setWordTitleInputs($item, data.word_text, data.word_translation);
                 }
                 if (typeof data.word_translation === 'string') {
                     $item.find('[data-ll-word-translation]').attr('dir', 'auto').text(protectMaqafNoBreak(data.word_translation));
@@ -9737,7 +9815,7 @@
                         const $rec = $item.find('.ll-word-edit-recording[data-recording-id="' + recId + '"]');
                         if (!$rec.length) { return; }
                         if (typeof rec.recording_text === 'string') {
-                            $rec.find('[data-ll-recording-input="text"]').val(rec.recording_text);
+                            setRecordingText($rec, rec.recording_text);
                         }
                         if (typeof rec.recording_translation === 'string') {
                             $rec.find('[data-ll-recording-input="translation"]').val(rec.recording_translation);
@@ -9817,7 +9895,7 @@
             const $rec = $item.find('.ll-word-edit-recording[data-recording-id="' + recId + '"]');
             if ($rec.length) {
                 if (typeof rec.recording_text === 'string') {
-                    $rec.find('[data-ll-recording-input="text"]').val(rec.recording_text);
+                    setRecordingText($rec, rec.recording_text);
                 }
                 if (typeof rec.recording_translation === 'string') {
                     $rec.find('[data-ll-recording-input="translation"]').val(rec.recording_translation);
@@ -9848,9 +9926,7 @@
             const $item = $grids.find('.word-item[data-word-id="' + wordId + '"]').first();
             if (!$item.length) { return; }
             if (typeof word.word_text === 'string') {
-                $item.find('[data-ll-word-text]').attr('dir', 'auto').text(protectMaqafNoBreak(word.word_text));
-                $item.find('[data-ll-word-input="word"]').val(word.word_text);
-                syncInlineWordEditorValue($item, 'word', word.word_text);
+                setWordTitleInputs($item, word.word_text, word.word_translation);
             }
             if (typeof word.word_translation === 'string') {
                 $item.find('[data-ll-word-translation]').attr('dir', 'auto').text(protectMaqafNoBreak(word.word_translation));
@@ -9946,7 +10022,7 @@
                 if (transcribeTargetField === 'recording_ipa') {
                     $rec.find('[data-ll-recording-input="ipa"]').val('');
                 } else {
-                    $rec.find('[data-ll-recording-input="text"]').val('');
+                    setRecordingText($rec, '');
                     $rec.find('[data-ll-recording-input="translation"]').val('');
                 }
                 const recordings = collectRecordingInputs($item);
@@ -9964,15 +10040,14 @@
                     recording_text: $row.find('.ll-word-recording-text-main--needs-review').length > 0,
                     recording_ipa: $row.find('.ll-word-recording-ipa--needs-review').length > 0
                 };
-                renderRecordingCaption(
-                    $row,
-                    getRecordingCaptionParts(
-                        transcribeTargetField === 'recording_text' ? '' : text,
-                        transcribeTargetField === 'recording_text' ? '' : translation,
-                        transcribeTargetField === 'recording_ipa' ? '' : ipa,
-                        reviewFields
-                    )
+                const parts = getRecordingCaptionParts(
+                    transcribeTargetField === 'recording_text' ? '' : text,
+                    transcribeTargetField === 'recording_text' ? '' : translation,
+                    transcribeTargetField === 'recording_ipa' ? '' : ipa,
+                    reviewFields
                 );
+                parts.alreadyDisplayed = true;
+                renderRecordingCaption($row, parts);
                 updateRecordingRowWidths();
             }
         }

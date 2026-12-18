@@ -1022,7 +1022,9 @@
         const cfg = (config && typeof config === 'object') ? config : {};
         const promptType = String(cfg.prompt_type || 'audio');
         const optionType = getIntroductionOptionType(cfg, fallbackMode);
-        const promptText = getIntroductionPromptText(word, promptType);
+        const rawPrompt = getIntroductionPromptText(word, promptType);
+        const promptText = Util.displayWordText && Util.getPromptTextType?.(promptType) !== 'text_translation'
+            ? Util.displayWordText(word, rawPrompt) : rawPrompt;
         const answerText = getIntroductionAnswerText(word, optionType, promptType);
         const title = String((word && word.title) || '').trim();
         const wordId = word && word.id ? word.id : '';

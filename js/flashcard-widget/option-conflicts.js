@@ -138,12 +138,45 @@
             .replace(/[^a-z0-9-]/g, '');
     }
 
+    // Labels may be translations or Turkish elicitation prompts, even on a Zazaki site.
+    // Use an already available isolation or an unambiguous, translated target.
+    function isTargetTitle(word, wordsetId) {
+        const zza = root.LLZazaki;
+        const title = String(word && word.title || '').trim();
+        if (!zza || !title) return false;
+        const translation = String(word.translation || '').trim();
+        const ids = wordsetId ? [wordsetId] : word.wordset_ids?.length
+            ? word.wordset_ids : (word.wordset_id ? [word.wordset_id] : root.llToolsFlashcardsData?.wordsetIds);
+        const key = normalizeTextForComparison(title.normalize('NFC'));
+        if (translation && key !== normalizeTextForComparison(translation.normalize('NFC'))
+            && Array.isArray(ids) && ids.length && ids.every(id => zza.isTargetWordset(Number(id)))) {
+            return true;
+        }
+        const isolation = word.recording_texts_by_type?.isolation;
+        const matches = value => value && key === normalizeTextForComparison(String(value).normalize('NFC'));
+        return !!matches(isolation) || !!matches(word.self_check_reference?.text)
+            || !!(word.speaking_target_field && matches(word.recording_text))
+            || (Array.isArray(word.audio_files) && word.audio_files.some(file =>
+                file?.recording_type === 'isolation' && matches(file.recording_text)));
+    }
+
+    function displayWordText(word, value, wordsetId) {
+        if (!root.LLZazaki || !value || value !== String(word?.title || '').trim()) return value;
+        return isTargetTitle(word, wordsetId) ? root.LLZazaki.display(value) : value;
+    }
+
     function getNormalizedWordTitle(word) {
         if (!word || typeof word !== 'object') {
             return '';
         }
 
         return normalizeTextForComparison(word.title);
+    }
+
+    function displayedTitleKey(word, sourceKey) {
+        return isTargetTitle(word)
+            ? root.LLZazaki.lower(root.LLZazaki.display(String(word.title).trim()))
+            : sourceKey;
     }
 
     function getNormalizedWordTranslation(word) {
@@ -288,6 +321,12 @@
         if (leftTitle && leftTitle === rightTitle) {
             return true;
         }
+        // A missing translation can leave just one copy of a title in its original
+        // alphabet. Keep the source check above, then exclude new visual collisions.
+        if (leftTitle && rightTitle && root.LLZazaki?.isBedirxan()
+            && displayedTitleKey(leftWord, leftTitle) === displayedTitleKey(rightWord, rightTitle)) {
+            return true;
+        }
 
         const leftTranslation = getNormalizedWordTranslation(leftWord);
         const rightTranslation = getNormalizedWordTranslation(rightWord);
@@ -324,6 +363,8 @@
     }
 
     root.LLToolsOptionConflicts = {
+        isTargetTitle,
+        displayWordText,
         normalizeWordId: normalizeWordId,
         extractMaskedImageAttachmentId: extractMaskedImageAttachmentId,
         getWordImageIdentity: getWordImageIdentity,

@@ -16,6 +16,7 @@ require_once __DIR__ . '/lib/wordset-category-search-worker.php';
 require_once __DIR__ . '/lib/public-aggregate-worker.php';
 require_once __DIR__ . '/lib/sort.php';
 require_once __DIR__ . '/lib/text-display.php';
+require_once __DIR__ . '/lib/zazaki-alphabet.php';
 require_once __DIR__ . '/lib/entity-translations.php';
 require_once __DIR__ . '/lib/wordset-language-settings.php';
 require_once __DIR__ . '/lib/word-translations.php';

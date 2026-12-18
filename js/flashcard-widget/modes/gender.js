@@ -1906,7 +1906,8 @@
         } else {
             $('<div>', {
                 class: 'quiz-text',
-                text: word.label || word.title || '',
+                text: root.LLToolsOptionConflicts?.displayWordText?.(word, word.label || word.title || '')
+                    ?? (word.label || word.title || ''),
                 dir: 'auto'
             }).appendTo($card);
         }

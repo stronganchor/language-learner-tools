@@ -2873,6 +2873,7 @@
         clearNewWordStatus();
         if (el.newWordTextTarget) {
             el.newWordTextTarget.value = '';
+            delete el.newWordTextTarget.dataset.llZzaOriginal;
             clearNewWordFieldManualState(el.newWordTextTarget);
             clearNewWordFieldError(el.newWordTextTarget);
         }
@@ -3231,7 +3232,7 @@
         const el = window.llRecorder;
         if (!el.newWordTextTarget) return;
         if (newWordTranscriptionInFlight || newWordTranslationInFlight) return;
-        const text = (el.newWordTextTarget.value || '').trim();
+        const text = recorderTargetSource(el.newWordTextTarget);
         if (newWordPrepared) {
             maybeUpdateNewWordText();
         }
@@ -3324,10 +3325,30 @@
         return Number.isSafeInteger(id) && id > 0 ? id : 0;
     }
 
+    // Only a known Zazaki target can be edited in the alternate alphabet.
+    // Receipts, retained drafts for upload, and revision comparisons all use source spelling.
+    function recorderAlphabet() {
+        const ids = window.ll_recorder_data?.wordset_ids;
+        const alphabet = window.LLZazaki;
+        return alphabet?.isBedirxan() && Array.isArray(ids) && ids.length && ids.every(id => alphabet.isTargetWordset(id))
+            ? alphabet : null;
+    }
+
+    function recorderTargetSource(field) {
+        const text = (field?.value || '').trim();
+        return recorderAlphabet()?.toSource(text, field?.dataset.llZzaOriginal || newWordLastSaved.target) ?? text;
+    }
+
+    function showRecorderTarget(field, source) {
+        const alphabet = recorderAlphabet();
+        if (alphabet) alphabet.bindInput(field, source);
+        else field.value = source;
+    }
+
     function getNewWordTextDraft() {
         const el = window.llRecorder;
         return {
-            target: (el.newWordTextTarget?.value || '').trim(),
+            target: recorderTargetSource(el.newWordTextTarget),
             translation: (el.newWordTextTranslation?.value || '').trim()
         };
     }
@@ -3355,7 +3376,7 @@
         newWordLastSaved = { target: receipt.word_text_target, translation: receipt.word_translation };
         if (!updateVisible) return;
         const el = window.llRecorder;
-        if (el.newWordTextTarget) el.newWordTextTarget.value = receipt.word_text_target;
+        if (el.newWordTextTarget) showRecorderTarget(el.newWordTextTarget, receipt.word_text_target);
         if (el.newWordTextTranslation) el.newWordTextTranslation.value = receipt.word_translation;
         applyNewWordTextToState({
             targetText: receipt.word_text_target,
@@ -3413,7 +3434,8 @@
             panel.appendChild(label);
             const preview = document.createElement('pre');
             preview.className = 'll-new-word-recovery-text';
-            preview.textContent = current.word_text_target + '\n' + current.word_translation;
+            preview.textContent = (recorderAlphabet()?.display(current.word_text_target) ?? current.word_text_target)
+                + '\n' + current.word_translation;
             panel.appendChild(preview);
             addButton('new_word_use_saved_text', 'data-ll-new-word-use-saved', () => {
                 if (newWordTextRecoveryBusy || newWordSubmitInFlight || newWordTextSavePromise) return;
@@ -3552,7 +3574,7 @@
             }
             let mustSave = !!force;
             while (isCurrentWord()) {
-                const targetText = (el.newWordTextTarget?.value || '').trim();
+                const targetText = recorderTargetSource(el.newWordTextTarget);
                 const translationText = (el.newWordTextTranslation?.value || '').trim();
                 if (!mustSave && targetText === newWordLastSaved.target && translationText === newWordLastSaved.translation) {
                     window.clearTimeout(newWordTextSaveTimer);
@@ -3582,7 +3604,7 @@
                     if (!isCurrentWord()) return false;
                     const receipt = normalizeRecorderTextReceipt(data.data, wordId);
                     if (!receipt) throw new Error('invalid_recorder_text_receipt');
-                    const draftUnchanged = (el.newWordTextTarget?.value || '').trim() === targetText
+                    const draftUnchanged = recorderTargetSource(el.newWordTextTarget) === targetText
                         && (el.newWordTextTranslation?.value || '').trim() === translationText;
                     acknowledgeNewWordText(receipt, draftUnchanged);
                     // Read the latest fields only after the prior write settled.
@@ -3861,7 +3883,7 @@
 
             if (transcript && el.newWordTextTarget) {
                 if (canAutoPopulateNewWordField(el.newWordTextTarget)) {
-                    el.newWordTextTarget.value = transcript;
+                    showRecorderTarget(el.newWordTextTarget, transcript);
                     setNewWordFieldManualState(el.newWordTextTarget, false);
                 }
             }
@@ -4330,7 +4352,7 @@
             return false;
         }
 
-        const targetText = (el.newWordTextTarget?.value || '').trim();
+        const targetText = recorderTargetSource(el.newWordTextTarget);
         const translationText = (el.newWordTextTranslation?.value || '').trim();
         const category = el.newWordCategory?.value || 'uncategorized';
         lastNewWordCategory = category;
@@ -4964,13 +4986,19 @@
                 removeNewWordRecoveryControls();
             }
         });
+        document.addEventListener('lltools:zza-before-switch', event => {
+            if (isRecordingContextLocked() || isRecordingStartupPending() || isRecordingStopPending()
+                || uploadLockState || currentBlob || processingState || newWordSubmitInFlight
+                || newWordPreparationUncertain || newWordTextConflict || newWordTextSavePromise || newWordTextSaveTimer
+                || (newWordMode && !newWordTextMatches(getNewWordTextDraft(), newWordLastSaved))) event.preventDefault();
+        });
         window.addEventListener('beforeunload', event => {
             const el = window.llRecorder;
             const unsavedWorkspaceAudio = el.workspace && (isRecordingContextLocked() || uploadLockState);
             if (!unsavedWorkspaceAudio) {
                 if (!newWordPrepared && !newWordPreparationUncertain) return;
                 if (!newWordPreparationUncertain && !newWordTextConflict && !newWordTextSavePromise && !newWordTextSaveTimer
-                    && (el.newWordTextTarget?.value || '').trim() === newWordLastSaved.target
+                    && recorderTargetSource(el.newWordTextTarget) === newWordLastSaved.target
                     && (el.newWordTextTranslation?.value || '').trim() === newWordLastSaved.translation) return;
             }
             event.preventDefault();
@@ -5029,7 +5057,8 @@
         const fallbackTitle = (img?.use_word_display && img.word_title) || img?.title || '';
         const title = targetText || translationText || decodeEntities(fallbackTitle).trim();
         return {
-            title: protectMaqafNoBreak(title),
+            title: protectMaqafNoBreak(targetText && ((translationText && translationText !== title) || newWordMode)
+                ? (recorderAlphabet()?.display(title) ?? title) : title),
             titleLanguage: (targetText || !translationText ? data.target_text_language : data.translation_text_language) || '',
             translation: translationText !== title ? protectMaqafNoBreak(translationText) : '',
             translationLanguage: data.translation_text_language || '',
@@ -5070,7 +5099,7 @@
 
     function getPendingNewWordDisplayItem() {
         const el = window.llRecorder;
-        const targetText = (el?.newWordTextTarget?.value || '').trim();
+        const targetText = recorderTargetSource(el?.newWordTextTarget);
         const translationText = (el?.newWordTextTranslation?.value || '').trim();
         const category = getSelectedNewWordCategoryData();
         const displayTitle = targetText || translationText || i18n.new_word_label || 'New word';

@@ -1494,6 +1494,31 @@ final class WordsetPageCategorySearchIndexTest extends LL_Tools_TestCase
         $this->assertSame('title', (string) ($matches[$category_id][0]['match_field'] ?? ''));
     }
 
+    public function test_category_search_finds_bedirxan_x_only_for_source_gh_in_the_target_field(): void
+    {
+        $wordset = wp_insert_term('Alphabet Search ' . wp_generate_password(6, false), 'wordset');
+        $category = wp_insert_term('Alphabet Category ' . wp_generate_password(6, false), 'word-category');
+        $wordset_id = (int) $wordset['term_id'];
+        $category_id = (int) $category['term_id'];
+        $this->setCategoryOwner($category_id, $wordset_id);
+        update_term_meta($wordset_id, LL_TOOLS_WORDSET_WORD_TITLE_LANGUAGE_ROLE_META_KEY, 'translation');
+        $this->createSearchWord('Ağa', 'aga', $wordset_id, [$category_id]);
+        $match = $this->createSearchWord('Other', 'ağa', $wordset_id, [$category_id]);
+        $target_sets = static fn() => [$wordset_id];
+        add_filter('ll_tools_zza_alphabet_enabled', '__return_true');
+        add_filter('ll_tools_zza_target_wordsets', $target_sets);
+        try {
+            $rows = ll_tools_wordset_page_get_category_search_matches($wordset_id, [$category_id], 'axa', 8, $complete);
+            $this->assertTrue($complete);
+            $this->assertSame([$match], array_column($rows[$category_id], 'id'));
+            $this->assertSame('ağa', $rows[$category_id][0]['translation']);
+            $this->assertSame(400, $rows[$category_id][0]['match_rank']);
+        } finally {
+            remove_filter('ll_tools_zza_target_wordsets', $target_sets);
+            remove_filter('ll_tools_zza_alphabet_enabled', '__return_true');
+        }
+    }
+
     public function test_category_search_selects_an_exact_translation_before_older_translation_phrases(): void
     {
         $wordset = wp_insert_term('Exact Translation Search ' . wp_generate_password(6, false), 'wordset');

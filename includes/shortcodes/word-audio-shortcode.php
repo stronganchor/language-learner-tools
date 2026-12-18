@@ -82,7 +82,19 @@ function ll_word_audio_shortcode($atts = [], $content = null) {
             esc_url($audio_file)
         );
     }
-    $output .= do_shortcode($original_content);
+    $caption = do_shortcode($original_content);
+    // The same shortcode also plays IPA, source quotations and translated
+    // prompts. Mark only plain captions matching the named transcription.
+    if (function_exists('ll_tools_zza_enabled') && ll_tools_zza_enabled()
+        && $attributes['word_audio_id'] > 0 && $attributes['translate'] === 'no' && !$has_parenthesis
+        && $audio_file !== '' && $caption === $original_content && strpbrk($caption, '<[]>') === false) {
+        $source = (string) get_post_meta($attributes['word_audio_id'], 'recording_text', true);
+        $trim = " \t\n\r.?!";
+        if ($source !== '' && trim(html_entity_decode($caption, ENT_QUOTES | ENT_HTML5, 'UTF-8'), $trim) === trim($source, $trim)) {
+            $caption = ll_tools_zza_markup($caption);
+        }
+    }
+    $output .= $caption;
     if (!empty($english_meaning)) {
         $output .= ' (' . esc_html($english_meaning) . ')';
     }

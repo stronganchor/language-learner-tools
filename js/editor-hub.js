@@ -2,6 +2,7 @@
     'use strict';
 
     const data = window.ll_editor_hub_data || {};
+    const alphabet = window.LLZazaki;
     const ajaxUrl = data.ajax_url || '';
     const nonce = data.nonce || '';
 
@@ -425,7 +426,9 @@
         const verbTenseMissing = flags.verb_tense ? ' is-missing' : '';
         const verbMoodMissing = flags.verb_mood ? ' is-missing' : '';
 
-        const titleText = wordText || itemFieldValue(item, 'title') || wordTranslation || '—';
+        const paired = alphabet?.isTargetPair(wordsetId, wordText, wordTranslation);
+        const titleText = (paired ? alphabet.display(wordText) : wordText)
+            || itemFieldValue(item, 'title') || wordTranslation || '—';
         const categoryText = itemFieldValue(item, 'category.name');
         const titleDisplayText = protectMaqafNoBreak(titleText);
         const categoryDisplayText = protectMaqafNoBreak(categoryText);
@@ -516,6 +519,16 @@
         html += '</article>';
 
         $card.html(html);
+        if (alphabet) {
+            const newTarget = item.word_text === '' && wordTranslation.trim() && alphabet.isTargetWordset(wordsetId);
+            const selector = paired || newTarget
+                ? '[data-recording-field="text"], [data-word-field="word_text"]'
+                : '[data-recording-field="text"]';
+            $card.find(selector).each(function () {
+                alphabet.bindInput(this, this.value);
+                this.defaultValue = this.value;
+            });
+        }
 
         applyPosFieldVisibility();
         initDictionaryLookup();
@@ -630,6 +643,12 @@
         });
     }
 
+    function textForStorage(input) {
+        if (!input) return '';
+        const source = input.dataset.llZzaOriginal;
+        return alphabet && source !== undefined ? alphabet.toSource(input.value, source, '') : input.value;
+    }
+
     function collectPayload(item) {
         const wordId = parseInt(item && item.word_id ? item.word_id : 0, 10) || 0;
 
@@ -644,9 +663,10 @@
                 return;
             }
 
+            const input = $recording.find('[data-recording-field="text"]').get(0);
             recordings.push({
                 id: recordingId,
-                text: ($recording.find('[data-recording-field="text"]').val() || '').toString(),
+                text: textForStorage(input),
                 translation: ($recording.find('[data-recording-field="translation"]').val() || '').toString(),
                 ipa: ($recording.find('[data-recording-field="ipa"]').val() || '').toString()
             });
@@ -657,7 +677,7 @@
             nonce: nonce,
             word_id: wordId,
             wordset_id: wordsetId,
-            word_text: ($card.find('[data-word-field="word_text"]').val() || '').toString(),
+            word_text: textForStorage($card.find('[data-word-field="word_text"]').get(0)),
             word_translation: ($card.find('[data-word-field="word_translation"]').val() || '').toString(),
             word_note: ($card.find('[data-word-field="word_note"]').val() || '').toString(),
             dictionary_entry_id: dictionaryEntryId,
@@ -867,6 +887,12 @@
         renderCurrentItem();
         setStatus('', '');
     }
+
+    document.addEventListener('lltools:zza-before-switch', function (event) {
+        if (isBusy || $card.find('input, textarea').toArray().some(input => input.value !== input.defaultValue)) {
+            event.preventDefault();
+        }
+    });
 
     $categorySelect.on('change', function () {
         selectedCategory = ($(this).val() || '').toString();

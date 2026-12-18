@@ -1293,13 +1293,11 @@
 
     function getPromptTextValue(word, promptType) {
         if (!word || typeof word !== 'object') return '';
-        if (isTextPromptType(promptType)) {
-            const promptLabel = (typeof word.prompt_label === 'string') ? word.prompt_label.trim() : '';
-            if (promptLabel) return promptLabel;
-        }
+        const promptLabel = isTextPromptType(promptType) && typeof word.prompt_label === 'string' ? word.prompt_label.trim() : '';
         const label = (typeof word.label === 'string') ? word.label.trim() : '';
-        if (label) return label;
-        return (typeof word.title === 'string') ? word.title.trim() : '';
+        const value = promptLabel || label || (typeof word.title === 'string' ? word.title.trim() : '');
+        if (promptLabel && Util?.getPromptTextType?.(promptType) === 'text_translation') return value;
+        return OptionConflicts?.displayWordText ? OptionConflicts.displayWordText(word, value) : value;
     }
 
     function normalizeWordId(value) {

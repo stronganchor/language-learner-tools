@@ -5049,6 +5049,7 @@ function ll_tools_dictionary_query_entry_ids_from_search_meta(
     $search_scope = ll_tools_dictionary_normalize_search_scope($search_scope);
     $wordset_id = max(0, $wordset_id);
     $pos_slug = sanitize_title($pos_slug);
+    $headword_variants = ll_tools_dictionary_zza_headword_variants($lookup, $search_scope);
     $limit = max(0, $limit);
     $allow_contains = !$is_short_query && ll_tools_dictionary_allow_postmeta_contains_fallback(
         $search,
@@ -5095,6 +5096,7 @@ function ll_tools_dictionary_query_entry_ids_from_search_meta(
         'allow_contains' => $allow_contains ? 1 : 0,
         'short_query_mode' => $is_short_query ? 1 : 0,
         'allow_unindexed_apostrophe' => $allow_unindexed_apostrophe_search ? 1 : 0,
+        'headword_variants' => $headword_variants,
         'close_config' => function_exists('ll_tools_dictionary_get_close_match_config_hash')
             ? ll_tools_dictionary_get_close_match_config_hash($wordset_id)
             : '',
@@ -5126,6 +5128,7 @@ function ll_tools_dictionary_query_entry_ids_from_search_meta(
         $search_norm,
         $norm_prefix,
         $norm_contains,
+        $headword_variants,
         $close_variants,
         $apostrophe_variants,
         $is_short_query,
@@ -5189,7 +5192,7 @@ function ll_tools_dictionary_query_entry_ids_from_search_meta(
                 $case_sql[] = 'WHEN lookup_title.meta_value LIKE %s THEN 2';
                 $case_params[] = $lookup_prefix;
 
-                foreach ($close_variants as $variant) {
+                foreach (array_unique(array_merge($headword_variants, $close_variants)) as $variant) {
                     $variant_prefix = $wpdb->esc_like((string) $variant) . '%';
                     $search_clauses[] = 'lookup_title.meta_value = %s';
                     $params[] = (string) $variant;
@@ -5606,7 +5609,7 @@ function ll_tools_dictionary_query_entries(array $args = []): array {
         'preferred_languages' => $preferred_languages,
         'statuses' => $statuses,
         'viewer' => ll_tools_dictionary_viewer_cache_key(),
-        'query_schema' => 8,
+        'query_schema' => function_exists('ll_tools_zza_enabled') && ll_tools_zza_enabled() ? 9 : 8,
         'source_completeness_contract' => 2,
     ];
     $child_scope = ll_tools_child_profile_content_signature();
@@ -6919,8 +6922,21 @@ function ll_tools_dictionary_get_entry_search_rank(int $entry_id, string $term, 
 
     $headword_score = 99;
     $headword_length = PHP_INT_MAX;
+    $headword_variants = ll_tools_dictionary_zza_headword_variants($term_lookup, $scope);
     foreach ($headword_candidates as $candidate) {
         $score = ll_tools_dictionary_lookup_text_score($candidate, $term, $wordset_id);
+        if ($score > 0 && $headword_variants) {
+            $literal = ll_tools_dictionary_entry_normalize_lookup_value($candidate);
+            foreach ($headword_variants as $variant) {
+                if ($literal === $variant) {
+                    $score = 1;
+                    break;
+                }
+                if (strpos($literal, $variant) === 0) {
+                    $score = min(3, $score);
+                }
+            }
+        }
         $length = $measure_length($candidate);
         if ($score < $headword_score || ($score === $headword_score && $length < $headword_length)) {
             $headword_score = $score;

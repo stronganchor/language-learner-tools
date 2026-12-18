@@ -1067,13 +1067,25 @@
             detailHtmlCache.clear();
         };
 
+        // History snapshots are already rendered for the current reader.
+        // Re-parsing their HTML creates new nodes, losing WeakMap identity.
+        const snapshotHtml = () => {
+            if (!window.LLZazaki?.isBedirxan()) {
+                return results.innerHTML;
+            }
+            window.LLZazaki.project(results);
+            const copy = results.cloneNode(true);
+            copy.querySelectorAll('[data-ll-zza]').forEach(node => node.removeAttribute('data-ll-zza'));
+            return copy.innerHTML;
+        };
+
         const ensureBrowseSnapshot = () => {
             if (browseSnapshot && detailActive) {
                 return;
             }
 
             browseSnapshot = {
-                html: results.innerHTML,
+                html: snapshotHtml(),
                 url: window.location.href,
                 scrollY: Math.max(0, window.scrollY || window.pageYOffset || 0),
                 toolbarClassName: toolbar.className,
@@ -1089,7 +1101,7 @@
             try {
                 const url = new URL(window.location.href);
                 if (url.searchParams.has('ll_dictionary_entry')) {
-                    detailHtmlCache.set(String(window.location.href), results.innerHTML);
+                    detailHtmlCache.set(String(window.location.href), snapshotHtml());
                 }
             } catch (error) {
                 // Ignore malformed or opaque test-page URLs.

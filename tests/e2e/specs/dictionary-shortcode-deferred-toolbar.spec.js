@@ -628,6 +628,62 @@ test('does not let an older malformed response replace newer results', async ({ 
   await expect(page.locator('[data-ll-dictionary-results-retry]')).toHaveCount(0);
 });
 
+async function loadZazakiReader(page) {
+  await page.evaluate(() => {
+    window.llZzaConfig = {
+      stored: 'bedirxan', account: true, admin: false, i18n: { label: 'Zazaki alphabet' }, targetSets: [7970]
+    };
+  });
+  for (const file of ['zazaki-alphabet', 'zazaki-extras']) {
+    await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/' + file + '.js') });
+  }
+}
+
+test('Zazaki dictionary history preserves one projection of the source spelling', async ({ page }) => {
+  await mountDictionaryHarness(page);
+  await loadZazakiReader(page);
+  await page.locator('#ll-dictionary-search').fill('xila');
+  const title = page.locator('.ll-dictionary__title');
+  await expect(title).toContainText('Preview:xila');
+  await title.evaluate(node => { node.innerHTML = '<span data-ll-zza>ğıla</span>'; });
+  await expect(title).toHaveText('xila');
+  await page.locator('[data-ll-dictionary-detail-link]').click();
+  await expect(page.locator('[data-ll-dictionary-results]')).toContainText('Detail:77');
+  await page.locator('[data-ll-dictionary-back]').click();
+  await expect(title).toHaveText('xila');
+  await expect(page.locator('#ll-dictionary-search')).toHaveValue('xila');
+});
+
+test('Atlas and article labels preserve group identity, original evidence and IPA', async ({ page }) => {
+  await page.setContent(`
+    <div class="ll-ezafe-example-table"><table><tbody>
+      <tr class="ll-interlinear-shortcode__token-row--morph"><td>qıcık</td></tr>
+      <tr class="ll-interlinear-shortcode__ipa"><td>i ı ğ</td></tr>
+      <tr class="ll-interlinear-shortcode__token-row--gloss"><td>oğul</td></tr>
+    </tbody></table></div>
+    <div data-zda-root id="zda-app" lang="tr">
+      <script type="application/json" class="zda-config">{"project":{"dataset_id":"zazaki-survey"}}</script>
+      <section class="zda-pronunciation-group" data-pronunciation-group="old-id">
+        <header class="zda-group-heading"><h4>ğıla</h4><span class="zda-ipa">[i]</span></header>
+        <div class="zda-alternative"><strong>Dayki</strong></div>
+        <span class="zda-source-text">ğıla</span>
+      </section>
+    </div>
+    <div data-zda-root data-collection="historical"><span class="zda-alternative"><strong>Dayki</strong></span></div>
+  `);
+  await loadZazakiReader(page);
+  await page.locator('#zda-app').evaluate(root => {
+    root.insertAdjacentHTML('beforeend', '<span class="zda-map-form-segment" data-map-form="ğıla">ğıla</span>');
+  });
+  await expect(page.locator('.zda-map-form-segment')).toHaveText('xila');
+  await expect(page.locator('.zda-map-form-segment')).toHaveAttribute('data-map-form', 'ğıla');
+  await expect(page.locator('[data-pronunciation-group="old-id"] h4')).toHaveText('xila');
+  await expect(page.locator('.zda-ipa')).toHaveText('[i]');
+  await expect(page.locator('.zda-source-text')).toHaveText('ğıla');
+  await expect(page.locator('.zda-alternative strong')).toHaveText(['Daykî', 'Dayki']);
+  await expect(page.locator('td')).toHaveText(['qicik', 'i ı ğ', 'oğul']);
+});
+
 test('opens entry details in place and restores the live search results', async ({ page }) => {
   await mountDictionaryHarness(page);
 

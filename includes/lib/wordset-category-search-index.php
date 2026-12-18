@@ -2374,6 +2374,14 @@ function ll_tools_wordset_category_search_get_index_rows(
     return $rows;
 }
 
+/** Search stores the raw WP title and legacy translation, not the resolved quiz labels. */
+function ll_tools_wordset_category_search_zza_field(int $wordset_id): string {
+    if (!function_exists('ll_tools_zza_target_wordset') || !ll_tools_zza_target_wordset($wordset_id)) {
+        return '';
+    }
+    return ll_tools_get_wordset_title_language_role([$wordset_id]) === 'translation' ? 'translation' : 'title';
+}
+
 /**
  * Query materialized category matches without hydrating the whole wordset.
  *
@@ -2441,6 +2449,18 @@ function ll_tools_wordset_category_search_query_matches(
         $prefix_like,
         $prefix_like
     );
+    // Both i spellings already fold in the index. An x also matches a literal ğ in
+    // the Zazaki source, never an ordinary g or the Turkish side of the card.
+    $zza_field = strpos($query, 'x') !== false ? ll_tools_wordset_category_search_zza_field($wordset_id) : '';
+    $alias_condition = '';
+    if ($zza_field !== '') {
+        $column = $zza_field === 'title' ? 'title_value' : 'translation_value';
+        $alias = "LOWER(REPLACE(REPLACE(REPLACE({$column}, 'ğ', 'x'), 'Ğ', 'X'), 'ı', 'i'))";
+        $eligible = "title_value <> '' AND translation_value <> '' AND title_value <> translation_value
+            AND (INSTR(BINARY {$column}, 'ğ') OR INSTR(BINARY {$column}, 'Ğ'))";
+        $alias_condition = $wpdb->prepare(" OR ({$eligible} AND {$alias} LIKE %s)", $contains_like);
+        $whole_condition .= $wpdb->prepare(" OR ({$eligible} AND {$alias} = %s)", $query);
+    }
     $rank_expression = "CASE
         WHEN {$whole_condition} THEN 400
         WHEN {$exact_condition} THEN 300
@@ -2462,7 +2482,7 @@ function ll_tools_wordset_category_search_query_matches(
             WHERE wordset_id = %d
               AND generation = %s
               AND category_id IN ({$category_placeholders})
-              AND (title_normalized LIKE %s OR translation_normalized LIKE %s)
+              AND (title_normalized LIKE %s OR translation_normalized LIKE %s{$alias_condition})
             GROUP BY category_id
             ORDER BY category_id ASC
         ";
@@ -2591,6 +2611,15 @@ function ll_tools_wordset_category_search_query_matches(
         $translation_rank = function_exists('ll_tools_wordset_page_category_search_text_match_rank')
             ? ll_tools_wordset_page_category_search_text_match_rank($translation, $query)
             : 100;
+        if ($zza_field !== '' && $title !== '' && $translation !== '' && $title !== $translation) {
+            $target = $zza_field === 'title' ? $title : $translation;
+            $alias_rank = ll_tools_wordset_page_category_search_text_match_rank(ll_tools_zza_bedirxan($target), $query);
+            if ($zza_field === 'title') {
+                $title_rank = max($title_rank, $alias_rank);
+            } else {
+                $translation_rank = max($translation_rank, $alias_rank);
+            }
+        }
         $rank = max($title_rank, $translation_rank);
         if ($rank <= 0) {
             continue;

@@ -758,6 +758,31 @@ async function deferPreparedTextWrites(page) {
   });
 }
 
+test('Bedirxan recorder sends source target text, keeps translation intact and guards retained audio', async ({ page }) => {
+  await mountRecorder(page, { assemblyEnabled: false, stopDelayMs: 100, firstUploadError: 'Upload rejected', wordsetIds: [7970] });
+  await page.evaluate(() => {
+    window.llZzaConfig = { account: true, stored: 'bedirxan', targetSets: [7970] };
+    window.trySwitch = () => document.dispatchEvent(new Event('lltools:zza-before-switch', { cancelable: true }));
+  });
+  await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/zazaki-alphabet.js') });
+  expect(await page.evaluate(() => window.trySwitch())).toBe(true);
+  await recordNewWord(page);
+  const target = page.locator('#ll-new-word-text-target');
+  await target.fill('Daykî xîyar');
+  await page.locator('#ll-new-word-text-translation').fill('İç');
+  expect(await page.evaluate(() => window.trySwitch())).toBe(false);
+  await page.locator('#ll-new-word-start').click();
+  await expect(page.locator('#ll-new-word-status')).toContainText('Upload rejected');
+  expect(await page.evaluate(() => Object.fromEntries(window.__llTestState.preparePayloads[0])))
+    .toMatchObject({ word_text_target: 'Dayki xiyar', word_text_translation: 'İç' });
+  await target.fill('Daykî xîyari');
+  await target.blur();
+  await expect.poll(() => page.evaluate(() => window.__llTestState.textServer.target)).toBe('Dayki xiyarı');
+  expect(await page.evaluate(() => window.__llTestState.textServer.translation)).toBe('İç');
+  await expect(target).toHaveValue('Daykî xîyari');
+  expect(await page.evaluate(() => window.trySwitch())).toBe(false);
+});
+
 test('prepared-word autosaves coalesce newer edits and Save waits for the latest acknowledgement', async ({ page }) => {
   await prepareRetainedNewWord(page);
   await deferPreparedTextWrites(page);

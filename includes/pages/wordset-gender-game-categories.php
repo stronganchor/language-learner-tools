@@ -482,6 +482,7 @@ function ll_tools_gender_game_category_payload(
             'gender' => $key,
             'genderRole' => $options[$key]['role'],
             'wordText' => $word_text,
+            'wordTextFromIsolation' => !empty($isolation['text']),
             'image' => $photo ? (esc_url_raw((string) ($image['url'] ?? ''), ['http', 'https']) ?: $photo['imageUrl']) : '',
             'isolation' => $isolation['url'] ?? '',
             'sentence' => $answer['url'] ?? '',

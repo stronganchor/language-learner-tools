@@ -2319,6 +2319,25 @@ function ll_tools_dictionary_render_result_detail_action(string $detail_url, int
 }
 
 /**
+ * Only the two known Jacobson-based imports can be respelled. An entry can
+ * have several sources, and a quotation or another dictionary may already
+ * use î. Leave those readings, their citations and all editable values alone.
+ */
+function ll_tools_dictionary_display_spelling(string $text, array $sources): string {
+    $escaped = esc_html($text);
+    if (!$sources || !function_exists('ll_tools_zza_markup') || preg_match('/[îÎ]|[iI]\x{0302}/u', $text)) {
+        return $escaped;
+    }
+    foreach ($sources as $source) {
+        if (!in_array($source['id'] ?? '', ['dezd', 'harun', 'harun-turgut'], true)
+            && !in_array($source['label'] ?? '', ['DEZD - Kirmancki Dictionary', 'Palu - Bingöl Harun Turgut'], true)) {
+            return $escaped;
+        }
+    }
+    return ll_tools_zza_markup($escaped);
+}
+
+/**
  * @param array<string,mixed> $item
  */
 function ll_tools_dictionary_render_result_card(array $item, string $detail_url = ''): string {
@@ -2351,10 +2370,11 @@ function ll_tools_dictionary_render_result_card(array $item, string $detail_url 
     $html .= '<div class="ll-dictionary__card-head">';
     $html .= '<div class="ll-dictionary__title-wrap">';
     $html .= '<h3 class="ll-dictionary__title">';
+    $title_html = ll_tools_dictionary_display_spelling($title, $sources);
     if ($detail_url !== '') {
-        $html .= '<a class="ll-dictionary__title-link" href="' . esc_url($detail_url) . '" data-ll-dictionary-detail-link' . ($entry_id > 0 ? ' data-entry-id="' . esc_attr((string) $entry_id) . '"' : '') . '>' . esc_html($title) . '</a>';
+        $html .= '<a class="ll-dictionary__title-link" href="' . esc_url($detail_url) . '" data-ll-dictionary-detail-link' . ($entry_id > 0 ? ' data-entry-id="' . esc_attr((string) $entry_id) . '"' : '') . '>' . $title_html . '</a>';
     } else {
-        $html .= esc_html($title);
+        $html .= $title_html;
     }
     $html .= '</h3>';
     if (empty($visible_translation_groups) && $translation !== '') {
@@ -2490,7 +2510,11 @@ function ll_tools_dictionary_render_result_card(array $item, string $detail_url 
                 continue;
             }
             $html .= '<span class="ll-dictionary__chip">';
-            $html .= '<span class="ll-dictionary__chip-word">' . esc_html($word_text) . '</span>';
+            $word_html = esc_html($word_text);
+            if (function_exists('ll_tools_zza_target_wordset') && ll_tools_zza_target_wordset((int) ($word['wordset_id'] ?? 0))) {
+                $word_html = ll_tools_zza_markup($word_html);
+            }
+            $html .= '<span class="ll-dictionary__chip-word">' . $word_html . '</span>';
             if ($translation_text !== '') {
                 $html .= '<span class="ll-dictionary__chip-translation">' . esc_html($translation_text) . '</span>';
             }
@@ -2658,7 +2682,7 @@ function ll_tools_dictionary_render_detail_view(int $entry_id, string $base_url,
     if ($can_inline_edit) {
         $html .= ll_tools_dictionary_render_inline_title_editor($entry_id, $title);
     } else {
-        $html .= '<h3 class="ll-dictionary__detail-title">' . esc_html($title) . '</h3>';
+        $html .= '<h3 class="ll-dictionary__detail-title">' . ll_tools_dictionary_display_spelling($title, $sources) . '</h3>';
     }
     if (empty($translation_groups) && ($summary !== '' || $can_inline_edit)) {
         $html .= '<div class="ll-dictionary__detail-summary-wrap">';
@@ -2815,7 +2839,7 @@ function ll_tools_dictionary_render_detail_view(int $entry_id, string $base_url,
             }
 
             $html .= '<li class="ll-dictionary__example-item">';
-            $html .= '<p class="ll-dictionary__example-text">' . esc_html($example_text) . '</p>';
+            $html .= '<p class="ll-dictionary__example-text">' . ll_tools_dictionary_display_spelling($example_text, $sources) . '</p>';
             if ($translation_text !== '') {
                 $html .= '<p class="ll-dictionary__example-translation">' . esc_html($translation_text) . '</p>';
             }

@@ -27622,6 +27622,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         'nonce' => ($category_search_token !== '') ? wp_create_nonce('ll_tools_wordset_page_category_search') : '',
         'token' => $category_search_token,
         'wordsetId' => $wordset_id,
+        'zzaField' => ll_tools_wordset_category_search_zza_field($wordset_id),
         'minQueryLength' => 1,
     ] : [];
     // Keep the regular catalog usable if a private, expiring progress scope could not be stored.

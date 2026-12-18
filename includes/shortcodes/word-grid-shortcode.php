@@ -2240,7 +2240,7 @@ function ll_tools_word_grid_render_inline_title_editor(array $args): string {
             title="<?php echo esc_attr($trigger_label); ?>">
             <span
                 class="<?php echo esc_attr($display_class); ?>"
-                <?php echo $display_attr; ?>
+                <?php echo $display_attr; ?><?php if (!empty($args['zazaki'])) : ?> data-ll-zza<?php endif; ?>
                 dir="auto"
                 <?php if ($is_empty) : ?>hidden<?php endif; ?>><?php echo $display_html; ?></span>
             <span
@@ -6461,9 +6461,12 @@ function ll_tools_word_grid_render_for_context(
             $show_inline_title_edit = $can_edit_words
                 && ll_tools_word_grid_is_lesson_context($context)
                 && !$hide_text_for_word;
+            $zazaki_title = function_exists('ll_tools_zza_target_pair')
+                && ll_tools_zza_target_pair($wordset_id, $word_text, $translation_text);
             if ($show_inline_title_edit) {
                 $title_row_html .= ll_tools_word_grid_render_inline_title_editor([
                     'field' => 'word',
+                    'zazaki' => $zazaki_title,
                     'value' => $word_text,
                     'editor_id' => 'll-word-inline-editor-word-' . $word_id,
                     'input_id' => 'll-word-inline-input-word-' . $word_id,
@@ -6481,7 +6484,7 @@ function ll_tools_word_grid_render_for_context(
                     'placeholder' => $edit_labels['add_translation'],
                 ]);
             } else {
-                $title_row_html .= '<span class="ll-word-text" data-ll-word-text dir="auto">' . ll_tools_esc_html_display($word_text) . '</span>';
+                $title_row_html .= '<span class="ll-word-text" data-ll-word-text dir="auto"' . ($zazaki_title ? ' data-ll-zza' : '') . '>' . ll_tools_esc_html_display($word_text) . '</span>';
                 $title_row_html .= '<span class="ll-word-translation" data-ll-word-translation dir="auto">' . ll_tools_esc_html_display($translation_text) . '</span>';
             }
             $title_row_html .= '</h3>';
@@ -7073,7 +7076,7 @@ function ll_tools_word_grid_render_for_context(
                                 if (!empty($row_review_fields['recording_text'])) {
                                     $text_class .= ' ll-word-recording-text-main--needs-review';
                                 }
-                                $recordings_html .= '<span class="' . esc_attr($text_class) . '" dir="auto">' . ll_tools_esc_html_display($row['text']) . '</span>';
+                                $recordings_html .= '<span class="' . esc_attr($text_class) . '" dir="auto" data-ll-zza>' . ll_tools_esc_html_display($row['text']) . '</span>';
                             }
                             if (!empty($row['translation'])) {
                                 $recordings_html .= '<span class="ll-word-recording-text-translation" dir="auto">' . ll_tools_esc_html_display($row['translation']) . '</span>';

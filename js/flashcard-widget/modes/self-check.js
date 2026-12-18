@@ -1290,7 +1290,7 @@
                 $('<div>', {
                     class: 'll-study-check-answer-word',
                     'data-ll-self-check-expected': '',
-                    text: reference.text,
+                    text: root.LLZazaki?.display(reference.text) ?? reference.text,
                     dir: 'auto'
                 }).appendTo($clip);
             }
@@ -1339,7 +1339,8 @@
                 $heard.removeClass('is-loading').removeAttr('aria-busy');
                 $score.removeClass('is-loading').removeAttr('aria-hidden').prop('hidden', true);
                 const $expected = $comparison.find('[data-ll-self-check-expected]').first();
-                const heard = String(feedback?.heard || '').trim();
+                const transcript = String(feedback?.heard || '').trim();
+                const heard = root.LLZazaki?.display(transcript) ?? transcript;
                 const expected = $expected.text().trim();
                 if (heard) {
                     const differences = expected ? SelfCheckShared.spellingDifferences(heard, expected) : null;

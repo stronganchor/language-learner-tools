@@ -2,6 +2,34 @@
     'use strict';
 
     const cfg = window.llIpaKeyboardAdmin || {};
+    const alphabet = window.LLZazaki;
+
+    function displayedWordTitle(recording) {
+        const title = recording?.word_text || '';
+        return alphabet?.isTargetPair(currentWordsetId, title, recording?.word_translation)
+            ? alphabet.display(title) : title;
+    }
+
+    function displayRecordingText(value) {
+        return alphabet ? alphabet.display(value) : value;
+    }
+
+    // Compare and restore drafts in the displayed alphabet. Only the request
+    // and cached recording payloads use the canonical recording text.
+    function sourceRecordingText($row, values) {
+        if (!alphabet || !alphabet.isBedirxan()) return values.recordingText;
+        const input = getSearchRowInputForField($row, 'recording_text').get(0);
+        // A suggestion already supplies a canonical spelling, including
+        // distinctions that collapse to the same x in the selected alphabet.
+        if (values.suggestedSource !== undefined && values.recordingText === displayRecordingText(values.suggestedSource)) {
+            return values.suggestedSource;
+        }
+        const source = input.dataset.llZzaOriginal;
+        if (source !== undefined && values.recordingText === displayRecordingText(source)) return source;
+        const reviewedIpa = $row.attr('data-review-ipa') === '0' && values.recordingIpa === values.savedIpa
+            ? values.recordingIpa : '';
+        return alphabet.toSource(values.recordingText, source || '', reviewedIpa);
+    }
     const ajaxUrl = cfg.ajaxUrl || '';
     const nonce = cfg.nonce || '';
     const i18n = cfg.i18n || {};
@@ -1669,7 +1697,7 @@
 
     function buildRecordingRow(rec) {
         const recordingId = parseInt(rec && rec.recording_id, 10) || 0;
-        const wordText = rec && rec.word_text ? rec.word_text : '';
+        const wordText = displayedWordTitle(rec);
         const wordTranslation = rec && rec.word_translation ? rec.word_translation : '';
         const recordingText = rec && rec.recording_text ? rec.recording_text : '';
         const recordingTranslation = rec && rec.recording_translation ? rec.recording_translation : '';
@@ -1692,7 +1720,7 @@
 
         const $textCell = $('<td>');
         if (recordingText) {
-            $textCell.text(recordingText);
+            $textCell.text(displayRecordingText(recordingText));
             if (recordingTranslation) {
                 $textCell.append(
                     $('<span>', { class: 'll-ipa-translation', text: ' (' + recordingTranslation + ')' })
@@ -1787,7 +1815,7 @@
         const $list = $('<div>', { class: 'll-ipa-summary-samples-list' });
         list.forEach(function (sample) {
             const $item = $('<div>', { class: 'll-ipa-summary-sample' });
-            const label = sample && sample.word_text ? sample.word_text : t('untitled', '(Untitled)');
+            const label = displayedWordTitle(sample) || t('untitled', '(Untitled)');
             if (sample && sample.word_edit_link) {
                 $item.append($('<a>', {
                     href: sample.word_edit_link,
@@ -1799,7 +1827,7 @@
                 $item.append($('<span>', { class: 'll-ipa-summary-sample-link', text: label }));
             }
             if (sample && sample.recording_text) {
-                $item.append($('<span>', { class: 'll-ipa-summary-sample-text', text: sample.recording_text }));
+                $item.append($('<span>', { class: 'll-ipa-summary-sample-text', text: displayRecordingText(sample.recording_text) }));
             }
             if (sample && sample.recording_ipa) {
                 $item.append($('<span>', {
@@ -2339,12 +2367,12 @@
         const rows = [
             {
                 label: t('orthographyIssueActual', 'Saved text'),
-                text: detail.actual_text || '',
+                text: displayRecordingText(detail.actual_text || ''),
                 spans: detail.actual_spans || []
             },
             {
                 label: t('orthographyIssuePredicted', 'Suggested text'),
-                text: detail.suggested_text || '',
+                text: displayRecordingText(detail.suggested_text || ''),
                 spans: detail.suggested_spans || []
             },
             {
@@ -3285,7 +3313,7 @@
 
         const value = ($input.val() || '').toString();
         const referenceText = field === 'recording_text'
-            ? (detail.actual_text || '')
+            ? displayRecordingText(detail.actual_text || '')
             : (detail.ipa_text || '');
         const spans = field === 'recording_text'
             ? (detail.actual_spans || [])
@@ -3330,7 +3358,7 @@
                 'data-suggestion-value': detail.suggested_text
             }).append(buildSuggestionChipLabel(
                 labelTemplate,
-                detail.suggested_text,
+                displayRecordingText(detail.suggested_text),
                 suggestedSpans
             )));
         }
@@ -3511,12 +3539,12 @@
                 class: 'll-ipa-search-word-link',
                 href: rec.word_edit_link,
                 target: '_blank',
-                text: rec.word_text || t('untitled', '(Untitled)')
+                text: displayedWordTitle(rec) || t('untitled', '(Untitled)')
             }));
         } else {
             $wordTitleRow.append($('<span>', {
                 class: 'll-ipa-search-word-link',
-                text: rec.word_text || t('untitled', '(Untitled)')
+                text: displayedWordTitle(rec) || t('untitled', '(Untitled)')
             }));
         }
         if (currentCanEdit) {
@@ -3560,7 +3588,9 @@
             rows: 2,
             disabled: !currentCanEdit,
             'aria-label': t('searchReviewTextLabel', 'Orthography')
-        }).val(textValue).attr('data-saved-value', textValue);
+        }).val(textValue);
+        if (alphabet) alphabet.bindInput($textInput[0], textValue);
+        $textInput.attr('data-saved-value', $textInput.val());
         const $ipaInput = $('<textarea>', {
             class: 'll-ipa-search-input-field ll-ipa-search-ipa-input',
             rows: 2,
@@ -3891,7 +3921,7 @@
 
     function buildOrthographyWordMeta(item) {
         const $wrap = $('<div>', { class: 'll-ipa-orthography-word-meta' });
-        const title = item && item.word_text ? item.word_text : t('untitled', '(Untitled)');
+        const title = displayedWordTitle(item) || t('untitled', '(Untitled)');
         if (item && item.word_edit_link) {
             $wrap.append($('<a>', {
                 class: 'll-ipa-orthography-word-link',
@@ -3925,7 +3955,7 @@
         const $list = $('<div>', { class: 'll-ipa-orthography-examples-list' });
         list.forEach(function (sample) {
             const $item = $('<div>', { class: 'll-ipa-orthography-example' });
-            const title = sample && sample.word_text ? sample.word_text : t('untitled', '(Untitled)');
+            const title = displayedWordTitle(sample) || t('untitled', '(Untitled)');
             if (sample && sample.word_edit_link) {
                 $item.append($('<a>', {
                     class: 'll-ipa-orthography-example-link',
@@ -3945,7 +3975,7 @@
             if (sample && sample.recording_text) {
                 $item.append($('<div>', {
                     class: 'll-ipa-orthography-example-line',
-                    text: t('orthographyIssueActual', 'Saved text') + ': ' + sample.recording_text
+                    text: t('orthographyIssueActual', 'Saved text') + ': ' + displayRecordingText(sample.recording_text)
                 }));
             }
             if (sample && sample.recording_ipa) {
@@ -4261,14 +4291,14 @@
             )));
             $tr.append($('<td>').append(row && row.recording_text
                 ? buildHighlightedText(
-                    row.recording_text,
+                    displayRecordingText(row.recording_text),
                     mismatch && Array.isArray(mismatch.actual_spans) ? mismatch.actual_spans : [],
                     'll-ipa-orthography-mismatch-text'
                 )
                 : document.createTextNode('—')
             ));
             const $predictedCell = $('<td>');
-            const predictedText = row && row.predicted_text ? row.predicted_text : '';
+            const predictedText = row && row.predicted_text ? displayRecordingText(row.predicted_text) : '';
             $predictedCell.append($('<div>').append(predictedText
                 ? buildHighlightedText(
                     predictedText,
@@ -4401,7 +4431,7 @@
                 text: row && row.recording_ipa ? row.recording_ipa : ''
             }));
             $tr.append($('<td>', {
-                text: row && row.predicted_text ? row.predicted_text : '—'
+                text: row && row.predicted_text ? displayRecordingText(row.predicted_text) : '—'
             }));
             $tr.append($('<td>', {
                 text: canConvert ? '' : t('orthographyConvertCannot', 'Needs more rules')
@@ -4672,7 +4702,7 @@
         const $newRow = replaceSearchRow($row, rec);
         const currentValues = getSearchRowValues($newRow);
         replaceCurrentSearchPayloadRecording($.extend({}, rec, {
-            recording_text: currentValues.recordingText,
+            recording_text: sourceRecordingText($newRow, currentValues),
             recording_ipa: currentValues.recordingIpa
         }));
         return $newRow;
@@ -5179,6 +5209,7 @@
         return {
             recordingId: parseInt($row.attr('data-recording-id'), 10) || 0,
             recordingText: ($textInput.val() || '').toString(),
+            suggestedSource: $textInput.data('llZzaSuggestion'),
             recordingIpa: ($ipaInput.val() || '').toString(),
             savedText: ($textInput.attr('data-saved-value') || '').toString(),
             savedIpa: ($ipaInput.attr('data-saved-value') || '').toString()
@@ -5187,7 +5218,8 @@
 
     function searchRowHasUnsavedChanges($row) {
         const values = getSearchRowValues($row);
-        return values.recordingText !== values.savedText || values.recordingIpa !== values.savedIpa;
+        return values.recordingText !== values.savedText || values.recordingIpa !== values.savedIpa
+            || (values.suggestedSource !== undefined && values.recordingText === displayRecordingText(values.suggestedSource));
     }
 
     function getWindowScrollState() {
@@ -5366,7 +5398,10 @@
         }
 
         lockSearchRowLayout($row);
-        $input.val(nextValue);
+        if (normalizedField === 'recording_text' && alphabet?.isBedirxan()) {
+            $input.data('llZzaSuggestion', nextValue);
+        }
+        $input.val(normalizedField === 'recording_text' ? displayRecordingText(nextValue) : nextValue);
         const $fieldBlock = $row.find(getSearchReviewFieldSelector(normalizedField)).first();
         $fieldBlock.find('.ll-ipa-search-field-suggestions').remove();
 
@@ -5577,12 +5612,13 @@
         $row.data('llSearchRowPending', false);
         setSearchRowSaveState($row, 'saving', t('saving', 'Saving...'));
 
+        const sourceText = sourceRecordingText($row, values);
         $.post(ajaxUrl, {
             action: 'll_tools_update_ipa_keyboard_recording',
             nonce: nonce,
             wordset_id: requestWordsetId,
             recording_id: values.recordingId,
-            recording_text: values.recordingText,
+            recording_text: sourceText,
             recording_ipa: values.recordingIpa
         }).done(function (response) {
             if (requestWordsetId !== currentWordsetId) { return; }
@@ -5599,10 +5635,20 @@
             const data = response.data || {};
             const latestValues = getSearchRowValues($row);
             const rowChangedAfterSubmit = latestValues.recordingText !== values.recordingText
-                || latestValues.recordingIpa !== values.recordingIpa;
+                || latestValues.recordingIpa !== values.recordingIpa
+                || latestValues.suggestedSource !== values.suggestedSource;
+            if (values.suggestedSource !== undefined && latestValues.suggestedSource === values.suggestedSource) {
+                const $text = getSearchRowInputForField($row, 'recording_text').removeData('llZzaSuggestion');
+                if (latestValues.recordingText === values.recordingText) $text[0].dataset.llZzaOriginal = sourceText;
+            }
             markTabsDirty(['map', 'symbols', 'orthography']);
 
             if (rowChangedAfterSubmit) {
+                // Advance the saved values, but keep the source the user saw
+                // until their latest draft is saved. Reverting x must restore
+                // the original ğ even if the intermediate edit removed it.
+                getSearchRowInputForField($row, 'recording_text').attr('data-saved-value', values.recordingText);
+                getSearchRowInputForField($row, 'recording_ipa').attr('data-saved-value', values.recordingIpa);
                 $row.data('llSearchRowPending', true);
                 setSearchRowDirtyState($row, true);
                 setSearchRowSaveState($row, 'saving', t('saving', 'Saving...'));
@@ -5621,6 +5667,7 @@
                 setSearchRowSaveState($newRow, 'saved', t('saved', 'Saved.'));
                 restoreSearchRowFocusState($newRow, focusState);
             } else {
+                if (alphabet) getSearchRowInputForField($row, 'recording_text')[0].dataset.llZzaOriginal = sourceText;
                 updateSearchRowSavedValues($row);
                 updateSearchRowValidation($row, data.validation || null);
                 setSearchRowSaveState($row, 'saved', t('saved', 'Saved.'));
@@ -6522,6 +6569,10 @@
     }
 
     $(window).on('resize.llIpaKeyboardAdmin', handleIpaViewportChange);
+
+    document.addEventListener('lltools:zza-before-switch', function (event) {
+        if (searchHasPendingDrafts()) event.preventDefault();
+    });
 
     window.addEventListener('beforeunload', function (event) {
         if (searchHasPendingDrafts()) {

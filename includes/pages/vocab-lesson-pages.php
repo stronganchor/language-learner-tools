@@ -1591,7 +1591,17 @@ function ll_tools_vocab_lesson_render_prompt_card_audio_button(string $audio_url
     return $html;
 }
 
-function ll_tools_vocab_lesson_render_prompt_card_text_stack(array $parts, string $class_name): string {
+/** Only project a translated target, or the already-visible text of an isolation. */
+function ll_tools_vocab_lesson_is_zza_label(int $wordset_id, array $parts, string $label, array $audio = []): bool {
+    if (!function_exists('ll_tools_zza_enabled') || !ll_tools_zza_enabled() || $label === '' || $label !== ($parts['text'] ?? '')) {
+        return false;
+    }
+    $translation = trim((string) ($parts['translation'] ?? ''));
+    return ($translation !== '' && $translation !== $label && ll_tools_zza_target_wordset($wordset_id))
+        || (($audio['recording_type'] ?? '') === 'isolation' && trim((string) ($audio['recording_text'] ?? '')) === $label);
+}
+
+function ll_tools_vocab_lesson_render_prompt_card_text_stack(array $parts, string $class_name, bool $is_zza = false): string {
     $text = trim((string) ($parts['text'] ?? ''));
     $translation = trim((string) ($parts['translation'] ?? ''));
     $transcription = trim((string) ($parts['transcription'] ?? ''));
@@ -1602,7 +1612,7 @@ function ll_tools_vocab_lesson_render_prompt_card_text_stack(array $parts, strin
 
     $html = '<span class="' . esc_attr($class_name) . '">';
     if ($text !== '') {
-        $html .= '<span class="' . esc_attr($class_name . '-main') . '" dir="auto">' . ll_tools_esc_html_display($text) . '</span>';
+        $html .= '<span class="' . esc_attr($class_name . '-main') . '" dir="auto"' . ($is_zza ? ' data-ll-zza' : '') . '>' . ll_tools_esc_html_display($text) . '</span>';
     }
     if ($translation !== '') {
         $html .= '<span class="' . esc_attr($class_name . '-translation') . '" dir="auto">' . ll_tools_esc_html_display($translation) . '</span>';
@@ -1897,7 +1907,7 @@ function ll_tools_render_vocab_lesson_prompt_cards_grid(
                     <?php endif; ?>
                     <div class="ll-word-title-row">
                         <h3 class="word-title">
-                            <span class="ll-word-text" data-ll-word-text dir="auto"><?php echo function_exists('ll_tools_esc_html_display') ? ll_tools_esc_html_display($word_text) : esc_html($word_text); ?></span>
+                            <span class="ll-word-text" data-ll-word-text dir="auto"<?php if (ll_tools_vocab_lesson_is_zza_label($wordset_id, $answer_parts, $word_text)) echo ' data-ll-zza'; ?>><?php echo function_exists('ll_tools_esc_html_display') ? ll_tools_esc_html_display($word_text) : esc_html($word_text); ?></span>
                             <?php if ($translation_text !== '' && $translation_text !== $word_text) : ?>
                                 <span class="ll-word-translation" data-ll-word-translation dir="auto"><?php echo function_exists('ll_tools_esc_html_display') ? ll_tools_esc_html_display($translation_text) : esc_html($translation_text); ?></span>
                             <?php endif; ?>
@@ -1947,7 +1957,7 @@ function ll_tools_render_vocab_lesson_prompt_cards_grid(
                                         <?php endif; ?>
                                     </span>
                                     <?php if ($answer_label !== '') : ?>
-                                        <figcaption class="ll-vocab-image-choice-referent__label" dir="auto"><?php echo function_exists('ll_tools_esc_html_display') ? ll_tools_esc_html_display($answer_label) : esc_html($answer_label); ?></figcaption>
+                                        <figcaption class="ll-vocab-image-choice-referent__label" dir="auto"<?php if (ll_tools_vocab_lesson_is_zza_label($wordset_id, $answer_parts, $answer_label)) echo ' data-ll-zza'; ?>><?php echo function_exists('ll_tools_esc_html_display') ? ll_tools_esc_html_display($answer_label) : esc_html($answer_label); ?></figcaption>
                                     <?php endif; ?>
                                 </figure>
                             </div>
@@ -1990,7 +2000,7 @@ function ll_tools_render_vocab_lesson_prompt_cards_grid(
                                         <?php endif; ?>
                                     </span>
                                     <?php if ($answer_label !== '') : ?>
-                                        <figcaption class="ll-vocab-image-choice-option__label" dir="auto"><?php echo function_exists('ll_tools_esc_html_display') ? ll_tools_esc_html_display($answer_label) : esc_html($answer_label); ?></figcaption>
+                                        <figcaption class="ll-vocab-image-choice-option__label" dir="auto"<?php if (ll_tools_vocab_lesson_is_zza_label($wordset_id, $answer_parts, $answer_label)) echo ' data-ll-zza'; ?>><?php echo function_exists('ll_tools_esc_html_display') ? ll_tools_esc_html_display($answer_label) : esc_html($answer_label); ?></figcaption>
                                     <?php endif; ?>
                                 </figure>
                             <?php endforeach; ?>
@@ -2065,7 +2075,11 @@ function ll_tools_render_vocab_lesson_prompt_cards_grid(
                                     (int) ($answer_audio['id'] ?? 0)
                                 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
                                 ?>
-                                <?php echo ll_tools_vocab_lesson_render_prompt_card_text_stack($answer_parts, 'll-vocab-prompt-card-answer__text'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                <?php echo ll_tools_vocab_lesson_render_prompt_card_text_stack(
+                                    $answer_parts,
+                                    'll-vocab-prompt-card-answer__text',
+                                    ll_tools_vocab_lesson_is_zza_label($wordset_id, $answer_parts, $answer_parts['text'], $answer_audio)
+                                ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                             </div>
                         <?php endforeach; ?>
                     </div>

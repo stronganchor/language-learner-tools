@@ -892,6 +892,31 @@ test('title-only practice options keep target labels despite Turkish recording c
   await expect(page.locator('#ll-tools-flashcard .quiz-text')).toHaveText(['Hirıs', 'Howtsê']);
 });
 
+test('alphabet preference projects only known targets, and detects collisions without changing source words', async ({ page }) => {
+  await page.addScriptTag({ content: optionConflictsSource });
+  await page.addScriptTag({ content: utilSource });
+  await page.evaluate(() => {
+    window.llZzaConfig = {stored: 'bedirxan', account: true, targetSets: [7970]};
+  });
+  await page.addScriptTag({path: path.resolve(__dirname, '../../../js/zazaki-alphabet.js')});
+  const values = await page.evaluate(() => {
+    const word = {id: 1, title: 'Hirıs', label: 'Hirıs', translation: 'Otuz', wordset_ids: [7970]};
+    const util = window.LLFlashcards.Util;
+    const label = row => util.getEffectiveOptionLabel(row, 'text_title', 'audio');
+    const prompt = {id: 2, title: 'İç', label: 'İç', translation: 'Drink', wordset_ids: [8606]};
+    return [
+      label(word), label(prompt), label({...word, translation: ''}),
+      label({...word, translation: '', recording_texts_by_type: {isolation: 'hirıs'}}),
+      util.getEffectiveOptionLabel({...word, translation: 'İki'}, 'text_translation', 'audio'),
+      window.LLToolsOptionConflicts.wordsConflictForOptions(word, {...prompt, title: 'Hîris'}),
+      window.LLToolsOptionConflicts.wordsConflictForOptions(word, {...word, id: 3, translation: ''}),
+      window.LLToolsOptionConflicts.wordsConflictForOptions(word, prompt),
+      word.title, word.label
+    ];
+  });
+  expect(values).toEqual(['Hîris', 'İç', 'Hirıs', 'Hîris', 'İki', true, true, false, 'Hirıs', 'Hirıs']);
+});
+
 test('missing word translation retains the recording then legacy-label fallback', async ({ page }) => {
   await page.goto('about:blank');
   await page.addScriptTag({ content: utilSource });

@@ -2023,7 +2023,13 @@ function ll_tools_text_document_render_reader(array $payload, string $translatio
         }
 
         $rows .= '<div class="ll-text-reader__row">';
-        $rows .= '<div class="ll-text-reader__cell ll-text-reader__cell--source" dir="auto">' . nl2br(esc_html($source_text)) . '</div>';
+        // Lerch witness lines can fall back to the historical text. Only the
+        // modern reading units or explicitly Zazaki fields are display forms.
+        $modern = !empty($unit['zazaki']) || (!empty($payload['reading_units'])
+            && in_array(strtolower($source_label), ['zza', 'zazaki', 'zazaca'], true));
+        $markup = nl2br(esc_html($source_text));
+        $rows .= '<div class="ll-text-reader__cell ll-text-reader__cell--source" dir="auto">'
+            . ($modern && function_exists('ll_tools_zza_markup') ? ll_tools_zza_markup($markup) : $markup) . '</div>';
         $rows .= '<div class="ll-text-reader__cell ll-text-reader__cell--translation" dir="auto">' . nl2br(esc_html($translation)) . '</div>';
         $rows .= '</div>';
     }
@@ -2266,7 +2272,9 @@ function ll_tools_text_document_render_linguist(array $payload, int $lesson_id =
             foreach ($rows as $row) {
                 $html .= '<div class="ll-text-source-line__row">';
                 $html .= '<dt>' . esc_html((string) $row['label']) . '</dt>';
-                $html .= '<dd dir="auto">' . nl2br(esc_html((string) $row['value'])) . '</dd>';
+                $markup = nl2br(esc_html((string) $row['value']));
+                $modern = strtoupper(trim((string) $row['label'])) === 'ZAZAKI';
+                $html .= '<dd dir="auto">' . ($modern && function_exists('ll_tools_zza_markup') ? ll_tools_zza_markup($markup) : $markup) . '</dd>';
                 $html .= '</div>';
             }
             $html .= '</dl>';

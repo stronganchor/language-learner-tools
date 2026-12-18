@@ -1,5 +1,9 @@
 # AI Context Task Router
 
+For the Zazaki alphabet switch on Zazaca Öğren, start with `includes/lib/zazaki-alphabet.php`, `js/zazaki-alphabet.js` and `includes/shortcodes/language-switcher-shortcode.php`. Jacobson is the storage format. The header and Transcription Manager share a per-account preference, with local storage for guests. Keep shared HTML and API responses in source spelling. Mark eligible text once with `data-ll-zza` or render it with `LLZazaki.display`. Use the resolved Zazaki target and a distinct translation for word labels, since unpaired titles can be Turkish. Recording text has its own language role. Leave IPA, Turkish prompts, historical sources, analysis keys, URLs and IDs alone. Keep DEZD and Harun display handling in the dictionary and modern Atlas labels in `js/zazaki-extras.js`. Dictionary aliases apply to headword exact and prefix queries.
+
+Use `bindInput` for editable text, compare drafts in the selected alphabet and call `toSource` at the save boundary with the previous source and only unchanged reviewed IPA. Preserve existing ğ/x, default new x to x and use ğ only with clear aligned ʁ or ɣ. Cancel `lltools:zza-before-switch` while edits, recordings or saves are pending. See `ZazakiAlphabetTest`, `ZazakiReaderSurfacesTest`, `zazaki-alphabet.spec.js`, `zazaki-recording-editors.spec.js` and `transcription-manager-review-filter-regression.spec.js`.
+
 For any new or changed interface, follow [the UI guide](../USER_INTERFACE_GUIDE.md) before choosing layout, controls, or copy.
 
 For game launches and loading screens, follow [Start games with one action](../USER_INTERFACE_GUIDE.md#start-games-with-one-action). Check the real launch path with slow media, immediate readiness, blocked sound and a canceled launch. See `wordset-games-space-shooter.spec.js` for the shared game dialog and `word-rush.spec.js` for the public Word Rush dialog.

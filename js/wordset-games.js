@@ -759,6 +759,10 @@
             : {};
     }
 
+    function gameWordText(word, text) {
+        return getOptionConflicts().displayWordText?.(word, text) ?? text;
+    }
+
     function wordsShareSimilarLink(leftWord, rightWord) {
         const leftId = toInt(leftWord && leftWord.id);
         const rightId = toInt(rightWord && rightWord.id);
@@ -850,6 +854,7 @@
         const categoryId = toInt(word.category_id) || (categoryIds.length ? categoryIds[0] : 0);
         return {
             id: toInt(word.id),
+            wordset_id: toInt(ctx?.wordsetId || word.wordset_id),
             title: String(word.title || ''),
             label: String(word.label || word.title || ''),
             prompt_label: String(word.prompt_label || word.title || ''),
@@ -930,11 +935,16 @@
     function prepareUnscrambleWord(rawWord, locale, ctx) {
         const word = normalizeWord(rawWord, ctx);
         // Case the whole answer first so context-sensitive letters such as final sigma stay correct.
-        const answer = lowercaseUnscrambleText(word.unscramble_answer_text, locale);
+        const zza = root.LLZazaki;
+        const target = zza?.isBedirxan() && getOptionConflicts().isTargetTitle?.({
+            ...word, title: word.unscramble_answer_text
+        });
+        const lower = value => target ? zza.lower(zza.display(value)) : lowercaseUnscrambleText(value, locale);
+        const answer = lower(word.unscramble_answer_text);
         const letters = segmentGraphemes(answer);
         const units = word.unscramble_units;
         units.forEach(function (unit, index) {
-            unit.text = letters.length === units.length ? letters[index] : lowercaseUnscrambleText(unit.text, locale);
+            unit.text = letters.length === units.length ? letters[index] : lower(unit.text);
         });
         word.unscramble_answer_text = answer;
         return word;
@@ -4736,7 +4746,7 @@
             const card = {
                 id: word.id, image: word.image, audio: prompt.url, source: word, prompt,
                 game_priority: word.game_priority,
-                label: ctx.frogPond?.showWords && !ctx.preReader ? word.title.trim() : ''
+                label: ctx.frogPond?.showWords && !ctx.preReader ? gameWordText(word, word.title.trim()) : ''
             };
             if (dragon) {
                 // Keep the exact clips for option checks. Courses with only one
@@ -8090,7 +8100,8 @@
         for (let index = 0; index < candidates.length; index += 1) {
             const candidate = String(candidates[index] || '').trim();
             if (candidate) {
-                return candidate;
+                if (index === 4 && root.LLZazaki) return root.LLZazaki.display(candidate);
+                return index < 3 ? gameWordText(word, candidate) : candidate;
             }
         }
 
@@ -9554,9 +9565,11 @@
     function getSpeakingDisplayTranscript(ctx, result, transcript) {
         // Speech providers can send a separate orthographic display alongside their raw IPA.
         if (typeof result?.display_transcript_text === 'string') {
-            return result.display_transcript_text;
+            return root.LLZazaki?.display(result.display_transcript_text) ?? result.display_transcript_text;
         }
-        return !ctx.allowIpa && usesIpaComparison(ctx, result) ? '' : String(transcript || '');
+        const text = String(transcript || '');
+        if (usesIpaComparison(ctx, result)) return ctx.allowIpa ? text : '';
+        return root.LLZazaki?.display(text) ?? text;
     }
 
     function setSpeakingStackHeard(ctx, text, comparisons = []) {
@@ -9810,7 +9823,8 @@
                 return translation;
             }
         }
-        return String(source.speaking_prompt_text || source.translation || source.prompt_label || source.label || source.title || '').trim();
+        const prompt = String(source.speaking_prompt_text || source.translation || source.prompt_label || source.label || source.title || '').trim();
+        return gameWordText(word, prompt);
     }
 
     function setSpeakingStackProgressFromRun(ctx, run) {
@@ -11723,7 +11737,10 @@
         const reportedTarget = String(result?.target_text || displayTexts.target_text || '');
         const showOrthography = targetField === 'recording_ipa' || (displayTexts.ipa && reportedTarget === displayTexts.ipa)
             || (!ctx.allowIpa && usesIpaComparison(ctx, result));
-        const targetText = showOrthography ? title : String(result?.display_target_text || reportedTarget || title);
+        const rawTarget = showOrthography ? title : String(result?.display_target_text || reportedTarget || title);
+        // The comparison and scoring paths continue to use the original transcript.
+        const targetText = !showOrthography && targetField === 'recording_text' && reportedTarget && !result?.display_target_text
+            ? (root.LLZazaki?.display(rawTarget) ?? rawTarget) : gameWordText(targetWord, rawTarget);
         const correctAudioUrl = String(result && result.best_correct_audio_url || '');
         const transcriptText = getSpeakingDisplayTranscript(ctx, result, transcript || result && result.normalized_transcript_text);
         const bucketLabelMap = {
@@ -12082,7 +12099,7 @@
             if (bucket === 'right') {
                 right += 1;
             } else {
-                const target = String(card.word.title || '').trim();
+                const target = gameWordText(card.word, String(card.word.title || '').trim());
                 const targetField = reply.target_field || run.targetField;
                 const fallback = !hasSpans && targetField !== 'recording_ipa' ? transcript : '';
                 const heard = getSpeakingDisplayTranscript(ctx, reply, fallback).trim();

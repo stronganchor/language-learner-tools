@@ -34,7 +34,8 @@ $viewport_content = function_exists('ll_tools_get_locked_viewport_content')
     ? ll_tools_get_locked_viewport_content()
     : 'width=device-width, initial-scale=1';
 
-$render_print_card = static function (array $item) use ($print_image_size, $show_text, $show_translations): void {
+$zza_targets = function_exists('ll_tools_zza_target_wordset') && ll_tools_zza_target_wordset((int) ($wordset_id ?? 0));
+$render_print_card = static function (array $item) use ($print_image_size, $show_text, $show_translations, $zza_targets): void {
     $attachment_id = isset($item['attachment_id']) ? (int) $item['attachment_id'] : 0;
     $label = isset($item['label']) ? trim((string) $item['label']) : '';
     if ($attachment_id <= 0 || $label === '') {
@@ -73,7 +74,7 @@ $render_print_card = static function (array $item) use ($print_image_size, $show
             <?php echo $image_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
         </div>
         <div class="ll-vocab-lesson-print-card__captions" <?php if (!$show_captions) : ?>hidden<?php endif; ?>>
-            <div class="ll-vocab-lesson-print-card__text" dir="auto" <?php if (!$show_text || $word_text === '') : ?>hidden<?php endif; ?>>
+            <div class="ll-vocab-lesson-print-card__text" dir="auto" <?php if ($zza_targets && $translation_text !== '' && $word_text !== $translation_text) echo 'data-ll-zza '; ?><?php if (!$show_text || $word_text === '') : ?>hidden<?php endif; ?>>
                 <?php echo esc_html($word_text); ?>
             </div>
             <div class="ll-vocab-lesson-print-card__translation" dir="auto" <?php if (!$show_translations || $translation_text === '') : ?>hidden<?php endif; ?>>

@@ -272,6 +272,10 @@
 
             return '';
         },
+        displayWordText(word, value) {
+            const render = root.LLToolsOptionConflicts?.displayWordText;
+            return render ? render(word, value) : value;
+        },
         getEffectiveOptionLabel(word, optionType, promptType, options) {
             if (!word || typeof word !== 'object') {
                 return '';
@@ -306,12 +310,8 @@
                 }
             }
 
-            const label = String(word.label || '').trim();
-            if (label) {
-                return label;
-            }
-
-            return String(word.title || '').trim();
+            const label = String(word.label || '').trim() || String(word.title || '').trim();
+            return Util.displayWordText(word, label);
         },
         getImageOptionCaption(word, optionType) {
             if (!word || typeof word !== 'object') {

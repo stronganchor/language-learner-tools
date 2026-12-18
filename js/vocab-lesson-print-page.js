@@ -68,6 +68,11 @@
             var wordText = String(card.getAttribute('data-word-text') || '').trim();
             var translationText = String(card.getAttribute('data-translation-text') || '').trim();
             var label = String(card.getAttribute('data-label') || wordText || translationText || '').trim();
+            if (window.LLZazaki && card.querySelector('.ll-vocab-lesson-print-card__text[data-ll-zza]')) {
+                var displayText = window.LLZazaki.display(wordText);
+                if (label === wordText) label = displayText;
+                wordText = displayText;
+            }
 
             return {
                 wordId: toInt(card.getAttribute('data-word-id')),
