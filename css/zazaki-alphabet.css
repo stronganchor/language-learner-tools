@@ -1,4 +1,5 @@
-/* Same height as the language and account menus. A native select keeps the mobile picker accessible. */
+/* Use one set of triggers when the Zazaki picker shares the compact header.
+   Leave standalone menus and pictorial profiles in their own layout. */
 [data-ll-zza-slot] {
     display: inline-flex;
     flex: none;
@@ -6,28 +7,45 @@
     align-items: center;
 }
 [data-ll-zza-switch] {
+    position: relative;
+    min-width: 60px;
+    direction: ltr;
+}
+[data-ll-zza-switch],
+.ll-tools-compact-site-header__controls:has(> [data-ll-zza-slot]) :is(.ll-lang-switcher__summary, .ll-family-points__trigger) {
     box-sizing: border-box;
     display: inline-flex;
-    position: relative;
+    vertical-align: middle;
     align-items: center;
     justify-content: center;
-    gap: 7px;
+    gap: 8px;
     min-height: 44px;
-    min-width: 59px;
     padding: 6px 12px;
     margin: 0;
     background: #fff;
     color: #26463f;
     border: 1px solid #d7c5a9;
     border-radius: 12px;
-    font: 600 16px/1.15 system-ui, sans-serif;
+    font: 600 15px/1.2 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
     text-transform: none;
-    direction: ltr;
     white-space: nowrap;
 }
-[data-ll-zza-switch]::after {
+.ll-tools-compact-site-header__controls .ll-lang-switcher__summary-current {
+    gap: 7px;
+    font-size: inherit;
+}
+.ll-tools-compact-site-header__controls .ll-lang-switcher__summary:has(.ll-flag) > .ll-lang-switcher__summary-icon {
+    display: none;
+}
+.ll-tools-compact-site-header__controls:has(> [data-ll-zza-slot]) .ll-account-menu--family:has(> .ll-family-points) {
+    gap: var(--zza-control-gap, 8px);
+}
+[data-ll-zza-switch]::after,
+.ll-tools-compact-site-header__controls:has(> [data-ll-zza-slot]) :is(.ll-lang-switcher__summary, .ll-family-points__trigger)::after {
     content: "";
     box-sizing: border-box;
+    flex: none;
     height: 7px;
     width: 7px;
     margin-top: -3px;
@@ -35,6 +53,11 @@
     border-width: 0 1.7px 1.7px 0;
     transform: rotate(45deg);
 }
+.ll-tools-compact-site-header__controls:has(> [data-ll-zza-slot]) details[open] > :is(.ll-lang-switcher__summary, .ll-family-points__trigger)::after {
+    margin-top: 3px;
+    transform: rotate(225deg);
+}
+/* Retain the native picker and a full-size touch target. */
 [data-ll-zza-switch] select {
     appearance: auto !important;
     position: absolute !important;
@@ -50,13 +73,28 @@
     opacity: 0 !important;
     font-size: 16px !important;
 }
-[data-ll-zza-switch]:hover {
+.ll-tools-compact-site-header__controls:has(> [data-ll-zza-slot]) details[open] > :is(.ll-lang-switcher__summary, .ll-family-points__trigger) {
+    background: #eef6f1;
     border-color: #1f6b5c;
     color: #0f5d52;
 }
-[data-ll-zza-switch]:focus-within {
-    outline: 3px solid #146252;
+@media (hover: hover) {
+    [data-ll-zza-switch]:hover,
+    .ll-tools-compact-site-header__controls:has(> [data-ll-zza-slot]) :is(.ll-lang-switcher__summary, .ll-family-points__trigger):hover {
+        background: #eef6f1;
+        border-color: #1f6b5c;
+        color: #0f5d52;
+    }
+}
+[data-ll-zza-switch]:focus-within,
+.ll-tools-compact-site-header__controls:has(> [data-ll-zza-slot]) :is(.ll-lang-switcher__summary, .ll-family-points__trigger):focus-visible {
+    outline: 2px solid #1d4d99;
     outline-offset: 2px;
+}
+.ll-tools-compact-site-header__controls:has(> [data-ll-zza-slot]) :is(.ll-lang-switcher__details > .ll-lang-switcher__list, .ll-family-points > .ll-family-points__panel) {
+    border: 1px solid #e6ded1;
+    border-radius: 12px;
+    box-shadow: 0 6px 20px rgb(35 29 21 / 13%);
 }
 [data-ll-zza-switch]:has(select:disabled) {
     opacity: .65;
@@ -73,22 +111,45 @@
     }
 }
 @media (max-width: 600px) {
-    .ll-tools-compact-site-header__controls:has([data-ll-zza-switch]) {
-        gap: 5px;
+    .ll-tools-compact-site-header__inner:has([data-ll-zza-slot]) {
+        --zza-control-gap: 5px;
+        column-gap: var(--zza-control-gap);
     }
-    [data-ll-zza-switch] {
-        padding: 6px 8px;
-        gap: 5px;
-        min-width: 52px;
+    .ll-tools-compact-site-header__controls:has(> [data-ll-zza-slot]) {
+        min-width: 0;
+        gap: var(--zza-control-gap);
     }
-}
-@media (max-width: 480px) {
-    .ll-tools-compact-site-header__inner:has([data-ll-zza-switch]) {
-        column-gap: 5px;
+    /* The optional recorder shortcut already occupies the next line. */
+    .ll-tools-compact-site-header__inner:has([data-ll-zza-slot]):has(.zo-recorder-link) {
+        display: grid;
+        column-gap: var(--zza-control-gap);
+        grid-template-columns: minmax(38px, 1fr) auto auto minmax(0, max-content);
     }
-    .ll-tools-compact-site-header__inner:has([data-ll-zza-switch]) .ll-tools-compact-site-header__brand {
-        flex: 1 1 42px;
-        margin-inline-end: auto;
+    .ll-tools-compact-site-header__inner:has([data-ll-zza-slot]) .zo-recorder-link {
+        grid-column: 1 / -1;
+    }
+    [data-ll-zza-switch] { min-width: 52px; }
+    [data-ll-zza-switch],
+    .ll-tools-compact-site-header__controls:has(> [data-ll-zza-slot]) :is(.ll-lang-switcher__summary, .ll-family-points__trigger) {
+        gap: 6px;
+        padding-inline: 8px;
+        font-size: 14px;
+    }
+    .ll-tools-compact-site-header__controls .ll-lang-switcher__summary-current {
+        gap: 4px;
+    }
+    .ll-tools-compact-site-header__controls .ll-lang-switcher__summary-current > .ll-lang-switcher__summary-code {
+        display: inline;
+        font: inherit;
+    }
+    .ll-tools-compact-site-header__controls .ll-lang-switcher__summary-current:has(.ll-lang-switcher__summary-code) > .ll-label {
+        display: none;
+    }
+    .ll-tools-compact-site-header__inner:has([data-ll-zza-slot]) .ll-tools-compact-site-header__brand:has(img) {
+        flex: 1 1 38px;
+        min-width: 38px;
+        width: 100%;
+        container: zza-brand / inline-size;
     }
     .ll-tools-compact-site-header__inner:has([data-ll-zza-switch]) .ll-tools-compact-site-header__logo {
         width: 38px;
@@ -100,13 +161,49 @@
         overflow-wrap: normal;
     }
 }
-@media (max-width: 379px) {
-    .ll-tools-compact-site-header__inner:has([data-ll-zza-switch]) .ll-tools-compact-site-header__brand:has(img) .ll-tools-compact-site-header__title {
+/* Use the space remaining after the score and localized account menu. */
+@container zza-brand (max-width: 94px) {
+    .ll-tools-compact-site-header__title {
         clip-path: inset(50%);
         height: 1px;
         width: 1px;
         position: absolute;
         overflow: hidden;
+    }
+}
+@media (max-width: 420px) {
+    .ll-tools-compact-site-header__controls:has(> [data-ll-zza-slot]) .ll-lang-switcher__summary {
+        padding-inline: 6px;
+    }
+    .ll-tools-compact-site-header__controls:has(> [data-ll-zza-slot]) .ll-wordset-utility-bar--guest .ll-wordset-utility-bar__link {
+        padding-inline: 7px;
+    }
+}
+@media (max-width: 359px) {
+    .ll-tools-compact-site-header:has([data-ll-zza-slot]) {
+        padding-inline: 8px;
+    }
+    .ll-tools-compact-site-header__inner:has([data-ll-zza-slot]) {
+        --zza-control-gap: 4px;
+    }
+    .ll-tools-compact-site-header__controls:has(> [data-ll-zza-slot]) :is(.ll-lang-switcher__summary, [data-ll-zza-switch], .ll-family-points__trigger) {
+        min-width: 44px;
+        padding-inline: 5px;
+        gap: 4px;
+        font-size: 13px;
+    }
+    .ll-tools-compact-site-header__controls:has(> [data-ll-zza-slot]) .ll-family-points__trigger .ll-family-points__coin {
+        width: 18px;
+        height: 18px;
+    }
+}
+@media (max-width: 319px) {
+    .ll-tools-compact-site-header__inner:has([data-ll-zza-slot]):has(.ll-family-points) .ll-tools-compact-site-header__brand {
+        flex-basis: 100%;
+        grid-column: 1 / -1;
+    }
+    .ll-tools-compact-site-header__inner:has([data-ll-zza-slot]):has(.ll-family-points):has(.zo-recorder-link) {
+        grid-template-columns: max-content max-content minmax(0, 1fr);
     }
 }
 @media print {

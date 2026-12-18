@@ -99,3 +99,47 @@ test('reversing an edit protects existing distinctions and only takes clear alig
     expect(await page.evaluate(args => LLZazaki.toSource(...args), [edited, original, ipa]), edited).toBe(expected);
   }
 });
+
+test('the compact language, alphabet and points controls share a touch size and stay in one row', async ({ page }) => {
+  await mount(page);
+  await page.evaluate(() => {
+    const header = document.querySelector('header');
+    header.className = 'll-tools-header-language-switcher ll-tools-compact-site-header';
+    const slot = header.querySelector('[data-ll-zza-slot]');
+    header.innerHTML = '<div class="ll-tools-compact-site-header__inner">' +
+      '<a class="ll-tools-compact-site-header__brand"><img class="ll-tools-compact-site-header__logo" alt="">' +
+      '<span class="ll-tools-compact-site-header__title">Zazaca Öğren</span></a>' +
+      '<div class="ll-tools-compact-site-header__controls">' +
+      '<nav class="ll-lang-switcher"><details class="ll-lang-switcher__details"><summary class="ll-lang-switcher__summary">' +
+      '<span class="ll-lang-switcher__summary-current"><span class="ll-flag">🇹🇷</span>' +
+      '<span class="ll-lang-switcher__summary-code">TR</span><span class="ll-label">Türkçe</span></span></summary></details></nav>' +
+      '<nav class="ll-account-menu ll-account-menu--family"><details><summary class="ll-account-menu__trigger">A</summary></details>' +
+      '<details class="ll-family-points"><summary class="ll-family-points__trigger">' +
+      '<img alt="" class="ll-family-points__coin"><span data-family-points-total>1.234.567</span>' +
+      '</summary></details></nav></div></div>';
+    header.querySelector('.ll-lang-switcher').after(slot);
+    document.body.style.margin = '0';
+  });
+  for (const style of ['zazaki-alphabet', 'language-switcher', 'frontend-utility-menu', 'family-profiles', 'family-points']) {
+    await page.addStyleTag({ path: path.resolve(__dirname, '../../../css', style + '.css') });
+  }
+  const triggers = page.locator('.ll-lang-switcher__summary, [data-ll-zza-switch], .ll-family-points__trigger');
+  await expect(triggers).toHaveCount(3);
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    const values = await triggers.evaluateAll(elements => elements.map(e => {
+      const { height, width, top, left, right } = e.getBoundingClientRect();
+      const s = getComputedStyle(e);
+      return { height, width, top, left, right, style: [s.border, s.borderRadius, s.backgroundColor, s.color, s.font] };
+    }));
+    for (const [i, item] of values.entries()) {
+      expect(item.height).toBeGreaterThanOrEqual(44);
+      expect(item.width).toBeGreaterThanOrEqual(44);
+      expect(item.height).toBe(values[0].height);
+      expect(item.top).toBeCloseTo(values[0].top, 0);
+      expect(item.style).toEqual(values[0].style);
+      expect(item.left).toBeGreaterThanOrEqual(i ? values[i - 1].right : 0);
+      expect(item.right).toBeLessThanOrEqual(width);
+    }
+  }
+});
