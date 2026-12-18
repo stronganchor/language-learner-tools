@@ -41,6 +41,70 @@ final class UserProgressRetentionTest extends LL_Tools_TestCase
         parent::tearDown();
     }
 
+    public function test_cleanup_keeps_only_earned_points_across_batches_and_retries(): void
+    {
+        global $wpdb;
+        [$parent, $child] = self::factory()->user->create_many(2, ['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $start = time() - 400 * DAY_IN_SECONDS;
+        update_option('ll_tools_family_points_start_utc', $start);
+        update_option(LL_TOOLS_USER_PROGRESS_RETENTION_OPTION, 180);
+        add_filter('ll_tools_user_progress_retention_batch_limit', static fn (): int => 3);
+        $key = ll_tools_family_points_saved_meta_key();
+        $scores = static fn() => array_column(ll_tools_family_points_standings($parent), 'points', 'id');
+        foreach ([
+            [$parent, $start - 1, 'word_exposure', 'practice', 1],
+            [$parent, $start, 'word_outcome', 'gender', 0],
+            [$child, $start + 1, 'listening_activity', 'listening', 1],
+            [$parent, $start + 2, 'word_outcome', 'self-check', 1],
+            [$child, $start + 3, 'word_outcome', 'self-check', 0],
+            [$child, time() - 10, 'word_exposure', 'practice', 1],
+        ] as [$uid, $at, $type, $mode, $correct]) {
+            $this->assertSame(1, $wpdb->insert(ll_tools_user_progress_table_names()['events'], [
+                'user_id' => $uid, 'event_uuid' => wp_generate_uuid4(), 'event_type' => $type,
+                'mode' => $mode, 'is_correct' => $correct, 'created_at' => gmdate('Y-m-d H:i:s', $at),
+            ]));
+            $this->eventIds[] = (int) $wpdb->insert_id;
+        }
+        $expected = [$parent => 2, $child => 2];
+        $this->assertEquals($expected, $scores());
+
+        // Fail on the second write, after the deletion and the first learner's credit.
+        $writes = 0;
+        $fail = static function ($sql) use ($wpdb, $key, &$writes) {
+            if (str_contains($sql, "INSERT INTO `{$wpdb->usermeta}`") && str_contains($sql, $key) && ++$writes === 2) {
+                return 'INSERT INTO ll_missing_points_table (id) VALUES (1)';
+            }
+            return $sql;
+        };
+        $previous = $wpdb->suppress_errors(true);
+        add_filter('query', $fail);
+        try {
+            $this->assertSame(0, ll_tools_run_user_progress_retention_cleanup());
+        } finally {
+            remove_filter('query', $fail);
+            $wpdb->suppress_errors($previous);
+        }
+        $this->assertSame(2, $writes);
+        $this->assertFalse(get_option(LL_TOOLS_USER_PROGRESS_RETENTION_CURSOR_OPTION));
+        $this->assertSame('', get_user_meta($parent, $key, true));
+        $this->assertTrue($this->eventExists($this->eventIds[1]));
+        $this->assertEquals($expected, $scores());
+
+        foreach ([3, 2, 0] as $deleted) {
+            $this->assertSame($deleted, ll_tools_run_user_progress_retention_cleanup());
+            $this->assertEquals($expected, $scores());
+        }
+        $this->assertFalse($this->eventExists($this->eventIds[1]));
+        $this->assertTrue($this->eventExists($this->eventIds[5]));
+        $this->assertSame('2', get_user_meta($parent, $key, true));
+        $this->assertSame('1', get_user_meta($child, $key, true));
+        $this->assertContains($key, ll_tools_privacy_local_erasure_meta_keys());
+        $export = ll_tools_privacy_export_study_settings(get_userdata($child)->user_email);
+        $items = array_column($export['data'], 'data', 'item_id');
+        $this->assertSame('2', $items['ll-tools-family-points-' . $child][0]['value']);
+    }
+
     public function test_retention_cleanup_scans_a_bounded_primary_key_batch_and_continues(): void
     {
         $expired = gmdate('Y-m-d H:i:s', time() - (400 * DAY_IN_SECONDS));

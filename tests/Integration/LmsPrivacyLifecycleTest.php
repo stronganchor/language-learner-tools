@@ -405,6 +405,7 @@ final class LmsPrivacyLifecycleTest extends LL_Tools_TestCase
         global $wpdb;
 
         $fixture = $this->createLocalPrivacyFixture('complete');
+        $this->assertNotFalse(update_user_meta($fixture['user_id'], ll_tools_family_points_saved_meta_key(), 40));
         $legacyKey = 'legacy' . strtolower(wp_generate_password(8, false, false));
         $this->assertNotFalse(update_user_meta($fixture['user_id'], LL_TOOLS_OFFLINE_APP_SESSION_META, [
             $legacyKey => [
@@ -431,6 +432,7 @@ final class LmsPrivacyLifecycleTest extends LL_Tools_TestCase
         )));
         $this->assertFalse(metadata_exists('user', $fixture['user_id'], LL_TOOLS_OFFLINE_APP_SESSION_META));
 
+        $this->assertFalse(metadata_exists('user', $fixture['user_id'], ll_tools_family_points_saved_meta_key()));
         $progressTables = ll_tools_user_progress_table_names();
         foreach (['words', 'events'] as $tableKey) {
             $this->assertSame(0, (int) $wpdb->get_var($wpdb->prepare(

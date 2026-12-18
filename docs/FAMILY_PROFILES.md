@@ -108,7 +108,9 @@ respect the device's reduced-motion setting.
 ## Family points
 
 The coin next to the profile button shows your family points across all wordsets
-on the site over the last 30 days. Most recorded word rounds earn one point.
+on the site. Points no longer expire. When the site switches to all-time
+points, everyone keeps the points in their previous 30-day window. Earlier
+rounds stay excluded. Most recorded word rounds earn one point.
 In Self Check, correct and close answers earn a point. Incorrect and “I don’t
 know” answers still advance the Self Check daily goal.
 In Gender, answering a round earns one point at any of the three difficulty
@@ -124,8 +126,14 @@ while the last round is saving, the badge updates as soon as the save returns.
 
 The ranking is private to the signed-in family. Parents see their linked
 children and the other parents of those children. Children see their linked
-parents and the children who share either parent. The standings are calculated
-from the existing study records.
+parents and the children who share either parent.
+
+The site stores the old window’s inclusive UTC start once in
+`ll_tools_family_points_start_utc`. Activity cleanup, course resets and word
+deletion preserve earned coins in one total per learner and site. Each
+operation adds the coins to that total in the same transaction
+that deletes the detailed records. Standings combine these totals with the
+remaining eligible records in one query. Personal data erasure removes both.
 
 ## Site setup
 

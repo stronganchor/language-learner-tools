@@ -39,27 +39,131 @@ function ll_tools_family_points_members(int $viewer_id): array {
     return $members;
 }
 
-/** Family coins earned across wordsets during the last 30 × 24 hours. */
-function ll_tools_family_points_standings(int $viewer_id, ?int $now = null): array|WP_Error {
+// Freeze the old inclusive lower bound once per site, even for inactive families.
+function ll_tools_family_points_start_utc(): ?string {
+    $key = 'll_tools_family_points_start_utc';
+    $start = get_option($key);
+    if ($start === false) {
+        add_option($key, time() - 30 * DAY_IN_SECONDS, '', true);
+        $start = get_option($key);
+    }
+    return is_numeric($start) && (int) $start > 0 ? gmdate('Y-m-d H:i:s', (int) $start) : null;
+}
+add_action('init', 'll_tools_family_points_start_utc');
+
+function ll_tools_family_points_saved_meta_key(): string {
+    return '_ll_tools_family_points_saved_' . get_current_blog_id();
+}
+
+/** Use the same credit rules for standings and for retiring detail rows. */
+function ll_tools_family_points_condition(): string {
+    return "((event_type = 'word_exposure' AND mode NOT IN ('gender', 'self-check'))
+          OR (mode = 'self-check' AND event_type = 'word_outcome' AND is_correct = 1)
+          OR (mode = 'gender' AND event_type = 'word_outcome')
+          OR (mode = 'listening' AND event_type = 'listening_activity'))";
+}
+
+/**
+ * Preserve earned coins when retiring details in a retention batch, resetting
+ * a course or deleting a word. Personal data erasure deliberately bypasses
+ * this helper and removes both the journal and the saved total.
+ *
+ * @param string $where Internal event scope with wpdb placeholders.
+ */
+function ll_tools_family_points_retire_events(string $where, array $args): int|false {
     global $wpdb;
+    $start = ll_tools_family_points_start_utc();
+    if ($start === null || empty(ll_tools_user_progress_core_engine_status()['ready'])) {
+        return false;
+    }
+
+    $table = ll_tools_user_progress_table_names()['events'];
+    $earns = ll_tools_family_points_condition();
+    $key = ll_tools_family_points_saved_meta_key();
+    $transaction = ll_tools_user_progress_begin_event_transaction();
+    if (!$transaction) { return false; }
+    $credits = [];
+    $committed = false;
+    try {
+        // Lock the matching rows until their exact count has been removed.
+        // Return just one aggregate per learner, even on a whole-course reset.
+        $groups = $wpdb->get_results($wpdb->prepare(
+            "SELECT user_id, COUNT(*) AS records,
+                    SUM(created_at BETWEEN %s AND %s AND {$earns}) AS earned
+             FROM {$table} WHERE {$where} GROUP BY user_id ORDER BY user_id FOR UPDATE",
+            array_merge([$start, gmdate('Y-m-d H:i:s')], $args)
+        ));
+        if ($wpdb->last_error !== '' || !is_array($groups)) { return false; }
+        $expected = 0;
+        foreach ($groups as $group) {
+            $expected += (int) $group->records;
+            if ($group->user_id > 0 && $group->earned > 0) {
+                $credits[(int) $group->user_id] = (int) $group->earned;
+            }
+        }
+
+        $deleted = $expected ? $wpdb->query($wpdb->prepare("DELETE FROM {$table} WHERE {$where}", $args)) : 0;
+        if ($deleted !== $expected) { return false; }
+
+        foreach ($credits as $id => $points) {
+            // Serialize the first insert as well as increments across concurrent cleanups.
+            $owner = $wpdb->get_var($wpdb->prepare("SELECT ID FROM {$wpdb->users} WHERE ID = %d FOR UPDATE", $id));
+            if ($wpdb->last_error !== '') { return false; }
+            if ($owner === null) { continue; } // Do not recreate metadata for a removed account.
+            $written = $wpdb->query($wpdb->prepare(
+                "UPDATE {$wpdb->usermeta} SET meta_value = CAST(meta_value AS UNSIGNED) + %d
+                 WHERE user_id = %d AND meta_key = %s",
+                $points, $id, $key
+            ));
+            if ($written === 0) {
+                $written = $wpdb->insert($wpdb->usermeta, [
+                    'user_id' => $id, 'meta_key' => $key, 'meta_value' => $points,
+                ]);
+            }
+            if ($written !== 1) { return false; }
+        }
+        $committed = ll_tools_user_progress_commit_event_transaction($transaction);
+        return $committed ? $deleted : false;
+    } finally {
+        if (!$committed) {
+            ll_tools_user_progress_rollback_event_transaction($transaction, 0);
+        }
+        foreach ($credits as $id => $_) {
+            wp_cache_delete($id, 'user_meta');
+        }
+    }
+}
+
+/** Read both sides of activity cleanup in one database snapshot. */
+function ll_tools_family_points_totals(array $ids, int $now): ?array {
+    global $wpdb;
+    $start = ll_tools_family_points_start_utc();
+    if ($start === null) { return null; }
+    $placeholders = implode(',', array_fill(0, count($ids), '%d'));
+    $table = ll_tools_user_progress_table_names()['events'];
+    $earns = ll_tools_family_points_condition();
+    $counts = $wpdb->get_results($wpdb->prepare(
+        "SELECT user_id, SUM(credits) AS points FROM (
+            SELECT user_id, COUNT(*) AS credits FROM {$table}
+            WHERE user_id IN ({$placeholders}) AND created_at >= %s AND created_at <= %s
+              AND {$earns}
+            GROUP BY user_id
+            UNION ALL
+            SELECT user_id, CAST(meta_value AS UNSIGNED) FROM {$wpdb->usermeta}
+            WHERE user_id IN ({$placeholders}) AND meta_key = %s
+         ) AS totals GROUP BY user_id",
+        array_merge($ids, [$start, gmdate('Y-m-d H:i:s', $now)], $ids, [ll_tools_family_points_saved_meta_key()])
+    ), OBJECT_K);
+    return $wpdb->last_error === '' ? $counts : null;
+}
+
+/** Family coins earned across wordsets since the site's fixed starting instant. */
+function ll_tools_family_points_standings(int $viewer_id, ?int $now = null): array|WP_Error {
     $members = ll_tools_family_points_members($viewer_id);
     if (!$members) { return []; }
 
-    $now ??= time();
-    $ids = array_keys($members);
-    $placeholders = implode(',', array_fill(0, count($ids), '%d'));
-    $table = ll_tools_user_progress_table_names()['events'];
-    $counts = $wpdb->get_results($wpdb->prepare(
-        "SELECT user_id, COUNT(*) AS points FROM {$table}
-         WHERE user_id IN ({$placeholders}) AND created_at >= %s AND created_at <= %s
-           AND ((event_type = 'word_exposure' AND mode NOT IN ('gender', 'self-check'))
-             OR (mode = 'self-check' AND event_type = 'word_outcome' AND is_correct = 1)
-             OR (mode = 'gender' AND event_type = 'word_outcome')
-             OR (mode = 'listening' AND event_type = 'listening_activity'))
-         GROUP BY user_id",
-        array_merge($ids, [gmdate('Y-m-d H:i:s', $now - 30 * DAY_IN_SECONDS), gmdate('Y-m-d H:i:s', $now)])
-    ), OBJECT_K);
-    if ($wpdb->last_error !== '') {
+    $counts = ll_tools_family_points_totals(array_keys($members), $now ?? time());
+    if ($counts === null) {
         return new WP_Error('ll_family_points_unavailable', __('Could not load progress.', 'll-tools-text-domain'), 503);
     }
 

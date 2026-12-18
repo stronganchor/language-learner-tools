@@ -344,7 +344,7 @@ test('youngest family menus show readable text inside compact profile and points
             <span class="ll-family-points__sr">Family points</span><span data-family-points-total>12</span>
           </summary>
           <div class="ll-family-points__panel" data-family-points-panel>
-            <div class="ll-family-points__heading"><strong>Family points</strong><span>Last 30 days</span></div>
+            <div class="ll-family-points__heading"><strong>Family points</strong><span>All time</span></div>
             <ol class="ll-family-points__list">
               <li class="ll-family-points__row" data-family-points-member="7">
                 <span class="ll-family-points__rank" data-family-points-rank>1</span>
@@ -377,7 +377,7 @@ test('youngest family menus show readable text inside compact profile and points
   await expect(board.locator('[data-family-points-total]')).toHaveCSS('clip-path', 'inset(50%)');
   await board.locator('summary').click();
   const panel = board.locator('[data-family-points-panel]');
-  for (const text of ['Family points', 'Last 30 days', '1', '12', 'Mina']) {
+  for (const text of ['Family points', 'All time', '1', '12', 'Mina']) {
     const label = panel.getByText(text, {exact: true});
     await expect(label).toBeVisible();
     await expect(label).toHaveCSS('clip-path', 'none');

@@ -16,7 +16,7 @@ msgstr ""
 "X-Generator: LL Tools public i18n manifest\n"
 
 #. ll-tools-public-key: cc1e84b841158009dacf938de5a9ff9a2d72d3c3
-#: includes/privacy.php:2864 language-learner-tools.php
+#: includes/privacy.php:2873 language-learner-tools.php
 msgid "Language Learner Tools"
 msgstr "Language Learner Tools"
 
@@ -386,7 +386,7 @@ msgid "Cancel"
 msgstr "Отменить"
 
 #. ll-tools-public-key: f15201948e422eef35673a517a0911cc51146033
-#: includes/admin/audio-processor-admin.php:1444 includes/admin/audio-processor-admin.php:161 includes/admin/bulk-translation-admin.php:199 includes/admin/bulk-translation-admin.php:221 includes/admin/export-import.php:4648 includes/admin/ipa-keyboard-admin.php:412 includes/admin/ipa-keyboard-admin.php:454 includes/admin/missing-audio-admin-page.php:939 includes/admin/orphan-media-admin.php:854 includes/admin/user-progress-report.php:980 includes/admin/word-option-rules-admin.php:2275 includes/pages/wordset-editor.php:4879 includes/pages/wordset-editor.php:4918 includes/pages/wordset-pages.php:28073 includes/pages/wordset-pages.php:28532 includes/pages/wordset-pages.php:28534 includes/post-types/word-audio-post-type.php:114 includes/post-types/words-post-type.php:22 includes/privacy.php:1082 includes/privacy.php:913 includes/shortcodes/editor-hub-shortcode.php:1052 includes/shortcodes/editor-hub-shortcode.php:510 includes/shortcodes/ranked-word-list-shortcode.php:635 includes/shortcodes/ranked-word-list-shortcode.php:652 includes/shortcodes/word-grid-shortcode.php:5938
+#: includes/admin/audio-processor-admin.php:1444 includes/admin/audio-processor-admin.php:161 includes/admin/bulk-translation-admin.php:199 includes/admin/bulk-translation-admin.php:221 includes/admin/export-import.php:4648 includes/admin/ipa-keyboard-admin.php:412 includes/admin/ipa-keyboard-admin.php:454 includes/admin/missing-audio-admin-page.php:939 includes/admin/orphan-media-admin.php:854 includes/admin/user-progress-report.php:980 includes/admin/word-option-rules-admin.php:2275 includes/pages/wordset-editor.php:4879 includes/pages/wordset-editor.php:4918 includes/pages/wordset-pages.php:28073 includes/pages/wordset-pages.php:28532 includes/pages/wordset-pages.php:28534 includes/post-types/word-audio-post-type.php:114 includes/post-types/words-post-type.php:22 includes/privacy.php:1090 includes/privacy.php:921 includes/shortcodes/editor-hub-shortcode.php:1052 includes/shortcodes/editor-hub-shortcode.php:510 includes/shortcodes/ranked-word-list-shortcode.php:635 includes/shortcodes/ranked-word-list-shortcode.php:652 includes/shortcodes/word-grid-shortcode.php:5938
 msgid "Word"
 msgstr "Слово"
 
@@ -426,7 +426,7 @@ msgid "Invalid audio upload."
 msgstr "Ошибка при загрузке аудиофайла."
 
 #. ll-tools-public-key: 3ec568bb0d633ead83f0aece1228aa4f262e3889
-#: includes/admin/bulk-translation-admin.php:151 includes/admin/category-video-export.php:102 includes/admin/image-webp-optimizer-admin.php:1796 includes/admin/user-progress-report.php:941 includes/admin/word-option-rules-admin.php:1888 includes/pages/wordset-editor.php:4706 includes/pages/wordset-pages.php:18365 includes/pages/wordset-pages.php:28074 includes/pages/wordset-pages.php:28419 includes/pages/wordset-pages.php:28538 includes/pages/wordset-pages.php:28546 includes/post-types/prompt-card-post-type.php:1352 includes/privacy.php:1004 includes/privacy.php:1086 includes/privacy.php:915 includes/shortcodes/audio-recording-shortcode.php:1984 includes/shortcodes/editor-hub-shortcode.php:1077 includes/shortcodes/editor-hub-shortcode.php:1109 includes/shortcodes/image-copyright-grid-shortcode.php:222 includes/taxonomies/wordset-taxonomy.php:3011 templates/vocab-lesson-template.php:1104
+#: includes/admin/bulk-translation-admin.php:151 includes/admin/category-video-export.php:102 includes/admin/image-webp-optimizer-admin.php:1796 includes/admin/user-progress-report.php:941 includes/admin/word-option-rules-admin.php:1888 includes/pages/wordset-editor.php:4706 includes/pages/wordset-pages.php:18365 includes/pages/wordset-pages.php:28074 includes/pages/wordset-pages.php:28419 includes/pages/wordset-pages.php:28538 includes/pages/wordset-pages.php:28546 includes/post-types/prompt-card-post-type.php:1352 includes/privacy.php:1012 includes/privacy.php:1094 includes/privacy.php:923 includes/shortcodes/audio-recording-shortcode.php:1984 includes/shortcodes/editor-hub-shortcode.php:1077 includes/shortcodes/editor-hub-shortcode.php:1109 includes/shortcodes/image-copyright-grid-shortcode.php:222 includes/taxonomies/wordset-taxonomy.php:3011 templates/vocab-lesson-template.php:1104
 msgid "Category"
 msgstr "Категория"
 
@@ -446,7 +446,7 @@ msgid "Filter"
 msgstr "Фильтр"
 
 #. ll-tools-public-key: a0ee09bb02914fe2bbe2edf289da69e74fd7602e
-#: includes/admin/bulk-translation-admin.php:204 includes/admin/ipa-keyboard-admin.php:577 includes/admin/lti-integration.php:177 includes/admin/split-word-admin.php:415 includes/admin/user-progress-report.php:982 includes/lms/assignments.php:2132 includes/pages/wordset-editor.php:4711 includes/pages/wordset-pages.php:28109 includes/pages/wordset-pages.php:28576 includes/pages/wordset-pages.php:28584 includes/privacy.php:1010 includes/privacy.php:921
+#: includes/admin/bulk-translation-admin.php:204 includes/admin/ipa-keyboard-admin.php:577 includes/admin/lti-integration.php:177 includes/admin/split-word-admin.php:415 includes/admin/user-progress-report.php:982 includes/lms/assignments.php:2132 includes/pages/wordset-editor.php:4711 includes/pages/wordset-pages.php:28109 includes/pages/wordset-pages.php:28576 includes/pages/wordset-pages.php:28584 includes/privacy.php:1018 includes/privacy.php:929
 msgid "Status"
 msgstr "Статус"
 
@@ -461,7 +461,7 @@ msgid "You do not have permission."
 msgstr "У вас нет прав доступа."
 
 #. ll-tools-public-key: 515a33972c95d9f60dec35f0b0b949ac60227a3d
-#: includes/admin/category-video-export.php:101 includes/admin/export-import.php:4331 includes/admin/export-import.php:4427 includes/admin/ipa-keyboard-admin.php:611 includes/admin/teacher-classes-page.php:743 includes/admin/word-option-rules-admin.php:1876 includes/pages/wordset-pages.php:13113 includes/post-types/content-lesson-post-type.php:1932 includes/privacy.php:1006 includes/privacy.php:1088 includes/privacy.php:475 includes/privacy.php:917 includes/shortcodes/audio-recording-shortcode.php:1774 includes/shortcodes/image-copyright-grid-shortcode.php:207 templates/content-lesson-template.php:137 templates/content-lesson-template.php:143 templates/vocab-lesson-template.php:598 templates/vocab-lesson-template.php:604
+#: includes/admin/category-video-export.php:101 includes/admin/export-import.php:4331 includes/admin/export-import.php:4427 includes/admin/ipa-keyboard-admin.php:611 includes/admin/teacher-classes-page.php:743 includes/admin/word-option-rules-admin.php:1876 includes/pages/wordset-pages.php:13113 includes/post-types/content-lesson-post-type.php:1932 includes/privacy.php:1014 includes/privacy.php:1096 includes/privacy.php:471 includes/privacy.php:925 includes/shortcodes/audio-recording-shortcode.php:1774 includes/shortcodes/image-copyright-grid-shortcode.php:207 templates/content-lesson-template.php:137 templates/content-lesson-template.php:143 templates/vocab-lesson-template.php:598 templates/vocab-lesson-template.php:604
 msgid "Word set"
 msgstr "Набор слов"
 
@@ -736,7 +736,7 @@ msgid "Showing %1$d-%2$d of %3$d"
 msgstr "Показано %1$d - %2$d из %3$d"
 
 #. ll-tools-public-key: a40be5dccaaa202a508e87f138f06a120020ddaf
-#: includes/admin/teacher-classes-page.php:775 includes/admin/teacher-classes-page.php:839 includes/admin/teacher-classes-page.php:906 includes/pages/wordset-pages.php:13124 includes/privacy.php:476 includes/user-roles/teacher-role.php:36
+#: includes/admin/teacher-classes-page.php:775 includes/admin/teacher-classes-page.php:839 includes/admin/teacher-classes-page.php:906 includes/pages/wordset-pages.php:13124 includes/privacy.php:472 includes/user-roles/teacher-role.php:36
 msgid "Teacher"
 msgstr "Учитель"
 
@@ -4059,7 +4059,7 @@ msgid "Learning goals"
 msgstr "Цели обучения"
 
 #. ll-tools-public-key: 9b10c12198a269ab7706de84f3da3fe9347a2b76
-#: includes/pages/wordset-pages.php:26068 includes/privacy.php:807
+#: includes/pages/wordset-pages.php:26068 includes/privacy.php:815
 msgid "Enabled modes"
 msgstr "Включенные режимы"
 
@@ -4565,7 +4565,7 @@ msgid "Last practiced"
 msgstr "Последнее занятие"
 
 #. ll-tools-public-key: a5f343d505817fc22b15931c78950339ce594d9d
-#: includes/pages/wordset-pages.php:28150 includes/privacy.php:937 includes/shortcodes/flashcard-widget.php:802
+#: includes/pages/wordset-pages.php:28150 includes/privacy.php:945 includes/shortcodes/flashcard-widget.php:802
 msgid "Gender progress"
 msgstr "Прогресс по роду слов"
 
@@ -6457,13 +6457,13 @@ msgstr ""
 msgid "The age range could not be saved. Try again."
 msgstr "Не удалось сохранить возрастную группу. Попробуйте ещё раз."
 
-#: includes/family-points-ui.php:64 includes/family-points-ui.php:66 includes/family-points-ui.php:74
+#: includes/family-points-ui.php:64 includes/family-points-ui.php:66 includes/family-points-ui.php:74 includes/privacy.php:733
 msgid "Family points"
 msgstr "Семейные баллы"
 
 #: includes/family-points-ui.php:75
-msgid "Last 30 days"
-msgstr "Последние 30 дней"
+msgid "All time"
+msgstr "За всё время"
 
 #: includes/family-points-ui.php:82
 msgid "Points are temporarily unavailable."
@@ -6762,7 +6762,7 @@ msgid "Loading..."
 msgstr "Загрузка..."
 
 #. ll-tools-public-key: 1f64de727f69f0ce95557b3cff0c6c56c28fad15
-#: includes/lib/wordset-level-labels.php:61 includes/privacy.php:748
+#: includes/lib/wordset-level-labels.php:61 includes/privacy.php:756
 msgid "Review transcriptions"
 msgstr "Проверить транскрипции"
 

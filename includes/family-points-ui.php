@@ -72,7 +72,7 @@ function ll_tools_family_render_points(int $viewer_id): void {
             <?php echo ll_tools_login_window_locale_fields_markup(); // Already escaped by the locale helper. ?>
             <div class="ll-family-points__heading">
                 <strong><?php esc_html_e('Family points', 'll-tools-text-domain'); ?></strong>
-                <span><?php esc_html_e('Last 30 days', 'll-tools-text-domain'); ?></span>
+                <span><?php esc_html_e('All time', 'll-tools-text-domain'); ?></span>
             </div>
             <ol class="ll-family-points__list" data-family-points-list role="list">
                 <?php foreach ($rows as $row) { ll_tools_family_render_points_row($row, $viewer_id); } ?>

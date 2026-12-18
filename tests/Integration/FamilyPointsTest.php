@@ -66,13 +66,14 @@ final class FamilyPointsTest extends LL_Tools_TestCase
             ll_tools_family_render_points($viewer);
             $markup = (string) ob_get_clean();
 
+            $this->assertStringContainsString('All time', $markup);
             $this->assertStringContainsString('data-family-points-total', $markup);
             $this->assertSame($animated, str_contains($markup, 'data-family-points-animate='));
             $this->assertSame($animated, str_contains($markup, 'data-family-points-reserve='));
         }
     }
 
-    public function test_rank_counts_distinct_journal_events_across_wordsets_inside_one_rolling_window(): void
+    public function test_rank_counts_distinct_journal_events_across_wordsets_from_the_fixed_start(): void
     {
         global $wpdb;
         ll_tools_install_user_progress_schema();
@@ -85,6 +86,7 @@ final class FamilyPointsTest extends LL_Tools_TestCase
         update_user_meta($child, ll_tools_family_avatar_meta_key(), LL_TOOLS_FAMILY_ANIMAL_SYMBOLS[0]);
         $now = strtotime('2026-12-02 12:34:56 UTC');
         $cutoff = $now - 30 * DAY_IN_SECONDS;
+        update_option('ll_tools_family_points_start_utc', $cutoff);
         $this->assertSame([false, false, false], array_column(ll_tools_family_points_standings($parent, $now), 'leader'));
         $table = ll_tools_user_progress_table_names()['events'];
         foreach ([
@@ -121,7 +123,10 @@ final class FamilyPointsTest extends LL_Tools_TestCase
         $this->assertSame('A', $rows[0]['initial']);
         $this->assertSame(['id', 'name', 'initial', 'avatarUrl', 'avatarSymbol', 'avatarCrop', 'points', 'rank', 'leader'],
             array_keys($rows[0]));
-        $this->assertSame([2, 1, 1], array_column(ll_tools_family_points_standings($parent, $now + 1), 'points'));
+        foreach ([$now + 1, $now + YEAR_IN_SECONDS] as $later) {
+            $this->assertSame([$child => 2, $parent => 2, $other => 1],
+                array_column(ll_tools_family_points_standings($parent, $later), 'points', 'id'));
+        }
 
         $unavailable = static fn($sql) => str_contains($sql, "FROM $table") ? str_replace('COUNT(*)', 'missing_points_column', $sql) : $sql;
         $previous = $wpdb->suppress_errors(true);
@@ -134,6 +139,46 @@ final class FamilyPointsTest extends LL_Tools_TestCase
             remove_filter('query', $unavailable);
             $wpdb->suppress_errors($previous);
         }
+    }
+
+    public function test_start_is_frozen_once_from_the_previous_thirty_day_window(): void
+    {
+        delete_option('ll_tools_family_points_start_utc');
+        $earliest = time() - 30 * DAY_IN_SECONDS;
+        $start = ll_tools_family_points_start_utc();
+        $this->assertGreaterThanOrEqual($earliest, strtotime($start . ' UTC'));
+        $this->assertLessThanOrEqual(time() - 30 * DAY_IN_SECONDS, strtotime($start . ' UTC'));
+        $this->assertSame($start, ll_tools_family_points_start_utc());
+
+        update_option('ll_tools_family_points_start_utc', $earliest - YEAR_IN_SECONDS);
+        $this->assertSame(gmdate('Y-m-d H:i:s', $earliest - YEAR_IN_SECONDS), ll_tools_family_points_start_utc());
+    }
+
+    public function test_resetting_a_course_and_removing_a_word_preserve_earned_coins(): void
+    {
+        global $wpdb;
+        $this->assertTrue(ll_tools_install_user_progress_schema());
+        [$parent, $child] = self::factory()->user->create_many(2, ['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $course = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $word = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish']);
+        $table = ll_tools_user_progress_table_names()['events'];
+        $scores = static fn() => array_column(ll_tools_family_points_standings($parent), 'points', 'id');
+        foreach ([$parent, $child, $child] as $uid) {
+            $this->assertSame(1, $wpdb->insert($table, [
+                'user_id' => $uid, 'event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_exposure',
+                'mode' => 'practice', 'word_id' => $word, 'wordset_id' => $course, 'created_at' => gmdate('Y-m-d H:i:s'),
+            ]));
+        }
+        $expected = [$child => 2, $parent => 1];
+        $this->assertSame($expected, $scores());
+        $reset = ll_tools_reset_user_progress($child, ['wordset_id' => $course]);
+        $this->assertSame(2, $reset['deleted_event_rows']);
+        $this->assertSame($expected, $scores());
+        $this->assertSame('', get_user_meta($parent, ll_tools_family_points_saved_meta_key(), true));
+        wp_delete_post($word, true);
+        $this->assertSame(0, (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$table} WHERE word_id = %d", $word)));
+        $this->assertSame($expected, $scores());
     }
 
     public function test_listening_activity_counts_once_per_launch_and_leaves_study_coverage_alone(): void

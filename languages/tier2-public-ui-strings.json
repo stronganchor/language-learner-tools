@@ -537,7 +537,8 @@
             "references": [
                 "includes/family-points-ui.php:64",
                 "includes/family-points-ui.php:66",
-                "includes/family-points-ui.php:74"
+                "includes/family-points-ui.php:74",
+                "includes/privacy.php:733"
             ],
             "public_references": [
                 "includes/family-points-ui.php:64",
@@ -546,9 +547,9 @@
             ]
         },
         {
-            "key": "d7b844f4d42b1be4a6a865bbf9e2076a22161df5",
+            "key": "73bdc858ca8b0b667fffbf92b24b3d149c4610f1",
             "context": "",
-            "msgid": "Last 30 days",
+            "msgid": "All time",
             "msgid_plural": null,
             "references": [
                 "includes/family-points-ui.php:75"
@@ -652,7 +653,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/family-profile-switch.php:483",
-                "includes/lib/family-points.php:95"
+                "includes/lib/family-points.php:199"
             ],
             "public_references": [
                 "includes/family-profile-switch.php:483"
@@ -665,7 +666,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/family-profile-switch.php:489",
-                "includes/lib/family-points.php:99"
+                "includes/lib/family-points.php:203"
             ],
             "public_references": [
                 "includes/family-profile-switch.php:489"
@@ -4066,7 +4067,7 @@
             "msgid": "Could not load progress.",
             "msgid_plural": null,
             "references": [
-                "includes/lib/family-points.php:63",
+                "includes/lib/family-points.php:167",
                 "includes/lib/wordset-level-labels.php:50"
             ],
             "public_references": [
@@ -4213,7 +4214,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/lib/wordset-level-labels.php:61",
-                "includes/privacy.php:748"
+                "includes/privacy.php:756"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:61"
@@ -7279,7 +7280,7 @@
             "references": [
                 "includes/lms/assignments.php:2133",
                 "includes/pages/wordset-game-demos.php:477",
-                "includes/privacy.php:547"
+                "includes/privacy.php:543"
             ],
             "public_references": [
                 "includes/pages/wordset-game-demos.php:477"
@@ -9903,7 +9904,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:26068",
-                "includes/privacy.php:807"
+                "includes/privacy.php:815"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:26068"
@@ -10782,8 +10783,8 @@
                 "includes/pages/wordset-pages.php:28534",
                 "includes/post-types/word-audio-post-type.php:114",
                 "includes/post-types/words-post-type.php:22",
-                "includes/privacy.php:1082",
-                "includes/privacy.php:913",
+                "includes/privacy.php:1090",
+                "includes/privacy.php:921",
                 "includes/shortcodes/editor-hub-shortcode.php:1052",
                 "includes/shortcodes/editor-hub-shortcode.php:510",
                 "includes/shortcodes/ranked-word-list-shortcode.php:635",
@@ -10817,9 +10818,9 @@
                 "includes/pages/wordset-pages.php:28538",
                 "includes/pages/wordset-pages.php:28546",
                 "includes/post-types/prompt-card-post-type.php:1352",
-                "includes/privacy.php:1004",
-                "includes/privacy.php:1086",
-                "includes/privacy.php:915",
+                "includes/privacy.php:1012",
+                "includes/privacy.php:1094",
+                "includes/privacy.php:923",
                 "includes/shortcodes/audio-recording-shortcode.php:1984",
                 "includes/shortcodes/editor-hub-shortcode.php:1077",
                 "includes/shortcodes/editor-hub-shortcode.php:1109",
@@ -11046,8 +11047,8 @@
                 "includes/pages/wordset-pages.php:28109",
                 "includes/pages/wordset-pages.php:28576",
                 "includes/pages/wordset-pages.php:28584",
-                "includes/privacy.php:1010",
-                "includes/privacy.php:921"
+                "includes/privacy.php:1018",
+                "includes/privacy.php:929"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:28109",
@@ -11475,7 +11476,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/pages/wordset-pages.php:28150",
-                "includes/privacy.php:937",
+                "includes/privacy.php:945",
                 "includes/shortcodes/flashcard-widget.php:802"
             ],
             "public_references": [
@@ -14526,10 +14527,10 @@
                 "includes/admin/word-option-rules-admin.php:1876",
                 "includes/pages/wordset-pages.php:13113",
                 "includes/post-types/content-lesson-post-type.php:1932",
-                "includes/privacy.php:1006",
-                "includes/privacy.php:1088",
-                "includes/privacy.php:475",
-                "includes/privacy.php:917",
+                "includes/privacy.php:1014",
+                "includes/privacy.php:1096",
+                "includes/privacy.php:471",
+                "includes/privacy.php:925",
                 "includes/shortcodes/audio-recording-shortcode.php:1774",
                 "includes/shortcodes/image-copyright-grid-shortcode.php:207",
                 "includes/shortcodes/site-tools-shortcode.php:1013",

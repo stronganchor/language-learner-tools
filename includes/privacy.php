@@ -274,15 +274,11 @@ if (!function_exists('ll_tools_run_user_progress_retention_cleanup_locked')) {
         }
 
         $placeholders = implode(', ', array_fill(0, count($candidate_ids), '%d'));
-        $delete_args = array_merge($candidate_ids, [$cutoff]);
-        $sql = $wpdb->prepare(
-            "DELETE FROM {$events_table} WHERE id IN ({$placeholders}) AND created_at < %s",
-            ...$delete_args
+        $deleted = ll_tools_family_points_retire_events(
+            "id IN ({$placeholders}) AND created_at < %s",
+            array_merge($candidate_ids, [$cutoff])
         );
-
-        $wpdb->last_error = '';
-        $deleted = $wpdb->query($sql);
-        if ($deleted === false || $wpdb->last_error !== '') {
+        if ($deleted === false) {
             return 0;
         }
 
@@ -726,6 +722,18 @@ if (!function_exists('ll_tools_privacy_export_study_settings')) {
         );
 
         $data = [];
+
+        $points = ll_tools_family_points_totals([(int) $user->ID], time());
+        if (!empty($points[$user->ID]->points)) {
+            $data[] = [
+                'group_id' => 'll-tools-study-settings',
+                'group_label' => __('LL Tools Study Settings', 'll-tools-text-domain'),
+                'item_id' => 'll-tools-family-points-' . (int) $user->ID,
+                'data' => [ll_tools_privacy_export_data_pair(
+                    __('Family points', 'll-tools-text-domain'), (int) $points[$user->ID]->points
+                )],
+            ];
+        }
 
         $daily_review = get_user_meta((int) $user->ID, ll_tools_wordset_level_daily_meta_key(), true);
         if (is_array($daily_review) && $daily_review) {
@@ -1250,6 +1258,7 @@ if (!function_exists('ll_tools_privacy_user_meta_exists_locked')) {
 /** The exact metadata surface erased by the transactional local helper. */
 function ll_tools_privacy_local_erasure_meta_keys(): array {
     return array_values(array_unique(array_filter(array_map('strval', [
+        ll_tools_family_points_saved_meta_key(),
         LL_TOOLS_LEVEL_REVIEW_INTERVALS_META,
         ll_tools_wordset_level_completion_key(),
         ll_tools_wordset_level_completion_cache_key(),

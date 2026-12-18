@@ -14345,10 +14345,8 @@ function ll_tools_reset_user_progress(int $user_id, array $args = []): array {
     }
 
     $word_sql = 'DELETE FROM ' . $tables['words'] . ' WHERE ' . implode(' AND ', $word_where);
-    $event_sql = 'DELETE FROM ' . $tables['events'] . ' WHERE ' . implode(' AND ', $event_where);
 
     $prepared_word_sql = $wpdb->prepare($word_sql, $word_params);
-    $prepared_event_sql = $wpdb->prepare($event_sql, $event_params);
 
     if (is_string($prepared_word_sql) && $prepared_word_sql !== '') {
         $deleted_words = $wpdb->query($prepared_word_sql);
@@ -14357,11 +14355,9 @@ function ll_tools_reset_user_progress(int $user_id, array $args = []): array {
         }
     }
 
-    if (is_string($prepared_event_sql) && $prepared_event_sql !== '') {
-        $deleted_events = $wpdb->query($prepared_event_sql);
-        if ($deleted_events !== false) {
-            $result['deleted_event_rows'] = max(0, (int) $deleted_events);
-        }
+    $deleted_events = ll_tools_family_points_retire_events(implode(' AND ', $event_where), $event_params);
+    if ($deleted_events !== false) {
+        $result['deleted_event_rows'] = $deleted_events;
     }
 
     $scope_batch_size = max(1, min(
@@ -14394,14 +14390,11 @@ function ll_tools_reset_user_progress(int $user_id, array $args = []): array {
                 }
             }
 
-            $event_sql_by_id = "DELETE FROM {$tables['events']} WHERE user_id = %d AND word_id IN ({$placeholders})";
-            $event_params_by_id = array_merge([$uid], $chunk_ids);
-            $prepared_event_sql_by_id = $wpdb->prepare($event_sql_by_id, $event_params_by_id);
-            if (is_string($prepared_event_sql_by_id) && $prepared_event_sql_by_id !== '') {
-                $deleted_events_by_id = $wpdb->query($prepared_event_sql_by_id);
-                if ($deleted_events_by_id !== false) {
-                    $result['deleted_event_rows'] += max(0, (int) $deleted_events_by_id);
-                }
+            $deleted_events_by_id = ll_tools_family_points_retire_events(
+                "user_id = %d AND word_id IN ({$placeholders})", $word_params_by_id
+            );
+            if ($deleted_events_by_id !== false) {
+                $result['deleted_event_rows'] += $deleted_events_by_id;
             }
         }
         $scope_page++;
@@ -14520,6 +14513,6 @@ function ll_tools_cleanup_user_progress_for_deleted_word($post_id): void {
 
     $tables = ll_tools_user_progress_table_names();
     $wpdb->delete($tables['words'], ['word_id' => $wid], ['%d']);
-    $wpdb->delete($tables['events'], ['word_id' => $wid], ['%d']);
+    ll_tools_family_points_retire_events('word_id = %d', [$wid]);
 }
 add_action('before_delete_post', 'll_tools_cleanup_user_progress_for_deleted_word');

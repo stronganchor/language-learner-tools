@@ -2,21 +2,21 @@
 # This file is distributed under the same license as the Language Learner Tools plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: Language Learner Tools 6.7.452\n"
+"Project-Id-Version: Language Learner Tools 6.7.453\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/language-learner-tools\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-17T04:29:04+00:00\n"
+"POT-Creation-Date: 2026-12-18T05:06:00+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.10.0\n"
 "X-Domain: ll-tools-text-domain\n"
 
 #. Plugin Name of the plugin
 #: language-learner-tools.php
-#: includes/privacy.php:2864
+#: includes/privacy.php:2873
 msgid "Language Learner Tools"
 msgstr ""
 
@@ -1014,8 +1014,8 @@ msgstr ""
 #: includes/pages/wordset-pages.php:28534
 #: includes/post-types/word-audio-post-type.php:114
 #: includes/post-types/words-post-type.php:22
-#: includes/privacy.php:913
-#: includes/privacy.php:1082
+#: includes/privacy.php:921
+#: includes/privacy.php:1090
 #: includes/shortcodes/editor-hub-shortcode.php:510
 #: includes/shortcodes/editor-hub-shortcode.php:1052
 #: includes/shortcodes/ranked-word-list-shortcode.php:635
@@ -1849,9 +1849,9 @@ msgstr ""
 #: includes/pages/wordset-pages.php:28538
 #: includes/pages/wordset-pages.php:28546
 #: includes/post-types/prompt-card-post-type.php:1352
-#: includes/privacy.php:915
-#: includes/privacy.php:1004
-#: includes/privacy.php:1086
+#: includes/privacy.php:923
+#: includes/privacy.php:1012
+#: includes/privacy.php:1094
 #: includes/shortcodes/audio-recording-shortcode.php:1984
 #: includes/shortcodes/editor-hub-shortcode.php:1077
 #: includes/shortcodes/editor-hub-shortcode.php:1109
@@ -1958,8 +1958,8 @@ msgstr ""
 #: includes/pages/wordset-pages.php:28109
 #: includes/pages/wordset-pages.php:28576
 #: includes/pages/wordset-pages.php:28584
-#: includes/privacy.php:921
-#: includes/privacy.php:1010
+#: includes/privacy.php:929
+#: includes/privacy.php:1018
 msgid "Status"
 msgstr ""
 
@@ -2453,10 +2453,10 @@ msgstr ""
 #: includes/admin/word-option-rules-admin.php:1876
 #: includes/pages/wordset-pages.php:13113
 #: includes/post-types/content-lesson-post-type.php:1932
-#: includes/privacy.php:475
-#: includes/privacy.php:917
-#: includes/privacy.php:1006
-#: includes/privacy.php:1088
+#: includes/privacy.php:471
+#: includes/privacy.php:925
+#: includes/privacy.php:1014
+#: includes/privacy.php:1096
 #: includes/shortcodes/audio-recording-shortcode.php:1774
 #: includes/shortcodes/image-copyright-grid-shortcode.php:207
 #: includes/shortcodes/site-tools-shortcode.php:1013
@@ -9044,7 +9044,7 @@ msgstr ""
 
 #: includes/admin/lti-integration.php:195
 #: includes/admin/teacher-classes-page.php:836
-#: includes/privacy.php:473
+#: includes/privacy.php:469
 #: includes/teacher-classes.php:27
 msgid "Class"
 msgstr ""
@@ -10705,8 +10705,8 @@ msgid "LL Prompt Audio Queue"
 msgstr ""
 
 #: includes/admin/prompt-audio-import-admin.php:124
-#: includes/privacy.php:999
-#: includes/privacy.php:1084
+#: includes/privacy.php:1007
+#: includes/privacy.php:1092
 msgid "Prompt card"
 msgstr ""
 
@@ -11351,14 +11351,14 @@ msgstr ""
 #: includes/admin/site-sync-admin.php:1146
 #: includes/lms/assignments.php:2141
 #: includes/post-types/words-post-type.php:2273
-#: includes/privacy.php:389
+#: includes/privacy.php:385
 msgid "Yes"
 msgstr ""
 
 #: includes/admin/site-sync-admin.php:1146
 #: includes/lms/assignments.php:2142
 #: includes/post-types/words-post-type.php:2274
-#: includes/privacy.php:389
+#: includes/privacy.php:385
 msgid "No"
 msgstr ""
 
@@ -11968,7 +11968,7 @@ msgstr ""
 #: includes/admin/teacher-classes-page.php:839
 #: includes/admin/teacher-classes-page.php:906
 #: includes/pages/wordset-pages.php:13124
-#: includes/privacy.php:476
+#: includes/privacy.php:472
 #: includes/user-roles/teacher-role.php:36
 msgid "Teacher"
 msgstr ""
@@ -14935,11 +14935,12 @@ msgstr ""
 #: includes/family-points-ui.php:64
 #: includes/family-points-ui.php:66
 #: includes/family-points-ui.php:74
+#: includes/privacy.php:733
 msgid "Family points"
 msgstr ""
 
 #: includes/family-points-ui.php:75
-msgid "Last 30 days"
+msgid "All time"
 msgstr ""
 
 #: includes/family-points-ui.php:82
@@ -14973,12 +14974,12 @@ msgid "That PIN is incorrect."
 msgstr ""
 
 #: includes/family-profile-switch.php:483
-#: includes/lib/family-points.php:95
+#: includes/lib/family-points.php:199
 msgid "Only POST requests are supported."
 msgstr ""
 
 #: includes/family-profile-switch.php:489
-#: includes/lib/family-points.php:99
+#: includes/lib/family-points.php:203
 msgid "Your session expired. Refresh and try again."
 msgstr ""
 
@@ -15925,7 +15926,7 @@ msgstr ""
 msgid "Too many requests. Please wait a moment and try again."
 msgstr ""
 
-#: includes/lib/family-points.php:63
+#: includes/lib/family-points.php:167
 #: includes/lib/wordset-level-labels.php:50
 msgid "Could not load progress."
 msgstr ""
@@ -18394,7 +18395,7 @@ msgid "Practice learned words"
 msgstr ""
 
 #: includes/lib/wordset-level-labels.php:61
-#: includes/privacy.php:748
+#: includes/privacy.php:756
 msgid "Review transcriptions"
 msgstr ""
 
@@ -19111,12 +19112,12 @@ msgstr ""
 
 #: includes/lms/assignments.php:2133
 #: includes/pages/wordset-game-demos.php:477
-#: includes/privacy.php:547
+#: includes/privacy.php:543
 msgid "Score"
 msgstr ""
 
 #: includes/lms/assignments.php:2134
-#: includes/privacy.php:548
+#: includes/privacy.php:544
 msgid "Points"
 msgstr ""
 
@@ -19133,7 +19134,7 @@ msgid "Finalized at"
 msgstr ""
 
 #: includes/lms/assignments.php:2144
-#: includes/privacy.php:546
+#: includes/privacy.php:542
 msgid "Grade revision"
 msgstr ""
 
@@ -19143,7 +19144,7 @@ msgid "Response to %s"
 msgstr ""
 
 #: includes/lms/assignments.php:2158
-#: includes/privacy.php:430
+#: includes/privacy.php:426
 msgid "LL Tools Assignments"
 msgstr ""
 
@@ -20213,23 +20214,23 @@ msgstr ""
 #: includes/offline-app-sync.php:1526
 #: includes/offline-app-sync.php:1537
 #: includes/offline-app-sync.php:1561
-#: includes/privacy.php:1242
-#: includes/privacy.php:1509
+#: includes/privacy.php:1250
 #: includes/privacy.php:1518
-#: includes/privacy.php:1558
-#: includes/privacy.php:1592
-#: includes/privacy.php:1608
-#: includes/privacy.php:1637
-#: includes/privacy.php:1649
+#: includes/privacy.php:1527
+#: includes/privacy.php:1567
+#: includes/privacy.php:1601
+#: includes/privacy.php:1617
+#: includes/privacy.php:1646
 #: includes/privacy.php:1658
-#: includes/privacy.php:1674
-#: includes/privacy.php:1698
-#: includes/privacy.php:1709
-#: includes/privacy.php:1731
-#: includes/privacy.php:1744
-#: includes/privacy.php:1761
-#: includes/privacy.php:1789
-#: includes/privacy.php:1797
+#: includes/privacy.php:1667
+#: includes/privacy.php:1683
+#: includes/privacy.php:1707
+#: includes/privacy.php:1718
+#: includes/privacy.php:1740
+#: includes/privacy.php:1753
+#: includes/privacy.php:1770
+#: includes/privacy.php:1798
+#: includes/privacy.php:1806
 #: includes/teacher-classes.php:1130
 #: includes/teacher-classes.php:1136
 #: includes/teacher-classes.php:1203
@@ -25650,7 +25651,7 @@ msgid "Learning goals"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:26068
-#: includes/privacy.php:807
+#: includes/privacy.php:815
 msgid "Enabled modes"
 msgstr ""
 
@@ -26144,7 +26145,7 @@ msgid "Last practiced"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:28150
-#: includes/privacy.php:937
+#: includes/privacy.php:945
 #: includes/shortcodes/flashcard-widget.php:802
 msgid "Gender progress"
 msgstr ""
@@ -27031,7 +27032,7 @@ msgid "Assign this card to the lesson category and wordset using the taxonomy bo
 msgstr ""
 
 #: includes/post-types/prompt-card-post-type.php:1159
-#: includes/privacy.php:1000
+#: includes/privacy.php:1008
 msgid "Prompt text"
 msgstr ""
 
@@ -27056,7 +27057,7 @@ msgid "Pick the existing word whose image should be shown for this card. Leave e
 msgstr ""
 
 #: includes/post-types/prompt-card-post-type.php:1193
-#: includes/privacy.php:1001
+#: includes/privacy.php:1009
 msgid "Correct answer word ID"
 msgstr ""
 
@@ -27504,519 +27505,520 @@ msgstr ""
 msgid "Detailed activity log rows are deleted automatically after this many days. Summary progress rows remain until the user account is deleted or the site erases the learner’s personal data."
 msgstr ""
 
-#: includes/privacy.php:406
-#: includes/privacy.php:734
-#: includes/privacy.php:745
-#: includes/privacy.php:756
-#: includes/privacy.php:765
-#: includes/privacy.php:776
-#: includes/privacy.php:789
+#: includes/privacy.php:402
+#: includes/privacy.php:730
+#: includes/privacy.php:742
+#: includes/privacy.php:753
+#: includes/privacy.php:764
+#: includes/privacy.php:773
+#: includes/privacy.php:784
+#: includes/privacy.php:797
 msgid "LL Tools Study Settings"
 msgstr ""
 
-#: includes/privacy.php:410
-#: includes/privacy.php:909
+#: includes/privacy.php:406
+#: includes/privacy.php:917
 msgid "LL Tools Study Progress"
 msgstr ""
 
-#: includes/privacy.php:414
-#: includes/privacy.php:995
+#: includes/privacy.php:410
+#: includes/privacy.php:1003
 msgid "LL Tools Prompt Card Progress"
 msgstr ""
 
-#: includes/privacy.php:418
-#: includes/privacy.php:1075
+#: includes/privacy.php:414
+#: includes/privacy.php:1083
 msgid "LL Tools Study Activity"
 msgstr ""
 
-#: includes/privacy.php:422
-#: includes/privacy.php:1131
+#: includes/privacy.php:418
+#: includes/privacy.php:1139
 msgid "LL Tools Offline Sessions"
 msgstr ""
 
-#: includes/privacy.php:426
-#: includes/privacy.php:469
+#: includes/privacy.php:422
+#: includes/privacy.php:465
 msgid "LL Tools Class Memberships"
 msgstr ""
 
-#: includes/privacy.php:434
-#: includes/privacy.php:540
-#: includes/privacy.php:565
+#: includes/privacy.php:430
+#: includes/privacy.php:536
+#: includes/privacy.php:561
 msgid "LL Tools External Grade Deliveries"
 msgstr ""
 
-#: includes/privacy.php:438
-#: includes/privacy.php:635
-#: includes/privacy.php:672
+#: includes/privacy.php:434
+#: includes/privacy.php:631
+#: includes/privacy.php:668
 msgid "LL Tools Google Classroom Connections"
 msgstr ""
 
-#: includes/privacy.php:443
+#: includes/privacy.php:439
 msgid "LL Tools Moodle Connections"
 msgstr ""
 
-#: includes/privacy.php:472
+#: includes/privacy.php:468
 msgid "Class ID"
 msgstr ""
 
-#: includes/privacy.php:474
-#: includes/privacy.php:916
-#: includes/privacy.php:1005
-#: includes/privacy.php:1087
+#: includes/privacy.php:470
+#: includes/privacy.php:924
+#: includes/privacy.php:1013
+#: includes/privacy.php:1095
 msgid "Word set ID"
 msgstr ""
 
-#: includes/privacy.php:502
+#: includes/privacy.php:498
 msgid "Assignment data is temporarily unavailable for export."
 msgstr ""
 
-#: includes/privacy.php:525
+#: includes/privacy.php:521
 msgid "External grade delivery data is temporarily unavailable for export."
 msgstr ""
 
-#: includes/privacy.php:543
+#: includes/privacy.php:539
 msgid "Provider adapter"
 msgstr ""
 
-#: includes/privacy.php:544
+#: includes/privacy.php:540
 msgid "Assignment ID"
 msgstr ""
 
-#: includes/privacy.php:545
+#: includes/privacy.php:541
 msgid "Assignment revision ID"
 msgstr ""
 
-#: includes/privacy.php:549
+#: includes/privacy.php:545
 msgid "Delivery status"
 msgstr ""
 
-#: includes/privacy.php:550
+#: includes/privacy.php:546
 msgid "Delivery attempts"
 msgstr ""
 
-#: includes/privacy.php:551
+#: includes/privacy.php:547
 msgid "Last HTTP status"
 msgstr ""
 
-#: includes/privacy.php:552
+#: includes/privacy.php:548
 msgid "Last error code"
 msgstr ""
 
-#: includes/privacy.php:553
-#: includes/privacy.php:1135
+#: includes/privacy.php:549
+#: includes/privacy.php:1143
 msgid "Created at (UTC)"
 msgstr ""
 
-#: includes/privacy.php:554
-#: includes/privacy.php:646
+#: includes/privacy.php:550
+#: includes/privacy.php:642
 msgid "Updated at (UTC)"
 msgstr ""
 
-#: includes/privacy.php:555
+#: includes/privacy.php:551
 msgid "Delivered at (UTC)"
 msgstr ""
 
-#: includes/privacy.php:556
+#: includes/privacy.php:552
 msgid "Superseded at (UTC)"
 msgstr ""
 
-#: includes/privacy.php:568
+#: includes/privacy.php:564
 msgid "External identity mappings"
 msgstr ""
 
-#: includes/privacy.php:569
+#: includes/privacy.php:565
 msgid "Grade recipient mappings"
 msgstr ""
 
-#: includes/privacy.php:593
+#: includes/privacy.php:589
 msgid "Google Classroom connection data is temporarily unavailable for export."
 msgstr ""
 
-#: includes/privacy.php:610
-#: includes/privacy.php:621
-#: includes/privacy.php:630
-#: includes/privacy.php:666
+#: includes/privacy.php:606
+#: includes/privacy.php:617
+#: includes/privacy.php:626
+#: includes/privacy.php:662
 msgid "Google Classroom connection data could not be exported."
 msgstr ""
 
-#: includes/privacy.php:638
+#: includes/privacy.php:634
 msgid "Provider"
 msgstr ""
 
-#: includes/privacy.php:639
+#: includes/privacy.php:635
 msgid "Connection status"
 msgstr ""
 
-#: includes/privacy.php:640
+#: includes/privacy.php:636
 msgid "Google account email"
 msgstr ""
 
-#: includes/privacy.php:641
+#: includes/privacy.php:637
 msgid "Google account name"
 msgstr ""
 
-#: includes/privacy.php:642
+#: includes/privacy.php:638
 msgid "Google Workspace domain"
 msgstr ""
 
-#: includes/privacy.php:643
+#: includes/privacy.php:639
 msgid "Google email verified"
 msgstr ""
 
-#: includes/privacy.php:644
+#: includes/privacy.php:640
 msgid "Authorized scopes"
 msgstr ""
 
-#: includes/privacy.php:645
+#: includes/privacy.php:641
 msgid "Connected at (UTC)"
 msgstr ""
 
-#: includes/privacy.php:647
+#: includes/privacy.php:643
 msgid "Disconnected at (UTC)"
 msgstr ""
 
-#: includes/privacy.php:675
+#: includes/privacy.php:671
 msgid "Stored authorization attempts"
 msgstr ""
 
-#: includes/privacy.php:676
+#: includes/privacy.php:672
 msgid "Consumed authorization attempts"
 msgstr ""
 
-#: includes/privacy.php:677
+#: includes/privacy.php:673
 msgid "Oldest authorization attempt (UTC)"
 msgstr ""
 
-#: includes/privacy.php:678
+#: includes/privacy.php:674
 msgid "Latest authorization expiry (UTC)"
 msgstr ""
 
-#: includes/privacy.php:737
+#: includes/privacy.php:745
 msgid "Daily practice goals"
 msgstr ""
 
-#: includes/privacy.php:758
+#: includes/privacy.php:766
 msgid "Level activity rotation"
 msgstr ""
 
-#: includes/privacy.php:768
+#: includes/privacy.php:776
 msgid "Level completion celebrations"
 msgstr ""
 
-#: includes/privacy.php:779
+#: includes/privacy.php:787
 msgid "Review intervals in days by word set and level"
 msgstr ""
 
-#: includes/privacy.php:792
+#: includes/privacy.php:800
 msgid "Selected word set ID"
 msgstr ""
 
-#: includes/privacy.php:793
+#: includes/privacy.php:801
 msgid "Selected word set"
 msgstr ""
 
-#: includes/privacy.php:794
+#: includes/privacy.php:802
 msgid "Selected category IDs"
 msgstr ""
 
-#: includes/privacy.php:795
+#: includes/privacy.php:803
 msgid "Starred word IDs"
 msgstr ""
 
-#: includes/privacy.php:796
+#: includes/privacy.php:804
 msgid "Fast transitions enabled"
 msgstr ""
 
-#: includes/privacy.php:804
+#: includes/privacy.php:812
 msgid "LL Tools Study Goals"
 msgstr ""
 
-#: includes/privacy.php:808
+#: includes/privacy.php:816
 msgid "Ignored category IDs"
 msgstr ""
 
-#: includes/privacy.php:809
+#: includes/privacy.php:817
 msgid "Preferred word set IDs"
 msgstr ""
 
-#: includes/privacy.php:810
+#: includes/privacy.php:818
 msgid "Placement-known category IDs"
 msgstr ""
 
-#: includes/privacy.php:811
+#: includes/privacy.php:819
 msgid "Daily new-word target"
 msgstr ""
 
-#: includes/privacy.php:812
+#: includes/privacy.php:820
 msgid "Priority focus"
 msgstr ""
 
-#: includes/privacy.php:820
+#: includes/privacy.php:828
 msgid "LL Tools Category Progress"
 msgstr ""
 
-#: includes/privacy.php:823
+#: includes/privacy.php:831
 msgid "Category progress"
 msgstr ""
 
-#: includes/privacy.php:832
+#: includes/privacy.php:840
 msgid "Completed content lesson IDs"
 msgstr ""
 
-#: includes/privacy.php:838
+#: includes/privacy.php:846
 msgid "Legacy completed lesson data"
 msgstr ""
 
-#: includes/privacy.php:844
+#: includes/privacy.php:852
 msgid "LL Tools Content Lesson Progress"
 msgstr ""
 
-#: includes/privacy.php:853
+#: includes/privacy.php:861
 msgid "LL Tools Recommendation State"
 msgstr ""
 
-#: includes/privacy.php:856
+#: includes/privacy.php:864
 msgid "Recommendation queue"
 msgstr ""
 
-#: includes/privacy.php:857
+#: includes/privacy.php:865
 msgid "Last recommendation"
 msgstr ""
 
-#: includes/privacy.php:858
+#: includes/privacy.php:866
 msgid "Dismissed recommendation signatures"
 msgstr ""
 
-#: includes/privacy.php:859
+#: includes/privacy.php:867
 msgid "Recommendation deferrals"
 msgstr ""
 
-#: includes/privacy.php:912
-#: includes/privacy.php:1081
+#: includes/privacy.php:920
+#: includes/privacy.php:1089
 msgid "Word ID"
 msgstr ""
 
-#: includes/privacy.php:914
-#: includes/privacy.php:1003
-#: includes/privacy.php:1085
+#: includes/privacy.php:922
+#: includes/privacy.php:1011
+#: includes/privacy.php:1093
 msgid "Category ID"
 msgstr ""
 
-#: includes/privacy.php:918
-#: includes/privacy.php:1007
+#: includes/privacy.php:926
+#: includes/privacy.php:1015
 msgid "First seen at (UTC)"
 msgstr ""
 
-#: includes/privacy.php:919
-#: includes/privacy.php:1008
+#: includes/privacy.php:927
+#: includes/privacy.php:1016
 msgid "Last seen at (UTC)"
 msgstr ""
 
-#: includes/privacy.php:920
-#: includes/privacy.php:1009
+#: includes/privacy.php:928
+#: includes/privacy.php:1017
 msgid "Last mode"
 msgstr ""
 
-#: includes/privacy.php:922
+#: includes/privacy.php:930
 msgid "Difficulty score"
 msgstr ""
 
-#: includes/privacy.php:923
+#: includes/privacy.php:931
 msgid "Total coverage"
 msgstr ""
 
-#: includes/privacy.php:924
+#: includes/privacy.php:932
 msgid "Learning coverage"
 msgstr ""
 
-#: includes/privacy.php:925
+#: includes/privacy.php:933
 msgid "Practice coverage"
 msgstr ""
 
-#: includes/privacy.php:926
+#: includes/privacy.php:934
 msgid "Listening coverage"
 msgstr ""
 
-#: includes/privacy.php:927
+#: includes/privacy.php:935
 msgid "Gender coverage"
 msgstr ""
 
-#: includes/privacy.php:928
+#: includes/privacy.php:936
 msgid "Self-check coverage"
 msgstr ""
 
-#: includes/privacy.php:929
-#: includes/privacy.php:1012
+#: includes/privacy.php:937
+#: includes/privacy.php:1020
 msgid "Correct on first try"
 msgstr ""
 
-#: includes/privacy.php:930
-#: includes/privacy.php:1013
+#: includes/privacy.php:938
+#: includes/privacy.php:1021
 msgid "Correct after retry"
 msgstr ""
 
-#: includes/privacy.php:931
-#: includes/privacy.php:1014
+#: includes/privacy.php:939
+#: includes/privacy.php:1022
 msgid "Incorrect answers"
 msgstr ""
 
-#: includes/privacy.php:932
+#: includes/privacy.php:940
 msgid "Lapse count"
 msgstr ""
 
-#: includes/privacy.php:933
-#: includes/privacy.php:1015
+#: includes/privacy.php:941
+#: includes/privacy.php:1023
 msgid "Current streak"
 msgstr ""
 
-#: includes/privacy.php:934
+#: includes/privacy.php:942
 msgid "Stage"
 msgstr ""
 
-#: includes/privacy.php:935
+#: includes/privacy.php:943
 msgid "Due at (UTC)"
 msgstr ""
 
-#: includes/privacy.php:936
-#: includes/privacy.php:1016
+#: includes/privacy.php:944
+#: includes/privacy.php:1024
 msgid "Mastery unlocked"
 msgstr ""
 
-#: includes/privacy.php:938
+#: includes/privacy.php:946
 msgid "Required practice recording types"
 msgstr ""
 
-#: includes/privacy.php:939
+#: includes/privacy.php:947
 msgid "Correct practice recording types"
 msgstr ""
 
-#: includes/privacy.php:998
-#: includes/privacy.php:1083
+#: includes/privacy.php:1006
+#: includes/privacy.php:1091
 msgid "Prompt card ID"
 msgstr ""
 
-#: includes/privacy.php:1002
+#: includes/privacy.php:1010
 msgid "Correct answer word"
 msgstr ""
 
-#: includes/privacy.php:1011
+#: includes/privacy.php:1019
 msgid "Exposure total"
 msgstr ""
 
-#: includes/privacy.php:1078
+#: includes/privacy.php:1086
 msgid "Recorded at (UTC)"
 msgstr ""
 
-#: includes/privacy.php:1079
+#: includes/privacy.php:1087
 msgid "Event type"
 msgstr ""
 
-#: includes/privacy.php:1080
+#: includes/privacy.php:1088
 msgid "Mode"
 msgstr ""
 
-#: includes/privacy.php:1089
+#: includes/privacy.php:1097
 msgid "Correct result"
 msgstr ""
 
-#: includes/privacy.php:1090
+#: includes/privacy.php:1098
 msgid "Had wrong answer before success"
 msgstr ""
 
-#: includes/privacy.php:1091
+#: includes/privacy.php:1099
 msgid "Payload"
 msgstr ""
 
-#: includes/privacy.php:1134
+#: includes/privacy.php:1142
 msgid "Session key"
 msgstr ""
 
-#: includes/privacy.php:1136
+#: includes/privacy.php:1144
 msgid "Last used at (UTC)"
 msgstr ""
 
-#: includes/privacy.php:1137
+#: includes/privacy.php:1145
 msgid "Expires at (UTC)"
 msgstr ""
 
-#: includes/privacy.php:1138
+#: includes/privacy.php:1146
 msgid "Device identifier"
 msgstr ""
 
-#: includes/privacy.php:1139
+#: includes/privacy.php:1147
 msgid "Profile identifier"
 msgstr ""
 
-#: includes/privacy.php:1527
-#: includes/privacy.php:1538
+#: includes/privacy.php:1536
+#: includes/privacy.php:1547
 msgid "LL Tools personal data cannot be erased safely while transactional storage is unavailable."
 msgstr ""
 
-#: includes/privacy.php:1829
+#: includes/privacy.php:1838
 msgid "LL Tools Study Data"
 msgstr ""
 
-#: includes/privacy.php:1858
+#: includes/privacy.php:1867
 msgid "LL Tools data could not be fenced for erasure because another pass is active or storage is temporarily unavailable."
 msgstr ""
 
-#: includes/privacy.php:1869
+#: includes/privacy.php:1878
 msgid "LL Tools data erasure stopped and the account write fence could not be released. The fence will expire automatically."
 msgstr ""
 
-#: includes/privacy.php:1883
+#: includes/privacy.php:1892
 msgid "External grade delivery data is temporarily unavailable for erasure. No external system was changed."
 msgstr ""
 
-#: includes/privacy.php:1895
-#: includes/privacy.php:1923
+#: includes/privacy.php:1904
+#: includes/privacy.php:1932
 msgid "LL Tools data erasure paused, but its account write fence could not be renewed."
 msgstr ""
 
-#: includes/privacy.php:1901
+#: includes/privacy.php:1910
 msgid "Additional local external-grade records remain for the next bounded erasure pass. No external system was changed."
 msgstr ""
 
-#: includes/privacy.php:1911
+#: includes/privacy.php:1920
 msgid "Assignment attempt data is temporarily unavailable for erasure."
 msgstr ""
 
-#: includes/privacy.php:1929
+#: includes/privacy.php:1938
 msgid "Additional assignment attempt records remain for the next bounded erasure pass."
 msgstr ""
 
-#: includes/privacy.php:1939
+#: includes/privacy.php:1948
 msgid "Google Classroom connection data is temporarily unavailable for erasure. No request was sent to Google."
 msgstr ""
 
-#: includes/privacy.php:1954
-#: includes/privacy.php:1960
+#: includes/privacy.php:1963
+#: includes/privacy.php:1969
 msgid "The local Google Classroom connection could not be erased. No request was sent to Google."
 msgstr ""
 
-#: includes/privacy.php:1965
+#: includes/privacy.php:1974
 msgid "Local Google Classroom credentials were erased. Privacy erasure did not change grades or revoke access in Google; the user can separately revoke the application in their Google Account."
 msgstr ""
 
-#: includes/privacy.php:1989
+#: includes/privacy.php:1998
 msgid "LL Tools data was erased, but the account write fence could not be released."
 msgstr ""
 
-#: includes/privacy.php:2845
+#: includes/privacy.php:2854
 msgid "Suggested text for sites that use LL Tools learner progress features."
 msgstr ""
 
-#: includes/privacy.php:2847
+#: includes/privacy.php:2856
 msgid "Suggested Text:"
 msgstr ""
 
 #. translators: %d: retention days
-#: includes/privacy.php:2850
+#: includes/privacy.php:2859
 msgid "When you use LL Tools while signed in, this site stores your study progress, learning preferences, selected word set/categories, starred words, progress summaries for studied words, formative practice results, and detailed activity history such as quiz exposures and outcomes. If you use the offline sync feature, the site also stores limited offline-session device/profile identifiers needed to keep that sync working. When your teacher uses official LL Tools assignments, the site stores the frozen assignment revision, your attempts and responses, the server-calculated score, and the selected grade. If an LMS connector is configured and explicitly mapped, the site also stores hashed external identity/resource mappings and a delivery audit needed to send or correct that selected grade. A teacher who connects Google Classroom authorizes this site to retain an encrypted refresh credential and limited account details for that connection; access tokens are short lived and are not stored. This information is used to save your progress, personalize next-study recommendations, restore your study state across sessions, sync offline study activity back to your account, let site administrators and assigned teachers review learner work, and deliver an authorized official assignment grade to the configured learning system. Detailed activity log entries are kept for %d days. Summary progress and official assignment data remain until your account is deleted, the connection is removed, or the site erases your LL Tools personal data according to its education-record retention policy. Local privacy erasure does not silently alter or delete a grade already held by an external LMS. You can request an export or erasure of local data through the site’s privacy request tools."
 msgstr ""
 
 #. translators: %d: retention days
-#: includes/privacy.php:2858
+#: includes/privacy.php:2867
 msgid "When you take an LL Tools quiz or use Listening mode while signed out, the site uses your network address to estimate how many addresses were active. LL Tools stores a keyed hash of that address and the UTC date, and its daily cleanup removes activity outside the latest %d days. A browser session marker limits repeated submissions. The report shows site administrators aggregate counts and stores no raw addresses or quiz answers."
 msgstr ""
 
