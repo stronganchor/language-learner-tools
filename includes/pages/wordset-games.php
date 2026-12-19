@@ -6029,7 +6029,41 @@ function ll_tools_wordset_games_get_cached_hosted_reference_transcript(
     return $cache_row;
 }
 
-function ll_tools_wordset_games_score_speaking_transcript(int $wordset_id, int $word_id, string $transcript, string $target_field = ''): array|WP_Error {
+/** Check only this word's memberships, never the whole launch pool on each turn. */
+function ll_tools_wordset_games_speaking_word_is_visible(int $word_id, string $game_slug): bool {
+    global $wpdb;
+    $wpdb->last_error = '';
+    $category_ids = wp_get_object_terms($word_id, 'word-category', [
+        'fields' => 'ids',
+        'suppress_filter' => true,
+    ]);
+    if (!is_array($category_ids) || $wpdb->last_error !== '') {
+        return false;
+    }
+
+    $complete = true;
+    $visible_ids = ll_tools_filter_category_ids_for_user($category_ids, get_current_user_id(), $complete);
+    if (!$complete) {
+        return false;
+    }
+    foreach ($visible_ids as $category_id) {
+        if (ll_tools_is_category_enabled_for_game($category_id, $game_slug, $complete) && $complete) {
+            return true;
+        }
+        if (!$complete) {
+            return false;
+        }
+    }
+    return false;
+}
+
+function ll_tools_wordset_games_score_speaking_transcript(
+    int $wordset_id,
+    int $word_id,
+    string $transcript,
+    string $target_field = '',
+    string $game_slug = 'speaking-practice'
+): array|WP_Error {
     $wordset_id = (int) $wordset_id;
     $word_id = (int) $word_id;
     $transcript = trim((string) $transcript);
@@ -6053,6 +6087,9 @@ function ll_tools_wordset_games_score_speaking_transcript(int $wordset_id, int $
     }
     if (!has_term($wordset_id, 'wordset', $word)) {
         return new WP_Error('invalid_word', __('Word does not belong to the selected word set.', 'll-tools-text-domain'));
+    }
+    if (!ll_tools_wordset_games_speaking_word_is_visible($word_id, $game_slug)) {
+        return new WP_Error('invalid_word', __('Word not found.', 'll-tools-text-domain'));
     }
     if ($transcript === '') {
         return new WP_Error('empty_transcript', __('Transcript is empty.', 'll-tools-text-domain'));
@@ -6206,7 +6243,7 @@ function ll_tools_wordset_games_score_best_speaking_match(int $wordset_id, array
     }
 
     $best_result = null;
-    $scored_count = 0;
+    $scored_ids = [];
     $bucket_rank = [
         'wrong' => 0,
         'close' => 1,
@@ -6214,12 +6251,12 @@ function ll_tools_wordset_games_score_best_speaking_match(int $wordset_id, array
     ];
 
     foreach ($candidate_ids as $candidate_id) {
-        $result = ll_tools_wordset_games_score_speaking_transcript($wordset_id, $candidate_id, $transcript, $target_field);
+        $result = ll_tools_wordset_games_score_speaking_transcript($wordset_id, $candidate_id, $transcript, $target_field, 'speaking-stack');
         if (is_wp_error($result)) {
             continue;
         }
 
-        $scored_count += 1;
+        $scored_ids[] = $candidate_id;
         if (!is_array($best_result)) {
             $best_result = $result;
             continue;
@@ -6235,7 +6272,7 @@ function ll_tools_wordset_games_score_best_speaking_match(int $wordset_id, array
         }
     }
 
-    if ($scored_count <= 0 || !is_array($best_result)) {
+    if (!is_array($best_result)) {
         return new WP_Error('no_candidates', __('No playable words were available for matching.', 'll-tools-text-domain'));
     }
 
@@ -6243,8 +6280,8 @@ function ll_tools_wordset_games_score_best_speaking_match(int $wordset_id, array
 
     return array_merge($best_result, [
         'matched' => $matched,
-        'candidate_word_ids' => $candidate_ids,
-        'candidate_count' => $scored_count,
+        'candidate_word_ids' => $scored_ids,
+        'candidate_count' => count($scored_ids),
     ]);
 }
 

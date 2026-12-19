@@ -3898,6 +3898,57 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame('right', (string) ($response['data']['bucket'] ?? ''));
     }
 
+    public function test_speaking_score_and_match_recheck_each_words_current_visible_game_categories(): void
+    {
+        $userId = self::factory()->user->create(['role' => 'subscriber']);
+        $wordsetId = $this->createServerSideSpeakingRateLimitWordset('Speaking visibility');
+        $privateId = self::factory()->term->create(['taxonomy' => 'word-category']);
+        $publicId = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($privateId, $wordsetId, $privateId);
+        ll_tools_set_category_wordset_owner($publicId, $wordsetId, $publicId);
+        $this->setCategoryEnabledGames($privateId);
+        $this->setCategoryEnabledGames($publicId);
+        $cat = $this->createWordWithGameMedia('Cat', 'Cat', $privateId, $wordsetId, true, ['isolation' => 'cat']);
+        $dog = $this->createWordWithGameMedia('Dog', 'Dog', $publicId, $wordsetId, true, ['isolation' => 'dog']);
+        wp_set_current_user($userId);
+        $request = function (array $fields, callable $callback) use ($wordsetId): array {
+            $_REQUEST = $_POST = $fields + [
+                'nonce' => wp_create_nonce('ll_user_study'),
+                'wordset_id' => $wordsetId,
+                'transcript' => 'cat',
+                'target_field' => 'recording_text',
+            ];
+            try {
+                return $this->runJsonEndpoint($callback);
+            } finally {
+                $_REQUEST = $_POST = [];
+            }
+        };
+        $score = static fn() => $request(['word_id' => $cat], 'll_tools_wordset_games_score_attempt_ajax');
+        $match = static fn(array $ids) => $request(['word_ids' => $ids], 'll_tools_wordset_games_match_attempt_ajax');
+
+        $this->assertTrue($score()['success']);
+        update_term_meta($privateId, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'private');
+        $this->assertFalse(ll_tools_user_can_view_category($privateId, $userId));
+        $this->assertSame('invalid_word', $score()['data']['code']);
+        $this->assertSame('no_candidates', $match([$cat])['data']['code']);
+        $mixed = $match([$cat, $dog]);
+        $this->assertSame($dog, $mixed['data']['word_id']);
+        $this->assertSame([$dog], $mixed['data']['candidate_word_ids']);
+        $this->assertSame(1, $mixed['data']['candidate_count']);
+
+        update_term_meta($privateId, LL_TOOLS_CATEGORY_ACCESS_USER_IDS_META_KEY, [$userId]);
+        $this->assertTrue($score()['success']);
+        update_term_meta($privateId, LL_TOOLS_CATEGORY_ACCESS_USER_IDS_META_KEY, []);
+        wp_set_post_terms($cat, [$privateId, $publicId], 'word-category');
+        $this->setCategoryEnabledGames($publicId, ['speaking-stack']);
+        $this->assertSame('invalid_word', $score()['data']['code']);
+        $this->assertSame($cat, $match([$cat])['data']['word_id']);
+        $this->setCategoryEnabledGames($publicId, ['speaking-practice']);
+        $this->assertTrue($score()['success']);
+        $this->assertSame('no_candidates', $match([$cat])['data']['code']);
+    }
+
     public function test_speaking_score_endpoint_returns_429_for_reference_stt_when_rate_limited(): void
     {
         $userId = self::factory()->user->create(['role' => 'subscriber']);
