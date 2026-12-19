@@ -204,9 +204,13 @@ WordPress-side coverage lives outside the builder: `OfflineAppExportTest` and
 `OfflineAppSyncTest` under `../tests/Integration/`, plus
 `offline-app-export-job-progress.spec.js`,
 `wordset-offline-export-job-progress.spec.js`,
-`offline-app-shell-launcher.spec.js`, and `offline-app-sync-error-wp.spec.js`
-under `../tests/e2e/specs/`. Follow `../tests/AI_TESTING_PLAYBOOK.md` before
-running the WordPress or browser tests.
+`offline-app-shell-launcher.spec.js`, `offline-progress-pagination.spec.js` and
+`offline-app-sync-error-wp.spec.js` under `../tests/e2e/specs/`. The pagination
+spec checks that late requests preserve unacknowledged activity without carrying
+errors into a replacement session. It also verifies that a newer incremental
+update wins a timestamp tie with the preceding snapshot across reloads and yields
+to the next full snapshot. Follow `../tests/AI_TESTING_PLAYBOOK.md` before running
+the WordPress or browser tests.
 
 ## Notes
 

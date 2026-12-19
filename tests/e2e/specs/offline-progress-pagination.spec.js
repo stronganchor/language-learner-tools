@@ -381,6 +381,33 @@ test('an acknowledged offline exposure cannot hide years of server history recor
   expect(coverage).toBe(24);
 });
 
+test('a newer incremental sync wins timestamp ties only against the snapshot it followed', async ({ page }) => {
+  let coverage = 23;
+  const requests = await installServer(page, () => {}, id => id === 7100 ? coverage : 23);
+  await openTracker(page);
+  await page.clock.setFixedTime(new Date('2026-01-03T04:05:06Z'));
+  await beginSync(page);
+  await finishSync(page);
+  expect(await hydratedCount(page)).toBe(ids.length);
+
+  coverage = 24;
+  const event = await track(page, 7100);
+  await page.evaluate(wordIds => window.LLFlashcards.ProgressTracker.flush({ wordIds }), ids);
+  expect(requests.at(-1)).toMatchObject({ action: syncAction, requested: 1, first: 7100, eventIds: [event] });
+  expect(await persistedQueue(page)).toEqual([]);
+  expect(await hydratedCount(page, 24)).toBe(1);
+  await openTracker(page);
+  await expect.poll(() => hydratedCount(page)).toBe(ids.length - 1);
+  expect(await hydratedCount(page, 24)).toBe(1);
+
+  coverage = 25;
+  await beginSync(page);
+  await finishSync(page);
+  expect(await hydratedCount(page, 25)).toBe(1);
+  await openTracker(page);
+  await expect.poll(() => hydratedCount(page, 25)).toBe(1);
+});
+
 test('a first-device exposure during the initial readback adds to previously unseen server history', async ({ page }) => {
   let release;
   const gate = new Promise(resolve => { release = resolve; });

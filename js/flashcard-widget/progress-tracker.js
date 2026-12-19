@@ -63,6 +63,7 @@
     let wordReadback = null;
     let wordReadbackBusy = false;
     let pagedRemoteWords = {};
+    let publishedWordReadbackId = '';
     let wordPageStorageFailed = false;
     let syncRetryNotBeforeMs = 0;
     let syncRetryFailureCode = '';
@@ -995,13 +996,15 @@
         if (!local || !remote) return local || remote || null;
         const localTime = parseTimestampMs(local.updated_at || local.last_seen_at, 0);
         const remoteTime = parseTimestampMs(remote.updated_at || remote.last_seen_at, 0);
-        // WordPress timestamps have second precision. Only an unacknowledged
-        // local change takes priority over the server's row in the same second.
+        // WordPress timestamps have second precision. An incremental server
+        // acknowledgement can supersede the published snapshot in that same
+        // second. It must yield to the next complete readback, even on reload.
         const id = local.local_event_uuid;
         const pending = id && (pendingUuids ? pendingUuids.has(id)
             : queue.some(event => event.event_uuid === id) || inFlightBatch.some(event => event.event_uuid === id));
         if (pending && local.paged_base_updated_at === remoteTime) return local;
-        return localTime === remoteTime ? (pending ? local : remote) : (localTime > remoteTime ? local : remote);
+        const acknowledgedLater = publishedWordReadbackId && local.confirmed_after_snapshot === publishedWordReadbackId;
+        return localTime === remoteTime ? (pending || acknowledgedLater ? local : remote) : (localTime > remoteTime ? local : remote);
     }
 
     function getLocalPromptCardRow(promptCardId) {
@@ -1318,6 +1321,7 @@
         row.last_seen_at = mysqlUtcFromMs(eventMs);
         row.updated_at = row.last_seen_at;
         row.local_event_uuid = event.event_uuid;
+        delete row.confirmed_after_snapshot;
 
         if (event.event_type === 'word_exposure') {
             row.total_coverage = Math.max(0, parseInt(row.total_coverage, 10) || 0) + 1;
@@ -1407,6 +1411,11 @@
             const existingTs = parseTimestampMs(existing.updated_at || existing.last_seen_at, 0);
             const remoteTs = parseTimestampMs(remote.updated_at || remote.last_seen_at, 0);
             const merged = Object.assign({}, existingTs > remoteTs ? remote : existing, remoteTs >= existingTs ? remote : existing);
+            const published = pagedRemoteWords[key];
+            if (published && publishedWordReadbackId && remoteTs >= existingTs
+                && remoteTs === parseTimestampMs(published.updated_at || published.last_seen_at, 0)) {
+                merged.confirmed_after_snapshot = publishedWordReadbackId;
+            }
             merged.practice_required_recording_types = normalizeRecordingTypes((existing.practice_required_recording_types || []).concat(remote.practice_required_recording_types || []));
             merged.practice_correct_recording_types = normalizeRecordingTypes((existing.practice_correct_recording_types || []).concat(remote.practice_correct_recording_types || []));
             merged.mastery_unlocked = parseBool(existing.mastery_unlocked, false) || parseBool(remote.mastery_unlocked, false);
@@ -2060,6 +2069,7 @@
     function publishWordReadback(state, restoring) {
         const previousRows = pagedRemoteWords;
         pagedRemoteWords = state.rows;
+        publishedWordReadbackId = state.header.id || '';
         const changes = new Map();
         const rows = {};
         const pending = new Set(queue.concat(inFlightBatch).map(event => event.event_uuid));
