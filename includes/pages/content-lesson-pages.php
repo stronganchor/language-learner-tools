@@ -766,6 +766,7 @@ function ll_tools_get_content_lesson_related_vocab_items(int $lesson_id): array 
     }
 
     $items = [];
+    $quiz_numbers = [];
     foreach ((array) ll_tools_get_content_lesson_related_category_ids($lesson_id) as $category_id) {
         $category = get_term((int) $category_id, 'word-category');
         if (!($category instanceof WP_Term) || is_wp_error($category)) {
@@ -802,6 +803,10 @@ function ll_tools_get_content_lesson_related_vocab_items(int $lesson_id): array 
             ? ll_tools_get_category_display_name($category, ['wordset_ids' => [(int) $wordset->term_id]])
             : $category->name;
 
+        // Read the original category name to keep the same order across translations.
+        if (preg_match('/^Quiz ([0-9]+)\.([0-9]+)$/iD', $category->name, $parts)) {
+            $quiz_numbers[(int) $category->term_id] = [(int) $parts[1], (int) $parts[2]];
+        }
         $items[] = [
             'id' => (int) $category->term_id,
             'label' => (string) ($label !== '' ? $label : $category->name),
@@ -809,6 +814,10 @@ function ll_tools_get_content_lesson_related_vocab_items(int $lesson_id): array 
         ];
     }
 
+    // Change only the Practice links, and only for an entirely numbered set.
+    if (count($items) > 1 && count($quiz_numbers) === count($items)) {
+        usort($items, static fn(array $a, array $b): int => $quiz_numbers[$a['id']] <=> $quiz_numbers[$b['id']]);
+    }
     return $items;
 }
 

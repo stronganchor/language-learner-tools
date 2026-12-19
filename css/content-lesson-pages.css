@@ -11,6 +11,15 @@
     min-height: 70vh;
 }
 
+/* A percentage-width player cannot supply its enclosing flex item's preferred width. */
+.ll-content-lesson-page:has(video.ll-content-lesson-media, iframe.ll-content-lesson-youtube) {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    margin-inline: auto;
+}
+
 .ll-content-lesson-page--corpus-text {
     width: 100vw;
     max-width: 100vw;
@@ -1559,6 +1568,11 @@ audio.ll-content-lesson-media {
         padding: 0;
         border: 0;
     }
+}
+
+/* FitVids reserves only the ratio height, even when YouTube requires 200px. */
+.ll-content-lesson-stage__media .fluid-width-video-wrapper:has(iframe.ll-content-lesson-youtube) {
+    min-height: 200px;
 }
 
 iframe.ll-content-lesson-youtube {

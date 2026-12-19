@@ -51,7 +51,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/content-lesson-cloze.php:103",
-                "includes/pages/content-lesson-pages.php:1309",
+                "includes/pages/content-lesson-pages.php:1318",
                 "includes/shortcodes/content-lesson-index-shortcode.php:389"
             ],
             "public_references": [
@@ -377,7 +377,7 @@
                 "includes/content-lesson-progress.php:446",
                 "includes/content-lesson-progress.php:474",
                 "includes/lib/wordset-level-labels.php:57",
-                "includes/pages/content-lesson-pages.php:1306",
+                "includes/pages/content-lesson-pages.php:1315",
                 "includes/shortcodes/content-lesson-index-shortcode.php:386",
                 "includes/shortcodes/content-lesson-index-shortcode.php:621"
             ],
@@ -439,7 +439,7 @@
             "msgid_plural": null,
             "references": [
                 "includes/content-lesson-progress.php:475",
-                "includes/pages/content-lesson-pages.php:1307",
+                "includes/pages/content-lesson-pages.php:1316",
                 "includes/shortcodes/content-lesson-index-shortcode.php:387"
             ],
             "public_references": [
@@ -505,7 +505,7 @@
             "references": [
                 "includes/content-lesson-progress.php:546",
                 "includes/content-lesson-progress.php:557",
-                "includes/pages/content-lesson-pages.php:1310",
+                "includes/pages/content-lesson-pages.php:1319",
                 "includes/shortcodes/content-lesson-index-shortcode.php:390",
                 "includes/user-progress.php:3850",
                 "includes/user-progress.php:3878",
@@ -2105,8 +2105,8 @@
                 "includes/admin/word-option-rules-admin.php:2572",
                 "includes/lib/interlinear.php:1763",
                 "includes/lib/interlinear.php:1767",
-                "includes/pages/content-lesson-pages.php:1092",
-                "includes/pages/content-lesson-pages.php:1148",
+                "includes/pages/content-lesson-pages.php:1101",
+                "includes/pages/content-lesson-pages.php:1157",
                 "includes/pages/wordset-pages.php:13099",
                 "includes/pages/wordset-pages.php:13230",
                 "includes/pages/wordset-pages.php:13467",
@@ -2125,8 +2125,8 @@
             "public_references": [
                 "includes/lib/interlinear.php:1763",
                 "includes/lib/interlinear.php:1767",
-                "includes/pages/content-lesson-pages.php:1092",
-                "includes/pages/content-lesson-pages.php:1148",
+                "includes/pages/content-lesson-pages.php:1101",
+                "includes/pages/content-lesson-pages.php:1157",
                 "includes/shortcodes/audio-credit-grid-shortcode.php:407",
                 "includes/shortcodes/content-lesson-index-shortcode.php:542",
                 "includes/shortcodes/content-lesson-index-shortcode.php:708",
@@ -2167,8 +2167,8 @@
                 "includes/flashcard-shell.php:162",
                 "includes/lib/interlinear.php:1779",
                 "includes/lib/interlinear.php:1783",
-                "includes/pages/content-lesson-pages.php:1095",
-                "includes/pages/content-lesson-pages.php:1149",
+                "includes/pages/content-lesson-pages.php:1104",
+                "includes/pages/content-lesson-pages.php:1158",
                 "includes/pages/wordset-gender-game.php:238",
                 "includes/pages/wordset-pages.php:13103",
                 "includes/pages/wordset-pages.php:13234",
@@ -2192,8 +2192,8 @@
             "public_references": [
                 "includes/lib/interlinear.php:1779",
                 "includes/lib/interlinear.php:1783",
-                "includes/pages/content-lesson-pages.php:1095",
-                "includes/pages/content-lesson-pages.php:1149",
+                "includes/pages/content-lesson-pages.php:1104",
+                "includes/pages/content-lesson-pages.php:1158",
                 "includes/pages/wordset-pages.php:13717",
                 "includes/pages/wordset-pages.php:13748",
                 "includes/pages/wordset-pages.php:30512",
@@ -4116,7 +4116,7 @@
                 "includes/lib/word-copy.php:465",
                 "includes/lib/wordset-level-labels.php:53",
                 "includes/lms/assignment-experience.php:626",
-                "includes/pages/content-lesson-pages.php:1312",
+                "includes/pages/content-lesson-pages.php:1321",
                 "includes/pages/quiz-pages.php:1121",
                 "includes/pages/quiz-pages.php:2079",
                 "includes/pages/vocab-lesson-pages.php:4975",
@@ -5929,10 +5929,10 @@
             "msgid": "Text pages",
             "msgid_plural": null,
             "references": [
-                "includes/pages/content-lesson-pages.php:1099"
+                "includes/pages/content-lesson-pages.php:1108"
             ],
             "public_references": [
-                "includes/pages/content-lesson-pages.php:1099"
+                "includes/pages/content-lesson-pages.php:1108"
             ]
         },
         {
@@ -5942,12 +5942,12 @@
             "msgid_plural": null,
             "references": [
                 "includes/admin/image-webp-optimizer-admin.php:1735",
-                "includes/pages/content-lesson-pages.php:1108",
+                "includes/pages/content-lesson-pages.php:1117",
                 "includes/pages/wordset-pages.php:18074",
                 "includes/pages/wordset-pages.php:24889"
             ],
             "public_references": [
-                "includes/pages/content-lesson-pages.php:1108"
+                "includes/pages/content-lesson-pages.php:1117"
             ]
         },
         {
@@ -5956,13 +5956,13 @@
             "msgid": "Texts",
             "msgid_plural": null,
             "references": [
-                "includes/pages/content-lesson-pages.php:1136",
+                "includes/pages/content-lesson-pages.php:1145",
                 "includes/pages/content-lesson-pages.php:595",
                 "templates/content-lesson-template.php:129",
                 "templates/content-lesson-template.php:135"
             ],
             "public_references": [
-                "includes/pages/content-lesson-pages.php:1136",
+                "includes/pages/content-lesson-pages.php:1145",
                 "includes/pages/content-lesson-pages.php:595",
                 "templates/content-lesson-template.php:129",
                 "templates/content-lesson-template.php:135"
@@ -5974,10 +5974,10 @@
             "msgid": "Open text",
             "msgid_plural": null,
             "references": [
-                "includes/pages/content-lesson-pages.php:1144"
+                "includes/pages/content-lesson-pages.php:1153"
             ],
             "public_references": [
-                "includes/pages/content-lesson-pages.php:1144"
+                "includes/pages/content-lesson-pages.php:1153"
             ]
         },
         {
@@ -5986,10 +5986,10 @@
             "msgid": "Related Vocab Lessons",
             "msgid_plural": null,
             "references": [
-                "includes/pages/content-lesson-pages.php:1186"
+                "includes/pages/content-lesson-pages.php:1195"
             ],
             "public_references": [
-                "includes/pages/content-lesson-pages.php:1186"
+                "includes/pages/content-lesson-pages.php:1195"
             ]
         },
         {
@@ -5998,10 +5998,10 @@
             "msgid": "Current transcript line",
             "msgid_plural": null,
             "references": [
-                "includes/pages/content-lesson-pages.php:1350"
+                "includes/pages/content-lesson-pages.php:1359"
             ],
             "public_references": [
-                "includes/pages/content-lesson-pages.php:1350"
+                "includes/pages/content-lesson-pages.php:1359"
             ]
         },
         {
@@ -6010,10 +6010,10 @@
             "msgid": "Lesson transcript",
             "msgid_plural": null,
             "references": [
-                "includes/pages/content-lesson-pages.php:1351"
+                "includes/pages/content-lesson-pages.php:1360"
             ],
             "public_references": [
-                "includes/pages/content-lesson-pages.php:1351"
+                "includes/pages/content-lesson-pages.php:1360"
             ]
         },
         {
@@ -6090,11 +6090,11 @@
             "msgid": "Main Lessons",
             "msgid_plural": null,
             "references": [
-                "includes/pages/content-lesson-pages.php:820",
+                "includes/pages/content-lesson-pages.php:829",
                 "includes/pages/wordset-pages.php:29252"
             ],
             "public_references": [
-                "includes/pages/content-lesson-pages.php:820",
+                "includes/pages/content-lesson-pages.php:829",
                 "includes/pages/wordset-pages.php:29252"
             ]
         },
@@ -6104,13 +6104,13 @@
             "msgid": "Open lesson",
             "msgid_plural": null,
             "references": [
-                "includes/pages/content-lesson-pages.php:823",
+                "includes/pages/content-lesson-pages.php:832",
                 "includes/pages/wordset-pages.php:28179",
                 "includes/pages/wordset-pages.php:5552",
                 "includes/shortcodes/content-lesson-index-shortcode.php:615"
             ],
             "public_references": [
-                "includes/pages/content-lesson-pages.php:823",
+                "includes/pages/content-lesson-pages.php:832",
                 "includes/pages/wordset-pages.php:28179",
                 "includes/pages/wordset-pages.php:5552",
                 "includes/shortcodes/content-lesson-index-shortcode.php:615"
@@ -6122,11 +6122,11 @@
             "msgid": "%d vocab lesson",
             "msgid_plural": "%d vocab lessons",
             "references": [
-                "includes/pages/content-lesson-pages.php:858",
+                "includes/pages/content-lesson-pages.php:867",
                 "includes/pages/wordset-pages.php:5593"
             ],
             "public_references": [
-                "includes/pages/content-lesson-pages.php:858",
+                "includes/pages/content-lesson-pages.php:867",
                 "includes/pages/wordset-pages.php:5593"
             ]
         },
@@ -10581,7 +10581,7 @@
                 "includes/admin/audio-processor-admin.php:167",
                 "includes/admin/ipa-keyboard-admin.php:381",
                 "includes/content-lesson-cloze.php:305",
-                "includes/pages/content-lesson-pages.php:1308",
+                "includes/pages/content-lesson-pages.php:1317",
                 "includes/pages/wordset-pages.php:28067",
                 "includes/pages/wordset-pages.php:28183",
                 "includes/shortcodes/audio-recording-shortcode.php:1679",

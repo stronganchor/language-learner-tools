@@ -2,14 +2,14 @@
 # This file is distributed under the same license as the Language Learner Tools plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: Language Learner Tools 6.7.466\n"
+"Project-Id-Version: Language Learner Tools 6.7.467\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/language-learner-tools\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-19T08:08:39+00:00\n"
+"POT-Creation-Date: 2026-12-19T08:21:04+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.10.0\n"
 "X-Domain: ll-tools-text-domain\n"
@@ -769,7 +769,7 @@ msgstr ""
 #: includes/lib/word-copy.php:465
 #: includes/lib/wordset-level-labels.php:53
 #: includes/lms/assignment-experience.php:626
-#: includes/pages/content-lesson-pages.php:1312
+#: includes/pages/content-lesson-pages.php:1321
 #: includes/pages/quiz-pages.php:1121
 #: includes/pages/quiz-pages.php:2079
 #: includes/pages/vocab-lesson-pages.php:4975
@@ -908,7 +908,7 @@ msgstr ""
 #: includes/admin/audio-processor-admin.php:167
 #: includes/admin/ipa-keyboard-admin.php:381
 #: includes/content-lesson-cloze.php:305
-#: includes/pages/content-lesson-pages.php:1308
+#: includes/pages/content-lesson-pages.php:1317
 #: includes/pages/wordset-pages.php:28067
 #: includes/pages/wordset-pages.php:28183
 #: includes/shortcodes/audio-recording-shortcode.php:1679
@@ -1284,8 +1284,8 @@ msgstr ""
 #: includes/admin/word-option-rules-admin.php:2572
 #: includes/lib/interlinear.php:1763
 #: includes/lib/interlinear.php:1767
-#: includes/pages/content-lesson-pages.php:1092
-#: includes/pages/content-lesson-pages.php:1148
+#: includes/pages/content-lesson-pages.php:1101
+#: includes/pages/content-lesson-pages.php:1157
 #: includes/pages/wordset-pages.php:13099
 #: includes/pages/wordset-pages.php:13230
 #: includes/pages/wordset-pages.php:13467
@@ -1314,8 +1314,8 @@ msgstr ""
 #: includes/flashcard-shell.php:162
 #: includes/lib/interlinear.php:1779
 #: includes/lib/interlinear.php:1783
-#: includes/pages/content-lesson-pages.php:1095
-#: includes/pages/content-lesson-pages.php:1149
+#: includes/pages/content-lesson-pages.php:1104
+#: includes/pages/content-lesson-pages.php:1158
 #: includes/pages/wordset-gender-game.php:238
 #: includes/pages/wordset-pages.php:13103
 #: includes/pages/wordset-pages.php:13234
@@ -2974,7 +2974,7 @@ msgstr ""
 #: includes/content-lesson-progress.php:446
 #: includes/content-lesson-progress.php:474
 #: includes/lib/wordset-level-labels.php:57
-#: includes/pages/content-lesson-pages.php:1306
+#: includes/pages/content-lesson-pages.php:1315
 #: includes/shortcodes/content-lesson-index-shortcode.php:386
 #: includes/shortcodes/content-lesson-index-shortcode.php:621
 msgid "Completed"
@@ -7222,7 +7222,7 @@ msgstr ""
 
 #. translators: 1: current page, 2: total pages
 #: includes/admin/image-webp-optimizer-admin.php:1735
-#: includes/pages/content-lesson-pages.php:1108
+#: includes/pages/content-lesson-pages.php:1117
 #: includes/pages/wordset-pages.php:18074
 #: includes/pages/wordset-pages.php:24889
 msgid "Page %1$d of %2$d"
@@ -7383,13 +7383,13 @@ msgid "For staff-only review instructions, such as image fixes, split requests, 
 msgstr ""
 
 #: includes/admin/ipa-keyboard-admin.php:373
-#: includes/pages/content-lesson-pages.php:1327
+#: includes/pages/content-lesson-pages.php:1336
 #: includes/shortcodes/word-grid-shortcode.php:4088
 msgid "Saving review note..."
 msgstr ""
 
 #: includes/admin/ipa-keyboard-admin.php:374
-#: includes/pages/content-lesson-pages.php:1328
+#: includes/pages/content-lesson-pages.php:1337
 #: includes/shortcodes/word-grid-shortcode.php:4089
 msgid "Review note saved."
 msgstr ""
@@ -7397,7 +7397,7 @@ msgstr ""
 #: includes/admin/ipa-keyboard-admin.php:375
 #: includes/lib/interlinear.php:1040
 #: includes/lib/interlinear.php:1108
-#: includes/pages/content-lesson-pages.php:1329
+#: includes/pages/content-lesson-pages.php:1338
 #: includes/shortcodes/word-grid-shortcode.php:4090
 msgid "Unable to save the review note."
 msgstr ""
@@ -14761,7 +14761,7 @@ msgid "All correct!"
 msgstr ""
 
 #: includes/content-lesson-cloze.php:103
-#: includes/pages/content-lesson-pages.php:1309
+#: includes/pages/content-lesson-pages.php:1318
 #: includes/shortcodes/content-lesson-index-shortcode.php:389
 msgid "Progress saved."
 msgstr ""
@@ -14896,7 +14896,7 @@ msgid "Log in to save lesson progress"
 msgstr ""
 
 #: includes/content-lesson-progress.php:475
-#: includes/pages/content-lesson-pages.php:1307
+#: includes/pages/content-lesson-pages.php:1316
 #: includes/shortcodes/content-lesson-index-shortcode.php:387
 msgid "Mark complete"
 msgstr ""
@@ -14920,7 +14920,7 @@ msgstr ""
 
 #: includes/content-lesson-progress.php:546
 #: includes/content-lesson-progress.php:557
-#: includes/pages/content-lesson-pages.php:1310
+#: includes/pages/content-lesson-pages.php:1319
 #: includes/shortcodes/content-lesson-index-shortcode.php:390
 #: includes/user-progress.php:3850
 #: includes/user-progress.php:3878
@@ -20305,58 +20305,58 @@ msgid "Audio lesson"
 msgstr ""
 
 #: includes/pages/content-lesson-pages.php:595
-#: includes/pages/content-lesson-pages.php:1136
+#: includes/pages/content-lesson-pages.php:1145
 #: templates/content-lesson-template.php:129
 #: templates/content-lesson-template.php:135
 msgid "Texts"
 msgstr ""
 
-#: includes/pages/content-lesson-pages.php:820
+#: includes/pages/content-lesson-pages.php:829
 #: includes/pages/wordset-pages.php:29252
 msgid "Main Lessons"
 msgstr ""
 
-#: includes/pages/content-lesson-pages.php:823
+#: includes/pages/content-lesson-pages.php:832
 #: includes/pages/wordset-pages.php:5552
 #: includes/pages/wordset-pages.php:28179
 #: includes/shortcodes/content-lesson-index-shortcode.php:615
 msgid "Open lesson"
 msgstr ""
 
-#: includes/pages/content-lesson-pages.php:858
+#: includes/pages/content-lesson-pages.php:867
 #: includes/pages/wordset-pages.php:5593
 msgid "%d vocab lesson"
 msgid_plural "%d vocab lessons"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/pages/content-lesson-pages.php:1099
+#: includes/pages/content-lesson-pages.php:1108
 msgid "Text pages"
 msgstr ""
 
-#: includes/pages/content-lesson-pages.php:1144
+#: includes/pages/content-lesson-pages.php:1153
 msgid "Open text"
 msgstr ""
 
-#: includes/pages/content-lesson-pages.php:1186
+#: includes/pages/content-lesson-pages.php:1195
 msgid "Related Vocab Lessons"
 msgstr ""
 
-#: includes/pages/content-lesson-pages.php:1311
+#: includes/pages/content-lesson-pages.php:1320
 #: templates/vocab-lesson-template.php:461
 #: templates/vocab-lesson-template.php:478
 msgid "Saving took too long. Please retry."
 msgstr ""
 
-#: includes/pages/content-lesson-pages.php:1330
+#: includes/pages/content-lesson-pages.php:1339
 msgid "Saving the review note timed out. Try again."
 msgstr ""
 
-#: includes/pages/content-lesson-pages.php:1350
+#: includes/pages/content-lesson-pages.php:1359
 msgid "Current transcript line"
 msgstr ""
 
-#: includes/pages/content-lesson-pages.php:1351
+#: includes/pages/content-lesson-pages.php:1360
 msgid "Lesson transcript"
 msgstr ""
 
