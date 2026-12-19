@@ -200,7 +200,7 @@ test('quiz popup keeps text translation answer options from a paged launch card'
   await page.route(blockedAsset, (route) => route.abort());
   await trigger.press('Space');
   const recovery = page.locator('.ll-quiz-grid-load-status');
-  const retry = recovery.getByRole('button');
+  const retry = recovery.locator('.ll-quiz-pages-catalog-retry');
   await expect(retry).toBeVisible();
   await expect(recovery.getByRole('link')).toHaveAttribute('href', await trigger.getAttribute('href'));
   await page.unroute(blockedAsset);

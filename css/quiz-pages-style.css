@@ -40,11 +40,6 @@
     opacity: .7;
 }
 
-.ll-quiz-grid-load-status {
-    display: block;
-    margin-block: .5rem;
-}
-
 /* Shared look for link/button inside the card */
 .ll-quiz-page-link {
     display: block;

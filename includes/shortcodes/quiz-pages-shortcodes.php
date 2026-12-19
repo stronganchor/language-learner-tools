@@ -2764,6 +2764,11 @@ function ll_qpg_bootstrap_flashcards_for_grid($wordset_spec = '', array $quiz_it
       function vanillaBind(){
         document.addEventListener('click', vanillaHandler, true);
         document.addEventListener('keydown', function(e){
+          if (e.key === 'Escape' && pendingAnchor) {
+            pendingAnchor.removeAttribute('aria-busy');
+            pendingAnchor = null;
+            return;
+          }
           if (e.repeat || (e.key !== ' ' && e.key !== 'Enter') || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
           var a = e.target.closest && e.target.closest('.ll-quiz-page-trigger');
           if (!a) return;
@@ -2803,7 +2808,7 @@ function ll_qpg_bootstrap_flashcards_for_grid($wordset_spec = '', array $quiz_it
       function init(){
         if (pendingAnchor) {
           pendingAnchor.removeAttribute('aria-busy');
-          openFromAnchor(pendingAnchor);
+          if (pendingAnchor.isConnected) openFromAnchor(pendingAnchor);
           pendingAnchor = null;
         }
         if (window.jQuery) { jqueryBind(window.jQuery); }

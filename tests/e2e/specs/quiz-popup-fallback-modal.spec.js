@@ -7,6 +7,99 @@ const quizPagesScriptSource = fs.readFileSync(
   'utf8'
 );
 
+async function mountDeferredGrid(page, earlyClick = false) {
+  const source = fs.readFileSync(path.resolve(__dirname, '../../../includes/shortcodes/quiz-pages-shortcodes.php'), 'utf8');
+  const binding = Array.from(source.matchAll(/<script>([\s\S]*?)<\/script>/g))
+    .find((match) => match[1].includes('window.__LL_QPG_DELEGATED_BOUND'))[1];
+  await page.setViewportSize({ width: 360, height: 480 });
+  await page.setContent(`
+    <template data-ll-quiz-assets></template>
+    <div class="ll-quiz-pages-grid" style="height:3000px;align-items:start">
+      <a class="ll-quiz-page-trigger" href="/one" data-category="One">One</a>
+      <a class="ll-quiz-page-trigger" href="/two" data-category="Two">Two</a>
+    </div>
+    <script>
+      window.llQuizPages = { labels: { closeLabel: 'Kapat', loadingLabel: 'Yükleniyor' } };
+      window.launches = [];
+      window.pending = [];
+      window.llToolsLoadFlashcardAssets = () => new Promise((resolve, reject) => pending.push({ resolve, reject }));
+      window.llOpenFlashcardForCategory = (name, opts) =>
+        window.llLoadQuizGridAssets(opts.triggerEl, () => launches.push(name));
+    </script>
+    <script>${binding}</script>
+    ${earlyClick ? `<script>
+      document.querySelector('.ll-quiz-page-trigger').click();
+      document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+    </script>` : ''}
+    <script>${quizPagesScriptSource}</script>
+  `);
+  for (const stylesheet of ['quiz-pages.css', 'quiz-pages-style.css']) {
+    await page.addStyleTag({ path: path.resolve(__dirname, '../../../css', stylesheet) });
+  }
+}
+
+test('Escape before the quiz grid finishes parsing cancels the queued click', async ({ page }) => {
+  await mountDeferredGrid(page, true);
+  expect(await page.evaluate(() => window.pending.length)).toBe(0);
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+});
+
+test('deferred quiz grid shows loading in view and ignores canceled or replaced launches', async ({ page }) => {
+  await mountDeferredGrid(page);
+  const first = page.locator('[data-category="One"]');
+  const second = page.locator('[data-category="Two"]');
+  const status = page.locator('.ll-quiz-grid-load-status');
+  await first.press('Enter');
+  await expect(first).toHaveAttribute('aria-busy', 'true');
+  await expect(status).toBeInViewport({ ratio: 1 });
+  await expect(status.locator('.ll-tools-iframe-loading')).toHaveCSS('animation-name', 'll-tools-iframe-spin');
+  await expect(status.getByRole('status')).toHaveText('Yükleniyor');
+  await page.keyboard.press('Escape');
+  await expect(status).toHaveCount(0);
+  await expect(first).toBeFocused();
+  await expect(first).not.toHaveAttribute('aria-busy');
+  await page.evaluate(() => window.pending[0].resolve());
+  expect(await page.evaluate(() => window.launches)).toEqual([]);
+
+  await second.click();
+  await status.getByRole('button', { name: 'Kapat' }).click();
+  await expect(second).toBeFocused();
+  await first.click();
+  await second.click();
+  await page.evaluate(() => {
+    window.pending[1].reject();
+    window.pending[2].resolve();
+    window.pending[3].reject();
+  });
+  await expect(status).toBeInViewport({ ratio: 1 });
+  const retry = status.getByRole('button', { name: 'Retry' });
+  await expect(retry).toBeFocused();
+  await retry.click();
+  await page.evaluate(() => window.pending[4].resolve());
+  await expect(status).toHaveCount(0);
+  expect(await page.evaluate(() => window.launches)).toEqual(['Two']);
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+});
+
+test('deferred quiz timeout keeps recovery visible and rejects late success with reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mountDeferredGrid(page);
+  await page.clock.install();
+  const trigger = page.locator('[data-category="One"]');
+  const status = page.locator('.ll-quiz-grid-load-status');
+  await trigger.press('Space');
+  await expect(status.locator('.ll-tools-iframe-loading')).toHaveCSS('animation-name', 'none');
+  await page.clock.fastForward(31000);
+  await expect(status.getByRole('button', { name: 'Reload' })).toBeFocused();
+  await expect(status.getByRole('link')).toHaveAttribute('href', /\/one$/);
+  await expect(status).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => window.pending[0].resolve());
+  expect(await page.evaluate(() => window.launches)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(status).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
 test('quiz trigger opens iframe fallback modal when flashcard launcher is absent', async ({ page }) => {
   await page.route('https://example.com/embed/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>Quiz</title>' }));
   await page.goto('about:blank');
