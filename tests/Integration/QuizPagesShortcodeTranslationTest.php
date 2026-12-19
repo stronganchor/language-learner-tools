@@ -74,6 +74,38 @@ final class QuizPagesShortcodeTranslationTest extends LL_Tools_TestCase
         $this->assertSame('Verbos en pasado', ll_tools_get_lesson_display_title($post, ['locale' => 'es_ES']));
     }
 
+    public function test_translated_lesson_browser_title_does_not_override_custom_titles_or_protected_pages(): void
+    {
+        $fixture = $this->createQuizPageFixture();
+        $term = get_term($fixture['category_id'], 'word-category');
+        $wordset = get_term($fixture['wordset_id'], 'wordset');
+        $title = ll_tools_get_vocab_lesson_title($term, $wordset);
+        $lesson = self::factory()->post->create_and_get([
+            'post_type' => 'll_vocab_lesson', 'post_title' => $title, 'post_status' => 'publish',
+            'meta_input' => [
+                LL_TOOLS_VOCAB_LESSON_CATEGORY_META => $term->term_id,
+                LL_TOOLS_VOCAB_LESSON_WORDSET_META => $wordset->term_id,
+            ],
+        ]);
+        ll_tools_save_entity_translations('term', $term->term_id, ['es_ES' => ['name' => 'Un día en casa']]);
+        $this->go_to('/?post_type=ll_vocab_lesson&p=' . $lesson->ID);
+        $this->assertTrue(is_singular('ll_vocab_lesson'));
+        $this->assertSame($title, ll_tools_vocab_lesson_document_title_parts(['title' => $title])['title']);
+        $restore = ll_tools_flashcard_payload_enter_locale('es_ES');
+        $this->assertIsCallable($restore);
+        try {
+            $parts = apply_filters('document_title_parts', ['title' => $title, 'site' => 'Example']);
+            $this->assertStringContainsString('Un día en casa', $parts['title']);
+            $this->assertSame('Example', $parts['site']);
+            $this->assertSame('Manual', ll_tools_vocab_lesson_document_title_parts(['title' => 'Manual'])['title']);
+            $this->assertSame($title, get_the_title($lesson));
+            get_queried_object()->post_password = 'locked';
+            $this->assertSame($title, ll_tools_vocab_lesson_document_title_parts(['title' => $title])['title']);
+        } finally {
+            $restore();
+        }
+    }
+
     public function test_quiz_pages_data_uses_translated_category_display_name_without_warning(): void
     {
         $fixture = $this->createQuizPageFixture();

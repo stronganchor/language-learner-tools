@@ -841,14 +841,14 @@ function ll_tools_vocab_lesson_build_slug(string $wordset_slug, string $category
     return sanitize_title($wordset_slug . LL_TOOLS_VOCAB_LESSON_SEPARATOR . $category_slug);
 }
 
-function ll_tools_get_vocab_lesson_title(WP_Term $category, WP_Term $wordset): string {
+function ll_tools_get_vocab_lesson_title(WP_Term $category, WP_Term $wordset, bool $localized = false): string {
     $display_name = function_exists('ll_tools_get_category_display_name')
-        ? ll_tools_get_category_display_name($category, ['wordset_ids' => [(int) $wordset->term_id], 'use_entity_translation' => false])
+        ? ll_tools_get_category_display_name($category, ['wordset_ids' => [(int) $wordset->term_id], 'use_entity_translation' => $localized])
         : $category->name;
     $title = sprintf(
         __('Vocab: %1$s (%2$s)', 'll-tools-text-domain'),
         $display_name,
-        $wordset->name
+        $localized ? ll_tools_get_wordset_display_name($wordset) : $wordset->name
     );
 
     /**
@@ -9721,3 +9721,31 @@ add_action('update_option_ll_vocab_lesson_wordsets', function ($old_value, $valu
     ll_tools_schedule_vocab_lesson_sync_event(1);
     set_transient('ll_tools_vocab_lesson_flush_rewrite', 1, 5 * MINUTE_IN_SECONDS);
 }, 10, 2);
+
+// Render the translated title for the current reader without rewriting the generated post.
+function ll_tools_vocab_lesson_document_title_parts(array $parts): array {
+    if (is_admin() || is_404() || !is_singular('ll_vocab_lesson')) {
+        return $parts;
+    }
+    $lesson = get_queried_object();
+    if (!$lesson instanceof WP_Post || $lesson->post_status !== 'publish' || post_password_required($lesson)
+        || ($parts['title'] ?? '') !== get_the_title($lesson)) {
+        return $parts;
+    }
+
+    $category_id = (int) get_post_meta($lesson->ID, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, true);
+    $wordset_id = (int) get_post_meta($lesson->ID, LL_TOOLS_VOCAB_LESSON_WORDSET_META, true);
+    if (!$category_id || !$wordset_id || ll_tools_get_entity_translation('term', $category_id, 'name') === ''
+        || !ll_tools_user_can_view_wordset($wordset_id) || !ll_tools_user_can_view_category($category_id)) {
+        return $parts;
+    }
+
+    $category = get_term($category_id, 'word-category');
+    $wordset = get_term($wordset_id, 'wordset');
+    if ($category instanceof WP_Term && $wordset instanceof WP_Term
+        && str_contains($lesson->post_title, $category->name)) {
+        $parts['title'] = ll_tools_get_vocab_lesson_title($category, $wordset, true);
+    }
+    return $parts;
+}
+add_filter('document_title_parts', 'll_tools_vocab_lesson_document_title_parts', 20);
