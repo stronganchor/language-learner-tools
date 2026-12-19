@@ -1618,6 +1618,7 @@ function ll_audio_recording_interface_shortcode($atts) {
             'recording_starting' => __('Starting...', 'll-tools-text-domain'),
             'processing' => __('Processing audio...', 'll-tools-text-domain'),
             'processing_ready' => __('Review the processed audio below.', 'll-tools-text-domain'),
+            'processing_trim_failed' => __('Unable to process audio.', 'll-tools-text-domain'),
             'processing_failed' => __('Audio processing failed. You can upload the raw recording instead.', 'll-tools-text-domain'),
             'starting_upload' => __('Starting upload for image:', 'll-tools-text-domain'),
             'http_error' => __('HTTP %d: %s', 'll-tools-text-domain'),
