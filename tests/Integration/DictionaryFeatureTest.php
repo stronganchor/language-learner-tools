@@ -2011,10 +2011,54 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         $html = (string) ($data['html'] ?? '');
 
         $this->assertTrue((bool) ($data['is_limited'] ?? false));
-        $this->assertStringContainsString('Showing 1-2 of 2', $html);
+        $this->assertStringNotContainsString('Showing 1-2 of 2', $html);
+        $this->assertStringContainsString('Results may be incomplete.', $html);
         $this->assertStringContainsString('Cap Alpha', $html);
         $this->assertStringContainsString('Cap Beta', $html);
         $this->assertStringNotContainsString('Cap Gamma', $html);
+
+        $this->assertSame(2, ll_tools_dictionary_clamp_page_to_result_depth(999, 2, 3));
+        $args = [
+            'search' => 'cap',
+            'per_page' => 2,
+            'page' => 999,
+            'candidate_scan_limit' => 5,
+            'result_depth_limit' => 3,
+        ];
+        $last = ll_tools_dictionary_query_entries($args);
+        $this->assertSame(2, $last['page']);
+        $this->assertSame(2, $last['total_pages']);
+        $this->assertCount(1, $last['items']);
+        $this->assertFalse(ll_tools_dictionary_browse_results_limited($last));
+
+        $args['result_depth_limit'] = 2;
+        $restricted = ll_tools_dictionary_query_entries($args);
+        $this->assertSame(1, $restricted['total_pages']);
+        $this->assertCount(2, $restricted['items']);
+        $this->assertTrue(ll_tools_dictionary_browse_results_limited($restricted));
+
+        add_filter('ll_tools_dictionary_anonymous_live_search_candidate_scan_cap', $candidate_cap_filter);
+        $_GET = ['ll_dictionary_letter' => 'C'];
+        $GLOBALS['ll_tools_dictionary_static_cache_request'] = ['active' => true, 'args' => $_GET, 'publishable' => true];
+        try {
+            $letterHtml = do_shortcode('[ll_dictionary]');
+            $this->assertStringContainsString('Results may be incomplete.', $letterHtml);
+            $this->assertFalse($GLOBALS['ll_tools_dictionary_static_cache_request']['publishable']);
+        } finally {
+            unset($GLOBALS['ll_tools_dictionary_static_cache_request']);
+            $_GET = [];
+            remove_filter('ll_tools_dictionary_anonymous_live_search_candidate_scan_cap', $candidate_cap_filter);
+        }
+    }
+
+    public function test_dictionary_limited_empty_slice_does_not_claim_there_are_no_matches(): void
+    {
+        $html = ll_tools_dictionary_render_browse_results(
+            ['items' => [], 'total' => 0, 'candidate_scan_limited' => true],
+            home_url('/'), '', [], 'C', 'noun'
+        );
+        $this->assertStringContainsString('Results may be incomplete.', $html);
+        $this->assertStringNotContainsString('No entries', $html);
     }
 
     public function test_dictionary_ajax_rejects_private_wordset_scope_for_logged_out_users(): void

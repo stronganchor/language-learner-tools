@@ -617,7 +617,7 @@ function ll_tools_dictionary_get_search_scope_options(): array {
         ],
         [
             'value' => 'tr',
-            'label' => __('TÃ¼rkÃ§e', 'll-tools-text-domain'),
+            'label' => __('Türkçe', 'll-tools-text-domain'),
         ],
         [
             'value' => 'en',
@@ -2462,7 +2462,7 @@ function ll_tools_dictionary_render_result_card(array $item, string $detail_url 
             $sense_items_html .= '<li class="ll-dictionary__sense-item">';
             $sense_items_html .= ll_tools_dictionary_render_text_block($definition, 'sense', 240);
             if (!empty($meta_parts)) {
-                $sense_items_html .= '<span class="ll-dictionary__sense-meta">' . esc_html(implode(' â€¢ ', $meta_parts)) . '</span>';
+                $sense_items_html .= '<span class="ll-dictionary__sense-meta">' . esc_html(implode(' • ', $meta_parts)) . '</span>';
             }
             $sense_items_html .= '</li>';
             $rendered_sense_count++;
@@ -2792,7 +2792,7 @@ function ll_tools_dictionary_render_detail_view(int $entry_id, string $base_url,
                 $html .= '<span class="ll-dictionary__sense-translations">' . implode('', $detail_translations) . '</span>';
             }
             if (!empty($meta_parts)) {
-                $html .= '<span class="ll-dictionary__sense-meta">' . esc_html(implode(' â€¢ ', $meta_parts)) . '</span>';
+                $html .= '<span class="ll-dictionary__sense-meta">' . esc_html(implode(' • ', $meta_parts)) . '</span>';
             }
             $html .= '</li>';
         }
@@ -3029,6 +3029,13 @@ function ll_tools_dictionary_run_browse_query(
     }
 
     $query = ll_tools_dictionary_query_entries($query_args);
+    if (!current_user_can('manage_options')) {
+        $page_cap = ll_tools_dictionary_anonymous_live_search_page_cap();
+        if ((int) ($query['total_pages'] ?? 1) > $page_cap) {
+            $query['total_pages'] = $page_cap;
+            $query['result_depth_limited'] = true;
+        }
+    }
 
     if (function_exists('ll_tools_dictionary_static_cache_debug_log')) {
         ll_tools_dictionary_static_cache_debug_log('browse_query', [
@@ -3041,6 +3048,10 @@ function ll_tools_dictionary_run_browse_query(
     }
 
     return $query;
+}
+
+function ll_tools_dictionary_browse_results_limited(array $query): bool {
+    return !empty($query['candidate_scan_limited']) || !empty($query['result_depth_limited']);
 }
 
 /**
@@ -3062,7 +3073,12 @@ function ll_tools_dictionary_render_browse_results(array $query, string $base_ur
     $end_index = $total > 0 ? min($total, $start_index + count($items) - 1) : 0;
 
     ob_start();
-    if ($total > 0) : ?>
+    $limited = ll_tools_dictionary_browse_results_limited($query);
+    if ($limited) : ?>
+        <div class="ll-dictionary__meta">
+            <p class="ll-dictionary__count"><?php esc_html_e('Results may be incomplete. Try a more specific search.', 'll-tools-text-domain'); ?></p>
+        </div>
+    <?php elseif ($total > 0) : ?>
         <div class="ll-dictionary__meta">
             <p class="ll-dictionary__count">
                 <?php
@@ -3095,7 +3111,7 @@ function ll_tools_dictionary_render_browse_results(array $query, string $base_ur
             <?php endforeach; ?>
         </div>
         <?php echo ll_tools_dictionary_render_pagination($query, $base_url, $search, $search_scopes, $letter, $pos_slug, $source_ids, $dialect); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-    <?php else : ?>
+    <?php elseif (!$limited) : ?>
         <div class="ll-dictionary__empty">
             <?php if ($search !== '') : ?>
                 <p><?php esc_html_e('Try a shorter query, another spelling, or switch to letter browsing.', 'll-tools-text-domain'); ?></p>
@@ -3347,7 +3363,7 @@ function ll_tools_dictionary_clamp_page_to_result_depth(int $page, int $per_page
         return $page;
     }
 
-    return min($page, max(1, intdiv($result_depth_cap, $per_page)));
+    return min($page, 1 + intdiv($result_depth_cap - 1, $per_page));
 }
 
 function ll_tools_dictionary_live_search_length(string $search): int {
@@ -3518,7 +3534,7 @@ function ll_tools_dictionary_send_rate_limited_ajax(array $status = []): void {
 
 function ll_tools_dictionary_shortcode_public_source_label(string $source_id, string $label): string {
     if ($source_id === 'hayig-werner' || stripos($label, 'hayig') !== false) {
-        return str_replace('Hayig', 'HayÄ±g', $label !== '' ? $label : 'HayÄ±g/Werner');
+        return str_replace('Hayig', 'Hayıg', $label !== '' ? $label : 'Hayıg/Werner');
     }
 
     return $label;
@@ -3540,11 +3556,11 @@ function ll_tools_dictionary_shortcode_get_source_filter_description(string $sou
         }
     }
 
-    if ($source_id === 'hayig-werner' || stripos($label, 'hayig') !== false || stripos($label, 'hayÄ±g') !== false) {
-        return 'Ã‡ermik';
+    if ($source_id === 'hayig-werner' || stripos($label, 'hayig') !== false || stripos($label, 'hayıg') !== false) {
+        return 'Çermik';
     }
     if ($source_id === 'palu-bingol-harun-turgut' || $source_id === 'harun-turgut' || stripos($label, 'harun') !== false) {
-        return 'Palu - BingÃ¶l';
+        return 'Palu - Bingöl';
     }
     if ($source_id === 'dezd-kirmancki-dictionary' || $source_id === 'dezd' || stripos($label, 'dezd') !== false) {
         return __('Dialect not marked', 'll-tools-text-domain');
@@ -4444,7 +4460,7 @@ function ll_tools_dictionary_handle_live_search(): void {
             $payload = [
                 'html' => ll_tools_dictionary_render_browse_results($query, $base_url, $search, $search_scopes, $letter, $pos_slug, $source_ids, $dialect),
                 'has_active_query' => true,
-                'is_limited' => !empty($query['candidate_scan_limited']),
+                'is_limited' => ll_tools_dictionary_browse_results_limited($query),
                 'url' => ll_tools_dictionary_build_url($base_url, [
                     'll_dictionary_q' => $search,
                     'll_dictionary_scope' => $search_scopes,
@@ -4698,7 +4714,8 @@ function ll_tools_dictionary_shortcode($atts = [], $content = null, $tag = ''): 
         // Never persist a missing detail, clamped page, or partial result.
         $capture = $GLOBALS['ll_tools_dictionary_static_cache_request'];
         $args = $capture['args'];
-        $complete = empty($query['retryable']) && !ll_tools_dictionary_browser_get_query_error();
+        $complete = empty($query['retryable']) && !ll_tools_dictionary_browser_get_query_error()
+            && !ll_tools_dictionary_browse_results_limited($query);
         if (isset($args['ll_dictionary_entry'])) {
             $complete = $complete && (int) $args['ll_dictionary_entry'] === $requested_entry_id
                 && strpos($html, 'data-ll-dictionary-detail>') !== false;

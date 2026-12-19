@@ -41,7 +41,7 @@ if (!defined('LL_TOOLS_DICTIONARY_BROWSER_CACHE_GROUP')) {
     define('LL_TOOLS_DICTIONARY_BROWSER_CACHE_GROUP', 'll_tools');
 }
 if (!defined('LL_TOOLS_DICTIONARY_QUERY_CACHE_PAYLOAD_SCHEMA')) {
-    define('LL_TOOLS_DICTIONARY_QUERY_CACHE_PAYLOAD_SCHEMA', 3);
+    define('LL_TOOLS_DICTIONARY_QUERY_CACHE_PAYLOAD_SCHEMA', 4);
 }
 if (!defined('LL_TOOLS_DICTIONARY_SENSE_POS_META_VERSION_OPTION')) {
     define('LL_TOOLS_DICTIONARY_SENSE_POS_META_VERSION_OPTION', 'll_tools_dictionary_sense_pos_meta_version');
@@ -5542,7 +5542,7 @@ function ll_tools_dictionary_query_entries(array $args = []): array {
     $result_depth_limit = max(0, (int) ($args['result_depth_limit'] ?? 0));
     if ($result_depth_limit > 0) {
         $per_page = min($per_page, $result_depth_limit);
-        $page = min($page, max(1, intdiv($result_depth_limit, $per_page)));
+        $page = min($page, 1 + intdiv($result_depth_limit - 1, $per_page));
     }
     $candidate_scan_limit = max(0, (int) ($args['candidate_scan_limit'] ?? 0));
     if ($result_depth_limit > 0 && $candidate_scan_limit <= 0) {
@@ -5897,6 +5897,10 @@ function ll_tools_dictionary_query_entries(array $args = []): array {
     }
 
     $total = count($filtered_ids);
+    $result_depth_limited = $result_depth_limit > 0 && $total > $result_depth_limit;
+    if ($result_depth_limited) {
+        $total = $result_depth_limit;
+    }
     $total_pages = max(1, (int) ceil($total / $per_page));
     if ($total === 0) {
         return ll_tools_dictionary_query_entries_store_cached_result(
@@ -5928,7 +5932,7 @@ function ll_tools_dictionary_query_entries(array $args = []): array {
         $page = $total_pages;
     }
     $offset = ($page - 1) * $per_page;
-    $ids = array_slice($filtered_ids, $offset, $per_page);
+    $ids = array_slice($filtered_ids, $offset, min($per_page, $total - $offset));
 
     if (!empty($ids)) {
         if (!ll_tools_dictionary_prime_entry_data_dependencies($ids)) {
@@ -6013,6 +6017,7 @@ function ll_tools_dictionary_query_entries(array $args = []): array {
         'pos_slugs' => $pos_slugs,
         'preferred_languages' => $preferred_languages,
         'candidate_scan_limited' => $candidate_scan_limited,
+        'result_depth_limited' => $result_depth_limited,
         'candidate_scan_limit' => $candidate_scan_limit,
         'result_depth_limit' => $result_depth_limit,
         ],
