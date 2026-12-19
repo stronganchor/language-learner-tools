@@ -637,17 +637,17 @@ msgid_plural "Cleared LL Tools static caches. %d cache files were removed."
 msgstr[0] "LL 도구 정적 캐시를 지웠습니다. %d 캐시 파일이 제거되었습니다."
 
 #. ll-tools-public-key: e973659ddb1e80c5a25012ac59804a9e4ed49f57
-#: includes/lib/wordset-language-settings.php:893 includes/lib/wordset-language-settings.php:935 includes/pages/wordset-games.php:5803
+#: includes/lib/wordset-language-settings.php:893 includes/lib/wordset-language-settings.php:935 includes/pages/wordset-games.php:5804
 msgid "Cached reference STT"
 msgstr "캐시된 참조 STT"
 
 #. ll-tools-public-key: 643ad0bb1f223ad4f36f01310668a409627def0f
-#: includes/admin/ipa-keyboard-admin.php:738 includes/admin/ipa-keyboard-admin.php:752 includes/admin/site-sync-admin.php:1155 includes/lib/wordset-language-settings.php:896 includes/lib/wordset-language-settings.php:932 includes/lib/wordset-language-settings.php:1316 includes/lib/wordset-language-settings.php:1317 includes/lib/wordset-language-settings.php:1331 includes/lib/wordset-language-settings.php:1336 includes/pages/wordset-editor.php:1261 includes/pages/wordset-games.php:5801 includes/pages/wordset-pages.php:13638 includes/pages/wordset-pages.php:26850 includes/pages/wordset-pages.php:29666 includes/pages/wordset-transcription-review.php:280 includes/shortcodes/editor-hub-shortcode.php:644 includes/shortcodes/editor-hub-shortcode.php:645 includes/shortcodes/editor-hub-shortcode.php:1039 includes/shortcodes/editor-hub-shortcode.php:1040 includes/shortcodes/interlinear-shortcode.php:304 includes/shortcodes/word-grid-shortcode.php:5616 includes/shortcodes/word-grid-shortcode.php:5627
+#: includes/admin/ipa-keyboard-admin.php:738 includes/admin/ipa-keyboard-admin.php:752 includes/admin/site-sync-admin.php:1155 includes/lib/wordset-language-settings.php:896 includes/lib/wordset-language-settings.php:932 includes/lib/wordset-language-settings.php:1316 includes/lib/wordset-language-settings.php:1317 includes/lib/wordset-language-settings.php:1331 includes/lib/wordset-language-settings.php:1336 includes/pages/wordset-editor.php:1261 includes/pages/wordset-games.php:5802 includes/pages/wordset-pages.php:13638 includes/pages/wordset-pages.php:26850 includes/pages/wordset-pages.php:29666 includes/pages/wordset-transcription-review.php:280 includes/shortcodes/editor-hub-shortcode.php:644 includes/shortcodes/editor-hub-shortcode.php:645 includes/shortcodes/editor-hub-shortcode.php:1039 includes/shortcodes/editor-hub-shortcode.php:1040 includes/shortcodes/interlinear-shortcode.php:304 includes/shortcodes/word-grid-shortcode.php:5616 includes/shortcodes/word-grid-shortcode.php:5627
 msgid "IPA"
 msgstr "IPA"
 
 #. ll-tools-public-key: 93ad6dd75a3127a7d28ede9eae22ee723de88805
-#: includes/lib/wordset-language-settings.php:899 includes/lib/wordset-language-settings.php:929 includes/pages/wordset-games.php:2917 includes/pages/wordset-games.php:2920 includes/pages/wordset-games.php:4603 includes/pages/wordset-games.php:4608 includes/pages/wordset-games.php:5804 includes/pages/wordset-pages.php:17848
+#: includes/lib/wordset-language-settings.php:899 includes/lib/wordset-language-settings.php:929 includes/pages/wordset-games.php:2918 includes/pages/wordset-games.php:2921 includes/pages/wordset-games.php:4604 includes/pages/wordset-games.php:4609 includes/pages/wordset-games.php:5805 includes/pages/wordset-pages.php:17848
 msgid "Written text"
 msgstr "서면 텍스트"
 
@@ -1043,7 +1043,7 @@ msgid "Play audio"
 msgstr "오디오 재생"
 
 #. ll-tools-public-key: 25b265adb984b331fd14bf7144565be90f326333
-#: includes/pages/vocab-lesson-pages.php:3002 includes/pages/vocab-lesson-pages.php:3236 includes/pages/wordset-games.php:6696 includes/pages/wordset-games.php:6963
+#: includes/pages/vocab-lesson-pages.php:3002 includes/pages/vocab-lesson-pages.php:3236 includes/pages/wordset-games.php:6747 includes/pages/wordset-games.php:7011
 msgid "Invalid word set."
 msgstr "잘못된 단어 집합입니다."
 
@@ -1093,252 +1093,252 @@ msgid "Vocab: %1$s (%2$s)"
 msgstr "어휘: %1$s (%2$s)"
 
 #. ll-tools-public-key: 2cbc195a349deee009f7cf5a120fed64dfc36f4d
-#: includes/pages/wordset-games.php:222 includes/taxonomies/word-category-taxonomy.php:3246
+#: includes/pages/wordset-games.php:223 includes/taxonomies/word-category-taxonomy.php:3246
 msgid "Space Shooter"
 msgstr "스페이스 슈터"
 
 #. ll-tools-public-key: c4528e77eca7d7036de3c39981286086d94c9221
-#: includes/pages/wordset-games.php:223
+#: includes/pages/wordset-games.php:224
 msgid "Hear the word. Blast the matching picture."
 msgstr "단어를 듣고 맞는 그림을 쏘세요."
 
 #. ll-tools-public-key: fff748a35e811333dbe857cd727307c96311cffd
-#: includes/pages/wordset-games.php:227 includes/taxonomies/word-category-taxonomy.php:3250
+#: includes/pages/wordset-games.php:228 includes/taxonomies/word-category-taxonomy.php:3250
 msgid "Bubble Pop"
 msgstr "버블팝"
 
 #. ll-tools-public-key: 2426bf89e08a63a181cc753377ce519a9581b1a4
-#: includes/pages/wordset-games.php:228
+#: includes/pages/wordset-games.php:229
 msgid "Hear the word. Pop the matching bubble."
 msgstr "단어를 듣고 맞는 거품을 터뜨리세요."
 
 #. ll-tools-public-key: 07a469e4c604ea7e77d88bdec0fa8baba6b9a8fd
-#: includes/pages/wordset-games.php:276 includes/pages/wordset-pages.php:13571 includes/pages/wordset-pages.php:29321
+#: includes/pages/wordset-games.php:277 includes/pages/wordset-pages.php:13571 includes/pages/wordset-pages.php:29321
 msgid "Open speaking settings"
 msgstr "말하기 설정 열기"
 
 #. ll-tools-public-key: 6fd42427f74e54b05e05bf4809387850c671d5c7
-#: includes/pages/wordset-games.php:286
+#: includes/pages/wordset-games.php:287
 msgid "Speaking games are hidden because speaking practice is turned off for this word set."
 msgstr "이 단어 세트에서 말하기 연습이 꺼져 있어 말하기 게임이 숨겨져 있습니다."
 
 #. ll-tools-public-key: bf6cc034f3f6118e862ad8d60b85be766ff6b418
-#: includes/pages/wordset-games.php:293
+#: includes/pages/wordset-games.php:294
 msgid "Speaking games are hidden because the current speaking configuration is incompatible: %s"
 msgstr "현재 말하기 구성이 호환되지 않아 말하기 게임이 숨겨져 있습니다: %s"
 
 #. ll-tools-public-key: 198b79baaf45aa5d7c97dbf777d7161ccb59743a
-#: includes/pages/wordset-games.php:296
+#: includes/pages/wordset-games.php:297
 msgid "Speaking games are hidden because the current speaking configuration is incompatible."
 msgstr "현재 말하기 구성이 호환되지 않아 말하기 게임이 숨겨져 있습니다."
 
 #. ll-tools-public-key: ff8d5f6bad1b770b5c17d219a8e124b88717a31c
-#: includes/pages/wordset-games.php:299
+#: includes/pages/wordset-games.php:300
 msgid "Speaking games are hidden because the current speaking configuration is incomplete for this word set."
 msgstr "이 단어 세트의 현재 말하기 구성이 완료되지 않아 말하기 게임이 숨겨져 있습니다."
 
 #. ll-tools-public-key: 84e5b262d512cdbcd8005052b3bf59b511536335
-#: includes/pages/wordset-games.php:4796 includes/pages/wordset-games.php:7034 includes/taxonomies/word-category-taxonomy.php:3254
+#: includes/pages/wordset-games.php:4797 includes/pages/wordset-games.php:7082 includes/taxonomies/word-category-taxonomy.php:3254
 msgid "Unscramble"
 msgstr "글자 맞추기"
 
 #. ll-tools-public-key: 091245f81debcc3f96e8e7cf1bc9a1236dae1807
-#: includes/pages/wordset-games.php:4797 includes/pages/wordset-games.php:7035
+#: includes/pages/wordset-games.php:4798 includes/pages/wordset-games.php:7083
 msgid "See the clue. Put the letters back in order."
 msgstr "단서를 보고 글자를 올바른 순서로 배열하세요."
 
 #. ll-tools-public-key: f278c969e9053dae5d55b5641f1c6fcd27ca34db
-#: includes/pages/wordset-games.php:4822 includes/pages/wordset-games.php:7064
+#: includes/pages/wordset-games.php:4823 includes/pages/wordset-games.php:7112
 msgid "Line Up"
 msgstr "순서 맞추기"
 
 #. ll-tools-public-key: 827a4436413f0ab577ed1a7db5be466331400118
-#: includes/pages/wordset-games.php:4823 includes/pages/wordset-games.php:7065 includes/pages/wordset-pages.php:13601 includes/pages/wordset-pages.php:29540
+#: includes/pages/wordset-games.php:4824 includes/pages/wordset-games.php:7113 includes/pages/wordset-pages.php:13601 includes/pages/wordset-pages.php:29540
 msgid "Put the cards in the correct order."
 msgstr "카드를 올바른 순서로 놓아보세요."
 
 #. ll-tools-public-key: 8297075464df40012ccbb5e77a15fd8ad765e77a
-#: includes/pages/wordset-games.php:4868 includes/pages/wordset-games.php:7107 includes/taxonomies/word-category-taxonomy.php:3258
+#: includes/pages/wordset-games.php:4869 includes/pages/wordset-games.php:7155 includes/taxonomies/word-category-taxonomy.php:3258
 msgid "Speaking Practice"
 msgstr "말하기 연습"
 
 #. ll-tools-public-key: ec34ea3a05209de3f052fa235e062ab4e36ed5f1
-#: includes/pages/wordset-games.php:4869 includes/pages/wordset-games.php:7108
+#: includes/pages/wordset-games.php:4870 includes/pages/wordset-games.php:7156
 msgid "Say the word aloud. Compare what you said to the target text."
 msgstr "단어를 소리 내어 말하고 정답 텍스트와 비교해 보세요."
 
 #. ll-tools-public-key: ad05d96da748ea0872338663ac79fae944c7b7ab
-#: includes/pages/wordset-games.php:4907 includes/pages/wordset-games.php:7143 includes/taxonomies/word-category-taxonomy.php:3262
+#: includes/pages/wordset-games.php:4908 includes/pages/wordset-games.php:7191 includes/taxonomies/word-category-taxonomy.php:3262
 msgid "Word Stack"
 msgstr "단어 스택"
 
 #. ll-tools-public-key: 537ec379ff0892e7bc746297146a36c89f495aa8
-#: includes/pages/wordset-games.php:4908 includes/pages/wordset-games.php:7144
+#: includes/pages/wordset-games.php:4909 includes/pages/wordset-games.php:7192
 msgid "Say the picture before the stack reaches the top."
 msgstr "더미가 맨 위에 닿기 전에 그림의 단어를 말하세요."
 
 #. ll-tools-public-key: abf651bbeaf66dfe7c83b8512b49a37a077fefa6
-#: includes/pages/wordset-games.php:5861 includes/pages/wordset-games.php:5954
+#: includes/pages/wordset-games.php:5923 includes/pages/wordset-games.php:5995
 msgid "This word does not have a saved isolation recording for speaking practice."
 msgstr "이 단어에는 말하기 연습용 개별 단어 녹음이 저장되어 있지 않습니다."
 
 #. ll-tools-public-key: 6583717bcc7dc65d2c1f25d27a8ae5b4713542b6
-#: includes/pages/wordset-games.php:5865 includes/pages/wordset-games.php:6778
+#: includes/pages/wordset-games.php:5927 includes/pages/wordset-games.php:6832
 msgid "AssemblyAI integration is not available."
 msgstr "AssemblyAI 통합을 사용할 수 없습니다."
 
 #. ll-tools-public-key: e8c6d418182b80068da5c702196e7fbf5d452404
-#: includes/pages/wordset-games.php:5870 includes/pages/wordset-games.php:5964
+#: includes/pages/wordset-games.php:5932 includes/pages/wordset-games.php:6005
 msgid "The saved isolation recording could not be found on disk."
 msgstr "저장된 격리 녹화를 디스크에서 찾을 수 없습니다."
 
 #. ll-tools-public-key: ae87cbad192368622e733b4e25e39a2b3d5a2201
-#: includes/pages/wordset-games.php:5916 includes/pages/wordset-games.php:6015 includes/pages/wordset-games.php:6155 includes/pages/wordset-games.php:6179
+#: includes/pages/wordset-games.php:5960 includes/pages/wordset-games.php:6039 includes/pages/wordset-games.php:6176 includes/pages/wordset-games.php:6200
 msgid "The saved isolation recording could not be transcribed."
 msgstr "저장된 격리 녹음을 스크립트로 작성할 수 없습니다."
 
 #. ll-tools-public-key: 4396f04768b731b356213b2b486489f7dd6479dc
-#: includes/pages/wordset-games.php:5959
+#: includes/pages/wordset-games.php:6000
 msgid "Hosted STT API is not configured for reference transcript scoring."
 msgstr "참조 성적표 채점을 위해 호스팅된 STT API가 구성되지 않았습니다."
 
 #. ll-tools-public-key: 884625c775f8fd6848d99860a64f7650015312c1
-#: includes/pages/wordset-games.php:6073
+#: includes/pages/wordset-games.php:6094
 msgid "Invalid word or word set."
 msgstr "잘못된 단어 또는 단어 집합입니다."
 
 #. ll-tools-public-key: 16626c772ff71515fe475766755925ebd6681dcf
-#: includes/pages/wordset-games.php:6078 includes/pages/wordset-games.php:6701 includes/pages/wordset-games.php:6968 includes/pages/wordset-pages.php:14054 templates/wordset-page-template.php:14 templates/wordset-page-template.php:35
+#: includes/pages/wordset-games.php:6099 includes/pages/wordset-games.php:6752 includes/pages/wordset-games.php:7016 includes/pages/wordset-pages.php:14054 templates/wordset-page-template.php:14 templates/wordset-page-template.php:35
 msgid "Word set not found."
 msgstr "단어 세트를 찾을 수 없습니다."
 
 #. ll-tools-public-key: 4da46f204d97e2177cb160741e445c83bd115da9
-#: includes/pages/wordset-games.php:6083 includes/pages/wordset-games.php:6092
+#: includes/pages/wordset-games.php:6104 includes/pages/wordset-games.php:6113
 msgid "Word not found."
 msgstr "단어를 찾을 수 없습니다."
 
 #. ll-tools-public-key: c83b02915b084b77db596b24cbfcffb07d99565a
-#: includes/admin/bulk-translation-admin.php:645 includes/admin/bulk-translation-admin.php:945 includes/admin/bulk-translation-admin.php:1043 includes/admin/image-aspect-normalizer-admin.php:746 includes/admin/image-webp-optimizer-admin.php:1593 includes/offline-app-sync.php:2066 includes/offline-app-sync.php:2313 includes/offline-app-sync.php:2514 includes/pages/wordset-games.php:6086 includes/pages/wordset-games.php:6685 includes/pages/wordset-games.php:6688 includes/pages/wordset-games.php:6705 includes/pages/wordset-games.php:6708 includes/pages/wordset-games.php:6957 includes/pages/wordset-games.php:6971 includes/user-study.php:1380 includes/user-study.php:1418 includes/user-study.php:1532
+#: includes/admin/bulk-translation-admin.php:645 includes/admin/bulk-translation-admin.php:945 includes/admin/bulk-translation-admin.php:1043 includes/admin/image-aspect-normalizer-admin.php:746 includes/admin/image-webp-optimizer-admin.php:1593 includes/offline-app-sync.php:2066 includes/offline-app-sync.php:2313 includes/offline-app-sync.php:2514 includes/pages/wordset-games.php:6107 includes/pages/wordset-games.php:6736 includes/pages/wordset-games.php:6739 includes/pages/wordset-games.php:6756 includes/pages/wordset-games.php:6759 includes/pages/wordset-games.php:7005 includes/pages/wordset-games.php:7019 includes/user-study.php:1380 includes/user-study.php:1418 includes/user-study.php:1532
 msgid "You do not have permission."
 msgstr "권한이 없습니다."
 
 #. ll-tools-public-key: 8c20bfc78139c9b11680a71b0ce200f0d7908575
-#: includes/pages/wordset-games.php:6089
+#: includes/pages/wordset-games.php:6110
 msgid "Word does not belong to the selected word set."
 msgstr "단어가 선택한 단어 세트에 속하지 않습니다."
 
 #. ll-tools-public-key: d3d03b6336b22dfc0d2c71a01644271ccd134bf2
-#: includes/pages/wordset-games.php:6095
+#: includes/pages/wordset-games.php:6116
 msgid "Transcript is empty."
 msgstr "성적 증명서가 비어 있습니다."
 
 #. ll-tools-public-key: 781c2259951f4eb1077b69b3de2ea8f351a8ecc1
-#: includes/pages/wordset-games.php:6107
+#: includes/pages/wordset-games.php:6128
 msgid "Invalid speaking target."
 msgstr "말하는 대상이 잘못되었습니다."
 
 #. ll-tools-public-key: cbae4826460b18c29b40b8a3819f6ce7c2724304
-#: includes/pages/wordset-games.php:6132
+#: includes/pages/wordset-games.php:6153
 msgid "Target text is missing for this word."
 msgstr "이 단어에 대한 대상 텍스트가 누락되었습니다."
 
 #. ll-tools-public-key: 3bcfe683107d8726fbe653c2720e7799d5385c5b
-#: includes/pages/wordset-games.php:6188
+#: includes/pages/wordset-games.php:6209
 msgid "Cached reference STT is only available with server-side speaking providers."
 msgstr "캐시된 참조 STT는 서버 측 말하기 제공자에서만 사용할 수 있습니다."
 
 #. ll-tools-public-key: 8211badcb7b9c227da3ec7208bbf76e7bf99b038
-#: includes/pages/wordset-games.php:6195
+#: includes/pages/wordset-games.php:6216
 msgid "Transcript could not be normalized."
 msgstr "성적표를 정규화할 수 없습니다."
 
 #. ll-tools-public-key: a9a5360438f250b9e71bcdc16d99cb6d8552bbd2
-#: includes/pages/wordset-games.php:6226
+#: includes/pages/wordset-games.php:6247
 msgid "No active words were provided."
 msgstr "활성 단어가 제공되지 않았습니다."
 
 #. ll-tools-public-key: e8d8c928542b81bdf430ce756dd198b23f32af68
-#: includes/pages/wordset-games.php:6235 includes/pages/wordset-games.php:6923
+#: includes/pages/wordset-games.php:6256 includes/pages/wordset-games.php:6973
 msgid "Too many active words were provided. Maximum is %d."
 msgstr "제공된 활성 단어가 너무 많습니다. 최대값은 %d입니다."
 
 #. ll-tools-public-key: 3826481643806a7f9e86ceb5bfd53a6a52f745b7
-#: includes/pages/wordset-games.php:6276
+#: includes/pages/wordset-games.php:6300
 msgid "No playable words were available for matching."
 msgstr "일치하는 재생 가능한 단어가 없습니다."
 
 #. ll-tools-public-key: 162664e81fb4cff8269cc377128513deec7fe2cf
-#: includes/pages/wordset-games.php:6568
+#: includes/pages/wordset-games.php:6619
 msgid "The daily speaking limit for this connection has been reached. Please try again tomorrow."
 msgstr "이 연결의 일일 말하기 한도에 도달했습니다. 내일 다시 시도해 주세요."
 
 #. ll-tools-public-key: aeadc42df1f86ab3a3ba803ceebb2cb46918f902
-#: includes/pages/wordset-games.php:6571
+#: includes/pages/wordset-games.php:6622
 msgid "The weekly speaking limit for this connection has been reached. Please try again in a few days."
 msgstr "이 연결의 주간 발언 한도에 도달했습니다. 며칠 후에 다시 시도해 주세요."
 
 #. ll-tools-public-key: aad976e198bd6e6588931ff2cc4971e6af781bb4
-#: includes/pages/wordset-games.php:6573
+#: includes/pages/wordset-games.php:6624
 msgid "Too many speaking attempts from this connection. Please wait a few minutes and try again."
 msgstr "이 연결에서 말하기 시도가 너무 많습니다. 몇 분 정도 기다린 후 다시 시도해 주세요."
 
 #. ll-tools-public-key: 0b6e0048004cc4ee0665c333730101c05ce732e3
-#: includes/pages/wordset-games.php:6577
+#: includes/pages/wordset-games.php:6628
 msgid "The daily speaking limit for this account has been reached. Please try again tomorrow."
 msgstr "이 계정의 일일 말하기 한도에 도달했습니다. 내일 다시 시도해 주세요."
 
 #. ll-tools-public-key: c7956038046a2bee16ce5feb363d730fa32135d0
-#: includes/pages/wordset-games.php:6580
+#: includes/pages/wordset-games.php:6631
 msgid "The weekly speaking limit for this account has been reached. Please try again in a few days."
 msgstr "이 계정의 주간 발언 한도에 도달했습니다. 며칠 후에 다시 시도해 주세요."
 
 #. ll-tools-public-key: ce6a9a825735c3fc992e8236bb10584a9e6e7d7e
-#: includes/pages/wordset-games.php:6583
+#: includes/pages/wordset-games.php:6634
 msgid "Too many speaking attempts in a short time. Please wait a few minutes and try again."
 msgstr "짧은 시간에 너무 많은 말하기 시도를 했습니다. 몇 분 정도 기다린 후 다시 시도해 주세요."
 
 #. ll-tools-public-key: 347e6475212f9eabc4fe10344988280ea35554ca
-#: includes/pages/wordset-games.php:6681 includes/pages/wordset-games.php:6954 includes/user-progress.php:7304 includes/user-progress.php:7366 includes/user-progress.php:7419 includes/user-progress.php:7542 includes/user-progress.php:7694 includes/user-progress.php:7763 includes/user-progress.php:9621 includes/user-progress.php:9707 includes/user-study.php:1377 includes/user-study.php:1415 includes/user-study.php:1529
+#: includes/pages/wordset-games.php:6732 includes/pages/wordset-games.php:7002 includes/user-progress.php:7304 includes/user-progress.php:7366 includes/user-progress.php:7419 includes/user-progress.php:7542 includes/user-progress.php:7694 includes/user-progress.php:7763 includes/user-progress.php:9621 includes/user-progress.php:9707 includes/user-study.php:1377 includes/user-study.php:1415 includes/user-study.php:1529
 msgid "Login required."
 msgstr "로그인이 필요합니다."
 
 #. ll-tools-public-key: 0bb47a62ae6bc2b54b909021f1cd8cc33f963eaf
-#: includes/pages/wordset-games.php:6715
+#: includes/pages/wordset-games.php:6766
 msgid "Speaking practice is not enabled for this word set."
 msgstr "이 단어 세트에는 말하기 연습이 활성화되어 있지 않습니다."
 
 #. ll-tools-public-key: 05d45335248ec5d6a8f28f6290ba385f368ab99b
-#: includes/pages/wordset-games.php:6737
+#: includes/pages/wordset-games.php:6788
 msgid "This speaking set is not configured for server-side transcription."
 msgstr "이 발언 세트는 서버측 전사용으로 구성되지 않았습니다."
 
 #. ll-tools-public-key: d8b21674c846cc1e78829e4caada08ec1150201b
-#: includes/pages/wordset-games.php:6759 includes/shortcodes/audio-recording-shortcode.php:5924
+#: includes/pages/wordset-games.php:6810 includes/shortcodes/audio-recording-shortcode.php:5924
 msgid "Missing audio file."
 msgstr "오디오 파일이 없습니다."
 
 #. ll-tools-public-key: 461449a100dbb551c5d030560afd1815415cac95
-#: includes/admin/audio-processor-admin.php:1878 includes/pages/wordset-games.php:6767 includes/shortcodes/audio-recording-shortcode.php:464 includes/shortcodes/audio-recording-shortcode.php:5932 includes/shortcodes/audio-recording-shortcode.php:9829 includes/shortcodes/word-grid-shortcode.php:7938
+#: includes/admin/audio-processor-admin.php:1878 includes/pages/wordset-games.php:6818 includes/shortcodes/audio-recording-shortcode.php:464 includes/shortcodes/audio-recording-shortcode.php:5932 includes/shortcodes/audio-recording-shortcode.php:9829 includes/shortcodes/word-grid-shortcode.php:7938
 msgid "Invalid audio upload."
 msgstr "오디오 업로드가 잘못되었습니다."
 
 #. ll-tools-public-key: 248f3c71c5d5dcf61955ec8bde164db270c589d2
-#: includes/pages/wordset-games.php:6870
+#: includes/pages/wordset-games.php:6923
 msgid "Missing word or transcript."
 msgstr "단어 또는 전사문이 없습니다."
 
 #. ll-tools-public-key: 054aeb5dacb7244028a67aee64aec826bf6c09c3
-#: includes/pages/wordset-games.php:6909
+#: includes/pages/wordset-games.php:6959
 msgid "Missing active words or transcript."
 msgstr "활성 단어 또는 스크립트가 누락되었습니다."
 
 #. ll-tools-public-key: 8c56408f234a2580b1ed33b39a089e7efbd5c633
-#: includes/pages/wordset-games.php:7187
+#: includes/pages/wordset-games.php:7235
 msgid "Invalid game."
 msgstr "잘못된 게임입니다."
 
 #. ll-tools-public-key: c372a05610a1ca2551ca467a3e1005770295d055
-#: includes/pages/wordset-games.php:6988 includes/pages/wordset-games.php:7192
+#: includes/pages/wordset-games.php:7036 includes/pages/wordset-games.php:7240
 msgid "Game is unavailable right now."
 msgstr "지금은 게임을 이용할 수 없습니다."
 

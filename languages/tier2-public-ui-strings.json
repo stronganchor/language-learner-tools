@@ -2168,12 +2168,12 @@
             "references": [
                 "includes/lib/wordset-language-settings.php:893",
                 "includes/lib/wordset-language-settings.php:935",
-                "includes/pages/wordset-games.php:5803"
+                "includes/pages/wordset-games.php:5804"
             ],
             "public_references": [
                 "includes/lib/wordset-language-settings.php:893",
                 "includes/lib/wordset-language-settings.php:935",
-                "includes/pages/wordset-games.php:5803"
+                "includes/pages/wordset-games.php:5804"
             ]
         },
         {
@@ -2192,7 +2192,7 @@
                 "includes/lib/wordset-language-settings.php:896",
                 "includes/lib/wordset-language-settings.php:932",
                 "includes/pages/wordset-editor.php:1261",
-                "includes/pages/wordset-games.php:5801",
+                "includes/pages/wordset-games.php:5802",
                 "includes/pages/wordset-pages.php:13638",
                 "includes/pages/wordset-pages.php:26850",
                 "includes/pages/wordset-pages.php:29666",
@@ -2208,7 +2208,7 @@
             "public_references": [
                 "includes/lib/wordset-language-settings.php:896",
                 "includes/lib/wordset-language-settings.php:932",
-                "includes/pages/wordset-games.php:5801",
+                "includes/pages/wordset-games.php:5802",
                 "includes/pages/wordset-pages.php:13638",
                 "includes/pages/wordset-pages.php:29666",
                 "includes/shortcodes/word-grid-shortcode.php:5616",
@@ -2223,21 +2223,21 @@
             "references": [
                 "includes/lib/wordset-language-settings.php:899",
                 "includes/lib/wordset-language-settings.php:929",
-                "includes/pages/wordset-games.php:2917",
-                "includes/pages/wordset-games.php:2920",
-                "includes/pages/wordset-games.php:4603",
-                "includes/pages/wordset-games.php:4608",
-                "includes/pages/wordset-games.php:5804",
+                "includes/pages/wordset-games.php:2918",
+                "includes/pages/wordset-games.php:2921",
+                "includes/pages/wordset-games.php:4604",
+                "includes/pages/wordset-games.php:4609",
+                "includes/pages/wordset-games.php:5805",
                 "includes/pages/wordset-pages.php:17848"
             ],
             "public_references": [
                 "includes/lib/wordset-language-settings.php:899",
                 "includes/lib/wordset-language-settings.php:929",
-                "includes/pages/wordset-games.php:2917",
-                "includes/pages/wordset-games.php:2920",
-                "includes/pages/wordset-games.php:4603",
-                "includes/pages/wordset-games.php:4608",
-                "includes/pages/wordset-games.php:5804"
+                "includes/pages/wordset-games.php:2918",
+                "includes/pages/wordset-games.php:2921",
+                "includes/pages/wordset-games.php:4604",
+                "includes/pages/wordset-games.php:4609",
+                "includes/pages/wordset-games.php:5805"
             ]
         },
         {
@@ -3767,14 +3767,14 @@
             "references": [
                 "includes/pages/vocab-lesson-pages.php:3002",
                 "includes/pages/vocab-lesson-pages.php:3236",
-                "includes/pages/wordset-games.php:6696",
-                "includes/pages/wordset-games.php:6963"
+                "includes/pages/wordset-games.php:6747",
+                "includes/pages/wordset-games.php:7011"
             ],
             "public_references": [
                 "includes/pages/vocab-lesson-pages.php:3002",
                 "includes/pages/vocab-lesson-pages.php:3236",
-                "includes/pages/wordset-games.php:6696",
-                "includes/pages/wordset-games.php:6963"
+                "includes/pages/wordset-games.php:6747",
+                "includes/pages/wordset-games.php:7011"
             ]
         },
         {
@@ -3901,11 +3901,11 @@
             "msgid": "Space Shooter",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:222",
+                "includes/pages/wordset-games.php:223",
                 "includes/taxonomies/word-category-taxonomy.php:3246"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:222"
+                "includes/pages/wordset-games.php:223"
             ]
         },
         {
@@ -3914,10 +3914,10 @@
             "msgid": "Hear the word. Blast the matching picture.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:223"
+                "includes/pages/wordset-games.php:224"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:223"
+                "includes/pages/wordset-games.php:224"
             ]
         },
         {
@@ -3926,11 +3926,11 @@
             "msgid": "Bubble Pop",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:227",
+                "includes/pages/wordset-games.php:228",
                 "includes/taxonomies/word-category-taxonomy.php:3250"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:227"
+                "includes/pages/wordset-games.php:228"
             ]
         },
         {
@@ -3939,10 +3939,10 @@
             "msgid": "Hear the word. Pop the matching bubble.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:228"
+                "includes/pages/wordset-games.php:229"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:228"
+                "includes/pages/wordset-games.php:229"
             ]
         },
         {
@@ -3951,12 +3951,12 @@
             "msgid": "Open speaking settings",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:276",
+                "includes/pages/wordset-games.php:277",
                 "includes/pages/wordset-pages.php:13571",
                 "includes/pages/wordset-pages.php:29321"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:276",
+                "includes/pages/wordset-games.php:277",
                 "includes/pages/wordset-pages.php:13571"
             ]
         },
@@ -3966,10 +3966,10 @@
             "msgid": "Speaking games are hidden because speaking practice is turned off for this word set.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:286"
+                "includes/pages/wordset-games.php:287"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:286"
+                "includes/pages/wordset-games.php:287"
             ]
         },
         {
@@ -3978,10 +3978,10 @@
             "msgid": "Speaking games are hidden because the current speaking configuration is incompatible: %s",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:293"
+                "includes/pages/wordset-games.php:294"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:293"
+                "includes/pages/wordset-games.php:294"
             ]
         },
         {
@@ -3990,10 +3990,10 @@
             "msgid": "Speaking games are hidden because the current speaking configuration is incompatible.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:296"
+                "includes/pages/wordset-games.php:297"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:296"
+                "includes/pages/wordset-games.php:297"
             ]
         },
         {
@@ -4002,10 +4002,10 @@
             "msgid": "Speaking games are hidden because the current speaking configuration is incomplete for this word set.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:299"
+                "includes/pages/wordset-games.php:300"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:299"
+                "includes/pages/wordset-games.php:300"
             ]
         },
         {
@@ -4014,13 +4014,13 @@
             "msgid": "Unscramble",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:4796",
-                "includes/pages/wordset-games.php:7034",
+                "includes/pages/wordset-games.php:4797",
+                "includes/pages/wordset-games.php:7082",
                 "includes/taxonomies/word-category-taxonomy.php:3254"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:4796",
-                "includes/pages/wordset-games.php:7034"
+                "includes/pages/wordset-games.php:4797",
+                "includes/pages/wordset-games.php:7082"
             ]
         },
         {
@@ -4029,12 +4029,12 @@
             "msgid": "See the clue. Put the letters back in order.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:4797",
-                "includes/pages/wordset-games.php:7035"
+                "includes/pages/wordset-games.php:4798",
+                "includes/pages/wordset-games.php:7083"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:4797",
-                "includes/pages/wordset-games.php:7035"
+                "includes/pages/wordset-games.php:4798",
+                "includes/pages/wordset-games.php:7083"
             ]
         },
         {
@@ -4043,12 +4043,12 @@
             "msgid": "Line Up",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:4822",
-                "includes/pages/wordset-games.php:7064"
+                "includes/pages/wordset-games.php:4823",
+                "includes/pages/wordset-games.php:7112"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:4822",
-                "includes/pages/wordset-games.php:7064"
+                "includes/pages/wordset-games.php:4823",
+                "includes/pages/wordset-games.php:7112"
             ]
         },
         {
@@ -4057,14 +4057,14 @@
             "msgid": "Put the cards in the correct order.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:4823",
-                "includes/pages/wordset-games.php:7065",
+                "includes/pages/wordset-games.php:4824",
+                "includes/pages/wordset-games.php:7113",
                 "includes/pages/wordset-pages.php:13601",
                 "includes/pages/wordset-pages.php:29540"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:4823",
-                "includes/pages/wordset-games.php:7065",
+                "includes/pages/wordset-games.php:4824",
+                "includes/pages/wordset-games.php:7113",
                 "includes/pages/wordset-pages.php:13601",
                 "includes/pages/wordset-pages.php:29540"
             ]
@@ -4075,13 +4075,13 @@
             "msgid": "Speaking Practice",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:4868",
-                "includes/pages/wordset-games.php:7107",
+                "includes/pages/wordset-games.php:4869",
+                "includes/pages/wordset-games.php:7155",
                 "includes/taxonomies/word-category-taxonomy.php:3258"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:4868",
-                "includes/pages/wordset-games.php:7107"
+                "includes/pages/wordset-games.php:4869",
+                "includes/pages/wordset-games.php:7155"
             ]
         },
         {
@@ -4090,12 +4090,12 @@
             "msgid": "Say the word aloud. Compare what you said to the target text.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:4869",
-                "includes/pages/wordset-games.php:7108"
+                "includes/pages/wordset-games.php:4870",
+                "includes/pages/wordset-games.php:7156"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:4869",
-                "includes/pages/wordset-games.php:7108"
+                "includes/pages/wordset-games.php:4870",
+                "includes/pages/wordset-games.php:7156"
             ]
         },
         {
@@ -4104,13 +4104,13 @@
             "msgid": "Word Stack",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:4907",
-                "includes/pages/wordset-games.php:7143",
+                "includes/pages/wordset-games.php:4908",
+                "includes/pages/wordset-games.php:7191",
                 "includes/taxonomies/word-category-taxonomy.php:3262"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:4907",
-                "includes/pages/wordset-games.php:7143"
+                "includes/pages/wordset-games.php:4908",
+                "includes/pages/wordset-games.php:7191"
             ]
         },
         {
@@ -4119,12 +4119,12 @@
             "msgid": "Say the picture before the stack reaches the top.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:4908",
-                "includes/pages/wordset-games.php:7144"
+                "includes/pages/wordset-games.php:4909",
+                "includes/pages/wordset-games.php:7192"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:4908",
-                "includes/pages/wordset-games.php:7144"
+                "includes/pages/wordset-games.php:4909",
+                "includes/pages/wordset-games.php:7192"
             ]
         },
         {
@@ -4133,12 +4133,12 @@
             "msgid": "This word does not have a saved isolation recording for speaking practice.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:5861",
-                "includes/pages/wordset-games.php:5954"
+                "includes/pages/wordset-games.php:5923",
+                "includes/pages/wordset-games.php:5995"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:5861",
-                "includes/pages/wordset-games.php:5954"
+                "includes/pages/wordset-games.php:5923",
+                "includes/pages/wordset-games.php:5995"
             ]
         },
         {
@@ -4147,12 +4147,12 @@
             "msgid": "AssemblyAI integration is not available.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:5865",
-                "includes/pages/wordset-games.php:6778"
+                "includes/pages/wordset-games.php:5927",
+                "includes/pages/wordset-games.php:6832"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:5865",
-                "includes/pages/wordset-games.php:6778"
+                "includes/pages/wordset-games.php:5927",
+                "includes/pages/wordset-games.php:6832"
             ]
         },
         {
@@ -4161,12 +4161,12 @@
             "msgid": "The saved isolation recording could not be found on disk.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:5870",
-                "includes/pages/wordset-games.php:5964"
+                "includes/pages/wordset-games.php:5932",
+                "includes/pages/wordset-games.php:6005"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:5870",
-                "includes/pages/wordset-games.php:5964"
+                "includes/pages/wordset-games.php:5932",
+                "includes/pages/wordset-games.php:6005"
             ]
         },
         {
@@ -4175,16 +4175,16 @@
             "msgid": "The saved isolation recording could not be transcribed.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:5916",
-                "includes/pages/wordset-games.php:6015",
-                "includes/pages/wordset-games.php:6155",
-                "includes/pages/wordset-games.php:6179"
+                "includes/pages/wordset-games.php:5960",
+                "includes/pages/wordset-games.php:6039",
+                "includes/pages/wordset-games.php:6176",
+                "includes/pages/wordset-games.php:6200"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:5916",
-                "includes/pages/wordset-games.php:6015",
-                "includes/pages/wordset-games.php:6155",
-                "includes/pages/wordset-games.php:6179"
+                "includes/pages/wordset-games.php:5960",
+                "includes/pages/wordset-games.php:6039",
+                "includes/pages/wordset-games.php:6176",
+                "includes/pages/wordset-games.php:6200"
             ]
         },
         {
@@ -4193,10 +4193,10 @@
             "msgid": "Hosted STT API is not configured for reference transcript scoring.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:5959"
+                "includes/pages/wordset-games.php:6000"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:5959"
+                "includes/pages/wordset-games.php:6000"
             ]
         },
         {
@@ -4205,10 +4205,10 @@
             "msgid": "Invalid word or word set.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6073"
+                "includes/pages/wordset-games.php:6094"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6073"
+                "includes/pages/wordset-games.php:6094"
             ]
         },
         {
@@ -4217,17 +4217,17 @@
             "msgid": "Word set not found.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6078",
-                "includes/pages/wordset-games.php:6701",
-                "includes/pages/wordset-games.php:6968",
+                "includes/pages/wordset-games.php:6099",
+                "includes/pages/wordset-games.php:6752",
+                "includes/pages/wordset-games.php:7016",
                 "includes/pages/wordset-pages.php:14054",
                 "templates/wordset-page-template.php:14",
                 "templates/wordset-page-template.php:35"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6078",
-                "includes/pages/wordset-games.php:6701",
-                "includes/pages/wordset-games.php:6968",
+                "includes/pages/wordset-games.php:6099",
+                "includes/pages/wordset-games.php:6752",
+                "includes/pages/wordset-games.php:7016",
                 "includes/pages/wordset-pages.php:14054",
                 "templates/wordset-page-template.php:14",
                 "templates/wordset-page-template.php:35"
@@ -4239,12 +4239,12 @@
             "msgid": "Word not found.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6083",
-                "includes/pages/wordset-games.php:6092"
+                "includes/pages/wordset-games.php:6104",
+                "includes/pages/wordset-games.php:6113"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6083",
-                "includes/pages/wordset-games.php:6092"
+                "includes/pages/wordset-games.php:6104",
+                "includes/pages/wordset-games.php:6113"
             ]
         },
         {
@@ -4261,25 +4261,25 @@
                 "includes/offline-app-sync.php:2066",
                 "includes/offline-app-sync.php:2313",
                 "includes/offline-app-sync.php:2514",
-                "includes/pages/wordset-games.php:6086",
-                "includes/pages/wordset-games.php:6685",
-                "includes/pages/wordset-games.php:6688",
-                "includes/pages/wordset-games.php:6705",
-                "includes/pages/wordset-games.php:6708",
-                "includes/pages/wordset-games.php:6957",
-                "includes/pages/wordset-games.php:6971",
+                "includes/pages/wordset-games.php:6107",
+                "includes/pages/wordset-games.php:6736",
+                "includes/pages/wordset-games.php:6739",
+                "includes/pages/wordset-games.php:6756",
+                "includes/pages/wordset-games.php:6759",
+                "includes/pages/wordset-games.php:7005",
+                "includes/pages/wordset-games.php:7019",
                 "includes/user-study.php:1380",
                 "includes/user-study.php:1418",
                 "includes/user-study.php:1532"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6086",
-                "includes/pages/wordset-games.php:6685",
-                "includes/pages/wordset-games.php:6688",
-                "includes/pages/wordset-games.php:6705",
-                "includes/pages/wordset-games.php:6708",
-                "includes/pages/wordset-games.php:6957",
-                "includes/pages/wordset-games.php:6971"
+                "includes/pages/wordset-games.php:6107",
+                "includes/pages/wordset-games.php:6736",
+                "includes/pages/wordset-games.php:6739",
+                "includes/pages/wordset-games.php:6756",
+                "includes/pages/wordset-games.php:6759",
+                "includes/pages/wordset-games.php:7005",
+                "includes/pages/wordset-games.php:7019"
             ]
         },
         {
@@ -4288,10 +4288,10 @@
             "msgid": "Word does not belong to the selected word set.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6089"
+                "includes/pages/wordset-games.php:6110"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6089"
+                "includes/pages/wordset-games.php:6110"
             ]
         },
         {
@@ -4300,10 +4300,10 @@
             "msgid": "Transcript is empty.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6095"
+                "includes/pages/wordset-games.php:6116"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6095"
+                "includes/pages/wordset-games.php:6116"
             ]
         },
         {
@@ -4312,10 +4312,10 @@
             "msgid": "Invalid speaking target.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6107"
+                "includes/pages/wordset-games.php:6128"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6107"
+                "includes/pages/wordset-games.php:6128"
             ]
         },
         {
@@ -4324,10 +4324,10 @@
             "msgid": "Target text is missing for this word.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6132"
+                "includes/pages/wordset-games.php:6153"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6132"
+                "includes/pages/wordset-games.php:6153"
             ]
         },
         {
@@ -4336,10 +4336,10 @@
             "msgid": "Cached reference STT is only available with server-side speaking providers.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6188"
+                "includes/pages/wordset-games.php:6209"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6188"
+                "includes/pages/wordset-games.php:6209"
             ]
         },
         {
@@ -4348,10 +4348,10 @@
             "msgid": "Transcript could not be normalized.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6195"
+                "includes/pages/wordset-games.php:6216"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6195"
+                "includes/pages/wordset-games.php:6216"
             ]
         },
         {
@@ -4360,10 +4360,10 @@
             "msgid": "No active words were provided.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6226"
+                "includes/pages/wordset-games.php:6247"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6226"
+                "includes/pages/wordset-games.php:6247"
             ]
         },
         {
@@ -4372,12 +4372,12 @@
             "msgid": "Too many active words were provided. Maximum is %d.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6235",
-                "includes/pages/wordset-games.php:6923"
+                "includes/pages/wordset-games.php:6256",
+                "includes/pages/wordset-games.php:6973"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6235",
-                "includes/pages/wordset-games.php:6923"
+                "includes/pages/wordset-games.php:6256",
+                "includes/pages/wordset-games.php:6973"
             ]
         },
         {
@@ -4386,10 +4386,10 @@
             "msgid": "No playable words were available for matching.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6276"
+                "includes/pages/wordset-games.php:6300"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6276"
+                "includes/pages/wordset-games.php:6300"
             ]
         },
         {
@@ -4398,10 +4398,10 @@
             "msgid": "The daily speaking limit for this connection has been reached. Please try again tomorrow.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6568"
+                "includes/pages/wordset-games.php:6619"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6568"
+                "includes/pages/wordset-games.php:6619"
             ]
         },
         {
@@ -4410,10 +4410,10 @@
             "msgid": "The weekly speaking limit for this connection has been reached. Please try again in a few days.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6571"
+                "includes/pages/wordset-games.php:6622"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6571"
+                "includes/pages/wordset-games.php:6622"
             ]
         },
         {
@@ -4422,10 +4422,10 @@
             "msgid": "Too many speaking attempts from this connection. Please wait a few minutes and try again.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6573"
+                "includes/pages/wordset-games.php:6624"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6573"
+                "includes/pages/wordset-games.php:6624"
             ]
         },
         {
@@ -4434,10 +4434,10 @@
             "msgid": "The daily speaking limit for this account has been reached. Please try again tomorrow.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6577"
+                "includes/pages/wordset-games.php:6628"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6577"
+                "includes/pages/wordset-games.php:6628"
             ]
         },
         {
@@ -4446,10 +4446,10 @@
             "msgid": "The weekly speaking limit for this account has been reached. Please try again in a few days.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6580"
+                "includes/pages/wordset-games.php:6631"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6580"
+                "includes/pages/wordset-games.php:6631"
             ]
         },
         {
@@ -4458,10 +4458,10 @@
             "msgid": "Too many speaking attempts in a short time. Please wait a few minutes and try again.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6583"
+                "includes/pages/wordset-games.php:6634"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6583"
+                "includes/pages/wordset-games.php:6634"
             ]
         },
         {
@@ -4470,8 +4470,8 @@
             "msgid": "Login required.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6681",
-                "includes/pages/wordset-games.php:6954",
+                "includes/pages/wordset-games.php:6732",
+                "includes/pages/wordset-games.php:7002",
                 "includes/user-progress.php:7304",
                 "includes/user-progress.php:7366",
                 "includes/user-progress.php:7419",
@@ -4485,8 +4485,8 @@
                 "includes/user-study.php:1529"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6681",
-                "includes/pages/wordset-games.php:6954"
+                "includes/pages/wordset-games.php:6732",
+                "includes/pages/wordset-games.php:7002"
             ]
         },
         {
@@ -4495,10 +4495,10 @@
             "msgid": "Speaking practice is not enabled for this word set.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6715"
+                "includes/pages/wordset-games.php:6766"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6715"
+                "includes/pages/wordset-games.php:6766"
             ]
         },
         {
@@ -4507,10 +4507,10 @@
             "msgid": "This speaking set is not configured for server-side transcription.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6737"
+                "includes/pages/wordset-games.php:6788"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6737"
+                "includes/pages/wordset-games.php:6788"
             ]
         },
         {
@@ -4519,11 +4519,11 @@
             "msgid": "Missing audio file.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6759",
+                "includes/pages/wordset-games.php:6810",
                 "includes/shortcodes/audio-recording-shortcode.php:5924"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6759"
+                "includes/pages/wordset-games.php:6810"
             ]
         },
         {
@@ -4533,14 +4533,14 @@
             "msgid_plural": null,
             "references": [
                 "includes/admin/audio-processor-admin.php:1878",
-                "includes/pages/wordset-games.php:6767",
+                "includes/pages/wordset-games.php:6818",
                 "includes/shortcodes/audio-recording-shortcode.php:464",
                 "includes/shortcodes/audio-recording-shortcode.php:5932",
                 "includes/shortcodes/audio-recording-shortcode.php:9829",
                 "includes/shortcodes/word-grid-shortcode.php:7938"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6767"
+                "includes/pages/wordset-games.php:6818"
             ]
         },
         {
@@ -4549,10 +4549,10 @@
             "msgid": "Missing word or transcript.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6870"
+                "includes/pages/wordset-games.php:6923"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6870"
+                "includes/pages/wordset-games.php:6923"
             ]
         },
         {
@@ -4561,10 +4561,10 @@
             "msgid": "Missing active words or transcript.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6909"
+                "includes/pages/wordset-games.php:6959"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:6909"
+                "includes/pages/wordset-games.php:6959"
             ]
         },
         {
@@ -4573,10 +4573,10 @@
             "msgid": "Invalid game.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:7187"
+                "includes/pages/wordset-games.php:7235"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:7187"
+                "includes/pages/wordset-games.php:7235"
             ]
         },
         {
@@ -4585,11 +4585,11 @@
             "msgid": "Game is unavailable right now.",
             "msgid_plural": null,
             "references": [
-                "includes/pages/wordset-games.php:6988",
-                "includes/pages/wordset-games.php:7192"
+                "includes/pages/wordset-games.php:7036",
+                "includes/pages/wordset-games.php:7240"
             ],
             "public_references": [
-                "includes/pages/wordset-games.php:7192"
+                "includes/pages/wordset-games.php:7240"
             ]
         },
         {
