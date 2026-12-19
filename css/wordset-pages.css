@@ -525,6 +525,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     align-items: center;
     gap: 12px;
     min-width: 0;
+    min-height: 52px;
 }
 
 .ll-wordset-page .ll-wordset-hero__image {
@@ -532,7 +533,8 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     display: block;
     width: auto;
     max-width: 35%;
-    height: 52px;
+    height: auto;
+    max-height: 52px;
     margin: 0;
     border: 1px solid var(--ll-wp-border);
     border-radius: 14px;

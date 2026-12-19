@@ -711,6 +711,27 @@ test('mobile hero keeps the games chip anchored while progress metrics hydrate',
   expectMobileActionTargets(settled);
 });
 
+test('a wide wordset photo fits its border beside a short mobile title', async ({ page }) => {
+  await mountWordsetHeroHarness(page, { compactMenu: true, width: 390 });
+  const image = page.locator('.ll-wordset-hero__image');
+  await image.evaluate(async el => {
+    const heading = el.closest('.ll-wordset-hero__title-wrap');
+    heading.querySelector('.ll-wordset-menu__title').textContent = 'Hani';
+    // Reproduce a short heading independently of the browser's font metrics.
+    heading.style.width = '224px';
+    el.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="169"/>');
+    await el.decode();
+  });
+
+  const photo = await image.boundingBox();
+  const title = await page.locator('.ll-wordset-hero__title-wrap').boundingBox();
+  expect(photo.width).toBeLessThanOrEqual(title.width * 0.35 + 1);
+  expect(photo.width).toBeGreaterThan(70);
+  expect(Math.abs((photo.width - 2) / (photo.height - 2) - 300 / 169)).toBeLessThan(0.04);
+  expect(title.height).toBeGreaterThanOrEqual(52);
+  expect(Math.abs(photo.y + photo.height / 2 - title.y - title.height / 2)).toBeLessThanOrEqual(1);
+});
+
 for (const [width, direction] of [[320, 'ltr'], [320, 'rtl'], [1240, 'ltr']]) {
   test(`compact wordset header exposes its actions by keyboard at ${width}px (${direction})`, async ({ page, browserName }) => {
     await mountWordsetHeroHarness(page, { compactMenu: true, width, direction });
