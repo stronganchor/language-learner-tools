@@ -3,6 +3,27 @@ declare(strict_types=1);
 
 final class MultisiteRegistrationAndMaintenanceTest extends LL_Tools_TestCase
 {
+    private static int $taxonomySite = 0;
+
+    public static function wpSetUpBeforeClass($factory): void
+    {
+        if (is_multisite()) {
+            // MySQL cannot self-join the temporary relationship tables that
+            // WordPress creates for sites built inside a test transaction.
+            $site = $factory->blog->create();
+            self::assertNotInstanceOf(WP_Error::class, $site);
+            self::$taxonomySite = (int) $site;
+        }
+    }
+
+    public static function wpTearDownAfterClass(): void
+    {
+        if (self::$taxonomySite > 0) {
+            self::assertNotInstanceOf(WP_Error::class, wp_delete_site(self::$taxonomySite));
+            self::$taxonomySite = 0;
+        }
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -169,7 +190,10 @@ final class MultisiteRegistrationAndMaintenanceTest extends LL_Tools_TestCase
 
     public function test_taxonomy_and_media_lookups_follow_the_current_blog(): void
     {
-        $other = (int) self::factory()->blog->create();
+        global $wpdb;
+        $other = self::$taxonomySite;
+        $this->assertGreaterThan(0, $other);
+        $this->assertNotSame(get_current_blog_id(), $other);
         $wordset = (int) self::factory()->term->create(['taxonomy' => 'wordset', 'name' => 'Main site QA wordset']);
         $category = (int) self::factory()->term->create(['taxonomy' => 'word-category', 'name' => 'Main site QA category']);
         update_term_meta($category, LL_TOOLS_CATEGORY_WORDSET_OWNER_META_KEY, (string) $wordset);
@@ -186,6 +210,7 @@ final class MultisiteRegistrationAndMaintenanceTest extends LL_Tools_TestCase
         try {
             $this->assertNotContains($wordset, ll_tools_get_visible_vocab_term_ids_for_request('wordset'));
             $this->assertSame([], ll_tools_get_word_category_ids_for_wordset_posts($wordset, ['words'], ['draft']));
+            $this->assertSame('', $wpdb->last_error, 'A failed membership query cannot prove the other site is empty.');
             $this->assertNotSame($url, site_url($path));
             $this->assertSame(site_url($path), ll_tools_resolve_audio_file_url($path));
         } finally {
