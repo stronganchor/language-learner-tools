@@ -1,6 +1,7 @@
 <?php
 // /includes/pages/wordset-games.php
 if (!defined('WPINC')) { die; }
+require_once dirname(__DIR__) . '/lib/mutation-job-state.php';
 
 function ll_tools_wordset_games_min_word_count(): int {
     return max(5, (int) apply_filters('ll_tools_wordset_games_min_word_count', 5));
@@ -5855,6 +5856,67 @@ function ll_tools_wordset_games_get_assemblyai_reference_cache_key(array $reques
     return md5((string) wp_json_encode($payload));
 }
 
+/** Only a cache miss can start provider work. Serialize all variants stored in the same meta row. */
+function ll_tools_wordset_games_cached_reference(
+    int $audio_post_id,
+    string $meta_key,
+    string $cache_key,
+    string $signature,
+    callable $generate
+): array|WP_Error {
+    global $wpdb;
+
+    $read = static function () use ($audio_post_id, $meta_key, $cache_key, $signature, $wpdb): array {
+        $wpdb->last_error = '';
+        $rows = get_post_meta($audio_post_id, $meta_key, true);
+        if ($wpdb->last_error !== '') {
+            wp_cache_delete($audio_post_id, 'post_meta');
+            return [null, null];
+        }
+        $rows = is_array($rows) ? $rows : [];
+        $row = $rows[$cache_key] ?? null;
+        $hit = is_array($row) && ($row['signature'] ?? '') === $signature && trim((string) ($row['text'] ?? '')) !== '';
+        return [$rows, $hit ? $row : null];
+    };
+
+    [, $cached] = $read();
+    if ($cached !== null) {
+        return $cached;
+    }
+
+    $lease = ll_tools_mutation_job_acquire('speaking_reference', $audio_post_id . ':' . $meta_key);
+    if (is_wp_error($lease)) {
+        return ll_tools_wordset_games_speaking_busy_error();
+    }
+    try {
+        // A concurrent request may have filled the row since the first read.
+        wp_cache_delete($audio_post_id, 'post_meta');
+        [$rows, $cached] = $read();
+        if ($cached !== null) {
+            return $cached;
+        }
+        if ($rows === null) {
+            return ll_tools_wordset_games_speaking_busy_error();
+        }
+
+        $error = ll_tools_wordset_games_reserve_transcription_attempt();
+        if (is_wp_error($error)) {
+            return $error;
+        }
+        $row = $generate();
+        if (is_wp_error($row)) {
+            return $row;
+        }
+        if (ll_tools_mutation_job_owns($lease)) {
+            $rows[$cache_key] = $row;
+            update_post_meta($audio_post_id, $meta_key, wp_slash($rows));
+        }
+        return $row;
+    } finally {
+        ll_tools_mutation_job_release($lease);
+    }
+}
+
 function ll_tools_wordset_games_get_cached_assemblyai_reference_transcript(int $audio_post_id, string $stored_audio_path, array $request_config) {
     $audio_post_id = (int) $audio_post_id;
     if ($audio_post_id <= 0) {
@@ -5874,62 +5936,41 @@ function ll_tools_wordset_games_get_cached_assemblyai_reference_transcript(int $
     $signature = ll_tools_wordset_games_get_audio_signature($absolute_path, $stored_audio_path);
     $meta_key = ll_tools_wordset_games_get_assemblyai_reference_cache_meta_key();
 
-    static $runtime_cache = [];
-    if (isset($runtime_cache[$audio_post_id][$cache_key]) && is_array($runtime_cache[$audio_post_id][$cache_key])) {
-        $cached_row = $runtime_cache[$audio_post_id][$cache_key];
-        if (($cached_row['signature'] ?? '') === $signature && trim((string) ($cached_row['text'] ?? '')) !== '') {
-            return $cached_row;
+    return ll_tools_wordset_games_cached_reference(
+        $audio_post_id, $meta_key, $cache_key, $signature,
+        static function () use ($absolute_path, $request_config, $signature) {
+            $language_code = sanitize_key((string) ($request_config['language_code'] ?? ''));
+            $assembly_options = [
+                'speech_models' => array_values(array_filter(array_map('sanitize_key', (array) ($request_config['speech_models'] ?? [])))),
+                'language_detection' => !empty($request_config['language_detection']),
+                'language_detection_options' => is_array($request_config['language_detection_options'] ?? null)
+                    ? $request_config['language_detection_options']
+                    : [],
+            ];
+            $result = ll_tools_assemblyai_transcribe_audio_file($absolute_path, $language_code, $assembly_options);
+            if (is_wp_error($result)) {
+                return $result;
+            }
+
+            $text = ll_tools_wordset_games_prepare_stt_result_text(
+                trim((string) ($result['text'] ?? '')),
+                'recording_text'
+            );
+            if ($text === '') {
+                return new WP_Error('empty_reference_transcript', __('The saved isolation recording could not be transcribed.', 'll-tools-text-domain'));
+            }
+
+            return [
+                'text' => $text,
+                'signature' => $signature,
+                'profile' => sanitize_key((string) ($request_config['profile'] ?? '')),
+                'profile_label' => trim((string) ($request_config['profile_label'] ?? '')),
+                'language_code' => sanitize_key((string) ($result['language_code'] ?? $language_code)),
+                'speech_model_used' => trim((string) ($result['speech_model_used'] ?? '')),
+                'cached_at' => time(),
+            ];
         }
-    }
-
-    $cache_rows = get_post_meta($audio_post_id, $meta_key, true);
-    if (!is_array($cache_rows)) {
-        $cache_rows = [];
-    }
-
-    if (isset($cache_rows[$cache_key]) && is_array($cache_rows[$cache_key])) {
-        $cached_row = $cache_rows[$cache_key];
-        if (($cached_row['signature'] ?? '') === $signature && trim((string) ($cached_row['text'] ?? '')) !== '') {
-            $runtime_cache[$audio_post_id][$cache_key] = $cached_row;
-            return $cached_row;
-        }
-    }
-
-    $language_code = sanitize_key((string) ($request_config['language_code'] ?? ''));
-    $assembly_options = [
-        'speech_models' => array_values(array_filter(array_map('sanitize_key', (array) ($request_config['speech_models'] ?? [])))),
-        'language_detection' => !empty($request_config['language_detection']),
-        'language_detection_options' => is_array($request_config['language_detection_options'] ?? null)
-            ? $request_config['language_detection_options']
-            : [],
-    ];
-    $result = ll_tools_assemblyai_transcribe_audio_file($absolute_path, $language_code, $assembly_options);
-    if (is_wp_error($result)) {
-        return $result;
-    }
-
-    $text = ll_tools_wordset_games_prepare_stt_result_text(
-        trim((string) ($result['text'] ?? '')),
-        'recording_text'
     );
-    if ($text === '') {
-        return new WP_Error('empty_reference_transcript', __('The saved isolation recording could not be transcribed.', 'll-tools-text-domain'));
-    }
-
-    $cache_row = [
-        'text' => $text,
-        'signature' => $signature,
-        'profile' => sanitize_key((string) ($request_config['profile'] ?? '')),
-        'profile_label' => trim((string) ($request_config['profile_label'] ?? '')),
-        'language_code' => sanitize_key((string) ($result['language_code'] ?? $language_code)),
-        'speech_model_used' => trim((string) ($result['speech_model_used'] ?? '')),
-        'cached_at' => time(),
-    ];
-    $cache_rows[$cache_key] = $cache_row;
-    update_post_meta($audio_post_id, $meta_key, $cache_rows);
-    $runtime_cache[$audio_post_id][$cache_key] = $cache_row;
-
-    return $cache_row;
 }
 
 function ll_tools_wordset_games_get_hosted_reference_cache_key(string $endpoint, string $target_field): string {
@@ -5969,64 +6010,44 @@ function ll_tools_wordset_games_get_cached_hosted_reference_transcript(
     $signature = ll_tools_wordset_games_get_audio_signature($absolute_path, $stored_audio_path);
     $meta_key = '_ll_speaking_game_hosted_reference_cache';
 
-    static $runtime_cache = [];
-    if (isset($runtime_cache[$audio_post_id][$cache_key]) && is_array($runtime_cache[$audio_post_id][$cache_key])) {
-        $cached_row = $runtime_cache[$audio_post_id][$cache_key];
-        if (($cached_row['signature'] ?? '') === $signature && trim((string) ($cached_row['text'] ?? '')) !== '') {
-            return $cached_row;
+    return ll_tools_wordset_games_cached_reference(
+        $audio_post_id, $meta_key, $cache_key, $signature,
+        static function () use ($wordset_id, $word_id, $word_title, $absolute_path, $target_field, $endpoint, $signature) {
+            $token = function_exists('ll_tools_get_wordset_transcription_api_token')
+                ? ll_tools_get_wordset_transcription_api_token([$wordset_id], true)
+                : '';
+            $result = ll_tools_remote_stt_transcribe_audio_file($endpoint, $absolute_path, [
+                'token' => $token,
+                'filename' => sanitize_file_name(wp_basename($absolute_path)),
+                'fields' => [
+                    'wordset_id' => (string) $wordset_id,
+                    'word_id' => $word_id > 0 ? (string) $word_id : '',
+                    'word_title' => $word_title,
+                    'recording_type' => 'speaking_reference',
+                    'target_field' => $target_field,
+                ],
+            ]);
+            if (is_wp_error($result)) {
+                return $result;
+            }
+
+            $text = ll_tools_wordset_games_prepare_stt_result_text(
+                trim((string) ($result['transcript'] ?? '')),
+                $target_field
+            );
+            if ($text === '') {
+                return new WP_Error('empty_reference_transcript', __('The saved isolation recording could not be transcribed.', 'll-tools-text-domain'));
+            }
+
+            return [
+                'text' => $text,
+                'signature' => $signature,
+                'endpoint' => $endpoint,
+                'target_field' => $target_field,
+                'cached_at' => time(),
+            ];
         }
-    }
-
-    $cache_rows = get_post_meta($audio_post_id, $meta_key, true);
-    if (!is_array($cache_rows)) {
-        $cache_rows = [];
-    }
-    if (isset($cache_rows[$cache_key]) && is_array($cache_rows[$cache_key])) {
-        $cached_row = $cache_rows[$cache_key];
-        if (($cached_row['signature'] ?? '') === $signature && trim((string) ($cached_row['text'] ?? '')) !== '') {
-            $runtime_cache[$audio_post_id][$cache_key] = $cached_row;
-            return $cached_row;
-        }
-    }
-
-    $token = function_exists('ll_tools_get_wordset_transcription_api_token')
-        ? ll_tools_get_wordset_transcription_api_token([$wordset_id], true)
-        : '';
-    $result = ll_tools_remote_stt_transcribe_audio_file($endpoint, $absolute_path, [
-        'token' => $token,
-        'filename' => sanitize_file_name(wp_basename($absolute_path)),
-        'fields' => [
-            'wordset_id' => (string) $wordset_id,
-            'word_id' => $word_id > 0 ? (string) $word_id : '',
-            'word_title' => $word_title,
-            'recording_type' => 'speaking_reference',
-            'target_field' => $target_field,
-        ],
-    ]);
-    if (is_wp_error($result)) {
-        return $result;
-    }
-
-    $text = ll_tools_wordset_games_prepare_stt_result_text(
-        trim((string) ($result['transcript'] ?? '')),
-        $target_field
     );
-    if ($text === '') {
-        return new WP_Error('empty_reference_transcript', __('The saved isolation recording could not be transcribed.', 'll-tools-text-domain'));
-    }
-
-    $cache_row = [
-        'text' => $text,
-        'signature' => $signature,
-        'endpoint' => $endpoint,
-        'target_field' => $target_field,
-        'cached_at' => time(),
-    ];
-    $cache_rows[$cache_key] = $cache_row;
-    update_post_meta($audio_post_id, $meta_key, $cache_rows);
-    $runtime_cache[$audio_post_id][$cache_key] = $cache_row;
-
-    return $cache_row;
 }
 
 /** Check only this word's memberships, never the whole launch pool on each turn. */
@@ -6253,6 +6274,9 @@ function ll_tools_wordset_games_score_best_speaking_match(int $wordset_id, array
     foreach ($candidate_ids as $candidate_id) {
         $result = ll_tools_wordset_games_score_speaking_transcript($wordset_id, $candidate_id, $transcript, $target_field, 'speaking-stack');
         if (is_wp_error($result)) {
+            if ($result->get_error_code() === 'rate_limited') {
+                return $result;
+            }
             continue;
         }
 
@@ -6285,39 +6309,64 @@ function ll_tools_wordset_games_score_best_speaking_match(int $wordset_id, array
     ]);
 }
 
-function ll_tools_wordset_games_speaking_score_uses_reference_stt(array $config, string $target_field = ''): bool {
-    $configured_target = sanitize_key((string) ($config['target'] ?? 'recording_text'));
-    $requested_target = sanitize_key($target_field);
-    $effective_target = $requested_target !== '' ? $requested_target : $configured_target;
-    $provider = sanitize_key((string) ($config['provider'] ?? ''));
-
-    return $configured_target === 'reference_stt'
-        && $effective_target === 'reference_stt'
-        && in_array($provider, ['assemblyai', 'hosted_api'], true);
+function ll_tools_wordset_games_speaking_busy_error(): WP_Error {
+    return new WP_Error('rate_limited', ll_tools_wordset_games_speaking_transcription_rate_limit_message(), [
+        'status' => 429,
+        'scope' => 'busy',
+        'retry_after' => 1,
+    ]);
 }
 
-function ll_tools_wordset_games_maybe_record_reference_score_attempt(array $config, string $target_field, int $user_id = 0) {
-    if (!ll_tools_wordset_games_speaking_score_uses_reference_stt($config, $target_field)) {
-        return null;
-    }
-
-    $uid = max(0, (int) $user_id);
-    $rate_limit_status = ll_tools_wordset_games_get_speaking_transcription_rate_limit_status($uid);
-    if (!empty($rate_limit_status['limited'])) {
-        return new WP_Error(
-            'rate_limited',
-            (string) ($rate_limit_status['message'] ?? ll_tools_wordset_games_speaking_transcription_rate_limit_message()),
-            [
+/** Lock the two shared counters only for admission. Never hold them over a provider request. */
+function ll_tools_wordset_games_reserve_transcription_attempt(): ?WP_Error {
+    $uid = get_current_user_id();
+    $ip = ll_tools_wordset_games_get_client_ip();
+    $leases = [];
+    try {
+        foreach (['user' => (string) $uid, 'ip' => $ip] as $scope => $identifier) {
+            if ($identifier === '') {
+                continue;
+            }
+            $lease = ll_tools_mutation_job_acquire('speaking_quota', $scope . ':' . $identifier);
+            if (is_wp_error($lease)) {
+                return ll_tools_wordset_games_speaking_busy_error();
+            }
+            $leases[] = $lease;
+            // Discard request-local reads from preflight before checking under the lock.
+            if (!wp_using_ext_object_cache()) {
+                foreach (['short', 'daily', 'weekly'] as $window) {
+                    $key = ll_tools_wordset_games_speaking_transcription_rate_limit_key($scope, $window, $identifier);
+                    wp_cache_delete('_transient_' . $key, 'options');
+                    wp_cache_delete('_transient_timeout_' . $key, 'options');
+                }
+            }
+        }
+        if (!wp_using_ext_object_cache()) {
+            wp_cache_delete('notoptions', 'options');
+        }
+        $status = ll_tools_wordset_games_get_speaking_transcription_rate_limit_status($uid, $ip);
+        if ($status['limited']) {
+            return new WP_Error('rate_limited', $status['message'], [
                 'status' => 429,
-                'scope' => (string) ($rate_limit_status['scope'] ?? ''),
-                'retry_after' => max(0, (int) ($rate_limit_status['retry_after'] ?? 0)),
-            ]
-        );
+                'scope' => $status['scope'],
+                'retry_after' => $status['retry_after'],
+            ]);
+        }
+        $updated = ll_tools_wordset_games_record_speaking_transcription_attempt($uid, $ip);
+        foreach (['user', 'ip'] as $scope) {
+            foreach ($status[$scope]['windows'] as $window => $before) {
+                if ($before['identifier'] !== '' && $before['limit'] > 0
+                    && $updated[$scope]['windows'][$window]['attempts'] <= $before['attempts']) {
+                    return ll_tools_wordset_games_speaking_busy_error();
+                }
+            }
+        }
+        return null;
+    } finally {
+        foreach (array_reverse($leases) as $lease) {
+            ll_tools_mutation_job_release($lease);
+        }
     }
-
-    ll_tools_wordset_games_record_speaking_transcription_attempt($uid);
-
-    return null;
 }
 
 function ll_tools_wordset_games_send_speaking_rate_limit_error(WP_Error $error): void {
@@ -6523,7 +6572,9 @@ function ll_tools_wordset_games_record_speaking_transcription_bucket_attempt(str
 
     $bucket = ll_tools_wordset_games_speaking_transcription_rate_limit_bucket($scope, $window_key, $identifier);
     $attempts = max(0, (int) ($bucket['attempts'] ?? 0)) + 1;
-    $expires_at = time() + max(MINUTE_IN_SECONDS, $window);
+    // Later attempts must not push an active daily or weekly window forward.
+    $now = time();
+    $expires_at = $bucket['expires_at'] > $now ? $bucket['expires_at'] : $now + max(MINUTE_IN_SECONDS, $window);
 
     set_transient(
         ll_tools_wordset_games_speaking_transcription_rate_limit_key($scope, $window_key, $identifier),
@@ -6531,7 +6582,7 @@ function ll_tools_wordset_games_record_speaking_transcription_bucket_attempt(str
             'attempts' => $attempts,
             'expires_at' => $expires_at,
         ],
-        max(MINUTE_IN_SECONDS, $window)
+        $expires_at - $now
     );
 
     return [
@@ -6768,7 +6819,10 @@ function ll_tools_wordset_games_transcribe_attempt_ajax(): void {
         ], (int) ($upload_validation['status'] ?? 400));
     }
 
-    ll_tools_wordset_games_record_speaking_transcription_attempt(get_current_user_id());
+    $error = ll_tools_wordset_games_reserve_transcription_attempt();
+    if (is_wp_error($error)) {
+        ll_tools_wordset_games_send_speaking_rate_limit_error($error);
+    }
 
     $text = '';
     if ($provider === 'assemblyai') {
@@ -6860,7 +6914,6 @@ function ll_tools_wordset_games_score_attempt_ajax(): void {
             'message' => $config_or_error->get_error_message(),
         ], 400);
     }
-    $config = (array) $config_or_error;
 
     $word_id = isset($_POST['word_id']) ? (int) $_POST['word_id'] : 0;
     $transcript = isset($_POST['transcript']) ? wp_unslash((string) $_POST['transcript']) : '';
@@ -6872,13 +6925,11 @@ function ll_tools_wordset_games_score_attempt_ajax(): void {
     }
 
     $target_field = sanitize_key((string) ($_POST['target_field'] ?? ''));
-    $rate_limit_error = ll_tools_wordset_games_maybe_record_reference_score_attempt($config, $target_field, get_current_user_id());
-    if (is_wp_error($rate_limit_error)) {
-        ll_tools_wordset_games_send_speaking_rate_limit_error($rate_limit_error);
-    }
-
     $result = ll_tools_wordset_games_score_speaking_transcript($wordset_id, $word_id, $transcript, $target_field);
     if (is_wp_error($result)) {
+        if ($result->get_error_code() === 'rate_limited') {
+            ll_tools_wordset_games_send_speaking_rate_limit_error($result);
+        }
         wp_send_json_error([
             'code' => $result->get_error_code(),
             'message' => $result->get_error_message(),
@@ -6899,7 +6950,6 @@ function ll_tools_wordset_games_match_attempt_ajax(): void {
             'message' => $config_or_error->get_error_message(),
         ], 400);
     }
-    $config = (array) $config_or_error;
 
     $transcript = isset($_POST['transcript']) ? wp_unslash((string) $_POST['transcript']) : '';
     $word_ids = isset($_POST['word_ids']) ? (array) $_POST['word_ids'] : [];
@@ -6928,13 +6978,11 @@ function ll_tools_wordset_games_match_attempt_ajax(): void {
         ], 400);
     }
 
-    $rate_limit_error = ll_tools_wordset_games_maybe_record_reference_score_attempt($config, $target_field, get_current_user_id());
-    if (is_wp_error($rate_limit_error)) {
-        ll_tools_wordset_games_send_speaking_rate_limit_error($rate_limit_error);
-    }
-
     $result = ll_tools_wordset_games_score_best_speaking_match($wordset_id, $word_ids, $transcript, $target_field);
     if (is_wp_error($result)) {
+        if ($result->get_error_code() === 'rate_limited') {
+            ll_tools_wordset_games_send_speaking_rate_limit_error($result);
+        }
         $error_data = $result->get_error_data();
         $error_data = is_array($error_data) ? $error_data : [];
         wp_send_json_error([
