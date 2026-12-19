@@ -91,6 +91,52 @@ async function persistedQueue(page) {
   return page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}').queue?.map(event => event.event_uuid) || [], queueKey);
 }
 
+for (const outcome of ['rate limit', 'timeout', 'partial success']) {
+  test(`a late ${outcome} preserves unacknowledged activity without changing the replacement offline session`, async ({ page }) => {
+    await installServer(page);
+    await openTracker(page);
+    const result = await page.evaluate(async ({ outcome, key }) => {
+      const tracker = window.LLFlashcards.ProgressTracker;
+      const pending = jQuery.Deferred();
+      window.llToolsFlashcardsData.progressSyncTimeoutMs = 250;
+      jQuery.post = () => pending;
+      const first = tracker.trackWordExposure({ wordId: 1 });
+      const second = tracker.trackWordExposure({ wordId: 2 });
+      const original = tracker.syncFromServer({ wordIds: [1, 2] });
+      tracker.clearOfflineSyncSession();
+      tracker.setOfflineSyncSession({ auth_token: 'renewed-token', user: { id: 9 } });
+      const newer = tracker.trackWordExposure({ wordId: 3 });
+      if (outcome === 'rate limit') {
+        pending.reject({ status: 429, getResponseHeader: () => '300' });
+      } else if (outcome === 'partial success') {
+        pending.resolve({ success: true, data: {
+          stats: { failed: 1, failed_event_uuids: [second] }, state: { starred_word_ids: [99] }
+        } });
+      }
+      const response = await original;
+      const state = tracker.getSyncState();
+      const stored = JSON.parse(localStorage.getItem(key));
+      const replay = [];
+      jQuery.post = (_url, data) => {
+        replay.push({ token: data.auth_token, events: JSON.parse(data.events).map(event => event.event_uuid) });
+        return jQuery.Deferred().resolve({ success: true, data: { stats: { failed: 0 } } });
+      };
+      await tracker.flush();
+      return { first, second, newer, response, state, replay, persisted: stored.queue.map(event => event.event_uuid),
+        error: stored.last_sync_error, retry: stored.sync_retry_not_before_ms, stars: stored.study_state.starred_word_ids };
+    }, { outcome, key: queueKey });
+    const expected = outcome === 'partial success' ? [result.second, result.newer] : [result.first, result.second, result.newer];
+    expect(result.response).toMatchObject({ stale_context: true });
+    expect(result.state).toMatchObject({ connected: true, backing_off: false, last_sync_error: '' });
+    expect(result.persisted).toEqual(expected);
+    expect(result.error).toBe('');
+    expect(result.retry).toBe(0);
+    expect(result.stars).toBeUndefined();
+    expect(result.replay).toEqual([{ token: 'renewed-token', events: expected }]);
+    expect(await persistedQueue(page)).toEqual([]);
+  });
+}
+
 function observeWriteAcknowledgements(page) {
   const acknowledged = new Set();
   page.on('response', response => {

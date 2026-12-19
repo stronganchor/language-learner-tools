@@ -1842,12 +1842,27 @@
                 resolve(result);
             }
 
+            function settleStaleContext(response) {
+                if (batchJournalGeneration !== progressJournalGeneration) {
+                    settle({ queued: queue.length, stale_context: true }, false);
+                    return true;
+                }
+                if (!offlineToken || offlineToken === getOfflineSyncSession().auth_token) return false;
+                // Offline activity belongs to the device journal. Retain only
+                // unacknowledged UUIDs, without applying the old session's
+                // settings, errors or Retry-After to its replacement.
+                const remaining = response && response.success && response.data
+                    ? getFailedBatchEvents(batch, response.data) : batch;
+                if (remaining.length) queue = deduplicatePendingEvents(remaining.concat(queue));
+                settle({ queued: queue.length, stale_context: true }, true);
+                return true;
+            }
+
             const deadlineTimer = window.setTimeout(function () {
                 if (settled) {
                     return;
                 }
-                if (batchJournalGeneration !== progressJournalGeneration) {
-                    settle({ queued: queue.length, stale_context: true }, false);
+                if (settleStaleContext()) {
                     if (request && typeof request.abort === 'function') {
                         try { request.abort('stale_context'); } catch (_) { /* no-op */ }
                     }
@@ -1868,6 +1883,7 @@
             try {
                 request = postBatch(batch, opts);
             } catch (_) {
+                if (settleStaleContext()) return;
                 handleSyncFailure(batch);
                 settle({
                     queued: queue.length,
@@ -1877,19 +1893,7 @@
                 return;
             }
             request.done(function (res) {
-                if (settled) {
-                    return;
-                }
-                if (batchJournalGeneration !== progressJournalGeneration) {
-                    settle({ queued: queue.length, stale_context: true }, false);
-                    return;
-                }
-                if (offlineToken && offlineToken !== getOfflineSyncSession().auth_token) {
-                    const remaining = res && res.success && res.data ? getFailedBatchEvents(batch, res.data) : batch;
-                    if (remaining.length) handleSyncFailure(remaining, 'request_failed');
-                    settle({ queued: queue.length, stale_context: true }, false);
-                    return;
-                }
+                if (settled || settleStaleContext(res)) return;
                 if (res && res.success && res.data) {
                     if (opts.partialWordSnapshot) res.data.word_progress_partial = true;
                     handleSyncSuccess(res.data, opts.requestWordPages && toInt(res.data.word_progress_page_size) > 0);
@@ -1920,13 +1924,7 @@
                     retry_after_ms: retryAfterMs
                 }, true);
             }).fail(function (jqXHR, _textStatus, errorThrown) {
-                if (settled) {
-                    return;
-                }
-                if (batchJournalGeneration !== progressJournalGeneration) {
-                    settle({ queued: queue.length, stale_context: true }, false);
-                    return;
-                }
+                if (settled || settleStaleContext()) return;
                 const retryFailure = progressSyncFailureResponse(jqXHR);
                 const retryErrorCode = retryFailure.retryable ? retryFailure.code : '';
                 handleSyncFailure(batch, retryErrorCode || 'request_failed');
