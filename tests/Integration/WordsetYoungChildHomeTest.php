@@ -56,6 +56,11 @@ final class WordsetYoungChildHomeTest extends LL_Tools_TestCase
         $assert_stars(5, $render(['mastered' => 10]));
 
         update_user_meta($child, ll_tools_family_age_range_meta_key(), '5-9');
+        $assert_stars(1, $render(['last_seen_at' => $analytics['categories'][0]['last_seen_at']]));
+        $assert_stars(2, $render(['mastered' => 5, 'new' => 5]));
+        $assert_stars(5, $render(['mastered' => 10]));
+
+        update_user_meta($child, ll_tools_family_age_range_meta_key(), '10+');
         $older_card = $render(['mastered' => 5, 'new' => 5]);
         $this->assertStringContainsString('class="ll-wordset-card__progress-track', $older_card);
         $this->assertStringNotContainsString('data-ll-lesson-progress-stars', $older_card);
@@ -216,6 +221,8 @@ final class WordsetYoungChildHomeTest extends LL_Tools_TestCase
         $middle = ll_tools_render_wordset_page_content($wordset);
         $this->assertStringContainsString('data-ll-middle-child', $middle);
         $this->assertStringContainsString('data-ll-level-card=', $middle);
+        $this->assertStringContainsString('data-ll-lesson-progress-stars', $middle);
+        $this->assertStringNotContainsString('ll-wordset-card__progress-track', $middle);
         $this->assertStringContainsString('data-ll-wordset-main-sort-root', $middle);
         $this->assertStringNotContainsString('id="ll-wordset-page-search-input"', $middle);
         $middle_card = ll_tools_wordset_page_render_category_card($picture_data);
@@ -225,6 +232,7 @@ final class WordsetYoungChildHomeTest extends LL_Tools_TestCase
         update_user_meta($child, ll_tools_family_age_range_meta_key(), '5+');
         $older = ll_tools_render_wordset_page_content($wordset);
         $this->assertStringNotContainsString('data-ll-young-lessons', $older);
+        $this->assertStringNotContainsString('data-ll-lesson-progress-stars', $older);
         $this->assertStringContainsString('id="ll-wordset-page-search-input"', $older);
         $this->assertStringContainsString('data-ll-daily-goals', $older);
         $this->assertStringContainsString('data-ll-level-card=', $older);

@@ -121,7 +121,7 @@ async function mount(page, options = {}) {
       return '<button type="button" class="ll-wordset-card__quiz-btn" data-ll-wordset-category-mode data-cat-id="' + item.id +
         '" data-mode="' + mode + '" aria-label="' + quizModes[mode] + ': ' + item.name + '">' + content + '</button>';
     }).join('') + '</div>' : '';
-    const progress = options.young
+    const progress = options.young || options.middle
       ? '<div class="ll-wordset-card__progress ll-wordset-card__progress-stars" data-ll-lesson-progress-stars role="meter" aria-label="Progress" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0">'
         + '<span class="ll-wordset-card__progress-star" aria-hidden="true"></span>'.repeat(5) + '</div>'
       : options.previewActions ? '<details class="ll-wordset-card__progress"><summary class="ll-wordset-card__progress-toggle">Progress</summary></details>' : '';
@@ -1781,7 +1781,8 @@ test('ages 5–9 launch Hard Words directly and browse lessons by picture', asyn
     practice_activity:{category_ids:[2,3], word_count:4, focus:'working', label:'2 words in progress'},
     modes:['learning','practice','listening','gender','self-check']};
   const plan = {category_ids:[2], session_word_ids:[2002], word_category_ids:{2002:2}};
-  const requests = await mount(page, {signed:true, middle:true, progressMini:true, initialCards:0, previews:{1:['/thumbnail.svg'], 2:['/thumbnail.svg']},
+  const catalog = categories.map(cat => ({...cat, mastered_words:6, studied_words:8, new_words:2}));
+  const requests = await mount(page, {signed:true, middle:true, progressMini:true, categories:catalog, initialCards:0, previews:{1:['/thumbnail.svg'], 2:['/thumbnail.svg']},
     successful:true, plan, summary:{due:2, levels:{1:stats},
     review:dailyReview(goal('due',2), goal('starred',2), goal('gender',2), goal('hard',1), goal('working',4))}});
 
@@ -1789,6 +1790,11 @@ test('ages 5–9 launch Hard Words directly and browse lessons by picture', asyn
   await expect(level.getByRole('heading', {name:'Level 1'})).toBeVisible();
   await expect(page.getByRole('searchbox')).toHaveCount(0);
   await expect(page.locator('[data-ll-wordset-progress-mini-root]')).toBeVisible();
+  const meter = level.getByRole('meter', {name:'Progress'});
+  await expect(meter).toHaveAttribute('aria-valuetext', '1 of 5 stars');
+  await expect(meter.locator('.ll-wordset-card__progress-star')).toHaveCount(5);
+  await expect(meter.locator('.is-earned')).toHaveCount(1);
+  await expect(level.locator('.ll-wordset-card__progress-track')).toHaveCount(0);
   await expect(dailyTile(page, 'hard')).toBeVisible();
   await expect(dailyTile(page, 'working')).toBeVisible();
   await expect(dailyBoard(page).locator('[data-ll-daily-goal="due"], [data-ll-daily-goal="starred"], [data-ll-daily-goal="gender"]')).toHaveCount(0);
@@ -1825,12 +1831,38 @@ test('ages 5–9 launch Hard Words directly and browse lessons by picture', asyn
   await expect(level.locator('.ll-level-detail-header, .ll-level-facts, .ll-level-interval')).toHaveCount(0);
   const preview = level.locator('[data-ll-level-preview-category="1"]');
   await expect(preview.getByRole('heading', {name:'Lesson 1'})).toHaveClass('screen-reader-text');
+  await expect(preview.getByRole('meter', {name:'Progress'})).toHaveAttribute('aria-valuetext', '3 of 5 stars');
+  await expect(preview.locator('.ll-wordset-card__progress-track')).toHaveCount(0);
   const photo = preview.getByRole('link', {name:'Lesson 1'});
   await expect(photo).toHaveAttribute('href', '/lesson/1');
   await expect(photo.locator('img')).toBeVisible();
   await level.getByRole('button', {name:'See all lessons · Level 1'}).click();
   await expect(page.locator('[data-ll-wordset-page]')).toHaveAttribute('data-ll-level-view', 'level');
+  const grid = page.locator('[data-ll-wordset-main-grid]');
+  await expect(grid.getByRole('meter', {name:'Progress'}).first().locator('.is-earned')).toHaveCount(3);
+  await expect(grid.locator('.ll-wordset-card__progress-track')).toHaveCount(0);
   await expect(page.getByRole('searchbox')).toHaveCount(0);
+});
+
+test('ages 5–9 see level stars during loading, after listening and at completion', async ({page}) => {
+  let resume;
+  const holdSummary = new Promise(resolve => { resume = resolve; });
+  const summary = {levels:{
+    1:{total:10, mastered:0, working:0, new:10, last_studied_at:'2026-11-30 12:00:00'},
+    2:{total:10, mastered:10, working:0, new:0}
+  }};
+  const first = page.locator('[data-ll-level-card="1"]').getByRole('meter');
+  const second = page.locator('[data-ll-level-card="2"]');
+  try {
+    await mount(page, {signed:true, middle:true, holdSummary, completedLevels:{2:true}, summary});
+    await expect(first).toHaveAttribute('aria-busy', 'true');
+    await expect(second.getByRole('meter')).toHaveAttribute('aria-valuenow', '5');
+    await expect(page.locator('.ll-wordset-card__progress-track')).toHaveCount(0);
+  } finally { resume(); }
+  await expect(first).not.toHaveAttribute('aria-busy', 'true');
+  await expect(first).toHaveAttribute('aria-valuenow', '1');
+  await expect(second.locator('.ll-level-complete-trigger')).toBeVisible();
+  await expect(second.getByRole('meter').locator('.is-earned')).toHaveCount(5);
 });
 
 test('complete and unfinished curricula expose actions without singling out a level or activity',async({page})=>{

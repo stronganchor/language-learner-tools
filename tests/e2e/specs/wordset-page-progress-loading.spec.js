@@ -158,7 +158,7 @@ function buildWordsetMarkup(options = {}) {
     : 'll-wordset-card__progress-track is-loading';
 
   return `
-    ${options.youngChildHome ? '<meta name="viewport" content="width=device-width, initial-scale=1">' : ''}
+    ${options.useProgressStars ? '<meta name="viewport" content="width=device-width, initial-scale=1">' : ''}
     <div class="ll-wordset-page" data-ll-wordset-page data-ll-wordset-view="main" data-ll-wordset-id="77">
       <a
         class="ll-wordset-progress-mini${summaryCountsDeferred ? ' is-loading' : ''}"
@@ -189,14 +189,14 @@ function buildWordsetMarkup(options = {}) {
         </span>
       </a>
 
-      ${options.youngChildHome ? `<div aria-hidden="true" style="height: ${cardMarginTop}px;"></div>` : ''}
+      ${options.useProgressStars ? `<div aria-hidden="true" style="height: ${cardMarginTop}px;"></div>` : ''}
       <div class="ll-wordset-grid">
-        <article class="ll-wordset-card" data-cat-id="11" style="margin-top: ${options.youngChildHome ? 0 : cardMarginTop}px;">
+        <article class="ll-wordset-card" data-cat-id="11" style="margin-top: ${options.useProgressStars ? 0 : cardMarginTop}px;">
           <label>
             <input type="checkbox" data-ll-wordset-select value="11" />
             Cat A
           </label>
-          ${options.youngChildHome ? `
+          ${options.useProgressStars ? `
             <div class="ll-wordset-card__progress ll-wordset-card__progress-stars is-loading" data-ll-lesson-progress-stars
                 role="meter" aria-label="Progress" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0" aria-busy="true">
               ${'<span class="ll-wordset-card__progress-star" aria-hidden="true"></span>'.repeat(5)}
@@ -506,7 +506,7 @@ async function mountWordsetPage(page, options = {}) {
     cardMarginTop: options.cardMarginTop,
     trackLoading: options.trackLoading,
     progressWidths: options.progressWidths,
-    youngChildHome: config.youngChildHome,
+    useProgressStars: config.youngChildHome || config.middleChildProfile,
     summaryCounts: config.summaryCounts,
     summaryCountsDeferred: config.summaryCountsDeferred
   });
@@ -576,7 +576,7 @@ async function mountWordsetPage(page, options = {}) {
     await page.evaluate(() => {
       const effects = { bursts: [], notes: [], scrolls: [] };
       window.__lessonStarEffects = effects;
-      window.llToolsChildFeedbackAge = '0-4';
+      window.llToolsChildFeedbackAge = window.llWordsetPageData.middleChildProfile ? '5-9' : '0-4';
       window.confetti = options => effects.bursts.push(options);
       const scrollIntoView = Element.prototype.scrollIntoView;
       Element.prototype.scrollIntoView = function (options) {
@@ -4350,11 +4350,12 @@ for (const reduced of [false, true]) {
   });
 }
 
-test('the fifth lesson star celebrates the whole row with its own chime', async ({ page }) => {
+for (const age of ['0–4', '5–9']) {
+test('the fifth lesson star celebrates the whole row with its own chime for ages ' + age, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await mountWordsetPage(page, {
     cardMarginTop: 320,
-    config: { youngChildHome: true },
+    config: age === '0–4' ? { youngChildHome: true } : { middleChildProfile: true, allowStars: false },
     recordLessonStarEffects: true
   });
   await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/language-learner-tools.css') });
@@ -4378,6 +4379,7 @@ test('the fifth lesson star celebrates the whole row with its own chime', async 
   expect(bursts.filter(burst => burst.shapes?.includes('star')))
     .toEqual([expect.objectContaining({ particleCount: 48 })]);
 });
+}
 
 test('a star earned during Busy Pictures waits for the game to close before celebrating', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });

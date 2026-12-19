@@ -12,6 +12,8 @@
     const ajaxUrl = String(cfg.ajaxUrl || '');
     const nonce = String(cfg.nonce || '');
     const isLoggedIn = !!cfg.isLoggedIn;
+    // Earned progress stars are independent of bookmarking individual words.
+    const useProgressStars = cfg.youngChildHome || cfg.middleChildProfile;
     const allowStars = cfg.allowStars !== false && !cfg.youngChildHome;
     const allowDueReview = cfg.allowDueReview !== false && !cfg.youngChildHome;
     const allowAdvancedQuizzes = cfg.allowAdvancedQuizzes !== false && !cfg.youngChildHome;
@@ -9886,6 +9888,7 @@
     }
 
     function buildWordsetCardProgressMarkup(values, isLoading) {
+        if (useProgressStars) { return buildWordsetCardStarsMarkup(values, isLoading); }
         const labels = wordsetCardProgressLabels(values.counts);
         const description = escapeHtml(labels.join(', '));
         const segments = ['mastered', 'studied', 'new'].map(function (status) {
@@ -9922,7 +9925,7 @@
     }
 
     function buildWordsetCardProgressPlaceholderMarkup() {
-        return cfg.youngChildHome ? buildWordsetCardStarsMarkup({}, true)
+        return useProgressStars ? buildWordsetCardStarsMarkup({}, true)
             : '<div class="ll-wordset-card__progress" aria-hidden="true">'
                 + '<span class="ll-wordset-card__progress-track ll-wordset-card__progress-track--lazy-skeleton"></span></div>';
     }
@@ -10070,8 +10073,7 @@
             return html;
         }
         const progressLoading = summaryMetricsLoading || cardProgressInitialLoading;
-        html += cfg.youngChildHome ? buildWordsetCardStarsMarkup(progressValues, progressLoading)
-            : buildWordsetCardProgressMarkup(progressValues, progressLoading);
+        html += buildWordsetCardProgressMarkup(progressValues, progressLoading);
         html += '<div class="ll-wordset-card__quiz-actions" role="group" aria-label="' + escapeHtml(quizModesAria) + '">';
         cardModes.forEach(function (mode) {
             const ariaLabel = formatTemplate(i18n.modeCategoryAria || '', [modeLabel(mode), catName]);
@@ -13341,7 +13343,7 @@
         const loading = !!isLoading;
         $root.find('.ll-wordset-card .ll-wordset-card__progress-track').toggleClass('is-loading', loading)
             .closest('details.ll-wordset-card__progress').prop('inert', loading);
-        $root.find('[data-ll-lesson-progress-stars]').toggleClass('is-loading', loading)
+        $root.find('.ll-wordset-card [data-ll-lesson-progress-stars]').toggleClass('is-loading', loading)
             .attr('aria-busy', loading ? 'true' : null);
     }
 
@@ -14088,7 +14090,7 @@
 
         const stableCountsBefore = normalizeSummaryCounts(summaryCounts || {});
         const renderedCountsBefore = getRenderedMiniCountValues();
-        const finishStarUpdate = opts.celebrateStars && cfg.youngChildHome ? window.LLToolsLessonStars?.beginUpdate() : null;
+        const finishStarUpdate = opts.celebrateStars && useProgressStars ? window.LLToolsLessonStars?.beginUpdate() : null;
 
         $.post(ajaxUrl, {
             action: 'll_user_study_analytics',
@@ -19405,14 +19407,17 @@
         return $section[0];
     }
 
-    function buildLevelProgressBar(stats, isLoading) {
+    function buildLevelProgress(stats, isLoading, complete) {
+        if (complete && useProgressStars) {
+            return $(buildWordsetCardStarsMarkup({stars: lessonStarGoal}, false))[0];
+        }
         const values = stats && stats.total > 0 ? buildWordsetCardProgressPercentsFromAnalyticsRow({
             mastered_words: stats.mastered, studied_words: Number(stats.mastered) + Number(stats.working),
-            new_words: stats.new, word_count: stats.total
+            new_words: stats.new, word_count: stats.total, last_seen_at: stats.last_studied_at
         }) : {mastered: 0, studied: 0, new: isLoggedIn ? 0 : 100, counts: stats ? {mastered:0, studied:0, new:0} : null};
-        const $bar = $(buildWordsetCardProgressMarkup(values, isLoading));
-        syncWordsetCardProgressSegmentVisualState($bar);
-        return $bar[0];
+        const $progress = $(buildWordsetCardProgressMarkup(values, isLoading));
+        syncWordsetCardProgressSegmentVisualState($progress);
+        return $progress[0];
     }
 
     const levelLessonRequests = new Map();
@@ -19588,7 +19593,7 @@
                     }
                 } : null,
                 modeLabel: modeLabel, modeIcon: getModeIconMarkup, progressIcon: buildProgressIconMarkup,
-                progressBar: buildLevelProgressBar, quizButtons: buildLevelQuizButtons, showLessons: showLevelLessonPreviews,
+                progress: buildLevelProgress, quizButtons: buildLevelQuizButtons, showLessons: showLevelLessonPreviews,
                 launchQuiz: function (level, mode, request, error) {
                     launchCurriculumPlan(level, 'quiz', mode, mode, request, error);
                 },

@@ -7227,9 +7227,29 @@ function ll_tools_wordset_page_render_inactive_category_icon_action_form(array $
     return (string) ob_get_clean();
 }
 
+const LL_TOOLS_WORDSET_PROGRESS_STAR_GOAL = 5;
+
+function ll_tools_wordset_page_render_progress_stars(int $stars, bool $loading): string {
+    $star_goal = LL_TOOLS_WORDSET_PROGRESS_STAR_GOAL;
+    /* translators: %1$d is the number of earned stars, %2$d is the total available. */
+    $star_value = sprintf(__('%1$d of %2$d stars', 'll-tools-text-domain'), $stars, $star_goal);
+    ob_start();
+    ?>
+    <div class="ll-wordset-card__progress ll-wordset-card__progress-stars<?php echo $loading ? ' is-loading' : ''; ?>"
+        data-ll-lesson-progress-stars role="meter" aria-label="<?php esc_attr_e('Progress', 'll-tools-text-domain'); ?>"
+        aria-valuemin="0" aria-valuemax="<?php echo $star_goal; ?>" aria-valuenow="<?php echo $stars; ?>"
+        aria-valuetext="<?php echo esc_attr($star_value); ?>"<?php if ($loading) echo ' aria-busy="true"'; ?>>
+        <?php for ($i = 0; $i < $star_goal; ++$i) : ?>
+            <span class="ll-wordset-card__progress-star<?php echo $i < $stars ? ' is-earned' : ''; ?>" aria-hidden="true"></span>
+        <?php endfor; ?>
+    </div>
+    <?php
+    return (string) ob_get_clean();
+}
+
 function ll_tools_wordset_page_render_category_card(array $cat, array $context = []): string {
     $quiz_only = ll_tools_is_young_child_profile();
-    $hide_title = ll_tools_is_middle_child_profile();
+    $middle_child = ll_tools_is_middle_child_profile();
     $cat_id = isset($cat['id']) ? (int) $cat['id'] : 0;
     if ($cat_id <= 0) {
         return '';
@@ -7334,7 +7354,7 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
     ob_start();
     ?>
     <article class="ll-wordset-card<?php echo $is_public ? '' : ' ll-wordset-card--inactive'; ?><?php echo $can_preview_inactive ? ' ll-wordset-card--inactive-previewable' : ''; ?><?php echo $deletion_active ? ' ll-wordset-card--deleting' : ''; ?><?php echo $is_virtual_category ? ' ll-wordset-card--virtual' : ''; ?>" role="listitem" data-cat-id="<?php echo esc_attr($cat_id); ?>" data-word-count="<?php echo esc_attr((int) ($cat['count'] ?? 0)); ?>" data-ll-wordset-public="<?php echo $is_public ? '1' : '0'; ?>"<?php echo $can_preview_inactive ? ' data-ll-wordset-inactive-preview-card="true"' : ''; ?><?php echo $deletion_active ? ' data-ll-wordset-deletion-status="' . esc_attr($deletion_status) . '"' : ''; ?><?php echo $is_virtual_category ? ' data-ll-wordset-virtual-category="' . esc_attr($virtual_category_type) . '"' : ''; ?>>
-        <?php if ($quiz_only || $hide_title) : ?>
+        <?php if ($quiz_only || $middle_child) : ?>
             <h2 class="screen-reader-text"><?php echo esc_html($cat_name); ?></h2>
         <?php endif; ?>
         <?php if (!$quiz_only) : ?>
@@ -7349,7 +7369,7 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
                     <span class="ll-wordset-card__select-box"></span>
                 </span>
             <?php endif; ?>
-            <?php if (!$hide_title) : ?>
+            <?php if (!$middle_child) : ?>
                 <?php if ($is_public && $cat_url !== '') : ?>
                     <a class="ll-wordset-card__heading" href="<?php echo esc_url($cat_url); ?>" aria-label="<?php echo esc_attr($cat_name); ?>">
                         <h2 class="ll-wordset-card__title"><?php echo esc_html($cat_name); ?></h2>
@@ -7484,24 +7504,14 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
                 <?php echo ll_tools_wordset_page_render_inactive_category_hidden_action_form($cat, 'preview'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
             <?php endif; ?>
         <?php else : ?>
-            <?php if ($quiz_only) :
-                $star_goal = 5;
+            <?php if ($quiz_only || $middle_child) :
                 $learned = max(0, (int) ($card_progress['mastered'] ?? 0));
                 $working = max(0, (int) ($card_progress['studied'] ?? 0));
                 $total = max($card_progress_total, $learned + $working + max(0, (int) ($card_progress['new'] ?? 0)));
                 $has_studied = $learned || $working || !empty($card_progress['last_seen_at']);
-                $stars = $has_studied ? max(1, intdiv($star_goal * $learned, $total)) : 0;
-                /* translators: %1$d is the number of earned stars, %2$d is the total available. */
-                $star_value = sprintf(__('%1$d of %2$d stars', 'll-tools-text-domain'), $stars, $star_goal);
+                $stars = $has_studied ? max(1, intdiv(LL_TOOLS_WORDSET_PROGRESS_STAR_GOAL * $learned, $total)) : 0;
+                echo ll_tools_wordset_page_render_progress_stars($stars, $summary_counts_deferred); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
                 ?>
-                <div class="ll-wordset-card__progress ll-wordset-card__progress-stars<?php echo $summary_counts_deferred ? ' is-loading' : ''; ?>"
-                    data-ll-lesson-progress-stars role="meter" aria-label="<?php esc_attr_e('Progress', 'll-tools-text-domain'); ?>"
-                    aria-valuemin="0" aria-valuemax="<?php echo $star_goal; ?>" aria-valuenow="<?php echo $stars; ?>"
-                    aria-valuetext="<?php echo esc_attr($star_value); ?>"<?php if ($summary_counts_deferred) echo ' aria-busy="true"'; ?>>
-                    <?php for ($i = 0; $i < $star_goal; ++$i) : ?>
-                        <span class="ll-wordset-card__progress-star<?php echo $i < $stars ? ' is-earned' : ''; ?>" aria-hidden="true"></span>
-                    <?php endfor; ?>
-                </div>
             <?php else : ?>
             <details class="ll-wordset-card__progress"<?php echo $summary_counts_deferred ? ' inert' : ''; ?>>
                 <summary class="ll-wordset-card__progress-toggle" title="<?php echo esc_attr($progress_description); ?>" aria-label="<?php echo esc_attr($progress_description); ?>">
@@ -14084,7 +14094,7 @@ function ll_tools_wordset_page_enqueue_scripts(?WP_Term $wordset_term = null): v
         }
         ll_enqueue_asset_by_timestamp('/js/wordset-levels.js', 'll-wordset-levels-js', $level_deps, true);
         $deps[] = 'll-wordset-levels-js';
-        if ($young_child) {
+        if (ll_tools_is_restricted_child_profile()) {
             ll_enqueue_asset_by_timestamp('/js/wordset-lesson-stars.js', 'll-wordset-lesson-stars-js', [], true);
             $deps[] = 'll-wordset-lesson-stars-js';
         }

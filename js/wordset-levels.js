@@ -277,7 +277,7 @@
                 document.addEventListener('lltools:family-switch-failed',reloadExpiredPage,{once:true});
                 return;
             }
-            const lessonStars = config.lessonsOnly && window.LLToolsLessonStars?.whenIdle();
+            const lessonStars = window.LLToolsLessonStars?.whenIdle();
             if (lessonStars) { lessonStars.then(reloadExpiredPage); return; }
             if (pageRecovery === 'available' && canRenewSummary && config.recoveryScope && options.fetchRecoveryCredentials) {
                 pageRecovery = 'renewing';
@@ -1618,9 +1618,10 @@
                 const digit = String(actions.childElementCount * 2 + Number(complete));
                 if (rowSlots[id - 1] !== digit) rowChanges.set(id,digit);
             }
-            if (group.categoryIds.size && !complete) {
-                const progress = options.progressBar(stats,loadingStats);
-                progress.querySelector('summary').dataset.llFocusKey = 'progress-' + id;
+            if (group.categoryIds.size && (!complete || middleChildProfile)) {
+                const progress = options.progress(stats,loadingStats,complete);
+                const toggle = progress.querySelector('summary');
+                if (toggle) toggle.dataset.llFocusKey = 'progress-' + id;
                 shell.append(progress);
             }
             shell.append(detail(group,stats,previousCard?.querySelector('.ll-level-details[open] .ll-level-lesson-previews')));

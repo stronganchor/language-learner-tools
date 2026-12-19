@@ -37,10 +37,7 @@ or **Ages 10+** if no other range was set.
   the lesson cards. Frog Pond uses pictures and icons without written choices.
   Bubble Pop cycles through its words until the player closes it.
   Lesson cards launch quizzes directly. The page offers lessons
-  with Learn or Practice exercises playable with pictures or sound. Lesson cards
-  earn their first star after any study and reach five when all words are learned.
-  Newly earned stars get a star burst and a short chime on the wordset page.
-  The fifth star gets a different chime and a wave across all five stars.
+  with Learn or Practice exercises playable with pictures or sound.
   Later lessons appear after their prerequisites are learned, with optional
   site-curated early lessons. The site footer is hidden. The profile menu and
   family leaderboard display names and labels.
@@ -53,6 +50,14 @@ or **Ages 10+** if no other range was set.
   full games page below. Study uses Learn, Practice, and Listen.
 - **Ages 10+** uses the standard learning layout, including lesson pages and
   detailed progress.
+
+Children under 10 see five stars on each vocabulary lesson card. Ages 5–9
+also see stars on level cards and lesson previews. Any study, including
+listening, earns the first star. Learning all the words earns the fifth.
+A completed level keeps its five stars alongside the green check.
+
+New lesson stars get a star burst and a short chime on the wordset page.
+The fifth star gets a different chime and a wave across all five stars.
 
 A course with a picture-game starter also offers Dragon Hatchery. Both games
 use the starter until five eligible studied pictures are available. Each dragon

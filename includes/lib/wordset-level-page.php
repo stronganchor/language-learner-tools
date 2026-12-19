@@ -83,7 +83,7 @@ function ll_tools_wordset_level_badge_layout(int $user_id, int $wordset_id): arr
     if (!is_string($slots) || strlen($slots) > 3800 || !preg_match('/\A[0-3-]*\z/', $slots)) {
         $slots = '';
     }
-    // Each row digit is twice its action count plus one when completion takes the progress bar's place.
+    // Each row digit is twice its action count plus one when the level is complete.
     $rows = $_COOKIE[$cookie . '_rows'] ?? '';
     if (!is_string($rows) || strlen($rows) > 1024 || !preg_match('/\A[0-5-]*\z/', $rows)) {
         $rows = '';
@@ -163,7 +163,9 @@ function ll_tools_wordset_level_render_initial_catalog(array $catalog, bool $sig
                             </div>
                         <?php endif; ?>
                     </div>
-                    <?php if ($has_categories && !$level_complete) : ?>
+                    <?php if ($has_categories && !empty($catalog['middleChildProfile'])) : ?>
+                        <?php echo ll_tools_wordset_page_render_progress_stars($level_complete ? LL_TOOLS_WORDSET_PROGRESS_STAR_GOAL : 0, !$level_complete); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                    <?php elseif ($has_categories && !$level_complete) : ?>
                         <div class="ll-wordset-card__progress" aria-hidden="true">
                             <span class="ll-wordset-card__progress-toggle"><span class="ll-wordset-card__progress-track is-loading"></span></span>
                         </div>
