@@ -3551,7 +3551,9 @@
     function switchMode(newMode, options) {
         const opts = (options && typeof options === 'object') ? options : {};
         const preserveGenderPlan = !!opts.preserveGenderPlan;
-        newMode = resolveAllowedMode(newMode, State.categoryNames, preserveGenderPlan);
+        // Validate against the same lesson restoreCategorySelection will restart.
+        const categories = State.initialCategoryNames?.length ? State.initialCategoryNames : State.categoryNames;
+        newMode = resolveAllowedMode(newMode, categories, preserveGenderPlan);
         if (!newMode) return;
         if (!State.canSwitchMode()) {
             console.warn('Cannot switch mode in state:', State.getState());

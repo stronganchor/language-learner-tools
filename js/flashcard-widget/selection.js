@@ -1697,18 +1697,19 @@
         }
     }
 
-    function isSelfCheckSupportedForCategories(categoryNames) {
+    function isSelfCheckTarget(word) {
+        return !!word && !isWordBlockedFromPromptRounds(word) && !Util?.isPromptCard?.(word)
+            && !!root.LLToolsSelfCheckShared?.getReviewedIsolationReference?.(word);
+    }
+
+    function isSelfCheckSupportedForCategories(categoryNames, { requireLoadedTarget = false } = {}) {
         if (!isModeAllowed('self-check')) return false;
-        try {
-            const names = Array.isArray(categoryNames) && categoryNames.length ? categoryNames : State.categoryNames;
-            if (!Array.isArray(names) || !names.length) return true;
-            return names.every(function (name) {
-                const cfg = getCategoryConfig(name);
-                return cfg.self_check_supported !== false;
-            });
-        } catch (_) {
-            return true;
-        }
+        const names = Array.isArray(categoryNames) && categoryNames.length ? categoryNames : State.categoryNames;
+        if (!Array.isArray(names) || !names.length) return !requireLoadedTarget;
+        if (names.some(name => getCategoryConfig(name).self_check_supported === false)) return false;
+        // Launch checks precede loading. At results, only offer a playable follow-up
+        // from this lesson, without requesting more categories or using the option pool.
+        return !requireLoadedTarget || names.some(name => State.wordsByCategory?.[name]?.some(isSelfCheckTarget));
     }
 
     function isGenderSupportedForCategories(categoryNames) {
@@ -1871,10 +1872,7 @@
             return null;
         }
         const isPromptEligibleWord = function (word) {
-            if (!word || isWordBlockedFromPromptRounds(word)) return false;
-            return !State.isSelfCheckMode || (
-                !Util?.isPromptCard?.(word) && !!root.LLToolsSelfCheckShared?.getReviewedIsolationReference?.(word)
-            );
+            return State.isSelfCheckMode ? isSelfCheckTarget(word) : !!word && !isWordBlockedFromPromptRounds(word);
         };
         let target = null;
         let didRecordPlay = false;

@@ -650,6 +650,7 @@ vendor/
   - Generated/synced from enabled wordsets and categories.
   - Routes are handled by custom rewrite rules rather than native CPT rewrites.
   - Lesson pages can include word grids, prompt-card grids, manager settings, prerequisites, text visibility, enabled games, desired recording types, and category-specific quiz config.
+- Lesson results use `initialCategoryNames` for mode availability and restart because Practice prunes finished categories. Keep the activity label separate from the category display override. Self check needs a reviewed isolation reference on a playable target. See `docs/LESSON_ACTIVITIES.md` for the bounded lesson check and browser coverage.
 - Vocabulary lesson activity settings live in `includes/lib/vocab-lesson-activities.php` as `_ll_tools_vocab_activity_settings`. Defaults preserve all supported activities; opt-in embedded mode replaces the study grid with a lesson-scoped quiz. The embed validates the exact lesson/category/wordset and password boundary; its launch choices and results obey the effective allowlist. Listen requires a bounded published playable-audio existence check, not expected recording types. Settings saves compare activities through a fresh, error-detecting read under the category settings lock: unchanged effective settings need no postmeta write, while actual changes retain the transactional-engine gate and atomic category/activity commit.
 - `ll_content_lesson` (public content lessons)
   - Rewrite slug: `/lesson/<slug>`.

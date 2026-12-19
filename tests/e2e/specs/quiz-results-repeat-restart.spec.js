@@ -717,6 +717,19 @@ test('Practice repeat and restart request a new sample attempt', async ({ page }
   expect(await page.evaluate(() => window.sampleAttempts)).toEqual([{mode:'practice',preserve:false},{mode:'practice',preserve:false}]);
 });
 
+test('Listen after a finished Practice session restarts the original lesson in listening mode', async ({ page }) => {
+  await mountRestartHarness(page);
+  await page.evaluate(() => {
+    const { State, Selection, Main } = window.LLFlashcards;
+    State.categoryNames = [];
+    Selection.isListeningSupportedForCategories = names => names.includes('Kitchen');
+    window.__attempts = [];
+    window.FlashcardLoader.beginQuizAttempt = mode => window.__attempts.push([mode, State.categoryNames.slice()]);
+    Main.switchMode('listening');
+  });
+  await expect.poll(() => page.evaluate(() => window.__attempts)).toEqual([['listening', ['Kitchen']]]);
+});
+
 test('switchMode keeps the popup session active after resetting state', async ({ page }) => {
   await mountRestartHarness(page);
 

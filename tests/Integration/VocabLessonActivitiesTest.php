@@ -21,7 +21,7 @@ final class VocabLessonActivitiesTest extends LL_Tools_TestCase
             update_post_meta($word, 'word_translation', 'PRIVATE ANSWER KEY ' . $i);
             update_post_meta($word, 'translation', 'PRIVATE ANSWER KEY ' . $i);
         }
-        return compact('wordset', 'category', 'lesson');
+        return compact('wordset', 'category', 'lesson', 'word');
     }
 
     private function request(array $f, array $extra = []): array
@@ -47,6 +47,33 @@ final class VocabLessonActivitiesTest extends LL_Tools_TestCase
         $this->assertContains('learning', ll_tools_get_vocab_lesson_activity_settings($f['lesson'])['enabled_modes']);
         $this->assertContains('practice', ll_tools_get_vocab_lesson_available_modes($f['lesson']));
         $this->assertNotContains('listening', ll_tools_get_vocab_lesson_available_modes($f['lesson']));
+        $this->assertNotContains('self-check', ll_tools_get_vocab_lesson_available_modes($f['lesson']));
+    }
+
+    public function test_self_check_needs_reviewed_isolation_audio_in_the_lesson_and_must_be_enabled(): void
+    {
+        $f = $this->fixture();
+        $clip = (int) self::factory()->post->create([
+            'post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $f['word'],
+        ]);
+        wp_set_object_terms($clip, ['isolation'], 'recording_type');
+        update_post_meta($clip, 'audio_file_path', '/wp-content/uploads/lesson.mp3');
+        $modes = ll_tools_get_vocab_lesson_available_modes($f['lesson']);
+        $this->assertContains('listening', $modes);
+        $this->assertNotContains('self-check', $modes);
+        $this->assertSame('', ll_tools_get_vocab_lesson_activity_embed_url($f['lesson'], 'self-check'));
+
+        update_post_meta($clip, 'recording_text', 'Reviewed word');
+        update_post_meta($clip, 'll_auto_transcription_review_fields', ['recording_text' => true]);
+        $this->assertNotContains('self-check', ll_tools_get_vocab_lesson_available_modes($f['lesson']));
+        delete_post_meta($clip, 'll_auto_transcription_review_fields');
+        $this->assertContains('self-check', ll_tools_get_vocab_lesson_available_modes($f['lesson']));
+
+        $other = $this->fixture();
+        wp_set_object_terms($f['word'], [$other['category']], 'word-category', true);
+        $this->assertNotContains('self-check', ll_tools_get_vocab_lesson_available_modes($other['lesson']));
+        update_post_meta($f['lesson'], LL_TOOLS_VOCAB_LESSON_ACTIVITIES_META, ['enabled_modes' => ['practice', 'listening']]);
+        $this->assertNotContains('self-check', ll_tools_get_vocab_lesson_available_modes($f['lesson']));
     }
 
     public function test_scoped_settings_save_and_legacy_requests_preserve_them(): void
@@ -267,6 +294,7 @@ final class VocabLessonActivitiesTest extends LL_Tools_TestCase
         $this->assertStringNotContainsString('data-ll-vocab-lesson-grid-shell', $html);
         $this->assertStringNotContainsString('PRIVATE ANSWER KEY', $html);
         $this->assertStringNotContainsString('data-mode="listening"', $html);
+        $this->assertStringContainsString('data-self-check-supported="0"', $html);
         $this->assertFalse(ll_tools_vocab_lesson_should_preload_flashcards());
     }
 

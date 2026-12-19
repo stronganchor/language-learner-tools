@@ -200,11 +200,7 @@ if (have_posts()) {
         'gender'    => __('Gender', 'll-tools-text-domain'),
         'listening' => __('Listen', 'll-tools-text-domain'),
     ];
-    $lesson_quiz_config = ($category instanceof WP_Term && function_exists('ll_tools_get_category_quiz_config'))
-        ? ll_tools_get_category_quiz_config($category)
-        : [];
-    $lesson_learning_supported = !array_key_exists('learning_supported', $lesson_quiz_config) || !empty($lesson_quiz_config['learning_supported']);
-    $lesson_self_check_supported = !array_key_exists('self_check_supported', $lesson_quiz_config) || !empty($lesson_quiz_config['self_check_supported']);
+    $lesson_self_check_supported = in_array('self-check', $lesson_modes, true);
     $lesson_prompt_card_summary = [
         'has_cards' => false,
         'shell_count' => 0,

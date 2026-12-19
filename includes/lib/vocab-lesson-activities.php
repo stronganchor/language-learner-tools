@@ -61,6 +61,27 @@ function ll_tools_vocab_lesson_activity_context_is_accessible(int $lesson_id, in
         && (!function_exists('ll_tools_user_can_view_category') || ll_tools_user_can_view_category($category_id));
 }
 
+/**
+ * Check one batch of direct lesson words against the player's reviewed audio rules.
+ * For larger lessons a partial page cannot prove absence. Leave those enabled
+ * and let the player check the actual selection once its rows are loaded.
+ */
+function ll_tools_vocab_lesson_supports_self_check(int $wordset_id, int $category_id): bool {
+    if ($wordset_id <= 0 || $category_id <= 0 || !ll_tools_user_can_view_wordset($wordset_id)
+        || !ll_tools_user_can_view_category($category_id)) {
+        return false;
+    }
+    $limit = 200;
+    $ids = ll_tools_get_quiz_eligibility_raw_word_id_batch($category_id, [$wordset_id], 0, $limit + 1, $complete);
+    if (!$complete || !$ids) { return false; }
+    if (count($ids) > $limit) { return true; }
+
+    $references = ll_tools_get_self_check_reference_map($ids, $complete);
+    if (!$complete || !$references) { return false; }
+    $wrong_only = ll_tools_get_specific_wrong_answer_only_word_lookup(array_keys($references));
+    return (bool) array_diff_key($references, $wrong_only);
+}
+
 /** Only query one exact category for audio; never hydrate the lesson's words. */
 function ll_tools_get_vocab_lesson_available_modes(int $lesson_id): array {
     $settings = ll_tools_get_vocab_lesson_activity_settings($lesson_id);
@@ -75,7 +96,10 @@ function ll_tools_get_vocab_lesson_available_modes(int $lesson_id): array {
             return function_exists('ll_tools_category_has_playable_audio') && ll_tools_category_has_playable_audio($category_id, [$wordset_id]);
         }
         if ($mode === 'learning') { return !array_key_exists('learning_supported', $config) || !empty($config['learning_supported']); }
-        if ($mode === 'self-check') { return !array_key_exists('self_check_supported', $config) || !empty($config['self_check_supported']); }
+        if ($mode === 'self-check') {
+            return (!array_key_exists('self_check_supported', $config) || !empty($config['self_check_supported']))
+                && ll_tools_vocab_lesson_supports_self_check($wordset_id, $category_id);
+        }
         if ($mode === 'gender') { return ll_tools_vocab_lesson_category_supports_gender_mode($wordset_id, $category); }
         return true;
     }));

@@ -82,11 +82,50 @@ test('guest account prompt appears only after the final learning set and links b
   await expect(link).toHaveCount(0);
 });
 
-test('silent lesson completion advances to an enabled activity instead of Listen', async ({ page }) => {
-  await mount(page, { modes: ['practice', 'self-check'] });
+test('finishing Practice offers Listen for the original lesson and keeps Repeat separate', async ({ page }) => {
+  await mount(page, { audio: true, modes: ['practice', 'listening', 'self-check'] });
+  await page.evaluate(() => {
+    const state = window.LLFlashcards.State;
+    state.categoryNames = []; // Practice prunes completed categories before showing results.
+    state.quizResults.correctOnFirstTry = 17;
+    window.llToolsFlashcardsData.categoryDisplayOverride = 'Quiz 54.1';
+    window.llToolsFlashcardsData.modeUi = { listening: { resultsButtonText: 'Dinle' } };
+    window.__modes = [];
+    window.LLFlashcards.Main = { switchMode: mode => window.__modes.push(mode) };
+  });
   await page.addScriptTag({ content: source('results.js') });
   await page.evaluate(() => window.LLFlashcards.Results.showResults());
-  await expect(page.locator('#ll-study-results-different-chunk')).toBeVisible();
+  const followup = page.locator('#ll-study-results-different-chunk');
+  await expect(followup).toHaveAccessibleName('Dinle');
+  await followup.click();
+  await page.locator('#ll-study-results-same-chunk').click();
+  expect(await page.evaluate(() => window.__modes)).toEqual(['listening', 'practice']);
+});
+
+test('Self check needs an eligible prompt in the completed lesson, not a distractor or another lesson', async ({ page }) => {
+  await mount(page, { modes: ['practice', 'self-check'] });
+  await page.addScriptTag({ content: source('../self-check-shared.js') });
+  await page.addScriptTag({ content: source('results.js') });
+  await page.evaluate(() => {
+    const reference = { url: 'https://example.org/a.mp3', text: 'Hello' };
+    window.wordsByCategory.Other = [{ id: 4, self_check_reference: reference }];
+    window.wordsByCategory.Lesson.push({ id: 2, is_specific_wrong_answer_only: true, self_check_reference: reference });
+    window.LLFlashcards.State.categoryNames = [];
+    window.LLFlashcards.Results.showResults();
+  });
+  await expect(page.locator('#ll-study-results-different-chunk')).toBeHidden();
+  await expect(page.locator('#ll-study-results-same-chunk')).toBeVisible();
+});
+
+test('silent lesson completion advances to an enabled activity instead of Listen', async ({ page }) => {
+  await mount(page, { modes: ['practice', 'self-check'] });
+  await page.addScriptTag({ content: source('../self-check-shared.js') });
+  await page.addScriptTag({ content: source('results.js') });
+  await page.evaluate(() => {
+    window.wordsByCategory.Lesson[0].self_check_reference = { url: 'https://example.org/a.mp3', text: 'Hello' };
+    window.LLFlashcards.Results.showResults();
+  });
+  await expect(page.locator('#ll-study-results-different-chunk')).toHaveAccessibleName('Self check');
   const next = await page.locator('#ll-study-results-different-chunk').innerHTML();
   expect(next).not.toContain('🎧');
   await page.evaluate(() => {
