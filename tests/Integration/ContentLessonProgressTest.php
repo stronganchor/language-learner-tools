@@ -373,6 +373,135 @@ final class ContentLessonProgressTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_only_single_video_urls_on_known_hosts_yield_youtube_ids(): void
+    {
+        $id = 'Abc_D-12345';
+        foreach ([
+            "https://www.youtube.com/watch?list=xyz&v=$id&t=30",
+            "https://m.youtube.com/watch?v=$id",
+            "https://youtu.be/$id?si=ignored",
+            "https://youtube.com/shorts/$id",
+            "https://www.youtube-nocookie.com/embed/$id?controls=0",
+        ] as $url) {
+            $this->assertSame($id, ll_tools_content_lesson_youtube_id(esc_url($url)), $url);
+        }
+        foreach ([
+            "https://youtube.com/playlist?list=$id",
+            "https://youtube.com/watch?v=$id&v=$id",
+            "https://youtube.com/watch?v=$id!",
+            "https://youtu.be/$id/script",
+            'https://youtu.be/short',
+            "https://other@youtube.com/watch?v=$id",
+            "ftp://youtube.com/watch?v=$id",
+        ] as $url) {
+            $this->assertSame('', ll_tools_content_lesson_youtube_id($url), $url);
+        }
+        $this->assertNull(ll_tools_content_lesson_youtube_id("https://youtube.com.example.org/watch?v=$id"));
+        $this->assertNull(ll_tools_content_lesson_youtube_id('https://example.org/video.mp4'));
+    }
+
+    public function test_youtube_editor_preserves_valid_media_and_renders_private_embed(): void
+    {
+        $wordset_id = $this->createWordset('Video lessons');
+        $lesson_id = $this->createLesson($wordset_id, 'Video one');
+        $lesson = get_post($lesson_id);
+        $this->setCurrentManager();
+        $_POST = [
+            'll_tools_content_lesson_nonce' => wp_create_nonce('ll_tools_content_lesson_save'),
+            'll_content_lesson_wordset_id' => (string) $wordset_id,
+            'll_content_lesson_kind' => 'standard',
+            'll_content_lesson_media_type' => 'video',
+            'll_content_lesson_media_url' => 'https://youtu.be/Abc_D-12345?si=ignore',
+        ];
+        ll_tools_save_content_lesson_metabox($lesson_id, $lesson);
+        $watch = 'https://www.youtube.com/watch?v=Abc_D-12345';
+        $this->assertSame($watch, ll_tools_get_content_lesson_media_url($lesson_id));
+
+        $_POST['ll_content_lesson_media_url'] = 'https://www.youtube.com/playlist?list=PL123';
+        ll_tools_save_content_lesson_metabox($lesson_id, $lesson);
+        $this->assertSame('invalid_youtube', get_post_meta($lesson_id, LL_TOOLS_CONTENT_LESSON_MEDIA_ERROR_META, true));
+        $this->assertSame($watch, ll_tools_get_content_lesson_media_url($lesson_id));
+
+        $_POST['ll_content_lesson_media_url'] = $watch;
+        ll_tools_save_content_lesson_metabox($lesson_id, $lesson);
+        $this->assertSame('', get_post_meta($lesson_id, LL_TOOLS_CONTENT_LESSON_MEDIA_ERROR_META, true));
+        $this->go_to('/?post_type=ll_content_lesson&p=' . $lesson_id);
+        ob_start();
+        include LL_TOOLS_BASE_PATH . '/templates/content-lesson-template.php';
+        $html = (string) ob_get_clean();
+        $this->assertStringContainsString('src="https://www.youtube-nocookie.com/embed/Abc_D-12345?playsinline=1"', $html);
+        $this->assertStringContainsString('allowfullscreen', $html);
+        $this->assertStringContainsString('href="' . $watch . '"', $html);
+        $this->assertStringNotContainsString('class="ll-content-lesson-stage__transcript"', $html);
+        $this->assertStringNotContainsString('<video ', $html);
+    }
+
+    public function test_optional_poster_is_limited_to_direct_videos_and_safe_web_urls(): void
+    {
+        $wordset_id = $this->createWordset('Poster tests');
+        $lesson_id = $this->createLesson($wordset_id, 'Poster test');
+        $lesson = get_post($lesson_id);
+        $this->setCurrentManager();
+        $poster = 'https://example.org/artwork/lesson.jpg';
+        $_POST = [
+            'll_tools_content_lesson_nonce' => wp_create_nonce('ll_tools_content_lesson_save'),
+            'll_content_lesson_wordset_id' => (string) $wordset_id,
+            'll_content_lesson_media_type' => 'video',
+            'll_content_lesson_media_url' => 'https://example.org/lesson.mp4',
+            'll_content_lesson_poster_url' => $poster,
+        ];
+        ll_tools_save_content_lesson_metabox($lesson_id, $lesson);
+        $this->assertSame($poster, ll_tools_get_content_lesson_poster_url($lesson_id));
+
+        $_POST['ll_content_lesson_poster_url'] = 'javascript:alert(1)';
+        ll_tools_save_content_lesson_metabox($lesson_id, $lesson);
+        $this->assertSame($poster, ll_tools_get_content_lesson_poster_url($lesson_id));
+        $this->assertSame('', ll_tools_content_lesson_sanitize_poster_url('https://user:pass@example.org/private.jpg'));
+        $this->assertSame('', ll_tools_content_lesson_sanitize_poster_url('data:text/html,test'));
+
+        $request = $_POST;
+
+        $this->go_to('/?post_type=ll_content_lesson&p=' . $lesson_id);
+        ob_start();
+        include LL_TOOLS_BASE_PATH . '/templates/content-lesson-template.php';
+        $html = (string) ob_get_clean();
+        $this->assertStringContainsString('playsinline poster="' . $poster . '"', $html);
+
+        $_POST = $request;
+        $_POST['ll_content_lesson_poster_url'] = '';
+        ll_tools_save_content_lesson_metabox($lesson_id, $lesson);
+        $this->assertSame('', ll_tools_get_content_lesson_poster_url($lesson_id));
+        $_POST['ll_content_lesson_poster_url'] = $poster;
+        $_POST['ll_content_lesson_media_url'] = 'https://www.youtube.com/watch?v=Abc_D-12345';
+        ll_tools_save_content_lesson_metabox($lesson_id, $lesson);
+        $this->assertSame('', ll_tools_get_content_lesson_poster_url($lesson_id));
+        $_POST['ll_content_lesson_media_type'] = 'audio';
+        $_POST['ll_content_lesson_media_url'] = 'https://example.org/audio.mp3';
+        ll_tools_save_content_lesson_metabox($lesson_id, $lesson);
+        $this->assertSame('', ll_tools_get_content_lesson_poster_url($lesson_id));
+    }
+
+    public function test_direct_video_lesson_preserves_native_controls_and_transcript(): void
+    {
+        $wordset_id = $this->createWordset('Direct video lessons');
+        $lesson_id = $this->createLesson($wordset_id, 'Video two');
+        update_post_meta($lesson_id, LL_TOOLS_CONTENT_LESSON_MEDIA_TYPE_META, 'video');
+        update_post_meta($lesson_id, LL_TOOLS_CONTENT_LESSON_MEDIA_URL_META, 'https://example.org/lesson.mp4');
+        update_post_meta($lesson_id, LL_TOOLS_CONTENT_LESSON_CUES_META, [
+            ['id' => 1, 'start_ms' => 2300, 'end_ms' => 3600, 'text' => 'One sentence.'],
+        ]);
+        $this->go_to('/?post_type=ll_content_lesson&p=' . $lesson_id);
+        ob_start();
+        include LL_TOOLS_BASE_PATH . '/templates/content-lesson-template.php';
+        $html = (string) ob_get_clean();
+        $this->assertStringContainsString('controls preload="metadata" playsinline', $html);
+        $this->assertStringNotContainsString('playsinline poster=', $html);
+        $this->assertStringContainsString('<source src="https://example.org/lesson.mp4"', $html);
+        $this->assertStringContainsString('data-start-ms="2300"', $html);
+        $this->assertStringContainsString('One sentence.', $html);
+        $this->assertStringNotContainsString('youtube-nocookie.com', $html);
+    }
+
     public function test_article_kind_save_clears_media_only_fields(): void
     {
         $wordset_id = $this->createWordset('Article lesson');

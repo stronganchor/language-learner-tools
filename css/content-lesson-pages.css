@@ -1546,6 +1546,41 @@ audio.ll-content-lesson-media {
     background: #fffdf8 !important;
 }
 
+@media (max-width: 600px) {
+    .ll-content-lesson-page:has(video.ll-content-lesson-media, iframe.ll-content-lesson-youtube) {
+        padding-inline: 6px;
+    }
+
+    .ll-content-lesson-stage:has(video.ll-content-lesson-media, iframe.ll-content-lesson-youtube) {
+        padding: 4px;
+    }
+
+    .ll-content-lesson-stage__media:has(video.ll-content-lesson-media, iframe.ll-content-lesson-youtube) {
+        padding: 0;
+        border: 0;
+    }
+}
+
+iframe.ll-content-lesson-youtube {
+    aspect-ratio: 16 / 9 !important;
+    height: auto !important;
+    min-height: 200px;
+    border: 0 !important;
+    background: #111 !important;
+}
+
+a.ll-content-lesson-youtube-link {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 44px;
+    padding-top: 6px;
+    color: #1f6b5c !important;
+    font-size: 1rem;
+    text-decoration: underline !important;
+    text-underline-offset: 3px;
+}
+
 video.ll-content-lesson-media {
     background: #111 !important;
 }

@@ -7207,3 +7207,19 @@ msgstr "Progres latihan menunggu sinkronisasi."
 #: includes/pages/wordset-gender-game.php:260
 msgid "Loading the game"
 msgstr "Memuat permainan"
+
+#: includes/post-types/content-lesson-post-type.php:1977
+msgid "Lesson settings were not saved. Select Video and enter a link to a single YouTube video."
+msgstr "Pengaturan pelajaran tidak disimpan. Pilih Video dan masukkan tautan ke satu video YouTube."
+
+#: includes/post-types/content-lesson-post-type.php:2051
+msgid "Use a direct file URL. For YouTube, select Video and paste a link to a single video."
+msgstr "Gunakan URL langsung ke berkas. Untuk YouTube, pilih Video dan tempel tautan ke satu video."
+
+#: templates/content-lesson-template.php:211
+msgid "Watch on YouTube"
+msgstr "Tonton di YouTube"
+
+#: includes/post-types/content-lesson-post-type.php:2057
+msgid "Video poster image URL (optional)"
+msgstr "URL gambar sampul video (opsional)"

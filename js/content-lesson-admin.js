@@ -154,6 +154,8 @@
         var $wordset = $('#ll-content-lesson-wordset');
         var $lessonKind = $('#ll-content-lesson-kind');
         var $mediaSettings = $('[data-ll-content-lesson-media-setting]');
+        var $mediaType = $('#ll-content-lesson-media-type');
+        var $mediaUrl = $('#ll-content-lesson-media-url');
         var configs = [
             { kind: 'categories', map: 'rowsByWordset', select: $('#ll-content-lesson-categories'), preserveSourceIds: true },
             { kind: 'prereq_categories', map: 'prereqRowsByWordset', select: $('#ll-content-lesson-prereq-categories'), preserveSourceIds: true },
@@ -172,10 +174,17 @@
                 .attr('aria-hidden', isArticle ? 'true' : 'false')
                 .find('input, select, textarea')
                 .prop('disabled', isArticle);
+            var isYouTube = /^https?:\/\/(?:(?:www|m)\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be)\//i.test(String($mediaUrl.val() || '').trim());
+            var showPoster = !isArticle && $mediaType.val() === 'video' && !isYouTube;
+            $('[data-ll-content-lesson-poster-setting]')
+                .toggle(showPoster)
+                .attr('aria-hidden', showPoster ? 'false' : 'true')
+                .find('input').prop('disabled', !showPoster);
         }
 
         if ($lessonKind.length > 0) {
-            $lessonKind.on('change', updateLessonKindSettings);
+            $lessonKind.add($mediaType).on('change', updateLessonKindSettings);
+            $mediaUrl.on('input change', updateLessonKindSettings);
             updateLessonKindSettings();
         }
 

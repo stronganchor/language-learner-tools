@@ -7212,3 +7212,19 @@ msgstr "अभ्यास की प्रगति सिंक होने �
 #: includes/pages/wordset-gender-game.php:260
 msgid "Loading the game"
 msgstr "गेम लोड हो रहा है"
+
+#: includes/post-types/content-lesson-post-type.php:1977
+msgid "Lesson settings were not saved. Select Video and enter a link to a single YouTube video."
+msgstr "पाठ की सेटिंग सहेजी नहीं गईं। वीडियो चुनें और किसी एक YouTube वीडियो का लिंक डालें।"
+
+#: includes/post-types/content-lesson-post-type.php:2051
+msgid "Use a direct file URL. For YouTube, select Video and paste a link to a single video."
+msgstr "फ़ाइल का सीधा URL इस्तेमाल करें। YouTube के लिए वीडियो चुनें और किसी एक वीडियो का लिंक पेस्ट करें।"
+
+#: templates/content-lesson-template.php:211
+msgid "Watch on YouTube"
+msgstr "YouTube पर देखें"
+
+#: includes/post-types/content-lesson-post-type.php:2057
+msgid "Video poster image URL (optional)"
+msgstr "वीडियो के कवर की इमेज का URL (वैकल्पिक)"

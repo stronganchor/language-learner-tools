@@ -22121,14 +22121,6 @@ msgstr "Video"
 msgid "Media URL"
 msgstr "Medien-URL"
 
-#: includes/post-types/content-lesson-post-type.php:1990
-msgid "Paste the direct media URL here."
-msgstr "Füge die direkten Medien-URL hier ein."
-
-#: includes/post-types/content-lesson-post-type.php:1993
-msgid "Use a direct file URL for the audio or video you want to play on the lesson page."
-msgstr "Verwende eine direkte Datei-URL für das Audio oder Video, das du auf der Lektionsseite abspielen möchtest."
-
 #: includes/post-types/content-lesson-post-type.php:1999
 msgid "Timing format"
 msgstr "Zeitliches Format"
@@ -30190,3 +30182,23 @@ msgstr "Speichere deine Änderungen, bevor du das Alphabet wechselst."
 #: includes/lib/zazaki-alphabet.php:59
 msgid "Switching alphabets reloads the page. Discard unsaved changes?"
 msgstr "Beim Wechsel des Alphabets wird die Seite neu geladen. Ungespeicherte Änderungen verwerfen?"
+
+#: includes/post-types/content-lesson-post-type.php:1977
+msgid "Lesson settings were not saved. Select Video and enter a link to a single YouTube video."
+msgstr "Die Lektionseinstellungen wurden nicht gespeichert. Wähle Video und gib den Link zu einem einzelnen YouTube-Video ein."
+
+#: includes/post-types/content-lesson-post-type.php:2051
+msgid "Use a direct file URL. For YouTube, select Video and paste a link to a single video."
+msgstr "Verwende eine direkte Datei-URL. Wähle für YouTube die Option Video und füge den Link zu einem einzelnen Video ein."
+
+#: templates/content-lesson-template.php:211
+msgid "Watch on YouTube"
+msgstr "Auf YouTube ansehen"
+
+#: includes/post-types/content-lesson-post-type.php:2057
+msgid "Video poster image URL (optional)"
+msgstr "URL des Videovorschaubilds (optional)"
+
+#: includes/post-types/content-lesson-post-type.php:2048
+msgid "Paste the direct media URL here."
+msgstr "Füge die direkten Medien-URL hier ein."

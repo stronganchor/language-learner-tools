@@ -97,8 +97,9 @@
         root.__llContentLessonBound = true;
 
         var media = root.querySelector('[data-ll-content-lesson-media]');
+        var youtube = root.querySelector('[data-ll-content-lesson-youtube]');
         var cues = parseCueRows(root);
-        if (!media || !cues.length) {
+        if ((!media && !youtube) || !cues.length) {
             return;
         }
 
@@ -111,6 +112,15 @@
         Array.prototype.forEach.call(root.querySelectorAll('[data-ll-content-lesson-cue]'), function (button) {
             button.addEventListener('click', function () {
                 var startMs = parseInt(button.getAttribute('data-start-ms') || '0', 10) || 0;
+                if (youtube) {
+                    // A cue click starts the embed at the nearest preceding second.
+                    var url = new URL(youtube.src);
+                    url.searchParams.set('start', Math.max(0, Math.floor(startMs / 1000)));
+                    url.searchParams.set('autoplay', '1');
+                    youtube.src = url.href;
+                    setActiveCue(root, button.getAttribute('data-cue-id'));
+                    return;
+                }
                 media.currentTime = Math.max(0, startMs) / 1000;
                 if (typeof media.play === 'function') {
                     Promise.resolve(media.play()).catch(function () {});
@@ -119,6 +129,9 @@
             });
         });
 
+        if (!media) {
+            return;
+        }
         media.addEventListener('timeupdate', updateActiveState);
         media.addEventListener('seeked', updateActiveState);
         media.addEventListener('loadedmetadata', updateActiveState);

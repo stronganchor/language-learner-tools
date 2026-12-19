@@ -7245,3 +7245,19 @@ msgstr "I tuoi progressi sono in attesa di sincronizzazione."
 #: includes/pages/wordset-gender-game.php:260
 msgid "Loading the game"
 msgstr "Caricamento del gioco"
+
+#: includes/post-types/content-lesson-post-type.php:1977
+msgid "Lesson settings were not saved. Select Video and enter a link to a single YouTube video."
+msgstr "Le impostazioni della lezione non sono state salvate. Seleziona Video e inserisci un link a un singolo video di YouTube."
+
+#: includes/post-types/content-lesson-post-type.php:2051
+msgid "Use a direct file URL. For YouTube, select Video and paste a link to a single video."
+msgstr "Usa l’URL diretto del file. Per YouTube, seleziona Video e incolla un link a un singolo video."
+
+#: templates/content-lesson-template.php:211
+msgid "Watch on YouTube"
+msgstr "Guarda su YouTube"
+
+#: includes/post-types/content-lesson-post-type.php:2057
+msgid "Video poster image URL (optional)"
+msgstr "URL dell’immagine di copertina del video (facoltativo)"

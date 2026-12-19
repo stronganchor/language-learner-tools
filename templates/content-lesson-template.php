@@ -102,6 +102,7 @@ $media_label = function_exists('ll_tools_content_lesson_media_label')
         ? __('Article lesson', 'll-tools-text-domain')
         : (($media_type === 'video') ? __('Video lesson', 'll-tools-text-domain') : __('Audio lesson', 'll-tools-text-domain')));
 $show_media_stage = !$is_cloze && !$is_article && (!$is_corpus_text || $media_url !== '' || !empty($cues));
+$youtube_id = $media_type === 'video' ? ll_tools_content_lesson_youtube_id($media_url) : null;
 $cue_json = wp_json_encode($cues);
 $cue_json = is_string($cue_json) ? $cue_json : '[]';
 $format_ms = static function (int $ms): string {
@@ -191,8 +192,26 @@ $format_ms = static function (int $ms): string {
         <section class="ll-content-lesson-stage" data-ll-content-lesson-player>
             <div class="ll-content-lesson-stage__media">
                 <?php if ($media_url !== '') : ?>
-                    <?php if ($media_type === 'video') : ?>
-                        <video class="ll-content-lesson-media" data-ll-content-lesson-media controls preload="metadata" playsinline>
+                    <?php if ($youtube_id === '') : ?>
+                        <div class="ll-content-lesson-empty">
+                            <?php esc_html_e('No content available.', 'll-tools-text-domain'); ?>
+                        </div>
+                    <?php elseif ($youtube_id !== null) : ?>
+                        <iframe
+                            class="ll-content-lesson-media ll-content-lesson-youtube"
+                            data-ll-content-lesson-youtube
+                            title="<?php echo esc_attr($lesson_title ?: $media_label); ?>"
+                            src="<?php echo esc_url('https://www.youtube-nocookie.com/embed/' . $youtube_id . '?playsinline=1'); ?>"
+                            loading="lazy"
+                            referrerpolicy="strict-origin-when-cross-origin"
+                            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                            allowfullscreen></iframe>
+                        <a class="ll-content-lesson-youtube-link"
+                            href="<?php echo esc_url('https://www.youtube.com/watch?v=' . $youtube_id); ?>"
+                            target="_blank" rel="noopener noreferrer"><?php esc_html_e('Watch on YouTube', 'll-tools-text-domain'); ?></a>
+                    <?php elseif ($media_type === 'video') : ?>
+                        <?php $poster_url = ll_tools_get_content_lesson_poster_url($lesson_id); ?>
+                        <video class="ll-content-lesson-media" data-ll-content-lesson-media controls preload="metadata" playsinline<?php if ($poster_url !== '') : ?> poster="<?php echo esc_url($poster_url); ?>"<?php endif; ?>>
                             <source src="<?php echo esc_url($media_url); ?>" />
                         </video>
                     <?php else : ?>
@@ -207,6 +226,7 @@ $format_ms = static function (int $ms): string {
                 <?php endif; ?>
             </div>
 
+            <?php if ($media_type !== 'video' || !empty($cues)) : ?>
             <div class="ll-content-lesson-stage__transcript">
                 <div class="ll-content-lesson-stage__heading-row">
                     <h2 class="ll-content-lesson-stage__title"><?php echo esc_html__('Transcript', 'll-tools-text-domain'); ?></h2>
@@ -254,6 +274,7 @@ $format_ms = static function (int $ms): string {
                     </div>
                 <?php endif; ?>
             </div>
+            <?php endif; ?>
         </section>
     <?php endif; ?>
 

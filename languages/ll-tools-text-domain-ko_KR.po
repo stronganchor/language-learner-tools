@@ -7174,3 +7174,19 @@ msgstr "연습 진도 동기화 대기 중이에요."
 #: includes/pages/wordset-gender-game.php:260
 msgid "Loading the game"
 msgstr "게임을 불러오는 중"
+
+#: includes/post-types/content-lesson-post-type.php:1977
+msgid "Lesson settings were not saved. Select Video and enter a link to a single YouTube video."
+msgstr "수업 설정이 저장되지 않았습니다. 동영상을 선택하고 YouTube 동영상 한 개의 링크를 입력하세요."
+
+#: includes/post-types/content-lesson-post-type.php:2051
+msgid "Use a direct file URL. For YouTube, select Video and paste a link to a single video."
+msgstr "파일의 직접 URL을 사용하세요. YouTube의 경우 동영상을 선택하고 동영상 한 개의 링크를 붙여넣으세요."
+
+#: templates/content-lesson-template.php:211
+msgid "Watch on YouTube"
+msgstr "YouTube에서 보기"
+
+#: includes/post-types/content-lesson-post-type.php:2057
+msgid "Video poster image URL (optional)"
+msgstr "동영상 표지 이미지 URL(선택 사항)"

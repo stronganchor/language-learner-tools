@@ -17,6 +17,12 @@ if (!defined('LL_TOOLS_CONTENT_LESSON_MEDIA_TYPE_META')) {
 if (!defined('LL_TOOLS_CONTENT_LESSON_MEDIA_URL_META')) {
     define('LL_TOOLS_CONTENT_LESSON_MEDIA_URL_META', '_ll_tools_content_lesson_media_url');
 }
+if (!defined('LL_TOOLS_CONTENT_LESSON_POSTER_URL_META')) {
+    define('LL_TOOLS_CONTENT_LESSON_POSTER_URL_META', '_ll_tools_content_lesson_poster_url');
+}
+if (!defined('LL_TOOLS_CONTENT_LESSON_MEDIA_ERROR_META')) {
+    define('LL_TOOLS_CONTENT_LESSON_MEDIA_ERROR_META', '_ll_tools_content_lesson_media_error');
+}
 if (!defined('LL_TOOLS_CONTENT_LESSON_TRANSCRIPT_FORMAT_META')) {
     define('LL_TOOLS_CONTENT_LESSON_TRANSCRIPT_FORMAT_META', '_ll_tools_content_lesson_transcript_format');
 }
@@ -697,6 +703,53 @@ function ll_tools_get_content_lesson_media_type($lesson_id): string {
 
 function ll_tools_get_content_lesson_media_url($lesson_id): string {
     return esc_url((string) get_post_meta((int) $lesson_id, LL_TOOLS_CONTENT_LESSON_MEDIA_URL_META, true));
+}
+
+function ll_tools_content_lesson_sanitize_poster_url(string $url): string {
+    $parts = wp_parse_url(trim($url));
+    if (empty($parts['host']) || !in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)
+        || isset($parts['user']) || isset($parts['pass'])) {
+        return '';
+    }
+    return esc_url_raw($url, ['https', 'http']);
+}
+
+function ll_tools_get_content_lesson_poster_url($lesson_id): string {
+    return ll_tools_content_lesson_sanitize_poster_url(
+        (string) get_post_meta((int) $lesson_id, LL_TOOLS_CONTENT_LESSON_POSTER_URL_META, true)
+    );
+}
+
+/**
+ * Return a validated YouTube video ID, an empty string for unsupported YouTube
+ * links, or null for ordinary media. Never use the supplied URL as an iframe src.
+ */
+function ll_tools_content_lesson_youtube_id(string $url): ?string {
+    $parts = wp_parse_url(wp_specialchars_decode($url, ENT_QUOTES));
+    $host = strtolower($parts['host'] ?? '');
+    $youtube = in_array($host, ['youtube.com', 'www.youtube.com', 'm.youtube.com'], true);
+    $short = in_array($host, ['youtu.be', 'www.youtu.be'], true);
+    if (!$youtube && !$short && !in_array($host, ['youtube-nocookie.com', 'www.youtube-nocookie.com'], true)) {
+        return null;
+    }
+    if (!in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)
+        || isset($parts['port']) || isset($parts['user']) || isset($parts['pass'])) {
+        return '';
+    }
+
+    $path = $parts['path'] ?? '';
+    if ($youtube && ($path === '/watch' || $path === '/watch/')) {
+        $count = preg_match_all('/(?:^|&)v=([^&]*)/', $parts['query'] ?? '', $matches);
+        $id = $count === 1 ? $matches[1][0] : '';
+    } elseif ($short) {
+        $id = substr($path, 1);
+    } elseif (preg_match('~^/(embed|shorts|live)/([^/]+)/?$~D', $path, $matches)
+        && ($youtube || $matches[1] === 'embed')) {
+        $id = $matches[2];
+    } else {
+        return '';
+    }
+    return preg_match('/^[a-zA-Z0-9_-]{11}$/D', $id) ? $id : '';
 }
 
 function ll_tools_get_content_lesson_transcript_format($lesson_id): string {
@@ -1919,6 +1972,11 @@ function ll_tools_render_content_lesson_metabox($post): void {
     <p class="description">
         <?php esc_html_e('Create an article, audio, or video lesson and connect it to the appropriate word set and learning sequence.', 'll-tools-text-domain'); ?>
     </p>
+    <?php if (get_post_meta($post->ID, LL_TOOLS_CONTENT_LESSON_MEDIA_ERROR_META, true) === 'invalid_youtube') : ?>
+        <div class="notice notice-error inline">
+            <p><?php esc_html_e('Lesson settings were not saved. Select Video and enter a link to a single YouTube video.', 'll-tools-text-domain'); ?></p>
+        </div>
+    <?php endif; ?>
     <?php if ($relation_error !== '') : ?>
         <div class="notice notice-error inline">
             <p><?php echo esc_html($relation_error); ?></p>
@@ -1990,8 +2048,24 @@ function ll_tools_render_content_lesson_metabox($post): void {
                         placeholder="<?php echo esc_attr__('Paste the direct media URL here.', 'll-tools-text-domain'); ?>"
                     />
                     <p class="description">
-                        <?php esc_html_e('Use a direct file URL for the audio or video you want to play on the lesson page.', 'll-tools-text-domain'); ?>
+                        <?php esc_html_e('Use a direct file URL. For YouTube, select Video and paste a link to a single video.', 'll-tools-text-domain'); ?>
                     </p>
+                </td>
+            </tr>
+            <tr data-ll-content-lesson-media-setting data-ll-content-lesson-poster-setting>
+                <th scope="row">
+                    <label for="ll-content-lesson-poster-url"><?php esc_html_e('Video poster image URL (optional)', 'll-tools-text-domain'); ?></label>
+                </th>
+                <td>
+                    <input
+                        type="url"
+                        id="ll-content-lesson-poster-url"
+                        name="ll_content_lesson_poster_url"
+                        value="<?php echo esc_attr(ll_tools_get_content_lesson_poster_url($post->ID)); ?>"
+                        class="regular-text code"
+                        pattern="https?://.+"
+                        placeholder="https://…"
+                    />
                 </td>
             </tr>
             <tr data-ll-content-lesson-media-setting>
@@ -2204,6 +2278,16 @@ function ll_tools_save_content_lesson_metabox($post_id, $post): void {
         $transcript_source = '';
     }
 
+    $youtube_id = ll_tools_content_lesson_youtube_id($media_url);
+    if ($youtube_id !== null) {
+        if ($media_type !== 'video' || $youtube_id === '') {
+            update_post_meta($post_id, LL_TOOLS_CONTENT_LESSON_MEDIA_ERROR_META, 'invalid_youtube');
+            return;
+        }
+        $media_url = 'https://www.youtube.com/watch?v=' . $youtube_id;
+    }
+    delete_post_meta($post_id, LL_TOOLS_CONTENT_LESSON_MEDIA_ERROR_META);
+
     $category_identity_complete = true;
     $category_ids = ll_tools_content_lesson_normalize_category_ids(
         isset($_POST['ll_content_lesson_category_ids']) ? (array) wp_unslash($_POST['ll_content_lesson_category_ids']) : [],
@@ -2312,6 +2396,18 @@ function ll_tools_save_content_lesson_metabox($post_id, $post): void {
         update_post_meta($post_id, LL_TOOLS_CONTENT_LESSON_MEDIA_URL_META, $media_url);
     } else {
         delete_post_meta($post_id, LL_TOOLS_CONTENT_LESSON_MEDIA_URL_META);
+    }
+
+    if ($media_url === '' || $media_type !== 'video' || $youtube_id !== null) {
+        delete_post_meta($post_id, LL_TOOLS_CONTENT_LESSON_POSTER_URL_META);
+    } elseif (isset($_POST['ll_content_lesson_poster_url'])) {
+        $raw_poster = trim(wp_unslash((string) $_POST['ll_content_lesson_poster_url']));
+        $poster_url = ll_tools_content_lesson_sanitize_poster_url($raw_poster);
+        if ($poster_url !== '') {
+            update_post_meta($post_id, LL_TOOLS_CONTENT_LESSON_POSTER_URL_META, $poster_url);
+        } elseif ($raw_poster === '') {
+            delete_post_meta($post_id, LL_TOOLS_CONTENT_LESSON_POSTER_URL_META);
+        }
     }
 
     update_post_meta($post_id, LL_TOOLS_CONTENT_LESSON_TRANSCRIPT_FORMAT_META, $transcript_format);
