@@ -1756,6 +1756,39 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         $this->assertNull(ll_tools_dictionary_ajax_cache_get('live_search', $cache_args));
     }
 
+    public function test_clearing_dictionary_search_does_not_cache_an_empty_result_for_each_page_size(): void
+    {
+        wp_set_current_user(0);
+        $writes = 0;
+        $trackWrites = static function ($ttl) use (&$writes) {
+            ++$writes;
+            return $ttl;
+        };
+        add_filter('ll_tools_dictionary_ajax_cache_ttl', $trackWrites);
+        try {
+            $url = ll_tools_dictionary_resolve_live_base_url();
+            foreach ([17, 21] as $size) {
+                $_REQUEST = $_POST = [
+                    'nonce' => wp_create_nonce('ll_tools_dictionary_live_search'),
+                    'base_url' => $url,
+                    'll_dictionary_q' => '  ',
+                    'per_page' => $size,
+                    'll_dictionary_page' => '4',
+                ];
+                $response = $this->run_json_endpoint('ll_tools_dictionary_handle_live_search');
+                $this->assertTrue($response['success']);
+                $this->assertFalse($response['data']['has_active_query']);
+                $this->assertFalse($response['data']['is_limited']);
+                $this->assertSame('', $response['data']['html']);
+                $this->assertSame($url, $response['data']['url']);
+            }
+            $this->assertSame(0, $writes);
+        } finally {
+            remove_filter('ll_tools_dictionary_ajax_cache_ttl', $trackWrites);
+            $_REQUEST = $_POST = [];
+        }
+    }
+
     public function test_dictionary_live_search_accepts_direct_one_character_ajax_search_without_filters(): void
     {
         $admin_id = self::factory()->user->create(['role' => 'administrator']);

@@ -617,7 +617,7 @@ function ll_tools_dictionary_get_search_scope_options(): array {
         ],
         [
             'value' => 'tr',
-            'label' => __('Türkçe', 'll-tools-text-domain'),
+            'label' => __('TÃ¼rkÃ§e', 'll-tools-text-domain'),
         ],
         [
             'value' => 'en',
@@ -2462,7 +2462,7 @@ function ll_tools_dictionary_render_result_card(array $item, string $detail_url 
             $sense_items_html .= '<li class="ll-dictionary__sense-item">';
             $sense_items_html .= ll_tools_dictionary_render_text_block($definition, 'sense', 240);
             if (!empty($meta_parts)) {
-                $sense_items_html .= '<span class="ll-dictionary__sense-meta">' . esc_html(implode(' • ', $meta_parts)) . '</span>';
+                $sense_items_html .= '<span class="ll-dictionary__sense-meta">' . esc_html(implode(' â€¢ ', $meta_parts)) . '</span>';
             }
             $sense_items_html .= '</li>';
             $rendered_sense_count++;
@@ -2792,7 +2792,7 @@ function ll_tools_dictionary_render_detail_view(int $entry_id, string $base_url,
                 $html .= '<span class="ll-dictionary__sense-translations">' . implode('', $detail_translations) . '</span>';
             }
             if (!empty($meta_parts)) {
-                $html .= '<span class="ll-dictionary__sense-meta">' . esc_html(implode(' • ', $meta_parts)) . '</span>';
+                $html .= '<span class="ll-dictionary__sense-meta">' . esc_html(implode(' â€¢ ', $meta_parts)) . '</span>';
             }
             $html .= '</li>';
         }
@@ -3518,7 +3518,7 @@ function ll_tools_dictionary_send_rate_limited_ajax(array $status = []): void {
 
 function ll_tools_dictionary_shortcode_public_source_label(string $source_id, string $label): string {
     if ($source_id === 'hayig-werner' || stripos($label, 'hayig') !== false) {
-        return str_replace('Hayig', 'Hayıg', $label !== '' ? $label : 'Hayıg/Werner');
+        return str_replace('Hayig', 'HayÄ±g', $label !== '' ? $label : 'HayÄ±g/Werner');
     }
 
     return $label;
@@ -3540,11 +3540,11 @@ function ll_tools_dictionary_shortcode_get_source_filter_description(string $sou
         }
     }
 
-    if ($source_id === 'hayig-werner' || stripos($label, 'hayig') !== false || stripos($label, 'hayıg') !== false) {
-        return 'Çermik';
+    if ($source_id === 'hayig-werner' || stripos($label, 'hayig') !== false || stripos($label, 'hayÄ±g') !== false) {
+        return 'Ã‡ermik';
     }
     if ($source_id === 'palu-bingol-harun-turgut' || $source_id === 'harun-turgut' || stripos($label, 'harun') !== false) {
-        return 'Palu - Bingöl';
+        return 'Palu - BingÃ¶l';
     }
     if ($source_id === 'dezd-kirmancki-dictionary' || $source_id === 'dezd' || stripos($label, 'dezd') !== false) {
         return __('Dialect not marked', 'll-tools-text-domain');
@@ -4331,14 +4331,17 @@ function ll_tools_dictionary_handle_live_search(): void {
         $search = '';
     }
 
-    $has_active_browse_query = ($search !== '' || $has_non_search_filter);
-    $query = [
-        'items' => [],
-        'total' => 0,
-        'page' => 1,
-        'per_page' => $per_page,
-        'total_pages' => 1,
-    ];
+    // Clearing a search has no query work to share or cache across visitors.
+    if ($search === '' && !$has_non_search_filter) {
+        ll_tools_dictionary_send_ajax_cache_header('BYPASS');
+        wp_send_json_success([
+            'html' => '',
+            'has_active_query' => false,
+            'is_limited' => false,
+            'url' => $base_url,
+        ]);
+    }
+
     $cache_args = [
         'wordset_id' => $wordset_id,
         'per_page' => $per_page,
@@ -4356,7 +4359,7 @@ function ll_tools_dictionary_handle_live_search(): void {
         'preferred_languages' => $preferred_languages,
         'title_language' => $title_language,
         'browse_letter_schema' => 8,
-        'has_active_query' => $has_active_browse_query,
+        'has_active_query' => true,
         'query_limits' => $query_limits,
     ];
     $cached = ll_tools_dictionary_ajax_cache_get('live_search', $cache_args);
@@ -4365,75 +4368,66 @@ function ll_tools_dictionary_handle_live_search(): void {
         wp_send_json_success($cached);
     }
 
-    $lock_key = '';
-    $lock_acquired = false;
-    $client_lease = [
-        'acquired' => true,
-        'retry_after' => 0,
-    ];
-    if ($has_active_browse_query) {
-        $lock_key = ll_tools_dictionary_ajax_cache_build_lock_key('live_search', $cache_args);
-        $lock_acquired = ll_tools_dictionary_ajax_cache_acquire_build_lock($lock_key);
-        if (!$lock_acquired) {
-            $cached = ll_tools_dictionary_ajax_cache_wait_for_payload(
-                'live_search',
-                $cache_args,
-                ll_tools_dictionary_live_search_build_wait_ms()
-            );
-            if (is_array($cached)) {
-                ll_tools_dictionary_send_ajax_cache_header('WAIT_HIT');
-                wp_send_json_success($cached);
-            }
-
-            ll_tools_dictionary_send_cache_warming_ajax(1);
-        }
-        $cached = ll_tools_dictionary_ajax_cache_get('live_search', $cache_args);
+    $client_lease = [];
+    $lock_key = ll_tools_dictionary_ajax_cache_build_lock_key('live_search', $cache_args);
+    $lock_acquired = ll_tools_dictionary_ajax_cache_acquire_build_lock($lock_key);
+    if (!$lock_acquired) {
+        $cached = ll_tools_dictionary_ajax_cache_wait_for_payload(
+            'live_search',
+            $cache_args,
+            ll_tools_dictionary_live_search_build_wait_ms()
+        );
         if (is_array($cached)) {
-            ll_tools_dictionary_ajax_cache_release_build_lock($lock_key);
-            $lock_acquired = false;
             ll_tools_dictionary_send_ajax_cache_header('WAIT_HIT');
             wp_send_json_success($cached);
         }
 
-        $rate_limit_status = ll_tools_dictionary_live_search_rate_limit_status();
-        if (empty($rate_limit_status['allowed'])) {
+        ll_tools_dictionary_send_cache_warming_ajax(1);
+    }
+    $cached = ll_tools_dictionary_ajax_cache_get('live_search', $cache_args);
+    if (is_array($cached)) {
+        ll_tools_dictionary_ajax_cache_release_build_lock($lock_key);
+        $lock_acquired = false;
+        ll_tools_dictionary_send_ajax_cache_header('WAIT_HIT');
+        wp_send_json_success($cached);
+    }
+
+    $rate_limit_status = ll_tools_dictionary_live_search_rate_limit_status();
+    if (empty($rate_limit_status['allowed'])) {
+        ll_tools_dictionary_ajax_cache_release_build_lock($lock_key);
+        $lock_acquired = false;
+        ll_tools_dictionary_send_ajax_cache_header('RATE_LIMITED');
+        ll_tools_dictionary_send_rate_limited_ajax($rate_limit_status);
+    }
+
+    if (!is_user_logged_in()) {
+        $client_lease = ll_tools_dictionary_live_search_acquire_client_inflight();
+        if (empty($client_lease['acquired'])) {
             ll_tools_dictionary_ajax_cache_release_build_lock($lock_key);
             $lock_acquired = false;
-            ll_tools_dictionary_send_ajax_cache_header('RATE_LIMITED');
-            ll_tools_dictionary_send_rate_limited_ajax($rate_limit_status);
-        }
-
-        if (!is_user_logged_in()) {
-            $client_lease = ll_tools_dictionary_live_search_acquire_client_inflight();
-            if (empty($client_lease['acquired'])) {
-                ll_tools_dictionary_ajax_cache_release_build_lock($lock_key);
-                $lock_acquired = false;
-                ll_tools_dictionary_send_cache_warming_ajax(
-                    (int) ($client_lease['retry_after'] ?? 1)
-                );
-            }
+            ll_tools_dictionary_send_cache_warming_ajax(
+                (int) ($client_lease['retry_after'] ?? 1)
+            );
         }
     }
 
     $source_error = null;
     try {
-        if ($has_active_browse_query) {
-            $query = ll_tools_dictionary_run_browse_query(
-                $wordset_id,
-                $search,
-                $search_scopes,
-                $letter,
-                $page,
-                $pos_slug,
-                $source_ids,
-                $dialect,
-                $per_page,
-                $sense_limit,
-                $linked_word_limit,
-                $preferred_languages,
-                $query_limits
-            );
-        }
+        $query = ll_tools_dictionary_run_browse_query(
+            $wordset_id,
+            $search,
+            $search_scopes,
+            $letter,
+            $page,
+            $pos_slug,
+            $source_ids,
+            $dialect,
+            $per_page,
+            $sense_limit,
+            $linked_word_limit,
+            $preferred_languages,
+            $query_limits
+        );
 
         if (!empty($query['retryable'])) {
             $source_error = function_exists('ll_tools_dictionary_browser_get_query_error')
@@ -4448,22 +4442,18 @@ function ll_tools_dictionary_handle_live_search(): void {
             $payload = [];
         } else {
             $payload = [
-                'html' => $has_active_browse_query
-                    ? ll_tools_dictionary_render_browse_results($query, $base_url, $search, $search_scopes, $letter, $pos_slug, $source_ids, $dialect)
-                    : '',
-                'has_active_query' => $has_active_browse_query,
+                'html' => ll_tools_dictionary_render_browse_results($query, $base_url, $search, $search_scopes, $letter, $pos_slug, $source_ids, $dialect),
+                'has_active_query' => true,
                 'is_limited' => !empty($query['candidate_scan_limited']),
-                'url' => $has_active_browse_query
-                    ? ll_tools_dictionary_build_url($base_url, [
-                        'll_dictionary_q' => $search,
-                        'll_dictionary_scope' => $search_scopes,
-                        'll_dictionary_letter' => $letter,
-                        'll_dictionary_pos' => $pos_slug,
-                        'll_dictionary_source' => $source_ids,
-                        'll_dictionary_dialect' => $dialect,
-                        'll_dictionary_page' => (string) max(1, (int) ($query['page'] ?? $page)),
-                    ])
-                    : $base_url,
+                'url' => ll_tools_dictionary_build_url($base_url, [
+                    'll_dictionary_q' => $search,
+                    'll_dictionary_scope' => $search_scopes,
+                    'll_dictionary_letter' => $letter,
+                    'll_dictionary_pos' => $pos_slug,
+                    'll_dictionary_source' => $source_ids,
+                    'll_dictionary_dialect' => $dialect,
+                    'll_dictionary_page' => (string) max(1, (int) ($query['page'] ?? $page)),
+                ]),
             ];
             ll_tools_dictionary_ajax_cache_set('live_search', $cache_args, $payload);
         }
