@@ -9749,3 +9749,19 @@ function ll_tools_vocab_lesson_document_title_parts(array $parts): array {
     return $parts;
 }
 add_filter('document_title_parts', 'll_tools_vocab_lesson_document_title_parts', 20);
+
+// Yoast builds the tab and sharing titles independently of document_title_parts.
+function ll_tools_vocab_lesson_seo_title($title) {
+    if (!is_string($title) || !is_singular('ll_vocab_lesson')) {
+        return $title;
+    }
+    $original = get_the_title(get_queried_object_id());
+    if ($original === '' || !str_contains($title, $original)) {
+        return $title;
+    }
+    $parts = ll_tools_vocab_lesson_document_title_parts(['title' => $original]);
+    return str_replace($original, $parts['title'], $title);
+}
+add_filter('wpseo_title', 'll_tools_vocab_lesson_seo_title');
+add_filter('wpseo_opengraph_title', 'll_tools_vocab_lesson_seo_title');
+add_filter('wpseo_twitter_title', 'll_tools_vocab_lesson_seo_title');

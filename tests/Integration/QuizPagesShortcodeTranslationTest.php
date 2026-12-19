@@ -97,6 +97,10 @@ final class QuizPagesShortcodeTranslationTest extends LL_Tools_TestCase
             $parts = apply_filters('document_title_parts', ['title' => $title, 'site' => 'Example']);
             $this->assertStringContainsString('Un día en casa', $parts['title']);
             $this->assertSame('Example', $parts['site']);
+            foreach (['wpseo_title', 'wpseo_opengraph_title', 'wpseo_twitter_title'] as $filter) {
+                $this->assertSame($parts['title'] . ' - Example', apply_filters($filter, $title . ' - Example'));
+                $this->assertSame('Manual', apply_filters($filter, 'Manual'));
+            }
             $this->assertSame('Manual', ll_tools_vocab_lesson_document_title_parts(['title' => 'Manual'])['title']);
             $this->assertSame($title, get_the_title($lesson));
             get_queried_object()->post_password = 'locked';
