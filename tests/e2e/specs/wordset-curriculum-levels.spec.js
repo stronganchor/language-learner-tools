@@ -115,7 +115,7 @@ async function mount(page, options = {}) {
   };
   function existing(item, preview='') {
     const modes = Array.isArray(options.previewActions) ? options.previewActions : ['listening'];
-    const actions = options.previewActions ? '<div class="ll-wordset-card__quiz-actions">' + modes.map(mode => {
+    const actions = options.previewActions ? '<div class="ll-wordset-card__quiz-actions" data-ll-self-check-supported="'+(modes.includes('self-check')?'1':'0')+'">' + modes.map(mode => {
       const icon = options.modeUi?.[mode]?.svg;
       const content = icon ? '<span class="ll-wordset-card__quiz-icon" aria-hidden="true">' + icon + '</span>' : quizModes[mode];
       return '<button type="button" class="ll-wordset-card__quiz-btn" data-ll-wordset-category-mode data-cat-id="' + item.id +
@@ -816,6 +816,21 @@ test('loading lesson thumbnails and refreshing level stats preserve the learnerâ
   await expect(levelBar).toHaveJSProperty('open',false);
   await expect(lessonBar).toHaveJSProperty('open',true);
   await expect(toggle).toBeFocused();
+});
+
+test('an expanded level waits for the reviewed Self Check recording before offering the button', async ({page})=>{
+  let release;
+  const pauseThumbnails = new Promise(resolve => { release = resolve; });
+  await mount(page,{sparse:true,pauseThumbnails,previewActions:['practice','self-check'],groups:[
+    {level:1,categoryIds:[3,4,5],contentIds:[],nextId:3,practiceId:3,modes:['practice']}
+  ]});
+  const card=page.locator('[data-ll-level-card="1"]');
+  await card.locator('.ll-level-details-toggle').press('Enter');
+  const preview=card.locator('.ll-level-lesson-previews .ll-wordset-card').first();
+  await expect(preview.locator('[data-mode="practice"]')).toBeVisible();
+  await expect(preview.locator('[data-mode="self-check"]')).toHaveCount(0);
+  release();
+  await expect(preview.locator('[data-mode="self-check"]')).toBeVisible();
 });
 
 for (const width of [320,390,600,1240]) {

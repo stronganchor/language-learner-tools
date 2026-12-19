@@ -77,6 +77,7 @@
     let wordsByCategory = {};
     let candidateScopedWordsByCategory = {};
     let categories = normalizeCategories(cfg.categories || []);
+    const cardSelfCheckSupport = new Map();
     let categoryOrderLookup = {};
     rebuildCategoryOrderLookup();
     let goals = normalizeGoals(cfg.goals || {});
@@ -6677,9 +6678,9 @@
             $progressSelectionModeButtons.each(function () {
                 const $button = $(this);
                 const mode = normalizeMode($button.attr('data-mode') || '');
-                if (mode === 'listening') {
-                    const hasAudio = selectedCategoryIds.some(function (id) { return categorySupportsMode('listening', id); });
-                    $button.prop('hidden', !hasAudio).toggle(hasAudio);
+                if (mode === 'listening' || mode === 'self-check') {
+                    const supported = selectedCategoryIds.some(function (id) { return categorySupportsMode(mode, id); });
+                    $button.prop('hidden', !supported).toggle(supported);
                 }
                 const launchPlan = (mode && !allFilteredSelected)
                     ? buildProgressSelectionLaunchPlan(mode, selectedWordIds)
@@ -9683,6 +9684,14 @@
         return modes;
     }
 
+    // The catalog knows the prompt format. The server checks the recordings
+    // only for the current slice, which may arrive after a search or level opens.
+    function rememberCardSelfCheckSupport(card) {
+        const flag = card.querySelector('[data-ll-self-check-supported]')?.dataset.llSelfCheckSupported;
+        const id = Number(card.dataset.catId);
+        if (id && flag !== undefined) cardSelfCheckSupport.set(id, flag === '1');
+    }
+
     function getWordsetCategoryCardModes(category) {
         const cat = (category && typeof category === 'object') ? category : {};
         const cardModes = [];
@@ -9701,7 +9710,7 @@
         if (allowAdvancedQuizzes && !!genderCfg.enabled && !!cat.gender_supported) {
             cardModes.push('gender');
         }
-        if (allowAdvancedQuizzes && cat.self_check_supported !== false) {
+        if (allowAdvancedQuizzes && cat.self_check_supported !== false && cardSelfCheckSupport.get(cat.id) !== false) {
             cardModes.push('self-check');
         }
         return cardModes;
@@ -9958,7 +9967,8 @@
         const hideAria = formatTemplate(i18n.hideCategoryAria || '', [catName]);
         const starredAria = formatTemplate(i18n.starredWordsCategoryAria || '', [catName]);
         const quizModesAria = formatTemplate(i18n.quizModesCategoryAria || '', [catName]);
-        const cardModes = getWordsetCategoryCardModes(cat);
+        const checkingReferences = lazyCardsEnabled && !cardSelfCheckSupport.has(categoryId) && categoryNeedsSearchCardHydration(cat);
+        const cardModes = getWordsetCategoryCardModes(cat).filter(mode => mode !== 'self-check' || !checkingReferences);
 
         let html = '<article class="ll-wordset-card' + (isPublic ? '' : ' ll-wordset-card--inactive') + (canPreviewInactive ? ' ll-wordset-card--inactive-previewable' : '') + (deletionActive ? ' ll-wordset-card--deleting' : '') + (isVirtualCategory ? ' ll-wordset-card--virtual' : '') + '" role="listitem" data-cat-id="' + categoryId + '" data-word-count="' + Math.max(0, parseInt(cat.count, 10) || 0) + '" data-ll-wordset-public="' + (isPublic ? '1' : '0') + '"';
         if (canPreviewInactive) {
@@ -10459,6 +10469,7 @@
         syncLazyCardsCheckboxState($inserted);
         const $insertedCards = $inserted.filter('.ll-wordset-card[data-cat-id]');
         $insertedCards.each(function () {
+            rememberCardSelfCheckSupport(this);
             syncWordsetCardProgressSegmentVisualState($(this));
         });
         syncInsertedWordsetCardProgressState($insertedCards);
@@ -14943,8 +14954,10 @@
         $root.find('[data-ll-wordset-selection-mode]').each(function () {
             const $btn = $(this);
             const mode = normalizeMode($btn.attr('data-mode') || '');
-            const hasAudio = ids.some(function (id) { return categorySupportsMode('listening', id); });
-            if (mode === 'listening') $btn.prop('hidden', !hasAudio).toggle(!hasSelection || hasAudio);
+            if (mode === 'listening' || mode === 'self-check') {
+                const supported = ids.some(function (id) { return categorySupportsMode(mode, id); });
+                $btn.prop('hidden', !supported).toggle(!hasSelection || supported);
+            }
             const disabled = !hasSelection ||
                 !hasEnoughWords ||
                 (mode === 'learning' && !hasEnoughLearningWords) ||
@@ -15865,7 +15878,7 @@
             return cat.learning_supported !== false;
         }
         if (key === 'self-check') {
-            return cat.self_check_supported !== false;
+            return cat.self_check_supported !== false && cardSelfCheckSupport.get(cat.id) !== false;
         }
         if (key === 'listening') {
             return cat.listening_supported === true;
@@ -19420,12 +19433,20 @@
         }
         function mount(entry, original) {
             if (!original) return;
+            if (entry.category) rememberCardSelfCheckSupport(original);
             const mountedPreview = entry.card?.querySelector('.ll-wordset-card__preview');
             if (mountedPreview) {
                 // Keep lesson links, keyboard focus and open progress legends while photos arrive.
                 const fresh = original.querySelector('.ll-wordset-card__preview');
                 const items = fresh ? fresh.childNodes : original.querySelectorAll('.ll-wordset-preview-item--image,.ll-wordset-preview-item--text');
                 mountedPreview.replaceChildren(...Array.from(items, node => node.cloneNode(true)));
+                if (entry.category && original.querySelector('[data-ll-self-check-supported]')) {
+                    const selector = '[data-ll-wordset-category-mode][data-mode="self-check"]';
+                    const button = original.querySelector(selector);
+                    const current = entry.card.querySelector(selector);
+                    if (!button) current?.remove();
+                    else if (!current) entry.card.querySelector('.ll-wordset-card__quiz-actions')?.append(button.cloneNode(true));
+                }
                 return;
             }
             const card = original.cloneNode(true);
@@ -19614,6 +19635,7 @@
         syncMainCategorySortUi();
         refreshMainCategoryOrdering();
         repairInactiveCategoryActionControls($grid);
+        $grid.find('.ll-wordset-card[data-cat-id]').each(function () { rememberCardSelfCheckSupport(this); });
         scheduleSelectAllAlignment();
         $(window).off('resize.llWordsetSelectAllAlign').on('resize.llWordsetSelectAllAlign', function () {
             scheduleSelectAllAlignment();

@@ -76,6 +76,37 @@ final class VocabLessonActivitiesTest extends LL_Tools_TestCase
         $this->assertNotContains('self-check', ll_tools_get_vocab_lesson_available_modes($f['lesson']));
     }
 
+    public function test_wordset_card_self_check_requires_both_support_and_a_reviewed_short_recording(): void
+    {
+        $f = $this->fixture();
+        $clip = (int) self::factory()->post->create([
+            'post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $f['word'],
+        ]);
+        wp_set_object_terms($clip, ['isolation'], 'recording_type');
+        update_post_meta($clip, 'audio_file_path', '/wp-content/uploads/lesson.mp3');
+
+        $assert_card = function (bool $expected, bool $configured = true) use ($f): void {
+            $cards = ll_tools_wordset_page_hydrate_mixed_card_previews([['type' => 'category', 'data' => [
+                'id' => $f['category'], 'wordset_id' => $f['wordset'], 'name' => 'Exercise', 'count' => 5,
+                'preview_deferred' => true, 'listening_supported' => true, 'self_check_supported' => $configured,
+            ]]]);
+            $category = $cards[0]['data'];
+            $this->assertSame($expected, $category['self_check_supported']);
+            $html = ll_tools_wordset_page_render_category_card($category);
+            $this->assertStringContainsString('data-mode="practice"', $html);
+            $this->assertStringContainsString('data-mode="listening"', $html);
+            $this->assertSame($expected, str_contains($html, 'data-mode="self-check"'));
+        };
+
+        $assert_card(false);
+        update_post_meta($clip, 'recording_text', 'Reviewed short word');
+        update_post_meta($clip, 'll_auto_transcription_review_fields', ['recording_text' => true]);
+        $assert_card(false);
+        delete_post_meta($clip, 'll_auto_transcription_review_fields');
+        $assert_card(true);
+        $assert_card(false, false);
+    }
+
     public function test_scoped_settings_save_and_legacy_requests_preserve_them(): void
     {
         $f = $this->fixture();

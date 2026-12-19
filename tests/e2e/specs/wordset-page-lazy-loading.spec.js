@@ -321,6 +321,7 @@ function buildMarkup(options = {}) {
           <span data-ll-wordset-selection-hard-label>Hard words only</span>
         </label>
         <button type="button" data-ll-wordset-selection-mode data-mode="practice">Selection Practice</button>
+        <button type="button" data-ll-wordset-selection-mode data-mode="self-check">Selection Self Check</button>
         <button type="button" data-ll-wordset-selection-clear>Clear</button>
       </div>
     </div>
@@ -649,6 +650,7 @@ async function mountWordsetPage(page, options = {}) {
           '      <span class=\"ll-wordset-card__progress-segment ll-wordset-card__progress-segment--new\" style=\"width: 100%;\"></span>',
           '    </span>',
           '  </div>',
+          card.self_check_supported === false ? '<div class="ll-wordset-card__quiz-actions" data-ll-self-check-supported="0"></div>' : '',
           '</article>'
         ].join('');
       }).join('');
@@ -756,7 +758,7 @@ test('client-rendered deferred category cards show useful shells before previews
   await expect(animalsCard.locator('.ll-wordset-preview-item--empty')).toHaveCount(0);
   await expect.poll(() => animalsCard.locator('.ll-wordset-card__quiz-btn').evaluateAll(
     (buttons) => buttons.map((button) => button.dataset.mode)
-  )).toEqual(['learning', 'practice', 'self-check']);
+  )).toEqual(['learning', 'practice']);
   await expect(animalsCard).not.toHaveAttribute('data-ll-wordset-inline-placeholder', 'true');
 });
 
@@ -1001,7 +1003,7 @@ test('wordset search hydrates matching unloaded categories with real previews', 
   await expect(temporarySearchCard.locator('.ll-wordset-preview-item--empty')).toHaveCount(0);
   await expect.poll(() => temporarySearchCard.locator('.ll-wordset-card__quiz-btn').evaluateAll(
     (buttons) => buttons.map((button) => button.dataset.mode)
-  )).toEqual(['learning', 'practice', 'listening', 'self-check']);
+  )).toEqual(['learning', 'practice', 'listening']);
 
   await expect.poll(async () => {
     return page.evaluate(() => window.__llLazyAjaxCalls.map((call) => String(call.category_ids || '')));
@@ -1020,6 +1022,18 @@ test('wordset search hydrates matching unloaded categories with real previews', 
       .filter((card) => !card.hidden)
       .map((card) => Number(card.getAttribute('data-cat-id'))));
   }).toEqual([11, 33]);
+});
+
+test('a loaded card without a reviewed recording also removes Self Check from the selection', async ({ page }) => {
+  await mountWordsetPage(page, {
+    remainingCards: hydratedLazyCategories.map(card => ({ ...card, self_check_supported: false }))
+  });
+  await page.fill('[data-ll-wordset-page-search]', 'hotel');
+  const card = page.locator('.ll-wordset-card[data-cat-id="33"]');
+  await expect(card.locator('[data-ll-self-check-supported="0"]')).toHaveCount(1);
+  await card.locator('[data-ll-wordset-select]').check();
+  await expect(page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]')).toBeVisible();
+  await expect(page.locator('[data-ll-wordset-selection-mode][data-mode="self-check"]')).toBeHidden();
 });
 
 test('wordset search hydrates unloaded category matches in bounded chunks', async ({ page }) => {

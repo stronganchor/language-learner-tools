@@ -6938,13 +6938,8 @@ function ll_tools_wordset_page_build_lazy_cards_fallback_payload(int $wordset_id
             $enhanced['learning_supported'] = true;
         }
         $enhanced['listening_supported'] = !empty($cat['listening_supported']);
-        if (array_key_exists('self_check_supported', $study_cat)) {
-            $enhanced['self_check_supported'] = !empty($study_cat['self_check_supported']);
-        } elseif (array_key_exists('self_check_supported', $cat)) {
-            $enhanced['self_check_supported'] = !empty($cat['self_check_supported']);
-        } else {
-            $enhanced['self_check_supported'] = true;
-        }
+        $enhanced['self_check_supported'] = ($cat['self_check_supported'] ?? true)
+            && ($study_cat['self_check_supported'] ?? true);
         $enhanced['gender_supported'] = array_key_exists('gender_supported', $study_cat)
             ? !empty($study_cat['gender_supported'])
             : !empty($cat['gender_supported']);
@@ -7149,12 +7144,23 @@ function ll_tools_wordset_page_hydrate_category_preview(array $category, int $pr
 }
 
 function ll_tools_wordset_page_hydrate_mixed_card_previews(array $cards, int $preview_limit = 0): array {
+    // Only check the current card batch. The full catalog and fallback views
+    // must never read every lesson's recordings just to build their shells.
+    $remaining = max(48, ll_tools_wordset_page_lazy_cards_request_id_cap());
     foreach ($cards as $index => $card) {
         if (!is_array($card) || ($card['type'] ?? '') !== 'category' || !isset($card['data']) || !is_array($card['data'])) {
             continue;
         }
 
-        $cards[$index]['data'] = ll_tools_wordset_page_hydrate_category_preview($card['data'], $preview_limit);
+        $category = ll_tools_wordset_page_hydrate_category_preview($card['data'], $preview_limit);
+        if ($remaining > 0 && !empty($category['id']) && !empty($category['wordset_id'])
+            && empty($category['is_virtual_category']) && ($category['is_public'] ?? true)
+            && ($category['self_check_supported'] ?? true)) {
+            --$remaining;
+            $category['self_check_supported'] = ($category['listening_supported'] ?? true)
+                && ll_tools_vocab_lesson_supports_self_check((int) $category['wordset_id'], (int) $category['id']);
+        }
+        $cards[$index]['data'] = $category;
     }
 
     return $cards;
@@ -7517,7 +7523,8 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
                 </div>
             </details>
             <?php endif; ?>
-            <div class="ll-wordset-card__quiz-actions" role="group" aria-label="<?php echo esc_attr(sprintf(__('Quiz modes for %s', 'll-tools-text-domain'), $cat_name)); ?>">
+            <div class="ll-wordset-card__quiz-actions" role="group" aria-label="<?php echo esc_attr(sprintf(__('Quiz modes for %s', 'll-tools-text-domain'), $cat_name)); ?>"
+                data-ll-self-check-supported="<?php echo ($cat['self_check_supported'] ?? true) ? '1' : '0'; ?>">
                 <?php
                 $card_modes = ll_tools_get_study_launch_mode_order($gender_enabled && !empty($cat['gender_supported']));
                 $card_modes = array_values(array_filter($card_modes, static function (string $mode) use ($cat, $quiz_only): bool {
@@ -7525,6 +7532,7 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
                         return !empty($cat['learning_supported']) && ll_tools_young_child_picture_quiz_config($cat, $mode);
                     }
                     if ($quiz_only && $mode === 'practice') { return ll_tools_young_child_picture_quiz_config($cat, $mode); }
+                    if ($mode === 'self-check') { return (bool) ($cat['self_check_supported'] ?? true); }
                     return $mode !== 'listening' || !empty($cat['listening_supported']);
                 }));
                 foreach ($card_modes as $mode) :
@@ -26619,13 +26627,8 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             $enhanced['learning_supported'] = true;
         }
         $enhanced['listening_supported'] = !empty($cat['listening_supported']);
-        if (array_key_exists('self_check_supported', $study_cat)) {
-            $enhanced['self_check_supported'] = !empty($study_cat['self_check_supported']);
-        } elseif (array_key_exists('self_check_supported', $cat)) {
-            $enhanced['self_check_supported'] = !empty($cat['self_check_supported']);
-        } else {
-            $enhanced['self_check_supported'] = true;
-        }
+        $enhanced['self_check_supported'] = ($cat['self_check_supported'] ?? true)
+            && ($study_cat['self_check_supported'] ?? true);
         $enhanced['gender_supported'] = array_key_exists('gender_supported', $study_cat)
             ? !empty($study_cat['gender_supported'])
             : !empty($cat['gender_supported']);

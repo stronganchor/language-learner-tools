@@ -2013,7 +2013,10 @@ function ll_tools_sync_cache_before_word_audio_parent_change($post_id, $data): v
 add_action('pre_post_update', 'll_tools_sync_cache_before_word_audio_parent_change', 10, 2);
 
 function ll_tools_sync_cache_on_word_audio_quiz_meta_change($meta_id, $object_id, $meta_key, $_meta_value = null): void {
-    if (!in_array($meta_key, ['audio_file_path', '_ll_quiz_blocked_option_word_ids'], true)) {
+    if (!in_array($meta_key, [
+        'audio_file_path', '_ll_quiz_blocked_option_word_ids', 'recording_type', 'recording_text', 'recording_ipa',
+        'll_auto_transcription_review_fields', 'll_auto_transcription_needs_review',
+    ], true)) {
         return;
     }
 
