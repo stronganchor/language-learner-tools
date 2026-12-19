@@ -2679,6 +2679,7 @@ add_filter('pre_word-category_name', 'll_tools_preserve_word_category_name_amper
  *   @type bool|null   $enable_translation  Default: resolved from the provided word set IDs or legacy site option
  *   @type string|null $target_language     Default: resolved from the provided word set IDs or legacy site option
  *   @type string|null $site_language       Default: get_locale() (e.g., 'en_US', 'tr_TR')
+ *   @type bool        $use_entity_translation  Read per-locale names. Disable for stored titles.
  *   @type string      $meta_key            Default: 'term_translation'
  *   @type int[]|int|string|WP_Term $wordset_ids Optional word set context used to resolve language settings
  * }
@@ -2714,6 +2715,7 @@ function ll_tools_get_category_display_name($term, array $args = [], ?bool &$com
             : strtolower((string) get_option('ll_translation_language', 'en')),
         'site_language'      => strtolower((string) get_locale()),
         'meta_key'           => 'term_translation',
+        'use_entity_translation' => true,
         'wordset_ids'        => $wordset_ids,
     ];
     $opts = array_merge($defaults, $args);
@@ -2743,6 +2745,7 @@ function ll_tools_get_category_display_name($term, array $args = [], ?bool &$com
             'target_language' => (string) ($opts['target_language'] ?? ''),
             'site_language' => (string) ($opts['site_language'] ?? ''),
             'meta_key' => (string) ($opts['meta_key'] ?? 'term_translation'),
+            'use_entity_translation' => !empty($opts['use_entity_translation']),
             'wordset_ids' => array_values(array_map('intval', (array) ($opts['wordset_ids'] ?? []))),
             'schema' => 5,
         ]));
@@ -2762,7 +2765,8 @@ function ll_tools_get_category_display_name($term, array $args = [], ?bool &$com
     }
 
     $display = $term->name;
-    if (function_exists('ll_tools_get_entity_translation')) {
+    $has_translation = false;
+    if (!empty($opts['use_entity_translation']) && function_exists('ll_tools_get_entity_translation')) {
         $wpdb->last_error = '';
         $localized_display = ll_tools_get_entity_translation('term', (int) $term->term_id, 'name', [
             'site_language' => (string) ($opts['site_language'] ?? ''),
@@ -2770,6 +2774,7 @@ function ll_tools_get_category_display_name($term, array $args = [], ?bool &$com
         $complete = $complete && $wpdb->last_error === '';
         if ($localized_display !== '') {
             $display = $localized_display;
+            $has_translation = true;
         }
     }
 
@@ -2777,7 +2782,7 @@ function ll_tools_get_category_display_name($term, array $args = [], ?bool &$com
         && $opts['target_language'] !== ''
         && strpos($opts['site_language'], $opts['target_language']) === 0;
 
-    if ($display === $term->name && $use_translations) {
+    if (!$has_translation && $use_translations) {
         $wpdb->last_error = '';
         $maybe = get_term_meta($term->term_id, $opts['meta_key'], true);
         $complete = $complete && $wpdb->last_error === '';

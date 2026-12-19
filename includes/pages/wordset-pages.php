@@ -5278,7 +5278,7 @@ function ll_tools_get_wordset_page_categories(
             ? ll_tools_get_quiz_content_cache_epoch([$wordset_id])
             : (string) $category_epoch;
         $category_cache_args = [
-            'schema' => 11,
+            'schema' => 12,
             'wordset_id' => $wordset_id,
             'preview_limit' => max(1, (int) $preview_limit),
             'preview_mode' => $defer_previews ? 'deferred' : 'eager',
@@ -7088,6 +7088,7 @@ function ll_tools_wordset_page_build_lazy_cards_fallback_payload(int $wordset_id
     return [
         'wordset_id' => $wordset_id,
         'access_signature' => $end_access_signature,
+        'locale' => get_locale(),
         'cards' => array_values($mixed_lesson_cards),
         'render_context' => [
             'category_progress_lookup' => $category_progress_lookup,
@@ -26958,7 +26959,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                 ? ll_tools_get_quiz_content_cache_epoch([$wordset_id])
                 : (string) $category_epoch;
             $lazy_cards_token_hint = ll_tools_wordset_page_build_lazy_cards_token([
-                'schema' => 4,
+                'schema' => 5,
                 'wordset_id' => $wordset_id,
                 'preview_limit' => max(1, (int) $preview_limit),
                 'batch_size' => $lazy_batch_size,
@@ -26975,6 +26976,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         }
         $lazy_payload = [
             'wordset_id' => $wordset_id,
+            'locale' => get_locale(),
             'access_signature' => ll_tools_wordset_page_payload_access_signature($wordset_id, $lazy_cards_user_id),
             'cards' => $remaining_lazy_cards,
             'render_context' => $mixed_lesson_render_context,
@@ -29673,9 +29675,34 @@ function ll_tools_wordset_page_handle_lazy_cards_ajax(): void {
             'message' => __('Could not load more cards right now.', 'll-tools-text-domain'),
         ], 413);
     }
-    $specific_card_request = (!empty($requested_category_ids) || !empty($requested_content_ids));
-
     $payload = ll_tools_wordset_page_get_lazy_cards_payload($token);
+    // admin-ajax.php can use the staff or site locale instead of the public page's.
+    // Only signed-in pages can rebuild an expired token from a client locale.
+    $locale = (string) ($payload['locale'] ?? '');
+    if (!$payload && is_user_logged_in() && isset($_POST['page_locale']) && is_string($_POST['page_locale'])) {
+        $candidate = ll_tools_normalize_switcher_locale_code(wp_unslash($_POST['page_locale']));
+        if (ll_tools_is_available_public_locale($candidate)) {
+            $locale = $candidate;
+        }
+    }
+    $restore = $locale !== '' ? ll_tools_flashcard_payload_enter_locale($locale) : null;
+    try {
+        ll_tools_wordset_page_send_lazy_cards(
+            $token, $payload, $wordset_id, $preview_limit, $offset, $requested_count,
+            $requested_category_ids, $requested_content_ids
+        );
+    } finally {
+        if (is_callable($restore)) {
+            $restore();
+        }
+    }
+}
+
+function ll_tools_wordset_page_send_lazy_cards(
+    string $token, ?array $payload, int $wordset_id, int $preview_limit, int $offset,
+    int $requested_count, array $requested_category_ids, array $requested_content_ids
+): void {
+    $specific_card_request = (!empty($requested_category_ids) || !empty($requested_content_ids));
     $used_fallback_payload = false;
     $reconciled_stale_payload = false;
     if (!is_array($payload) && $wordset_id > 0 && is_user_logged_in()) {

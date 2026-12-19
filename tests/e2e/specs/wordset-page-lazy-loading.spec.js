@@ -384,7 +384,7 @@ function buildConfig(options = {}) {
     modeSelfCheck: 'Self check',
     mainLessonLabel: 'Main lesson',
     openLessonLabel: 'Open lesson',
-    modeCategoryAria: '%s: %s'
+    modeCategoryAria: '%1$s: %2$s'
   }, options.i18n || {});
 
   return {
@@ -404,6 +404,7 @@ function buildConfig(options = {}) {
       settings: '/wordsets/lazy-wordset/settings/'
     },
     initialMainCategorySort: String(options.initialMainCategorySort || ''),
+    sortLocale: options.sortLocale || '',
     mainCategorySortCookieName: 'll_wordset_main_sort_test_77',
     progressIncludeHidden: false,
     categories,
@@ -681,7 +682,7 @@ async function mountWordsetPage(page, options = {}) {
 }
 
 test('lazy cards auto-load on scroll without rendering a load button', async ({ page }) => {
-  await mountWordsetPage(page);
+  await mountWordsetPage(page, { sortLocale: 'es_ES' });
 
   await expect(page.locator('[data-ll-wordset-load-more]')).toHaveCount(0);
   await expect(page.locator('.ll-wordset-card[data-cat-id]')).toHaveCount(1);
@@ -709,6 +710,38 @@ test('lazy cards auto-load on scroll without rendering a load button', async ({ 
 
   await expect(page.locator('.ll-wordset-card--lazy-placeholder')).toHaveCount(0);
   await expect(page.locator('[data-ll-wordset-lazy-root]')).toBeHidden();
+  expect(await page.evaluate(() => window.__llLazyAjaxCalls[0].page_locale)).toBe('es_ES');
+});
+
+test('lesson placeholders and search cards display localized names while both titles remain searchable', async ({ page }) => {
+  const quiz = {
+    ...allCategories[1],
+    name: 'Quiz 54.1',
+    translation: 'Prueba 54.1',
+    url: '/biblical-hebrew/quiz-54-1/',
+    preview_deferred: false,
+    preview: [{ label: 'Bed' }]
+  };
+  await mountWordsetPage(page, {
+    categories: [allCategories[0], quiz],
+    i18n: { selectCategoryAria: 'Seleccionar %s', modePractice: 'Practicar' }
+  });
+
+  const placeholder = page.locator('[data-ll-wordset-lazy-shell-id="22"]');
+  await expect(placeholder.locator('.ll-wordset-card__title')).toHaveText(quiz.translation);
+  const search = page.locator('[data-ll-wordset-page-search]');
+  const card = page.locator('.ll-wordset-card[data-cat-id="22"]');
+  for (const title of [quiz.translation, quiz.name]) {
+    await search.fill(title);
+    await expect(card).toBeVisible();
+    await expect(card.locator('.ll-wordset-card__title')).toHaveText(quiz.translation);
+    await expect(card.locator('.ll-wordset-card__heading')).toHaveAttribute('href', quiz.url);
+    await expect(card.locator('.ll-wordset-card__lesson-link')).toHaveAccessibleName(quiz.translation);
+    await expect(card.locator('.ll-wordset-card__select')).toHaveAttribute('aria-label', 'Seleccionar Prueba 54.1');
+    await expect(card.locator('[data-mode="practice"]')).toHaveAccessibleName('Practicar: Prueba 54.1');
+    await search.fill('unrelated');
+    await expect(card).toBeHidden();
+  }
 });
 
 test('client-rendered deferred category cards show useful shells before previews hydrate', async ({ page }) => {
@@ -950,6 +983,7 @@ test('wordset search removes manager add category card from result grid flow', a
 
 test('wordset search hydrates matching unloaded categories with real previews', async ({ page }) => {
   await mountWordsetPage(page, {
+    sortLocale: 'es_ES',
     lazyAjaxDelay: 300
   });
 
@@ -972,6 +1006,7 @@ test('wordset search hydrates matching unloaded categories with real previews', 
   await expect.poll(async () => {
     return page.evaluate(() => window.__llLazyAjaxCalls.map((call) => String(call.category_ids || '')));
   }).toContain('33');
+  expect(await page.evaluate(() => window.__llLazyAjaxCalls.find(call => call.category_ids === '33').page_locale)).toBe('es_ES');
 
   await expect(page.locator('.ll-wordset-card[data-cat-id="33"] .ll-wordset-preview-item--image img').first())
     .toHaveAttribute('src', 'https://example.test/travel-preview.jpg');

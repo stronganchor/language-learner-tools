@@ -1145,6 +1145,28 @@ function ll_tools_quiz_pages_catalog_query_page_batch(
     return ['rows' => $rows, 'has_more' => $has_more, 'complete' => $complete];
 }
 
+// Keep the stored category as the legacy translation fallback for remapped quiz pages.
+function ll_tools_quiz_pages_category_translation(
+    WP_Term $term, int $stored_term_id, array $wordset_ids, bool $use_translations, ?bool &$complete = null
+): string {
+    global $wpdb;
+    $label = ll_tools_get_category_display_name($term, [
+        'wordset_ids' => $wordset_ids,
+        'enable_translation' => $use_translations,
+    ], $complete);
+    if ($label !== html_entity_decode((string) $term->name, ENT_QUOTES, 'UTF-8')) {
+        return $label;
+    }
+    if ($use_translations && $stored_term_id > 0 && $stored_term_id !== (int) $term->term_id) {
+        $wpdb->last_error = '';
+        $legacy = get_term_meta($stored_term_id, 'term_translation', true);
+        $complete = $complete && $wpdb->last_error === '';
+        return html_entity_decode((string) $legacy, ENT_QUOTES, 'UTF-8');
+    }
+
+    return '';
+}
+
 /**
  * Materialize one bounded quiz-page row batch.
  *
@@ -1330,20 +1352,9 @@ function ll_tools_quiz_pages_catalog_build_items_for_page_rows(array $rows, arra
             $config = ['prompt_type' => 'audio', 'option_type' => 'image', 'learning_supported' => true, 'self_check_supported' => true, 'use_titles' => false];
         }
         $name = html_entity_decode((string) $term->name, ENT_QUOTES, 'UTF-8');
-        $translation = '';
-        if ($use_translations) {
-            $wpdb->last_error = '';
-            $translation_value = get_term_meta($term_id, 'term_translation', true);
-            $complete = $complete && $wpdb->last_error === '';
-            if (empty($translation_value) && $stored_term_id !== $term_id) {
-                $wpdb->last_error = '';
-                $translation_value = get_term_meta($stored_term_id, 'term_translation', true);
-                $complete = $complete && $wpdb->last_error === '';
-            }
-            if (!empty($translation_value)) {
-                $translation = html_entity_decode((string) $translation_value, ENT_QUOTES, 'UTF-8');
-            }
-        }
+        $label_complete = true;
+        $translation = ll_tools_quiz_pages_category_translation($term, $stored_term_id, $wordset_ids, $use_translations, $label_complete);
+        $complete = $complete && $label_complete;
 
         $wordset_slug = '';
         $wordset_id_for_item = 0;
@@ -1605,7 +1616,7 @@ function ll_tools_quiz_pages_catalog_refresh_event(string $scope_id): void {
     ll_tools_quiz_pages_catalog_schedule_refresh((array) $state['scope']);
 
     $old_user_id = (int) get_current_user_id();
-    $switched_locale = false;
+    $restore_locale = null;
     $reschedule_scope = null;
     try {
         $stored_scope = (array) $state['scope'];
@@ -1613,8 +1624,8 @@ function ll_tools_quiz_pages_catalog_refresh_event(string $scope_id): void {
             wp_set_current_user((int) ($stored_scope['user_id'] ?? 0));
         }
         $locale = (string) ($stored_scope['locale'] ?? '');
-        if ($locale !== '' && function_exists('switch_to_locale')) {
-            $switched_locale = switch_to_locale($locale);
+        if ($locale !== '') {
+            $restore_locale = ll_tools_flashcard_payload_enter_locale($locale);
         }
 
         $opts = is_array($stored_scope['opts'] ?? null) ? $stored_scope['opts'] : [];
@@ -1841,8 +1852,8 @@ function ll_tools_quiz_pages_catalog_refresh_event(string $scope_id): void {
         $current_state = get_option($state_option, []);
         $reschedule_scope = is_array($current_state['scope'] ?? null) ? $current_state['scope'] : null;
     } finally {
-        if ($switched_locale && function_exists('restore_previous_locale')) {
-            restore_previous_locale();
+        if (is_callable($restore_locale)) {
+            $restore_locale();
         }
         if (function_exists('wp_set_current_user')) {
             wp_set_current_user($old_user_id);
@@ -2153,14 +2164,7 @@ function ll_tools_quiz_pages_rebuild_catalog_data($opts = []) {
         $prompt_type = $config['prompt_type'] ?? 'audio';
 
         $name        = html_entity_decode($term->name, ENT_QUOTES, 'UTF-8');
-        $translation = '';
-        if ($use_translations) {
-            $t = get_term_meta($term_id, 'term_translation', true);
-            if (empty($t) && $stored_term_id > 0 && $stored_term_id !== $term_id) {
-                $t = get_term_meta($stored_term_id, 'term_translation', true);
-            }
-            if (!empty($t)) $translation = html_entity_decode($t, ENT_QUOTES, 'UTF-8');
-        }
+        $translation = ll_tools_quiz_pages_category_translation($term, $stored_term_id, $category_wordset_ids, $use_translations);
 
         // Determine wordset slug / id for this specific item (do NOT leak values across items)
         $wordset_slug = '';

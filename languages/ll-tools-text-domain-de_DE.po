@@ -30174,3 +30174,19 @@ msgstr "Der Ton konnte nicht abgespielt werden. Prüfe deine Verbindung und vers
 #: includes/pages/wordset-game-demos.php:502
 msgid "Practice progress is waiting to sync."
 msgstr "Die Synchronisierung deines Übungsfortschritts steht noch aus."
+
+#: includes/lib/zazaki-alphabet.php:56
+msgid "Zazaki alphabet"
+msgstr "Zazaki-Alphabet"
+
+#: includes/lib/zazaki-alphabet.php:57
+msgid "The alphabet could not be saved. Please try again."
+msgstr "Das Alphabet konnte nicht gespeichert werden. Versuch es noch einmal."
+
+#: includes/lib/zazaki-alphabet.php:58
+msgid "Finish saving your edits before switching alphabets."
+msgstr "Speichere deine Änderungen, bevor du das Alphabet wechselst."
+
+#: includes/lib/zazaki-alphabet.php:59
+msgid "Switching alphabets reloads the page. Discard unsaved changes?"
+msgstr "Beim Wechsel des Alphabets wird die Seite neu geladen. Ungespeicherte Änderungen verwerfen?"

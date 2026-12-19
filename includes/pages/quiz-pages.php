@@ -718,16 +718,17 @@ add_action('template_redirect', 'll_tools_quiz_page_enforce_category_access', 1)
  *
  * @param int|WP_Term $term
  * @param bool        $include_site_name  Append the site name (useful for share previews on embed pages).
+ * @param bool        $use_entity_translation Disable per-locale names when syncing the stored post title.
  * @return string
  */
-function ll_tools_get_quiz_title_for_term($term, bool $include_site_name = false) : string {
+function ll_tools_get_quiz_title_for_term($term, bool $include_site_name = false, bool $use_entity_translation = true) : string {
     if (!($term instanceof WP_Term)) {
         $term = get_term($term, 'word-category');
     }
     if (!($term instanceof WP_Term) || is_wp_error($term)) return '';
 
     $display_name = function_exists('ll_tools_get_category_display_name')
-        ? ll_tools_get_category_display_name($term)
+        ? ll_tools_get_category_display_name($term, ['use_entity_translation' => $use_entity_translation])
         : $term->name;
 
     $base_title = sprintf(__('Quiz: %s', 'll-tools-text-domain'), $display_name);
@@ -1144,7 +1145,7 @@ function ll_tools_get_or_create_quiz_page_for_category($term_id) {
     $trashed_pages = ll_tools_get_quiz_page_ids_for_category((int) $term->term_id, 'trash', true);
 
     $post_id = 0;
-    $title   = ll_tools_get_quiz_title_for_term($term);
+    $title   = ll_tools_get_quiz_title_for_term($term, false, false);
     $content = ll_tools_build_quiz_page_content($term);
 
     // If we have active (non-trashed) pages, use the first one

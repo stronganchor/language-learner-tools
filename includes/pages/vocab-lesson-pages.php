@@ -843,7 +843,7 @@ function ll_tools_vocab_lesson_build_slug(string $wordset_slug, string $category
 
 function ll_tools_get_vocab_lesson_title(WP_Term $category, WP_Term $wordset): string {
     $display_name = function_exists('ll_tools_get_category_display_name')
-        ? ll_tools_get_category_display_name($category, ['wordset_ids' => [(int) $wordset->term_id]])
+        ? ll_tools_get_category_display_name($category, ['wordset_ids' => [(int) $wordset->term_id], 'use_entity_translation' => false])
         : $category->name;
     $title = sprintf(
         __('Vocab: %1$s (%2$s)', 'll-tools-text-domain'),

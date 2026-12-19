@@ -85,7 +85,7 @@ async function mount(page, options = {}) {
   const summaryRow = {total:10,mastered:3,working:2,new:5,due:2,hard:1,starred:3,last_studied_at:'2026-09-02 12:00:00',
     next_category_id:1,learn_word_count:5,practice_category_id:2,due_category_id:3,days:30};
   const config = {view:'main',wordsetId:77,ajaxUrl:'/ajax',nonce:'',categories:catalog,isLoggedIn:!!options.signed,
-    curriculumLevels:{levels:options.groups || groups,nonce:'nonce',token:'scope',i18n:labels,
+    curriculumLevels:{levels:options.groups || groups,nonce:'nonce',token:'scope',i18n:{...labels,...options.levelLabels},
       games:options.games,gamesUrl:options.games ? '/games/' : undefined},
     state:{category_ids:ids},gender:{enabled:true,options:['Masculine','Feminine']},
     i18n:{selectAll:'Select all',deselectAll:'Deselect all',selectCategoryAria:'Select %s',selectionWordsOnly:'%d words',repeatLabel:'Repeat',nextSetLabel:'Next Set',modeCategoryAria:'%1$s: %2$s',quizModesTitle:options.quizTitle || 'Quiz modes',
@@ -211,8 +211,9 @@ async function mount(page, options = {}) {
         const ids=data.category_ids.split(',').map(Number);
         const html=ids.map(id=>{
           const urls=options.serverPreviews?.[id] || ['/thumbnail.svg','/thumbnail-two.svg'];
-          return existing(catalog.find(cat=>cat.id===id),
+          const card=existing(catalog.find(cat=>cat.id===id),
             urls.map(src=>'<span class="ll-wordset-preview-item ll-wordset-preview-item--image"><img src="'+src+'" alt=""></span>').join(''));
+          return options.lazyBadge ? card.replace('</h2>', '</h2>'+options.lazyBadge) : card;
         }).join('');
         return route.fulfill({json:{success:true,data:{category_ids:ids,html}}});
       }
@@ -572,6 +573,20 @@ test('personalized cards retry preparing summaries, expose review scopes, and au
   expect(reqs.filter(r=>r.operation==='interval').map(r=>[r.level,r.days])).toEqual([['1','45']]);
   expect(reqs.filter(r=>r.action==='ll_user_study_recommendation')).toHaveLength(0);
   expect(messages).toEqual([]);
+});
+
+test('lazy lesson badges keep the page language when AJAX renders in another locale', async ({page}) => {
+  await page.setViewportSize({width:390,height:664});
+  await mount(page, {
+    sparse:true, levelLabels:{level:'Nivel %d'}, groups:[{...groups[1],level:54}],
+    lazyBadge:'<span class="ll-wordset-level-badge" data-ll-level-badge="54">Level 54</span>'
+  });
+  await page.getByRole('button',{name:'Browse lessons · Nivel 54'}).click();
+  await expect(page.locator('[data-ll-wordset-levels] .ll-level-title')).toHaveText('Nivel 54');
+  const lesson=page.locator('[data-ll-wordset-main-grid] article[data-cat-id="15"]');
+  await expect(lesson.locator('.ll-wordset-card__preview img')).toHaveCount(2);
+  await expect(lesson.locator('[data-ll-level-badge="54"]')).toHaveText('Nivel 54');
+  await expect(lesson.locator('.ll-wordset-card__title')).toHaveText('Everyday Expressions');
 });
 
 test('keyboard pagination focuses the newly visible lessons and a scoped sparse browse hydrates only matching IDs',async({page})=>{

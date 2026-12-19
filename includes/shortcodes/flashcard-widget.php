@@ -263,7 +263,7 @@ function ll_flashcards_get_processed_categories_cached(
         'viewer' => (int) get_current_user_id(),
         'capabilities' => wp_get_current_user()->allcaps,
         'locale' => get_locale(),
-        'schema' => 9,
+        'schema' => 10,
     ]));
     $cache_group = 'll_tools_flashcards';
     // Versioned, bounded pieces are reusable when a different category changes.
@@ -1562,9 +1562,12 @@ function ll_process_categories(
         // Keep legacy name "mode" for frontend compatibility (now represents the option type)
         $mode = $option_type;
 
-        $translation = $use_translations
-            ? ( get_term_meta($category->term_id, 'term_translation', true) ?: $category->name )
-            : $category->name;
+        $label_complete = true;
+        $translation = ll_tools_get_category_display_name($category, [
+            'wordset_ids' => $wordset_ids,
+            'enable_translation' => $use_translations,
+        ], $label_complete);
+        $complete = $complete && $label_complete;
 
         $aspect_bucket = function_exists('ll_tools_get_category_aspect_bucket_key')
             ? (string) ll_tools_get_category_aspect_bucket_key((int) $category->term_id)

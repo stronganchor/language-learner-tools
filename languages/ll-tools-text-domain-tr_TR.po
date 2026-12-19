@@ -30162,3 +30162,19 @@ msgstr "Ses çalınamadı. Bağlantını kontrol edip tekrar dene."
 #: includes/pages/wordset-game-demos.php:502
 msgid "Practice progress is waiting to sync."
 msgstr "Alıştırma ilerlemen eşitlenmeyi bekliyor."
+
+#: includes/lib/zazaki-alphabet.php:56
+msgid "Zazaki alphabet"
+msgstr "Zazaca alfabesi"
+
+#: includes/lib/zazaki-alphabet.php:57
+msgid "The alphabet could not be saved. Please try again."
+msgstr "Alfabe kaydedilemedi. Lütfen yeniden dene."
+
+#: includes/lib/zazaki-alphabet.php:58
+msgid "Finish saving your edits before switching alphabets."
+msgstr "Alfabeyi değiştirmeden önce düzenlemelerini kaydet."
+
+#: includes/lib/zazaki-alphabet.php:59
+msgid "Switching alphabets reloads the page. Discard unsaved changes?"
+msgstr "Alfabe değişince sayfa yenilenir. Kaydedilmemiş değişiklikler silinsin mi?"

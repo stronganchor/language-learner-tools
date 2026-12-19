@@ -343,6 +343,33 @@ final class WordsetPageLazyCardsAjaxTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_lazy_card_badge_uses_the_saved_public_page_locale_then_restores_the_ajax_locale(): void
+    {
+        $fixture = $this->createWordsetFixture();
+        $wordset_id = (int) $fixture['wordset_id'];
+        $payload = ll_tools_wordset_page_build_lazy_cards_fallback_payload($wordset_id);
+        $this->assertSame(get_locale(), $payload['locale']);
+        $payload['locale'] = 'es_ES';
+        $id = (int) $payload['cards'][0]['data']['id'];
+        $payload['cards'][0]['data']['name'] = 'Prueba 54.1';
+        $payload['render_context']['curriculum_category_levels'] = [$id => 54];
+        $token = ll_tools_wordset_page_store_lazy_cards_payload($payload);
+        $this->assertNotSame('', $token);
+        $original = get_locale();
+        $result = $this->postLazyCardsAjax([
+            'nonce' => wp_create_nonce('ll_tools_wordset_page_lazy_cards'),
+            'token' => $token,
+            'wordset_id' => $wordset_id,
+            'page_locale' => 'de_DE',
+            'category_ids' => [$id],
+        ]);
+        $this->assertSame($original, get_locale());
+        $this->assertTrue($result['success']);
+        $this->assertStringContainsString('Prueba 54.1', $result['data']['html']);
+        $this->assertStringContainsString('Nivel 54', $result['data']['html']);
+        $this->assertStringNotContainsString('Level 54', $result['data']['html']);
+    }
+
     public function test_ajax_rebuilds_lazy_cards_when_cached_payload_is_missing(): void
     {
         $fixture = $this->createWordsetFixture();

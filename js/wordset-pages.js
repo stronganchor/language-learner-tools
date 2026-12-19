@@ -1378,7 +1378,7 @@
         if (inline && !categoryId) {
             return '';
         }
-        const catName = String(cat.name || cat.translation || '').trim();
+        const catName = categoryDisplayLabel(cat);
         const previewAspectRatio = wordsetCategoryPreviewAspect(cat);
         const previewStyle = previewAspectRatio
             ? ' style="--ll-wordset-preview-aspect: ' + escapeHtml(previewAspectRatio) + ';"'
@@ -3355,7 +3355,7 @@
             if ((parseInt(cat.id, 10) || 0) === cid) {
                 return {
                     id: cid,
-                    label: String(cat.translation || cat.name || ''),
+                    label: categoryDisplayLabel(cat),
                     name: String(cat.name || ''),
                     url: String(cat.url || ''),
                     preview: Array.isArray(cat.preview) ? cat.preview.slice(0, 2) : []
@@ -4903,7 +4903,7 @@
         sorted.forEach(function (cat) {
             const cid = parseInt(cat && cat.id, 10) || 0;
             if (!cid) { return; }
-            const label = String(cat.translation || cat.name || '').trim();
+            const label = categoryDisplayLabel(cat);
             if (!label) { return; }
             const counted = getProgressWordFilterCount(serverCategoryCounts, cid);
             const count = counted !== null ? counted : (categoryCounts[cid] || 0);
@@ -8394,10 +8394,14 @@
         });
     }
 
-    function getCategoryLabel(catId) {
-        const cat = getCategoryById(catId);
+    // Keep the original name for quiz requests and use the UI language for labels.
+    function categoryDisplayLabel(cat) {
         if (!cat) { return ''; }
-        return String(cat.translation || cat.name || '');
+        return String(cat.translation || '').trim() || String(cat.name || '').trim();
+    }
+
+    function getCategoryLabel(catId) {
+        return categoryDisplayLabel(getCategoryById(catId));
     }
 
     function priorityFocusLabel(focus) {
@@ -9840,7 +9844,7 @@
             return '';
         }
 
-        const catName = String(cat.name || cat.translation || '').trim();
+        const catName = categoryDisplayLabel(cat);
         const hideAria = formatTemplate(i18n.hideCategoryAria || '', [catName]);
         const deletionStatus = String(cat.deletion_status || '').trim();
         const deletionActive = deletionStatus === 'running' || deletionStatus === 'failed';
@@ -9925,7 +9929,7 @@
         const progressLookup = (opts.progressLookup && typeof opts.progressLookup === 'object') ? opts.progressLookup : {};
         const starredLookup = (opts.starredLookup && typeof opts.starredLookup === 'object') ? opts.starredLookup : {};
         const temporarySearchCard = !!opts.temporarySearchCard;
-        const catName = String(cat.name || cat.translation || '').trim();
+        const catName = categoryDisplayLabel(cat);
         const rawCatUrl = String(cat.url || '').trim();
         const catUrl = rawCatUrl || '#';
         const isVirtualCategory = !!cat.is_virtual_category;
@@ -10637,6 +10641,7 @@
     function requestWordsetCardsById(ids, lessonIds, previewLimit) {
         const requestData = {
             action: 'll_tools_wordset_page_lazy_cards',
+            page_locale: cfg.sortLocale || '',
             nonce: lazyCardsNonce,
             token: lazyCardsToken,
             wordset_id: lazyCardsWordsetId,
@@ -11614,6 +11619,7 @@
             dataType: 'json',
             data: {
                 action: 'll_tools_wordset_page_lazy_cards',
+                page_locale: cfg.sortLocale || '',
                 nonce: lazyCardsNonce,
                 token: lazyCardsToken,
                 wordset_id: lazyCardsWordsetId,
@@ -14213,17 +14219,7 @@
         if (out.length < max) {
             ids.forEach(function (id) {
                 if (out.length >= max) { return; }
-                const cat = getCategoryById(id);
-                if (!cat || typeof cat !== 'object') { return; }
-                const translation = String(cat.translation || '').trim();
-                const name = String(cat.name || '').trim();
-                if (translation) {
-                    pushText(translation);
-                }
-                if (out.length >= max) { return; }
-                if (name && name.toLowerCase() !== translation.toLowerCase()) {
-                    pushText(name);
-                }
+                pushText(getCategoryLabel(id));
             });
         }
 

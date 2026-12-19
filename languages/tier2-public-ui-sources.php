@@ -360,6 +360,7 @@ return [
                 'll_tools_wordset_page_render_settings_queue',
                 'll_tools_wordset_page_handle_category_search_ajax',
                 'll_tools_wordset_page_handle_lazy_cards_ajax',
+                'll_tools_wordset_page_send_lazy_cards',
             ],
             'regions' => [
                 [

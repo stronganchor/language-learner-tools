@@ -1842,10 +1842,16 @@
                 const level = node.hasAttribute('data-cat-id') ? categoryLevels.get(Number(node.dataset.catId)) : contentLevels.get(Number(node.dataset.lessonId));
                 const existing = node.querySelector('[data-ll-level-badge]');
                 if (!level) { existing?.remove(); return; }
-                if (existing) return;
+                // Cached or lazy card HTML can arrive in a different locale from the open page.
+                const title = label(level);
+                if (existing) {
+                    if (existing.textContent !== title) existing.textContent = title;
+                    if (existing.dataset.llLevelBadge !== String(level)) existing.dataset.llLevelBadge = String(level);
+                    return;
+                }
                 const heading = node.querySelector('.ll-wordset-card__heading');
                 if (!heading) return;
-                const badge = element('span','ll-wordset-level-badge',label(level));
+                const badge = element('span','ll-wordset-level-badge',title);
                 badge.dataset.llLevelBadge = String(level);
                 heading.append(badge);
             });

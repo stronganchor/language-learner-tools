@@ -25,6 +25,55 @@ final class QuizPagesShortcodeTranslationTest extends LL_Tools_TestCase
         parent::tearDown();
     }
 
+    public function test_saved_lesson_names_follow_the_public_locale_without_renaming_the_category(): void
+    {
+        $fixture = $this->createQuizPageFixture();
+        $this->assertIsArray(wp_update_term($fixture['category_id'], 'word-category', ['name' => 'Quiz 54.1']));
+        ll_tools_save_entity_translations('term', $fixture['category_id'], [
+            'es_ES' => ['name' => 'Un día en casa'],
+            'fr' => ['name' => 'Une journée à la maison'],
+        ]);
+        $term = get_term($fixture['category_id'], 'word-category');
+        $wordset = get_term($fixture['wordset_id'], 'wordset');
+        $opts = ['wordset_ids' => [$fixture['wordset_id']], 'enable_translation' => false];
+
+        $this->assertSame('Quiz 54.1', ll_tools_get_category_display_name($term, $opts));
+        $this->assertSame('Un día en casa', ll_tools_get_category_display_name($term, $opts + ['site_language' => 'es_ES']));
+        $this->assertSame('Une journée à la maison', ll_tools_get_category_display_name($term, $opts + ['site_language' => 'fr_FR']));
+
+        $restore = ll_tools_flashcard_payload_enter_locale('es_ES');
+        $this->assertIsCallable($restore);
+        try {
+            $this->assertSame('Un día en casa', ll_tools_get_category_display_name($term, $opts));
+            $this->assertStringContainsString('Quiz 54.1', ll_tools_get_vocab_lesson_title($term, $wordset));
+            $rows = ll_flashcards_get_processed_categories_cached([$term], false, 1, [$fixture['wordset_id']]);
+            $this->assertSame('Un día en casa', $rows[0]['translation']);
+            $this->assertSame('Quiz 54.1', $rows[0]['name']);
+            $this->assertSame($term->slug, $rows[0]['slug']);
+            $items = ll_tools_quiz_pages_rebuild_catalog_data(['wordset' => $wordset->slug]);
+            $this->assertSame('Un día en casa', $items[0]['display_name']);
+        } finally {
+            $restore();
+        }
+        $this->assertSame('Quiz 54.1', ll_tools_get_category_display_name($term, $opts));
+        $this->assertSame('Quiz 54.1', get_term($term->term_id)->name);
+    }
+
+    public function test_per_locale_names_take_precedence_over_the_legacy_single_translation(): void
+    {
+        $id = self::factory()->term->create(['taxonomy' => 'word-category', 'name' => 'Quiz 12.1']);
+        update_term_meta($id, 'term_translation', 'Repaso');
+        $opts = ['site_language' => 'es_ES', 'enable_translation' => true, 'target_language' => 'es'];
+        $this->assertSame('Repaso', ll_tools_get_category_display_name($id, $opts));
+        ll_tools_save_entity_translations('term', $id, ['es_ES' => ['name' => 'Los verbos']]);
+        $this->assertSame('Los verbos', ll_tools_get_category_display_name($id, $opts));
+
+        $post = self::factory()->post->create_and_get(['post_type' => 'll_content_lesson', 'post_title' => 'Quiz 12.1']);
+        $this->assertSame('Quiz 12.1', ll_tools_get_lesson_display_title($post, ['locale' => 'es_ES']));
+        ll_tools_save_entity_translations('post', $post->ID, ['es' => ['title' => 'Verbos en pasado']]);
+        $this->assertSame('Verbos en pasado', ll_tools_get_lesson_display_title($post, ['locale' => 'es_ES']));
+    }
+
     public function test_quiz_pages_data_uses_translated_category_display_name_without_warning(): void
     {
         $fixture = $this->createQuizPageFixture();
