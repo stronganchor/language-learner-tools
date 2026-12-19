@@ -27,11 +27,6 @@
             duplicates: new Map([[1, '']]),
             reprocess: new Map([[1, '']])
         },
-        globalOptions: {
-            enableTrim: true,
-            enableNoise: true,
-            enableLoudness: true
-        },
         recordingTypes: [],
         recordingTypeIcons: {},
         wordSavingWordIds: new Set()
@@ -201,7 +196,7 @@
     function setProcessingState(isProcessing) {
         state.processing = !!isProcessing;
 
-        document.querySelectorAll('#ll-delete-all-review, .ll-delete-review-btn, .ll-remove-review-btn, .ll-delete-recording').forEach(button => {
+        document.querySelectorAll('#ll-enable-trim, #ll-enable-noise, #ll-enable-loudness, #ll-delete-all-review, .ll-delete-review-btn, .ll-remove-review-btn, .ll-delete-recording').forEach(button => {
             if (state.processing) {
                 button.dataset.llProcessingWasDisabled = button.disabled ? '1' : '0';
                 button.disabled = true;
@@ -1070,26 +1065,6 @@
         const processBtn = document.getElementById('ll-process-selected');
         const deleteBtn = document.getElementById('ll-delete-selected');
 
-        const enableTrim = document.getElementById('ll-enable-trim');
-        const enableNoise = document.getElementById('ll-enable-noise');
-        const enableLoudness = document.getElementById('ll-enable-loudness');
-
-        if (enableTrim) {
-            enableTrim.addEventListener('change', (e) => {
-                state.globalOptions.enableTrim = e.target.checked;
-            });
-        }
-        if (enableNoise) {
-            enableNoise.addEventListener('change', (e) => {
-                state.globalOptions.enableNoise = e.target.checked;
-            });
-        }
-        if (enableLoudness) {
-            enableLoudness.addEventListener('change', (e) => {
-                state.globalOptions.enableLoudness = e.target.checked;
-            });
-        }
-
         if (selectAll) {
             selectAll.addEventListener('click', () => {
                 const activeCheckboxes = getActiveCheckboxes();
@@ -1251,6 +1226,11 @@
                 return;
             }
         }
+        const batchOptions = {
+            enableTrim: document.getElementById('ll-enable-trim')?.checked ?? true,
+            enableNoise: document.getElementById('ll-enable-noise')?.checked ?? true,
+            enableLoudness: document.getElementById('ll-enable-loudness')?.checked ?? true
+        };
         setProcessingState(true);
         if (processBtn) processBtn.disabled = true;
 
@@ -1267,7 +1247,7 @@
                     );
                 }
 
-                const processedData = await processAudioFile(recording.audioUrl, state.globalOptions);
+                const processedData = await processAudioFile(recording.audioUrl, batchOptions);
 
                 state.reviewData.set(recording.id, {
                     recording: recording,
@@ -1275,7 +1255,7 @@
                     processedBuffer: processedData.processedBuffer,
                     trimStart: processedData.trimStart,
                     trimEnd: processedData.trimEnd,
-                    options: { ...state.globalOptions },
+                    options: { ...batchOptions },
                     selectedRecordingType: recording.recordingType || ''
                 });
 

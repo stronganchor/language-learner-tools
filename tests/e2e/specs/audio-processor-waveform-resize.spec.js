@@ -325,6 +325,28 @@ test('shared loudness control handles a 400 ms stereo clip, faint noise and isol
   expect(values.half).toBeCloseTo(-0.5, 6);
 });
 
+test('initial processing uses one snapshot of the displayed settings for both audio and review', async ({ page }) => {
+  await mountQueue(page);
+  // A browser can restore a checkbox without dispatching change.
+  await page.locator('#ll-enable-trim').evaluate(input => { input.checked = false; });
+  await page.locator('.ll-recording-checkbox').check();
+  await page.locator('#ll-process-selected').click();
+  await expect.poll(() => page.evaluate(() => window.audioTest.renders.length)).toBe(1);
+  await expect(page.locator('#ll-enable-noise')).toBeDisabled({ timeout: 1500 });
+  await page.evaluate(() => {
+    const noise = document.querySelector('#ll-enable-noise');
+    noise.checked = false;
+    noise.dispatchEvent(new Event('change'));
+    window.audioTest.renders[0]();
+  });
+  await expect(page.locator('.ll-file-noise')).toBeChecked({ timeout: 5000 });
+  await expect(page.locator('.ll-file-trim')).not.toBeChecked();
+  await page.locator('#ll-save-all').click();
+  await expect.poll(() => page.evaluate(() => window.audioTest.uploads)).toEqual([
+    { trim: '0', noise: '1', samples: 10000 },
+  ]);
+});
+
 test('a late review render cannot replace the current playback or its saved settings', async ({ page }) => {
   await mountQueue(page);
   await processRecording(page);
