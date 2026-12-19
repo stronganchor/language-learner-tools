@@ -119,7 +119,8 @@ function ll_enqueue_audio_processor_assets($hook) {
     }
 
     ll_enqueue_asset_by_timestamp('/css/audio-processor.css', 'll-audio-processor-css');
-    ll_enqueue_asset_by_timestamp('/js/audio-processor.js', 'll-audio-processor-js', [], true);
+    ll_enqueue_asset_by_timestamp('/js/audio-loudness.js', 'll-tools-audio-loudness', [], true);
+    ll_enqueue_asset_by_timestamp('/js/audio-processor.js', 'll-audio-processor-js', ['ll-tools-audio-loudness'], true);
 
     wp_localize_script('ll-audio-processor-js', 'llAudioProcessor', [
         'ajaxUrl' => admin_url('admin-ajax.php'),

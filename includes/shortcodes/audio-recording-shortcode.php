@@ -9106,7 +9106,8 @@ function ll_enqueue_recording_assets($auto_process_recordings = false) {
     }
 
     ll_enqueue_asset_by_timestamp('/js/locale-sort.js', 'll-tools-locale-sort', [], true);
-    ll_enqueue_asset_by_timestamp('/js/audio-recorder.js', 'll-audio-recorder', ['ll-tools-locale-sort'], true);
+    ll_enqueue_asset_by_timestamp('/js/audio-loudness.js', 'll-tools-audio-loudness', [], true);
+    ll_enqueue_asset_by_timestamp('/js/audio-recorder.js', 'll-audio-recorder', ['ll-tools-locale-sort', 'll-tools-audio-loudness'], true);
 }
 
 /**

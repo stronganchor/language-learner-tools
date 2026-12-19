@@ -37,7 +37,6 @@
         wordSavingWordIds: new Set()
     };
 
-    const TARGET_LUFS = -18.0;
     const i18n = (window.llAudioProcessor && window.llAudioProcessor.i18n && typeof window.llAudioProcessor.i18n === 'object')
         ? window.llAudioProcessor.i18n
         : {};
@@ -1380,7 +1379,7 @@
         }
 
         if (options.enableLoudness) {
-            processedBuffer = await normalizeLoudness(processedBuffer);
+            processedBuffer = window.llToolsNormalizeLoudness(state.audioContext, processedBuffer);
         }
 
         return {
@@ -1485,71 +1484,6 @@
         } finally {
             window.clearTimeout(timeoutId);
         }
-    }
-
-    async function normalizeLoudness(audioBuffer) {
-        const currentLUFS = calculateLUFS(audioBuffer);
-        const targetGain = Math.pow(10, (TARGET_LUFS - currentLUFS) / 20);
-
-        const normalizedBuffer = state.audioContext.createBuffer(
-            audioBuffer.numberOfChannels,
-            audioBuffer.length,
-            audioBuffer.sampleRate
-        );
-
-        for (let channel = 0; channel < audioBuffer.numberOfChannels; channel++) {
-            const sourceData = audioBuffer.getChannelData(channel);
-            const targetData = normalizedBuffer.getChannelData(channel);
-            for (let i = 0; i < sourceData.length; i++) {
-                targetData[i] = Math.max(-1, Math.min(1, sourceData[i] * targetGain));
-            }
-        }
-
-        return normalizedBuffer;
-    }
-
-    function calculateLUFS(audioBuffer) {
-        const sampleRate = audioBuffer.sampleRate;
-        const channelData = audioBuffer.getChannelData(0);
-
-        const blockSize = Math.floor(0.4 * sampleRate);
-        const hopSize = Math.floor(0.1 * sampleRate);
-
-        const gatingThreshold = -70;
-        const relativeThreshold = -10;
-
-        let blockLoudnesses = [];
-
-        for (let i = 0; i + blockSize < channelData.length; i += hopSize) {
-            let sumSquares = 0;
-            for (let j = 0; j < blockSize; j++) {
-                const sample = channelData[i + j];
-                sumSquares += sample * sample;
-            }
-
-            const meanSquare = sumSquares / blockSize;
-            const loudness = -0.691 + 10 * Math.log10(meanSquare);
-
-            if (loudness > gatingThreshold) {
-                blockLoudnesses.push(loudness);
-            }
-        }
-
-        if (blockLoudnesses.length === 0) {
-            return -70;
-        }
-
-        const avgLoudness = blockLoudnesses.reduce((a, b) => a + b, 0) / blockLoudnesses.length;
-        const relThreshold = avgLoudness + relativeThreshold;
-
-        const gatedLoudnesses = blockLoudnesses.filter(l => l >= relThreshold);
-
-        if (gatedLoudnesses.length === 0) {
-            return avgLoudness;
-        }
-
-        const gatedAvg = gatedLoudnesses.reduce((a, b) => a + b, 0) / gatedLoudnesses.length;
-        return gatedAvg;
     }
 
     function showReviewInterface() {
@@ -2045,7 +1979,7 @@
                     if (!renderIsCurrent()) return false;
                 }
                 if (enableLoudness) {
-                    processedBuffer = await normalizeLoudness(processedBuffer);
+                    processedBuffer = window.llToolsNormalizeLoudness(state.audioContext, processedBuffer);
                 }
                 if (!renderIsCurrent()) return false;
 
@@ -2701,9 +2635,7 @@
             try {
                 const rendered = data.previewFailed ? await updateProcessedAudio(postId, data) : await data.previewRender;
                 if (rendered === false) return t('savePrepareError', 'Could not prepare this recording. Try again.');
-                let finalBuffer = data.processedBuffer;
-                if (data.options.enableLoudness) finalBuffer = await normalizeLoudness(finalBuffer);
-                data.saveForm = await buildProcessedAudioSaveForm(postId, data, finalBuffer);
+                data.saveForm = await buildProcessedAudioSaveForm(postId, data, data.processedBuffer);
             } catch (error) {
                 console.error(`Failed to prepare ${data.recording.title} for saving:`, error);
                 return t('savePrepareError', 'Could not prepare this recording. Try again.');

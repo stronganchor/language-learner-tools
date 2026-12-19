@@ -3946,6 +3946,8 @@ function ll_tools_word_grid_enqueue_frontend_assets_for_context(array $context, 
 
     $deps = ['jquery'];
     if ($can_edit_words) {
+        ll_enqueue_asset_by_timestamp('/js/audio-loudness.js', 'll-tools-audio-loudness', [], true);
+        $deps[] = 'll-tools-audio-loudness';
         $deps[] = 'jquery-ui-autocomplete';
         if (ll_tools_word_grid_is_lesson_context($context)) {
             $deps[] = 'jquery-ui-sortable';
@@ -3982,7 +3984,9 @@ function ll_tools_word_edit_modal_enqueue_assets(
         $context = ll_tools_word_grid_resolve_context($context_args);
         ll_tools_word_grid_enqueue_frontend_assets_for_context($context);
     }
-    ll_enqueue_asset_by_timestamp('/js/word-edit-modal.js', 'll-tools-word-edit-modal', ['jquery', 'll-tools-word-grid'], true);
+    // Deferred lessons enqueue the read-only grid separately from the editor.
+    ll_enqueue_asset_by_timestamp('/js/audio-loudness.js', 'll-tools-audio-loudness', [], true);
+    ll_enqueue_asset_by_timestamp('/js/word-edit-modal.js', 'll-tools-word-edit-modal', ['jquery', 'll-tools-word-grid', 'll-tools-audio-loudness'], true);
     ll_tools_word_copy_enqueue_assets($wordset_id);
     wp_localize_script('ll-tools-word-edit-modal', 'llToolsWordEditModalData', [
         'ajaxUrl' => admin_url('admin-ajax.php'),

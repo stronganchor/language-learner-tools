@@ -186,6 +186,7 @@ async function mountQueue(page, width = 900) {
   });
   await page.addStyleTag({ content: audioProcessorCssSource });
   await installAudioProcessorFakes(page);
+  await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/audio-loudness.js') });
   await page.addScriptTag({ path: audioProcessorJsPath });
   await page.evaluate(() => {
     document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));
@@ -244,6 +245,84 @@ test('audio processor waveform redraws to the resized review width without drift
   expect(resized.containerWidth).toBeLessThan(initial.containerWidth);
   expect(Math.abs(resized.startOffset - resized.expectedStartOffset)).toBeLessThanOrEqual(1.5);
   expect(Math.abs(resized.endOffset - resized.expectedEndOffset)).toBeLessThanOrEqual(1.5);
+});
+
+test('a short spoken word keeps its dynamics and the upload matches the normalized preview', async ({ page }) => {
+  await mountQueue(page);
+  await page.evaluate(() => {
+    const normalize = window.llToolsNormalizeLoudness;
+    window.audioTest.normalizations = 0;
+    window.llToolsNormalizeLoudness = (...args) => {
+      window.audioTest.normalizations++;
+      return normalize(...args);
+    };
+    window.AudioContext.prototype.decodeAudioData = async function () {
+      const audio = this.createBuffer(1, 2400, 8000); // 300 ms
+      const samples = audio.getChannelData(0);
+      for (let i = 0; i < samples.length; ++i) {
+        samples[i] = (i % 2 ? -1 : 1) * (i < 1200 ? 0.25 : 0.5);
+      }
+      return audio;
+    };
+    const createUrl = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = blob => {
+      window.audioTest.preview = blob;
+      return createUrl(blob);
+    };
+    const fetch = window.fetch;
+    window.fetch = (url, options) => {
+      if (options.body?.get('action') === 'll_save_processed_audio') {
+        window.audioTest.upload = options.body.get('audio');
+      }
+      return fetch(url, options);
+    };
+  });
+  await page.locator('#ll-enable-trim').uncheck();
+  await page.locator('#ll-enable-noise').uncheck();
+  await page.locator('.ll-recording-checkbox').check();
+  await page.locator('#ll-process-selected').click();
+  await expect(page.locator('.ll-review-file')).toBeVisible({ timeout: 5000 });
+  const preview = await page.evaluate(async () => {
+    const wav = new DataView(await window.audioTest.preview.arrayBuffer());
+    return [wav.getInt16(44, true), wav.getInt16(44 + 1200 * 2, true)];
+  });
+  expect(preview[0]).toBeGreaterThan(2500);
+  expect(preview[0]).toBeLessThan(3000);
+  expect(Math.abs(preview[1] - 2 * preview[0])).toBeLessThanOrEqual(1);
+  await page.locator('#ll-save-all').click();
+  await expect(page.locator('.ll-review-file')).toHaveCount(0);
+  expect(await page.evaluate(() => window.audioTest.normalizations)).toBe(1);
+  expect(await page.evaluate(async () => {
+    const { preview, upload } = window.audioTest;
+    const before = new Uint8Array(await preview.arrayBuffer());
+    const after = new Uint8Array(await upload.arrayBuffer());
+    return before.length === after.length && before.every((value, i) => value === after[i]);
+  })).toBe(true);
+});
+
+test('shared loudness control handles a 400 ms stereo clip, faint noise and isolated peaks', async ({ page }) => {
+  await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/audio-loudness.js') });
+  const values = await page.evaluate(() => {
+    const context = new OfflineAudioContext(2, 3200, 8000);
+    const input = context.createBuffer(2, 3200, 8000);
+    const right = input.getChannelData(1);
+    const normalize = () => window.llToolsNormalizeLoudness(context, input).getChannelData(1);
+    right.fill(0.5);
+    const word = normalize()[0];
+    const original = right[0];
+    right.fill(0.0001);
+    const noise = normalize()[0];
+    right.fill(0.01);
+    right[100] = 0.75;
+    right[101] = -0.375;
+    const peaks = normalize();
+    return { word, original, noise, peak: peaks[100], half: peaks[101] };
+  });
+  expect(values.original).toBe(0.5);
+  expect(values.word).toBeCloseTo(0.1363, 3);
+  expect(values.noise).toBeCloseTo(0.0001, 7);
+  expect(values.peak).toBeCloseTo(1, 6);
+  expect(values.half).toBeCloseTo(-0.5, 6);
 });
 
 test('a late review render cannot replace the current playback or its saved settings', async ({ page }) => {

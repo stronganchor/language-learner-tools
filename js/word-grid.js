@@ -2013,7 +2013,6 @@
         secondaryTextModifiers: editI18n.secondaryTextModifiers || editI18n.ipaModifiers || 'Diacritics and signs',
         secondaryTextWordset: editI18n.secondaryTextWordset || editI18n.ipaWordset || 'Wordset symbols'
     };
-    const lessonEditTargetLufs = -18.0;
     let lessonEditAudioContext = null;
 
     function ensureLessonEditAudioContext() {
@@ -2492,53 +2491,6 @@
         lowpass.connect(offlineContext.destination);
         source.start();
         return await offlineContext.startRendering();
-    }
-
-    function calculateLessonEditLufs(audioBuffer) {
-        const sampleRate = audioBuffer.sampleRate;
-        const channelData = audioBuffer.getChannelData(0);
-        const blockSize = Math.max(1, Math.floor(0.4 * sampleRate));
-        const hopSize = Math.max(1, Math.floor(0.1 * sampleRate));
-        const gatingThreshold = -70;
-        const relativeThreshold = -10;
-        const blockLoudnesses = [];
-
-        for (let i = 0; i + blockSize < channelData.length; i += hopSize) {
-            let sumSquares = 0;
-            for (let j = 0; j < blockSize; j++) {
-                const sample = channelData[i + j];
-                sumSquares += sample * sample;
-            }
-            const meanSquare = sumSquares / blockSize;
-            if (meanSquare <= 0) { continue; }
-            const loudness = -0.691 + 10 * Math.log10(meanSquare);
-            if (loudness > gatingThreshold) {
-                blockLoudnesses.push(loudness);
-            }
-        }
-
-        if (!blockLoudnesses.length) { return -70; }
-        const avgLoudness = blockLoudnesses.reduce(function (a, b) { return a + b; }, 0) / blockLoudnesses.length;
-        const relThreshold = avgLoudness + relativeThreshold;
-        const gated = blockLoudnesses.filter(function (loudness) { return loudness >= relThreshold; });
-        if (!gated.length) { return avgLoudness; }
-        return gated.reduce(function (a, b) { return a + b; }, 0) / gated.length;
-    }
-
-    function normalizeLessonEditLoudness(ctx, audioBuffer) {
-        const currentLufs = calculateLessonEditLufs(audioBuffer);
-        const targetGain = Math.pow(10, (lessonEditTargetLufs - currentLufs) / 20);
-        const normalizedBuffer = ctx.createBuffer(audioBuffer.numberOfChannels, audioBuffer.length, audioBuffer.sampleRate);
-
-        for (let channel = 0; channel < audioBuffer.numberOfChannels; channel++) {
-            const sourceData = audioBuffer.getChannelData(channel);
-            const targetData = normalizedBuffer.getChannelData(channel);
-            for (let i = 0; i < sourceData.length; i++) {
-                targetData[i] = Math.max(-1, Math.min(1, sourceData[i] * targetGain));
-            }
-        }
-
-        return normalizedBuffer;
     }
 
     function lessonEditAudioBufferToWav(audioBuffer) {
@@ -4220,7 +4172,7 @@
             processedBuffer = await reduceLessonEditNoise(processedBuffer);
         }
         if (options.enableLoudness) {
-            processedBuffer = normalizeLessonEditLoudness(ctx, processedBuffer);
+            processedBuffer = window.llToolsNormalizeLoudness(ctx, processedBuffer);
         }
 
         return {
