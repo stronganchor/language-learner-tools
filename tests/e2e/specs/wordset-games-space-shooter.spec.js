@@ -3252,6 +3252,58 @@ test('play opens a fullscreen game popup without page chrome', async ({ page }) 
   await closeRunPopup(page);
 });
 
+test('game keyboard focus stays in the run or pause overlay and returns to Play on exit', async ({ page }) => {
+  await mountGamesPage(page, { isLoggedIn: true });
+  const launch = gameLaunchButton(page, 'space-shooter');
+  const dialog = page.locator('[data-ll-wordset-game-run-dialog]');
+  const playAudio = page.locator('[data-ll-wordset-game-replay-audio]');
+  const pause = page.locator('[data-ll-wordset-game-pause-toggle]');
+  const resume = page.locator('[data-ll-wordset-game-replay]');
+  const quit = page.locator('[data-ll-wordset-game-return]');
+  const right = page.locator('[data-ll-wordset-game-control="right"]');
+  const fire = page.locator('[data-ll-wordset-game-control="fire"]');
+  const header = page.locator('.ll-wordset-subpage-head');
+  await header.evaluate((element) => element.setAttribute('inert', ''));
+  await expect(launch).toBeEnabled();
+  await launch.press('Enter');
+  await waitForActivePrompt(page, 'space-shooter');
+  const run = await page.evaluateHandle(() => window.LLWordsetGames.__ctx.run);
+  await page.keyboard.press('Enter');
+  expect(await page.evaluate((initial) => window.LLWordsetGames.__ctx.run === initial, run)).toBe(true);
+  await launch.evaluate((button) => button.focus());
+  await expect(dialog).toBeFocused();
+
+  await page.keyboard.press('Shift+Tab');
+  await expect(right).toBeFocused();
+  await page.keyboard.down('Space');
+  await expect(right).toHaveClass(/is-active/);
+  await expect(fire).not.toHaveClass(/is-active/);
+  await page.keyboard.up('Space');
+  await expect(right).not.toHaveClass(/is-active/);
+  await page.keyboard.press('Tab');
+  await expect(playAudio).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(pause).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(resume).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(quit).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(resume).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(dialog).toBeFocused();
+  await page.keyboard.down('Space');
+  await expect(fire).toHaveClass(/is-active/);
+  await page.keyboard.up('Space');
+  await expect(fire).not.toHaveClass(/is-active/);
+
+  page.once('dialog', (confirmation) => confirmation.accept());
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(launch).toBeFocused();
+  await expect(header).toHaveAttribute('inert', '');
+});
+
 test('space shooter keeps touch controls visible on short mobile viewports', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 520 });
   await mountGamesPage(page, { isLoggedIn: true });
@@ -3318,6 +3370,12 @@ test('game length selector defaults to 50 and a selected run ends in a win overl
   await expect(page.locator('[data-ll-wordset-game-overlay-title]')).toHaveText('You win');
   await expect(page.locator('[data-ll-wordset-game-replay]')).toHaveText('New game');
   await expect(page.locator('[data-ll-wordset-game-return]')).toHaveText('Back to games');
+  await expect(page.locator('[data-ll-wordset-game-replay]')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await waitForActivePrompt(page, 'space-shooter');
+  await expect(page.locator('[data-ll-wordset-game-run-dialog]')).toBeFocused();
+  await closeRunPopup(page);
+  await expect(gameLaunchButton(page, 'space-shooter')).toBeFocused();
 });
 
 test('game popup blocks pinch-style zoom and confirms before backspace or browser-back close', async ({ page }) => {
@@ -3977,6 +4035,11 @@ test('bubble pop pause overlay uses the bubble theme for resume', async ({ page 
 
   await expect(page.locator('[data-ll-wordset-game-overlay]')).toBeVisible();
   await expect(page.locator('[data-ll-wordset-game-replay]')).toHaveText('Resume');
+  const resume = page.locator('[data-ll-wordset-game-replay]');
+  await expect(resume).toBeFocused();
+  await expect(resume).toHaveCSS('background-image', /167, 226, 255/);
+  await page.keyboard.press('Tab');
+  await expect(page.locator('[data-ll-wordset-game-return]')).toBeFocused();
 
   const overlayStyles = await page.evaluate(() => {
     const button = document.querySelector('[data-ll-wordset-game-replay]');

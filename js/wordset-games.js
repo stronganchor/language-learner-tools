@@ -5103,17 +5103,76 @@
         }
     }
 
+    // Leave the dismiss backdrop interactive. Only retire the inert attributes
+    // we added, including when replay replaces the run without closing it.
+    function isolateGameLayer(layer, boundary) {
+        const background = [];
+        for (let branch = layer; branch && branch !== boundary; branch = branch.parentElement) {
+            if (!branch.parentElement) {
+                break;
+            }
+            Array.from(branch.parentElement.children).forEach(function (element) {
+                if (element !== branch && !element.matches('[inert], script, style, link, template')) {
+                    element.setAttribute('inert', '');
+                    background.push(element);
+                }
+            });
+        }
+        return background;
+    }
+
+    function restoreGameLayer(background) {
+        (background || []).forEach(function (element) {
+            element.removeAttribute('inert');
+        });
+    }
+
+    function trapRunTab(ctx, event) {
+        const dialog = ctx.$runModalDialog.get(0);
+        if (!dialog || event.defaultPrevented) {
+            return;
+        }
+        const layer = ctx.$overlay.is(':visible') ? ctx.$overlay.get(0) : dialog;
+        const controls = Array.from(layer.querySelectorAll('button, a[href], [tabindex]')).filter(function (element) {
+            return element.tabIndex >= 0 && !element.disabled && !element.closest('[hidden], [inert]')
+                && element.getClientRects().length && root.getComputedStyle(element).visibility !== 'hidden';
+        });
+        const active = root.document.activeElement;
+        if (controls.indexOf(active) === -1 || active === controls[event.shiftKey ? 0 : controls.length - 1]) {
+            event.preventDefault();
+            (controls[event.shiftKey ? controls.length - 1 : 0] || dialog).focus();
+        }
+    }
+
     function setRunModalOpen(ctx, isOpen) {
         if (!ctx || !ctx.$runModal || !ctx.$runModal.length) {
             return false;
         }
 
+        const wasOpen = isRunModalVisible(ctx);
         ctx.$runModal.prop('hidden', !isOpen);
         toggleRunModalPageLock(!!isOpen);
         if (isOpen) {
+            if (!wasOpen) {
+                const card = ctx.catalogCards[ctx.activeGameSlug];
+                ctx.runOpener = card && card.$launchButton.get(0);
+                ctx.runBackground = isolateGameLayer(ctx.$runModal.get(0), root.document.body);
+            }
+            // Start on the dialog so Space can fire without activating a button.
+            const dialog = ctx.$runModalDialog.attr('tabindex', '-1').get(0);
+            if (dialog) {
+                dialog.focus({ preventScroll: true });
+            }
             root.requestAnimationFrame(function () {
                 syncCanvasSize(ctx);
             });
+        } else if (wasOpen) {
+            restoreGameLayer(ctx.runBackground);
+            ctx.runBackground = null;
+            if (ctx.runOpener && ctx.runOpener.isConnected) {
+                ctx.runOpener.focus({ preventScroll: true });
+            }
+            ctx.runOpener = null;
         }
         return true;
     }
@@ -6548,9 +6607,18 @@
             .attr('data-ll-wordset-game-overlay-mode', ctx.overlayMode || '')
             .attr('aria-busy', isLoadingMode ? 'true' : 'false')
             .prop('hidden', false);
+        if (!ctx.overlayBackground) {
+            ctx.overlayBackground = isolateGameLayer(ctx.$overlay.get(0), ctx.$stage.get(0));
+        }
+        if (!isLoadingMode && isRunModalVisible(ctx)) {
+            ctx.$overlayPrimary.trigger('focus');
+        }
     }
 
     function hideOverlay(ctx) {
+        const returnFocus = ctx.run && ctx.$runModalDialog.length && ctx.$overlay.has(root.document.activeElement).length;
+        restoreGameLayer(ctx.overlayBackground);
+        ctx.overlayBackground = null;
         ctx.overlayMode = '';
         if (ctx.$overlayCard && ctx.$overlayCard.length) {
             ctx.$overlayCard.prop('hidden', false);
@@ -6568,6 +6636,9 @@
             .attr('data-ll-wordset-game-overlay-mode', '')
             .removeAttr('aria-busy')
             .prop('hidden', true);
+        if (returnFocus) {
+            ctx.$runModalDialog.get(0).focus({ preventScroll: true });
+        }
     }
 
     function applyInitialPromptWhenReady(ctx, run, onReady) {
@@ -11411,6 +11482,10 @@
             syncCanvasSize(ctx);
         };
         ctx.onKeyDown = function (event) {
+            if (event.key === 'Tab' && isRunModalVisible(ctx)) {
+                trapRunTab(ctx, event);
+                return;
+            }
             if (matchesKey(event, ['backspace'], ['backspace']) && isGameGuardActive(ctx) && !event.defaultPrevented) {
                 if (isEditableEventTarget(event.target)) {
                     return;
@@ -11427,7 +11502,8 @@
                 requestCloseGame(ctx);
                 return;
             }
-            if (!ctx.run || ctx.run.paused || ctx.$stage.prop('hidden') || isBubblePopRun(ctx, ctx.run) || isSpeakingStackRun(ctx, ctx.run)) {
+            if (!ctx.run || ctx.run.paused || ctx.run.ended || ctx.overlayMode || ctx.$stage.prop('hidden')
+                || !isSpaceShooterRun(ctx, ctx.run) || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) {
                 return;
             }
             if (matchesKey(event, ['arrowleft', 'a'], ['arrowleft', 'keya'])) {
@@ -11443,6 +11519,9 @@
                 }
                 setControlState(ctx, 'right', true);
             } else if (matchesKey(event, [' ', 'space', 'spacebar'], ['space'])) {
+                if (event.target.closest && event.target.closest('button, a[href]')) {
+                    return;
+                }
                 event.preventDefault();
                 if (!event.repeat) {
                     markRunActivity(ctx);
@@ -11451,7 +11530,7 @@
             }
         };
         ctx.onKeyUp = function (event) {
-            if (!ctx.run || ctx.run.paused || isBubblePopRun(ctx, ctx.run) || isSpeakingStackRun(ctx, ctx.run)) {
+            if (!ctx.run || ctx.run.paused || !isSpaceShooterRun(ctx, ctx.run)) {
                 return;
             }
             if (matchesKey(event, ['arrowleft', 'a'], ['arrowleft', 'keya'])) {
@@ -11889,6 +11968,20 @@
                 return;
             }
             startUnscrambleTileDrag(ctx, event.originalEvent || event, this);
+        });
+
+        ctx.$page.on('keydown' + MODULE_NS + ' keyup' + MODULE_NS + ' focusout' + MODULE_NS, '[data-ll-wordset-game-control]', function (event) {
+            if (event.type !== 'focusout' && (event.key !== ' ' && event.key !== 'Enter')) {
+                return;
+            }
+            if (event.type !== 'focusout') {
+                event.preventDefault();
+            }
+            const pressed = event.type === 'keydown';
+            if (pressed && !event.repeat) {
+                markRunActivity(ctx);
+            }
+            setControlState(ctx, this.getAttribute('data-ll-wordset-game-control'), pressed);
         });
 
         ctx.$page.on(pointerControls, '[data-ll-wordset-game-control]', function (event) {
