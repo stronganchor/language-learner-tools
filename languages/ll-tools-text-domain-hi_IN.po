@@ -221,7 +221,7 @@ msgid "Book page navigation"
 msgstr "पुस्तक पृष्ठ नेविगेशन"
 
 #. ll-tools-public-key: 8d3ce065131595ecd554b141efe1f29fc476036c
-#: includes/admin/audio-processor-admin.php:220 includes/admin/audio-processor-admin.php:1420 includes/admin/image-webp-optimizer-admin.php:1460 includes/admin/ipa-keyboard-admin.php:489 includes/admin/site-sync-admin.php:1228 includes/admin/teacher-classes-page.php:497 includes/admin/word-option-rules-admin.php:1968 includes/admin/word-option-rules-admin.php:2572 includes/lib/interlinear.php:1764 includes/lib/interlinear.php:1768 includes/pages/content-lesson-pages.php:1086 includes/pages/content-lesson-pages.php:1142 includes/pages/wordset-pages.php:13005 includes/pages/wordset-pages.php:13136 includes/pages/wordset-pages.php:13373 includes/pages/wordset-pages.php:17812 includes/pages/wordset-pages.php:24229 includes/pages/wordset-pages.php:24502 includes/pages/wordset-transcription-review.php:308 includes/shortcodes/audio-credit-grid-shortcode.php:407 includes/shortcodes/content-lesson-index-shortcode.php:542 includes/shortcodes/content-lesson-index-shortcode.php:708 includes/shortcodes/dictionary-shortcode.php:2944 includes/shortcodes/image-copyright-grid-shortcode.php:590 includes/taxonomies/word-category-taxonomy.php:3642
+#: includes/admin/audio-processor-admin.php:221 includes/admin/audio-processor-admin.php:1421 includes/admin/image-webp-optimizer-admin.php:1460 includes/admin/ipa-keyboard-admin.php:489 includes/admin/site-sync-admin.php:1228 includes/admin/teacher-classes-page.php:497 includes/admin/word-option-rules-admin.php:1968 includes/admin/word-option-rules-admin.php:2572 includes/lib/interlinear.php:1764 includes/lib/interlinear.php:1768 includes/pages/content-lesson-pages.php:1086 includes/pages/content-lesson-pages.php:1142 includes/pages/wordset-pages.php:13005 includes/pages/wordset-pages.php:13136 includes/pages/wordset-pages.php:13373 includes/pages/wordset-pages.php:17812 includes/pages/wordset-pages.php:24229 includes/pages/wordset-pages.php:24502 includes/pages/wordset-transcription-review.php:308 includes/shortcodes/audio-credit-grid-shortcode.php:407 includes/shortcodes/content-lesson-index-shortcode.php:542 includes/shortcodes/content-lesson-index-shortcode.php:708 includes/shortcodes/dictionary-shortcode.php:2944 includes/shortcodes/image-copyright-grid-shortcode.php:590 includes/taxonomies/word-category-taxonomy.php:3642
 msgid "Previous"
 msgstr "पिछला"
 
@@ -231,12 +231,12 @@ msgid "%1$d of %2$d"
 msgstr "%1$d %2$d"
 
 #. ll-tools-public-key: 4055e4cb2e72f3359a7616f8365c42a9ba450976
-#: includes/admin/audio-processor-admin.php:221 includes/admin/audio-processor-admin.php:1424 includes/admin/image-webp-optimizer-admin.php:1461 includes/admin/ipa-keyboard-admin.php:490 includes/admin/site-sync-admin.php:1231 includes/admin/teacher-classes-page.php:502 includes/admin/word-option-rules-admin.php:1975 includes/admin/word-option-rules-admin.php:2582 includes/flashcard-shell.php:212 includes/lib/interlinear.php:1780 includes/lib/interlinear.php:1784 includes/pages/content-lesson-pages.php:1089 includes/pages/content-lesson-pages.php:1143 includes/pages/wordset-pages.php:13009 includes/pages/wordset-pages.php:13140 includes/pages/wordset-pages.php:13377 includes/pages/wordset-pages.php:13607 includes/pages/wordset-pages.php:13641 includes/pages/wordset-pages.php:17818 includes/pages/wordset-pages.php:24243 includes/pages/wordset-pages.php:24517 includes/pages/wordset-pages.php:29556 includes/pages/wordset-pages.php:29685 includes/pages/wordset-transcription-review.php:309 includes/shortcodes/audio-credit-grid-shortcode.php:408 includes/shortcodes/content-lesson-index-shortcode.php:722 includes/shortcodes/dictionary-shortcode.php:2967 includes/shortcodes/flashcard-widget.php:696 includes/shortcodes/image-copyright-grid-shortcode.php:591 includes/taxonomies/word-category-taxonomy.php:3643
+#: includes/admin/audio-processor-admin.php:222 includes/admin/audio-processor-admin.php:1425 includes/admin/image-webp-optimizer-admin.php:1461 includes/admin/ipa-keyboard-admin.php:490 includes/admin/site-sync-admin.php:1231 includes/admin/teacher-classes-page.php:502 includes/admin/word-option-rules-admin.php:1975 includes/admin/word-option-rules-admin.php:2582 includes/flashcard-shell.php:212 includes/lib/interlinear.php:1780 includes/lib/interlinear.php:1784 includes/pages/content-lesson-pages.php:1089 includes/pages/content-lesson-pages.php:1143 includes/pages/wordset-pages.php:13009 includes/pages/wordset-pages.php:13140 includes/pages/wordset-pages.php:13377 includes/pages/wordset-pages.php:13607 includes/pages/wordset-pages.php:13641 includes/pages/wordset-pages.php:17818 includes/pages/wordset-pages.php:24243 includes/pages/wordset-pages.php:24517 includes/pages/wordset-pages.php:29556 includes/pages/wordset-pages.php:29685 includes/pages/wordset-transcription-review.php:309 includes/shortcodes/audio-credit-grid-shortcode.php:408 includes/shortcodes/content-lesson-index-shortcode.php:722 includes/shortcodes/dictionary-shortcode.php:2967 includes/shortcodes/flashcard-widget.php:696 includes/shortcodes/image-copyright-grid-shortcode.php:591 includes/taxonomies/word-category-taxonomy.php:3643
 msgid "Next"
 msgstr "अगला"
 
 #. ll-tools-public-key: df914cf107967255af1985b03832b793aec988d3
-#: includes/admin/export-import.php:13827 includes/admin/ipa-keyboard-admin.php:429 includes/lib/interlinear.php:1793 includes/lib/interlinear.php:2011 includes/pages/wordset-editor.php:5032 includes/shortcodes/editor-hub-shortcode.php:660 includes/shortcodes/editor-hub-shortcode.php:1079 includes/shortcodes/word-grid-shortcode.php:5656 templates/vocab-lesson-print-template.php:127 templates/vocab-lesson-template.php:1457
+#: includes/admin/export-import.php:13827 includes/admin/ipa-keyboard-admin.php:429 includes/lib/interlinear.php:1793 includes/lib/interlinear.php:2011 includes/pages/wordset-editor.php:5032 includes/shortcodes/editor-hub-shortcode.php:660 includes/shortcodes/editor-hub-shortcode.php:1079 includes/shortcodes/word-grid-shortcode.php:5660 templates/vocab-lesson-print-template.php:127 templates/vocab-lesson-template.php:1457
 msgid "Text"
 msgstr "पाठ"
 
@@ -291,7 +291,7 @@ msgid "Text background"
 msgstr "पाठ संदर्भ"
 
 #. ll-tools-public-key: 86e7242f1c2038bda9953a1e9673923f5d1d06a9
-#: includes/admin/audio-processor-admin.php:158 includes/admin/audio-processor-admin.php:1325 includes/admin/export-import.php:13795 includes/admin/export-import.php:13830 includes/admin/user-progress-report.php:1140 includes/lib/interlinear.php:2008 includes/pages/wordset-editor.php:929 includes/pages/wordset-editor.php:4882 includes/pages/wordset-editor.php:5033 includes/post-types/dictionary-entry-post-type.php:1328 includes/post-types/dictionary-entry-post-type.php:1471 includes/post-types/dictionary-entry-post-type.php:1958 includes/post-types/words-post-type.php:2004 includes/shortcodes/editor-hub-shortcode.php:511 includes/shortcodes/editor-hub-shortcode.php:668 includes/shortcodes/editor-hub-shortcode.php:1053 includes/shortcodes/editor-hub-shortcode.php:1080 includes/shortcodes/ranked-word-list-shortcode.php:636 includes/shortcodes/ranked-word-list-shortcode.php:654 includes/shortcodes/word-grid-shortcode.php:5634
+#: includes/admin/audio-processor-admin.php:159 includes/admin/audio-processor-admin.php:1326 includes/admin/export-import.php:13795 includes/admin/export-import.php:13830 includes/admin/user-progress-report.php:1140 includes/lib/interlinear.php:2008 includes/pages/wordset-editor.php:929 includes/pages/wordset-editor.php:4882 includes/pages/wordset-editor.php:5033 includes/post-types/dictionary-entry-post-type.php:1328 includes/post-types/dictionary-entry-post-type.php:1471 includes/post-types/dictionary-entry-post-type.php:1958 includes/post-types/words-post-type.php:2004 includes/shortcodes/editor-hub-shortcode.php:511 includes/shortcodes/editor-hub-shortcode.php:668 includes/shortcodes/editor-hub-shortcode.php:1053 includes/shortcodes/editor-hub-shortcode.php:1080 includes/shortcodes/ranked-word-list-shortcode.php:636 includes/shortcodes/ranked-word-list-shortcode.php:654 includes/shortcodes/word-grid-shortcode.php:5638
 msgid "Translation"
 msgstr "अनुवाद"
 
@@ -643,7 +643,7 @@ msgid "Cached reference STT"
 msgstr "कैश किया हुआ संदर्भ ट्रांसक्रिप्शन"
 
 #. ll-tools-public-key: 643ad0bb1f223ad4f36f01310668a409627def0f
-#: includes/admin/ipa-keyboard-admin.php:738 includes/admin/ipa-keyboard-admin.php:752 includes/admin/site-sync-admin.php:1155 includes/lib/wordset-language-settings.php:896 includes/lib/wordset-language-settings.php:932 includes/lib/wordset-language-settings.php:1316 includes/lib/wordset-language-settings.php:1317 includes/lib/wordset-language-settings.php:1331 includes/lib/wordset-language-settings.php:1336 includes/pages/wordset-editor.php:1261 includes/pages/wordset-games.php:5801 includes/pages/wordset-pages.php:13638 includes/pages/wordset-pages.php:26850 includes/pages/wordset-pages.php:29666 includes/pages/wordset-transcription-review.php:280 includes/shortcodes/editor-hub-shortcode.php:644 includes/shortcodes/editor-hub-shortcode.php:645 includes/shortcodes/editor-hub-shortcode.php:1039 includes/shortcodes/editor-hub-shortcode.php:1040 includes/shortcodes/interlinear-shortcode.php:304 includes/shortcodes/word-grid-shortcode.php:5612 includes/shortcodes/word-grid-shortcode.php:5623
+#: includes/admin/ipa-keyboard-admin.php:738 includes/admin/ipa-keyboard-admin.php:752 includes/admin/site-sync-admin.php:1155 includes/lib/wordset-language-settings.php:896 includes/lib/wordset-language-settings.php:932 includes/lib/wordset-language-settings.php:1316 includes/lib/wordset-language-settings.php:1317 includes/lib/wordset-language-settings.php:1331 includes/lib/wordset-language-settings.php:1336 includes/pages/wordset-editor.php:1261 includes/pages/wordset-games.php:5801 includes/pages/wordset-pages.php:13638 includes/pages/wordset-pages.php:26850 includes/pages/wordset-pages.php:29666 includes/pages/wordset-transcription-review.php:280 includes/shortcodes/editor-hub-shortcode.php:644 includes/shortcodes/editor-hub-shortcode.php:645 includes/shortcodes/editor-hub-shortcode.php:1039 includes/shortcodes/editor-hub-shortcode.php:1040 includes/shortcodes/interlinear-shortcode.php:304 includes/shortcodes/word-grid-shortcode.php:5616 includes/shortcodes/word-grid-shortcode.php:5627
 msgid "IPA"
 msgstr "आईपीए"
 
@@ -935,7 +935,7 @@ msgid "Related Vocab Lessons"
 msgstr "संबंधित शब्दावली पाठ"
 
 #. ll-tools-public-key: f18b7643a26feaa77ce49f142b426ffb313a4ca7
-#: includes/lib/ai-crawler-support.php:1095 includes/pages/dictionary-page.php:11 includes/shortcodes/dictionary-shortcode.php:4613 includes/shortcodes/site-tools-shortcode.php:962
+#: includes/lib/ai-crawler-support.php:1095 includes/pages/dictionary-page.php:11 includes/shortcodes/dictionary-shortcode.php:4619 includes/shortcodes/site-tools-shortcode.php:962
 msgid "Dictionary"
 msgstr "शब्दकोश"
 
@@ -990,7 +990,7 @@ msgid "Quiz"
 msgstr "क्विज़"
 
 #. ll-tools-public-key: f54cf4c2f6fb2461f3e87ab689a60009667b248b
-#: includes/flashcard-shell.php:120 includes/flashcard-shell.php:134 includes/lib/word-copy.php:463 includes/pages/picture-parts.php:71 includes/pages/quiz-pages.php:2156 includes/pages/vocab-lesson-pages.php:4735 includes/pages/wordset-pages.php:13633 includes/shortcodes/audio-recording-shortcode.php:1888 includes/shortcodes/audio-recording-shortcode.php:1913
+#: includes/flashcard-shell.php:120 includes/flashcard-shell.php:134 includes/lib/word-copy.php:463 includes/pages/picture-parts.php:71 includes/pages/quiz-pages.php:2156 includes/pages/vocab-lesson-pages.php:4735 includes/pages/wordset-pages.php:13633 includes/shortcodes/audio-recording-shortcode.php:1889 includes/shortcodes/audio-recording-shortcode.php:1914
 msgid "Close"
 msgstr "बंद करें"
 
@@ -1010,12 +1010,12 @@ msgid "%1$s | %2$s"
 msgstr "%1$s | %2$s"
 
 #. ll-tools-public-key: 0a65c89db130e19ff4cf953cca8d89c479839f84
-#: includes/flashcard-shell.php:151 includes/pages/quiz-pages.php:1130 includes/pages/quiz-pages.php:2159 includes/shortcodes/quiz-pages-shortcodes.php:2397 includes/shortcodes/quiz-pages-shortcodes.php:2401 templates/quiz-page-template.php:21
+#: includes/flashcard-shell.php:151 includes/pages/quiz-pages.php:1130 includes/pages/quiz-pages.php:2159 includes/pages/wordset-pages.php:27630 includes/shortcodes/quiz-pages-shortcodes.php:2397 includes/shortcodes/quiz-pages-shortcodes.php:2401 templates/quiz-page-template.php:21
 msgid "Loading quiz..."
 msgstr "क्विज़ लोड हो रहा है..."
 
 #. ll-tools-public-key: a08b1cec78d61dc91c5c0cb188c06df9401f2316
-#: includes/admin/export-import.php:16284 includes/lib/word-grid-bulk-operations.php:1120 includes/pages/quiz-pages.php:1168 includes/pages/vocab-lesson-pages.php:2999 includes/pages/vocab-lesson-pages.php:3233 includes/shortcodes/flashcard-widget.php:2564 includes/shortcodes/flashcard-widget.php:2623 includes/shortcodes/flashcard-widget.php:2798 includes/shortcodes/word-grid-shortcode.php:10210 includes/wordset-isolation.php:1624
+#: includes/admin/export-import.php:16284 includes/lib/word-grid-bulk-operations.php:1120 includes/pages/quiz-pages.php:1168 includes/pages/vocab-lesson-pages.php:2999 includes/pages/vocab-lesson-pages.php:3233 includes/shortcodes/flashcard-widget.php:2564 includes/shortcodes/flashcard-widget.php:2623 includes/shortcodes/flashcard-widget.php:2798 includes/shortcodes/word-grid-shortcode.php:10214 includes/wordset-isolation.php:1624
 msgid "Invalid category."
 msgstr "अमान्य श्रेणी।"
 
@@ -1045,7 +1045,7 @@ msgid "Play audio"
 msgstr "ऑडियो चलाएँ"
 
 #. ll-tools-public-key: 25b265adb984b331fd14bf7144565be90f326333
-#: includes/pages/vocab-lesson-pages.php:3002 includes/pages/vocab-lesson-pages.php:3236 includes/pages/wordset-games.php:6659 includes/pages/wordset-games.php:6926
+#: includes/pages/vocab-lesson-pages.php:3002 includes/pages/vocab-lesson-pages.php:3236 includes/pages/wordset-games.php:6696 includes/pages/wordset-games.php:6963
 msgid "Invalid word set."
 msgstr "अमान्य शब्द सेट।"
 
@@ -1140,42 +1140,42 @@ msgid "Speaking games are hidden because the current speaking configuration is i
 msgstr "बोलने वाले गेम छिपे हैं क्योंकि इस शब्द सेट के लिए वर्तमान बोलने की कॉन्फ़िगरेशन अधूरी है।"
 
 #. ll-tools-public-key: 84e5b262d512cdbcd8005052b3bf59b511536335
-#: includes/pages/wordset-games.php:4796 includes/pages/wordset-games.php:6997 includes/taxonomies/word-category-taxonomy.php:3254
+#: includes/pages/wordset-games.php:4796 includes/pages/wordset-games.php:7034 includes/taxonomies/word-category-taxonomy.php:3254
 msgid "Unscramble"
 msgstr "अक्षर व्यवस्थित करें"
 
 #. ll-tools-public-key: 091245f81debcc3f96e8e7cf1bc9a1236dae1807
-#: includes/pages/wordset-games.php:4797 includes/pages/wordset-games.php:6998
+#: includes/pages/wordset-games.php:4797 includes/pages/wordset-games.php:7035
 msgid "See the clue. Put the letters back in order."
 msgstr "सुराग देखो। अक्षरों को सही क्रम में लगाओ।"
 
 #. ll-tools-public-key: f278c969e9053dae5d55b5641f1c6fcd27ca34db
-#: includes/pages/wordset-games.php:4822 includes/pages/wordset-games.php:7027
+#: includes/pages/wordset-games.php:4822 includes/pages/wordset-games.php:7064
 msgid "Line Up"
 msgstr "कार्ड क्रम में लगाएँ"
 
 #. ll-tools-public-key: 827a4436413f0ab577ed1a7db5be466331400118
-#: includes/pages/wordset-games.php:4823 includes/pages/wordset-games.php:7028 includes/pages/wordset-pages.php:13601 includes/pages/wordset-pages.php:29540
+#: includes/pages/wordset-games.php:4823 includes/pages/wordset-games.php:7065 includes/pages/wordset-pages.php:13601 includes/pages/wordset-pages.php:29540
 msgid "Put the cards in the correct order."
 msgstr "कार्डों को सही क्रम में लगाएँ।"
 
 #. ll-tools-public-key: 8297075464df40012ccbb5e77a15fd8ad765e77a
-#: includes/pages/wordset-games.php:4868 includes/pages/wordset-games.php:7070 includes/taxonomies/word-category-taxonomy.php:3258
+#: includes/pages/wordset-games.php:4868 includes/pages/wordset-games.php:7107 includes/taxonomies/word-category-taxonomy.php:3258
 msgid "Speaking Practice"
 msgstr "बोलने का अभ्यास"
 
 #. ll-tools-public-key: ec34ea3a05209de3f052fa235e062ab4e36ed5f1
-#: includes/pages/wordset-games.php:4869 includes/pages/wordset-games.php:7071
+#: includes/pages/wordset-games.php:4869 includes/pages/wordset-games.php:7108
 msgid "Say the word aloud. Compare what you said to the target text."
 msgstr "शब्द को ज़ोर से कहें। आपने जो कहा उसकी तुलना लक्षित पाठ से करें।"
 
 #. ll-tools-public-key: ad05d96da748ea0872338663ac79fae944c7b7ab
-#: includes/pages/wordset-games.php:4907 includes/pages/wordset-games.php:7106 includes/taxonomies/word-category-taxonomy.php:3262
+#: includes/pages/wordset-games.php:4907 includes/pages/wordset-games.php:7143 includes/taxonomies/word-category-taxonomy.php:3262
 msgid "Word Stack"
 msgstr "शब्द ढेर"
 
 #. ll-tools-public-key: 537ec379ff0892e7bc746297146a36c89f495aa8
-#: includes/pages/wordset-games.php:4908 includes/pages/wordset-games.php:7107
+#: includes/pages/wordset-games.php:4908 includes/pages/wordset-games.php:7144
 msgid "Say the picture before the stack reaches the top."
 msgstr "ढेर ऊपर पहुँचने से पहले तस्वीर का नाम बोलें।"
 
@@ -1185,7 +1185,7 @@ msgid "This word does not have a saved isolation recording for speaking practice
 msgstr "इस शब्द के बोलने के अभ्यास के लिए कोई सहेजी गई एकल-शब्द रिकॉर्डिंग नहीं है।"
 
 #. ll-tools-public-key: 6583717bcc7dc65d2c1f25d27a8ae5b4713542b6
-#: includes/pages/wordset-games.php:5865 includes/pages/wordset-games.php:6741
+#: includes/pages/wordset-games.php:5865 includes/pages/wordset-games.php:6778
 msgid "AssemblyAI integration is not available."
 msgstr "AssemblyAI एकीकरण उपलब्ध नहीं है।"
 
@@ -1195,7 +1195,7 @@ msgid "The saved isolation recording could not be found on disk."
 msgstr "सहेजी गई एकल-शब्द रिकॉर्डिंग डिस्क पर नहीं मिली।"
 
 #. ll-tools-public-key: ae87cbad192368622e733b4e25e39a2b3d5a2201
-#: includes/pages/wordset-games.php:5916 includes/pages/wordset-games.php:6015 includes/pages/wordset-games.php:6118 includes/pages/wordset-games.php:6142
+#: includes/pages/wordset-games.php:5916 includes/pages/wordset-games.php:6015 includes/pages/wordset-games.php:6155 includes/pages/wordset-games.php:6179
 msgid "The saved isolation recording could not be transcribed."
 msgstr "सहेजी गई एकल-शब्द रिकॉर्डिंग को ट्रांसक्राइब नहीं किया जा सका।"
 
@@ -1205,142 +1205,142 @@ msgid "Hosted STT API is not configured for reference transcript scoring."
 msgstr "होस्टेड STT API संदर्भ ट्रांसक्रिप्ट स्कोरिंग के लिए कॉन्फ़िगर नहीं किया गया है।"
 
 #. ll-tools-public-key: 884625c775f8fd6848d99860a64f7650015312c1
-#: includes/pages/wordset-games.php:6039
+#: includes/pages/wordset-games.php:6073
 msgid "Invalid word or word set."
 msgstr "अमान्य शब्द या शब्द समूह।"
 
 #. ll-tools-public-key: 16626c772ff71515fe475766755925ebd6681dcf
-#: includes/pages/wordset-games.php:6044 includes/pages/wordset-games.php:6664 includes/pages/wordset-games.php:6931 includes/pages/wordset-pages.php:14054 templates/wordset-page-template.php:14 templates/wordset-page-template.php:35
+#: includes/pages/wordset-games.php:6078 includes/pages/wordset-games.php:6701 includes/pages/wordset-games.php:6968 includes/pages/wordset-pages.php:14054 templates/wordset-page-template.php:14 templates/wordset-page-template.php:35
 msgid "Word set not found."
 msgstr "शब्द समूह नहीं मिला।"
 
 #. ll-tools-public-key: 4da46f204d97e2177cb160741e445c83bd115da9
-#: includes/pages/wordset-games.php:6049
+#: includes/pages/wordset-games.php:6083 includes/pages/wordset-games.php:6092
 msgid "Word not found."
 msgstr "शब्द नहीं मिला।"
 
 #. ll-tools-public-key: c83b02915b084b77db596b24cbfcffb07d99565a
-#: includes/admin/bulk-translation-admin.php:645 includes/admin/bulk-translation-admin.php:945 includes/admin/bulk-translation-admin.php:1043 includes/admin/image-aspect-normalizer-admin.php:746 includes/admin/image-webp-optimizer-admin.php:1593 includes/offline-app-sync.php:2066 includes/offline-app-sync.php:2313 includes/offline-app-sync.php:2514 includes/pages/wordset-games.php:6052 includes/pages/wordset-games.php:6648 includes/pages/wordset-games.php:6651 includes/pages/wordset-games.php:6668 includes/pages/wordset-games.php:6671 includes/pages/wordset-games.php:6920 includes/pages/wordset-games.php:6934 includes/user-study.php:1380 includes/user-study.php:1418 includes/user-study.php:1532
+#: includes/admin/bulk-translation-admin.php:645 includes/admin/bulk-translation-admin.php:945 includes/admin/bulk-translation-admin.php:1043 includes/admin/image-aspect-normalizer-admin.php:746 includes/admin/image-webp-optimizer-admin.php:1593 includes/offline-app-sync.php:2066 includes/offline-app-sync.php:2313 includes/offline-app-sync.php:2514 includes/pages/wordset-games.php:6086 includes/pages/wordset-games.php:6685 includes/pages/wordset-games.php:6688 includes/pages/wordset-games.php:6705 includes/pages/wordset-games.php:6708 includes/pages/wordset-games.php:6957 includes/pages/wordset-games.php:6971 includes/user-study.php:1380 includes/user-study.php:1418 includes/user-study.php:1532
 msgid "You do not have permission."
 msgstr "आपके पास अनुमति नहीं है।"
 
 #. ll-tools-public-key: 8c20bfc78139c9b11680a71b0ce200f0d7908575
-#: includes/pages/wordset-games.php:6055
+#: includes/pages/wordset-games.php:6089
 msgid "Word does not belong to the selected word set."
 msgstr "यह शब्द चयनित शब्द समूह का हिस्सा नहीं है।"
 
 #. ll-tools-public-key: d3d03b6336b22dfc0d2c71a01644271ccd134bf2
-#: includes/pages/wordset-games.php:6058
+#: includes/pages/wordset-games.php:6095
 msgid "Transcript is empty."
 msgstr "ट्रांसक्रिप्ट खाली है।"
 
 #. ll-tools-public-key: 781c2259951f4eb1077b69b3de2ea8f351a8ecc1
-#: includes/pages/wordset-games.php:6070
+#: includes/pages/wordset-games.php:6107
 msgid "Invalid speaking target."
 msgstr "बोलने के अभ्यास का संदर्भ अमान्य है।"
 
 #. ll-tools-public-key: cbae4826460b18c29b40b8a3819f6ce7c2724304
-#: includes/pages/wordset-games.php:6095
+#: includes/pages/wordset-games.php:6132
 msgid "Target text is missing for this word."
 msgstr "इस शब्द के लिए संदर्भ पाठ नहीं है।"
 
 #. ll-tools-public-key: 3bcfe683107d8726fbe653c2720e7799d5385c5b
-#: includes/pages/wordset-games.php:6151
+#: includes/pages/wordset-games.php:6188
 msgid "Cached reference STT is only available with server-side speaking providers."
 msgstr "कैश किया हुआ संदर्भ ट्रांसक्रिप्शन केवल सर्वर-साइड बोलने की सेवाओं के साथ उपलब्ध है।"
 
 #. ll-tools-public-key: 8211badcb7b9c227da3ec7208bbf76e7bf99b038
-#: includes/pages/wordset-games.php:6158
+#: includes/pages/wordset-games.php:6195
 msgid "Transcript could not be normalized."
 msgstr "ट्रांसक्रिप्ट सामान्यीकृत नहीं किया जा सका।"
 
 #. ll-tools-public-key: a9a5360438f250b9e71bcdc16d99cb6d8552bbd2
-#: includes/pages/wordset-games.php:6189
+#: includes/pages/wordset-games.php:6226
 msgid "No active words were provided."
 msgstr "कोई सक्रिय शब्द प्रदान नहीं किए गए।"
 
 #. ll-tools-public-key: e8d8c928542b81bdf430ce756dd198b23f32af68
-#: includes/pages/wordset-games.php:6198 includes/pages/wordset-games.php:6886
+#: includes/pages/wordset-games.php:6235 includes/pages/wordset-games.php:6923
 msgid "Too many active words were provided. Maximum is %d."
 msgstr "बहुत ज़्यादा सक्रिय शब्द दिए गए हैं। अधिकतम %d है।"
 
 #. ll-tools-public-key: 3826481643806a7f9e86ceb5bfd53a6a52f745b7
-#: includes/pages/wordset-games.php:6239
+#: includes/pages/wordset-games.php:6276
 msgid "No playable words were available for matching."
 msgstr "मिलान के लिए कोई खेलने योग्य शब्द उपलब्ध नहीं थे।"
 
 #. ll-tools-public-key: 162664e81fb4cff8269cc377128513deec7fe2cf
-#: includes/pages/wordset-games.php:6531
+#: includes/pages/wordset-games.php:6568
 msgid "The daily speaking limit for this connection has been reached. Please try again tomorrow."
 msgstr "इस कनेक्शन के लिए दैनिक वार्तालाप सीमा समाप्त हो चुकी है। कृपया कल फिर प्रयास करें।"
 
 #. ll-tools-public-key: aeadc42df1f86ab3a3ba803ceebb2cb46918f902
-#: includes/pages/wordset-games.php:6534
+#: includes/pages/wordset-games.php:6571
 msgid "The weekly speaking limit for this connection has been reached. Please try again in a few days."
 msgstr "इस कनेक्शन के लिए साप्ताहिक वार्तालाप सीमा समाप्त हो चुकी है। कृपया कुछ दिनों में फिर से प्रयास करें।"
 
 #. ll-tools-public-key: aad976e198bd6e6588931ff2cc4971e6af781bb4
-#: includes/pages/wordset-games.php:6536
+#: includes/pages/wordset-games.php:6573
 msgid "Too many speaking attempts from this connection. Please wait a few minutes and try again."
 msgstr "इस कनेक्शन से बहुत अधिक बोलने के प्रयास हो रहे हैं। कृपया कुछ मिनट प्रतीक्षा करें और फिर प्रयास करें।"
 
 #. ll-tools-public-key: 0b6e0048004cc4ee0665c333730101c05ce732e3
-#: includes/pages/wordset-games.php:6540
+#: includes/pages/wordset-games.php:6577
 msgid "The daily speaking limit for this account has been reached. Please try again tomorrow."
 msgstr "इस खाते की दैनिक वार्तालाप सीमा समाप्त हो गई है। कृपया कल फिर प्रयास करें।"
 
 #. ll-tools-public-key: c7956038046a2bee16ce5feb363d730fa32135d0
-#: includes/pages/wordset-games.php:6543
+#: includes/pages/wordset-games.php:6580
 msgid "The weekly speaking limit for this account has been reached. Please try again in a few days."
 msgstr "इस खाते की साप्ताहिक बोलने की सीमा समाप्त हो गई है। कृपया कुछ दिनों में फिर से प्रयास करें।"
 
 #. ll-tools-public-key: ce6a9a825735c3fc992e8236bb10584a9e6e7d7e
-#: includes/pages/wordset-games.php:6546
+#: includes/pages/wordset-games.php:6583
 msgid "Too many speaking attempts in a short time. Please wait a few minutes and try again."
 msgstr "कम समय में बहुत अधिक बोलने के प्रयास हुए। कृपया कुछ मिनट प्रतीक्षा करें और फिर प्रयास करें।"
 
 #. ll-tools-public-key: 347e6475212f9eabc4fe10344988280ea35554ca
-#: includes/pages/wordset-games.php:6644 includes/pages/wordset-games.php:6917 includes/user-progress.php:7304 includes/user-progress.php:7366 includes/user-progress.php:7419 includes/user-progress.php:7542 includes/user-progress.php:7694 includes/user-progress.php:7763 includes/user-progress.php:9621 includes/user-progress.php:9707 includes/user-study.php:1377 includes/user-study.php:1415 includes/user-study.php:1529
+#: includes/pages/wordset-games.php:6681 includes/pages/wordset-games.php:6954 includes/user-progress.php:7304 includes/user-progress.php:7366 includes/user-progress.php:7419 includes/user-progress.php:7542 includes/user-progress.php:7694 includes/user-progress.php:7763 includes/user-progress.php:9621 includes/user-progress.php:9707 includes/user-study.php:1377 includes/user-study.php:1415 includes/user-study.php:1529
 msgid "Login required."
 msgstr "लॉगिन आवश्यक है।"
 
 #. ll-tools-public-key: 0bb47a62ae6bc2b54b909021f1cd8cc33f963eaf
-#: includes/pages/wordset-games.php:6678
+#: includes/pages/wordset-games.php:6715
 msgid "Speaking practice is not enabled for this word set."
 msgstr "इस शब्द-समूह के लिए बोलने का अभ्यास सक्षम नहीं है।"
 
 #. ll-tools-public-key: 05d45335248ec5d6a8f28f6290ba385f368ab99b
-#: includes/pages/wordset-games.php:6700
+#: includes/pages/wordset-games.php:6737
 msgid "This speaking set is not configured for server-side transcription."
 msgstr "यह स्पीकिंग सेट सर्वर-साइड ट्रांसक्रिप्शन के लिए कॉन्फ़िगर नहीं किया गया है।"
 
 #. ll-tools-public-key: d8b21674c846cc1e78829e4caada08ec1150201b
-#: includes/pages/wordset-games.php:6722 includes/shortcodes/audio-recording-shortcode.php:5923
+#: includes/pages/wordset-games.php:6759 includes/shortcodes/audio-recording-shortcode.php:5924
 msgid "Missing audio file."
 msgstr "ऑडियो फ़ाइल अनुपस्थित है।"
 
 #. ll-tools-public-key: 461449a100dbb551c5d030560afd1815415cac95
-#: includes/admin/audio-processor-admin.php:1877 includes/pages/wordset-games.php:6730 includes/shortcodes/audio-recording-shortcode.php:464 includes/shortcodes/audio-recording-shortcode.php:5931 includes/shortcodes/audio-recording-shortcode.php:9827 includes/shortcodes/word-grid-shortcode.php:7934
+#: includes/admin/audio-processor-admin.php:1878 includes/pages/wordset-games.php:6767 includes/shortcodes/audio-recording-shortcode.php:464 includes/shortcodes/audio-recording-shortcode.php:5932 includes/shortcodes/audio-recording-shortcode.php:9829 includes/shortcodes/word-grid-shortcode.php:7938
 msgid "Invalid audio upload."
 msgstr "अमान्य ऑडियो अपलोड।"
 
 #. ll-tools-public-key: 248f3c71c5d5dcf61955ec8bde164db270c589d2
-#: includes/pages/wordset-games.php:6833
+#: includes/pages/wordset-games.php:6870
 msgid "Missing word or transcript."
 msgstr "शब्द या प्रतिलेख मौजूद नहीं है।"
 
 #. ll-tools-public-key: 054aeb5dacb7244028a67aee64aec826bf6c09c3
-#: includes/pages/wordset-games.php:6872
+#: includes/pages/wordset-games.php:6909
 msgid "Missing active words or transcript."
 msgstr "सक्रिय शब्द या प्रतिलेख अनुपलब्ध है।"
 
 #. ll-tools-public-key: 8c56408f234a2580b1ed33b39a089e7efbd5c633
-#: includes/pages/wordset-games.php:7150
+#: includes/pages/wordset-games.php:7187
 msgid "Invalid game."
 msgstr "अमान्य खेल।"
 
 #. ll-tools-public-key: c372a05610a1ca2551ca467a3e1005770295d055
-#: includes/pages/wordset-games.php:6951 includes/pages/wordset-games.php:7155
+#: includes/pages/wordset-games.php:6988 includes/pages/wordset-games.php:7192
 msgid "Game is unavailable right now."
 msgstr "खेल अभी उपलब्ध नहीं है।"
 
@@ -1636,7 +1636,7 @@ msgid "Solved."
 msgstr "सुलझाया गया।"
 
 #. ll-tools-public-key: 29509126528c8a74c8487b5ba411e5bc054945c2
-#: includes/pages/wordset-pages.php:13618 includes/pages/wordset-pages.php:29554 includes/shortcodes/audio-recording-shortcode.php:2097 includes/shortcodes/editor-hub-shortcode.php:1073 includes/shortcodes/editor-hub-shortcode.php:1146 templates/audio-image-matcher-template.php:52
+#: includes/pages/wordset-pages.php:13618 includes/pages/wordset-pages.php:29554 includes/shortcodes/audio-recording-shortcode.php:2098 includes/shortcodes/editor-hub-shortcode.php:1073 includes/shortcodes/editor-hub-shortcode.php:1146 templates/audio-image-matcher-template.php:52
 msgid "Skip"
 msgstr "छोड़ें"
 
@@ -1686,7 +1686,7 @@ msgid "Listening..."
 msgstr "सुन रहे हैं..."
 
 #. ll-tools-public-key: ed2d5fad92368540db33ac8cf194b9cfd7ca09c3
-#: includes/pages/wordset-pages.php:13629 includes/shortcodes/audio-recording-shortcode.php:1660 includes/shortcodes/word-grid-shortcode.php:3915
+#: includes/pages/wordset-pages.php:13629 includes/shortcodes/audio-recording-shortcode.php:1661 includes/shortcodes/word-grid-shortcode.php:3915
 msgid "Transcribing..."
 msgstr "प्रतिलेखन..."
 
@@ -1716,7 +1716,7 @@ msgid "Target"
 msgstr "लक्ष्य"
 
 #. ll-tools-public-key: f15201948e422eef35673a517a0911cc51146033
-#: includes/admin/audio-processor-admin.php:156 includes/admin/audio-processor-admin.php:1311 includes/admin/bulk-translation-admin.php:202 includes/admin/bulk-translation-admin.php:224 includes/admin/export-import.php:4665 includes/admin/ipa-keyboard-admin.php:427 includes/admin/ipa-keyboard-admin.php:469 includes/admin/missing-audio-admin-page.php:940 includes/admin/orphan-media-admin.php:985 includes/admin/user-progress-report.php:1139 includes/admin/word-option-rules-admin.php:2275 includes/pages/wordset-editor.php:4881 includes/pages/wordset-editor.php:4920 includes/pages/wordset-pages.php:13637 includes/pages/wordset-pages.php:27518 includes/pages/wordset-pages.php:27941 includes/pages/wordset-pages.php:27943 includes/pages/wordset-pages.php:29662 includes/post-types/word-audio-post-type.php:114 includes/post-types/words-post-type.php:23 includes/privacy.php:846 includes/privacy.php:1015 includes/shortcodes/editor-hub-shortcode.php:510 includes/shortcodes/editor-hub-shortcode.php:1052 includes/shortcodes/ranked-word-list-shortcode.php:635 includes/shortcodes/ranked-word-list-shortcode.php:652 includes/shortcodes/word-grid-shortcode.php:5633
+#: includes/admin/audio-processor-admin.php:157 includes/admin/audio-processor-admin.php:1312 includes/admin/bulk-translation-admin.php:202 includes/admin/bulk-translation-admin.php:224 includes/admin/export-import.php:4665 includes/admin/ipa-keyboard-admin.php:427 includes/admin/ipa-keyboard-admin.php:469 includes/admin/missing-audio-admin-page.php:940 includes/admin/orphan-media-admin.php:985 includes/admin/user-progress-report.php:1139 includes/admin/word-option-rules-admin.php:2275 includes/pages/wordset-editor.php:4881 includes/pages/wordset-editor.php:4920 includes/pages/wordset-pages.php:13637 includes/pages/wordset-pages.php:27518 includes/pages/wordset-pages.php:27941 includes/pages/wordset-pages.php:27943 includes/pages/wordset-pages.php:29662 includes/post-types/word-audio-post-type.php:114 includes/post-types/words-post-type.php:23 includes/privacy.php:846 includes/privacy.php:1015 includes/shortcodes/editor-hub-shortcode.php:510 includes/shortcodes/editor-hub-shortcode.php:1052 includes/shortcodes/ranked-word-list-shortcode.php:635 includes/shortcodes/ranked-word-list-shortcode.php:652 includes/shortcodes/word-grid-shortcode.php:5637
 msgid "Word"
 msgstr "शब्द"
 
@@ -1726,7 +1726,7 @@ msgid "Similarity"
 msgstr "सादृश्यता"
 
 #. ll-tools-public-key: e0074b8b19544bd789cefcb9f4cbf174f333771f
-#: includes/admin/audio-image-matcher.php:76 includes/admin/audio-processor-admin.php:216 includes/admin/audio-processor-admin.php:1414 includes/admin/ipa-keyboard-admin.php:451 includes/admin/site-sync-admin.php:729 includes/admin/site-sync-admin.php:2034 includes/admin/word-option-rules-admin.php:297 includes/lib/recording-history.php:279 includes/lib/word-copy.php:465 includes/pages/content-lesson-pages.php:1299 includes/pages/picture-parts.php:85 includes/pages/quiz-pages.php:1131 includes/pages/quiz-pages.php:2163 includes/pages/vocab-lesson-pages.php:4740 includes/pages/wordset-pages.php:13640 includes/pages/wordset-pages.php:24902 includes/pages/wordset-pages.php:24965 includes/pages/wordset-pages.php:27497 includes/pages/wordset-pages.php:27615 includes/pages/wordset-pages.php:27722 includes/pages/wordset-pages.php:28144 includes/pages/wordset-pages.php:28208 includes/pages/wordset-pages.php:28657 includes/pages/wordset-pages.php:29682 includes/shortcodes/audio-recording-shortcode.php:1638 includes/shortcodes/audio-recording-shortcode.php:1869 includes/shortcodes/dictionary-shortcode.php:345 includes/shortcodes/flashcard-widget.php:732 includes/shortcodes/quiz-pages-shortcodes.php:2403 includes/taxonomies/word-category-taxonomy.php:3651 templates/audio-image-matcher-template.php:57 templates/quiz-page-template.php:25 templates/vocab-lesson-template.php:475
+#: includes/admin/audio-image-matcher.php:76 includes/admin/audio-processor-admin.php:217 includes/admin/audio-processor-admin.php:1415 includes/admin/bulk-word-import-admin.php:232 includes/admin/ipa-keyboard-admin.php:451 includes/admin/site-sync-admin.php:729 includes/admin/site-sync-admin.php:2034 includes/admin/word-option-rules-admin.php:297 includes/lib/recording-history.php:279 includes/lib/word-copy.php:465 includes/pages/content-lesson-pages.php:1299 includes/pages/picture-parts.php:85 includes/pages/quiz-pages.php:1131 includes/pages/quiz-pages.php:2163 includes/pages/vocab-lesson-pages.php:4740 includes/pages/wordset-pages.php:13640 includes/pages/wordset-pages.php:24902 includes/pages/wordset-pages.php:24965 includes/pages/wordset-pages.php:27497 includes/pages/wordset-pages.php:27615 includes/pages/wordset-pages.php:27722 includes/pages/wordset-pages.php:28144 includes/pages/wordset-pages.php:28208 includes/pages/wordset-pages.php:28657 includes/pages/wordset-pages.php:29682 includes/shortcodes/audio-recording-shortcode.php:1639 includes/shortcodes/audio-recording-shortcode.php:1870 includes/shortcodes/dictionary-shortcode.php:345 includes/shortcodes/flashcard-widget.php:732 includes/shortcodes/quiz-pages-shortcodes.php:2403 includes/taxonomies/word-category-taxonomy.php:3651 templates/audio-image-matcher-template.php:57 templates/quiz-page-template.php:25 templates/vocab-lesson-template.php:475
 msgid "Retry"
 msgstr "दोबारा प्रयास करें"
 
@@ -1956,7 +1956,7 @@ msgid "Upcoming activities"
 msgstr "आगामी गतिविधियाँ"
 
 #. ll-tools-public-key: 30ce486d6dbba8f52ebccbf3437ebbc8df65ccbf
-#: includes/admin/ipa-keyboard-admin.php:472 includes/admin/offline-app-export.php:794 includes/admin/user-progress-report.php:1093 includes/flashcard-shell.php:107 includes/flashcard-shell.php:224 includes/pages/wordset-editor.php:4885 includes/pages/wordset-editor.php:4944 includes/pages/wordset-pages.php:14379 includes/pages/wordset-pages.php:17524 includes/pages/wordset-pages.php:25301 includes/pages/wordset-pages.php:25588 includes/pages/wordset-pages.php:27449 includes/pages/wordset-pages.php:27464 includes/pages/wordset-pages.php:27535 includes/pages/wordset-pages.php:27786 includes/post-types/word-audio-post-type.php:115 includes/post-types/word-image-post-type.php:1220 includes/post-types/words-post-type.php:2005 includes/shortcodes/flashcard-widget.php:654 includes/shortcodes/word-grid-shortcode.php:5638
+#: includes/admin/ipa-keyboard-admin.php:472 includes/admin/offline-app-export.php:794 includes/admin/user-progress-report.php:1093 includes/flashcard-shell.php:107 includes/flashcard-shell.php:224 includes/pages/wordset-editor.php:4885 includes/pages/wordset-editor.php:4944 includes/pages/wordset-pages.php:14379 includes/pages/wordset-pages.php:17524 includes/pages/wordset-pages.php:25301 includes/pages/wordset-pages.php:25588 includes/pages/wordset-pages.php:27449 includes/pages/wordset-pages.php:27464 includes/pages/wordset-pages.php:27535 includes/pages/wordset-pages.php:27786 includes/post-types/word-audio-post-type.php:115 includes/post-types/word-image-post-type.php:1220 includes/post-types/words-post-type.php:2005 includes/shortcodes/flashcard-widget.php:654 includes/shortcodes/word-grid-shortcode.php:5642
 msgid "Categories"
 msgstr "श्रेणियाँ"
 
@@ -2021,7 +2021,7 @@ msgid "Learn"
 msgstr "सीखें"
 
 #. ll-tools-public-key: 7dfb9f0ac72d32cff7c06c9626b2ac2296f5b81b
-#: includes/flashcard-shell.php:54 includes/pages/picture-parts.php:72 includes/pages/wordset-pages.php:6947 includes/pages/wordset-pages.php:26108 includes/pages/wordset-pages.php:27601 includes/shortcodes/flashcard-widget.php:682 includes/shortcodes/flashcard-widget.php:749 includes/shortcodes/flashcard-widget.php:832 includes/shortcodes/quiz-pages-shortcodes.php:2914 templates/offline-app-shell-template.php:824 templates/offline-app-shell-template.php:855 templates/vocab-lesson-template.php:238
+#: includes/flashcard-shell.php:54 includes/pages/picture-parts.php:72 includes/pages/wordset-pages.php:6947 includes/pages/wordset-pages.php:26108 includes/pages/wordset-pages.php:27601 includes/shortcodes/flashcard-widget.php:682 includes/shortcodes/flashcard-widget.php:749 includes/shortcodes/flashcard-widget.php:832 includes/shortcodes/quiz-pages-shortcodes.php:2919 templates/offline-app-shell-template.php:824 templates/offline-app-shell-template.php:855 templates/vocab-lesson-template.php:238
 msgid "Listen"
 msgstr "सुनो"
 
@@ -2031,7 +2031,7 @@ msgid "Self check"
 msgstr "स्व-जाँच"
 
 #. ll-tools-public-key: abf10c1dc060cf4bc1353fe7f9a32f94ea089f55
-#: includes/flashcard-shell.php:77 includes/flashcard-shell.php:94 includes/pages/wordset-editor.php:1024 includes/pages/wordset-pages.php:6949 includes/pages/wordset-pages.php:26110 includes/pages/wordset-pages.php:27583 includes/pages/wordset-pages.php:27593 includes/pages/wordset-pages.php:27602 includes/pages/wordset-pages.php:27776 includes/shortcodes/editor-hub-shortcode.php:515 includes/shortcodes/editor-hub-shortcode.php:1059 includes/shortcodes/flashcard-widget.php:678 includes/shortcodes/flashcard-widget.php:683 includes/shortcodes/flashcard-widget.php:688 includes/shortcodes/flashcard-widget.php:750 includes/shortcodes/flashcard-widget.php:838 includes/shortcodes/flashcard-widget.php:839 includes/shortcodes/word-grid-shortcode.php:6374 templates/offline-app-shell-template.php:827 templates/vocab-lesson-template.php:237 templates/vocab-lesson-template.php:839 templates/vocab-lesson-template.php:864
+#: includes/flashcard-shell.php:77 includes/flashcard-shell.php:94 includes/pages/wordset-editor.php:1024 includes/pages/wordset-pages.php:6949 includes/pages/wordset-pages.php:26110 includes/pages/wordset-pages.php:27583 includes/pages/wordset-pages.php:27593 includes/pages/wordset-pages.php:27602 includes/pages/wordset-pages.php:27776 includes/shortcodes/editor-hub-shortcode.php:515 includes/shortcodes/editor-hub-shortcode.php:1059 includes/shortcodes/flashcard-widget.php:678 includes/shortcodes/flashcard-widget.php:683 includes/shortcodes/flashcard-widget.php:688 includes/shortcodes/flashcard-widget.php:750 includes/shortcodes/flashcard-widget.php:838 includes/shortcodes/flashcard-widget.php:839 includes/shortcodes/word-grid-shortcode.php:6378 templates/offline-app-shell-template.php:827 templates/vocab-lesson-template.php:237 templates/vocab-lesson-template.php:839 templates/vocab-lesson-template.php:864
 msgid "Gender"
 msgstr "लिंग"
 
@@ -2105,7 +2105,7 @@ msgid "Select categories to study together"
 msgstr "एक साथ अध्ययन करने के लिए श्रेणियाँ चुनें"
 
 #. ll-tools-public-key: 9cc293d85c2328e1a025aa1bdbf63d8ca9c889e0
-#: includes/pages/wordset-editor.php:4644 includes/pages/wordset-pages.php:27467 includes/shortcodes/dictionary-shortcode.php:3611 includes/shortcodes/dictionary-shortcode.php:3625
+#: includes/pages/wordset-editor.php:4644 includes/pages/wordset-pages.php:27467 includes/shortcodes/dictionary-shortcode.php:3627 includes/shortcodes/dictionary-shortcode.php:3641
 msgid "%d selected"
 msgstr "%d चयनित"
 
@@ -2250,12 +2250,12 @@ msgid "All categories (%d)"
 msgstr "सभी श्रेणियाँ (%d)"
 
 #. ll-tools-public-key: 3ec568bb0d633ead83f0aece1228aa4f262e3889
-#: includes/admin/bulk-translation-admin.php:154 includes/admin/category-video-export.php:102 includes/admin/image-webp-optimizer-admin.php:1520 includes/admin/user-progress-report.php:1100 includes/admin/word-option-rules-admin.php:1888 includes/pages/wordset-editor.php:4708 includes/pages/wordset-pages.php:18125 includes/pages/wordset-pages.php:27519 includes/pages/wordset-pages.php:27831 includes/pages/wordset-pages.php:27947 includes/pages/wordset-pages.php:27955 includes/post-types/prompt-card-post-type.php:1352 includes/privacy.php:848 includes/privacy.php:937 includes/privacy.php:1019 includes/shortcodes/audio-recording-shortcode.php:1931 includes/shortcodes/editor-hub-shortcode.php:1077 includes/shortcodes/editor-hub-shortcode.php:1109 includes/shortcodes/image-copyright-grid-shortcode.php:222 includes/taxonomies/wordset-taxonomy.php:3003 templates/vocab-lesson-template.php:1140
+#: includes/admin/bulk-translation-admin.php:154 includes/admin/category-video-export.php:102 includes/admin/image-webp-optimizer-admin.php:1520 includes/admin/user-progress-report.php:1100 includes/admin/word-option-rules-admin.php:1888 includes/pages/wordset-editor.php:4708 includes/pages/wordset-pages.php:18125 includes/pages/wordset-pages.php:27519 includes/pages/wordset-pages.php:27831 includes/pages/wordset-pages.php:27947 includes/pages/wordset-pages.php:27955 includes/post-types/prompt-card-post-type.php:1352 includes/privacy.php:848 includes/privacy.php:937 includes/privacy.php:1019 includes/shortcodes/audio-recording-shortcode.php:1932 includes/shortcodes/editor-hub-shortcode.php:1077 includes/shortcodes/editor-hub-shortcode.php:1109 includes/shortcodes/image-copyright-grid-shortcode.php:222 includes/taxonomies/wordset-taxonomy.php:3003 templates/vocab-lesson-template.php:1140
 msgid "Category"
 msgstr "श्रेणी"
 
 #. ll-tools-public-key: 403ed02469c3d2e96cc3b57b873f15467f31cef8
-#: includes/pages/wordset-pages.php:27520 includes/pages/wordset-pages.php:27974 includes/post-types/dictionary-entry-post-type.php:1487 includes/shortcodes/editor-hub-shortcode.php:514 includes/shortcodes/editor-hub-shortcode.php:1058 includes/shortcodes/word-grid-shortcode.php:6354 templates/vocab-lesson-template.php:818
+#: includes/pages/wordset-pages.php:27520 includes/pages/wordset-pages.php:27974 includes/post-types/dictionary-entry-post-type.php:1487 includes/shortcodes/editor-hub-shortcode.php:514 includes/shortcodes/editor-hub-shortcode.php:1058 includes/shortcodes/word-grid-shortcode.php:6358 templates/vocab-lesson-template.php:818
 msgid "Part of speech"
 msgstr "वाक्य में शब्द का प्रकार"
 
@@ -2280,7 +2280,7 @@ msgid "No activity yet."
 msgstr "अभी तक कोई गतिविधि नहीं।"
 
 #. ll-tools-public-key: 24c1a2ab72a89beccebe410ab92a273a599fca49
-#: includes/admin/admin-dashboard-menu.php:356 includes/admin/admin-dashboard-menu.php:824 includes/admin/admin-dashboard-menu.php:825 includes/admin/audio-processor-admin.php:3073 includes/admin/bulk-translation-admin.php:150 includes/admin/image-aspect-normalizer-admin.php:111 includes/admin/user-progress-report.php:1101 includes/pages/wordset-editor.php:4660 includes/pages/wordset-pages.php:27536 includes/pages/wordset-pages.php:27787 includes/post-types/words-post-type.php:22 includes/post-types/words-post-type.php:27 includes/wordset-isolation.php:5478
+#: includes/admin/admin-dashboard-menu.php:356 includes/admin/admin-dashboard-menu.php:824 includes/admin/admin-dashboard-menu.php:825 includes/admin/audio-processor-admin.php:3074 includes/admin/bulk-translation-admin.php:150 includes/admin/image-aspect-normalizer-admin.php:111 includes/admin/user-progress-report.php:1101 includes/pages/wordset-editor.php:4660 includes/pages/wordset-pages.php:27536 includes/pages/wordset-pages.php:27787 includes/post-types/words-post-type.php:22 includes/post-types/words-post-type.php:27 includes/wordset-isolation.php:5478
 msgid "Words"
 msgstr "शब्द"
 
@@ -2300,12 +2300,12 @@ msgid "Play audio for %s"
 msgstr "%s के लिए ऑडियो चलाएँ"
 
 #. ll-tools-public-key: 832189150fd2b0a735cde3e80c49389c04067c22
-#: includes/pages/wordset-pages.php:27547 includes/shortcodes/flashcard-widget.php:673 includes/shortcodes/word-grid-shortcode.php:3822 includes/shortcodes/word-grid-shortcode.php:6118
+#: includes/pages/wordset-pages.php:27547 includes/shortcodes/flashcard-widget.php:673 includes/shortcodes/word-grid-shortcode.php:3822 includes/shortcodes/word-grid-shortcode.php:6122
 msgid "Star word"
 msgstr "शब्द को पसंदीदा बनाएँ"
 
 #. ll-tools-public-key: c79a116c9854b71566ab47e47d385c2cd01fc27a
-#: includes/pages/wordset-pages.php:27548 includes/shortcodes/word-grid-shortcode.php:3823 includes/shortcodes/word-grid-shortcode.php:6117
+#: includes/pages/wordset-pages.php:27548 includes/shortcodes/word-grid-shortcode.php:3823 includes/shortcodes/word-grid-shortcode.php:6121
 msgid "Unstar word"
 msgstr "पसंदीदा से हटाएँ"
 
@@ -2560,12 +2560,12 @@ msgid "Reset all categories"
 msgstr "सभी श्रेणियों को रीसेट करें"
 
 #. ll-tools-public-key: 526fa0931116208a605c00e854273b8d39a7a7eb
-#: includes/pages/wordset-pages.php:17605 includes/pages/wordset-pages.php:27813 includes/pages/wordset-pages.php:27819 includes/shortcodes/word-grid-shortcode.php:5639
+#: includes/pages/wordset-pages.php:17605 includes/pages/wordset-pages.php:27813 includes/pages/wordset-pages.php:27819 includes/shortcodes/word-grid-shortcode.php:5643
 msgid "Search categories"
 msgstr "श्रेणियाँ खोजें"
 
 #. ll-tools-public-key: 00f29fc224393ebcdacf87ebc47d66da82e6dd6b
-#: includes/admin/word-option-rules-admin.php:1941 includes/admin/word-option-rules-admin.php:2381 includes/admin/word-option-rules-admin.php:2397 includes/pages/wordset-pages.php:27898 includes/shortcodes/word-grid-shortcode.php:5681 includes/taxonomies/word-category-taxonomy.php:3639
+#: includes/admin/word-option-rules-admin.php:1941 includes/admin/word-option-rules-admin.php:2381 includes/admin/word-option-rules-admin.php:2397 includes/pages/wordset-pages.php:27898 includes/shortcodes/word-grid-shortcode.php:5685 includes/taxonomies/word-category-taxonomy.php:3639
 msgid "Search words"
 msgstr "खोज शब्द"
 
@@ -2661,7 +2661,7 @@ msgid "Clear search"
 msgstr "खोज साफ़ करें"
 
 #. ll-tools-public-key: 10cb1d0010e5466c84801be639f3ea46a761d113
-#: includes/pages/wordset-pages.php:28591 includes/pages/wordset-pages.php:28592 includes/shortcodes/word-grid-shortcode.php:5640 templates/offline-app-shell-template.php:763 templates/offline-app-shell-template.php:764
+#: includes/pages/wordset-pages.php:28591 includes/pages/wordset-pages.php:28592 includes/shortcodes/word-grid-shortcode.php:5644 templates/offline-app-shell-template.php:763 templates/offline-app-shell-template.php:764
 msgid "Sort categories"
 msgstr "श्रेणियाँ क्रमबद्ध करें"
 
@@ -2671,7 +2671,7 @@ msgid "Default"
 msgstr "डिफ़ॉल्ट"
 
 #. ll-tools-public-key: 44ce059c39b8eac2e7f49f57b35530c6914c4c51
-#: includes/pages/wordset-pages.php:28606 includes/shortcodes/word-grid-shortcode.php:5642 templates/offline-app-shell-template.php:783
+#: includes/pages/wordset-pages.php:28606 includes/shortcodes/word-grid-shortcode.php:5646 templates/offline-app-shell-template.php:783
 msgid "A-Z"
 msgstr "ए-जेड"
 
@@ -2711,7 +2711,7 @@ msgid "Could not search this word set right now."
 msgstr "इस शब्द सेट में अभी खोज नहीं की जा सकी।"
 
 #. ll-tools-public-key: c6dfbe12711f5340713432191b03b219c4241d01
-#: includes/pages/wordset-pages.php:28812 includes/shortcodes/dictionary-shortcode.php:3472
+#: includes/pages/wordset-pages.php:28812 includes/shortcodes/dictionary-shortcode.php:3488
 msgid "Search results are still being prepared. Please try again in a moment."
 msgstr "खोज परिणाम अभी भी तैयार किए जा रहे हैं। कृपया कुछ ही देर में फिर से प्रयास करें।"
 
@@ -2853,7 +2853,7 @@ msgid "Credit"
 msgstr "श्रेय"
 
 #. ll-tools-public-key: b102c08d6d3c4af24a89909792484b76db1cdfee
-#: includes/admin/dictionary-import-admin.php:2491 includes/admin/export-import.php:3820 includes/admin/export-import.php:4413 includes/lib/dictionary-browser.php:7221 includes/shortcodes/audio-credit-grid-shortcode.php:381 includes/shortcodes/image-copyright-grid-shortcode.php:257
+#: includes/admin/dictionary-import-admin.php:2491 includes/admin/export-import.php:3820 includes/admin/export-import.php:4413 includes/lib/dictionary-browser.php:7226 includes/shortcodes/audio-credit-grid-shortcode.php:381 includes/shortcodes/image-copyright-grid-shortcode.php:257
 msgid "Source"
 msgstr "स्रोत"
 
@@ -2883,7 +2883,7 @@ msgid "The lesson index could not be read completely."
 msgstr "पाठ अनुक्रमणिका को पूरी तरह से पढ़ा नहीं जा सका।"
 
 #. ll-tools-public-key: c5e95a6a323633b27083c69d123e3be87cefae0d
-#: includes/admin/audio-processor-admin.php:137 includes/admin/audio-processor-admin.php:162 includes/admin/ipa-keyboard-admin.php:396 includes/pages/content-lesson-pages.php:1295 includes/pages/wordset-pages.php:27495 includes/pages/wordset-pages.php:27609 includes/shortcodes/audio-recording-shortcode.php:1654 includes/shortcodes/content-lesson-index-shortcode.php:388 includes/shortcodes/dictionary-shortcode.php:342 includes/shortcodes/word-grid-shortcode.php:3828 templates/vocab-lesson-template.php:210 templates/vocab-lesson-template.php:489
+#: includes/admin/audio-processor-admin.php:138 includes/admin/audio-processor-admin.php:163 includes/admin/ipa-keyboard-admin.php:396 includes/pages/content-lesson-pages.php:1295 includes/pages/wordset-pages.php:27495 includes/pages/wordset-pages.php:27609 includes/shortcodes/audio-recording-shortcode.php:1655 includes/shortcodes/content-lesson-index-shortcode.php:388 includes/shortcodes/dictionary-shortcode.php:342 includes/shortcodes/word-grid-shortcode.php:3828 templates/vocab-lesson-template.php:210 templates/vocab-lesson-template.php:489
 msgid "Saving..."
 msgstr "सहेजा जा रहा है..."
 
@@ -2903,7 +2903,7 @@ msgid "Lesson pages"
 msgstr "पाठ पृष्ठ"
 
 #. ll-tools-public-key: 114b068d9d25d7598aa0f82fedd6acddb21c6030
-#: includes/admin/audio-processor-admin.php:223 includes/pages/wordset-pages.php:13007 includes/pages/wordset-pages.php:13138 includes/pages/wordset-pages.php:13375 includes/pages/wordset-pages.php:24236 includes/shortcodes/content-lesson-index-shortcode.php:546 includes/shortcodes/content-lesson-index-shortcode.php:715
+#: includes/admin/audio-processor-admin.php:224 includes/pages/wordset-pages.php:13007 includes/pages/wordset-pages.php:13138 includes/pages/wordset-pages.php:13375 includes/pages/wordset-pages.php:24236 includes/shortcodes/content-lesson-index-shortcode.php:546 includes/shortcodes/content-lesson-index-shortcode.php:715
 msgid "Page %d"
 msgstr "पृष्ठ %d"
 
@@ -3013,7 +3013,7 @@ msgstr[0] "+ %d और जुड़ा हुआ शब्द"
 msgstr[1] "+ %d और जुड़े हुए शब्द"
 
 #. ll-tools-public-key: cbb81102208a239ea4d0664a3a01abc88fae59de
-#: includes/shortcodes/dictionary-shortcode.php:2560 includes/shortcodes/dictionary-shortcode.php:2578 includes/shortcodes/dictionary-shortcode.php:4117
+#: includes/shortcodes/dictionary-shortcode.php:2560 includes/shortcodes/dictionary-shortcode.php:2578 includes/shortcodes/dictionary-shortcode.php:4133
 msgid "That dictionary entry could not be found."
 msgstr "वह शब्दकोश प्रविष्टि नहीं मिली।"
 
@@ -3038,7 +3038,7 @@ msgid "Definition"
 msgstr "परिभाषा"
 
 #. ll-tools-public-key: 4f3a69b1eaf8c01f554388578897ea08ea718320
-#: includes/admin/ipa-keyboard-admin.php:412 includes/admin/ipa-keyboard-admin.php:549 includes/lib/dictionary-browser.php:7222 includes/shortcodes/dictionary-shortcode.php:2804
+#: includes/admin/ipa-keyboard-admin.php:412 includes/admin/ipa-keyboard-admin.php:549 includes/lib/dictionary-browser.php:7227 includes/shortcodes/dictionary-shortcode.php:2804
 msgid "Examples"
 msgstr "उदाहरण"
 
@@ -3063,62 +3063,62 @@ msgid "Dictionary pagination"
 msgstr "शब्दकोश पृष्ठांकन"
 
 #. ll-tools-public-key: 7b4bcec8a9e5e271004251e539af2592a017a326
-#: includes/admin/site-sync-admin.php:1222 includes/shortcodes/dictionary-shortcode.php:3071
+#: includes/admin/site-sync-admin.php:1222 includes/shortcodes/dictionary-shortcode.php:3087
 msgid "Showing %1$d-%2$d of %3$d"
 msgstr "%1$d - %2$d दिखा रहा है, %3$d में से"
 
 #. ll-tools-public-key: 2a32bf6fb4fc3bb8b942efae7777def83c74b1d4
-#: includes/shortcodes/dictionary-shortcode.php:3081
+#: includes/shortcodes/dictionary-shortcode.php:3097
 msgid "No entries found."
 msgstr "कोई प्रविष्टियाँ नहीं मिलीं।"
 
 #. ll-tools-public-key: 372078cd2f6314380a6e1e17d70aff1a070f41d7
-#: includes/shortcodes/dictionary-shortcode.php:3101
+#: includes/shortcodes/dictionary-shortcode.php:3117
 msgid "Try a shorter query, another spelling, or switch to letter browsing."
 msgstr "एक छोटा प्रश्न आज़माएँ, कोई दूसरा वर्तनी आज़माएँ, या अक्षर ब्राउज़िंग पर स्विच करें।"
 
 #. ll-tools-public-key: 1c74e565e24f7b8c8a105aae3503c0708c172476
-#: includes/shortcodes/dictionary-shortcode.php:3103
+#: includes/shortcodes/dictionary-shortcode.php:3119
 msgid "No entries matched this filter yet."
 msgstr "अभी तक इस फ़िल्टर से कोई प्रविष्टि मेल नहीं खाई है।"
 
 #. ll-tools-public-key: 8513b0a119c81ab4a45465f6eb211a9ceaf4fe30
-#: includes/shortcodes/dictionary-shortcode.php:3513
+#: includes/lib/dictionary-static-cache.php:1264 includes/shortcodes/dictionary-shortcode.php:3529
 msgid "Too many dictionary searches. Please wait a moment and try again."
 msgstr "बहुत सारी शब्दकोश खोजें की गई हैं। कृपया थोड़ा इंतज़ार करके फिर कोशिश करें।"
 
 #. ll-tools-public-key: 76ac3b682e2995dcb601c7c75ebc5671095a91d6
-#: includes/shortcodes/dictionary-shortcode.php:3550
+#: includes/shortcodes/dictionary-shortcode.php:3566
 msgid "Dialect not marked"
 msgstr "बोली चिह्नित नहीं है"
 
 #. ll-tools-public-key: a3beb4a0d159c60199a9dc3f9a8a503704a798d8
-#: includes/shortcodes/dictionary-shortcode.php:3767 includes/shortcodes/dictionary-shortcode.php:3768
+#: includes/shortcodes/dictionary-shortcode.php:3783 includes/shortcodes/dictionary-shortcode.php:3784
 msgid "Search settings"
 msgstr "खोज सेटिंग्स"
 
 #. ll-tools-public-key: f7cc932145f2b23a3e8d29cdd928872c62b086af
-#: includes/shortcodes/dictionary-shortcode.php:3771
+#: includes/shortcodes/dictionary-shortcode.php:3787
 msgid "Search in languages"
 msgstr "भाषाओं में खोजें"
 
 #. ll-tools-public-key: f1d846c9c9948bb07f0c33d0471c2be0ab18d7a6
-#: includes/shortcodes/dictionary-shortcode.php:3772
+#: includes/shortcodes/dictionary-shortcode.php:3788
 msgid "All languages"
 msgstr "सभी भाषाएँ"
 
 #. ll-tools-public-key: 04f33723842f65162b04e015233402377685ef1e
-#: includes/shortcodes/dictionary-shortcode.php:3778
+#: includes/shortcodes/dictionary-shortcode.php:3794
 msgid "Source dictionaries"
 msgstr "स्रोत शब्दकोश"
 
 #. ll-tools-public-key: 568e1b05728547ddb9b5942b4ec2ecc50eafc517
-#: includes/shortcodes/dictionary-shortcode.php:3779
+#: includes/shortcodes/dictionary-shortcode.php:3795
 msgid "All sources"
 msgstr "सभी स्रोत"
 
 #. ll-tools-public-key: 8c97dfc07462055f90472fe53daf1bcb0f4694f1
-#: includes/shortcodes/dictionary-shortcode.php:3789
+#: includes/shortcodes/dictionary-shortcode.php:3805
 msgid "Browse dictionary by letter"
 msgstr "अक्षर के अनुसार शब्दकोश ब्राउज़ करें"
 
@@ -3138,22 +3138,22 @@ msgid "Deutsch"
 msgstr "जर्मन"
 
 #. ll-tools-public-key: 610f7e9aa0bdd405b90d45bea2e7687c694c2685
-#: includes/shortcodes/dictionary-shortcode.php:4657
+#: includes/shortcodes/dictionary-shortcode.php:4663
 msgid "Searches the public LL Tools dictionary for matching headwords, definitions, translations, sources, and dialect notes."
 msgstr "मिलते-जुलते शीर्षशब्दों, परिभाषाओं, अनुवादों, स्रोतों और बोली नोटों के लिए सार्वजनिक LL Tools शब्दकोश खोजता है."
 
 #. ll-tools-public-key: ddd0a2fe1055dcade84f7314648ae2c56ec2c8d0
-#: includes/shortcodes/dictionary-shortcode.php:4664 includes/shortcodes/dictionary-shortcode.php:4671
+#: includes/shortcodes/dictionary-shortcode.php:4670 includes/shortcodes/dictionary-shortcode.php:4677
 msgid "Search dictionary"
 msgstr "शब्दकोश खोजें"
 
 #. ll-tools-public-key: 2e60eff9f351c1b299a9b649f797386f5b1531d1
-#: includes/shortcodes/dictionary-shortcode.php:4676
+#: includes/shortcodes/dictionary-shortcode.php:4682
 msgid "Dictionary search query. Use a headword, translated meaning, example text, source name, or dialect term."
 msgstr "शब्दकोश खोज क्वेरी. कोई शीर्षशब्द, अनूदित अर्थ, उदाहरण पाठ, स्रोत का नाम या बोली शब्द इस्तेमाल करें."
 
 #. ll-tools-public-key: 6384d4bac540d5cd45a8b9d7a33d458cd5e48612
-#: includes/admin/bulk-translation-admin.php:172 includes/admin/image-webp-optimizer-admin.php:1530 includes/admin/ipa-keyboard-admin.php:448 includes/admin/ipa-keyboard-admin.php:644 includes/admin/ipa-keyboard-admin.php:670 includes/admin/ipa-keyboard-admin.php:693 includes/admin/teacher-classes-page.php:704 includes/admin/teacher-classes-page.php:819 includes/admin/word-option-rules-admin.php:1944 includes/pages/wordset-pages.php:12999 includes/pages/wordset-pages.php:13081 includes/pages/wordset-pages.php:17615 includes/pages/wordset-transcription-review.php:303 includes/post-types/content-lesson-post-type.php:1819 includes/shortcodes/dictionary-shortcode.php:4680 includes/shortcodes/image-copyright-grid-shortcode.php:196 includes/taxonomies/word-category-taxonomy.php:3640
+#: includes/admin/bulk-translation-admin.php:172 includes/admin/image-webp-optimizer-admin.php:1530 includes/admin/ipa-keyboard-admin.php:448 includes/admin/ipa-keyboard-admin.php:644 includes/admin/ipa-keyboard-admin.php:670 includes/admin/ipa-keyboard-admin.php:693 includes/admin/teacher-classes-page.php:704 includes/admin/teacher-classes-page.php:819 includes/admin/word-option-rules-admin.php:1944 includes/pages/wordset-pages.php:12999 includes/pages/wordset-pages.php:13081 includes/pages/wordset-pages.php:17615 includes/pages/wordset-transcription-review.php:303 includes/post-types/content-lesson-post-type.php:1819 includes/shortcodes/dictionary-shortcode.php:4686 includes/shortcodes/image-copyright-grid-shortcode.php:196 includes/taxonomies/word-category-taxonomy.php:3640
 msgid "Search"
 msgstr "खोजें"
 
@@ -3383,22 +3383,22 @@ msgid "Learning"
 msgstr "सीखना"
 
 #. ll-tools-public-key: a09d64b5249c44b39b840b47ad5a7d663d112cc2
-#: includes/admin/export-import.php:4683 includes/admin/ipa-keyboard-admin.php:1224 includes/admin/word-option-rules-admin.php:2318 includes/pages/wordset-editor.php:4201 includes/shortcodes/flashcard-widget.php:689 includes/shortcodes/word-grid-shortcode.php:5106 includes/shortcodes/word-grid-shortcode.php:5628 includes/shortcodes/word-grid-shortcode.php:8040 includes/shortcodes/word-grid-shortcode.php:8676 templates/vocab-lesson-template.php:1835
+#: includes/admin/export-import.php:4683 includes/admin/ipa-keyboard-admin.php:1224 includes/admin/word-option-rules-admin.php:2318 includes/pages/wordset-editor.php:4201 includes/shortcodes/flashcard-widget.php:689 includes/shortcodes/word-grid-shortcode.php:5110 includes/shortcodes/word-grid-shortcode.php:5632 includes/shortcodes/word-grid-shortcode.php:8044 includes/shortcodes/word-grid-shortcode.php:8680 templates/vocab-lesson-template.php:1835
 msgid "Play %s recording"
 msgstr "%s रिकॉर्डिंग चलाएँ"
 
 #. ll-tools-public-key: 3d982e68acb7db26a8dda35e0824320c8a38bee9
-#: includes/admin/export-import.php:593 includes/admin/uploads/audio-upload-form.php:428 includes/shortcodes/audio-recording-shortcode.php:31 includes/shortcodes/editor-hub-shortcode.php:302 includes/shortcodes/flashcard-widget.php:690 includes/shortcodes/word-grid-shortcode.php:5101 includes/shortcodes/word-grid-shortcode.php:5590 includes/shortcodes/word-grid-shortcode.php:7625 includes/taxonomies/recording-type-taxonomy.php:41
+#: includes/admin/export-import.php:593 includes/admin/uploads/audio-upload-form.php:428 includes/shortcodes/audio-recording-shortcode.php:31 includes/shortcodes/editor-hub-shortcode.php:302 includes/shortcodes/flashcard-widget.php:690 includes/shortcodes/word-grid-shortcode.php:5105 includes/shortcodes/word-grid-shortcode.php:5594 includes/shortcodes/word-grid-shortcode.php:7629 includes/taxonomies/recording-type-taxonomy.php:41
 msgid "Isolation"
 msgstr "एकल शब्द"
 
 #. ll-tools-public-key: 71f59379d65dd4743e2338d029b7cb7f24be5ab9
-#: includes/admin/export-import.php:594 includes/shortcodes/audio-recording-shortcode.php:33 includes/shortcodes/editor-hub-shortcode.php:303 includes/shortcodes/flashcard-widget.php:691 includes/shortcodes/word-grid-shortcode.php:5102 includes/shortcodes/word-grid-shortcode.php:5591 includes/shortcodes/word-grid-shortcode.php:7626 includes/taxonomies/recording-type-taxonomy.php:43
+#: includes/admin/export-import.php:594 includes/shortcodes/audio-recording-shortcode.php:33 includes/shortcodes/editor-hub-shortcode.php:303 includes/shortcodes/flashcard-widget.php:691 includes/shortcodes/word-grid-shortcode.php:5106 includes/shortcodes/word-grid-shortcode.php:5595 includes/shortcodes/word-grid-shortcode.php:7630 includes/taxonomies/recording-type-taxonomy.php:43
 msgid "Introduction"
 msgstr "परिचय"
 
 #. ll-tools-public-key: 76695a6a262818fcb412853af8ba69ec59d53a7b
-#: includes/pages/wordset-editor.php:5004 includes/pages/wordset-transcription-review.php:307 includes/shortcodes/editor-hub-shortcode.php:1063 includes/shortcodes/flashcard-widget.php:692 includes/shortcodes/word-grid-shortcode.php:3847 includes/shortcodes/word-grid-shortcode.php:5653 includes/shortcodes/word-grid-shortcode.php:6717 includes/shortcodes/word-grid-shortcode.php:6782
+#: includes/pages/wordset-editor.php:5004 includes/pages/wordset-transcription-review.php:307 includes/shortcodes/editor-hub-shortcode.php:1063 includes/shortcodes/flashcard-widget.php:692 includes/shortcodes/word-grid-shortcode.php:3847 includes/shortcodes/word-grid-shortcode.php:5657 includes/shortcodes/word-grid-shortcode.php:6721 includes/shortcodes/word-grid-shortcode.php:6786
 msgid "Recordings"
 msgstr "रिकॉर्डिंग्स"
 
@@ -3553,7 +3553,7 @@ msgid "Image, credit, source"
 msgstr "छवि, श्रेय, स्रोत"
 
 #. ll-tools-public-key: 515a33972c95d9f60dec35f0b0b949ac60227a3d
-#: includes/admin/category-video-export.php:101 includes/admin/export-import.php:4348 includes/admin/export-import.php:4444 includes/admin/ipa-keyboard-admin.php:626 includes/admin/teacher-classes-page.php:743 includes/admin/word-option-rules-admin.php:1876 includes/pages/wordset-pages.php:13038 includes/post-types/content-lesson-post-type.php:1930 includes/privacy.php:470 includes/privacy.php:850 includes/privacy.php:939 includes/privacy.php:1021 includes/shortcodes/audio-recording-shortcode.php:1733 includes/shortcodes/image-copyright-grid-shortcode.php:207 templates/content-lesson-template.php:131 templates/content-lesson-template.php:137 templates/vocab-lesson-template.php:175
+#: includes/admin/category-video-export.php:101 includes/admin/export-import.php:4348 includes/admin/export-import.php:4444 includes/admin/ipa-keyboard-admin.php:626 includes/admin/teacher-classes-page.php:743 includes/admin/word-option-rules-admin.php:1876 includes/pages/wordset-pages.php:13038 includes/post-types/content-lesson-post-type.php:1930 includes/privacy.php:470 includes/privacy.php:850 includes/privacy.php:939 includes/privacy.php:1021 includes/shortcodes/audio-recording-shortcode.php:1734 includes/shortcodes/image-copyright-grid-shortcode.php:207 templates/content-lesson-template.php:131 templates/content-lesson-template.php:137 templates/vocab-lesson-template.php:175
 msgid "Word set"
 msgstr "शब्द समूह"
 
@@ -3598,7 +3598,7 @@ msgid "Language"
 msgstr "भाषा"
 
 #. ll-tools-public-key: 85c8cd3d0dce8ebcc5b1ee9318ddb051015f1e2b
-#: includes/admin/audio-processor-admin.php:155 includes/admin/audio-processor-admin.php:1341 includes/admin/audio-processor-admin.php:1566 includes/admin/missing-audio-admin-page.php:607 includes/admin/offline-app-export.php:2854 includes/admin/split-word-admin.php:178 includes/lib/word-copy.php:463 includes/shortcodes/language-switcher-shortcode.php:1066 includes/shortcodes/word-grid-shortcode.php:5689 templates/offline-app-shell-template.php:692 templates/vocab-lesson-template.php:724
+#: includes/admin/audio-processor-admin.php:156 includes/admin/audio-processor-admin.php:1342 includes/admin/audio-processor-admin.php:1567 includes/admin/missing-audio-admin-page.php:607 includes/admin/offline-app-export.php:2854 includes/admin/split-word-admin.php:178 includes/lib/word-copy.php:463 includes/shortcodes/language-switcher-shortcode.php:1066 includes/shortcodes/word-grid-shortcode.php:5693 templates/offline-app-shell-template.php:692 templates/vocab-lesson-template.php:724
 msgid "Cancel"
 msgstr "रद्द करें"
 
@@ -3608,7 +3608,7 @@ msgid "Other languages"
 msgstr "अन्य भाषाएँ"
 
 #. ll-tools-public-key: 777b49cec0c0fded580dc0382067f4051e159310
-#: includes/pages/vocab-lesson-pages.php:5398 includes/pages/vocab-lesson-pages.php:6138 includes/pages/vocab-lesson-pages.php:6153 includes/pages/vocab-lesson-pages.php:6169 includes/pages/vocab-lesson-pages.php:6184 includes/pages/vocab-lesson-pages.php:6199 includes/pages/vocab-lesson-pages.php:6214 includes/pages/vocab-lesson-pages.php:6247 includes/pages/vocab-lesson-pages.php:6297 includes/pages/vocab-lesson-pages.php:6412 includes/pages/vocab-lesson-pages.php:8552 includes/pages/vocab-lesson-pages.php:8557 includes/pages/vocab-lesson-pages.php:8563 includes/pages/vocab-lesson-pages.php:8680 includes/pages/vocab-lesson-pages.php:8746 includes/pages/wordset-transcription-review.php:106 includes/pages/wordset-transcription-review.php:167 includes/pages/wordset-transcription-review.php:237 includes/post-types/word-audio-post-type.php:491 includes/post-types/word-audio-post-type.php:507 includes/post-types/word-audio-post-type.php:517 includes/shortcodes/dictionary-shortcode.php:161 includes/shortcodes/dictionary-shortcode.php:170 includes/shortcodes/dictionary-shortcode.php:183 includes/shortcodes/dictionary-shortcode.php:193 includes/shortcodes/dictionary-shortcode.php:208 includes/shortcodes/dictionary-shortcode.php:217 includes/shortcodes/dictionary-shortcode.php:3840 includes/shortcodes/quiz-pages-shortcodes.php:1862 includes/shortcodes/quiz-pages-shortcodes.php:1890 includes/taxonomies/word-category-taxonomy.php:771 includes/taxonomies/word-category-taxonomy.php:1719 includes/taxonomies/word-category-taxonomy.php:1735 includes/taxonomies/word-category-taxonomy.php:1739 includes/taxonomies/word-category-taxonomy.php:3827 includes/taxonomies/word-category-taxonomy.php:4095 includes/taxonomies/word-category-taxonomy.php:4109 includes/taxonomies/word-category-taxonomy.php:11665 includes/taxonomies/word-category-taxonomy.php:11681 includes/taxonomies/word-category-taxonomy.php:11691 includes/user-progress.php:1182 includes/user-progress.php:7450 includes/user-progress.php:7551 includes/user-progress.php:9156 includes/user-progress.php:9630 includes/user-progress.php:9640 includes/user-progress.php:9662 includes/user-progress.php:9671 includes/user-progress.php:9674
+#: includes/admin/offline-app-export.php:1703 includes/api/automation-rest.php:8460 includes/pages/vocab-lesson-pages.php:5398 includes/pages/vocab-lesson-pages.php:6138 includes/pages/vocab-lesson-pages.php:6153 includes/pages/vocab-lesson-pages.php:6169 includes/pages/vocab-lesson-pages.php:6184 includes/pages/vocab-lesson-pages.php:6199 includes/pages/vocab-lesson-pages.php:6214 includes/pages/vocab-lesson-pages.php:6247 includes/pages/vocab-lesson-pages.php:6297 includes/pages/vocab-lesson-pages.php:6412 includes/pages/vocab-lesson-pages.php:8552 includes/pages/vocab-lesson-pages.php:8557 includes/pages/vocab-lesson-pages.php:8563 includes/pages/vocab-lesson-pages.php:8680 includes/pages/vocab-lesson-pages.php:8746 includes/pages/wordset-pages.php:7674 includes/pages/wordset-pages.php:7681 includes/pages/wordset-transcription-review.php:106 includes/pages/wordset-transcription-review.php:167 includes/pages/wordset-transcription-review.php:237 includes/post-types/word-audio-post-type.php:491 includes/post-types/word-audio-post-type.php:507 includes/post-types/word-audio-post-type.php:517 includes/shortcodes/dictionary-shortcode.php:161 includes/shortcodes/dictionary-shortcode.php:170 includes/shortcodes/dictionary-shortcode.php:183 includes/shortcodes/dictionary-shortcode.php:193 includes/shortcodes/dictionary-shortcode.php:208 includes/shortcodes/dictionary-shortcode.php:217 includes/shortcodes/dictionary-shortcode.php:3856 includes/shortcodes/quiz-pages-shortcodes.php:1862 includes/shortcodes/quiz-pages-shortcodes.php:1890 includes/taxonomies/word-category-taxonomy.php:771 includes/taxonomies/word-category-taxonomy.php:1719 includes/taxonomies/word-category-taxonomy.php:1735 includes/taxonomies/word-category-taxonomy.php:1739 includes/taxonomies/word-category-taxonomy.php:3827 includes/taxonomies/word-category-taxonomy.php:4095 includes/taxonomies/word-category-taxonomy.php:4109 includes/taxonomies/word-category-taxonomy.php:11665 includes/taxonomies/word-category-taxonomy.php:11681 includes/taxonomies/word-category-taxonomy.php:11691 includes/user-progress.php:1182 includes/user-progress.php:7450 includes/user-progress.php:7551 includes/user-progress.php:9156 includes/user-progress.php:9630 includes/user-progress.php:9640 includes/user-progress.php:9662 includes/user-progress.php:9671 includes/user-progress.php:9674
 msgid "Invalid request."
 msgstr "अमान्य अनुरोध।"
 
@@ -3638,32 +3638,32 @@ msgid "Quiz loading is taking longer than expected."
 msgstr "क्विज़ लोड होने में अपेक्षा से अधिक समय लग रहा है।"
 
 #. ll-tools-public-key: 04b31b0797f42f13bd59554485ccb7eda53417b0
-#: includes/shortcodes/quiz-pages-shortcodes.php:3375
+#: includes/shortcodes/quiz-pages-shortcodes.php:3380
 msgid "No quizzes found."
 msgstr "कोई प्रश्नोत्तरी नहीं मिली।"
 
 #. ll-tools-public-key: 1be6b584d1e3bc756e4ff1fd365ed024df4ce5c2
-#: includes/shortcodes/quiz-pages-shortcodes.php:3428
+#: includes/shortcodes/quiz-pages-shortcodes.php:3433
 msgid "Start %s"
 msgstr "%s शुरू करें"
 
 #. ll-tools-public-key: 5fdbeba4cecdd185e21b4de5280030ab52940e66
-#: includes/shortcodes/quiz-pages-shortcodes.php:3470
+#: includes/shortcodes/quiz-pages-shortcodes.php:3475
 msgid "Select a quiz…"
 msgstr "एक क्विज़ चुनें…"
 
 #. ll-tools-public-key: 5205e87647c958eb35f49b59e3d901b0bb2cb636
-#: includes/shortcodes/quiz-pages-shortcodes.php:3494
+#: includes/shortcodes/quiz-pages-shortcodes.php:3499
 msgid "No quiz pages are available yet."
 msgstr "अभी तक कोई प्रश्नोत्तरी पृष्ठ उपलब्ध नहीं हैं।"
 
 #. ll-tools-public-key: f08a74022e25f4aa10abcf89be9863defb047edf
-#: includes/shortcodes/quiz-pages-shortcodes.php:3503
+#: includes/shortcodes/quiz-pages-shortcodes.php:3508
 msgid "Quiz selection"
 msgstr "क्विज़ चयन"
 
 #. ll-tools-public-key: eda2945d22c082b55e60042eb846a87bc35fb0ea
-#: includes/shortcodes/quiz-pages-shortcodes.php:3518
+#: includes/shortcodes/quiz-pages-shortcodes.php:3523
 msgid "Go"
 msgstr "जाओ"
 
@@ -3728,47 +3728,47 @@ msgid "No translation available"
 msgstr "कोई अनुवाद उपलब्ध नहीं है"
 
 #. ll-tools-public-key: acfb4faef880cf553926018fec3690ec6371a349
-#: includes/admin/export-import.php:592 includes/shortcodes/audio-recording-shortcode.php:32 includes/shortcodes/editor-hub-shortcode.php:301 includes/shortcodes/word-grid-shortcode.php:5100 includes/shortcodes/word-grid-shortcode.php:5589 includes/shortcodes/word-grid-shortcode.php:7624 includes/taxonomies/recording-type-taxonomy.php:42
+#: includes/admin/export-import.php:592 includes/shortcodes/audio-recording-shortcode.php:32 includes/shortcodes/editor-hub-shortcode.php:301 includes/shortcodes/word-grid-shortcode.php:5104 includes/shortcodes/word-grid-shortcode.php:5593 includes/shortcodes/word-grid-shortcode.php:7628 includes/taxonomies/recording-type-taxonomy.php:42
 msgid "Question"
 msgstr "प्रश्न"
 
 #. ll-tools-public-key: dbc208ad1d4f711a5330ed59025d6bb26d684a44
-#: includes/admin/export-import.php:595 includes/shortcodes/word-grid-shortcode.php:5103 includes/shortcodes/word-grid-shortcode.php:5592 includes/shortcodes/word-grid-shortcode.php:7627
+#: includes/admin/export-import.php:595 includes/shortcodes/word-grid-shortcode.php:5107 includes/shortcodes/word-grid-shortcode.php:5596 includes/shortcodes/word-grid-shortcode.php:7631
 msgid "Sentence"
 msgstr "वाक्य"
 
 #. ll-tools-public-key: 2553763c133a7c8d34d66113b55059e1fd454fac
-#: includes/shortcodes/word-grid-shortcode.php:5104 includes/shortcodes/word-grid-shortcode.php:5593 includes/shortcodes/word-grid-shortcode.php:7628
+#: includes/shortcodes/word-grid-shortcode.php:5108 includes/shortcodes/word-grid-shortcode.php:5597 includes/shortcodes/word-grid-shortcode.php:7632
 msgid "In sentence"
 msgstr "वाक्य में"
 
 #. ll-tools-public-key: dc629fc8187fa34415803ccd6ad0e783d3e85e1a
-#: includes/lib/wordset-language-settings.php:1332 includes/shortcodes/word-grid-shortcode.php:5616 includes/shortcodes/word-grid-shortcode.php:6659
+#: includes/lib/wordset-language-settings.php:1332 includes/shortcodes/word-grid-shortcode.php:5620 includes/shortcodes/word-grid-shortcode.php:6663
 msgid "IPA suggestions"
 msgstr "IPA सुझाव"
 
 #. ll-tools-public-key: 6ddb4593b902eef78c290cdfd8861a3c5c5703e6
-#: includes/admin/ipa-keyboard-admin.php:756 includes/admin/ipa-keyboard-admin.php:759 includes/admin/ipa-keyboard-admin.php:802 includes/lib/wordset-language-settings.php:1333 includes/lib/wordset-language-settings.php:1337 includes/shortcodes/word-grid-shortcode.php:5617 includes/shortcodes/word-grid-shortcode.php:6663
+#: includes/admin/ipa-keyboard-admin.php:756 includes/admin/ipa-keyboard-admin.php:759 includes/admin/ipa-keyboard-admin.php:802 includes/lib/wordset-language-settings.php:1333 includes/lib/wordset-language-settings.php:1337 includes/shortcodes/word-grid-shortcode.php:5621 includes/shortcodes/word-grid-shortcode.php:6667
 msgid "IPA symbols"
 msgstr "आईपीए प्रतीक"
 
 #. ll-tools-public-key: 246cbe8c3c33b986eb9e64d8235dcf4651d8f996
-#: includes/shortcodes/word-grid-shortcode.php:5641
+#: includes/shortcodes/word-grid-shortcode.php:5645
 msgid "Wordset order"
 msgstr "शब्दसमूह क्रम"
 
 #. ll-tools-public-key: 03d7ae4d72ab1cd6d56cf36ae0b3378fdfb5430f
-#: includes/shortcodes/word-grid-shortcode.php:5643
+#: includes/shortcodes/word-grid-shortcode.php:5647
 msgid "No categories match."
 msgstr "कोई श्रेणी मेल नहीं खाती।"
 
 #. ll-tools-public-key: 9f8cfdc71b4666353aa6e93e29ac7f742be5367f
-#: includes/shortcodes/word-grid-shortcode.php:6801
+#: includes/shortcodes/word-grid-shortcode.php:6805
 msgid "No words found in this category."
 msgstr "इस श्रेणी में कोई शब्द नहीं मिले।"
 
 #. ll-tools-public-key: d1f65032db9e5b793e434c7d0be330b12172d644
-#: includes/admin/ipa-keyboard-admin.php:428 includes/admin/ipa-keyboard-admin.php:1221 includes/admin/split-word-admin.php:381 includes/admin/split-word-admin.php:393 includes/admin/split-word-admin.php:400 includes/pages/wordset-editor.php:4731 includes/post-types/words-post-type.php:2063 includes/post-types/words-post-type.php:2066 includes/shortcodes/editor-hub-shortcode.php:653 includes/shortcodes/word-grid-shortcode.php:7615 templates/vocab-lesson-template.php:1348
+#: includes/admin/ipa-keyboard-admin.php:428 includes/admin/ipa-keyboard-admin.php:1221 includes/admin/split-word-admin.php:381 includes/admin/split-word-admin.php:393 includes/admin/split-word-admin.php:400 includes/pages/wordset-editor.php:4731 includes/post-types/words-post-type.php:2063 includes/post-types/words-post-type.php:2066 includes/shortcodes/editor-hub-shortcode.php:653 includes/shortcodes/word-grid-shortcode.php:7619 templates/vocab-lesson-template.php:1348
 msgid "Recording"
 msgstr "रिकॉर्डिंग"
 
@@ -3972,12 +3972,12 @@ msgid "Category hidden."
 msgstr "श्रेणी छिपी हुई है।"
 
 #. ll-tools-public-key: c4daa0c17218dc6e076e803200beae21a108acc1
-#: includes/api/automation-rest.php:1943 includes/api/automation-rest.php:2342 includes/api/automation-rest.php:2454 includes/shortcodes/dictionary-shortcode.php:1055 includes/shortcodes/dictionary-shortcode.php:3853
+#: includes/api/automation-rest.php:1943 includes/api/automation-rest.php:2342 includes/api/automation-rest.php:2454 includes/shortcodes/dictionary-shortcode.php:1055 includes/shortcodes/dictionary-shortcode.php:3869
 msgid "Dictionary entry not found."
 msgstr "शब्दकोश प्रविष्टि नहीं मिली।"
 
 #. ll-tools-public-key: e0227d6777558fc70bfedb6f41276b862cc65c80
-#: includes/flashcard-shell.php:144 includes/shortcodes/audio-recording-shortcode.php:1694
+#: includes/flashcard-shell.php:144 includes/shortcodes/audio-recording-shortcode.php:1695
 msgid "Play"
 msgstr "बजाएँ"
 
@@ -4062,7 +4062,7 @@ msgid "Language Learning Tools Settings"
 msgstr "भाषा सीखने के उपकरण सेटिंग्स"
 
 #. ll-tools-public-key: 31bdfaa959c21f9844bb6b1ac3c5c05e2448d66e
-#: includes/admin/admin-dashboard-menu.php:157 includes/admin/admin-dashboard-menu.php:470 includes/admin/audio-processor-admin.php:1461 includes/admin/audio-processor-admin.php:2991
+#: includes/admin/admin-dashboard-menu.php:157 includes/admin/admin-dashboard-menu.php:470 includes/admin/audio-processor-admin.php:1462 includes/admin/audio-processor-admin.php:2992
 msgid "Audio Processor"
 msgstr "ऑडियो प्रोसेसर"
 
@@ -4127,12 +4127,12 @@ msgid "Word Option Rules"
 msgstr "उत्तर विकल्प नियम"
 
 #. ll-tools-public-key: 86ba08266d36dc6b4c67dd32eb5c016b386cdc39
-#: includes/admin/admin-dashboard-menu.php:172 includes/admin/audio-processor-admin.php:3017 includes/admin/image-aspect-normalizer-admin.php:129
+#: includes/admin/admin-dashboard-menu.php:172 includes/admin/audio-processor-admin.php:3018 includes/admin/image-aspect-normalizer-admin.php:129
 msgid "Image Aspect Normalizer"
 msgstr "छवि अनुपात सामान्यीकरण"
 
 #. ll-tools-public-key: 5c3a8c5346b8618db0d081e7bf601892ce167c3f
-#: includes/admin/admin-dashboard-menu.php:173 includes/admin/audio-processor-admin.php:3041 includes/admin/image-webp-optimizer-admin.php:1502
+#: includes/admin/admin-dashboard-menu.php:173 includes/admin/audio-processor-admin.php:3042 includes/admin/image-webp-optimizer-admin.php:1502
 msgid "WebP Image Optimizer"
 msgstr "WebP छवि अनुकूलक"
 
@@ -4252,7 +4252,7 @@ msgid "Export Offline App"
 msgstr "ऑफ़लाइन ऐप निर्यात करें"
 
 #. ll-tools-public-key: bba20261a8e43bdf1d3f643de19108ea13ae8896
-#: includes/admin/audio-processor-admin.php:201 includes/admin/missing-audio-admin-page.php:658 includes/admin/orphan-media-admin.php:2073 includes/admin/recording-types-admin.php:163 includes/admin/teacher-classes-page.php:843 includes/admin/teacher-classes-page.php:878 includes/pages/wordset-pages.php:13124 includes/pages/wordset-pages.php:27454 includes/shortcodes/site-tools-shortcode.php:1422
+#: includes/admin/audio-processor-admin.php:202 includes/admin/missing-audio-admin-page.php:658 includes/admin/orphan-media-admin.php:2073 includes/admin/recording-types-admin.php:163 includes/admin/teacher-classes-page.php:843 includes/admin/teacher-classes-page.php:878 includes/pages/wordset-pages.php:13124 includes/pages/wordset-pages.php:27454 includes/shortcodes/site-tools-shortcode.php:1422
 msgid "Delete"
 msgstr "मिटाएँ"
 
@@ -4332,17 +4332,17 @@ msgid "Word set tools"
 msgstr "शब्द समूह टूल"
 
 #. ll-tools-public-key: eca7c992f131636f870f6e2583f55bf25ecc40c5
-#: includes/shortcodes/word-grid-shortcode.php:6651
+#: includes/shortcodes/word-grid-shortcode.php:6655
 msgid "Transcription guide"
 msgstr "प्रतिलेखन मार्गदर्शिका"
 
 #. ll-tools-public-key: bc7d7be5aa7004fc20f6bd886d6f7efe9bd48e03
-#: includes/shortcodes/word-grid-shortcode.php:6652
+#: includes/shortcodes/word-grid-shortcode.php:6656
 msgid "Previous letter"
 msgstr "पिछला अक्षर"
 
 #. ll-tools-public-key: 83b7f3d3e18b7f59b7520b6685a52278c8f45d2e
-#: includes/shortcodes/word-grid-shortcode.php:6654
+#: includes/shortcodes/word-grid-shortcode.php:6658
 msgid "Next letter"
 msgstr "अगला अक्षर"
 
@@ -4402,7 +4402,7 @@ msgid "LL Recording Types"
 msgstr "LL रिकॉर्डिंग प्रकार"
 
 #. ll-tools-public-key: 457b504f017c8cf2d51b247b129a02529166b0a3
-#: includes/admin/admin-dashboard-menu.php:177 includes/admin/admin-dashboard-menu.php:533 includes/admin/user-progress-report.php:12 includes/admin/user-progress-report.php:13 includes/admin/user-progress-report.php:785
+#: includes/admin/admin-dashboard-menu.php:177 includes/admin/admin-dashboard-menu.php:533 includes/admin/user-progress-report.php:12 includes/admin/user-progress-report.php:13 includes/admin/user-progress-report.php:785 includes/shortcodes/site-tools-shortcode.php:1001
 msgid "Learner Progress"
 msgstr "शिक्षार्थी प्रगति"
 
@@ -4684,7 +4684,7 @@ msgid "Remove %s from this class?"
 msgstr "%s को इस कक्षा से हटाएं?"
 
 #. ll-tools-public-key: c2b96eed68191883324f14eb640a891d64fbb4da
-#: includes/admin/audio-processor-admin.php:199 includes/admin/ipa-keyboard-admin.php:497 includes/admin/teacher-classes-page.php:1038 includes/admin/teacher-classes-page.php:1099 includes/admin/word-option-rules-admin.php:290 includes/admin/word-option-rules-admin.php:2262 includes/admin/word-option-rules-admin.php:2443 includes/pages/wordset-pages.php:13334 includes/pages/wordset-pages.php:13360
+#: includes/admin/audio-processor-admin.php:200 includes/admin/ipa-keyboard-admin.php:497 includes/admin/teacher-classes-page.php:1038 includes/admin/teacher-classes-page.php:1099 includes/admin/word-option-rules-admin.php:290 includes/admin/word-option-rules-admin.php:2262 includes/admin/word-option-rules-admin.php:2443 includes/pages/wordset-pages.php:13334 includes/pages/wordset-pages.php:13360
 msgid "Remove"
 msgstr "हटाएं"
 
@@ -4934,7 +4934,7 @@ msgid "Not public: quiz does not use pictures."
 msgstr "सार्वजनिक नहीं: क्विज़ चित्रों का उपयोग नहीं करता।"
 
 #. ll-tools-public-key: c99ea454c18e6d61c16eeab79b6c87efa4e95724
-#: includes/shortcodes/editor-hub-shortcode.php:518 includes/shortcodes/editor-hub-shortcode.php:1062 includes/shortcodes/word-grid-shortcode.php:6461 includes/taxonomies/wordset-taxonomy.php:4112 templates/vocab-lesson-template.php:994 templates/vocab-lesson-template.php:1017 templates/vocab-lesson-template.php:1019
+#: includes/shortcodes/editor-hub-shortcode.php:518 includes/shortcodes/editor-hub-shortcode.php:1062 includes/shortcodes/word-grid-shortcode.php:6465 includes/taxonomies/wordset-taxonomy.php:4112 templates/vocab-lesson-template.php:994 templates/vocab-lesson-template.php:1017 templates/vocab-lesson-template.php:1019
 msgid "Verb mood"
 msgstr "क्रिया भाव"
 
@@ -5071,17 +5071,17 @@ msgid "Image upload completed with no processed files."
 msgstr "छवि अपलोड पूरा हुआ, लेकिन कोई फ़ाइल संसाधित नहीं हुई."
 
 #. ll-tools-public-key: 936aa349a0442223547d192cb8bd45e80196ca10
-#: includes/shortcodes/dictionary-shortcode.php:3885 includes/shortcodes/dictionary-shortcode.php:3910 includes/shortcodes/dictionary-shortcode.php:3981
+#: includes/shortcodes/dictionary-shortcode.php:3901 includes/shortcodes/dictionary-shortcode.php:3926 includes/shortcodes/dictionary-shortcode.php:3997
 msgid "Dictionary entry updated."
 msgstr "शब्दकोश प्रविष्टि अपडेट की गई."
 
 #. ll-tools-public-key: b72364247f5733501d13c04e7bbf6962587387a1
-#: includes/shortcodes/dictionary-shortcode.php:341 includes/shortcodes/dictionary-shortcode.php:3920
+#: includes/shortcodes/dictionary-shortcode.php:341 includes/shortcodes/dictionary-shortcode.php:3936
 msgid "Enter a definition."
 msgstr "एक परिभाषा दर्ज करें."
 
 #. ll-tools-public-key: 5c56b1eacad63dbb4f2145bfe79ecdaa3048a229
-#: includes/shortcodes/dictionary-shortcode.php:3929
+#: includes/shortcodes/dictionary-shortcode.php:3945
 msgid "Dictionary definition not found."
 msgstr "शब्दकोश परिभाषा नहीं मिली."
 
@@ -5146,7 +5146,7 @@ msgid "Dictionary row entry is required."
 msgstr "शब्दकोश पंक्ति प्रविष्टि आवश्यक है।"
 
 #. ll-tools-public-key: 197524acad12412d866ab667b316e66a20ec7de9
-#: includes/shortcodes/word-grid-shortcode.php:6107
+#: includes/shortcodes/word-grid-shortcode.php:6111
 msgid "Drag to reorder word"
 msgstr "शब्द का क्रम बदलने के लिए खींचें"
 
@@ -5559,7 +5559,7 @@ msgid "Remote image refresh is temporarily backed off."
 msgstr "दूरस्थ छवि का रीफ़्रेश कुछ समय के लिए स्थगित है।"
 
 #. ll-tools-public-key: 568b3cb2b931e01ab43990cee18864e60e23735b
-#: includes/lib/ai-crawler-support.php:406 includes/lib/dictionary-browser.php:213 includes/shortcodes/dictionary-shortcode.php:2539 includes/shortcodes/dictionary-shortcode.php:3052 includes/shortcodes/dictionary-shortcode.php:3487 includes/shortcodes/dictionary-shortcode.php:3740 includes/shortcodes/dictionary-shortcode.php:4445
+#: includes/lib/ai-crawler-support.php:406 includes/lib/dictionary-browser.php:213 includes/lib/dictionary-static-cache.php:1375 includes/shortcodes/dictionary-shortcode.php:2539 includes/shortcodes/dictionary-shortcode.php:3063 includes/shortcodes/dictionary-shortcode.php:3503 includes/shortcodes/dictionary-shortcode.php:3756 includes/shortcodes/dictionary-shortcode.php:4455
 msgid "Dictionary data is temporarily unavailable. Please try again in a moment."
 msgstr "शब्दकोश का डेटा अस्थायी रूप से उपलब्ध नहीं है। कृपया कुछ ही देर में फिर से प्रयास करें।"
 
@@ -5584,17 +5584,17 @@ msgstr "30 दिनों से अधिक समय से नहीं द
 msgid "Dictionary results could not be loaded."
 msgstr "शब्दकोश के परिणाम लोड नहीं किए जा सके।"
 
-#: includes/lib/public-static-cache.php:541
+#: includes/lib/dictionary-static-cache.php:1265 includes/lib/public-static-cache.php:541
 msgid "Too many requests. Please wait a moment and try again."
 msgstr ""
 "बहुत अधिक अनुरोध भेजे गए हैं। कृपया थोड़ी देर प्रतीक्षा करें और फिर कोशिश "
 "करें।"
 
-#: includes/pages/wordset-pages.php:27496 includes/pages/wordset-transcription-review.php:284 includes/shortcodes/audio-recording-shortcode.php:1655
+#: includes/pages/wordset-pages.php:27496 includes/pages/wordset-transcription-review.php:284 includes/shortcodes/audio-recording-shortcode.php:1656
 msgid "Saved"
 msgstr "सहेजा गया"
 
-#: includes/admin/audio-image-matcher.php:75 includes/admin/offline-app-export.php:2844 includes/pages/wordset-pages.php:25222
+#: includes/admin/audio-image-matcher.php:75 includes/admin/audio-processor-admin.php:227 includes/admin/offline-app-export.php:2844 includes/pages/wordset-pages.php:25222
 msgid "The request timed out. Please try again."
 msgstr "अनुरोध का समय खत्म हो गया। फिर से कोशिश करें।"
 
@@ -5657,12 +5657,12 @@ msgid "Hide password"
 msgstr "पासवर्ड छिपाएँ"
 
 #. ll-tools-public-key: ea6ccd8beaca8353cde3503b22e860c6f393f9d1
-#: includes/pages/wordset-pages.php:7618 includes/pages/wordset-pages.php:27482
+#: includes/pages/wordset-pages.php:7618 includes/pages/wordset-pages.php:18144 includes/pages/wordset-pages.php:27482 includes/shortcodes/audio-recording-shortcode.php:1786 includes/shortcodes/word-grid-shortcode.php:6187
 msgid "Hidden"
 msgstr "छिपी हुई"
 
 #. ll-tools-public-key: 9d49920608d252a5e1833daf33cb48aada6effc8
-#: includes/pages/wordset-pages.php:7624 includes/pages/wordset-pages.php:27481
+#: includes/pages/wordset-pages.php:7624 includes/pages/wordset-pages.php:23617 includes/pages/wordset-pages.php:27481 includes/shortcodes/audio-recording-shortcode.php:1690
 msgid "Unhide"
 msgstr "दिखाएँ"
 
@@ -5807,6 +5807,8 @@ msgstr "लोड हो रहा है…"
 
 #. ll-tools-public-key: b42c2c5e8d8f763f0a2ccbe7408fb6b39a54c4ff
 #: includes/admin/audio-image-matcher.php:74
+#: includes/admin/bulk-word-import-admin.php:170
+#: includes/admin/bulk-word-import-admin.php:218
 #: includes/pages/wordset-pages.php:28207
 msgid "Could not load categories."
 msgstr "श्रेणियाँ लोड नहीं हो सकीं।"
@@ -5818,3 +5820,8 @@ msgstr "श्रेणियाँ लोड नहीं हो सकीं�
 #: templates/vocab-lesson-template.php:1417
 msgid "Reload"
 msgstr "फिर से लोड करें"
+
+#. ll-tools-public-key: 61da3ac370e3e590c849413c153c6d2a7c090bbc
+#: includes/shortcodes/dictionary-shortcode.php:3079
+msgid "Results may be incomplete. Try a more specific search."
+msgstr "हो सकता है कि सभी खोज परिणाम न दिखें। ज़्यादा सटीक शब्दों से खोजें।"
