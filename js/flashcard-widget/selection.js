@@ -2442,7 +2442,8 @@
 
         if (State.isLearningMode) {
             const introducedIds = normalizeWordIdSet(State.introducedWordIDs);
-            // Collect all introduced words from all categories
+            // Familiar daily review words are available without a second introduction.
+            (State.learningReviewWordIDs || []).forEach(id => introducedIds.add(id));
             State.categoryNames.forEach(catName => {
                 const catWords = activeWordsByCategory[catName] || [];
                 catWords.forEach(word => {

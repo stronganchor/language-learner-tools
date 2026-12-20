@@ -13067,6 +13067,52 @@ function ll_tools_user_study_learning_compatibility_key(array $category_meta): s
 }
 
 /**
+ * Match distinct review words to as many required choices as possible.
+ * A flexible group can give its first pick to one with no other choice.
+ * Callers decide whether to reject the plan or omit an unmatched batch.
+ *
+ * @return array<int,int> Slot index to word ID.
+ */
+function ll_tools_match_learning_filler_slots(array $slot_group_keys, array $filler_category_lookups_by_group): array {
+    $word_slot_lookup = [];
+    $slot_word_lookup = [];
+    $try_assign_slot = null;
+    $try_assign_slot = static function (int $slot_index, array &$visited_word_lookup) use (
+        &$try_assign_slot,
+        &$word_slot_lookup,
+        &$slot_word_lookup,
+        $slot_group_keys,
+        $filler_category_lookups_by_group
+    ): bool {
+        $compatibility_key = (string) ($slot_group_keys[$slot_index] ?? '');
+        foreach (array_keys((array) ($filler_category_lookups_by_group[$compatibility_key] ?? [])) as $word_id) {
+            $word_id = (int) $word_id;
+            if ($word_id <= 0 || isset($visited_word_lookup[$word_id])) {
+                continue;
+            }
+            $visited_word_lookup[$word_id] = true;
+            $assigned_slot_index = $word_slot_lookup[$word_id] ?? null;
+            if (
+                $assigned_slot_index === null
+                || $try_assign_slot((int) $assigned_slot_index, $visited_word_lookup)
+            ) {
+                $word_slot_lookup[$word_id] = $slot_index;
+                $slot_word_lookup[$slot_index] = $word_id;
+                return true;
+            }
+        }
+        return false;
+    };
+
+    foreach (array_keys($slot_group_keys) as $slot_index) {
+        $visited_word_lookup = [];
+        $try_assign_slot((int) $slot_index, $visited_word_lookup);
+    }
+
+    return $slot_word_lookup;
+}
+
+/**
  * Build bounded, presentation-compatible Learning chunks.
  *
  * Target IDs are assigned to their first eligible category exactly once. A
@@ -13284,42 +13330,8 @@ function ll_tools_build_user_study_learning_selection_launch_chunks(
         }
     }
 
-    $word_slot_lookup = [];
-    $slot_word_lookup = [];
-    $try_assign_slot = null;
-    $try_assign_slot = static function (int $slot_index, array &$visited_word_lookup) use (
-        &$try_assign_slot,
-        &$word_slot_lookup,
-        &$slot_word_lookup,
-        $slot_group_keys,
-        $filler_category_lookups_by_group
-    ): bool {
-        $compatibility_key = (string) ($slot_group_keys[$slot_index] ?? '');
-        foreach (array_keys((array) ($filler_category_lookups_by_group[$compatibility_key] ?? [])) as $word_id) {
-            $word_id = (int) $word_id;
-            if ($word_id <= 0 || isset($visited_word_lookup[$word_id])) {
-                continue;
-            }
-            $visited_word_lookup[$word_id] = true;
-            $assigned_slot_index = $word_slot_lookup[$word_id] ?? null;
-            if (
-                $assigned_slot_index === null
-                || $try_assign_slot((int) $assigned_slot_index, $visited_word_lookup)
-            ) {
-                $word_slot_lookup[$word_id] = $slot_index;
-                $slot_word_lookup[$slot_index] = $word_id;
-                return true;
-            }
-        }
-        return false;
-    };
-
-    foreach (array_keys($slot_group_keys) as $slot_index) {
-        $visited_word_lookup = [];
-        if (!$try_assign_slot((int) $slot_index, $visited_word_lookup)) {
-            return $unlaunchable();
-        }
-    }
+    $slot_word_lookup = ll_tools_match_learning_filler_slots($slot_group_keys, $filler_category_lookups_by_group);
+    if (count($slot_word_lookup) !== count($slot_group_keys)) { return $unlaunchable(); }
 
     $assigned_fillers_by_group = [];
     foreach ($slot_word_lookup as $slot_index => $word_id) {

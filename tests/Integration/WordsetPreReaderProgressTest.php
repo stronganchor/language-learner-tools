@@ -31,7 +31,8 @@ final class WordsetPreReaderProgressTest extends LL_Tools_TestCase {
         $this->assertSame([17], $board['items']['working']['ids']);
         $this->assertSame([19], $board['items']['least_recent']['ids']);
         $result = ll_tools_wordset_level_daily_result($course, $day, $board, $eligible, [], $starred,
-            [], [], [], 'working', ['words' => $new]);
+            [], [], [], 'working', ['words' => $new, 'meta' => [], 'progress' => $progress],
+            scope: ['members' => [4 => [17 => 1, 18 => 1, 19 => 1]]]);
         $this->assertSame(0, $result['due']);
         $this->assertSame(['learn', 'working', 'least_recent'], wp_list_pluck($result['goals'], 'reason'));
         $this->assertSame([17], $result['activity']['session_word_ids']);

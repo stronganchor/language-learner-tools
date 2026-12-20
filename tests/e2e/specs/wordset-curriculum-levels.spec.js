@@ -1763,7 +1763,9 @@ test('finishing the last suggested Practice leaves lesson browsing and deliberat
   const quizzes=card.getByRole('region',{name:'Quiz modes'});
   await expect(quizzes.getByRole('button',{name:'Practice: Level 1',exact:true})).toBeVisible();
   const other=page.locator('[data-ll-level-card="2"]');
-  await expect(other.locator('[data-ll-level-action="learn"]')).toBeVisible();
+  // A signed-in level with no personalized Learn recommendation falls back to Practice.
+  await expect(other.locator('[data-ll-level-action="learn"]')).toHaveCount(0);
+  await expect(other.locator('[data-ll-level-action="practice"]')).toBeVisible();
   Object.assign(untracked, {total:1,new:1,has_study_today:true});
   await page.evaluate(()=>window.jQuery(document).trigger('lltools:progress-updated'));
   await expect(other.locator('.ll-level-activity')).toHaveCount(0);
@@ -2032,6 +2034,93 @@ test('a suggested Learn plan is rejected if its exact targets fall below five',a
   expect(await page.evaluate(()=>window.launchedQuizzes)).toEqual([]);
 });
 
+function setLearnBatches(options, chunks) {
+  const ids = chunks.flatMap(chunk => chunk.word_ids);
+  const matched = chunks.flatMap(chunk => chunk.target_word_ids).length;
+  options.plan = {category_ids:chunks.flatMap(chunk => chunk.category_ids),session_word_ids:ids,
+    word_category_ids:Object.fromEntries(chunks.flatMap(chunk => chunk.word_ids.map(id => [id,chunk.category_ids[0]])))};
+  options.bounded = {...chunks[0],mode:'learning',chunks,chunk_count:chunks.length,matched_count:matched,
+    planned_count:ids.length,expanded_count:ids.length-matched,truncated:false};
+}
+
+test('short daily Learn batches load familiar choices but count only the new words across batches and repeats', async ({page}) => {
+  await instrumentQuiz(page);
+  await page.addInitScript(() => {
+    window.LLFlashcards = {Main:{async appendBoundedSelectionChunk() {
+      if (window.failAppend) throw new Error('Simulated continuation failure');
+    }}};
+  });
+  const first = {category_ids:[1],word_ids:[1001,1002,1003,1004],target_word_ids:[1001],compatibility_key:'no-image|audio->image'};
+  const second = {category_ids:[2],word_ids:[2001,2002,2003],target_word_ids:[2001,2002],compatibility_key:'no-image|audio->text'};
+  const options = {signed:true,successful:true,exactLearn:true,
+    categories:categories.map(cat => cat.id === 2 ? {...cat,learning_option_type:'text_translation'} : cat),
+    summary:{review:dailyReview(goal('learn',3)),levels:{
+      1:{total:10,mastered:0,working:0,new:10,next_category_id:1,modes:['learning']}
+    }}};
+  setLearnBatches(options,[first,second]);
+  options.plan.details = {daily_learn_correct:{1001:1,2002:2}};
+  await mount(page,options);
+  const learn = dailyTile(page,'learn');
+  const close = () => page.evaluate(() => window.jQuery(document).trigger('lltools:flashcard-closed'));
+  const state = () => page.evaluate(() => {
+    const data = window.llToolsFlashcardsData;
+    return {launches:window.launchedQuizzes.length, active:data.sessionWordIds, targets:data.dailyLearnTargetWordIds,
+      logical:data.logicalSessionWordIds, total:data.logicalSessionTotal, before:data.logicalSessionCompletedBefore,
+      estimated:data.lastLaunchPlan?.estimated_results_total};
+  });
+  await learn.click();
+  const initial = {launches:1, active:first.word_ids, targets:first.target_word_ids, logical:[1001,2001,2002], total:3, before:0, estimated:3};
+  await expect.poll(state).toEqual(initial);
+  const advance = fail => page.evaluate(async fail => {
+    window.failAppend = fail;
+    await window.llToolsFlashcardsData.boundedSessionContinuation();
+  },fail);
+  await expect(advance(true)).rejects.toThrow('bounded quiz continuation failed');
+  expect(await state()).toEqual(initial);
+  await advance(false);
+  expect(await state()).toEqual({...initial,active:second.word_ids,targets:second.target_word_ids,before:1});
+  expect(await page.evaluate(() => window.llToolsFlashcardsData.lastLaunchPlan.details.daily_learn_correct))
+    .toEqual(options.plan.details.daily_learn_correct);
+
+  setLearnBatches(options,[first]);
+  options.summary.review = dailyReview(goal('learn',3,2));
+  await close();
+  await expectDailyCount(learn,2,3);
+  await learn.click();
+  const single = {...initial,launches:2,logical:[1001],total:1,estimated:1};
+  await expect.poll(state).toEqual(single);
+  await showResults(page,'learning');
+  await page.locator('#ll-study-results-same-chunk').click();
+  await expect.poll(state).toEqual({...single,launches:3});
+
+  setLearnBatches(options,[{...first,target_word_ids:first.word_ids}]);
+  await close();
+  await page.locator('[data-ll-level-card="1"] [data-ll-level-action="learn"]').click();
+  await expect.poll(() => page.evaluate(() => window.launchedQuizzes.length)).toBe(4);
+  expect((await state()).targets).toBeUndefined();
+});
+
+for (const issue of ['unrelated lesson','more than four words','non-daily Learn','only one possible answer']) {
+  test('short daily Learn expansion rejects ' + issue, async ({page}) => {
+    await instrumentQuiz(page);
+    const options = {signed:true,successful:true,exactLearn:true,summary:{review:dailyReview(goal('learn',1)),levels:{
+      1:{total:10,mastered:0,working:0,new:10,next_category_id:1,modes:['learning']}
+    }}};
+    const batch = {category_ids:[1],word_ids:[1001,1002,1003,1004],target_word_ids:[1001],compatibility_key:'no-image|audio->image'};
+    if (issue === 'more than four words') batch.word_ids.push(1005);
+    if (issue === 'only one possible answer') batch.word_ids = [1001];
+    if (issue === 'unrelated lesson') batch.category_ids.push(2);
+    setLearnBatches(options,[batch]);
+    if (issue === 'unrelated lesson') options.plan.word_category_ids[1004] = 2;
+    const requests = await mount(page,options);
+    const action = issue === 'non-daily Learn' ? page.locator('[data-ll-level-card="1"] [data-ll-level-action="learn"]') : dailyTile(page,'learn');
+    await action.click();
+    await expect(page.getByText(labels.launchError,{exact:true})).toBeAttached();
+    expect(requests.some(req => req.action === 'll_get_words_by_category')).toBe(false);
+    expect(await page.evaluate(() => window.launchedQuizzes)).toEqual([]);
+  });
+}
+
 test('the daily Learn goal uses one logical session across compatible batches and resumes unseen words', async ({page}) => {
   await instrumentQuiz(page);
   await page.addInitScript(() => {
@@ -2060,11 +2149,7 @@ test('the daily Learn goal uses one logical session across compatible batches an
       {category_ids:[1],word_ids:pictures,target_word_ids:pictures,compatibility_key:'no-image|audio->image'},
       {category_ids:[2],word_ids:text,target_word_ids:text,compatibility_key:'no-image|audio->text'}
     ].filter(chunk => chunk.word_ids.length);
-    const ids = pictures.concat(text);
-    options.plan = {category_ids:chunks.flatMap(chunk => chunk.category_ids),session_word_ids:ids,
-      word_category_ids:Object.fromEntries(chunks.flatMap(chunk => chunk.word_ids.map(id => [id,chunk.category_ids[0]])))};
-    options.bounded = {...chunks[0],mode:'learning',chunks,chunk_count:chunks.length,matched_count:ids.length,
-      planned_count:ids.length,expanded_count:0,truncated:false};
+    setLearnBatches(options,chunks);
   }
   setRemaining(pictureWords,textWords);
   const requests = await mount(page,options);
@@ -2110,7 +2195,7 @@ test('the daily Learn goal uses one logical session across compatible batches an
   await showResults(page,'learning');
   await expect(page.locator('#ll-study-results-next-chunk')).toHaveText(labels.allLevels);
 
-  for (const [index,remaining] of [textWords,textWords.slice(-1)].entries()) {
+  for (const [index,remaining] of [textWords,textWords.slice(-2)].entries()) {
     const done = 12 - remaining.length;
     setRemaining([],remaining);
     options.summary.review = dailyReview(goal('learn',12,done));
@@ -3945,7 +4030,9 @@ test('an open wordset refreshes the board once at site midnight',async({page})=>
   await expectDailyCount(hard,2,3);
   await page.clock.fastForward(46000);
   try {
-    await expectDailyGoalPending(hard);
+    // Unlike a same-day refresh, an expired goal is replaced by a loading slot.
+    await expect(hard).toHaveCount(0);
+    await expect(dailyBoard(page).locator('.ll-level-review-placeholder.ll-level-sheen').first()).toBeVisible();
     await expect.poll(()=>requests.filter(request=>request.operation==='summary').length).toBe(2);
   } finally {
     summary.review={day:'2026-12-01',goals:[goal('due',10)]};
@@ -4584,12 +4671,14 @@ test('an expired level launch refreshes after its loading popup closes without r
 
 for (const status of [403,500]) {
   test('an unrelated level server error ('+status+') can be retried in the current document',async({page})=>{
-    const probe = await mountWithFailingSummary(page,[{status,json:{success:false,data:{code:'unrelated_error'}}}]);
+    // The board retries a 500 once automatically before offering manual Retry.
+    const failures = Array(status === 500 ? 2 : 1).fill({status,json:{success:false,data:{code:'unrelated_error'}}});
+    const probe = await mountWithFailingSummary(page,failures);
     probe.release();
     await page.getByRole('button',{name:labels.retry,exact:true}).click();
     await expect(dailyTile(page)).toBeVisible();
     expect(probe.documents).toEqual([base+'/']);
-    expect(probe.summaryCount()).toBe(2);
+    expect(probe.summaryCount()).toBe(failures.length + 1);
   });
 }
 

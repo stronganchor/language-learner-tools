@@ -2074,7 +2074,35 @@ test('practice mode continues a bounded logical session before emitting final re
   });
 });
 
-test('Daily Learn automatically appends a final singleton and reports the whole activity at completion', async ({ page }) => {
+test('the player marks short daily outcomes separately for new and familiar questions', async ({page}) => {
+  await mountPracticeExposureHarness(page);
+  await page.addScriptTag({content:learningSource});
+  const outcomes = await page.evaluate(() => {
+    const {State, Main, ProgressTracker, Modes:{Learning}} = window.LLFlashcards;
+    Object.assign(window.llToolsFlashcardsData, {
+      sessionWordIds:[1,2,3,4], dailyLearnTargetWordIds:[1],
+      lastLaunchPlan:{mode:'learning',details:{daily_goal_reason:'learn'}}
+    });
+    State.wordsByCategory.Actions = [1,2,3,4].map(id => ({id}));
+    State.is = () => false;
+    const events = [];
+    ProgressTracker.trackWordOutcome = e => events.push([e.wordId, e.isCorrect, e.hadWrongBefore, e.payload.event_source]);
+    Learning.initialize();
+    State.introducedWordIDs = Learning.selectTargetWord().map(word => word.id);
+    const card = () => window.jQuery('<div class="flashcard-container"></div>').appendTo('#ll-tools-flashcard');
+    const target = Learning.selectTargetWord();
+    Main.onWrongAnswer(target,1,card());
+    Main.onCorrectAnswer(target,card());
+    State.userClickedCorrectAnswer = State.hadWrongAnswerThisTurn = false;
+    Main.onCorrectAnswer(Learning.selectTargetWord(),card());
+    return events;
+  });
+  expect(outcomes).toEqual([
+    [1,false,false,'daily_learn_round'], [1,true,true,'daily_learn_round'], [2,true,false,'daily_learn_review']
+  ]);
+});
+
+test('Daily Learn appends a final new word with review prompts and reports only the six new words', async ({ page }) => {
   const firstCategory = 'First picture lesson';
   const lastCategory = 'Final text lesson';
   await mountPracticeExposureHarness(page, { categoryName: firstCategory });
@@ -2086,11 +2114,13 @@ test('Daily Learn automatically appends a final singleton and reports the whole 
     const data = window.llToolsFlashcardsData;
     const firstIds = [4101, 4102, 4103, 4104, 4105];
     const finalId = 4201;
+    const finalBatch = [finalId,4202,4203,4204];
     Object.assign(data, {
       lastLaunchPlan: {mode:'learning', details:{daily_goal_reason:'learn', target_word_ids:firstIds}},
       logicalSessionWordIds: firstIds.concat(finalId),
       logicalSessionTotal: 6,
       sessionWordIds: firstIds,
+      dailyLearnTargetWordIds: firstIds,
     });
     State.wordsByCategory[firstCategory] = firstIds.map(id => ({id, title:'Word ' + id}));
     State.initialCategoryNames = [firstCategory];
@@ -2109,14 +2139,15 @@ test('Daily Learn automatically appends a final singleton and reports the whole 
     let keepEarlierOptions;
     window.FlashcardLoader.consumeBoundedPreloadedCategoryData = async (_names, keepOptions) => {
       keepEarlierOptions = keepOptions;
-      State.wordsByCategory[lastCategory] = [{id:finalId, title:'Last word'}];
+      State.wordsByCategory[lastCategory] = finalBatch.map(id => ({id, title:'Word ' + id}));
       return {success:true};
     };
 
     let continuation;
     const advance = () => {
       if (continuation) return false;
-      data.sessionWordIds = [finalId];
+      data.sessionWordIds = finalBatch;
+      data.dailyLearnTargetWordIds = [finalId];
       data.logicalSessionCompletedBefore = 5;
       continuation = Main.appendBoundedSelectionChunk([lastCategory]);
       return true;
@@ -2129,19 +2160,31 @@ test('Daily Learn automatically appends a final singleton and reports the whole 
     learning.beforeOptionsFill();
     const lastIntro = learning.selectTargetWord().map(word => word.id);
     State.introducedWordIDs = lastIntro;
-    const lastExhausted = learning.selectTargetWord();
+    const beforeQuestions = learning.getDailyLearnResults();
+    const prompts = [];
+    let lastExhausted;
+    while (prompts.length < 20 && (lastExhausted = learning.selectTargetWord())) {
+      prompts.push(lastExhausted.id);
+      learning.onCorrectAnswer({targetWord:lastExhausted});
+    }
+    learning.beforeOptionsFill();
     learning.handleNoTarget({tryContinueLogicalSession:advance});
     return {
       firstExhausted, intermediateResults, appended, bars, keepEarlierOptions, lastIntro, lastExhausted,
-      shown, cumulativeCorrect:State.quizResults.correctOnFirstTry,
+      beforeQuestions, prompts, shown, cumulativeCorrect:State.quizResults.correctOnFirstTry,
       compatibleCategories:State.categoryNames,
     };
   }, { firstCategory, lastCategory });
 
-  expect(result).toEqual({
+  const {prompts, ...summary} = result;
+  expect(prompts.filter(id => id === 4201)).toHaveLength(3);
+  expect(prompts.some(id => [4202,4203,4204].includes(id))).toBe(true);
+  expect(prompts.every(id => [4201,4202,4203,4204].includes(id))).toBe(true);
+  expect(summary).toEqual({
     firstExhausted:null, intermediateResults:[],
-    appended:{success:true,categories:[lastCategory],sessionWordIds:[4201]},
-    bars:[{introduced:0,total:6,completedBefore:5}], keepEarlierOptions:false,
+    appended:{success:true,categories:[lastCategory],sessionWordIds:[4201,4202,4203,4204]},
+    bars:[{introduced:0,total:6,completedBefore:5},{introduced:1,total:6,completedBefore:5}], keepEarlierOptions:false,
+    beforeQuestions:{total:6,correct:5},
     lastIntro:[4201], lastExhausted:null, shown:[{total:6,correct:6}], cumulativeCorrect:5,
     compatibleCategories:[lastCategory],
   });
@@ -2990,6 +3033,47 @@ test('learning hides the category clue for mixed rendered options and restores i
   await expect(page.locator('#ll-tools-category-display')).toHaveText('Animals');
 });
 
+test('daily Learn renders distinct answers from the active review words and excludes unrelated cached options', async ({ page }) => {
+  const rows = ['Dog','Cat','Cow','Horse'].map((title,index) => ({id:index + 1,title,image:title + '.jpg'}));
+  await mountSelectionHarness(page, {
+    categories: [{ name:'Animals', prompt_type:'audio', option_type:'image' }],
+    targetCategoryName:'Animals',
+    wordsByCategory:{Animals:rows},
+    optionWordsByCategory:{Animals:[{id:99,title:'Fish',image:'Fish.jpg'}, ...rows]}
+  });
+  await page.addScriptTag({content:learningSource});
+  const rounds = await page.evaluate(async () => {
+    const {State, Selection, Modes:{Learning}} = window.LLFlashcards;
+    Object.assign(window.llToolsFlashcardsData, {
+      lastLaunchPlan:{mode:'learning',details:{daily_goal_reason:'learn',target_word_ids:[1]}},
+      dailyLearnTargetWordIds:[1], sessionWordIds:[1,2,3,4]
+    });
+    Learning.initialize();
+    State.introducedWordIDs = Learning.selectTargetWord().map(word => word.id);
+    const rendered = [];
+    for (let i = 0; i < 12; ++i) {
+      const word = Learning.selectTargetWord();
+      if (!word) break;
+      window.jQuery('#ll-tools-flashcard').empty();
+      Learning.beforeOptionsFill();
+      await Selection.fillQuizOptions(word);
+      const ids = Array.from(document.querySelectorAll('#ll-tools-flashcard .flashcard-container'),
+        card => Number(card.dataset.wordId));
+      rendered.push({target:word.id,ids});
+      Learning.onCorrectAnswer({targetWord:word});
+    }
+    return rendered;
+  });
+  expect(rounds.filter(round => round.target === 1)).toHaveLength(3);
+  expect(rounds.filter(round => round.target === 1).map(round => round.ids.length)).toEqual([2,3,4]);
+  expect(rounds.some(round => round.target !== 1)).toBe(true);
+  for (const {target,ids} of rounds) {
+    expect(ids).toContain(target);
+    expect(new Set(ids).size).toBeGreaterThanOrEqual(2);
+    expect(ids.every(id => [1,2,3,4].includes(id))).toBe(true);
+  }
+});
+
 test('learning mode matches introduced IDs even when word payload IDs are strings', async ({ page }) => {
   const category = 'Learning string IDs';
   const targetWord = {
@@ -3379,15 +3463,19 @@ test('learning introduction shows prompt and answer for text-to-text categories'
   expect(result.studyEvents).toEqual([{mode:'learning',wordId:902,categoryName:category,units:1}]);
 });
 
-for (const daily of [true,false]) {
-  const entrypoint = daily ? 'daily goal' : 'Progress';
+for (const entrypoint of ['daily goal', 'short daily goal', 'Progress']) {
+  const daily = entrypoint !== 'Progress';
+  const short = entrypoint === 'short daily goal';
   test('a Learn introduction from ' + entrypoint + ' saves exactly one study event after reading', async ({page}) => {
     await mountTextIntroduction(page,'Hebrew text pair');
-    await page.evaluate(daily => {
+    await page.evaluate(({daily,short}) => {
+      const sessionWordIds = [25,26,27,28];
+      const targets = short ? [25,26,27] : sessionWordIds;
       Object.assign(window.llToolsFlashcardsData,{runtimeMode:'wp',ajaxurl:'/ajax',isUserLoggedIn:true,
         userStudyNonce:'study',wordsetIds:[77],categories:[{id:12,name:'Hebrew text pair'}],
+        sessionWordIds, dailyLearnTargetWordIds:daily ? targets : [],
         lastLaunchPlan:{mode:'learning',source:daily ? 'wordset_level' : 'wordset_progress_selection_start',
-          details:daily ? {daily_goal_reason:'learn',target_word_ids:[25,26,27]} : {}}});
+          details:daily ? {daily_goal_reason:'learn',target_word_ids:targets} : {}}});
       window.__introBatches = [];
       window.jQuery.post = (_url, data) => {
         const events = JSON.parse(data.events);
@@ -3396,7 +3484,7 @@ for (const daily of [true,false]) {
           received:events.length,processed:events.length,duplicates:0,invalid:0,failed:0,failed_event_uuids:[]
         }}});
       };
-    },daily);
+    },{daily,short});
     const trackerSource = fs.readFileSync(path.resolve(__dirname,'../../../js/flashcard-widget/progress-tracker.js'),'utf8');
     await page.addScriptTag({content:trackerSource});
     const result = await page.evaluate(async () => {
@@ -3404,6 +3492,9 @@ for (const daily of [true,false]) {
       tracker.setContext({mode:'learning',wordsetId:77,categoryIds:[12]});
       const target = {id:902,progress_word_id:25,category_id:12,title:'amar',translation:'he said'};
       const unavailable = {id:903,progress_word_id:26,category_id:12};
+      State.wordsByCategory['Hebrew text pair'] = [target, unavailable, {id:904,progress_word_id:27}, {id:28}];
+      Modes.Learning.initialize();
+      State.isIntroducingWord = true;
       const readCounts = [];
       // Present the first target twice, followed by an entry with nothing available to read.
       await new Promise(resolve => Modes.Learning.handlePostSelection([target,target,unavailable],{
@@ -3440,7 +3531,8 @@ for (const daily of [true,false]) {
     expect(result.events).toHaveLength(1);
     expect(result.events[0]).toMatchObject({event_type:daily ? 'word_exposure' : 'category_study',
       mode:'learning',word_id:25,category_id:12,wordset_id:77});
-    expect(result.events[0].payload).toEqual(daily ? {event_source:'learning_introduction'} : {units:1});
+    expect(result.events[0].payload).toEqual(daily
+      ? {event_source: short ? 'daily_learn_round' : 'learning_introduction'} : {units:1});
     expect(result.events[0]).not.toHaveProperty('is_correct');
     expect(result.correct).toEqual({});
   });

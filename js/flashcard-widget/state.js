@@ -82,6 +82,8 @@
         isGenderMode: false,
         isSelfCheckMode: false,
         introducedWordIDs: [],
+        learningReviewWordIDs: [],
+        learningTurnsSinceReview: 0,
         wordIntroductionProgress: {},
         wordCorrectCounts: {},
         wordsToIntroduce: [],
@@ -310,6 +312,8 @@
             this.listeningHistory = [];
             this.listeningLoop = false;
             this.introducedWordIDs = [];
+            this.learningReviewWordIDs = [];
+            this.learningTurnsSinceReview = 0;
             this.wordIntroductionProgress = {};
             this.wordCorrectCounts = {};
             this.wordsToIntroduce = [];

@@ -25,7 +25,8 @@ final class WordsetDailyBoardTest extends LL_Tools_TestCase
         ]);
         $summary = ll_tools_wordset_level_request($user, $base + ['operation' => 'summary']);
         $day = $summary['review']['day'];
-        $this->assertSame(['learn', 'starred'], array_column($summary['review']['goals'], 'reason'));
+        $this->assertSame(['starred'], array_column($summary['review']['goals'], 'reason'));
+        $this->assertSame('ll_level_goal_changed', $launch('learn', $day)->get_error_code(), 'A new word alone has no possible alternate.');
         $this->assertSame('ll_level_action_invalid', $launch(['starred'], $day)->get_error_code());
         $this->assertSame('ll_level_goal_changed', $launch('starred', '2001-01-01')->get_error_code());
         $this->assertSame('ll_level_goal_changed', $launch('working', $day)->get_error_code());
@@ -39,7 +40,7 @@ final class WordsetDailyBoardTest extends LL_Tools_TestCase
         $this->assertSame('ll_level_goal_changed', $launch('starred', $day)->get_error_code());
         $summary = ll_tools_wordset_level_request($user, $base + ['operation' => 'summary']);
         $goals = array_column($summary['review']['goals'], null, 'reason');
-        $this->assertArrayNotHasKey('learn', $goals, 'Practice used the only new word, so the empty Learn goal retires.');
+        $this->assertArrayNotHasKey('learn', $goals);
         $this->assertSame(1, $goals['starred']['done']);
         $this->assertSame(0, $goals['starred']['count']);
     }

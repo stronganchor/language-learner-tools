@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 const jquerySource = fs.readFileSync(require.resolve('jquery'), 'utf8');
+const utilSource = fs.readFileSync(path.resolve(__dirname, '../../../js/flashcard-widget/util.js'), 'utf8');
 const stateSource = fs.readFileSync(path.resolve(__dirname, '../../../js/flashcard-widget/state.js'), 'utf8');
 const learningSource = fs.readFileSync(path.resolve(__dirname, '../../../js/flashcard-widget/modes/learning.js'), 'utf8');
 
@@ -11,6 +12,7 @@ test.use({ timezoneId: 'Pacific/Honolulu' });
 async function mountLearning(page, wordsByCategory, categoryNames = Object.keys(wordsByCategory)) {
   await page.goto('about:blank');
   await page.addScriptTag({ content: jquerySource });
+  await page.addScriptTag({ content: utilSource });
   await page.addScriptTag({ content: stateSource });
   await page.evaluate(({ words, names }) => {
     window.LLFlashcards.State.categoryNames = names;
@@ -30,19 +32,92 @@ function words(count, lastSeenAt = '') {
   }));
 }
 
-test('a one-word daily Learn round introduces the word and finishes without a one-choice question', async ({ page }) => {
-  await mountLearning(page, { A: words(1) });
-  const result = await page.evaluate(() => {
-    const { State, Modes } = window.LLFlashcards;
-    window.llToolsFlashcardsData = { lastLaunchPlan: { mode: 'learning', details: {
-      daily_goal_reason: 'learn', target_word_ids: [1]
-    } } };
-    Modes.Learning.initialize();
-    const intro = Modes.Learning.selectTargetWord().map(word => word.id);
-    State.introducedWordIDs = intro.slice();
-    return { intro, nextTarget: Modes.Learning.selectTargetWord(), correctAnswers: State.wordCorrectCounts[1] || 0 };
+for (const count of [1, 2, 3]) {
+  test(`daily Learn with ${count} new ${count === 1 ? 'word' : 'words'} interleaves review and requires three clean answers each`, async ({ page }) => {
+    // A prompt card can carry a different ID from its canonical progress word.
+    const rows = words(4);
+    rows[0] = { id: 101, progress_word_id: 1 };
+    await mountLearning(page, { A: rows, Unselected: [{ id: 99 }] }, ['A']);
+    const result = await page.evaluate(count => {
+      const { State, Modes } = window.LLFlashcards;
+      const learning = Modes.Learning;
+      const sessionWordIds = [1, 2, 3, 4];
+      const targets = sessionWordIds.slice(0, count);
+      window.llToolsFlashcardsData = {
+        sessionWordIds, dailyLearnTargetWordIds: targets,
+        lastLaunchPlan: { mode: 'learning', details: { daily_goal_reason: 'learn', target_word_ids: targets } }
+      };
+      learning.initialize();
+      const intro = learning.selectTargetWord().map(word => word.id);
+      State.introducedWordIDs = intro.slice();
+      const afterIntro = learning.getDailyLearnResults();
+      const prompts = [];
+      let corrected;
+      for (let i = 0; i < 32; ++i) {
+        const word = learning.selectTargetWord();
+        if (!word) break;
+        prompts.push(word.id);
+        if (word.id === 101 && !corrected) {
+          learning.onWrongAnswer({ targetWord: word });
+          learning.onCorrectAnswer({ targetWord: word, hadWrongThisTurn: true });
+          corrected = { ...State.wordCorrectCounts };
+        } else {
+          learning.onCorrectAnswer({ targetWord: word });
+        }
+      }
+      return {
+        intro, afterIntro, prompts, corrected, total: State.totalWordCount,
+        counts: State.wordCorrectCounts, result: learning.getDailyLearnResults()
+      };
+    }, count);
+    const targets = [101, 2, 3].slice(0, count);
+    expect(result.intro).toHaveLength(count);
+    expect(result.intro).toEqual(expect.arrayContaining(targets));
+    expect(result.total).toBe(count);
+    expect(result.afterIntro).toEqual({ total: count, correct: 0 });
+    expect(result.corrected[101] || 0).toBe(0);
+    expect(result.prompts.length).toBeLessThan(32);
+    expect(result.prompts.every(id => [101, 2, 3, 4].includes(id))).toBe(true);
+    expect(result.prompts.slice(1, -1).some(id => !targets.includes(id))).toBe(true);
+    expect(result.counts).toEqual(Object.fromEntries(targets.map(id => [id, 3])));
+    expect(result.result).toEqual({ total: count, correct: count });
   });
-  expect(result).toEqual({ intro: [1], nextTarget: null, correctAnswers: 0 });
+}
+
+test('daily Learn resumes clean answers by progress word and a missed review adds no new work', async ({ page }) => {
+  await mountLearning(page, { A: [{id:101, progress_word_id:1}, {id:2}, {id:3}, {id:4}] });
+  const result = await page.evaluate(() => {
+    const {State, Modes:{Learning}} = window.LLFlashcards;
+    window.llToolsFlashcardsData = {
+      sessionWordIds:[1,2,3,4], dailyLearnTargetWordIds:[1],
+      lastLaunchPlan:{ mode:'learning', details:{
+        daily_goal_reason:'learn', target_word_ids:[1], daily_learn_correct:{1:1}
+      }}
+    };
+    Learning.initialize();
+    State.introducedWordIDs = Learning.selectTargetWord().map(word => word.id);
+    const initial = {...State.wordCorrectCounts};
+    const first = Learning.selectTargetWord();
+    Learning.onCorrectAnswer({targetWord:first});
+    const peer = Learning.selectTargetWord();
+    Learning.onWrongAnswer({targetWord:peer});
+    Learning.onCorrectAnswer({targetWord:peer,hadWrongThisTurn:true});
+    const pending = State.wrongAnswerQueue.slice();
+    const last = Learning.selectTargetWord();
+    Learning.onCorrectAnswer({targetWord:last});
+    return {
+      initial, pending, prompts:[first.id,peer.id,last.id],
+      sources:[Learning.dailyOutcomeSource(first.id),Learning.dailyOutcomeSource(peer.id)],
+      counts:State.wordCorrectCounts, next:Learning.selectTargetWord()
+    };
+  });
+  expect(result.initial).toEqual({101:1});
+  expect(result.prompts).toEqual([101,expect.any(Number),101]);
+  expect([2,3,4]).toContain(result.prompts[1]);
+  expect(result.sources).toEqual(['daily_learn_round','daily_learn_review']);
+  expect(result.pending).toEqual([]);
+  expect(result.counts).toEqual({101:3});
+  expect(result.next).toBeNull();
 });
 
 test('a fresh Learning launch rotates an answered set behind the remaining cached words', async ({ page }) => {

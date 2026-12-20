@@ -30,6 +30,12 @@ the level overview and Progress, use `includes/lib/wordset-level-progress.php` a
 `includes/lib/wordset-level-daily-learn.php` and `WordsetDailyLearnTest` for the daily new-word goal,
 `includes/lib/wordset-level-page.php`, `includes/user-progress.php` and
 `tests/e2e/specs/wordset-curriculum-levels.spec.js`.
+For short daily Learn goals, follow `target_word_ids` through `js/wordset-pages.js`,
+`js/flashcard-widget/modes/learning.js` and `selection.js`. Only new words get
+introductions. Three clean answers to each target complete a one- to three-word
+batch. `ll_tools_match_learning_filler_slots()` reserves distinct familiar choices
+when several batches share a word. Check `daily_learn_round` and `daily_learn_review` in the progress events
+and run `learning-set-rotation.spec.js` and `practice-option-constraints.spec.js`.
 The daily board waits for the current wordset's queued answers to save before
 showing a new count or allowing a relaunch. When investigating a stale
 count after a quiz, check `js/wordset-levels.js` and

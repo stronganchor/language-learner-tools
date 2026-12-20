@@ -16689,7 +16689,7 @@
             const isLearning = session.mode === 'learning';
             const details = isLearning ? Object.assign({}, nextEntry.details, {
                 logical_session_completed_before: session.chunks.slice(0, nextIndex)
-                    .reduce((total, chunk) => total + chunk.session_word_ids.length, 0)
+                    .reduce((total, chunk) => total + chunk.target_word_ids.length, 0)
             }) : nextEntry.details;
             const continuationLaunchToken = beginFlashcardLaunch();
             session.pending_index = nextIndex;
@@ -17277,8 +17277,9 @@
 
         // Level and daily plans specify their exact targets independently of ordinary Learn.
         const exactLevelQuiz = fallbackDetails.curriculum_exact === true && hasCandidateScope;
-        if (exactLevelQuiz && ((chunkCount !== 1 && fallbackDetails.daily_goal_reason !== 'learn')
-            || expandedCount !== 0 || matchedCount !== Object.keys(candidateWordLookup).length)) {
+        const dailyLearn = exactLevelQuiz && fallbackDetails.daily_goal_reason === 'learn';
+        if (exactLevelQuiz && ((!dailyLearn && (chunkCount !== 1 || expandedCount !== 0))
+            || plannedCount !== Object.keys(candidateWordLookup).length)) {
             return invalidResult();
         }
         // An ordinary short Learn plan must cover the entire unfiltered category in one chunk.
@@ -17295,7 +17296,7 @@
             return invalidResult();
         }
         const minimumWords = Math.max(
-            exactLevelQuiz ? 1 : (shortCategoryPlan ? getSelectionMinimumWordCount() : LEARNING_MIN_CHUNK_SIZE),
+            dailyLearn ? 2 : exactLevelQuiz ? 1 : (shortCategoryPlan ? getSelectionMinimumWordCount() : LEARNING_MIN_CHUNK_SIZE),
             Number(fallbackDetails.recommended_learn_minimum) || 0
         );
 
@@ -17330,7 +17331,7 @@
 
             const sessionLookup = {};
             sessionWordIds.forEach(function (wordId) {
-                if (seenLaunchWordIds[wordId]) {
+                if (seenLaunchWordIds[wordId] || (exactLevelQuiz && !candidateWordLookup[wordId])) {
                     invalid = true;
                     return;
                 }
@@ -17349,6 +17350,16 @@
                 seenTargetWordIds[wordId] = true;
             });
             if (invalid) { return; }
+
+            // Only a short daily batch may bring familiar peers from its own target lessons.
+            if (dailyLearn && sessionWordIds.length > targetWordIds.length) {
+                const owners = fallbackDetails.word_category_ids;
+                const targetLessons = new Set(targetWordIds.map(id => owners[id]));
+                if (sessionWordIds.length > 4 || sessionWordIds.some(id => !targetLessons.has(owners[id]))) {
+                    invalid = true;
+                    return;
+                }
+            }
 
             const computedCompatibilityKey = getCategoryCompatibilityKey(categoryIds[0], {
                 mode: 'learning',
@@ -17445,10 +17456,11 @@
             return false;
         }
 
+        const dailyLearn = launchDetails.daily_goal_reason === 'learn';
         const plannedSessionWordIds = [];
         const plannedCategoryIds = [];
         planChunks.forEach(function (entry) {
-            uniqueIntList(entry.session_word_ids || []).forEach(function (wordId) {
+            uniqueIntList(dailyLearn ? entry.target_word_ids : entry.session_word_ids).forEach(function (wordId) {
                 plannedSessionWordIds.push(wordId);
             });
             uniqueIntList(entry.category_ids || []).forEach(function (categoryId) {
@@ -17461,7 +17473,6 @@
         const categoryLabelOverride = String(opts.categoryLabelOverride || '').trim();
         const source = String(opts.source || 'wordset_progress_bounded_start');
         const firstEntry = planChunks[0];
-        const dailyLearn = launchDetails.daily_goal_reason === 'learn';
         if (planChunks.length > 1) {
             chunkSession = {
                 mode: 'learning',
@@ -18033,6 +18044,11 @@
             const effectiveLogicalSessionWordIds = hasLogicalSessionWordIds && logicalSessionWordIds.length
                 ? logicalSessionWordIds.slice()
                 : effectiveSessionIds.slice();
+            const dailyLearnTargets = finalMode === 'learning' && exactLevelSelection && launchDetails.daily_goal_reason === 'learn'
+                ? uniqueIntList(launchDetails.target_word_ids)
+                : null;
+            // Repeat needs all playable rows, while progress counts only new words, even in a single batch.
+            const progressWordIds = dailyLearnTargets && !hasLogicalSessionWordIds ? dailyLearnTargets : effectiveLogicalSessionWordIds;
             const effectiveLogicalCategoryIds = hasLogicalSessionCategoryIds && logicalSessionCategoryIds.length
                 ? logicalSessionCategoryIds.slice()
                 : effectiveCategoryIds.slice();
@@ -18071,7 +18087,7 @@
                     details: launchDetails,
                     category_label_override: resolvedCategoryLabelOverride,
                     hide_category_display: hideCategoryDisplay,
-                    estimated_results_total: Math.max(estimatedResultsTotal, effectiveLogicalSessionWordIds.length),
+                    estimated_results_total: dailyLearnTargets ? progressWordIds.length : Math.max(estimatedResultsTotal, effectiveLogicalSessionWordIds.length),
                     chunked: !!opts.chunked
                 };
                 initializeResultsFollowupPrefetchStateForLaunch(lastFlashcardLaunch);
@@ -18159,13 +18175,18 @@
             flashData.fast_transitions = !!state.fast_transitions;
             flashData.sessionWordIds = effectiveSessionIds.slice();
             flashData.session_word_ids = effectiveSessionIds.slice();
-            if (hasLogicalSessionWordIds || hasLogicalSessionCategoryIds || boundedSessionContinuation || appendToLogicalSession) {
-                flashData.logicalSessionWordIds = effectiveLogicalSessionWordIds.slice();
-                flashData.logical_session_word_ids = effectiveLogicalSessionWordIds.slice();
+            if (dailyLearnTargets) {
+                flashData.dailyLearnTargetWordIds = dailyLearnTargets;
+            } else {
+                delete flashData.dailyLearnTargetWordIds;
+            }
+            if (dailyLearnTargets || hasLogicalSessionWordIds || hasLogicalSessionCategoryIds || boundedSessionContinuation || appendToLogicalSession) {
+                flashData.logicalSessionWordIds = progressWordIds.slice();
+                flashData.logical_session_word_ids = progressWordIds.slice();
                 flashData.logicalSessionCategoryIds = effectiveLogicalCategoryIds.slice();
                 flashData.logical_session_category_ids = effectiveLogicalCategoryIds.slice();
-                flashData.logicalSessionTotal = effectiveLogicalSessionWordIds.length;
-                flashData.logical_session_total = effectiveLogicalSessionWordIds.length;
+                flashData.logicalSessionTotal = progressWordIds.length;
+                flashData.logical_session_total = progressWordIds.length;
                 flashData.logicalSessionCompletedBefore = Math.max(
                     0,
                     parseInt(launchDetails.logical_session_completed_before, 10) || 0

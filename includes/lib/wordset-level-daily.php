@@ -32,7 +32,10 @@ function ll_tools_wordset_level_daily_study(int $uid, int $wordset_id, DateTimeI
                     AND is_correct IS NOT NULL THEN id END) AS self_check_outcome_id,
                 MAX(CASE WHEN mode = 'learning' AND (event_type = 'category_study'
                     OR (event_type = 'word_exposure' AND LOCATE('\"event_source\":\"learning_introduction\"', payload_json) > 0)
-                    OR (event_type = 'word_outcome' AND is_correct = 1)) THEN id END) AS learn_id,
+                    OR (event_type = 'word_outcome' AND is_correct = 1
+                        AND COALESCE(LOCATE('\"event_source\":\"daily_learn_', payload_json), 0) = 0)) THEN id END) AS learn_id,
+                SUM(CASE WHEN mode = 'learning' AND event_type = 'word_outcome' AND is_correct = 1 AND had_wrong_before = 0
+                    AND LOCATE('\"event_source\":\"daily_learn_round\"', payload_json) > 0 THEN 1 ELSE 0 END) AS learn_correct,
                 MIN(CASE WHEN mode = 'learning' THEN $study_order END) AS first_learning,
                 MIN(CASE WHEN mode <> 'learning' THEN $study_order END) AS first_other,
                 MAX(CASE WHEN mode = 'gender' THEN id END) AS gender_study_id,
@@ -48,12 +51,17 @@ function ll_tools_wordset_level_daily_study(int $uid, int $wordset_id, DateTimeI
     if ($wpdb->last_error !== '') { return ll_tools_wordset_level_progress_error(); }
     $columns = ['studied' => 'study_id', 'outcomes' => 'outcome_id', 'review_outcomes' => 'review_outcome_id',
         'gender_outcomes' => 'gender_outcome_id', 'self_check_outcomes' => 'self_check_outcome_id', 'learn' => 'learn_id'];
-    $study = array_fill_keys(array_keys($columns), []) + ['gender_categories' => [], 'non_learn_first' => []];
+    $study = array_fill_keys(array_keys($columns), []) + ['gender_categories' => [], 'non_learn_first' => [], 'learn_correct' => []];
     $first_learning = $first_other = [];
     foreach ($rows as $row) {
         $id = (int) $row['word_id'];
         foreach ($columns as $key => $column) {
             if ($row[$column]) { $study[$key][$id] = max($study[$key][$id] ?? 0, (int) $row[$column]); }
+        }
+        // Short daily rounds can span several visits or move to a shared word's other lesson.
+        if ($row['learn_correct']) {
+            $study['learn_correct'][$id] = ($study['learn_correct'][$id] ?? 0) + (int) $row['learn_correct'];
+            if ($study['learn_correct'][$id] >= 3) { $study['learn'][$id] = $study['studied'][$id]; }
         }
         if ($row['first_learning'] !== null) {
             $first_learning[$id] = min($first_learning[$id] ?? $row['first_learning'], $row['first_learning']);
@@ -289,6 +297,19 @@ function ll_tools_wordset_level_daily_result(int $ws, string $day, array &$board
             }
         }
         $unanswered = array_diff_key(array_intersect_key($ids, $visible), $answered);
+        if ($reason === 'learn' && $done < $target && $unanswered) {
+            $owners = array_intersect_key($visible, array_slice($unanswered, 0, $target - $done, true));
+            $learn_activity = ll_tools_wordset_level_daily_learning_activity($ws, $owners, $learning, $scope, $learn_credit);
+            if (is_wp_error($learn_activity)) { return $learn_activity; }
+            // Retire an isolated target without awarding credit for it. Keep playable batches.
+            $playable = $learn_activity['bounded']['matched_count'] ?? count($learn_activity['session_word_ids'] ?? []);
+            if (!$playable) {
+                $unanswered = [];
+            } elseif ($playable < count($owners)) {
+                $board['items'][$reason]['target'] = $target = $done + $playable;
+                $board['items'][$reason]['ids'] = array_keys($answered + array_intersect_key($owners, $learn_activity['word_category_ids']));
+            }
+        }
         // Upgrade an open goal saved with the former cap, keeping earned credit and finished goals intact.
         if ($reason === 'least_recent' && !isset($board['learned_due_count']) && $target === 50
             && $done < $target && empty($item['legacy_batch_size'])) {
@@ -320,10 +341,7 @@ function ll_tools_wordset_level_daily_result(int $ws, string $day, array &$board
             $preferred = array_intersect_key($fresh, $legacy_batch) + array_intersect_key($unanswered, $legacy_batch);
         }
         if ($reason === 'learn') {
-            $launch_ids = array_slice($unanswered, 0, $left, true);
-            $owners = array_replace($launch_ids, array_intersect_key($visible, $launch_ids));
-            $activity = ll_tools_wordset_level_daily_learning_activity($owners, $learning['meta']);
-            if (is_wp_error($activity)) { return $activity; }
+            $activity = $learn_activity;
         } elseif ($is_gender) {
             $activity = $gender_activity;
         } elseif ($is_self_check) {
@@ -440,6 +458,8 @@ function ll_tools_wordset_level_daily_plan(int $uid, int $wordset_id, array $eli
     $orthography = $advanced && function_exists('ll_tools_daily_transcription_goal')
         ? ll_tools_daily_transcription_goal($uid, $wordset_id, $day, $allow_board_creation) : null;
     if (is_wp_error($orthography)) { return $orthography; }
+    $learning['progress'] = $progress;
+    $learning['correct'] = $events['learn_correct'] ?? [];
     $result = ll_tools_wordset_level_daily_result($wordset_id, $day, $board, $eligible, $gender, $starred,
         $events['outcomes'], $events['gender_outcomes'], $events['studied'], $reason, $learning, $learn_credit,
         $review_outcomes, $events['self_check_outcomes'] ?? [], $learning_scope, $orthography, $grammar_owners);

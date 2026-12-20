@@ -3066,6 +3066,10 @@
         if (promptCardId > 0) {
             nextPayload.prompt_card_id = promptCardId;
         }
+        if (getCurrentModeKey() === 'learning') {
+            const source = root.LLFlashcards.Modes?.Learning?.dailyOutcomeSource?.(targetWord.id);
+            if (source) nextPayload.event_source = source;
+        }
         if (getCurrentModeKey() === 'practice') {
             const recordingType = normalizePracticeRecordingTypeForProgress(targetWord.__practiceRecordingType);
             const availableRecordingTypes = getPracticeRecordingTypesForProgress(targetWord);

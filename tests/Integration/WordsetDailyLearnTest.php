@@ -69,14 +69,20 @@ final class WordsetDailyLearnTest extends LL_Tools_TestCase
         $event(100, 'learning', 'category_study');
         $event(0, 'learning', 'mode_session_complete');
         $this->assertSame(2, $summary()['review']['goals'][0]['done']);
-        $this->assertSame(array_slice($expected, 2), $launch($day)['session_word_ids']);
+        $resumed = $launch($day);
+        $this->assertSame(array_slice($expected, 2), array_merge(...array_column($resumed['bounded']['chunks'], 'target_word_ids')));
+        $this->assertSame([93, 91, 92], $resumed['bounded']['chunks'][0]['word_ids']);
+        $this->assertSame(2, $resumed['bounded']['expanded_count']);
         $event(82, 'learning', 'category_study', null, $lessons['placed']);
         $this->assertSame(3, $summary()['review']['goals'][0]['done'], 'Manually learning a placement-known lesson word earns credit.');
-        $this->assertSame(array_slice($expected, 2, 9), $launch($day)['session_word_ids'],
+        $this->assertSame(array_slice($expected, 2, 9), array_merge(...array_column($launch($day)['bounded']['chunks'], 'target_word_ids')),
             'The new credit shortens the exact launch without adding words from the placement-known lesson.');
         foreach (array_slice($expected, 2, 8) as $id) { $event($id, 'learning', 'category_study'); }
         $final = $launch($day);
-        $this->assertSame([8], $final['session_word_ids']);
+        $this->assertSame([8, 93, 1, 2], $final['session_word_ids']);
+        $this->assertSame(1, $final['bounded']['matched_count']);
+        $this->assertSame(4, $final['bounded']['planned_count']);
+        $this->assertSame([$later], array_unique(array_values($final['word_category_ids'])));
         $this->assertSame([8], $final['bounded']['chunks'][0]['target_word_ids']);
         $event(8, 'learning', 'category_study');
         $this->assertSame(['reason' => 'learn', 'mode' => 'learning', 'target' => 12, 'done' => 12, 'count' => 0],
@@ -118,7 +124,7 @@ final class WordsetDailyLearnTest extends LL_Tools_TestCase
         $this->assertNotContains('learn', array_column($plan($tomorrow)['goals'], 'reason'), 'An exhausted goal cannot re-open later today.');
     }
 
-    public function test_an_intro_only_singleton_is_credited_today_and_is_no_longer_new_tomorrow(): void {
+    public function test_ordinary_learning_study_is_credited_today_and_is_no_longer_new_tomorrow(): void {
         global $wpdb;
         $uid = self::factory()->user->create();
         $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
@@ -147,7 +153,7 @@ final class WordsetDailyLearnTest extends LL_Tools_TestCase
             'The introduction remains visible to the next roster even without a word outcome or a word-progress row.');
     }
 
-    public function test_marked_daily_introduction_updates_both_aggregates_once_and_earns_learn_credit(): void {
+    public function test_no_standalone_singleton_and_older_daily_introduction_events_still_count(): void {
         global $wpdb;
         $uid = self::factory()->user->create(['role' => 'subscriber']);
         wp_set_current_user($uid);
@@ -162,7 +168,7 @@ final class WordsetDailyLearnTest extends LL_Tools_TestCase
         $midnight = ll_tools_wordset_level_day_start($now);
         $scope = ['levels' => [1 => [$cid => ['learning_supported' => true]]], 'members' => [$cid => [$wid => 1]], 'placement' => []];
         $plan = static fn($when, $progress) => ll_tools_wordset_level_daily_plan($uid, $ws, [], $progress, [], $when, [], null, 'learn', true, $scope);
-        $this->assertSame([$wid], $plan($now, [])['activity']['session_word_ids']);
+        $this->assertSame([], $plan($now, [])['goals'], 'No other answer is possible in a one-word lesson.');
         $event = ['event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_exposure', 'mode' => 'learning', 'word_id' => $wid,
             'category_id' => $cid, 'wordset_id' => $ws, 'payload' => ['event_source' => 'learning_introduction']];
         $this->assertSame(1, ll_tools_process_progress_events_batch($uid, [$event])['processed']);
@@ -176,6 +182,70 @@ final class WordsetDailyLearnTest extends LL_Tools_TestCase
         // A raw event may be erased by retention. The durable word row still excludes the word from a later roster.
         $this->assertSame(1, $wpdb->delete(ll_tools_user_progress_table_names()['events'], ['user_id' => $uid, 'word_id' => $wid]));
         $this->assertSame([], $plan(ll_tools_wordset_level_day_start($now, 1)->getTimestamp(), $row)['goals']);
+    }
+
+    public function test_incompatible_singletons_share_familiar_words_without_stranding_a_playable_target(): void {
+        $meta = [1 => ['id' => 1, 'option_type' => 'image'], 2 => ['id' => 2, 'option_type' => 'text_title'],
+            3 => ['id' => 3, 'aspect_bucket' => 'portrait', 'option_type' => 'image']];
+        $members = [1 => [21 => 1, 31 => 1, 32 => 1], 2 => [22 => 1, 31 => 1], 3 => [23 => 1]];
+        $progress = array_fill_keys([31, 32], ['total_coverage' => 1, 'mastery_unlocked' => true]);
+        $activity = ll_tools_wordset_level_daily_learning_activity(10, [21 => 1, 22 => 2, 23 => 3],
+            compact('meta', 'progress'), compact('members'), []);
+        $this->assertSame([[21, 32], [22, 31]], array_column($activity['bounded']['chunks'], 'word_ids'));
+        $this->assertSame([[21], [22]], array_column($activity['bounded']['chunks'], 'target_word_ids'));
+        $this->assertSame(2, $activity['bounded']['matched_count']);
+        $this->assertSame([1, 2], $activity['category_ids']);
+    }
+
+    public function test_short_daily_goal_needs_three_clean_answers_and_resumes_partial_credit(): void {
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($uid);
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $cid = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($cid, $ws);
+        $words = self::factory()->post->create_many(6, ['post_type' => 'words', 'post_status' => 'publish']);
+        foreach ($words as $id) {
+            wp_set_post_terms($id, [$ws], 'wordset');
+            wp_set_post_terms($id, [$cid], 'word-category');
+        }
+        [$target, $partial, $first, $second, $third, $outside] = $words;
+        $cid = ll_tools_get_effective_category_id_for_wordset($cid, $ws, true);
+        $now = time();
+        $scope = ['levels' => [1 => [$cid => ['learning_supported' => true]]], 'launch' => true,
+            'members' => [$cid => array_fill_keys(array_slice($words, 0, 5), 1)], 'placement' => []];
+        ll_tools_user_progress_prime_selection_category_payload_cache($ws, [$cid => ['id' => $cid]]);
+        $progress = [$partial => ['total_coverage' => 1]] + array_fill_keys([$outside, $first, $second, $third],
+            ['correct_clean' => 6, 'mastery_unlocked' => true]);
+        $plan = static function () use ($uid, $ws, $target, $progress, $now, $scope) {
+            $current = ll_tools_get_user_word_progress_summary_rows($uid, [$target], $complete);
+            return ll_tools_wordset_level_daily_plan($uid, $ws, [], $progress + $current, [], $now, [], null, 'learn', true, $scope);
+        };
+        $initial = $plan();
+        $this->assertSame([['reason' => 'learn', 'mode' => 'learning', 'target' => 1, 'done' => 0, 'count' => 1]], $initial['goals']);
+        $this->assertSame([$target], $initial['activity']['bounded']['target_word_ids']);
+        $this->assertSame([$target, $first, $second, $third], $initial['activity']['bounded']['word_ids']);
+        $this->assertSame([$target], get_user_meta($uid, ll_tools_wordset_level_daily_meta_key(), true)['goals'][$ws]['items']['learn']['ids']);
+        $record = function ($id, $correct = null, $retry = false) use ($uid, $ws, $cid, $target) {
+            $event = ['event_uuid' => wp_generate_uuid4(), 'event_type' => $correct === null ? 'word_exposure' : 'word_outcome',
+                'wordset_id' => $ws, 'word_id' => $id, 'category_id' => $cid, 'mode' => 'learning',
+                'payload' => ['event_source' => $id === $target ? 'daily_learn_round' : 'daily_learn_review']];
+            if ($correct !== null) { $event += ['is_correct' => $correct, 'had_wrong_before' => $retry]; }
+            $this->assertSame(1, ll_tools_process_progress_events_batch($uid, [$event])['processed']);
+            $this->assertSame(0, ll_tools_process_progress_events_batch($uid, [$event])['processed']);
+        };
+        $record($target);
+        $this->assertSame($initial['goals'], $plan()['goals'], 'An introduction is not a clean answer.');
+        $record($first, true);
+        $record($target, false);
+        $record($target, true, true);
+        $record($target, true);
+        $record($target, true);
+        $resumed = $plan();
+        $this->assertSame($initial['goals'], $resumed['goals']);
+        $this->assertSame([$target => 2], $resumed['activity']['details']['daily_learn_correct']);
+        $record($target, true);
+        $this->assertSame([['reason' => 'learn', 'mode' => 'learning', 'target' => 1, 'done' => 1, 'count' => 0]], $plan()['goals']);
+        $this->assertNull($plan()['activity']);
     }
 
     public function test_new_words_learned_outside_daily_roster_count_once_and_shorten_its_launch(): void {

@@ -59,7 +59,7 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         ]));
         $this->completeLlToolsSimulatedRequest();
         set_transient(ll_tools_wordset_level_member_key($ws, $practice), [601 => true], HOUR_IN_SECONDS);
-        set_transient(ll_tools_wordset_level_member_key($ws, $learn), [602 => true], HOUR_IN_SECONDS);
+        set_transient(ll_tools_wordset_level_member_key($ws, $learn), [602 => true, 601 => true], HOUR_IN_SECONDS);
         $start = static fn() => ll_tools_wordset_level_overall_review($ws, $uid, $scope, $days, $now, true);
         $overview = static fn() => ll_tools_wordset_level_dashboard($ws, $uid, $scope, $days, $now);
         $this->assertSame([601], $start()['activity']['session_word_ids']);
@@ -74,10 +74,15 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $record(601, $practice, 'practice', 'word_outcome');
         $preview = $overview();
         $this->assertSame(0, $preview['levels'][2]['next_category_id'],
-            'A one-word level no longer suggests Learn, even though the daily goal can still include its unseen word.');
+            'A small level can contribute a new word to the daily goal without a separate Learn suggestion.');
         foreach ([$preview['overall'], $start()] as $plan) {
             $this->assertSame('learning', $plan['activity']['mode']);
-            $this->assertSame([602], $plan['activity']['session_word_ids']);
+            $activity = $plan['activity'];
+            $this->assertSame([602], $activity['bounded']['target_word_ids'] ?? $activity['session_word_ids']);
+            if (isset($activity['bounded'])) {
+                $this->assertSame([602, 601], $activity['session_word_ids']);
+                $this->assertSame($learn, $activity['word_category_ids'][601]);
+            }
             $this->assertSame(['due' => 1, 'learn' => 0], array_column($plan['goals'], 'done', 'reason'));
             $this->assertSame([601], $plan['due_word_ids']);
         }
