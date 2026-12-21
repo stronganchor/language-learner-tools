@@ -631,18 +631,22 @@
 
         const wrapper = document.createElement('div');
         wrapper.className = 'll-frontend-queue-progress';
-        wrapper.hidden = true;
         const bar = document.createElement('progress');
+        bar.hidden = true;
         bar.setAttribute('aria-label', t('frontendProgress', 'Progress'));
         const count = document.createElement('span');
+        count.hidden = true;
         count.setAttribute('aria-live', 'polite');
-        wrapper.append(bar, count);
+        const saving = document.createElement('span');
+        saving.id = 'll-frontend-upload-status';
+        saving.setAttribute('role', 'status');
+        wrapper.append(bar, count, saving);
         close.before(wrapper);
 
         state.frontendProgress = {
-            wrapper,
             bar,
             count,
+            saving,
             totals: null,
             confirmed: { pending: new Set(), reprocess: new Set() }
         };
@@ -694,7 +698,7 @@
         const confirmed = progress.confirmed[lane].size;
         const initialTotal = progress.totals?.[lane];
         const total = initialTotal == null ? 0 : Math.max(initialTotal, confirmed);
-        progress.wrapper.hidden = total === 0;
+        progress.bar.hidden = progress.count.hidden = total === 0;
         if (!total) return;
 
         progress.bar.max = total;
@@ -2147,7 +2151,7 @@
 
     function renderFrontendAudioButton() {
         return `<div class="ll-frontend-audio">
-            <button type="button" class="ll-frontend-play-clip" aria-label="${escapeHtml(t('playAudio', 'Play audio'))}" aria-pressed="false" disabled>
+            <button type="button" class="ll-frontend-play-clip" aria-pressed="false" disabled>
                 <svg class="ll-frontend-review-paused-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor">
                     <path d="M6 3v18l15-9z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
                 </svg>
@@ -2155,12 +2159,16 @@
                     <rect x="5" y="3" width="5" height="18" rx="1"/>
                     <rect x="14" y="3" width="5" height="18" rx="1"/>
                 </svg>
+                <span>${escapeHtml(t('playAudio', 'Play audio'))}</span>
             </button>
             <audio hidden class="ll-frontend-clip-audio" preload="metadata"></audio>
         </div>`;
     }
 
     function configureFrontendReview(review) {
+        // Keep retry messages with the scrollable details, above the fixed tap targets.
+        const feedback = state.frontendDialog?.querySelector('.ll-frontend-upload-feedback');
+        if (feedback) review.querySelector('.ll-review-header').prepend(feedback);
         const splitLink = getQueueList(state.activeTab)?.querySelector('.ll-split-word-link');
         if (splitLink) {
             const reviewLink = splitLink.cloneNode(true);
@@ -3279,6 +3287,9 @@
     function resetFrontendReview() {
         const review = document.getElementById('ll-review-interface');
         const files = document.getElementById('ll-review-files-container');
+        // Retry must also be available between recordings and when the queue is empty.
+        const feedback = files?.querySelector('.ll-frontend-upload-feedback');
+        if (feedback) review.before(feedback);
         files?.querySelectorAll('audio').forEach(audio => {
             audio.pause();
             if (audio.src.startsWith('blob:')) URL.revokeObjectURL(audio.src);
@@ -3337,40 +3348,42 @@
         feedback.className = 'll-frontend-upload-feedback';
         feedback.hidden = true;
         const status = document.createElement('p');
-        status.id = 'll-frontend-upload-status';
+        status.id = 'll-frontend-upload-error';
         status.setAttribute('role', 'status');
         const retry = document.createElement('button');
         retry.id = 'll-frontend-retry-upload';
         retry.type = 'button';
-        retry.hidden = true;
         retry.addEventListener('click', () => {
             state.frontendUploads.forEach(upload => { upload.error = ''; });
             updateFrontendUploadFeedback();
             scheduleFrontendUploads();
         });
         feedback.append(status, retry);
-        review.after(feedback);
+        review.before(feedback);
     }
 
     function updateFrontendUploadFeedback() {
         const uploads = [...state.frontendUploads.values()];
         const errors = uploads.filter(upload => upload.error);
-        const status = document.getElementById('ll-frontend-upload-status');
+        // Keep routine saves in the header so their completion cannot move the review buttons.
+        const saving = state.frontendProgress?.saving;
+        if (saving) {
+            const message = t('saveButtonSaving', 'Saving...');
+            saving.textContent = uploads.length && !errors.length
+                ? message + (uploads.length > 1 ? ' (' + uploads.length + ')' : '')
+                : '';
+        }
+        const status = document.getElementById('ll-frontend-upload-error');
         const retry = document.getElementById('ll-frontend-retry-upload');
         if (status && retry) {
-            status.parentElement.hidden = uploads.length === 0;
-            status.parentElement.dataset.state = errors.length ? 'error' : 'pending';
+            status.parentElement.hidden = !errors.length;
             if (errors.length) {
                 const { data, error } = errors[0];
                 status.textContent = data.recording.title + ' · ' + error;
-            } else {
-                const message = t('saveButtonSaving', 'Saving...');
-                status.textContent = uploads.length > 1 ? message + ' (' + uploads.length + ')' : message;
+                retry.textContent = errors.length > 1
+                    ? formatText(t('saveRetryTemplate', 'Retry remaining (%d)'), [errors.length])
+                    : t('queueRetry', 'Retry');
             }
-            retry.hidden = !errors.length;
-            retry.textContent = errors.length > 1
-                ? formatText(t('saveRetryTemplate', 'Retry remaining (%d)'), [errors.length])
-                : t('queueRetry', 'Retry');
         }
         syncBeforeUnloadGuard();
         updateReviewSaveButton();

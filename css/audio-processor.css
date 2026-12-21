@@ -889,12 +889,20 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
     display: grid;
     grid-template-columns: minmax(26px, 1fr) auto;
     align-items: center;
-    gap: 6px;
+    gap: 2px 6px;
     width: clamp(88px, 20vw, 112px);
     font-size: 0.8125rem;
+    line-height: 1.25;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+}
+
+.ll-audio-processor-frontend #ll-frontend-upload-status {
+    grid-column: 1 / -1;
+    min-height: 1.25em;
+    text-align: center;
+    color: var(--ll-processor-accent);
 }
 
 .ll-audio-processor-frontend .ll-frontend-queue-progress progress {
@@ -1006,7 +1014,8 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
     padding-inline: 20px;
 }
 
-.ll-audio-processor-frontend #ll-save-all svg {
+.ll-audio-processor-frontend #ll-save-all svg,
+.ll-audio-processor-frontend .ll-frontend-play-clip svg {
     flex: none;
     width: 24px;
     height: 24px;
@@ -1068,14 +1077,20 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
 
 .ll-audio-processor-frontend .ll-review-interface,
 .ll-audio-processor-frontend #ll-review-files-container {
-    flex: 1 0 auto;
+    flex: 1 1 auto;
     flex-direction: column;
     gap: 8px;
     min-width: 0;
+    min-height: 0;
 }
 
 .ll-audio-processor-frontend #ll-review-files-container {
     display: flex;
+}
+
+.ll-audio-processor-frontend .ll-review-interface {
+    /* Leave room for the scrollable details, trim handles and both buttons on short screens. */
+    min-height: 290px;
 }
 
 .ll-audio-processor-frontend :is(.ll-recording-item, .ll-review-file) {
@@ -1091,7 +1106,8 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
 
 .ll-audio-processor-frontend .ll-review-file {
     display: flex;
-    flex: 1 0 auto;
+    flex: 1 1 auto;
+    min-height: 0;
     flex-direction: column;
     gap: 8px;
     padding: clamp(10px, 2vw, 18px);
@@ -1192,9 +1208,12 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
 .ll-audio-processor-frontend .ll-review-header {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    overflow-y: auto;
     justify-content: stretch;
     gap: 4px;
-    margin: 0;
+    margin: -4px;
+    padding: 4px;
 }
 
 .ll-audio-processor-frontend .ll-review-header-actions {
@@ -1339,19 +1358,17 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
     flex-wrap: wrap;
     gap: 4px 8px;
     padding: 3px 8px;
-    border: 1px solid var(--ll-processor-border);
+    border: 1px solid currentColor;
     border-radius: 8px;
     background: #fff;
     font-size: 0.875rem;
+    color: var(--ll-wp-pill-red-text, #8b2f2f);
 }
 
 .ll-audio-processor-frontend .ll-frontend-upload-feedback p {
     margin: 0;
-}
-
-.ll-audio-processor-frontend .ll-frontend-upload-feedback[data-state="error"] {
-    border-color: currentColor;
-    color: var(--ll-wp-pill-red-text, #8b2f2f);
+    flex: 1 1 10rem;
+    overflow-wrap: anywhere;
 }
 
 .ll-audio-processor-frontend .ll-frontend-audio {
@@ -1366,6 +1383,8 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
     display: flex;
     align-items: center;
     justify-content: center;
+    gap: 6px;
+    min-height: 48px;
     padding-block: 4px;
     color: var(--ll-processor-accent);
 }
@@ -1373,12 +1392,6 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
 .ll-audio-processor-frontend .ll-frontend-audio button[aria-pressed="true"] {
     background: var(--ll-processor-active);
     border-color: var(--ll-processor-accent);
-}
-
-.ll-audio-processor-frontend .ll-frontend-audio button svg {
-    flex: none;
-    width: 38px;
-    height: 38px;
 }
 
 .ll-audio-processor-frontend audio {
@@ -1458,6 +1471,10 @@ body.ll-audio-save-in-progress .ll-audio-processor-frontend .ll-review-interface
         gap: 4px;
     }
 
+    .ll-audio-processor-frontend .ll-review-interface {
+        min-height: 214px;
+    }
+
     .ll-audio-processor-frontend .ll-review-file {
         display: grid;
         grid-template-columns: minmax(0, clamp(270px, 46%, 360px)) minmax(0, 1fr);
@@ -1468,6 +1485,8 @@ body.ll-audio-save-in-progress .ll-audio-processor-frontend .ll-review-interface
 
     .ll-audio-processor-frontend .ll-review-file > .ll-review-header {
         grid-area: 1 / 1 / 3 / 2;
+        align-self: stretch;
+        align-content: start;
     }
 
     .ll-audio-processor-frontend .ll-review-file > .ll-review-save-error {

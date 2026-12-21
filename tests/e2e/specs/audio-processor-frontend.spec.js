@@ -251,6 +251,19 @@ async function expectDialogFillsViewport(dialog, { width, height }) {
 
 const getPlaybackAttempts = page => page.evaluate(() => window.processorCalls.play);
 
+async function reviewButtonCenters(page) {
+  return page.evaluate(() => {
+    const center = selector => {
+      const button = document.querySelector(selector);
+      const rect = button.getBoundingClientRect();
+      const x = Math.round(rect.left + rect.width / 2);
+      const y = Math.round(rect.top + rect.height / 2);
+      return { x, y, onButton: button.contains(document.elementFromPoint(x, y)) };
+    };
+    return { play: center('.ll-frontend-play-clip'), approve: center('#ll-save-all') };
+  });
+}
+
 test('phone review shows the full recording type and tapping the checkmark approves it', async ({ page }) => {
   await mountProcessor(page, { withSplitWord: true, interruptFirstSave: false });
   const review = await expectFirstTrimEditor(page);
@@ -289,6 +302,31 @@ test('phone review shows the full recording type and tapping the checkmark appro
   await approve.locator('svg').tap();
   await expect(review).toHaveAttribute('data-post-id', '102');
   await expect.poll(() => page.evaluate(() => window.processorCalls.save[0]?.recordingType)).toBe('question');
+});
+
+test('the original Approve tap still approves the next recording when the previous upload finishes', async ({ page }) => {
+  await mountProcessor(page, { withSplitWord: true, holdFirstSave: true, interruptFirstSave: false });
+  await page.setViewportSize({ width: 360, height: 670 });
+  const review = await expectFirstTrimEditor(page);
+  const approve = page.getByRole('button', { name: 'Approve', exact: true });
+  await approve.tap();
+  await expect(review).toHaveAttribute('data-post-id', '102');
+  await expect(approve).toBeEnabled();
+  await expect.poll(() => page.evaluate(() => typeof window.releaseFirstSave)).toBe('function');
+  const saving = page.locator('.ll-frontend-queue-progress #ll-frontend-upload-status');
+  await expect(saving).toHaveText('Saving...');
+  const pending = await reviewButtonCenters(page);
+  expect(pending.play.onButton).toBe(true);
+  expect(pending.approve.onButton).toBe(true);
+
+  await page.evaluate(() => window.releaseFirstSave());
+  await expect(page.locator('.ll-frontend-queue-progress progress')).toHaveAttribute('value', '1');
+  await expect(saving).toBeEmpty();
+  expect(await reviewButtonCenters(page)).toEqual(pending);
+  // The upper part of Approve used to become Play. A locator tap would follow the moving button.
+  await page.touchscreen.tap(pending.approve.x, pending.approve.y - 12);
+  await expect.poll(() => page.evaluate(() => window.processorCalls.save.map(call => call.id))).toEqual([101, 102]);
+  expect((await getPlaybackAttempts(page)).map(call => call.id)).toEqual([101, 102]);
 });
 
 test('touch trimming plays the selected clip and the next recording opens during upload', async ({ page, browserName }) => {
@@ -357,12 +395,15 @@ test('touch trimming plays the selected clip and the next recording opens during
   await expect.poll(async () => Number(await secondStart.getAttribute('aria-valuenow'))).toBeGreaterThan(secondPosition);
 
   await expect.poll(() => page.evaluate(() => typeof window.releaseFirstSave)).toBe('function');
+  const targets = await reviewButtonCenters(page);
   await page.evaluate(() => window.releaseFirstSave());
   const retry = dialog.locator('#ll-frontend-retry-upload');
   await expect(retry).toBeVisible();
+  expect(await reviewButtonCenters(page)).toEqual(targets);
   await retry.click();
   await expect.poll(() => page.evaluate(() => window.processorCalls.save.length)).toBe(2);
   await expect(progress).toHaveAttribute('value', '1');
+  expect(await reviewButtonCenters(page)).toEqual(targets);
   await expect(review).toHaveAttribute('data-post-id', '102');
   await expect.poll(async () => Number(await secondStart.getAttribute('aria-valuenow'))).toBeGreaterThan(secondPosition);
 
@@ -383,8 +424,10 @@ test('initial autoplay waits for the selected clip processing to finish', async 
   await expect.poll(() => page.evaluate(() => typeof window.releaseInitialEffects)).toBe('function');
   expect(await getPlaybackAttempts(page)).toEqual([]);
   await expect(review.getByRole('button', { name: 'Play audio' })).toBeDisabled();
+  const targets = await reviewButtonCenters(page);
   await page.evaluate(() => window.releaseInitialEffects());
   await expect.poll(() => getPlaybackAttempts(page)).toEqual([{ id: 101, clip: true }]);
+  expect(await reviewButtonCenters(page)).toEqual(targets);
 });
 
 test('the selected clip can be played manually if the browser blocks autoplay', async ({ page }) => {
@@ -393,13 +436,17 @@ test('the selected clip can be played manually if the browser blocks autoplay', 
   await expect.poll(() => getPlaybackAttempts(page)).toEqual([{ id: 101, clip: true }]);
   await expect(review.locator('audio')).toHaveCount(1);
   const play = review.getByRole('button', { name: 'Sesi oynat', exact: true });
-  await expect(play).toHaveText('');
+  await expect(play).toHaveText('Sesi oynat', { useInnerText: true });
   const icon = play.locator('svg:visible');
   await expect(icon).toHaveCount(1);
-  expect((await icon.boundingBox()).width).toBeGreaterThanOrEqual(32);
+  const { width, height } = await page.locator('#ll-save-all svg').boundingBox();
+  expect({ width, height }).toEqual({ width: 24, height: 24 });
+  expect(await icon.boundingBox()).toMatchObject({ width, height });
+  expect((await play.boundingBox()).height).toBeGreaterThanOrEqual(44);
   await play.click();
   await expect(play).toHaveAttribute('aria-pressed', 'true');
   await expect(play.locator('.ll-frontend-review-playing-icon')).toBeVisible();
+  expect(await icon.boundingBox()).toMatchObject({ width, height });
   await expect.poll(() => getPlaybackAttempts(page)).toEqual([
     { id: 101, clip: true },
     { id: 101, clip: true },
@@ -437,6 +484,7 @@ test('saving the last Reprocess recording returns to Queue without replaying it'
   await dialog.getByRole('button', { name: 'Approve' }).click();
   await expect(dialog.locator('.ll-audio-processor-tab.is-active')).toHaveAttribute('data-tab', 'queue');
   await expect(review).toHaveCount(0);
+  await expect(dialog.locator('#ll-frontend-upload-status')).toBeEmpty();
   await expect(dialog.locator('.ll-frontend-upload-feedback')).toBeHidden();
   const calls = await page.evaluate(() => window.processorCalls);
   expect(calls.save.map(call => call.id)).toEqual([101]);
