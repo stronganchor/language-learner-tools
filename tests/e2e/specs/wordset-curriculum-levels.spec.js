@@ -246,6 +246,11 @@ async function mount(page, options = {}) {
         summaryRow.days=Number(data.days);
         return route.fulfill({json:{success:true,data:{level:1,days:summaryRow.days}}});
       }
+      if (data.operation === 'launch' && options.launchResponses) {
+        const attempt=reqs.filter(req=>req.operation==='launch').length;
+        const response=options.launchResponses[attempt-1];
+        if (response) return route.fulfill(response);
+      }
       if (data.operation === 'launch' && options.launchFailure) return route.fulfill(options.launchFailure);
       if (data.operation === 'launch' && data.goal_reason === 'gender' && options.genderGrammar) {
         return route.fulfill({json:{success:true,data:{mode:'gender',reason:'gender',gender_grammar:options.genderGrammar}}});
@@ -4043,6 +4048,59 @@ test('an open wordset refreshes the board once at site midnight',async({page})=>
   await expect(hard).toHaveCount(0);
   await page.clock.fastForward(15000);
   expect(requests.filter(request=>request.operation==='summary')).toHaveLength(2);
+});
+
+test.describe('daily goals with cold lesson data',()=>{
+  test.use({viewport:{width:390,height:820},hasTouch:true});
+  const summary={levels:{},review:dailyReview(goal('working',50),goal('hard',50))};
+  const preparing=cursor=>({status:503,json:{success:false,data:{
+    code:'ll_level_progress_preparing',retry_after:2,resume_after:cursor
+  }}});
+
+  test('one tap waits for the selected goal across preparation batches',async({page})=>{
+    await instrumentQuiz(page);
+    const ids=Array.from({length:50},(_,i)=>2001+i);
+    const plan={category_ids:[2],session_word_ids:ids,word_category_ids:Object.fromEntries(ids.map(id=>[id,2]))};
+    const requests=await mount(page,{signed:true,successful:true,summary,plan,
+      launchResponses:[preparing(5),preparing(13)]});
+    await dailyTile(page,'hard').tap();
+    await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.map(quiz=>quiz.mode)),{timeout:9000}).toEqual(['practice']);
+    expect(await page.evaluate(()=>window.llToolsFlashcardsData.logicalSessionWordIds)).toEqual(ids);
+    expect(requests.filter(r=>r.operation==='launch').map(r=>[r.launch_mode,r.goal_reason,r.goal_day,r.resume_after]))
+      .toEqual([['review','hard',day,undefined],['review','hard',day,'5'],['review','hard',day,'13']]);
+    expect(requests.filter(r=>r.operation==='summary')).toHaveLength(1);
+    await expect(page.getByText(labels.launchError)).toHaveCount(0);
+  });
+
+  test('a preparation delay beyond the launch deadline releases the activity',async({page})=>{
+    await instrumentQuiz(page);
+    const requests=await mount(page,{signed:true,successful:true,summary,
+      launchResponses:[{...preparing(5),headers:{'Retry-After':'181'}}]});
+    await dailyTile(page,'working').tap();
+    await expect(page.getByText(labels.launchError)).toBeVisible();
+    await expect(page.locator('body')).not.toHaveClass(/ll-tools-flashcard-open/);
+    expect(requests.filter(r=>r.operation==='launch')).toHaveLength(1);
+    expect(await page.evaluate(()=>window.launchedQuizzes)).toEqual([]);
+  });
+
+  test('closing a pending goal cancels its retry and leaves the next goal independent',async({page})=>{
+    await instrumentQuiz(page);
+    await page.clock.install();
+    const requests=await mount(page,{signed:true,successful:true,summary,launchResponses:[preparing(5)]});
+    const launches=()=>requests.filter(r=>r.operation==='launch');
+    const first=page.waitForResponse(res=>res.status()===503);
+    await dailyTile(page,'working').tap();
+    await first;
+    await page.clock.runFor(500);
+    await expect(page.locator('body')).toHaveClass(/ll-tools-flashcard-open/);
+    await page.evaluate(()=>window.jQuery(document).trigger('lltools:flashcard-closed'));
+    await page.clock.runFor(3000);
+    expect(launches()).toHaveLength(1);
+    expect(await page.evaluate(()=>window.launchedQuizzes)).toEqual([]);
+    await dailyTile(page,'hard').tap();
+    await expect.poll(()=>page.evaluate(()=>window.launchedQuizzes.length)).toBe(1);
+    expect(launches().map(r=>[r.goal_reason,r.resume_after])).toEqual([['working',undefined],['hard',undefined]]);
+  });
 });
 
 for (const scenario of ['stale day error','wrong goal success']) {

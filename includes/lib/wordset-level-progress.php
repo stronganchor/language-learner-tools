@@ -718,13 +718,13 @@ function ll_tools_wordset_level_progress(int $wordset_id, int $user_id, array $l
     return is_wp_error($dashboard) ? $dashboard : $dashboard['levels'];
 }
 
-function ll_tools_wordset_level_overall_review(int $wordset_id, int $user_id, array $level_categories, array $review_days_by_level = [], ?int $now = null, bool $start_daily = false, string $reason = '') {
+function ll_tools_wordset_level_overall_review(int $wordset_id, int $user_id, array $level_categories, array $review_days_by_level = [], ?int $now = null, bool $start_daily = false, string $reason = '', ?int $resume_after = null) {
     global $wpdb;
     // Daily Learning, Gender and Self Check may use lessons with Practice disabled. Explicit Due keeps its scope.
     $review_scope = $start_daily ? array_map(static fn($categories) => array_filter($categories, static fn($category) =>
         !is_array($category) || ($category['practice_supported'] ?? true) || ($category['learning_supported'] ?? true)
             || !empty($category['gender_supported']) || !empty($category['self_check_supported'])), $level_categories) : $level_categories;
-    $data = ll_tools_wordset_level_member_progress($wordset_id, $user_id, $review_scope, !$start_daily);
+    $data = ll_tools_wordset_level_member_progress($wordset_id, $user_id, $review_scope, !$start_daily, resume_after: $resume_after);
     if (is_wp_error($data)) { return $data; }
     $wpdb->last_error = '';
     $starred = $user_id > 0 ? array_fill_keys(ll_tools_get_user_study_starred_word_ids($user_id), true) : [];

@@ -336,6 +336,64 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $this->assertSame($legacy['review'], $final['review']);
     }
 
+    public function test_daily_goal_launch_resumes_cold_lessons_without_skipping_scope_or_changing_the_selected_goal(): void
+    {
+        global $wpdb;
+        $user = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user);
+        $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $categories = self::factory()->term->create_many(67, ['taxonomy' => 'word-category']);
+        foreach ($categories as $cid) { ll_tools_set_category_wordset_owner($cid, $wordset); }
+        $this->completeLlToolsSimulatedRequest();
+        $scope = [1 => array_map(static fn($cid) => ['id' => $cid], $categories)];
+        $keys = array_map(static fn($cid) => ll_tools_wordset_level_member_key($wordset, $cid), $categories);
+        foreach ($keys as $index => $key) {
+            // The hard word occurs twice. A resume hint must not change its owning lesson.
+            $members = match ($index) { 0 => [800001 => 7, 800002 => 7], 66 => [800002 => 7], default => [] };
+            set_transient($key, $members, HOUR_IN_SECONDS);
+        }
+        $now = current_time('mysql', true);
+        foreach ([800001 => 0, 800002 => 1] as $word => $incorrect) {
+            $this->assertNotFalse($wpdb->insert(ll_tools_user_progress_table_names()['words'], [
+                'user_id' => $user, 'wordset_id' => $wordset, 'word_id' => $word, 'category_id' => $categories[0],
+                'last_seen_at' => $now, 'first_seen_at' => $now, 'updated_at' => $now, 'total_coverage' => 1,
+                'stage' => 1, 'incorrect' => $incorrect,
+            ]));
+        }
+        $token = ll_tools_wordset_page_store_category_search_payload(['user_id' => $user, 'wordset_id' => $wordset,
+            'access_signature' => ll_tools_wordset_page_category_search_payload_access_signature($wordset, $user),
+            'level_policy' => ll_tools_wordset_level_policy_signature($wordset), 'level_scope' => $scope]);
+        $base = ['wordset_id' => $wordset, 'token' => $token];
+        $summary = ll_tools_wordset_level_request($user, $base + ['operation' => 'summary']);
+        $this->assertSame('working', $summary['review']['reason']);
+        $saved = get_user_meta($user, ll_tools_wordset_level_daily_meta_key(), true);
+        $launch = $base + ['operation' => 'launch', 'level' => 0, 'launch_mode' => 'review', 'fast_start' => 1,
+            'goal_day' => $summary['review']['day'], 'goal_reason' => 'hard'];
+
+        // Expire more than two batches of lessons after the board has rendered.
+        foreach (array_slice($keys, 1, 65) as $key) { delete_transient($key); }
+        $result = ll_tools_wordset_level_request($user, $launch);
+        $this->assertWPError($result);
+        $this->assertSame('ll_level_progress_preparing', $result->get_error_code());
+        $this->assertContains($result->get_error_data()['resume_after'], array_slice($categories, 1, 32));
+        $this->assertFalse(get_transient($keys[65]));
+
+        // A late cursor prioritizes the tail but cannot certify the missing middle.
+        $result = ll_tools_wordset_level_request($user, $launch + ['resume_after' => (string) $categories[64]]);
+        $this->assertWPError($result);
+        $this->assertIsArray(get_transient($keys[65]));
+        for ($attempt = 0; is_wp_error($result) && $attempt < 65; ++$attempt) {
+            $this->assertSame('ll_level_progress_preparing', $result->get_error_code());
+            $this->assertSame(503, $result->get_error_data()['status']);
+            $result = ll_tools_wordset_level_request($user, $launch + ['resume_after' => (string) $result->get_error_data()['resume_after']]);
+        }
+        $this->assertIsArray($result);
+        $this->assertSame('hard', $result['reason']);
+        $this->assertSame([800002], $result['bounded']['word_ids']);
+        $this->assertSame([800002 => $categories[0]], $result['word_category_ids']);
+        $this->assertSame($saved, get_user_meta($user, ll_tools_wordset_level_daily_meta_key(), true));
+    }
+
     public function test_fifty_word_lesson_projects_exact_ids_without_building_quiz_media(): void
     {
         $wordset = self::factory()->term->create(['taxonomy' => 'wordset']);

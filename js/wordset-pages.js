@@ -19280,11 +19280,14 @@
             else fail();
             return;
         }
+        const daily = level === 0 && operation === 'launch' && action === 'review';
         const preparationDeadline = Date.now() + 180000;
+        let resumeAfter = 0;
         function requestPlan() {
             if (!flashcardLaunchIsCurrent(token)) return;
             if (Date.now() >= preparationDeadline) { fail(); return; }
             const params = {level: level, launch_mode: action, fast_start: 1};
+            if (resumeAfter) params.resume_after = resumeAfter;
             if (continuation) params.finished_word_ids = continuation.finished.join(',');
             if (goal) {
                 params.goal_reason = goal.reason;
@@ -19307,7 +19310,8 @@
                 }
                 const preparing = response.status === 503 && data.code === 'll_level_progress_preparing';
                 const busy = response.status === 429 && ['cache_warming', 'rate_limited'].includes(data.code);
-                if (operation === 'quiz' && (preparing || busy)) {
+                if ((operation === 'quiz' || daily) && (preparing || busy)) {
+                    if (daily && preparing) resumeAfter = Number(data.resume_after) || 0;
                     const delay = 1000 * Math.max(1, Number(data.retry_after) || 0,
                         Number(response.getResponseHeader('Retry-After')) || 0);
                     if (Date.now() + delay < preparationDeadline) {
@@ -19327,7 +19331,6 @@
                 return;
             }
             // A reasonless launch from a cached older page uses the first unfinished goal.
-            const daily = level === 0 && operation === 'launch' && action === 'review';
             const mode = !goal && daily && ['gender', 'learning', 'self-check'].includes(plan?.mode) ? plan.mode : requestedMode;
             const minimumWords = mode === 'learning' ? Number(plan?.recommended_learn_minimum) || undefined : undefined;
             if (daily && mode === 'gender' && plan?.reason === 'gender' && plan.gender_grammar) {

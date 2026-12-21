@@ -498,7 +498,10 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
         if ($reason !== '' && isset($request['goal_day']) && $request['goal_day'] !== ll_tools_wordset_level_day_start($now)->format('Y-m-d')) {
             return new WP_Error('ll_level_goal_changed', __('There is nothing to practice in this selection right now.', 'll-tools-text-domain'), ['status' => 409]);
         }
-        $overall = ll_tools_wordset_level_overall_review($wordset_id, $user_id, $scope, $days, $now, $mode === 'review', $reason);
+        // The board may still be visible after lesson caches expire. Resume preparation in
+        // bounded steps, checking the full current scope and the selected goal on every attempt.
+        $resume_after = $mode === 'review' ? (int) filter_var($request['resume_after'] ?? 0, FILTER_VALIDATE_INT) : null;
+        $overall = ll_tools_wordset_level_overall_review($wordset_id, $user_id, $scope, $days, $now, $mode === 'review', $reason, $resume_after);
         if (is_wp_error($overall)) { return $overall; }
         $activity = $mode === 'due' && !$overall['due'] ? null : $overall['activity'];
         if ($reason !== '' && (!$activity || $reason !== $overall['reason'])) {
