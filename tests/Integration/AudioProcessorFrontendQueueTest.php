@@ -34,6 +34,8 @@ final class AudioProcessorFrontendQueueTest extends LL_Tools_TestCase
         ]);
         $this->assertTrue($counts['success']);
         $this->assertSame(['queue' => 2, 'duplicates' => 1, 'reprocess' => 1], $counts['data']);
+        $this->assertSame(3, ll_audio_processor_wordset_pending_total($this->wordset));
+        $this->assertSame(1, ll_audio_processor_wordset_pending_total($this->otherWordset));
 
         $page = ll_audio_processor_get_queue_page('queue', 1, 50, '', $this->wordset);
         $this->assertSame(1, $page['perPage']);
@@ -75,6 +77,7 @@ final class AudioProcessorFrontendQueueTest extends LL_Tools_TestCase
 
         wp_set_current_user(self::factory()->user->create(['role' => 'subscriber']));
         $this->assertFalse(ll_audio_processor_can_access_wordset($this->otherWordset));
+        $this->assertNull(ll_audio_processor_wordset_pending_total($this->otherWordset));
         $this->assertFalse(ll_audio_processor_wordset_has_pending($this->otherWordset));
         $this->assertSame([], ll_audio_processor_get_queue_page('queue', 1, null, '', $this->otherWordset)['recordings']);
     }

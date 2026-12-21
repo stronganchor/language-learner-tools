@@ -635,7 +635,7 @@
         bar.hidden = true;
         bar.setAttribute('aria-label', t('frontendProgress', 'Progress'));
         const count = document.createElement('span');
-        count.hidden = true;
+        count.className = 'll-frontend-queue-count';
         count.setAttribute('aria-live', 'polite');
         const saving = document.createElement('span');
         saving.id = 'll-frontend-upload-status';
@@ -643,17 +643,18 @@
         wrapper.append(bar, count, saving);
         close.before(wrapper);
 
+        const pending = Number(state.frontendDialog.dataset.pendingTotal);
         state.frontendProgress = {
             bar,
             count,
             saving,
-            totals: null,
+            totals: { pending: Number.isSafeInteger(pending) && pending >= 0 ? pending : null, reprocess: null },
+            loading: false,
             confirmed: { pending: new Set(), reprocess: new Set() }
         };
-        loadFrontendProgressCounts();
     }
 
-    async function loadFrontendProgressCounts() {
+    async function fetchFrontendProgressCounts() {
         const controller = new AbortController();
         const timer = window.setTimeout(() => controller.abort(), queueRequestTimeoutMs);
         try {
@@ -666,20 +667,41 @@
                 }),
                 signal: controller.signal
             });
-            if (!response.ok) return;
+            if (!response.ok) return null;
             const payload = await response.json();
-            if (!payload?.success || !payload.data) return;
-            const { queue, duplicates, reprocess } = payload.data;
-            const valid = count => Number.isSafeInteger(count) && count >= 0;
-            state.frontendProgress.totals = {
-                pending: valid(queue) && valid(duplicates) ? queue + duplicates : null,
-                reprocess: valid(reprocess) ? reprocess : null
-            };
-            updateFrontendProgress();
+            return payload?.success ? payload.data : null;
         } catch (error) {
             // A counts failure does not interrupt queue navigation or editing.
+            return null;
         } finally {
             window.clearTimeout(timer);
+        }
+    }
+
+    async function loadFrontendProgressCounts() {
+        const progress = state.frontendProgress;
+        if (!progress || progress.loading) return;
+
+        // Reprocess and older or incomplete page responses use the independent count endpoint.
+        const valid = count => Number.isSafeInteger(count) && count >= 0;
+        progress.loading = true;
+        try {
+            for (let attempt = 0; attempt < 2; attempt++) {
+                const lane = state.activeTab === 'reprocess' ? 'reprocess' : 'pending';
+                if (progress.totals[lane] !== null || !state.frontendDialog.hasAttribute('open')) break;
+                if (attempt) await new Promise(resolve => window.setTimeout(resolve, 750));
+                const alreadyDone = progress.confirmed.pending.size;
+                const { queue, duplicates, reprocess } = await fetchFrontendProgressCounts() || {};
+                if (progress.totals.pending === null && valid(queue) && valid(duplicates)) {
+                    progress.totals.pending = alreadyDone + queue + duplicates;
+                }
+                if (progress.totals.reprocess === null && valid(reprocess)) {
+                    progress.totals.reprocess = reprocess;
+                }
+                updateFrontendProgress();
+            }
+        } finally {
+            progress.loading = false;
         }
     }
 
@@ -696,14 +718,14 @@
 
         const lane = state.activeTab === 'reprocess' ? 'reprocess' : 'pending';
         const confirmed = progress.confirmed[lane].size;
-        const initialTotal = progress.totals?.[lane];
-        const total = initialTotal == null ? 0 : Math.max(initialTotal, confirmed);
-        progress.bar.hidden = progress.count.hidden = total === 0;
+        const initialTotal = progress.totals[lane];
+        const total = initialTotal === null ? null : Math.max(initialTotal, confirmed);
+        progress.count.textContent = `${confirmed.toLocaleString()}/${total === null ? '…' : total.toLocaleString()}`;
+        progress.bar.hidden = !total;
         if (!total) return;
 
         progress.bar.max = total;
         progress.bar.value = confirmed;
-        progress.count.textContent = `${confirmed.toLocaleString()}/${total.toLocaleString()}`;
     }
 
     function getRecordingDateFormatter(includeTimeZoneName = false) {
@@ -1001,6 +1023,7 @@
         state.activeTab = tab;
         state.recordings = Array.isArray(state.queueRecordings[tab]) ? state.queueRecordings[tab] : [];
         updateFrontendProgress();
+        loadFrontendProgressCounts();
 
         document.querySelectorAll('.ll-audio-processor-tab').forEach(btn => {
             const isActive = btn.dataset.tab === tab;

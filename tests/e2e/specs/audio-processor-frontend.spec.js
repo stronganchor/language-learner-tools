@@ -31,6 +31,8 @@ function queuePanel(tab, active = false) {
 
 async function mountProcessor(page, {
   workTab = 'queue',
+  pendingTotal = null,
+  interruptFirstCount = false,
   blockFirstPlay = false,
   interruptFirstSave = true,
   holdFirstSave = false,
@@ -44,6 +46,7 @@ async function mountProcessor(page, {
   await page.setContent(`
     <main style="min-height: 160vh"><button>Word Set Tools</button></main>
     <dialog id="ll-audio-processor-dialog" class="ll-audio-processor-wrap ll-audio-processor-frontend"
+        ${pendingTotal === null ? '' : `data-pending-total="${pendingTotal}"`}
         aria-labelledby="ll-audio-processor-title" aria-busy="false">
       <div class="ll-audio-processor-frontend__layout">
         <header class="ll-audio-processor-frontend__header">
@@ -83,7 +86,7 @@ async function mountProcessor(page, {
 
   await page.addStyleTag({ path: path.join(assets, 'css/language-learner-tools.css') });
   await page.addStyleTag({ path: path.join(assets, 'css/audio-processor.css') });
-  await page.evaluate(({ workTab, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, withSplitWord, i18n }) => {
+  await page.evaluate(({ workTab, interruptFirstCount, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, withSplitWord, i18n }) => {
     class AudioBufferFixture {
       constructor(length, sampleRate, withSignal = false) {
         this.length = length;
@@ -132,7 +135,7 @@ async function mountProcessor(page, {
       recordingTypeIcons: {},
       i18n,
     };
-    window.processorCalls = { queue: [], audio: [], save: [], play: [], edit: [] };
+    window.processorCalls = { counts: [], queue: [], audio: [], save: [], play: [], edit: [] };
     HTMLMediaElement.prototype.play = function () {
       const reviewFile = this.closest('.ll-review-file');
       window.processorCalls.play.push({
@@ -171,6 +174,11 @@ async function mountProcessor(page, {
         return Response.json({ success: true, data: { wordText, translationText, storeInTitle: true } });
       }
       if (params.get('action') === 'll_audio_processor_load_queue_counts') {
+        window.processorCalls.counts.push(wordset);
+        if (interruptFirstCount && window.processorCalls.counts.length === 1) {
+          await new Promise(resolve => { window.failFirstCount = resolve; });
+          return new Response('Unavailable', { status: 503 });
+        }
         return Response.json({ success: true, data: {
           queue: workTab === 'queue' ? 2 : 0,
           duplicates: workTab === 'duplicates' ? 2 : 0,
@@ -223,7 +231,7 @@ async function mountProcessor(page, {
           '</div>' : '',
       } });
     };
-  }, { workTab, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, withSplitWord, i18n });
+  }, { workTab, interruptFirstCount, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, withSplitWord, i18n });
   await page.addScriptTag({ path: path.join(assets, 'js/audio-processor.js') });
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true })));
 }
@@ -304,23 +312,44 @@ test('phone review shows the full recording type and tapping the checkmark appro
   await expect.poll(() => page.evaluate(() => window.processorCalls.save[0]?.recordingType)).toBe('question');
 });
 
+test('progress stays visible while the total is unknown and recovers after a transient failure', async ({ page }) => {
+  await mountProcessor(page, { interruptFirstCount: true });
+  await expectFirstTrimEditor(page);
+  const progress = page.locator('.ll-frontend-queue-progress');
+  await expect(progress.getByText('0/…', { exact: true })).toBeVisible();
+  await page.evaluate(() => window.failFirstCount());
+  await expect(progress.getByText('0/2', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.processorCalls.counts)).toEqual(['78', '78']);
+});
+
+test('an empty queue shows zero processed out of zero without requesting another count', async ({ page }) => {
+  await mountProcessor(page, { workTab: 'empty', pendingTotal: 0 });
+  await expect(page.locator('.ll-frontend-queue-progress').getByText('0/0', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.processorCalls.counts)).toEqual([]);
+});
+
 test('the original Approve tap still approves the next recording when the previous upload finishes', async ({ page }) => {
-  await mountProcessor(page, { withSplitWord: true, holdFirstSave: true, interruptFirstSave: false });
+  await mountProcessor(page, { pendingTotal: 137, withSplitWord: true, holdFirstSave: true, interruptFirstSave: false });
   await page.setViewportSize({ width: 360, height: 670 });
   const review = await expectFirstTrimEditor(page);
+  const progress = page.locator('.ll-frontend-queue-progress');
+  await expect(progress.getByText('0/137', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.processorCalls.counts)).toEqual([]);
   const approve = page.getByRole('button', { name: 'Approve', exact: true });
   await approve.tap();
   await expect(review).toHaveAttribute('data-post-id', '102');
   await expect(approve).toBeEnabled();
   await expect.poll(() => page.evaluate(() => typeof window.releaseFirstSave)).toBe('function');
-  const saving = page.locator('.ll-frontend-queue-progress #ll-frontend-upload-status');
+  const saving = progress.locator('#ll-frontend-upload-status');
   await expect(saving).toHaveText('Saving...');
+  await expect(progress.getByText('0/137', { exact: true })).toBeVisible();
   const pending = await reviewButtonCenters(page);
   expect(pending.play.onButton).toBe(true);
   expect(pending.approve.onButton).toBe(true);
 
   await page.evaluate(() => window.releaseFirstSave());
-  await expect(page.locator('.ll-frontend-queue-progress progress')).toHaveAttribute('value', '1');
+  await expect(progress.locator('progress')).toHaveAttribute('value', '1');
+  await expect(progress.getByText('1/137', { exact: true })).toBeVisible();
   await expect(saving).toBeEmpty();
   expect(await reviewButtonCenters(page)).toEqual(pending);
   // The upper part of Approve used to become Play. A locator tap would follow the moving button.

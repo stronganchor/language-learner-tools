@@ -18,6 +18,7 @@ function ll_tools_render_wordset_audio_processor(int $wordset_id, string $close_
         ? sanitize_key(wp_unslash($_GET['ll_ap_tab']))
         : '';
     $active_tab = isset($tabs[$requested_tab]) ? $requested_tab : 'queue';
+    $pending_total = ll_audio_processor_wordset_pending_total($wordset_id);
     $active_page = isset($_GET['ll_ap_page']) && is_string($_GET['ll_ap_page'])
         ? max(1, (int) wp_unslash($_GET['ll_ap_page']))
         : 1;
@@ -30,6 +31,7 @@ function ll_tools_render_wordset_audio_processor(int $wordset_id, string $close_
     <dialog
         id="ll-audio-processor-dialog"
         class="ll-audio-processor-wrap ll-audio-processor-frontend"
+        <?php if ($pending_total !== null) : ?>data-pending-total="<?php echo esc_attr((string) $pending_total); ?>"<?php endif; ?>
         aria-labelledby="ll-audio-processor-title"
         aria-busy="false"
     >

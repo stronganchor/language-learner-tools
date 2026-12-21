@@ -898,6 +898,13 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
     white-space: nowrap;
 }
 
+.ll-audio-processor-frontend .ll-frontend-queue-count {
+    grid-column: 2;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    color: var(--ll-wp-text, #241e17);
+}
+
 .ll-audio-processor-frontend #ll-frontend-upload-status {
     grid-column: 1 / -1;
     min-height: 1.25em;

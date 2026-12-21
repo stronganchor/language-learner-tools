@@ -872,6 +872,19 @@ function ll_audio_processor_get_processing_candidate_conditions_sql(int $wordset
     ";
 }
 
+/** Queue and Duplicates together contain every pending candidate exactly once. */
+function ll_audio_processor_wordset_pending_total(int $wordset_id): ?int {
+    global $wpdb;
+
+    if (!ll_audio_processor_can_access_wordset($wordset_id)) {
+        return null;
+    }
+
+    $conditions_sql = ll_audio_processor_get_processing_candidate_conditions_sql($wordset_id);
+    $total = $wpdb->get_var("SELECT COUNT(*) {$conditions_sql}");
+    return $total !== null && $wpdb->last_error === '' ? (int) $total : null;
+}
+
 function ll_audio_processor_wordset_has_pending(int $wordset_id): bool {
     global $wpdb;
 

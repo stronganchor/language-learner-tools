@@ -43,11 +43,16 @@ final class AudioProcessorFrontendRouteTest extends LL_Tools_TestCase {
         $this->assertStringNotContainsString($link_marker, $this->render($wordset));
 
         wp_set_current_user($staff->ID);
+        $_GET['ll_wordset_tool'] = 'audio-processor';
+        $this->assertStringContainsString('data-pending-total="1"', $this->render($wordset, 'settings'));
+        unset($_GET['ll_wordset_tool']);
         delete_post_meta($audio_id, '_ll_needs_audio_processing');
         $this->assertStringNotContainsString($link_marker, $this->render($wordset));
         $this->assertStringContainsString('ll-wordset-settings-tool-card--audio-processor', $this->render($wordset, 'settings'));
         $_GET['ll_wordset_tool'] = 'audio-processor';
-        $this->assertStringContainsString('data-auto-select-work="true"', $this->render($wordset, 'settings'));
+        $settings = $this->render($wordset, 'settings');
+        $this->assertStringContainsString('data-auto-select-work="true"', $settings);
+        $this->assertStringContainsString('data-pending-total="0"', $settings);
     }
 
     public function test_only_staff_with_processing_privileges_can_render_processor_shell(): void {
