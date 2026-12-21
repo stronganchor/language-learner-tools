@@ -27864,7 +27864,10 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     if ($young_picture_game || ($view === 'games' && isset($games_catalog['frog-pond']))) {
         $localized_games['frogPond'] = [
             'assets' => trailingslashit(LL_TOOLS_BASE_URL),
-            'showWords' => empty($games_frontend_config['preReader']) && !ll_tools_wordset_hide_lesson_text_for_non_text_quiz($wordset_id),
+            // A course may have complete audio while its picture titles are still recording cues.
+            'showWords' => empty($games_frontend_config['preReader'])
+                && !ll_tools_wordset_hide_lesson_text_for_non_text_quiz($wordset_id)
+                && get_term_meta($wordset_id, 'll_tools_picture_games_audio_only', true) !== '1',
             'mistakeLimit' => match (ll_tools_child_profile_age_range()) {
                 '0-4' => 0, // Unlimited retries.
                 '5-9' => 2,

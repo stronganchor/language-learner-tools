@@ -1520,6 +1520,36 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertStringNotContainsString('ll-wordset-game-card__launch--login', $gamesHtml);
     }
 
+    public function test_picture_games_audio_only_is_scoped_to_one_course_and_preserves_lesson_text(): void
+    {
+        $fixture = $this->createGamesFixture(6);
+        $ws = (int) $fixture['wordset_id'];
+        $category = $this->resolveEffectiveCategoryId($fixture['category_id'], $ws);
+        update_term_meta($ws, 'll_tools_picture_games_starter_category_id', $category);
+        wp_set_current_user(0);
+        set_query_var('ll_wordset_page', get_term($ws, 'wordset')->slug);
+        set_query_var('ll_wordset_view', 'games');
+        $showsWords = function () use ($ws): bool {
+            ll_tools_render_wordset_page_content($ws);
+            $data = (string) wp_scripts()->get_data('ll-wordset-pages-js', 'data');
+            $this->assertSame(1, preg_match('/var llWordsetPageData = (\{.*\});/s', $data, $matches));
+            $games = json_decode($matches[1], true)['games'];
+            $this->assertArrayHasKey('dragonHatchery', $games);
+            return $games['frogPond']['showWords'];
+        };
+
+        $other = self::factory()->term->create(['taxonomy' => 'wordset']);
+        update_term_meta($other, 'll_tools_picture_games_audio_only', '1');
+        $this->assertTrue($showsWords());
+        update_term_meta($ws, 'll_tools_picture_games_audio_only', '1');
+        $this->assertFalse($showsWords());
+        $this->assertFalse(ll_tools_wordset_hide_lesson_text_for_non_text_quiz($ws));
+        delete_term_meta($ws, 'll_tools_picture_games_audio_only');
+        $this->assertTrue($showsWords());
+        update_term_meta($ws, 'll_wordset_hide_lesson_text_for_non_text_quiz', '1');
+        $this->assertFalse($showsWords());
+    }
+
     public function test_opted_in_child_home_loads_both_picture_games_even_without_bubble_pop(): void
     {
         $fixture = $this->createGamesFixture(6);
