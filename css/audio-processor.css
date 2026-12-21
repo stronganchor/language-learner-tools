@@ -218,6 +218,24 @@
     display: none;
 }
 
+.ll-queue-pagination .button,
+.ll-audio-processor-frontend #ll-save-all {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+}
+
+.ll-queue-pagination svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+}
+
+.ll-queue-pagination:dir(rtl) svg {
+    transform: scaleX(-1);
+}
+
 .ll-queue-page-label {
     min-width: 72px;
     text-align: center;
@@ -983,6 +1001,17 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
     box-shadow: none;
 }
 
+.ll-audio-processor-frontend #ll-save-all {
+    --ll-processor-accent: var(--ll-wp-pill-green-text, #15803d);
+    padding-inline: 20px;
+}
+
+.ll-audio-processor-frontend #ll-save-all svg {
+    flex: none;
+    width: 24px;
+    height: 24px;
+}
+
 .ll-audio-processor-frontend :is(.ll-frontend-process-recording, #ll-save-all) {
     background: var(--ll-processor-accent);
     color: #fff;
@@ -1162,6 +1191,7 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
 
 .ll-audio-processor-frontend .ll-review-header {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     justify-content: stretch;
     gap: 4px;
     margin: 0;
@@ -1180,24 +1210,27 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
 }
 
 .ll-audio-processor-frontend .ll-review-options {
-    flex: 1 1 160px;
+    flex: 1 1 17rem;
     min-width: 0;
+    container-type: inline-size;
 }
 
 .ll-audio-processor-frontend .ll-recording-type-label {
-    flex-direction: row;
-    align-items: center;
-    gap: 6px;
     width: 100%;
-    max-width: 100%;
-    font-size: 0.875rem;
 }
 
 .ll-audio-processor-frontend .ll-recording-type-label select {
-    flex: 1;
+    width: 100%;
     min-width: 0;
     font-size: 1rem;
     contain: paint;
+}
+
+@container (max-width: 300px) {
+    .ll-audio-processor-frontend .ll-recording-type-label select {
+        padding-inline: 6px;
+        font-size: 0.875rem;
+    }
 }
 
 .ll-audio-processor-frontend .ll-review-save-error:not([hidden]) {
@@ -1331,11 +1364,9 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
 
 .ll-audio-processor-frontend .ll-frontend-audio button {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 4px 8px;
-    overflow-wrap: anywhere;
+    padding-block: 4px;
     color: var(--ll-processor-accent);
 }
 
@@ -1346,8 +1377,8 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
 
 .ll-audio-processor-frontend .ll-frontend-audio button svg {
     flex: none;
-    width: 18px;
-    height: 18px;
+    width: 38px;
+    height: 38px;
 }
 
 .ll-audio-processor-frontend audio {
@@ -1422,12 +1453,17 @@ body.ll-audio-save-in-progress .ll-audio-processor-frontend .ll-review-interface
 }
 
 @media (orientation: landscape) and (max-height: 510px) and (min-width: 620px) {
+    .ll-audio-processor-frontend__body,
+    .ll-audio-processor-frontend .ll-review-interface {
+        gap: 4px;
+    }
+
     .ll-audio-processor-frontend .ll-review-file {
         display: grid;
         grid-template-columns: minmax(0, clamp(270px, 46%, 360px)) minmax(0, 1fr);
         grid-template-rows: minmax(96px, 1fr) auto;
         align-items: start;
-        padding: 12px;
+        padding: 6px 10px;
     }
 
     .ll-audio-processor-frontend .ll-review-file > .ll-review-header {
@@ -1470,7 +1506,34 @@ body.ll-audio-save-in-progress .ll-audio-processor-frontend .ll-review-interface
     .ll-audio-processor-frontend .ll-queue-status.is-loading { animation: none; }
 }
 
+@media (max-width: 480px), (orientation: landscape) and (max-height: 510px) {
+    .ll-audio-processor-frontend .ll-file-options {
+        column-gap: 6px;
+    }
+
+    .ll-audio-processor-frontend .ll-file-options label {
+        gap: 4px;
+    }
+
+    .ll-audio-processor-frontend .ll-review-options {
+        flex-basis: 100%;
+    }
+
+    .ll-audio-processor-frontend .ll-review-header-actions > :is(button, .ll-split-word-link) {
+        flex-grow: 1;
+        padding-inline: 8px;
+    }
+}
+
 @media (max-width: 480px) {
+    .ll-audio-processor-frontend #ll-save-all {
+        flex-basis: 100%;
+    }
+
+    .ll-audio-processor-frontend .ll-queue-pagination button {
+        padding-inline: 8px;
+    }
+
     .ll-audio-processor-frontend .ll-recording-label:has(.ll-word-title-editor:not([hidden])),
     .ll-audio-processor-frontend .ll-review-title-section:has(.ll-word-title-editor:not([hidden])) {
         display: grid;

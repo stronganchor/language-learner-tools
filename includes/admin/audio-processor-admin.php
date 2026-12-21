@@ -233,7 +233,6 @@ function ll_audio_processor_enqueue_assets(int $wordset_id = 0): void {
         $settings['frontendWordsetId'] = $wordset_id;
         $settings['i18n'] += [
             'frontendSkip' => __('Skip', 'll-tools-text-domain'),
-            'frontendSave' => __('Save and continue', 'll-tools-text-domain'),
             'frontendSaved' => __('Recording saved.', 'll-tools-text-domain'),
             'frontendProcess' => __('Process recording', 'll-tools-text-domain'),
             'frontendProcessing' => __('Preparing preview…', 'll-tools-text-domain'),
@@ -1550,11 +1549,17 @@ function ll_render_audio_processor_queue_panel(
         <div class="ll-queue-items"></div>
         <div class="ll-queue-pagination" hidden>
             <button type="button" class="button ll-queue-page-previous">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true" focusable="false">
+                    <path d="M20 12H4m7-7-7 7 7 7" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
                 <?php echo esc_html__('Previous', 'll-tools-text-domain'); ?>
             </button>
             <span class="ll-queue-page-label" aria-live="polite"></span>
             <button type="button" class="button ll-queue-page-next">
                 <?php echo esc_html__('Next', 'll-tools-text-domain'); ?>
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true" focusable="false">
+                    <path d="M4 12h16m-7-7 7 7-7 7" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
             </button>
         </div>
     </div>

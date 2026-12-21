@@ -1551,7 +1551,7 @@
                     const page = (parseInt(queueList.dataset.page || '1', 10) || 1) + 1;
                     loadQueuePage(queueList.dataset.tab || state.activeTab, page, { focus: !!frontendWordsetId });
                 }
-            } else if (e.target.id === 'll-save-all') {
+            } else if (e.target.closest('#ll-save-all')) {
                 if (frontendWordsetId) saveFrontendRecording();
                 else saveAllProcessedAudio();
             } else if (e.target.id === 'll-cancel-review') {
@@ -2147,14 +2147,14 @@
 
     function renderFrontendAudioButton() {
         return `<div class="ll-frontend-audio">
-            <button type="button" class="ll-frontend-play-clip" aria-pressed="false" disabled>
-                <svg class="ll-frontend-review-paused-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor">
-                    <path d="M8 5v14l11-7z"/>
+            <button type="button" class="ll-frontend-play-clip" aria-label="${escapeHtml(t('playAudio', 'Play audio'))}" aria-pressed="false" disabled>
+                <svg class="ll-frontend-review-paused-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor">
+                    <path d="M6 3v18l15-9z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
                 </svg>
-                <svg class="ll-frontend-review-playing-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor" hidden>
-                    <path d="M7 5h4v14H7zm6 0h4v14h-4z"/>
+                <svg class="ll-frontend-review-playing-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor" hidden>
+                    <rect x="5" y="3" width="5" height="18" rx="1"/>
+                    <rect x="14" y="3" width="5" height="18" rx="1"/>
                 </svg>
-                <span>${escapeHtml(t('playAudio', 'Play audio'))}</span>
             </button>
             <audio hidden class="ll-frontend-clip-audio" preload="metadata"></audio>
         </div>`;
@@ -3220,7 +3220,7 @@
 
         return `
             <label class="ll-recording-type-label">
-                <span>${escapeHtml(t('recordingTypeLabel', 'Recording Type'))}</span>
+                <span${frontendWordsetId ? ' class="screen-reader-text"' : ''}>${escapeHtml(t('recordingTypeLabel', 'Recording Type'))}</span>
                 <select class="ll-recording-type-select" data-post-id="${postId}">
                     ${options.join('')}
                 </select>
@@ -3240,7 +3240,6 @@
             const data = state.reviewData.values().next().value;
             button.disabled = !data || state.processing || state.deleting || data.previewUpdating || data.previewFailed ||
                 state.frontendUploads.size >= frontendUploadLimit;
-            button.textContent = t('frontendSave', 'Save and continue');
             return;
         }
         button.disabled = state.saving || state.deleting || state.reviewData.size === 0;

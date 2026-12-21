@@ -92,7 +92,12 @@ function ll_tools_render_wordset_audio_processor(int $wordset_id, string $close_
                     <p id="ll-save-status" class="ll-review-save-status" role="status" aria-live="polite" aria-atomic="true"></p>
                     <div id="ll-review-files-container"></div>
                     <div class="ll-review-actions">
-                        <button type="button" id="ll-save-all" class="ll-btn-save-all"><?php esc_html_e('Save and continue', 'll-tools-text-domain'); ?></button>
+                        <button type="button" id="ll-save-all" class="ll-btn-save-all">
+                            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true" focusable="false">
+                                <path d="m4 12 5 5L20 6" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                            <?php esc_html_e('Approve', 'll-tools-text-domain'); ?>
+                        </button>
                     </div>
                 </div>
             </div>

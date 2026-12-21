@@ -14,9 +14,17 @@ function queuePanel(tab, active = false) {
       </div>
       <div class="ll-queue-items"></div>
       <div class="ll-queue-pagination" hidden>
-        <button class="ll-queue-page-previous" type="button">Previous</button>
+        <button class="button ll-queue-page-previous" type="button">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path d="M20 12H4m7-7-7 7 7 7" stroke-width="2.25"/>
+          </svg> Previous
+        </button>
         <span class="ll-queue-page-label"></span>
-        <button class="ll-queue-page-next" type="button">Next</button>
+        <button class="button ll-queue-page-next" type="button">
+          Next <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path d="M4 12h16m-7-7 7 7-7 7" stroke-width="2.25"/>
+          </svg>
+        </button>
       </div>
     </div>`;
 }
@@ -27,6 +35,8 @@ async function mountProcessor(page, {
   interruptFirstSave = true,
   holdFirstSave = false,
   holdInitialEffects = false,
+  withSplitWord = false,
+  i18n = {},
 } = {}) {
   await page.setViewportSize({ width: 360, height: 780 });
   await page.route('https://audio-processor.test/**', route => route.fulfill({ body: '<!doctype html>' }));
@@ -59,7 +69,11 @@ async function mountProcessor(page, {
             <p id="ll-save-status" class="ll-review-save-status" role="status"></p>
             <div id="ll-review-files-container"></div>
             <div class="ll-review-actions">
-              <button id="ll-save-all" type="button" class="ll-btn-save-all">Save and continue</button>
+              <button id="ll-save-all" type="button" class="ll-btn-save-all">
+                <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                  <path d="m4 12 5 5L20 6" stroke-width="3"/>
+                </svg> Approve
+              </button>
             </div>
           </div>
         </div>
@@ -69,7 +83,7 @@ async function mountProcessor(page, {
 
   await page.addStyleTag({ path: path.join(assets, 'css/language-learner-tools.css') });
   await page.addStyleTag({ path: path.join(assets, 'css/audio-processor.css') });
-  await page.evaluate(({ workTab, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects }) => {
+  await page.evaluate(({ workTab, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, withSplitWord, i18n }) => {
     class AudioBufferFixture {
       constructor(length, sampleRate, withSignal = false) {
         this.length = length;
@@ -110,9 +124,13 @@ async function mountProcessor(page, {
       nonce: 'frontend-test-nonce',
       frontendWordsetId: 78,
       recordings: [],
-      recordingTypes: [{ slug: 'isolation', name: 'Isolation' }],
+      recordingTypes: [
+        { slug: 'isolation', name: 'Isolation' },
+        { slug: 'question', name: 'Question', icon: '❓' },
+        { slug: 'video-study', name: 'Secondary Speaker Video Study', icon: '🎙️' },
+      ],
       recordingTypeIcons: {},
-      i18n: {},
+      i18n,
     };
     window.processorCalls = { queue: [], audio: [], save: [], play: [], edit: [] };
     HTMLMediaElement.prototype.play = function () {
@@ -165,6 +183,7 @@ async function mountProcessor(page, {
         const audio = params.get('audio');
         window.processorCalls.save.push({
           id, token, wordset, trimStart: Number(params.get('trim_start')), trimEnd: Number(params.get('trim_end')),
+          recordingType: params.get('recording_type'),
           audioSize: audio instanceof Blob ? audio.size : 0,
           audioBytes: audio instanceof Blob
             ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await audio.arrayBuffer())))
@@ -199,10 +218,12 @@ async function mountProcessor(page, {
         knownCount: queue.length,
         recordings: current ? [current] : [],
         html: current ? '<div class="ll-recording-item" data-id="' + current.id + '">' +
-          '<h3>' + current.title + '</h3><audio controls></audio></div>' : '',
+          '<h3>' + current.title + '</h3><audio controls></audio>' +
+          (withSplitWord ? '<a href="/split" class="button button-secondary button-small ll-split-word-link">Split word</a>' : '') +
+          '</div>' : '',
       } });
     };
-  }, { workTab, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects });
+  }, { workTab, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, withSplitWord, i18n });
   await page.addScriptTag({ path: path.join(assets, 'js/audio-processor.js') });
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true })));
 }
@@ -229,6 +250,46 @@ async function expectDialogFillsViewport(dialog, { width, height }) {
 }
 
 const getPlaybackAttempts = page => page.evaluate(() => window.processorCalls.play);
+
+test('phone review shows the full recording type and tapping the checkmark approves it', async ({ page }) => {
+  await mountProcessor(page, { withSplitWord: true, interruptFirstSave: false });
+  const review = await expectFirstTrimEditor(page);
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Next', exact: true }).locator('svg').tap();
+  await expect(review).toHaveAttribute('data-post-id', '102');
+  await dialog.getByRole('button', { name: 'Previous', exact: true }).locator('svg').tap();
+  await expect(review).toHaveAttribute('data-post-id', '101');
+  const type = review.getByRole('combobox', { name: 'Recording Type' });
+  await expect(review.getByRole('link', { name: 'Split word' })).toBeVisible();
+  const approve = dialog.getByRole('button', { name: 'Approve', exact: true });
+  await expect(approve).toBeEnabled();
+  const [red, green, blue] = await approve.evaluate(button =>
+    getComputedStyle(button).backgroundColor.match(/\d+/g).map(Number));
+  expect(green).toBeGreaterThan(Math.max(red, blue));
+  for (const name of ['Previous', 'Next', 'Approve']) {
+    await expect(dialog.getByRole('button', { name, exact: true }).locator('svg[aria-hidden="true"]')).toBeVisible();
+  }
+
+  await type.selectOption('video-study');
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 700 });
+    const spareWidth = await type.evaluate(select => {
+      const style = getComputedStyle(select);
+      const context = document.createElement('canvas').getContext('2d');
+      context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      return select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+        - context.measureText(select.selectedOptions[0].text).width;
+    });
+    expect(spareWidth).toBeGreaterThanOrEqual(16); // Leave room for the native dropdown arrow.
+    const body = dialog.locator('.ll-audio-processor-frontend__body');
+    expect(await body.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  await type.selectOption('question');
+  await expect(type.locator('option:checked')).toHaveText('❓ Question');
+  await approve.locator('svg').tap();
+  await expect(review).toHaveAttribute('data-post-id', '102');
+  await expect.poll(() => page.evaluate(() => window.processorCalls.save[0]?.recordingType)).toBe('question');
+});
 
 test('touch trimming plays the selected clip and the next recording opens during upload', async ({ page, browserName }) => {
   await mountProcessor(page, { holdFirstSave: true });
@@ -327,11 +388,18 @@ test('initial autoplay waits for the selected clip processing to finish', async 
 });
 
 test('the selected clip can be played manually if the browser blocks autoplay', async ({ page }) => {
-  await mountProcessor(page, { blockFirstPlay: true });
+  await mountProcessor(page, { blockFirstPlay: true, i18n: { playAudio: 'Sesi oynat' } });
   const review = await expectFirstTrimEditor(page);
   await expect.poll(() => getPlaybackAttempts(page)).toEqual([{ id: 101, clip: true }]);
   await expect(review.locator('audio')).toHaveCount(1);
-  await review.getByRole('button', { name: 'Play audio' }).click();
+  const play = review.getByRole('button', { name: 'Sesi oynat', exact: true });
+  await expect(play).toHaveText('');
+  const icon = play.locator('svg:visible');
+  await expect(icon).toHaveCount(1);
+  expect((await icon.boundingBox()).width).toBeGreaterThanOrEqual(32);
+  await play.click();
+  await expect(play).toHaveAttribute('aria-pressed', 'true');
+  await expect(play.locator('.ll-frontend-review-playing-icon')).toBeVisible();
   await expect.poll(() => getPlaybackAttempts(page)).toEqual([
     { id: 101, clip: true },
     { id: 101, clip: true },
@@ -366,7 +434,7 @@ test('saving the last Reprocess recording returns to Queue without replaying it'
   const review = await expectFirstTrimEditor(page);
   await expect.poll(() => getPlaybackAttempts(page)).toEqual([{ id: 101, clip: true }]);
 
-  await dialog.getByRole('button', { name: 'Save and continue' }).click();
+  await dialog.getByRole('button', { name: 'Approve' }).click();
   await expect(dialog.locator('.ll-audio-processor-tab.is-active')).toHaveAttribute('data-tab', 'queue');
   await expect(review).toHaveCount(0);
   await expect(dialog.locator('.ll-frontend-upload-feedback')).toBeHidden();

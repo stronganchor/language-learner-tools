@@ -89,6 +89,31 @@ final class AudioProcessorFrontendRouteTest extends LL_Tools_TestCase {
         $this->assertFalse(wp_style_is('ll-audio-processor-css', 'enqueued'));
     }
 
+    public function test_processor_renders_labeled_approval_and_queue_buttons_with_icons(): void {
+        $staff = self::factory()->user->create_and_get(['role' => 'administrator']);
+        $staff->add_cap('view_ll_tools');
+        wp_set_current_user($staff->ID);
+        $wordset = self::factory()->term->create_and_get(['taxonomy' => 'wordset']);
+        $_GET['ll_wordset_tool'] = 'audio-processor';
+        $html = $this->render($wordset, 'settings');
+        $document = new DOMDocument();
+        $this->assertTrue($document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING));
+        $xpath = new DOMXPath($document);
+        $actions = [
+            'll-btn-save-all' => 'Approve',
+            'll-queue-page-previous' => 'Previous',
+            'll-queue-page-next' => 'Next',
+        ];
+        foreach ($actions as $class => $label) {
+            $buttons = $xpath->query("//dialog//button[contains(@class, '$class')]");
+            $this->assertGreaterThan(0, $buttons->length);
+            foreach ($buttons as $button) {
+                $this->assertSame($label, trim($button->textContent));
+                $this->assertSame(1, $xpath->query('./svg[@aria-hidden="true"]', $button)->length);
+            }
+        }
+    }
+
     private function render(WP_Term $wordset, string $view = ''): string {
         set_query_var('ll_wordset_page', $wordset->slug);
         set_query_var('ll_wordset_view', $view);
