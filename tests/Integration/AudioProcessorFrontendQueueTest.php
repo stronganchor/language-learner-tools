@@ -63,6 +63,30 @@ final class AudioProcessorFrontendQueueTest extends LL_Tools_TestCase
         ));
     }
 
+    public function test_skips_follow_fresh_recordings_across_cursors_for_this_reviewer_only(): void
+    {
+        foreach (['queue', 'reprocess'] as $tab) {
+            $one = $this->createAudio($this->createWord($this->wordset), $tab === 'queue');
+            $two = $this->createAudio($this->createWord($this->wordset), $tab === 'queue');
+            $three = $this->createAudio($this->createWord($this->wordset), $tab === 'queue');
+            $key = ll_audio_processor_skip_key($this->wordset, $tab);
+            update_post_meta($two, $key, 100);
+            update_post_meta($three, $key, 200);
+            $cursor = '';
+            foreach ([$one, $two, $three] as $index => $id) {
+                $page = ll_audio_processor_get_queue_page($tab, $index + 1, null, $cursor, $this->wordset);
+                $this->assertSame([$id], array_column($page['recordings'], 'id'));
+                $this->assertSame($index < 2, $page['hasMore']);
+                $cursor = $page['nextCursor'];
+            }
+            $reviewer = get_current_user_id();
+            wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+            $fresh = ll_audio_processor_get_queue_page($tab, 1, null, '', $this->wordset);
+            $this->assertSame([$three], array_column($fresh['recordings'], 'id'));
+            wp_set_current_user($reviewer);
+        }
+    }
+
     public function test_pending_probe_ignores_other_wordsets_and_processed_sources(): void
     {
         $word = $this->createWord($this->wordset);

@@ -618,7 +618,7 @@ function ll_audio_processor_legacy_queue_offset_limit(): int {
 /**
  * Build an opaque, user-bound cursor for Audio Processor keyset pagination.
  */
-function ll_audio_processor_encode_queue_cursor(string $tab, string $sort_value, int $recording_id, int $wordset_id = 0): string {
+function ll_audio_processor_encode_queue_cursor(string $tab, string $sort_value, int $recording_id, int $wordset_id = 0, int $deferred = 0): string {
     $tab = sanitize_key($tab);
     $sort_value = trim($sort_value);
     $recording_id = max(0, $recording_id);
@@ -635,6 +635,9 @@ function ll_audio_processor_encode_queue_cursor(string $tab, string $sort_value,
     ];
     if ($wordset_id > 0) {
         $cursor['wordset_id'] = $wordset_id;
+        if ($deferred > 0) {
+            $cursor['deferred'] = $deferred;
+        }
     }
     $json = wp_json_encode($cursor);
     if (!is_string($json) || $json === '') {
@@ -647,7 +650,7 @@ function ll_audio_processor_encode_queue_cursor(string $tab, string $sort_value,
 }
 
 /**
- * @return array{sort:string,id:int}|array{}
+ * @return array{sort:string,id:int,deferred?:int}|array{}
  */
 function ll_audio_processor_decode_queue_cursor(string $cursor, string $tab, int $wordset_id = 0): array {
     $cursor = trim($cursor);
@@ -692,10 +695,11 @@ function ll_audio_processor_decode_queue_cursor(string $cursor, string $tab, int
         return [];
     }
 
-    return [
-        'sort' => $sort_value,
-        'id' => $recording_id,
-    ];
+    $result = ['sort' => $sort_value, 'id' => $recording_id];
+    if ($wordset_id > 0 && !empty($decoded['deferred'])) {
+        $result['deferred'] = (int) $decoded['deferred'];
+    }
+    return $result;
 }
 
 /**
@@ -729,7 +733,7 @@ function ll_audio_processor_safe_queue_page_offset(int $page, int $per_page): in
  *   per_page:int,
  *   offset:int,
  *   cursor:string,
- *   cursor_data:array{sort:string,id:int}|array{},
+ *   cursor_data:array{sort:string,id:int,deferred?:int}|array{},
  *   cursor_applied:bool,
  *   legacy_page_rebased:bool
  * }
@@ -1101,6 +1105,51 @@ function ll_audio_processor_prime_queue_payload_caches(array $rows): void {
 }
 
 /**
+ * A reviewer's skips are independent of upload dates and of duplicate selection.
+ */
+function ll_audio_processor_skip_key(int $wordset_id, string $tab): string {
+    return '_ll_ap_skip_' . get_current_user_id() . '_' . $wordset_id . '_' . sanitize_key($tab);
+}
+
+/**
+ * Keep unskipped recordings first. Skips follow in the order they were made.
+ * Include that order in the cursor so crossing into skipped items never drops an older row.
+ */
+function ll_audio_processor_queue_order_sql(string $tab, int $wordset_id, array $cursor): array {
+    global $wpdb;
+
+    $alias = $tab === 'reprocess' ? 'audio' : 'candidate';
+    $date = $tab === 'reprocess' ? 'audio.post_modified' : 'candidate.post_date';
+    $join = '';
+    $rank = '0';
+    $where = '';
+    $order = "{$date} DESC, {$alias}.ID DESC";
+    if ($wordset_id > 0) {
+        $join = $wpdb->prepare(
+            "LEFT JOIN (
+                SELECT post_id, MAX(CAST(meta_value AS UNSIGNED)) AS skipped_at
+                FROM {$wpdb->postmeta} WHERE meta_key = %s GROUP BY post_id
+            ) skips ON skips.post_id = {$alias}.ID",
+            ll_audio_processor_skip_key($wordset_id, $tab)
+        );
+        $rank = 'COALESCE(skips.skipped_at, 0)';
+        $order = "queue_deferred ASC, {$order}";
+    }
+    if ($cursor) {
+        $where = $wpdb->prepare(
+            "({$date} < %s OR ({$date} = %s AND {$alias}.ID < %d))",
+            $cursor['sort'], $cursor['sort'], $cursor['id']
+        );
+        if ($wordset_id > 0) {
+            $previous = max(0, (int) ($cursor['deferred'] ?? 0));
+            $where = "({$rank} > {$previous} OR ({$rank} = {$previous} AND {$where}))";
+        }
+        $where = ($tab === 'reprocess' ? 'AND ' : 'WHERE ') . $where;
+    }
+    return [$join, $rank, $where, $order];
+}
+
+/**
  * Load one bounded Audio Processor tab page without hydrating the rest of the queue.
  *
  * @return array{tab:string,page:int,perPage:int,hasMore:bool,knownCount:int,cursorApplied:bool,legacyPageRebased:bool,nextCursor:string,recordings:array<int,array<string,mixed>>}
@@ -1135,28 +1184,21 @@ function ll_audio_processor_get_queue_page(
     $cursor_applied = !empty($request_page['cursor_applied']);
     $legacy_page_rebased = !empty($request_page['legacy_page_rebased']);
 
+    [$skip_join, $skip_rank, $keyset_sql, $order_sql] = ll_audio_processor_queue_order_sql($tab, $wordset_id, $cursor_data);
     if ($tab === 'reprocess') {
         if (!defined('LL_TOOLS_ORIGINAL_AUDIO_FILE_PATH_META_KEY')) {
             $rows = [];
         } else {
             $original_meta_key = esc_sql((string) LL_TOOLS_ORIGINAL_AUDIO_FILE_PATH_META_KEY);
             $access_sql = ll_audio_processor_queue_access_sql('audio', $wordset_id);
-            $keyset_sql = '';
-            if ($cursor_applied) {
-                $keyset_sql = $wpdb->prepare(
-                    ' AND (audio.post_modified < %s OR (audio.post_modified = %s AND audio.ID < %d))',
-                    (string) $cursor_data['sort'],
-                    (string) $cursor_data['sort'],
-                    (int) $cursor_data['id']
-                );
-            }
             $page_sql = $cursor_applied
                 ? "LIMIT {$query_limit}"
                 : "LIMIT {$query_limit} OFFSET {$offset}";
             $rows = $wpdb->get_results(
                 "
-                SELECT audio.ID, audio.post_parent, audio.post_modified AS queue_sort, '' AS duplicate_reason
+                SELECT audio.ID, audio.post_parent, audio.post_modified AS queue_sort, {$skip_rank} AS queue_deferred, '' AS duplicate_reason
                 FROM {$wpdb->posts} audio
+                {$skip_join}
                 WHERE audio.post_type = 'word_audio'
                   AND audio.post_status IN ('publish', 'draft')
                   AND audio.post_parent > 0
@@ -1180,7 +1222,7 @@ function ll_audio_processor_get_queue_page(
                   )
                   {$access_sql}
                   {$keyset_sql}
-                ORDER BY audio.post_modified DESC, audio.ID DESC
+                ORDER BY {$order_sql}
                 {$page_sql}
                 ",
                 ARRAY_A
@@ -1192,26 +1234,18 @@ function ll_audio_processor_get_queue_page(
         $having_sql = $tab === 'duplicates'
             ? "HAVING duplicate_reason <> ''"
             : "HAVING duplicate_reason = ''";
-        $keyset_sql = '';
-        if ($cursor_applied) {
-            $keyset_sql = $wpdb->prepare(
-                'WHERE (candidate.post_date < %s OR (candidate.post_date = %s AND candidate.ID < %d))',
-                (string) $cursor_data['sort'],
-                (string) $cursor_data['sort'],
-                (int) $cursor_data['id']
-            );
-        }
         $page_sql = $cursor_applied
             ? "LIMIT {$query_limit}"
             : "LIMIT {$query_limit} OFFSET {$offset}";
 
         $rows = $wpdb->get_results(
             "
-            SELECT candidate.ID, candidate.post_parent, candidate.post_date AS queue_sort, {$duplicate_reason_sql} AS duplicate_reason
+            SELECT candidate.ID, candidate.post_parent, candidate.post_date AS queue_sort, {$skip_rank} AS queue_deferred, {$duplicate_reason_sql} AS duplicate_reason
             FROM ({$candidate_sql}) candidate
+            {$skip_join}
             {$keyset_sql}
             {$having_sql}
-            ORDER BY candidate.post_date DESC, candidate.ID DESC
+            ORDER BY {$order_sql}
             {$page_sql}
             ",
             ARRAY_A
@@ -1231,7 +1265,8 @@ function ll_audio_processor_get_queue_page(
                 $tab,
                 (string) ($last_row['queue_sort'] ?? ''),
                 (int) ($last_row['ID'] ?? 0),
-                $wordset_id
+                $wordset_id,
+                (int) ($last_row['queue_deferred'] ?? 0)
             );
         }
         reset($rows);
