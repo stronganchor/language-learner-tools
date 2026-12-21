@@ -222,7 +222,7 @@ function ll_tools_gender_game_deck(WP_Term $wordset): array {
 function ll_tools_gender_game_back_url(WP_Term $wordset): string {
     return ll_tools_wordset_page_with_back_url(
         ll_tools_get_wordset_page_view_url($wordset, 'games'),
-        ll_tools_wordset_games_return_url(ll_tools_get_wordset_page_view_url($wordset))
+        ll_tools_wordset_home_return_url(ll_tools_get_wordset_page_view_url($wordset))
     );
 }
 

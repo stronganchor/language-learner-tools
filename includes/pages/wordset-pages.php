@@ -8975,8 +8975,8 @@ function ll_tools_wordset_page_with_back_url(string $url, string $back_url): str
     return (string) add_query_arg('ll_wordset_back', rawurlencode($back_url), $url);
 }
 
-/** The Games header and the level launch dialog both promise a return to this wordset. */
-function ll_tools_wordset_games_return_url(string $wordset_url): string {
+/** Return to this wordset's home, keeping its safe display preferences. */
+function ll_tools_wordset_home_return_url(string $wordset_url): string {
     $back = $_GET['ll_wordset_back'] ?? '';
     if (!is_string($back) || $back === '') {
         return $wordset_url;
@@ -26298,7 +26298,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     );
     $settings_tool = ($view === 'settings') ? ll_tools_get_wordset_settings_tool() : '';
     $back_url = $view === 'games'
-        ? ll_tools_wordset_games_return_url($wordset_url)
+        ? ll_tools_wordset_home_return_url($wordset_url)
         : ll_tools_wordset_page_resolve_back_url($wordset_term);
     $is_study_user = $requested_settings_study_access;
     $can_manage_classes_frontend = is_user_logged_in()
@@ -29012,7 +29012,11 @@ JS
             <?php elseif ($settings_tool === 'audio-processor' && $can_use_audio_processor) : ?>
                 <?php
                 require_once __DIR__ . '/wordset-audio-processor.php';
-                echo ll_tools_render_wordset_audio_processor($wordset_id, $settings_header_back_url); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+                // Both entry points carry ll_wordset_back, even when the immediate launcher was Tools.
+                $processor_close_url = ($_GET['ll_ap_from'] ?? '') === 'wordset'
+                    ? ll_tools_wordset_home_return_url($wordset_url)
+                    : $settings_header_back_url;
+                echo ll_tools_render_wordset_audio_processor($wordset_id, $processor_close_url); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
                 ?>
             <?php elseif ($settings_tool === 'offline-app' && $can_manage_offline_app_export) : ?>
                 <?php echo ll_tools_wordset_page_render_settings_offline_app_tool($wordset_term, $wordset_id, $back_url, $offline_export_category_options, $offline_export_zip_available); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
@@ -29172,7 +29176,7 @@ JS
 
             <?php if ($show_audio_processor_link) : ?>
                 <div class="ll-wordset-audio-processor-link">
-                    <a class="ll-wordset-link-chip ll-wordset-link-chip--audio-processor" data-ll-wordset-audio-processor-link href="<?php echo esc_url($settings_tool_urls['audio-processor']); ?>">
+                    <a class="ll-wordset-link-chip ll-wordset-link-chip--audio-processor" data-ll-wordset-audio-processor-link href="<?php echo esc_url(add_query_arg('ll_ap_from', 'wordset', $settings_tool_urls['audio-processor'])); ?>">
                         <span class="ll-wordset-link-chip__icon" aria-hidden="true">
                             <?php echo ll_tools_wordset_page_render_settings_tool_icon('audio-processor', 'll-wordset-audio-processor-link__icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                         </span>

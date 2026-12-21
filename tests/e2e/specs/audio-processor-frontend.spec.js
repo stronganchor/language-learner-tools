@@ -227,7 +227,7 @@ async function mountProcessor(page, {
         recordings: current ? [current] : [],
         html: current ? '<div class="ll-recording-item" data-id="' + current.id + '">' +
           '<h3>' + current.title + '</h3><audio controls></audio>' +
-          (withSplitWord ? '<a href="/split" class="button button-secondary button-small ll-split-word-link">Split word</a>' : '') +
+          (withSplitWord ? '<a href="/split" data-split-word-url="/split" data-return-base-url="/bingol-merkez/settings/?ll_wordset_tool=audio-processor&amp;ll_ap_wordset=78" class="button button-secondary button-small ll-split-word-link">Split word</a>' : '') +
           '</div>' : '',
       } });
     };
@@ -310,6 +310,37 @@ test('phone review shows the full recording type and tapping the checkmark appro
   await approve.locator('svg').tap();
   await expect(review).toHaveAttribute('data-post-id', '102');
   await expect.poll(() => page.evaluate(() => window.processorCalls.save[0]?.recordingType)).toBe('question');
+});
+
+test('tapping X and pressing Escape follow the close link supplied by the wordset page', async ({ page }) => {
+  await mountProcessor(page);
+  await expectFirstTrimEditor(page);
+  await page.locator('[data-ll-audio-processor-close]').tap();
+  await expect(page).toHaveURL('https://audio-processor.test/bingol-merkez/');
+
+  await mountProcessor(page);
+  await expectFirstTrimEditor(page);
+  await page.locator('[data-ll-audio-processor-close]').evaluate(link => { link.href = './'; });
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL('https://audio-processor.test/bingol-merkez/settings/');
+});
+
+test('Split word keeps the original wordset launch along with the current recording', async ({ page }) => {
+  await mountProcessor(page, { withSplitWord: true });
+  const review = await expectFirstTrimEditor(page);
+  const home = 'https://audio-processor.test/bingol-merkez/?ll_text_view=reader';
+  await page.evaluate(back => {
+    const url = new URL(location.href);
+    url.searchParams.set('ll_ap_from', 'wordset');
+    url.searchParams.set('ll_wordset_back', back);
+    history.replaceState(null, '', url);
+  }, home);
+  await review.getByRole('link', { name: 'Split word' }).tap();
+  await expect(page).toHaveURL(/\/split\?ll_return_to=/);
+  const back = new URL(new URL(page.url()).searchParams.get('ll_return_to'));
+  expect(back.searchParams.get('ll_ap_from')).toBe('wordset');
+  expect(back.searchParams.get('ll_wordset_back')).toBe(home);
+  expect(back.searchParams.get('ll_ap_focus_recording')).toBe('101');
 });
 
 test('progress stays visible while the total is unknown and recovers after a transient failure', async ({ page }) => {

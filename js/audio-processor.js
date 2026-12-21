@@ -893,6 +893,15 @@
                     const returnUrl = new URL(returnBaseUrl, window.location.origin);
                     const splitUrl = new URL(splitWordUrl, window.location.origin);
 
+                    if (frontendWordsetId) {
+                        const current = new URLSearchParams(window.location.search);
+                        if (current.get('ll_ap_from') === 'wordset') {
+                            returnUrl.searchParams.set('ll_ap_from', 'wordset');
+                        }
+                        const back = current.get('ll_wordset_back');
+                        if (back) returnUrl.searchParams.set('ll_wordset_back', back);
+                    }
+
                     if (tab) {
                         returnUrl.searchParams.set('ll_ap_tab', tab);
                     }

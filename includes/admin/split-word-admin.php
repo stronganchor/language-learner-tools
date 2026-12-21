@@ -114,6 +114,12 @@ function ll_tools_validate_split_word_audio_processor_return_url(string $url): s
     }
 
     $continuation = [];
+    if (($params['ll_ap_from'] ?? '') === 'wordset') {
+        $continuation['ll_ap_from'] = 'wordset';
+    }
+    if (is_string($params['ll_wordset_back'] ?? null)) {
+        $expected = ll_tools_wordset_page_with_back_url($expected, $params['ll_wordset_back']);
+    }
     foreach (['ll_ap_tab', 'll_ap_page', 'll_ap_cursor', 'll_ap_focus_recording'] as $key) {
         if (isset($params[$key]) && is_string($params[$key])) {
             $continuation[$key] = sanitize_text_field($params[$key]);

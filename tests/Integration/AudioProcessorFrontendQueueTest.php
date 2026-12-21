@@ -163,6 +163,19 @@ final class AudioProcessorFrontendQueueTest extends LL_Tools_TestCase
         $this->assertSame($return, ll_tools_validate_split_word_return_url($return));
         $this->assertSame('', ll_tools_validate_split_word_return_url(remove_query_arg('ll_ap_wordset', $return)));
 
+        $home = add_query_arg('ll_text_view', 'reader', ll_tools_get_wordset_page_view_url(get_term($this->wordset)));
+        $from_home = add_query_arg('ll_ap_from', 'wordset', ll_tools_wordset_page_with_back_url($return, $home));
+        $validated = ll_tools_validate_split_word_return_url($from_home);
+        wp_parse_str((string) wp_parse_url($validated, PHP_URL_QUERY), $params);
+        $this->assertSame('wordset', $params['ll_ap_from']);
+        $this->assertSame($home, $params['ll_wordset_back']);
+        $this->assertSame('duplicates', $params['ll_ap_tab']);
+        $this->assertSame('456', $params['ll_ap_focus_recording']);
+        $this->assertSame($return, ll_tools_validate_split_word_return_url(add_query_arg([
+            'll_ap_from' => 'unknown',
+            'll_wordset_back' => rawurlencode('https://unrelated.example/'),
+        ], $return)));
+
         wp_set_current_user(self::factory()->user->create(['role' => 'subscriber']));
         $this->assertSame('', ll_tools_validate_split_word_return_url($return));
     }
