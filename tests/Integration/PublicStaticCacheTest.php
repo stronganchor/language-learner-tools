@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+
 final class PublicStaticCacheTest extends LL_Tools_TestCase
 {
     public function test_private_base_partitions_both_caches_and_preserves_existing_access_rules(): void
@@ -650,8 +653,11 @@ final class PublicStaticCacheTest extends LL_Tools_TestCase
         $this->assertStringNotContainsString(ll_tools_public_static_cache_vocab_grid_nonce_placeholder((int) $lesson_id), $output);
     }
 
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function test_public_static_cache_status_defaults_unset_php_status_to_success(): void
     {
+        $this->assertFalse(http_response_code());
         $this->assertSame(200, ll_tools_public_static_cache_current_status_code());
         $this->assertSame(404, ll_tools_public_static_cache_status_code_from_headers([
             'Content-Type: text/html',

@@ -114,6 +114,11 @@ abstract class LL_Tools_TestCase extends WP_UnitTestCase
 
     protected function resetLlToolsRuntimeState(): void
     {
+        // A simulated request starts fresh even when PHPUnit reuses the PHP process.
+        if (!headers_sent() && http_response_code() !== false) {
+            http_response_code(200);
+        }
+
         unset($GLOBALS['ll_tools_active_rest_request']);
         unset($GLOBALS['ll_tools_active_rest_request_depth']);
         unset($GLOBALS['ll_tools_generic_page_cache_bypass_reason']);

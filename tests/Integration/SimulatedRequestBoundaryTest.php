@@ -50,8 +50,11 @@ final class SimulatedRequestBoundaryTest extends LL_Tools_TestCase
             $this->assertIsArray($GLOBALS['ll_tools_wordset_editor_image_aggregate_mutation_state'] ?? null);
             $this->assertCount(3, $GLOBALS['ll_tools_wordset_page_recorder_queue_epoch_states'] ?? []);
 
+            status_header(404);
+            $this->assertSame(404, http_response_code());
             $this->completeLlToolsSimulatedRequest();
 
+            $this->assertSame(200, http_response_code());
             $this->assertSame($expected_orphan_registry, get_option($orphan_registry_option));
             ll_tools_purge_wordset_buttons_shortcode_cache_once();
             $this->assertGreaterThan(
