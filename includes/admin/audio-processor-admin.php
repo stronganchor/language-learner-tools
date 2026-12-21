@@ -2007,6 +2007,7 @@ function ll_audio_processor_read_save_result(int $audio_post_id, array $intent):
     return [
         'message' => __('Audio processed and published successfully', 'll-tools-text-domain'),
         'file_path' => $relative_path,
+        'save_base' => hash('sha256', $relative_path),
         'audio_post_id' => $audio_post_id,
         'recording_type' => $intent['recording_type'],
         'save_request_id' => $intent['request_id'],

@@ -28,6 +28,8 @@ final class AudioProcessorSaveRetryTest extends LL_Tools_TestCase
         $this->assertSame($recording['id'], $response['data']['audio_post_id']);
         $this->assertSame($receipt['request_id'], $response['data']['save_request_id']);
         $this->assertSame($recording['path'], $response['data']['file_path']);
+        $this->assertSame(hash('sha256', $recording['path']), $response['data']['save_base']);
+        $this->assertNotSame($receipt['save_base'], $response['data']['save_base']);
         $this->assertSame($receipt['processed_at'], get_post_meta($recording['id'], '_ll_processed_audio_date', true));
         $this->assertFalse(ll_audio_processor_delete_lock_is_active($recording['id']));
     }
@@ -50,6 +52,7 @@ final class AudioProcessorSaveRetryTest extends LL_Tools_TestCase
             $unconfirmed = $this->requestSave($recording['id'], $receipt['request_id'], $receipt['save_base']);
             $this->assertFalse($unconfirmed['success']);
             $this->assertSame('audio_processor_save_unconfirmed', $unconfirmed['data']['code']);
+            $this->assertArrayNotHasKey('save_base', $unconfirmed['data']);
             $this->assertSame('1', get_post_meta($recording['id'], '_ll_needs_audio_processing', true));
             $this->assertSame('100', get_post_meta($recording['id'], $skip, true));
         } finally {
@@ -61,6 +64,11 @@ final class AudioProcessorSaveRetryTest extends LL_Tools_TestCase
         $this->assertTrue($response['success']);
         $this->assertSame($recording['path'], $response['data']['file_path']);
         $this->assertSame($recording['path'], get_post_meta($recording['id'], 'audio_file_path', true));
+        $current = ll_audio_processor_build_recording_payload($recording['id']);
+        $this->assertSame($current['saveBase'], $response['data']['save_base']);
+        $replay = $this->requestSave($recording['id'], $receipt['request_id'], $receipt['save_base']);
+        $this->assertTrue($replay['success']);
+        $this->assertSame($response['data']['save_base'], $replay['data']['save_base']);
         $this->assertSame($receipt['processing_settings'], get_post_meta($recording['id'], LL_TOOLS_AUDIO_PROCESSING_SETTINGS_META_KEY, true));
         $this->assertFalse(metadata_exists('post', $recording['id'], '_ll_needs_audio_processing'));
         $this->assertFalse(metadata_exists('post', $recording['id'], '_ll_needs_audio_review'));

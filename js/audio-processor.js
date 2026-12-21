@@ -11,6 +11,9 @@
         frontendDialog: null,
         frontendProgress: null,
         frontendLookahead: null,
+        // Signed cursors locate pending work, not recordings that have since
+        // been approved. Remember visited cards without retaining audio buffers.
+        frontendHistory: { queue: new Map(), duplicates: new Map(), reprocess: new Map() },
         deferring: false,
         frontendUploads: new Map(),
         frontendUploadRunning: false,
@@ -425,6 +428,9 @@
             if (Array.isArray(recordings)) {
                 recordings.forEach(updateRecording);
             }
+        });
+        Object.values(state.frontendHistory).forEach(history => {
+            history.forEach(entry => updateRecording(entry.data.recordings[0]));
         });
 
         // Legacy/server-rendered fixtures may not share an array with the
@@ -1110,7 +1116,8 @@
             return;
         }
 
-        const pendingRecording = frontendWordsetId && state.frontendUploads.has(Number(state.queueRecordings[tab][0]?.id));
+        const current = state.queueRecordings[tab][0];
+        const pendingRecording = frontendWordsetId && !current?.approval && state.frontendUploads.has(Number(current?.id));
         if ((list.dataset.loaded !== 'true' || pendingRecording) && list.dataset.loading !== 'true') {
             loadQueuePage(tab, parseInt(list.dataset.page || '1', 10) || 1);
         } else if (frontendWordsetId && list.dataset.loaded === 'true' && state.reviewData.size === 0) {
@@ -1147,7 +1154,7 @@
     }
 
     function prefetchFrontendPage(tab, page, cursor) {
-        if (!cursor || state.activeTab !== tab) return;
+        if (!cursor || state.activeTab !== tab || state.frontendHistory[tab].has(page)) return;
         const current = state.frontendLookahead;
         if (current?.tab === tab && current.page === page && current.cursor === cursor) return;
 
@@ -1234,9 +1241,10 @@
         setQueueStatus(list, t('queueLoading', 'Loading recordings...'), 'loading');
 
         try {
-            const { data, cursor, originalBuffer } = frontendWordsetId
+            const visited = frontendWordsetId && options.visit && state.frontendHistory[tab].get(page);
+            const { data, cursor, originalBuffer } = visited || (frontendWordsetId
                 ? await loadAvailableFrontendPage(tab, page, requestCursor)
-                : { data: await fetchProcessorQueuePage(tab, page, requestCursor), cursor: requestCursor };
+                : { data: await fetchProcessorQueuePage(tab, page, requestCursor), cursor: requestCursor });
             requestCursor = cursor;
             const recordings = Array.isArray(data.recordings) ? data.recordings : [];
             state.queueRecordings[tab] = recordings;
@@ -1245,11 +1253,14 @@
             }
 
             items.innerHTML = typeof data.html === 'string' ? data.html : '';
-            list.dataset.page = String(data.page || page);
+            // The server checks the last cursor again for new work. Give the
+            // result its own slot so Previous can still reach the last approval.
+            const serverPage = Math.max(1, parseInt(data.page, 10) || page);
+            const currentPage = options.afterLast ? page + 1 : serverPage;
+            list.dataset.page = String(currentPage);
             list.dataset.cursor = requestCursor;
             list.dataset.loaded = 'true';
-            const hasMore = data.hasMore === true;
-            const currentPage = Math.max(1, parseInt(data.page, 10) || page);
+            const hasMore = data.hasMore === true || (!!visited && state.frontendHistory[tab].has(currentPage + 1));
             const nextCursor = typeof data.nextCursor === 'string' ? data.nextCursor.trim() : '';
             cursorMap.set(currentPage, requestCursor);
             if (hasMore && nextCursor) {
@@ -1261,7 +1272,10 @@
             if (frontendWordsetId) {
                 list.dataset.hasMore = hasMore ? 'true' : 'false';
                 const recording = recordings[0];
-                if (recording) addFrontendQueueActions(items, recording);
+                if (recording) {
+                    state.frontendHistory[tab].set(currentPage, { data: { ...data, page: currentPage }, cursor: requestCursor });
+                    addFrontendQueueActions(items, recording);
+                }
             }
 
             if (recordings.length === 0) {
@@ -1287,7 +1301,7 @@
             const tabsWrapper = document.querySelector('.ll-audio-processor-tabs');
             const shouldFindFirstWorkTab = !options.skipAutoSelect
                 && tab === 'queue'
-                && currentPage === 1
+                && serverPage === 1
                 && recordings.length === 0
                 && tabsWrapper
                 && tabsWrapper.dataset.autoSelectWork === 'true';
@@ -1392,12 +1406,14 @@
 
     async function processFrontendRecording(recording, button, preloadedBuffer = null) {
         const dialogClosed = () => state.frontendDialog && !state.frontendDialog.hasAttribute('open');
-        if (frontendNavigationBlocked() || dialogClosed() || state.frontendUploads.has(Number(recording.id))) return;
+        if (frontendNavigationBlocked() || dialogClosed()) return;
+        const approval = recording.approval;
+        if (!approval && state.frontendUploads.has(Number(recording.id))) return;
         const activeList = getQueueList(state.activeTab);
         const items = activeList?.querySelector('.ll-queue-items');
         const status = document.querySelector('#ll-processor-status');
         const statusText = status?.querySelector('.ll-status-text');
-        const options = { ...state.globalOptions };
+        const options = { ...(approval?.options || state.globalOptions) };
 
         showFrontendLoading(activeList);
         setProcessingState(true);
@@ -1408,7 +1424,9 @@
         try {
             const originalBuffer = (preloadedBuffer && await preloadedBuffer) || await decodeAudioFile(recording.audioUrl);
             if (dialogClosed()) return;
-            const reviewTrim = frontendReviewTrim(recording.reviewTrim, originalBuffer);
+            const reviewTrim = approval && approval.length === originalBuffer.length && approval.sampleRate === originalBuffer.sampleRate
+                ? { start: approval.trimStart, end: approval.trimEnd }
+                : frontendReviewTrim(recording.reviewTrim, originalBuffer);
             const { start, end } = reviewTrim || (options.enableTrim ? detectSilenceBoundaries(originalBuffer) : {
                 start: 0,
                 end: originalBuffer.length
@@ -1606,13 +1624,13 @@
                 if (queueList) {
                     const tab = queueList.dataset.tab || state.activeTab;
                     const page = Math.max(1, (parseInt(queueList.dataset.page || '1', 10) || 1) - 1);
-                    const hasPreviousCursor = !frontendWordsetId || state.queueCursors[tab]?.has(page);
-                    loadQueuePage(tab, hasPreviousCursor ? page : 1, { focus: !!frontendWordsetId });
+                    const knownPage = !frontendWordsetId || state.frontendHistory[tab].has(page) || state.queueCursors[tab]?.has(page);
+                    loadQueuePage(tab, knownPage ? page : 1, { focus: !!frontendWordsetId, visit: true });
                 }
             } else if (e.target.closest && e.target.closest('.ll-queue-page-next')) {
                 if (queueList) {
                     const page = (parseInt(queueList.dataset.page || '1', 10) || 1) + 1;
-                    loadQueuePage(queueList.dataset.tab || state.activeTab, page, { focus: !!frontendWordsetId });
+                    loadQueuePage(queueList.dataset.tab || state.activeTab, page, { focus: !!frontendWordsetId, visit: true });
                 }
             } else if (e.target.closest('#ll-save-all')) {
                 if (frontendWordsetId) saveFrontendRecording();
@@ -2102,7 +2120,8 @@
     }
 
     function renderReviewHeaderActions(postId, options, recordingTypeSelect) {
-        const canSkip = !frontendWordsetId || getQueueList(state.activeTab)?.dataset.hasMore === 'true';
+        const canSkip = !frontendWordsetId || (!state.reviewData.get(postId)?.recording.approval &&
+            getQueueList(state.activeTab)?.dataset.hasMore === 'true');
         const skipLabel = frontendWordsetId ? t('frontendSkip', 'Skip') : t('removeFromBatchButton', 'Remove');
         const skipTitle = frontendWordsetId ? t('frontendSkipTitle', 'Move to the end of this queue') : t('removeFromBatchTitle', 'Remove from this batch');
         return `<div class="ll-review-header-actions">
@@ -3116,7 +3135,7 @@
 
     async function deleteReviewRecording(postId) {
         if (state.processing || state.saving || state.deleting) return;
-        if (frontendNavigationBlocked()) return;
+        if (frontendNavigationBlocked() || state.frontendUploads.has(postId)) return;
 
         const tab = state.activeTab;
         const reviewFile = document.querySelector(`.ll-review-file[data-post-id="${postId}"]`);
@@ -3377,8 +3396,13 @@
         if (!button) return;
         if (frontendWordsetId) {
             const data = state.reviewData.values().next().value;
-            button.disabled = !data || state.processing || state.deleting || data.previewUpdating || data.previewFailed ||
+            const uploading = data && state.frontendUploads.has(Number(data.recording.id));
+            button.disabled = !data || uploading || state.processing || state.deleting || data.previewUpdating || data.previewFailed ||
                 state.frontendUploads.size >= frontendUploadLimit;
+            if (data) {
+                const remove = reviewSaveRow(data.recording.id)?.querySelector('.ll-delete-review-btn');
+                if (remove) remove.disabled = uploading || state.deleting || state.processing;
+            }
             return;
         }
         button.disabled = state.saving || state.deleting || state.reviewData.size === 0;
@@ -3439,8 +3463,18 @@
         const list = getQueueList(state.activeTab);
         if (!list) return;
 
+        const history = state.frontendHistory[state.activeTab];
+        const page = Math.max(1, parseInt(list.dataset.page, 10) || 1);
+        if (!advance) {
+            // Skip and Delete move the successor into this slot.
+            for (const key of history.keys()) {
+                if (key >= page) history.delete(key);
+            }
+            state.frontendLookahead = null;
+        }
         const hasMore = list.dataset.hasMore === 'true';
         if (advance && state.activeTab === 'reprocess' && !hasMore) {
+            history.clear();
             list.dataset.loaded = 'false';
             list.dataset.page = '1';
             list.dataset.cursor = '';
@@ -3448,9 +3482,9 @@
             setActiveTab('queue');
             return;
         }
-        const page = Math.max(1, parseInt(list.dataset.page, 10) || 1);
-        const nextPage = advance && hasMore ? page + 1 : page;
-        loadQueuePage(state.activeTab, nextPage, { focus: true });
+        loadQueuePage(state.activeTab, advance && hasMore ? page + 1 : page, {
+            focus: true, visit: advance && hasMore, afterLast: advance && !hasMore
+        });
     }
 
     function confirmDiscardFrontendReview() {
@@ -3476,7 +3510,7 @@
     async function deferFrontendRecording(postId) {
         const data = state.reviewData.get(postId);
         const row = reviewSaveRow(postId);
-        if (!data || !row || frontendNavigationBlocked() || !confirmDiscardFrontendReview()) return;
+        if (!data || data.recording.approval || !row || frontendNavigationBlocked() || !confirmDiscardFrontendReview()) return;
 
         const tab = state.activeTab;
         const error = row.querySelector('.ll-review-save-error');
@@ -3519,9 +3553,6 @@
             updateReviewSaveButton();
         }
 
-        // Its successor now occupies this slot. The prefetched page may still
-        // say it was last, hiding the recording we just moved to the end.
-        state.frontendLookahead = null;
         resetFrontendReview();
         browseFrontendRecording(false);
     }
@@ -3604,11 +3635,12 @@
                     upload.error = t('saveUnconfirmed', 'The server could not confirm this save. Retry to check or finish saving it.');
                 }
                 if (!upload.error) {
+                    if (upload.data.nextSaveBase) upload.recording.saveBase = upload.data.nextSaveBase;
                     state.frontendUploads.delete(postId);
                     confirmFrontendProgress(upload.tab, postId);
                     Object.entries(state.queueRecordings).forEach(([tab, recordings]) => {
                         if ((tab === upload.tab && recordings.length === 0) ||
-                            recordings.some(recording => Number(recording.id) === postId)) {
+                            recordings.some(recording => recording !== upload.recording && Number(recording.id) === postId)) {
                             const list = getQueueList(tab);
                             if (list) list.dataset.loaded = 'false';
                         }
@@ -3638,9 +3670,14 @@
         }
 
         const { length, sampleRate } = data.originalBuffer;
+        data.recording.approval = {
+            length, sampleRate, trimStart: data.trimStart, trimEnd: data.trimEnd, options: { ...data.options }
+        };
+        data.recording.recordingType = data.selectedRecordingType || data.recording.recordingType;
         state.frontendUploads.set(postId, {
             error: '',
             tab: state.activeTab,
+            recording: data.recording,
             data: {
                 recording: { ...data.recording },
                 options: { ...data.options },
@@ -3742,6 +3779,7 @@
                 && receipt?.audio_post_id === postId
                 && receipt?.save_request_id === data.saveForm.get('save_request_id')
                 && typeof receipt?.file_path === 'string' && receipt.file_path !== '') {
+                if (frontendWordsetId) data.nextSaveBase = receipt.save_base;
                 return null;
             }
 

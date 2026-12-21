@@ -218,6 +218,7 @@ async function mountProcessor(page, {
         const audio = params.get('audio');
         window.processorCalls.save.push({
           id, token, wordset, trimStart: Number(params.get('trim_start')), trimEnd: Number(params.get('trim_end')),
+          saveBase: params.get('save_base'),
           recordingType: params.get('recording_type'),
           audioSize: audio instanceof Blob ? audio.size : 0,
           audioBytes: audio instanceof Blob
@@ -233,7 +234,7 @@ async function mountProcessor(page, {
           return new Response('<html>Connection interrupted</html>', { status: 503 });
         }
         return Response.json({ success: true, data: {
-          audio_post_id: id, save_request_id: token, file_path: '/uploads/processed.wav',
+          audio_post_id: id, save_request_id: token, save_base: 'd'.repeat(64), file_path: '/uploads/processed.wav',
         } });
       }
 
@@ -341,6 +342,109 @@ test('phone review shows the full recording type and tapping the checkmark appro
   await approve.locator('svg').tap();
   await expect(review).toHaveAttribute('data-post-id', '102');
   await expect.poll(() => page.evaluate(() => window.processorCalls.save[0]?.recordingType)).toBe('question');
+});
+
+test('Previous restores the approved trim and type, and reapproval uses the latest save receipt once', async ({ page }) => {
+  await mountProcessor(page, { interruptFirstSave: false });
+  const review = await expectFirstTrimEditor(page);
+  const approve = page.getByRole('button', { name: 'Approve', exact: true });
+  const previous = page.getByRole('button', { name: 'Previous', exact: true });
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+  const progress = page.locator('.ll-frontend-queue-progress');
+  const type = review.getByRole('combobox', { name: 'Recording Type' });
+  const start = review.getByRole('slider', { name: 'Trim start' });
+  const initial = Number(await start.getAttribute('aria-valuenow'));
+  await start.press('Shift+ArrowRight');
+  const edited = await start.getAttribute('aria-valuenow');
+  expect(Number(edited)).toBeGreaterThan(initial);
+  await type.selectOption('question');
+  await approve.tap();
+  await expect(review).toHaveAttribute('data-post-id', '102');
+  await expect(progress.getByText('1/2', { exact: true })).toBeVisible();
+
+  // The server no longer lists 101 once it confirms the upload.
+  await previous.tap();
+  await expect(review).toHaveAttribute('data-post-id', '101');
+  await expect(type).toHaveValue('question');
+  await expect(start).toHaveAttribute('aria-valuenow', edited);
+  await next.tap();
+  await expect(review).toHaveAttribute('data-post-id', '102');
+  await expect(type).toHaveValue('isolation');
+  await previous.tap();
+  await expect(review).toHaveAttribute('data-post-id', '101');
+  await start.press('ArrowRight');
+  const revised = Number(await start.getAttribute('aria-valuenow'));
+  expect(revised).toBeGreaterThan(Number(edited));
+  await approve.tap();
+  await expect(review).toHaveAttribute('data-post-id', '102');
+  await expect.poll(() => page.evaluate(() => window.processorCalls.save.length)).toBe(2);
+  await expect(progress.locator('#ll-frontend-upload-status')).toBeEmpty();
+  await expect(progress.getByText('1/2', { exact: true })).toBeVisible();
+  const saves = await page.evaluate(() => window.processorCalls.save);
+  expect(saves[0]).toMatchObject({ id: 101, saveBase: 'a'.repeat(64), trimStart: Number(edited) });
+  expect(saves[1]).toMatchObject({ id: 101, saveBase: 'd'.repeat(64), trimStart: revised, recordingType: 'question' });
+  expect(saves[1].token).not.toBe(saves[0].token);
+});
+
+test('Previous and Next keep the original order across two confirmed approvals', async ({ page }) => {
+  await mountProcessor(page, { queueSize: 3, interruptFirstSave: false });
+  const review = await expectFirstTrimEditor(page);
+  const step = async (action, id) => {
+    await page.getByRole('button', { name: action, exact: true }).tap();
+    await expect(review).toHaveAttribute('data-post-id', String(id));
+  };
+  const progress = page.locator('.ll-frontend-queue-progress');
+  await step('Approve', 102);
+  await expect(progress.getByText('1/3', { exact: true })).toBeVisible();
+  await step('Approve', 103);
+  await expect(progress.getByText('2/3', { exact: true })).toBeVisible();
+  await step('Previous', 102);
+  await step('Previous', 101);
+  await step('Next', 102);
+  await step('Next', 103);
+  await expect(progress.getByText('2/3', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.processorCalls.save.map(call => call.id))).toEqual([101, 102]);
+});
+
+test('Previous reopens a pending approval and enables Approve only after confirmation', async ({ page }) => {
+  await mountProcessor(page, { holdFirstSave: true, interruptFirstSave: false });
+  const review = await expectFirstTrimEditor(page);
+  const approve = page.getByRole('button', { name: 'Approve', exact: true });
+  const progress = page.locator('.ll-frontend-queue-progress');
+  await approve.tap();
+  await expect(review).toHaveAttribute('data-post-id', '102');
+  await expect.poll(() => page.evaluate(() => typeof window.releaseFirstSave)).toBe('function');
+  await page.getByRole('button', { name: 'Previous', exact: true }).tap();
+  await expect(review).toHaveAttribute('data-post-id', '101');
+  await expect(review.getByRole('button', { name: 'Play audio' })).toBeEnabled();
+  await expect(approve).toBeDisabled();
+  await expect(review.locator('.ll-delete-review-btn')).toBeDisabled();
+  await expect(review.locator('.ll-remove-review-btn')).toHaveCount(0);
+  await expect(progress.getByText('0/2', { exact: true })).toBeVisible();
+  await page.evaluate(() => window.releaseFirstSave());
+  await expect(progress.getByText('1/2', { exact: true })).toBeVisible();
+  await expect(approve).toBeEnabled();
+  await expect(review.locator('.ll-delete-review-btn')).toBeEnabled();
+  await expect(review).toHaveAttribute('data-post-id', '101');
+  expect(await page.evaluate(() => window.processorCalls.save.map(call => call.id))).toEqual([101]);
+});
+
+test('Previous can reopen the last approval from an empty queue', async ({ page }) => {
+  await mountProcessor(page, { interruptFirstSave: false });
+  const review = await expectFirstTrimEditor(page);
+  const approve = page.locator('#ll-save-all');
+  await approve.tap();
+  await expect(review).toHaveAttribute('data-post-id', '102');
+  await approve.tap();
+  await expect(page.locator('.ll-frontend-queue-count')).toHaveText('2/2');
+  await expect(page.locator('.ll-recordings-list.is-active .ll-queue-status.is-empty')).toBeVisible();
+  const previous = page.getByRole('button', { name: 'Previous', exact: true });
+  await previous.tap();
+  await expect(review).toHaveAttribute('data-post-id', '102');
+  await previous.tap();
+  await expect(review).toHaveAttribute('data-post-id', '101');
+  await expect(page.locator('.ll-frontend-queue-count')).toHaveText('2/2');
+  expect(await page.evaluate(() => window.processorCalls.save.map(call => call.id))).toEqual([101, 102]);
 });
 
 test('Skip moves the penultimate recording behind the prefetched last one without approving it', async ({ page }) => {
