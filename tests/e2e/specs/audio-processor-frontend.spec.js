@@ -39,6 +39,7 @@ async function mountProcessor(page, {
   interruptFirstSave = true,
   holdFirstSave = false,
   holdInitialEffects = false,
+  holdNextRecording = false,
   reviewTrim = null,
   sampleRate = 1000,
   withSplitWord = false,
@@ -90,7 +91,7 @@ async function mountProcessor(page, {
 
   await page.addStyleTag({ path: path.join(assets, 'css/language-learner-tools.css') });
   await page.addStyleTag({ path: path.join(assets, 'css/audio-processor.css') });
-  await page.evaluate(({ workTab, queueSize, interruptFirstCount, interruptFirstDefer, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, reviewTrim, sampleRate, withSplitWord, i18n }) => {
+  await page.evaluate(({ workTab, queueSize, interruptFirstCount, interruptFirstDefer, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, holdNextRecording, reviewTrim, sampleRate, withSplitWord, i18n }) => {
     class AudioBufferFixture {
       constructor(length, sampleRate, withSignal = false) {
         this.length = length;
@@ -107,7 +108,12 @@ async function mountProcessor(page, {
       getChannelData() { return this.samples; }
     }
     const AudioContextFixture = class {
-      decodeAudioData() { return Promise.resolve(new AudioBufferFixture(10000, sampleRate, true)); }
+      async decodeAudioData(bytes) {
+        if (holdNextRecording && new Uint8Array(bytes)[0] === 102) {
+          await new Promise(resolve => { window.releaseNextDecode = resolve; });
+        }
+        return new AudioBufferFixture(10000, sampleRate, true);
+      }
       createBuffer(channels, length, sampleRate) { return new AudioBufferFixture(length, sampleRate); }
     };
     window.AudioContext = AudioContextFixture;
@@ -160,6 +166,7 @@ async function mountProcessor(page, {
     ].slice(0, queueSize).map((recording, index) => ({
       ...recording,
       audioUrl: '/fake-audio-' + recording.id + '.wav',
+      imageUrl: holdNextRecording && recording.id === 102 ? '/next-thumb.svg' : '',
       recordingType: 'isolation',
       saveBase: 'abc'[index].repeat(64),
       categories: ['Test'],
@@ -172,8 +179,9 @@ async function mountProcessor(page, {
     window.fetch = async (url, options) => {
       if (typeof url === 'string' && url.startsWith('blob:')) return fetchBlob(url, options);
       if (typeof url === 'string' && url.startsWith('/fake-audio-')) {
-        window.processorCalls.audio.push(Number(url.match(/(\d+)\.wav$/)[1]));
-        return new Response(new Uint8Array(16));
+        const id = Number(url.match(/(\d+)\.wav$/)[1]);
+        window.processorCalls.audio.push(id);
+        return new Response(Uint8Array.of(id));
       }
       const params = options.body instanceof FormData ? options.body : new URLSearchParams(options.body);
       const wordset = params.get('wordset_id');
@@ -233,6 +241,9 @@ async function mountProcessor(page, {
       const page = Number(params.get('page'));
       const cursor = params.get('cursor') || '';
       window.processorCalls.queue.push({ tab, page, cursor, wordset });
+      if (holdNextRecording && tab === workTab && page === 2) {
+        await new Promise(resolve => { window.releaseNextPage = resolve; });
+      }
       let queue = [];
       if (tab === workTab) {
         queue = tab === 'reprocess' ? recordings.slice(0, 1) : recordings.filter(recording => !saved.has(recording.id));
@@ -251,7 +262,7 @@ async function mountProcessor(page, {
           '</div>' : '',
       } });
     };
-  }, { workTab, queueSize, interruptFirstCount, interruptFirstDefer, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, reviewTrim, sampleRate, withSplitWord, i18n });
+  }, { workTab, queueSize, interruptFirstCount, interruptFirstDefer, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, holdNextRecording, reviewTrim, sampleRate, withSplitWord, i18n });
   await page.addScriptTag({ path: path.join(assets, 'js/audio-processor.js') });
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true })));
 }
@@ -433,6 +444,69 @@ test('an empty queue shows zero processed out of zero without requesting another
   await mountProcessor(page, { workTab: 'empty', pendingTotal: 0 });
   await expect(page.locator('.ll-frontend-queue-progress').getByText('0/0', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.processorCalls.counts)).toEqual([]);
+});
+
+test('approval keeps the editor in place while the next page and its audio load', async ({ page }) => {
+  await mountProcessor(page, { holdNextRecording: true, interruptFirstSave: false, withSplitWord: true });
+  let releaseImage;
+  const imageReady = new Promise(resolve => { releaseImage = resolve; });
+  await page.route('**/next-thumb.svg', async route => {
+    await imageReady;
+    await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>' });
+  });
+  await page.setViewportSize({ width: 360, height: 670 });
+  const review = await expectFirstTrimEditor(page);
+  const loading = page.locator('#ll-review-interface.is-loading');
+  const play = page.locator('.ll-frontend-play-clip');
+  const approve = page.locator('#ll-save-all');
+  await expect.poll(() => page.evaluate(() => typeof window.releaseNextPage)).toBe('function');
+  await expect(approve).toBeEnabled();
+  const positions = async () => Object.values(await reviewButtonCenters(page)).map(({ x, y }) => [x, y]);
+  const before = await positions();
+  await approve.tap();
+
+  const expectLoading = async () => {
+    await expect(loading.locator('.ll-frontend-loading-image')).toBeVisible();
+    await expect(loading.locator('.ll-frontend-loading-title')).toBeVisible();
+    await expect(loading.locator('.ll-waveform-container')).toBeVisible();
+    await expect(page.locator('.ll-review-file[data-post-id="101"]')).toBeHidden();
+    await expect(page.locator('.ll-recordings-list.is-active .ll-queue-status')).toBeHidden();
+    await expect(page.locator('#ll-processor-status')).toBeHidden();
+    await expect(loading.locator('.ll-delete-review-btn')).toBeDisabled();
+    await expect(loading.locator('.ll-file-trim')).toBeDisabled();
+    await expect(page.locator('.ll-recordings-list.is-active .ll-queue-page-next')).toBeDisabled();
+    for (const button of [play, approve]) {
+      await expect(button).toBeVisible();
+      await expect(button).toBeDisabled();
+      const rgb = await button.evaluate(el => getComputedStyle(el).backgroundColor.match(/\d+/g).slice(0, 3).map(Number));
+      expect(Math.max(...rgb) - Math.min(...rgb)).toBeLessThan(25);
+    }
+    expect(await positions()).toEqual(before);
+  };
+
+  await expectLoading();
+  await page.touchscreen.tap(...before[1]);
+  await expect(page.locator('.ll-frontend-queue-progress').getByText('1/2', { exact: true })).toBeVisible();
+  await page.evaluate(() => window.releaseNextPage());
+  await expect.poll(() => page.evaluate(() => typeof window.releaseNextDecode)).toBe('function');
+  await expectLoading();
+  await page.evaluate(() => window.releaseNextDecode());
+  await expect(loading).toHaveCount(0);
+  await expect(review).toHaveAttribute('data-post-id', '102');
+  await expect(review.getByRole('slider', { name: 'Trim start' })).toBeVisible();
+  await expect(play).toBeEnabled();
+  await expect(approve).toBeEnabled();
+  expect(await positions()).toEqual(before);
+  const image = review.locator('img.ll-review-thumbnail');
+  await expect(image).toHaveClass(/ll-frontend-placeholder/);
+  const imageSlot = await image.boundingBox();
+  releaseImage();
+  await expect(image).not.toHaveClass(/ll-frontend-placeholder/);
+  expect(await image.evaluate(el => el.complete && el.naturalWidth > 0)).toBe(true);
+  expect(await image.boundingBox()).toEqual(imageSlot);
+  expect(await positions()).toEqual(before);
+  expect(await page.evaluate(() => window.processorCalls.save.map(save => save.id))).toEqual([101]);
+  await expect.poll(() => getPlaybackAttempts(page)).toEqual([{ id: 101, clip: true }, { id: 102, clip: true }]);
 });
 
 test('the original Approve tap still approves the next recording when the previous upload finishes', async ({ page }) => {

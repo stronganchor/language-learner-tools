@@ -1098,6 +1098,11 @@
             return;
         }
 
+        if (frontendWordsetId && list.dataset.loading === 'true') {
+            showFrontendLoading(list);
+            return;
+        }
+
         // Support fixture/legacy markup that already contains server-rendered cards.
         if (!list.querySelector('.ll-queue-items')) {
             wireRecordingCheckboxes(list);
@@ -1218,13 +1223,12 @@
         if (frontendWordsetId) {
             list.dataset.page = String(page);
             list.dataset.cursor = requestCursor;
-            const status = document.getElementById('ll-processor-status');
-            if (status) status.style.display = 'none';
+            showFrontendLoading(list);
         }
         clearSelections();
         items.innerHTML = '';
         items.setAttribute('aria-busy', 'true');
-        if (pagination) {
+        if (pagination && !frontendWordsetId) {
             pagination.hidden = true;
         }
         setQueueStatus(list, t('queueLoading', 'Loading recordings...'), 'loading');
@@ -1253,21 +1257,7 @@
             } else {
                 cursorMap.delete(currentPage + 1);
             }
-            const previous = list.querySelector('.ll-queue-page-previous');
-            const next = list.querySelector('.ll-queue-page-next');
-            const pageLabel = list.querySelector('.ll-queue-page-label');
-            if (previous) {
-                previous.disabled = currentPage <= 1;
-            }
-            if (next) {
-                next.disabled = !hasMore;
-            }
-            if (pageLabel) {
-                pageLabel.textContent = formatText(t('queuePageTemplate', 'Page %d'), [currentPage]);
-            }
-            if (pagination) {
-                pagination.hidden = currentPage <= 1 && !hasMore;
-            }
+            updateQueuePagination(list, currentPage, hasMore);
             if (frontendWordsetId) {
                 list.dataset.hasMore = hasMore ? 'true' : 'false';
                 const recording = recordings[0];
@@ -1320,12 +1310,29 @@
 
             return data;
         } catch (error) {
+            if (pagination) pagination.hidden = true;
             setQueueStatus(list, t('queueLoadFailed', 'Could not load recordings. Please try again.'), 'error');
             return null;
         } finally {
             list.dataset.loading = 'false';
             items.removeAttribute('aria-busy');
+            if (frontendWordsetId && tab === state.activeTab && !state.processing && !state.reviewData.size) {
+                resetFrontendReview();
+            }
         }
+    }
+
+    function updateQueuePagination(list, page, hasMore, loading = false) {
+        const pagination = list.querySelector('.ll-queue-pagination');
+        if (!pagination) return;
+        const previous = pagination.querySelector('.ll-queue-page-previous');
+        const next = pagination.querySelector('.ll-queue-page-next');
+        const label = pagination.querySelector('.ll-queue-page-label');
+        if (previous) previous.disabled = loading || page <= 1;
+        if (next) next.disabled = loading || !hasMore;
+        const text = formatText(t('queuePageTemplate', 'Page %d'), [page]);
+        if (label && label.textContent !== text) label.textContent = text;
+        pagination.hidden = page <= 1 && !hasMore;
     }
 
     function frontendNavigationBlocked() {
@@ -1392,15 +1399,12 @@
         const statusText = status?.querySelector('.ll-status-text');
         const options = { ...state.globalOptions };
 
+        showFrontendLoading(activeList);
         setProcessingState(true);
         if (button) button.disabled = true;
         if (items) items.hidden = true;
         activeList?.setAttribute('aria-busy', 'true');
-        if (status) status.style.display = 'block';
-        if (statusText) statusText.textContent = t('frontendProcessing', 'Preparing preview…');
-        if (status) status.classList.remove('is-error');
         activeList?.querySelector('audio')?.pause();
-        announceDeleteStatus('');
         try {
             const originalBuffer = (preloadedBuffer && await preloadedBuffer) || await decodeAudioFile(recording.audioUrl);
             if (dialogClosed()) return;
@@ -1427,6 +1431,7 @@
             if (status) status.style.display = 'block';
         } finally {
             activeList?.removeAttribute('aria-busy');
+            if (activeList) updateQueuePagination(activeList, Number(activeList.dataset.page), activeList.dataset.hasMore === 'true');
             if (button) button.disabled = false;
             setProcessingState(false);
             updateReviewSaveButton();
@@ -1590,7 +1595,7 @@
         document.addEventListener('click', (e) => {
             const queueList = e.target.closest ? e.target.closest('.ll-recordings-list') : null;
             if (frontendWordsetId && queueList && e.target.closest('.ll-queue-pagination, .ll-queue-retry')) {
-                if (frontendNavigationBlocked() || !confirmDiscardFrontendReview()) return;
+                if (!e.target.closest('button:enabled') || frontendNavigationBlocked() || !confirmDiscardFrontendReview()) return;
                 resetFrontendReview();
             }
             if (e.target.closest && e.target.closest('.ll-queue-retry')) {
@@ -2005,6 +2010,62 @@
         return gatedAvg;
     }
 
+    // The page request and audio decode share one loading card. Inactive tab
+    // prefetches must never replace the editor the reviewer is using.
+    function showFrontendLoading(list) {
+        const dialog = state.frontendDialog;
+        if (!dialog?.hasAttribute('open') || !list || list.dataset.tab !== state.activeTab) return;
+        const review = dialog.querySelector('#ll-review-interface');
+        const files = dialog.querySelector('#ll-review-files-container');
+        if (!review || !files) return;
+        updateQueuePagination(list, Number(list.dataset.page), list.dataset.hasMore !== 'false', true);
+        if (review.classList.contains('is-loading')) return;
+
+        const status = dialog.querySelector('#ll-processor-status');
+        if (status) {
+            status.style.display = 'none';
+            status.classList.remove('is-error');
+        }
+        const card = document.createElement('div');
+        card.className = 'll-review-file';
+        const type = '<span class="ll-frontend-placeholder ll-frontend-loading-type" aria-hidden="true"></span>';
+        card.innerHTML = `
+            <div class="ll-review-header">
+                <div class="ll-review-title-section" aria-hidden="true">
+                    <span class="ll-review-thumbnail ll-frontend-placeholder ll-frontend-loading-image"></span>
+                    <div class="ll-review-title-info">
+                        <span class="ll-frontend-placeholder ll-frontend-loading-title"></span>
+                        <span class="ll-frontend-placeholder ll-frontend-loading-translation"></span>
+                        <span class="ll-frontend-placeholder ll-frontend-loading-meta"></span>
+                    </div>
+                </div>
+                ${renderReviewHeaderActions('', state.globalOptions, type)}
+            </div>
+            <div class="ll-waveform-container ll-frontend-placeholder" aria-hidden="true">
+                <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round">
+                    <path d="M4 17v6 M12 10v20 M20 4v32 M28 12v16 M36 16v8"/>
+                </svg>
+            </div>
+            <div class="ll-playback-controls">${renderFrontendAudioButton()}</div>`;
+        const split = list.querySelector('.ll-split-word-link');
+        if (split) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = split.textContent.trim();
+            card.querySelector('.ll-review-header-actions').append(button);
+        }
+        card.querySelectorAll('button, input').forEach(control => {
+            control.disabled = true;
+            control.removeAttribute('data-post-id');
+        });
+        files.replaceChildren(card);
+        files.setAttribute('aria-busy', 'true');
+        review.classList.add('is-loading');
+        review.style.display = 'flex';
+        announceReviewSaveStatus(t('frontendProcessing', 'Preparing preview…'));
+        updateReviewSaveButton();
+    }
+
     function showReviewInterface() {
         const reviewInterface = document.getElementById('ll-review-interface');
         const container = document.getElementById('ll-review-files-container');
@@ -2012,6 +2073,8 @@
 
         state.retryingSaves = false;
         announceReviewSaveStatus('');
+        reviewInterface.classList.remove('is-loading');
+        container.removeAttribute('aria-busy');
         updateReviewSaveButton();
         container.innerHTML = '';
 
@@ -2036,6 +2099,38 @@
             reviewInterface.style.display = 'block';
             reviewInterface.scrollIntoView({ behavior: 'smooth' });
         }
+    }
+
+    function renderReviewHeaderActions(postId, options, recordingTypeSelect) {
+        const canSkip = !frontendWordsetId || getQueueList(state.activeTab)?.dataset.hasMore === 'true';
+        const skipLabel = frontendWordsetId ? t('frontendSkip', 'Skip') : t('removeFromBatchButton', 'Remove');
+        const skipTitle = frontendWordsetId ? t('frontendSkipTitle', 'Move to the end of this queue') : t('removeFromBatchTitle', 'Remove from this batch');
+        return `<div class="ll-review-header-actions">
+            <div class="ll-file-options">
+                <label>
+                    <input type="checkbox" class="ll-file-trim" ${options.enableTrim ? 'checked' : ''}>
+                    ${escapeHtml(t('trimLabel', 'Trim'))}
+                </label>
+                <label>
+                    <input type="checkbox" class="ll-file-noise" ${options.enableNoise ? 'checked' : ''}${frontendWordsetId && !(window.OfflineAudioContext || window.webkitOfflineAudioContext) ? ' disabled' : ''}>
+                    ${escapeHtml(t('noiseReductionLabel', 'Noise Reduction'))}
+                </label>
+                <label>
+                    <input type="checkbox" class="ll-file-loudness" ${options.enableLoudness ? 'checked' : ''}>
+                    ${escapeHtml(t('loudnessLabel', 'Loudness'))}
+                </label>
+            </div>
+            <div class="ll-review-options">
+                ${recordingTypeSelect}
+            </div>
+            ${canSkip ? `<button class="ll-btn-secondary ll-remove-review-btn" data-post-id="${postId}" type="button" title="${escapeHtml(skipTitle)}">${escapeHtml(skipLabel)}</button>` : ''}
+            <button class="button button-link-delete ll-delete-review-btn" type="button" data-post-id="${postId}" title="${escapeHtml(t('deleteRecordingTitle', 'Delete this recording'))}">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                    <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
+                </svg>
+                ${escapeHtml(t('deleteRecordingButton', 'Delete'))}
+            </button>
+        </div>`;
     }
 
     function createReviewFileElement(postId, data) {
@@ -2072,9 +2167,6 @@
         const translationText = String(recording.translationText || '').trim();
         const storeInTitle = typeof recording.storeInTitle === 'boolean' ? recording.storeInTitle : true;
         const translationHidden = translationText === '' ? ' hidden' : '';
-        const canSkip = !frontendWordsetId || getQueueList(state.activeTab)?.dataset.hasMore === 'true';
-        const skipLabel = frontendWordsetId ? t('frontendSkip', 'Skip') : t('removeFromBatchButton', 'Remove');
-        const skipTitle = frontendWordsetId ? t('frontendSkipTitle', 'Move to the end of this queue') : t('removeFromBatchTitle', 'Remove from this batch');
         const playbackHtml = frontendWordsetId ? renderFrontendAudioButton() : '<audio controls preload="metadata"></audio>';
         const translationHtml = `<span class="ll-recording-translation-text" dir="auto"${translationHidden}>${escapeHtml(translationText)}</span>`;
         const wordDisplay = frontendWordsetId
@@ -2147,32 +2239,7 @@
                         </div>
                     </div>
                 </div>
-                <div class="ll-review-header-actions">
-                    <div class="ll-file-options">
-                        <label>
-                            <input type="checkbox" class="ll-file-trim" ${options.enableTrim ? 'checked' : ''}>
-                            ${escapeHtml(t('trimLabel', 'Trim'))}
-                        </label>
-                        <label>
-                            <input type="checkbox" class="ll-file-noise" ${options.enableNoise ? 'checked' : ''}${frontendWordsetId && !(window.OfflineAudioContext || window.webkitOfflineAudioContext) ? ' disabled' : ''}>
-                            ${escapeHtml(t('noiseReductionLabel', 'Noise Reduction'))}
-                        </label>
-                        <label>
-                            <input type="checkbox" class="ll-file-loudness" ${options.enableLoudness ? 'checked' : ''}>
-                            ${escapeHtml(t('loudnessLabel', 'Loudness'))}
-                        </label>
-                    </div>
-                    <div class="ll-review-options">
-                        ${recordingTypeSelect}
-                    </div>
-                    ${canSkip ? `<button class="ll-btn-secondary ll-remove-review-btn" data-post-id="${postId}" type="button" title="${escapeHtml(skipTitle)}">${escapeHtml(skipLabel)}</button>` : ''}
-                    <button class="button button-link-delete ll-delete-review-btn" type="button" data-post-id="${postId}" title="${escapeHtml(t('deleteRecordingTitle', 'Delete this recording'))}">
-                        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
-                            <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
-                        </svg>
-                        ${escapeHtml(t('deleteRecordingButton', 'Delete'))}
-                    </button>
-                </div>
+                ${renderReviewHeaderActions(postId, options, recordingTypeSelect)}
             </div>
             <p class="ll-review-save-error"${frontendWordsetId ? ' role="alert"' : ''} hidden></p>
             <div class="ll-waveform-container" data-post-id="${postId}">
@@ -2220,6 +2287,16 @@
     }
 
     function configureFrontendReview(review) {
+        // A slow thumbnail can finish after the clip is ready. Reserve its slot
+        // without making the reviewer wait for an optional image.
+        const image = review.querySelector('.ll-review-thumbnail');
+        if (image && !image.complete) {
+            const finish = () => image.classList.remove('ll-frontend-placeholder');
+            image.classList.add('ll-frontend-placeholder');
+            image.addEventListener('load', finish, { once: true });
+            image.addEventListener('error', finish, { once: true });
+        }
+
         // Keep retry messages with the scrollable details, above the fixed tap targets.
         const feedback = state.frontendDialog?.querySelector('.ll-frontend-upload-feedback');
         if (feedback) review.querySelector('.ll-review-header').prepend(feedback);
@@ -3349,6 +3426,9 @@
             if (audio.src.startsWith('blob:')) URL.revokeObjectURL(audio.src);
         });
         files?.replaceChildren();
+        files?.removeAttribute('aria-busy');
+        review?.classList.remove('is-loading');
+        announceReviewSaveStatus('');
         state.reviewData.clear();
         state.retryingSaves = false;
         if (review) review.style.display = 'none';
