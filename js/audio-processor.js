@@ -11,6 +11,7 @@
         frontendDialog: null,
         frontendProgress: null,
         frontendLookahead: null,
+        deferring: false,
         frontendUploads: new Map(),
         frontendUploadRunning: false,
         reviewData: new Map(),
@@ -602,7 +603,7 @@
             dialog.setAttribute('open', '');
         };
         close?.addEventListener('click', (event) => {
-            if (state.saving || state.deleting || state.wordSavingWordIds.size || !confirmDiscardFrontendReview()) {
+            if (state.deferring || state.saving || state.deleting || state.wordSavingWordIds.size || !confirmDiscardFrontendReview()) {
                 event.preventDefault();
                 return;
             }
@@ -1598,7 +1599,7 @@
             } else if (e.target.classList.contains('ll-remove-review-btn') || e.target.closest('.ll-remove-review-btn')) {
                 const btn = e.target.classList.contains('ll-remove-review-btn') ? e.target : e.target.closest('.ll-remove-review-btn');
                 const postId = parseInt(btn.dataset.postId);
-                if (frontendWordsetId) leaveFrontendReview(true);
+                if (frontendWordsetId) deferFrontendRecording(postId);
                 else removeReviewRecording(postId);
             } else if (e.target.classList.contains('ll-delete-review-btn') || e.target.closest('.ll-delete-review-btn')) {
                 const btn = e.target.classList.contains('ll-delete-review-btn') ? e.target : e.target.closest('.ll-delete-review-btn');
@@ -2052,7 +2053,7 @@
         const translationHidden = translationText === '' ? ' hidden' : '';
         const canSkip = !frontendWordsetId || getQueueList(state.activeTab)?.dataset.hasMore === 'true';
         const skipLabel = frontendWordsetId ? t('frontendSkip', 'Skip') : t('removeFromBatchButton', 'Remove');
-        const skipTitle = frontendWordsetId ? skipLabel : t('removeFromBatchTitle', 'Remove from this batch');
+        const skipTitle = frontendWordsetId ? t('frontendSkipTitle', 'Move to the end of this queue') : t('removeFromBatchTitle', 'Remove from this batch');
         const playbackHtml = frontendWordsetId ? renderFrontendAudioButton() : '<audio controls preload="metadata"></audio>';
         const translationHtml = `<span class="ll-recording-translation-text" dir="auto"${translationHidden}>${escapeHtml(translationText)}</span>`;
         const wordDisplay = frontendWordsetId
@@ -3365,12 +3366,63 @@
             editor.querySelector('.ll-word-translation-input').value.trim() !== values.translationText;
     }
 
-    function leaveFrontendReview(skip = false) {
+    function leaveFrontendReview() {
         if (frontendNavigationBlocked() || !confirmDiscardFrontendReview()) return;
-
         resetFrontendReview();
-        if (skip) browseFrontendRecording(true);
-        else getQueueList(state.activeTab)?.querySelector('.ll-frontend-process-recording')?.focus({ preventScroll: true });
+        getQueueList(state.activeTab)?.querySelector('.ll-frontend-process-recording')?.focus({ preventScroll: true });
+    }
+
+    async function deferFrontendRecording(postId) {
+        const data = state.reviewData.get(postId);
+        const row = reviewSaveRow(postId);
+        if (!data || !row || frontendNavigationBlocked() || !confirmDiscardFrontendReview()) return;
+
+        const tab = state.activeTab;
+        const error = row.querySelector('.ll-review-save-error');
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), queueRequestTimeoutMs);
+        state.deferring = true;
+        setProcessingState(true);
+        updateReviewSaveButton();
+        row.inert = true;
+        row.setAttribute('aria-busy', 'true');
+        try {
+            const response = await fetch(window.llAudioProcessor.ajaxUrl, {
+                method: 'POST',
+                body: scopedRequestParams({
+                    action: 'll_audio_processor_defer_recording',
+                    nonce: window.llAudioProcessor.nonce,
+                    tab,
+                    post_id: String(postId),
+                    save_base: data.recording.saveBase
+                }),
+                signal: controller.signal
+            });
+            const result = await response.json();
+            if (!response.ok || !result?.success || Number(result.data?.id) !== postId) {
+                throw new Error('defer_failed');
+            }
+        } catch {
+            if (error) {
+                error.classList.add('ll-frontend-skip-error');
+                error.textContent = t('frontendSkipFailed', 'Could not skip this recording. Try again or refresh the queue.');
+                error.hidden = false;
+            }
+            return;
+        } finally {
+            window.clearTimeout(timeout);
+            row.inert = false;
+            row.removeAttribute('aria-busy');
+            state.deferring = false;
+            setProcessingState(false);
+            updateReviewSaveButton();
+        }
+
+        // Its successor now occupies this slot. The prefetched page may still
+        // say it was last, hiding the recording we just moved to the end.
+        state.frontendLookahead = null;
+        resetFrontendReview();
+        browseFrontendRecording(false);
     }
 
     function initFrontendUploadFeedback(dialog) {

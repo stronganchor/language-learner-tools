@@ -87,6 +87,70 @@ final class AudioProcessorFrontendQueueTest extends LL_Tools_TestCase
         }
     }
 
+    private function skipRequest(int $id, string $tab = 'queue', array $overrides = []): array
+    {
+        return $this->runRequest('ll_audio_processor_defer_recording_handler', $overrides + [
+            'nonce' => wp_create_nonce(ll_audio_processor_nonce_action($this->wordset)),
+            'wordset_id' => (string) $this->wordset,
+            'post_id' => (string) $id,
+            'tab' => $tab,
+            'save_base' => hash('sha256', get_post_meta($id, 'audio_file_path', true)),
+        ]);
+    }
+
+    public function test_skip_rotates_only_the_requested_tab_without_changing_queue_membership(): void
+    {
+        $parent = $this->createWord($this->wordset);
+        $old = $this->createAudio($parent, true);
+        $first = $this->createAudio($parent, true);
+        $second = $this->createAudio($this->createWord($this->wordset), true);
+        $again = $this->createAudio($parent, false);
+        $before = ll_audio_processor_get_queue_counts($this->wordset);
+        $date = get_post($second)->post_date;
+        $original = get_post_meta($second, 'audio_file_path', true);
+        $response = $this->skipRequest($second);
+        $this->assertTrue($response['success']);
+        $this->assertSame($second, $response['data']['id']);
+        $this->assertSame($first, ll_audio_processor_get_queue_page('queue', 1, null, '', $this->wordset)['recordings'][0]['id']);
+        $this->assertTrue($this->skipRequest($first)['success']);
+        $page = ll_audio_processor_get_queue_page('queue', 1, null, '', $this->wordset);
+        $this->assertSame($second, $page['recordings'][0]['id']);
+        $this->assertTrue($this->skipRequest($second)['success']);
+        $this->assertSame($first, ll_audio_processor_get_queue_page('queue', 1, null, '', $this->wordset)['recordings'][0]['id']);
+        $this->assertTrue($this->skipRequest($old, 'duplicates')['success']);
+        $this->assertTrue($this->skipRequest($again, 'reprocess')['success']);
+        $this->assertSame($before, ll_audio_processor_get_queue_counts($this->wordset));
+        $this->assertSame($date, get_post($second)->post_date);
+        $this->assertSame('draft', get_post_status($second));
+        $this->assertSame('1', get_post_meta($second, '_ll_needs_audio_processing', true));
+        $this->assertSame($original, get_post_meta($second, 'audio_file_path', true));
+        $fresh = $this->createAudio($this->createWord($this->wordset), true);
+        $this->assertSame($fresh, ll_audio_processor_get_queue_page('queue', 1, null, '', $this->wordset)['recordings'][0]['id']);
+    }
+
+    public function test_skip_rejects_stale_or_unauthorized_requests(): void
+    {
+        $audio = $this->createAudio($this->createWord($this->wordset), true);
+        $other = $this->createAudio($this->createWord($this->otherWordset), true);
+        $this->assertFalse($this->skipRequest($other)['success']);
+        $this->assertFalse($this->skipRequest($audio, 'queue', ['nonce' => 'invalid'])['success']);
+        $this->assertFalse($this->skipRequest($audio, 'queue', ['save_base' => str_repeat('a', 64)])['success']);
+        foreach (['other', 'duplicates', 'reprocess'] as $tab) {
+            $this->assertFalse($this->skipRequest($audio, $tab)['success']);
+        }
+        $lease = ll_audio_processor_acquire_delete_lock($audio);
+        try {
+            $this->assertFalse($this->skipRequest($audio)['success']);
+        } finally {
+            ll_audio_processor_release_delete_lock($lease);
+        }
+        $key = ll_audio_processor_skip_key($this->wordset, 'queue');
+        $this->assertSame('', get_post_meta($other, $key, true));
+        $this->assertSame('', get_post_meta($audio, $key, true));
+        wp_set_current_user(self::factory()->user->create(['role' => 'subscriber']));
+        $this->assertFalse($this->skipRequest($audio)['success']);
+    }
+
     public function test_pending_probe_ignores_other_wordsets_and_processed_sources(): void
     {
         $word = $this->createWord($this->wordset);

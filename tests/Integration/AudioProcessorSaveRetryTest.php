@@ -40,6 +40,8 @@ final class AudioProcessorSaveRetryTest extends LL_Tools_TestCase
         update_post_meta($recording['id'], '_ll_needs_audio_processing', '1');
         update_post_meta($recording['id'], '_ll_needs_audio_review', '1');
         delete_post_meta($recording['id'], LL_TOOLS_AUDIO_PROCESSING_SETTINGS_META_KEY);
+        $skip = ll_audio_processor_skip_key(12, 'queue');
+        update_post_meta($recording['id'], $skip, 100);
         $block_queue_update = static function ($delete, int $post_id, string $key) use ($recording) {
             return $post_id === $recording['id'] && $key === '_ll_needs_audio_processing' ? false : $delete;
         };
@@ -49,6 +51,7 @@ final class AudioProcessorSaveRetryTest extends LL_Tools_TestCase
             $this->assertFalse($unconfirmed['success']);
             $this->assertSame('audio_processor_save_unconfirmed', $unconfirmed['data']['code']);
             $this->assertSame('1', get_post_meta($recording['id'], '_ll_needs_audio_processing', true));
+            $this->assertSame('100', get_post_meta($recording['id'], $skip, true));
         } finally {
             remove_filter('delete_post_metadata', $block_queue_update, 10);
         }
@@ -61,6 +64,7 @@ final class AudioProcessorSaveRetryTest extends LL_Tools_TestCase
         $this->assertSame($receipt['processing_settings'], get_post_meta($recording['id'], LL_TOOLS_AUDIO_PROCESSING_SETTINGS_META_KEY, true));
         $this->assertFalse(metadata_exists('post', $recording['id'], '_ll_needs_audio_processing'));
         $this->assertFalse(metadata_exists('post', $recording['id'], '_ll_needs_audio_review'));
+        $this->assertFalse(metadata_exists('post', $recording['id'], $skip));
         $this->assertFalse(ll_audio_processor_delete_lock_is_active($recording['id']));
     }
 

@@ -31,8 +31,10 @@ function queuePanel(tab, active = false) {
 
 async function mountProcessor(page, {
   workTab = 'queue',
+  queueSize = 2,
   pendingTotal = null,
   interruptFirstCount = false,
+  interruptFirstDefer = false,
   blockFirstPlay = false,
   interruptFirstSave = true,
   holdFirstSave = false,
@@ -86,7 +88,7 @@ async function mountProcessor(page, {
 
   await page.addStyleTag({ path: path.join(assets, 'css/language-learner-tools.css') });
   await page.addStyleTag({ path: path.join(assets, 'css/audio-processor.css') });
-  await page.evaluate(({ workTab, interruptFirstCount, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, withSplitWord, i18n }) => {
+  await page.evaluate(({ workTab, queueSize, interruptFirstCount, interruptFirstDefer, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, withSplitWord, i18n }) => {
     class AudioBufferFixture {
       constructor(length, sampleRate, withSignal = false) {
         this.length = length;
@@ -135,7 +137,7 @@ async function mountProcessor(page, {
       recordingTypeIcons: {},
       i18n,
     };
-    window.processorCalls = { counts: [], queue: [], audio: [], save: [], play: [], edit: [] };
+    window.processorCalls = { counts: [], queue: [], audio: [], save: [], defer: [], play: [], edit: [] };
     HTMLMediaElement.prototype.play = function () {
       const reviewFile = this.closest('.ll-review-file');
       window.processorCalls.play.push({
@@ -152,14 +154,18 @@ async function mountProcessor(page, {
     const recordings = [
       { id: 101, title: 'First recording', wordText: 'First recording', translationText: 'Birinci', parentWordId: 501 },
       { id: 102, title: 'Second recording', wordText: 'Second recording', translationText: 'İkinci', parentWordId: 502 },
-    ].map(recording => ({
+      { id: 103, title: 'Third recording', wordText: 'Third recording', translationText: 'Üçüncü', parentWordId: 503 },
+    ].slice(0, queueSize).map((recording, index) => ({
       ...recording,
       audioUrl: '/fake-audio-' + recording.id + '.wav',
       recordingType: 'isolation',
-      saveBase: 'b'.repeat(64),
+      saveBase: 'abc'[index].repeat(64),
       categories: ['Test'],
       wordsets: [],
     }));
+    // A keyset cursor still represents the old position when its recording moves.
+    const positions = new Map(recordings.map(({ id }) => [id, id]));
+    const position = recording => positions.get(recording.id);
     window.fetch = async (url, options) => {
       if (typeof url === 'string' && url.startsWith('/fake-audio-')) {
         window.processorCalls.audio.push(Number(url.match(/(\d+)\.wav$/)[1]));
@@ -180,10 +186,19 @@ async function mountProcessor(page, {
           return new Response('Unavailable', { status: 503 });
         }
         return Response.json({ success: true, data: {
-          queue: workTab === 'queue' ? 2 : 0,
-          duplicates: workTab === 'duplicates' ? 2 : 0,
+          queue: workTab === 'queue' ? recordings.length : 0,
+          duplicates: workTab === 'duplicates' ? recordings.length : 0,
           reprocess: workTab === 'reprocess' ? 1 : 0,
         } });
+      }
+      if (params.get('action') === 'll_audio_processor_defer_recording') {
+        const id = Number(params.get('post_id'));
+        window.processorCalls.defer.push({ method: options.method, ...Object.fromEntries(params) });
+        if (interruptFirstDefer && window.processorCalls.defer.length === 1) {
+          return new Response('Unavailable', { status: 503 });
+        }
+        positions.set(id, Math.max(...positions.values()) + 1);
+        return Response.json({ success: true, data: { id } });
       }
       if (params.get('action') === 'll_save_processed_audio') {
         const id = Number(params.get('post_id'));
@@ -218,11 +233,12 @@ async function mountProcessor(page, {
       if (tab === workTab) {
         queue = tab === 'reprocess' ? recordings.slice(0, 1) : recordings.filter(recording => !saved.has(recording.id));
       }
-      const remaining = cursor ? queue.filter(recording => recording.id > Number(cursor)) : queue;
+      queue.sort((a, b) => position(a) - position(b));
+      const remaining = cursor ? queue.filter(recording => position(recording) > Number(cursor)) : queue;
       const current = remaining[0];
       return Response.json({ success: true, data: {
         tab, page, perPage: 1, hasMore: remaining.length > 1,
-        nextCursor: current ? String(current.id) : '',
+        nextCursor: current ? String(position(current)) : '',
         knownCount: queue.length,
         recordings: current ? [current] : [],
         html: current ? '<div class="ll-recording-item" data-id="' + current.id + '">' +
@@ -231,7 +247,7 @@ async function mountProcessor(page, {
           '</div>' : '',
       } });
     };
-  }, { workTab, interruptFirstCount, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, withSplitWord, i18n });
+  }, { workTab, queueSize, interruptFirstCount, interruptFirstDefer, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, withSplitWord, i18n });
   await page.addScriptTag({ path: path.join(assets, 'js/audio-processor.js') });
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true })));
 }
@@ -310,6 +326,62 @@ test('phone review shows the full recording type and tapping the checkmark appro
   await approve.locator('svg').tap();
   await expect(review).toHaveAttribute('data-post-id', '102');
   await expect.poll(() => page.evaluate(() => window.processorCalls.save[0]?.recordingType)).toBe('question');
+});
+
+test('Skip moves the penultimate recording behind the prefetched last one without approving it', async ({ page }) => {
+  await mountProcessor(page, { queueSize: 3 });
+  const review = await expectFirstTrimEditor(page);
+  const dialog = page.getByRole('dialog');
+  const next = dialog.getByRole('button', { name: 'Next', exact: true });
+  const previous = dialog.getByRole('button', { name: 'Previous', exact: true });
+  await next.tap();
+  await expect(review).toHaveAttribute('data-post-id', '102');
+  // The old last page says hasMore=false. Reusing it would strand the skipped recording.
+  await expect.poll(() => page.evaluate(() => window.processorCalls.audio)).toContain(103);
+  await review.getByRole('button', { name: 'Skip', exact: true }).tap();
+  await expect(review).toHaveAttribute('data-post-id', '103');
+  await expect(next).toBeEnabled();
+  const calls = await page.evaluate(() => window.processorCalls);
+  expect(calls.defer).toHaveLength(1);
+  expect(calls.defer[0]).toMatchObject({
+    method: 'POST', nonce: 'frontend-test-nonce', wordset_id: '78',
+    post_id: '102', tab: 'queue', save_base: 'b'.repeat(64),
+  });
+  expect(calls.queue.filter(call => call.page === 2 && call.cursor === '101')).toHaveLength(2);
+  await next.tap();
+  await expect(review).toHaveAttribute('data-post-id', '102');
+  await expect(next).toBeDisabled();
+  await previous.tap();
+  await expect(review).toHaveAttribute('data-post-id', '103');
+  await previous.tap();
+  await expect(review).toHaveAttribute('data-post-id', '101');
+  await next.tap();
+  await expect(review).toHaveAttribute('data-post-id', '103');
+  await expect(dialog.locator('.ll-frontend-queue-progress progress')).toHaveAttribute('value', '0');
+  await expect(dialog.locator('.ll-frontend-queue-progress progress')).toHaveAttribute('max', '3');
+  expect(await page.evaluate(() => window.processorCalls.save)).toEqual([]);
+});
+
+test('a failed Skip keeps the same duplicate available to retry', async ({ page }) => {
+  await mountProcessor(page, {
+    workTab: 'duplicates', interruptFirstDefer: true, i18n: { frontendSkipFailed: 'Could not skip this take.' },
+  });
+  const review = await expectFirstTrimEditor(page);
+  const skip = review.getByRole('button', { name: 'Skip', exact: true });
+  await skip.tap();
+  const error = page.locator('.ll-frontend-skip-error');
+  await expect(error).toBeVisible();
+  await expect(error).toHaveText('Could not skip this take.');
+  await expect(review).toHaveAttribute('data-post-id', '101');
+  await expect(skip).toBeEnabled();
+  await skip.tap();
+  await expect(review).toHaveAttribute('data-post-id', '102');
+  await expect(error).toBeHidden();
+  const calls = await page.evaluate(() => window.processorCalls);
+  expect(calls.defer).toHaveLength(2);
+  expect(calls.defer[0]).toMatchObject({ post_id: '101', tab: 'duplicates', wordset_id: '78' });
+  expect(calls.defer[1]).toEqual(calls.defer[0]);
+  expect(calls.save).toEqual([]);
 });
 
 test('tapping X and pressing Escape follow the close link supplied by the wordset page', async ({ page }) => {
