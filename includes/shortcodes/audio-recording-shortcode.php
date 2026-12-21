@@ -1640,6 +1640,9 @@ function ll_audio_recording_interface_shortcode($atts) {
             'uncategorized' => __('Uncategorized', 'll-tools-text-domain'),
             'no_blob' => __('No audio blob to submit', 'll-tools-text-domain'),
             'microphone_error' => __('Error: Could not access microphone', 'll-tools-text-domain'),
+            'keep_mic_on' => __('Keep mic on between takes', 'll-tools-text-domain'),
+            'mic_ready' => __('Mic on between takes', 'll-tools-text-domain'),
+            'mic_interrupted' => __('Microphone disconnected. Try recording again.', 'll-tools-text-domain'),
             'recording_starting' => __('Starting...', 'll-tools-text-domain'),
             'processing' => __('Processing audio...', 'll-tools-text-domain'),
             'processing_ready' => __('Review the processed audio below.', 'll-tools-text-domain'),
@@ -1732,7 +1735,17 @@ function ll_audio_recording_interface_shortcode($atts) {
 
     ob_start();
     ?>
-    <?php $initial_count = is_array($images_needing_audio) ? count($images_needing_audio) : 0; ?>
+    <?php
+    $initial_count = is_array($images_needing_audio) ? count($images_needing_audio) : 0;
+    $render_keep_mic = static function (): void {
+        ?>
+        <label class="ll-keep-mic">
+            <input type="checkbox" autocomplete="off" class="ll-keep-mic-input">
+            <span class="ll-keep-mic-label" aria-live="polite"><?php esc_html_e('Keep mic on between takes', 'll-tools-text-domain'); ?></span>
+        </label>
+        <?php
+    };
+    ?>
     <?php if ($show_recorder_overview_back) : ?>
     <dialog class="ll-recorder-workspace" open aria-label="<?php esc_attr_e('Record Audio', 'll-tools-text-domain'); ?>">
     <?php else : ?>
@@ -2071,6 +2084,7 @@ function ll_audio_recording_interface_shortcode($atts) {
                                             <span id="ll-new-word-recording-timer">0:00</span>
                                         </div>
                                     </div>
+                                    <?php $render_keep_mic(); ?>
                                     <div id="ll-new-word-recording-type" class="ll-new-word-recording-type" style="display:none;" role="status" aria-live="polite">
                                         <span class="ll-new-word-recording-type-dot" aria-hidden="true"></span>
                                         <span id="ll-new-word-recording-type-label" class="ll-new-word-recording-type-label"></span>
@@ -2178,6 +2192,7 @@ function ll_audio_recording_interface_shortcode($atts) {
                     <span id="ll-recording-timer">0:00</span>
                 </div>
 
+                <?php $render_keep_mic(); ?>
                 <div id="ll-playback-controls" class="ll-playback-controls" style="display:none;">
                     <audio id="ll-playback-audio" controls></audio>
                     <div class="ll-playback-actions">
@@ -2205,6 +2220,7 @@ function ll_audio_recording_interface_shortcode($atts) {
                             <button type="button" id="ll-review-redo" class="ll-btn ll-btn-secondary" title="<?php esc_attr_e('Record again', 'll-tools-text-domain'); ?>" aria-label="<?php esc_attr_e('Record again', 'll-tools-text-domain'); ?>"></button>
                             <button type="button" id="ll-review-submit" class="ll-btn ll-btn-primary" title="<?php esc_attr_e('Save and continue', 'll-tools-text-domain'); ?>" aria-label="<?php esc_attr_e('Save and continue', 'll-tools-text-domain'); ?>"></button>
                         </div>
+                        <?php $render_keep_mic(); ?>
                     </div>
                 </div>
             </div>

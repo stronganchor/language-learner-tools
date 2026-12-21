@@ -6,6 +6,13 @@ const recorderJsSource = fs.readFileSync(
   'utf8'
 );
 
+const microphoneOption = `
+  <label class="ll-keep-mic">
+    <input type="checkbox" autocomplete="off" class="ll-keep-mic-input">
+    <span class="ll-keep-mic-label" aria-live="polite">Keep mic on between takes</span>
+  </label>
+`;
+
 function buildNewWordRecorderMarkup(options = {}) {
   const mainRecorderMarkup = options.mainRecorder ? `
       <div class="ll-recording-main" style="display:flex;">
@@ -28,6 +35,7 @@ function buildNewWordRecorderMarkup(options = {}) {
           </span>
           <span id="ll-recording-timer">0:00</span>
         </div>
+        ${microphoneOption}
         <div id="ll-playback-controls" style="display:none;">
           <audio id="ll-playback-audio" controls></audio>
           <button type="button" id="ll-redo-btn">Redo</button>
@@ -188,6 +196,7 @@ function buildNewWordRecorderMarkup(options = {}) {
                       </div>
                     </div>
 
+                    ${microphoneOption}
                     <div id="ll-new-word-recording-type" class="ll-new-word-recording-type" style="display:none;">
                       <span class="ll-new-word-recording-type-dot" aria-hidden="true"></span>
                       <span id="ll-new-word-recording-type-label"></span>
@@ -221,6 +230,7 @@ function buildNewWordRecorderMarkup(options = {}) {
               <div id="ll-review-files-container"></div>
               <button type="button" id="ll-review-redo">Redo</button>
               <button type="button" id="ll-review-submit">Save</button>
+              ${microphoneOption}
             </div>
           </div>
         </div>
@@ -483,13 +493,16 @@ async function mountNewWordRecorderFixture(page, options = {}) {
         has_more: false
       },
       category_overview: { enabled: false },
-      stop_delay_ms: 0,
+      stop_delay_ms: mountOptions.stopDelayMs || 0,
       transcribe_poll_attempts: 2,
       transcribe_poll_interval_ms: 10,
       current_user_id: 10,
       hidden_words: [],
       hidden_count: 0,
       i18n: {
+        keep_mic_on: 'Keep mic on between takes',
+        mic_ready: 'Mic on between takes',
+        mic_interrupted: 'Microphone disconnected. Try recording again.',
         category: 'Category:',
         uncategorized: 'Uncategorized',
         transcribing: 'Transcribing...',
@@ -508,5 +521,6 @@ async function mountNewWordRecorderFixture(page, options = {}) {
 }
 
 module.exports = {
+  microphoneOption,
   mountNewWordRecorderFixture
 };

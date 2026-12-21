@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
+const { microphoneOption } = require('../helpers/audio-recorder-fixture');
 
 const recorderJsSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/audio-recorder.js'),
@@ -81,6 +82,7 @@ function buildRecorderMarkup(view = 'category', fullScreen = false) {
             <span id="ll-recording-meter"></span>
             <span id="ll-recording-timer">0:00</span>
           </div>
+          ${microphoneOption}
           <div id="ll-playback-controls" class="ll-playback-controls" style="display:none;">
             <audio id="ll-playback-audio" controls></audio>
             <div class="ll-playback-actions">
@@ -973,7 +975,7 @@ test('full-screen recorder fits the picture, both languages and controls without
   for (const { width, height, label } of viewportSizes) {
     await page.setViewportSize({ width, height });
     for (const selector of ['#ll-current-image', '#ll-image-title', '#ll-image-translation', '.ll-recording-type-choices',
-      '#ll-record-btn', '#ll-skip-btn', '#ll-hide-btn', '[data-ll-recorder-category-back]']) {
+      '#ll-record-btn', '#ll-skip-btn', '#ll-hide-btn', '.ll-keep-mic', '[data-ll-recorder-category-back]']) {
       await expect(workspace.locator(selector), `${label}: ${selector}`).toBeInViewport({ ratio: 0.99 });
     }
     expect(await workspace.evaluate(dialog => dialog.scrollHeight - dialog.clientHeight), label).toBeLessThanOrEqual(1);
@@ -1002,6 +1004,7 @@ test('full-screen recorder fits the picture, both languages and controls without
     for (const selector of ['#ll-playback-audio', '#ll-redo-btn', '#ll-submit-btn']) {
       await expect(workspace.locator(selector)).toBeInViewport({ ratio: 0.99 });
     }
+    await expect(workspace.locator('#ll-record-btn')).toBeHidden();
     await workspace.locator('#ll-redo-btn').click();
     await expect(workspace.locator('#ll-record-btn')).toBeInViewport({ ratio: 0.99 });
   }

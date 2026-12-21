@@ -58,6 +58,9 @@
     let pendingRecordingStart = null;
     let pendingRecordingStop = null;
     let activeRecordingSession = null;
+    let keepMicOn = false;
+    let idleMic = null;
+    const MIC_IDLE_TIMEOUT_MS = 60000;
     let recordingContextLock = null;
     let recordingContextMutationDepth = 0;
     const discardedRecordingSessions = new WeakSet();
@@ -2408,6 +2411,7 @@
     function setHiddenWordsPanelOpen(open) {
         const el = window.llRecorder;
         if (!el || !el.hiddenPanel || !el.hiddenToggleBtn) return;
+        if (open) releaseIdleMic();
         hiddenWordsPanelOpen = !!open;
         if (el.hiddenOverlay) {
             if (hiddenWordsPanelOpen) {
@@ -2745,6 +2749,7 @@
 
     function exitNewWordMode() {
         if (isRecordingContextLocked()) return;
+        releaseIdleMic();
         const el = window.llRecorder;
         newWordMode = false;
         newWordStage = 'inactive';
@@ -3481,7 +3486,7 @@
                 const controls = getActiveControls();
                 setAudioBlob(controls.playbackAudio, currentBlob);
                 if (controls.playbackControls) controls.playbackControls.style.display = 'block';
-                if (controls.recordBtn) controls.recordBtn.style.display = 'none';
+                if (controls.recordBtn) controls.recordBtn.style.setProperty('display', 'none', 'important');
                 activeRecordingControls = controls;
             }
             syncOverlayScrollLock();
@@ -4928,6 +4933,22 @@
 
     function setupEventListeners() {
         const el = window.llRecorder;
+        document.querySelectorAll('.ll-keep-mic-input').forEach(input => {
+            input.checked = false;
+            input.addEventListener('change', () => {
+                keepMicOn = input.checked;
+                if (!keepMicOn) releaseIdleMic();
+                syncMicControls();
+            });
+        });
+        // A history or review player must not feed the next take through the speaker.
+        el.interfaceRoot?.addEventListener('play', event => {
+            if (pendingRecordingStart || mediaRecorder?.state === 'recording') event.target.pause?.();
+        }, true);
+        el.workspace?.addEventListener('close', interruptRecording);
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) interruptRecording();
+        });
         if (el.recordBtn) el.recordBtn.addEventListener('click', toggleRecording);
         if (el.redoBtn) el.redoBtn.addEventListener('click', redo);
         if (el.submitBtn) el.submitBtn.addEventListener('click', submitAndNext);
@@ -4981,6 +5002,7 @@
             // implicitly would discard a recording that has not been saved.
         });
         window.addEventListener('pagehide', event => {
+            interruptRecording();
             if (!event || event.persisted !== true) {
                 revokeRecorderBlobUrls();
                 removeNewWordRecoveryControls();
@@ -5504,12 +5526,104 @@
         }
     }
 
+    function syncMicControls() {
+        const text = idleMic ? i18n.mic_ready : i18n.keep_mic_on;
+        document.querySelectorAll('.ll-keep-mic-input').forEach(input => {
+            input.checked = keepMicOn;
+            const label = input.closest('.ll-keep-mic');
+            label.classList.toggle('is-ready', !!idleMic);
+            const caption = label.querySelector('.ll-keep-mic-label');
+            if (text && caption.textContent !== text) caption.textContent = text;
+        });
+    }
+
+    function closeMic(stream) {
+        stream?.getTracks().forEach(track => track.stop());
+    }
+
+    function watchMic(stream, onInterrupt) {
+        const tracks = stream.getTracks();
+        tracks.forEach(track => {
+            track.addEventListener?.('ended', onInterrupt);
+            track.addEventListener?.('mute', onInterrupt);
+        });
+        return () => tracks.forEach(track => {
+            track.removeEventListener?.('ended', onInterrupt);
+            track.removeEventListener?.('mute', onInterrupt);
+        });
+    }
+
+    function usableMic(stream) {
+        return stream.active !== false && stream.getTracks().some(track =>
+            track.readyState !== 'ended' && !track.muted && track.enabled !== false
+        );
+    }
+
+    // Only the input stream can outlive a take. Never reuse a recorder or its chunks.
+    function releaseIdleMic(reuse = false) {
+        if (!idleMic) return null;
+        const { stream, timer, unwatch } = idleMic;
+        idleMic = null;
+        clearTimeout(timer);
+        unwatch();
+        syncMicControls();
+        if (reuse && keepMicOn && !document.hidden && usableMic(stream)) return stream;
+        closeMic(stream);
+        return null;
+    }
+
+    function parkMic(stream) {
+        if (!keepMicOn || document.hidden || !usableMic(stream)) {
+            closeMic(stream);
+            return;
+        }
+        const release = () => {
+            if (idleMic?.stream === stream) releaseIdleMic();
+        };
+        idleMic = {
+            stream,
+            unwatch: watchMic(stream, release),
+            timer: window.setTimeout(release, MIC_IDLE_TIMEOUT_MS),
+        };
+        syncMicControls();
+    }
+
+    async function requestMicrophone(token) {
+        try {
+            // Prefer natural speech without phone-call gain ramps or speech gates.
+            return await navigator.mediaDevices.getUserMedia({ audio: {
+                autoGainControl: { ideal: false },
+                noiseSuppression: { ideal: false },
+                echoCancellation: { ideal: false },
+            } });
+        } catch (error) {
+            // Older implementations can reject the constraints object. Never retry a denial.
+            if (pendingRecordingStart?.token !== token || document.hidden ||
+                !['OverconstrainedError', 'ConstraintNotSatisfiedError', 'TypeError'].includes(error?.name)) {
+                throw error;
+            }
+            return navigator.mediaDevices.getUserMedia({ audio: true });
+        }
+    }
+
+    function interruptRecording() {
+        releaseIdleMic();
+        if (pendingRecordingStart) {
+            resetRecordingState();
+        } else if (activeRecordingSession && !activeRecordingSession.finished) {
+            // Preserve the part already recorded for review, even when interrupted mid-tail.
+            clearPendingRecordingStop();
+            stopRecordingNow(activeRecordingSession.controls, true);
+        }
+    }
+
     async function startRecording() {
         const controls = getActiveControls();
-        if (!controls || !controls.recordBtn) return;
+        if (!controls || !controls.recordBtn || document.hidden) return;
 
         const startupToken = beginRecordingStartup(controls);
         if (!startupToken) return;
+        window.llRecorder.interfaceRoot?.querySelectorAll('audio').forEach(audio => audio.pause());
 
         let typeReadiness;
         try {
@@ -5536,12 +5650,15 @@
         let stream = null;
 
         try {
-            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            stream = releaseIdleMic(true) || await requestMicrophone(startupToken);
 
             if (!pendingRecordingStart || pendingRecordingStart.token !== startupToken) {
-                if (stream && typeof stream.getTracks === 'function') {
-                    stream.getTracks().forEach(track => track.stop());
-                }
+                closeMic(stream);
+                return;
+            }
+            if (document.hidden) {
+                closeMic(stream);
+                resetRecordingState();
                 return;
             }
 
@@ -5586,6 +5703,8 @@
                 stream,
                 chunks: sessionChunks,
                 controls,
+                finished: false,
+                unwatch: watchMic(stream, interruptRecording),
             };
             activeRecordingSession = session;
             mediaRecorder = recorder;
@@ -5596,6 +5715,9 @@
                 }
             };
             recorder.onstop = () => handleRecordingStopped(session);
+            recorder.onerror = () => {
+                if (activeRecordingSession === session) interruptRecording();
+            };
 
             recorder.start();
             recordingStartTime = Date.now();
@@ -5629,14 +5751,12 @@
             startMicLevelVisualizer(stream, controls);
 
         } catch (err) {
-            stopMicLevelVisualizer(controls);
-            if (stream && typeof stream.getTracks === 'function') {
-                stream.getTracks().forEach(track => track.stop());
-            }
+            if (stream && activeRecordingSession?.stream !== stream) closeMic(stream);
             const startupIsCurrent = !!pendingRecordingStart && pendingRecordingStart.token === startupToken;
             if (!startupIsCurrent) {
                 return;
             }
+            stopMicLevelVisualizer(controls);
 
             console.error('Error accessing microphone:', err);
             console.error('Error name:', err?.name);
@@ -5730,7 +5850,7 @@
         return msg;
     }
 
-    function stopRecordingNow(controlsOverride) {
+    function stopRecordingNow(controlsOverride, interrupted = false) {
         const controls = controlsOverride || activeRecordingControls || getActiveControls();
         stopMicLevelVisualizer(controls);
 
@@ -5739,13 +5859,21 @@
             timerInterval = null;
         }
 
-        const recorder = mediaRecorder;
-        if (recorder && recorder.state === 'recording') {
-            recorder.stop();
-            if (recorder.stream && typeof recorder.stream.getTracks === 'function') {
-                recorder.stream.getTracks().forEach(track => track.stop());
-            }
+        const session = activeRecordingSession;
+        if (!session || session.finished) return;
+        session.finished = true;
+        session.unwatch();
+        try {
+            if (session.recorder.state === 'recording') session.recorder.stop();
+        } catch (_) {
+            // A device can disappear while the delayed stop is pending.
+            closeMic(session.stream);
+            resetRecordingState();
+            showStatus(i18n.mic_interrupted || i18n.microphone_error, 'error');
+            return;
         }
+        if (interrupted || activeRecordingSession !== session) closeMic(session.stream);
+        else parkMic(session.stream);
     }
 
     function discardActiveRecordingCapture() {
@@ -5758,16 +5886,14 @@
         if (session) {
             discardedRecordingSessions.add(session);
         }
-        if (recorder) {
+        if (recorder && !session?.finished) {
+            session?.unwatch();
             try {
                 if (recorder.state === 'recording') {
                     recorder.stop();
                 }
             } catch (_) { /* recorder may already be stopping */ }
-            const stream = session?.stream || recorder.stream;
-            if (stream && typeof stream.getTracks === 'function') {
-                stream.getTracks().forEach(track => track.stop());
-            }
+            closeMic(session?.stream || recorder.stream);
         }
 
         activeRecordingSession = null;
@@ -5805,17 +5931,25 @@
         if (!session || discardedRecordingSessions.has(session) || activeRecordingSession !== session) {
             return;
         }
+        if (!session.finished) interruptRecording();
         const el = window.llRecorder;
         const controls = session.controls || activeRecordingControls || getActiveControls();
         stopMicLevelVisualizer(controls);
 
         const mimeType = session.recorder.mimeType || 'audio/webm';
         const recordedBlob = new Blob(session.chunks, { type: mimeType });
+        if (!recordedBlob.size) {
+            releaseIdleMic();
+            resetRecordingState();
+            showStatus(i18n.mic_interrupted || i18n.microphone_error, 'error');
+            return;
+        }
         currentBlob = recordedBlob;
 
         if (controls.recordBtn) {
             controls.recordBtn.classList.remove('recording', 'stopping');
-            controls.recordBtn.style.display = 'none';
+            // Override the theme-resistant .ll-btn display rule during playback.
+            controls.recordBtn.style.setProperty('display', 'none', 'important');
             controls.recordBtn.disabled = true;
         }
         if (controls.indicator) {
@@ -5913,7 +6047,7 @@
             el.submitBtn.innerHTML = icons.check;
         }
 
-        controls.playbackAudio.play().catch(() => {});
+        if (!document.hidden) controls.playbackAudio.play().catch(() => {});
         deactivateRecorderDialog(el.processingReviewDialog, true);
         syncNewWordProcessingReviewState();
         syncOverlayScrollLock();
@@ -5953,12 +6087,14 @@
         syncOverlayScrollLock();
         syncNewWordProcessingReviewState();
 
+        const review = processingState;
         requestAnimationFrame(() => {
+            if (processingState !== review || !reviewFile.isConnected) return;
             renderWaveform(reviewFile, processingState.originalBuffer, processingState.trimStart, processingState.trimEnd);
             setupAudioPlayback(reviewFile, processingState.processedBuffer);
             setupBoundaryDragging(reviewFile, processingState.originalBuffer);
             const audio = reviewFile.querySelector('audio');
-            if (audio) {
+            if (audio && !document.hidden) {
                 audio.play().catch(() => {});
             }
         });
@@ -7007,6 +7143,7 @@
 
         const newCategory = el.categorySelect.value;
         if (!newCategory) return;
+        releaseIdleMic();
         const requestGeneration = ++categoryQueueRequestGeneration;
         const previousIndex = currentImageIndex;
         const previousCategory = String((images[previousIndex] && images[previousIndex].category_slug) || '');
@@ -7114,6 +7251,7 @@
             return;
         }
 
+        releaseIdleMic();
         setHiddenWordsPanelOpen(false);
         if (el.newWordOverlay) el.newWordOverlay.setAttribute('hidden', 'hidden');
         if (el.processingReviewOverlay) el.processingReviewOverlay.setAttribute('hidden', 'hidden');

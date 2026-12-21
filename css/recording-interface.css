@@ -1537,6 +1537,49 @@
     }
 }
 
+.ll-recording-interface .ll-keep-mic {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: 100%;
+    min-height: 44px;
+    margin: 0 auto;
+    padding: 0.35rem 0.65rem;
+    border-radius: 10px;
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    color: #34465c;
+    background: #f1f5f9;
+}
+
+.ll-recording-interface .ll-keep-mic.is-ready {
+    color: #11573e;
+    background: #def6e9;
+}
+
+.ll-recording-interface .ll-keep-mic .ll-keep-mic-input {
+    appearance: auto;
+    flex: none;
+    margin: 0;
+    width: 19px;
+    height: 19px;
+    accent-color: #166a50;
+    cursor: pointer;
+}
+
+.ll-recording-interface .ll-keep-mic:focus-within {
+    outline: 2px solid #1d64ae;
+    outline-offset: 2px;
+}
+
 /* Controls column - compact vertical stack */
 .ll-recording-controls-column {
     flex: 1;

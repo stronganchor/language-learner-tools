@@ -17,6 +17,19 @@ with its wordset's default translation. Each is marked with its own language.
 The focused queue adds these fields to the current page only, including pages
 fetched as the recorder continues.
 
+For several takes in a row, select **Keep mic on between takes** beneath the
+record button. The first tap on Record opens the microphone. Each take has
+its own recording, including a short allowance for the last sound after Stop.
+While **Mic on between takes** is visible, the microphone is ready for the
+next take. No audio from the gap goes into either file. Uncheck the box to
+release the idle microphone immediately. The recorder also releases it after
+a minute between takes, when the lesson ends or when the page is hidden.
+Returning to the page requires another tap on Record to reopen the microphone.
+
+The recorder asks the device to turn off automatic gain control, noise
+suppression and echo cancellation for clearer word beginnings. Browsers may
+apply their own settings. Check the first few takes by ear on each device.
+
 ## Process recordings
 
 Open **Process audio** on the wordset when it has new recordings. Staff with

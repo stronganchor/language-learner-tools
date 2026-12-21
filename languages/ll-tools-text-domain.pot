@@ -2,14 +2,14 @@
 # This file is distributed under the same license as the Language Learner Tools plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: Language Learner Tools 6.7.467\n"
+"Project-Id-Version: Language Learner Tools 6.7.470\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/language-learner-tools\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-19T08:21:04+00:00\n"
+"POT-Creation-Date: 2026-12-21T07:13:21+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.10.0\n"
 "X-Domain: ll-tools-text-domain\n"
@@ -70,8 +70,8 @@ msgstr ""
 
 #: includes/admin/admin-dashboard-menu.php:157
 #: includes/admin/admin-dashboard-menu.php:470
-#: includes/admin/audio-processor-admin.php:1594
-#: includes/admin/audio-processor-admin.php:3185
+#: includes/admin/audio-processor-admin.php:1599
+#: includes/admin/audio-processor-admin.php:3190
 #: includes/pages/wordset-audio-processor.php:38
 #: includes/pages/wordset-pages.php:14645
 msgid "Audio Processor"
@@ -166,13 +166,13 @@ msgid "Word Option Rules"
 msgstr ""
 
 #: includes/admin/admin-dashboard-menu.php:172
-#: includes/admin/audio-processor-admin.php:3211
+#: includes/admin/audio-processor-admin.php:3216
 #: includes/admin/image-aspect-normalizer-admin.php:129
 msgid "Image Aspect Normalizer"
 msgstr ""
 
 #: includes/admin/admin-dashboard-menu.php:173
-#: includes/admin/audio-processor-admin.php:3242
+#: includes/admin/audio-processor-admin.php:3247
 #: includes/admin/image-webp-optimizer-admin.php:1778
 msgid "WebP Image Optimizer"
 msgstr ""
@@ -305,7 +305,7 @@ msgstr ""
 #: includes/admin/admin-dashboard-menu.php:356
 #: includes/admin/admin-dashboard-menu.php:824
 #: includes/admin/admin-dashboard-menu.php:825
-#: includes/admin/audio-processor-admin.php:3271
+#: includes/admin/audio-processor-admin.php:3276
 #: includes/admin/bulk-translation-admin.php:147
 #: includes/admin/image-aspect-normalizer-admin.php:111
 #: includes/admin/user-progress-report.php:942
@@ -628,8 +628,8 @@ msgid "AssemblyAI transcript status check failed."
 msgstr ""
 
 #: includes/admin/api/assemblyai-api.php:296
-#: includes/shortcodes/audio-recording-shortcode.php:6093
-#: includes/shortcodes/audio-recording-shortcode.php:6152
+#: includes/shortcodes/audio-recording-shortcode.php:6109
+#: includes/shortcodes/audio-recording-shortcode.php:6168
 #: includes/shortcodes/word-grid-shortcode.php:11564
 msgid "AssemblyAI transcription failed."
 msgstr ""
@@ -759,7 +759,7 @@ msgstr ""
 
 #: includes/admin/audio-image-matcher.php:76
 #: includes/admin/audio-processor-admin.php:220
-#: includes/admin/audio-processor-admin.php:1547
+#: includes/admin/audio-processor-admin.php:1546
 #: includes/admin/ipa-keyboard-admin.php:436
 #: includes/admin/site-sync-admin.php:655
 #: includes/admin/site-sync-admin.php:1934
@@ -781,8 +781,8 @@ msgstr ""
 #: includes/pages/wordset-pages.php:28326
 #: includes/pages/wordset-pages.php:28755
 #: includes/pages/wordset-pages.php:29398
-#: includes/shortcodes/audio-recording-shortcode.php:1663
-#: includes/shortcodes/audio-recording-shortcode.php:1922
+#: includes/shortcodes/audio-recording-shortcode.php:1666
+#: includes/shortcodes/audio-recording-shortcode.php:1935
 #: includes/shortcodes/dictionary-shortcode.php:345
 #: includes/shortcodes/flashcard-widget.php:833
 #: includes/shortcodes/quiz-pages-shortcodes.php:2407
@@ -900,7 +900,7 @@ msgid "Save %d processed audio file(s)?"
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:141
-#: includes/admin/audio-processor-admin.php:1697
+#: includes/admin/audio-processor-admin.php:1702
 msgid "Save All Changes"
 msgstr ""
 
@@ -911,7 +911,7 @@ msgstr ""
 #: includes/pages/content-lesson-pages.php:1317
 #: includes/pages/wordset-pages.php:28067
 #: includes/pages/wordset-pages.php:28183
-#: includes/shortcodes/audio-recording-shortcode.php:1679
+#: includes/shortcodes/audio-recording-shortcode.php:1682
 #: includes/shortcodes/content-lesson-index-shortcode.php:388
 #: includes/shortcodes/dictionary-shortcode.php:342
 #: includes/shortcodes/word-grid-shortcode.php:4111
@@ -920,7 +920,7 @@ msgid "Saving..."
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:143
-#: includes/admin/audio-processor-admin.php:1635
+#: includes/admin/audio-processor-admin.php:1640
 msgid "Preparing uploads..."
 msgstr ""
 
@@ -966,7 +966,7 @@ msgid "Deletion is still in progress. Leaving this page may interrupt it."
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:158
-#: includes/admin/audio-processor-admin.php:1427
+#: includes/admin/audio-processor-admin.php:1426
 #: includes/admin/ipa-keyboard-admin.php:509
 #: includes/pages/wordset-editor.php:4935
 #: includes/pages/wordset-pages.php:24101
@@ -975,13 +975,13 @@ msgid "Edit word"
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:159
-#: includes/admin/audio-processor-admin.php:1471
+#: includes/admin/audio-processor-admin.php:1470
 msgid "Save changes"
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:160
-#: includes/admin/audio-processor-admin.php:1474
-#: includes/admin/audio-processor-admin.php:1699
+#: includes/admin/audio-processor-admin.php:1473
+#: includes/admin/audio-processor-admin.php:1704
 #: includes/admin/missing-audio-admin-page.php:606
 #: includes/admin/offline-app-export.php:2954
 #: includes/admin/offline-app-export.php:3696
@@ -997,7 +997,7 @@ msgid "Cancel"
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:161
-#: includes/admin/audio-processor-admin.php:1444
+#: includes/admin/audio-processor-admin.php:1443
 #: includes/admin/bulk-translation-admin.php:199
 #: includes/admin/bulk-translation-admin.php:221
 #: includes/admin/export-import.php:4648
@@ -1025,12 +1025,12 @@ msgid "Word"
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:162
-#: includes/admin/audio-processor-admin.php:1451
+#: includes/admin/audio-processor-admin.php:1450
 msgid "Enter word"
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:163
-#: includes/admin/audio-processor-admin.php:1458
+#: includes/admin/audio-processor-admin.php:1457
 #: includes/admin/export-import.php:13918
 #: includes/admin/export-import.php:13953
 #: includes/admin/user-progress-report.php:981
@@ -1053,7 +1053,7 @@ msgid "Translation"
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:164
-#: includes/admin/audio-processor-admin.php:1465
+#: includes/admin/audio-processor-admin.php:1464
 msgid "Enter translation"
 msgstr ""
 
@@ -1066,7 +1066,7 @@ msgid "Translation cannot be empty for this word."
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:168
-#: includes/admin/audio-processor-admin.php:2205
+#: includes/admin/audio-processor-admin.php:2210
 msgid "Could not update word details."
 msgstr ""
 
@@ -1085,14 +1085,14 @@ msgid "Deleting %1$d of %2$d..."
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:174
-#: includes/admin/audio-processor-admin.php:1620
+#: includes/admin/audio-processor-admin.php:1625
 #: includes/admin/orphan-media-admin.php:1813
 #: includes/admin/orphan-media-admin.php:1885
 msgid "Delete Selected"
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:175
-#: includes/admin/audio-processor-admin.php:1698
+#: includes/admin/audio-processor-admin.php:1703
 msgid "Delete All"
 msgstr ""
 
@@ -1178,7 +1178,7 @@ msgstr ""
 
 #: includes/admin/audio-processor-admin.php:201
 #: includes/admin/uploads/audio-upload-form.php:414
-#: includes/shortcodes/audio-recording-shortcode.php:2118
+#: includes/shortcodes/audio-recording-shortcode.php:2132
 #: includes/taxonomies/recording-type-taxonomy.php:11
 msgid "Recording Type"
 msgstr ""
@@ -1253,7 +1253,7 @@ msgid "Processing complete! Review the results below."
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:218
-#: includes/admin/audio-processor-admin.php:1545
+#: includes/admin/audio-processor-admin.php:1544
 #: includes/admin/ipa-keyboard-admin.php:400
 msgid "Loading recordings..."
 msgstr ""
@@ -1275,7 +1275,7 @@ msgid "No recordings with preserved original audio are ready to reprocess."
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:224
-#: includes/admin/audio-processor-admin.php:1553
+#: includes/admin/audio-processor-admin.php:1555
 #: includes/admin/image-webp-optimizer-admin.php:1736
 #: includes/admin/ipa-keyboard-admin.php:474
 #: includes/admin/site-sync-admin.php:1128
@@ -1304,7 +1304,7 @@ msgid "Previous"
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:225
-#: includes/admin/audio-processor-admin.php:1557
+#: includes/admin/audio-processor-admin.php:1559
 #: includes/admin/image-webp-optimizer-admin.php:1737
 #: includes/admin/ipa-keyboard-admin.php:475
 #: includes/admin/site-sync-admin.php:1131
@@ -1366,7 +1366,7 @@ msgstr ""
 #: includes/lib/wordset-level-labels.php:65
 #: includes/pages/wordset-pages.php:13728
 #: includes/pages/wordset-pages.php:30510
-#: includes/shortcodes/audio-recording-shortcode.php:2151
+#: includes/shortcodes/audio-recording-shortcode.php:2165
 #: includes/shortcodes/editor-hub-shortcode.php:1073
 #: includes/shortcodes/editor-hub-shortcode.php:1146
 #: templates/audio-image-matcher-template.php:52
@@ -1374,46 +1374,38 @@ msgid "Skip"
 msgstr ""
 
 #: includes/admin/audio-processor-admin.php:236
-#: includes/pages/wordset-audio-processor.php:95
-#: includes/shortcodes/audio-recording-shortcode.php:2083
-#: includes/shortcodes/audio-recording-shortcode.php:2187
-#: includes/shortcodes/audio-recording-shortcode.php:2206
-msgid "Save and continue"
-msgstr ""
-
-#: includes/admin/audio-processor-admin.php:237
 msgid "Recording saved."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:238
+#: includes/admin/audio-processor-admin.php:237
 msgid "Process recording"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:239
+#: includes/admin/audio-processor-admin.php:238
 msgid "Preparing preview…"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:240
+#: includes/admin/audio-processor-admin.php:239
 msgid "Could not prepare this recording."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:241
+#: includes/admin/audio-processor-admin.php:240
 msgid "Could not update the preview. Change a setting or adjust the trim to try again."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:242
+#: includes/admin/audio-processor-admin.php:241
 msgid "Leave this recording without saving the preview?"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:243
+#: includes/admin/audio-processor-admin.php:242
 msgid "Processed preview"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:244
+#: includes/admin/audio-processor-admin.php:243
 msgid "Original recording"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:245
+#: includes/admin/audio-processor-admin.php:244
 #: includes/lms/assignment-experience.php:631
 #: includes/pages/vocab-lesson-pages.php:2032
 #: includes/pages/vocab-lesson-pages.php:2053
@@ -1428,7 +1420,7 @@ msgstr ""
 msgid "Play audio"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:246
+#: includes/admin/audio-processor-admin.php:245
 #: includes/pages/wordset-game-demos.php:351
 #: includes/pages/wordset-pages.php:7239
 #: includes/pages/wordset-pages.php:27919
@@ -1442,35 +1434,35 @@ msgstr ""
 msgid "Progress"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:247
+#: includes/admin/audio-processor-admin.php:246
 msgid "Trim start"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:248
+#: includes/admin/audio-processor-admin.php:247
 msgid "Trim end"
 msgstr ""
 
 #. translators: %s: duration in seconds
-#: includes/admin/audio-processor-admin.php:250
+#: includes/admin/audio-processor-admin.php:249
 msgid "%s seconds"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:251
+#: includes/admin/audio-processor-admin.php:250
 msgid "Processing settings"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:426
-#: includes/admin/audio-processor-admin.php:1304
-#: includes/admin/audio-processor-admin.php:1326
-#: includes/admin/audio-processor-admin.php:1962
-#: includes/admin/audio-processor-admin.php:2102
-#: includes/admin/audio-processor-admin.php:2163
-#: includes/admin/audio-processor-admin.php:2194
-#: includes/admin/audio-processor-admin.php:2927
-#: includes/admin/audio-processor-admin.php:2983
-#: includes/admin/audio-processor-admin.php:3048
-#: includes/admin/audio-processor-admin.php:3060
-#: includes/admin/audio-processor-admin.php:3110
+#: includes/admin/audio-processor-admin.php:425
+#: includes/admin/audio-processor-admin.php:1303
+#: includes/admin/audio-processor-admin.php:1325
+#: includes/admin/audio-processor-admin.php:1967
+#: includes/admin/audio-processor-admin.php:2107
+#: includes/admin/audio-processor-admin.php:2168
+#: includes/admin/audio-processor-admin.php:2199
+#: includes/admin/audio-processor-admin.php:2932
+#: includes/admin/audio-processor-admin.php:2988
+#: includes/admin/audio-processor-admin.php:3053
+#: includes/admin/audio-processor-admin.php:3065
+#: includes/admin/audio-processor-admin.php:3115
 #: includes/admin/word-images-fixer.php:120
 #: includes/pages/default-shortcode-page-helper.php:391
 #: includes/post-types/word-audio-post-type.php:531
@@ -1478,40 +1470,40 @@ msgstr ""
 msgid "Permission denied"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1281
+#: includes/admin/audio-processor-admin.php:1280
 msgid "Duplicates are hidden so you can process one recording per word and recording type first."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1285
+#: includes/admin/audio-processor-admin.php:1284
 msgid "These recordings use their saved original audio source. Saving replaces the current processed audio for the same word."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1301
-#: includes/admin/audio-processor-admin.php:1324
+#: includes/admin/audio-processor-admin.php:1300
+#: includes/admin/audio-processor-admin.php:1323
 msgid "The queue request expired. Refresh the page and try again."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1309
+#: includes/admin/audio-processor-admin.php:1308
 msgid "Invalid queue."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1362
+#: includes/admin/audio-processor-admin.php:1361
 msgid "Published audio exists"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1364
+#: includes/admin/audio-processor-admin.php:1363
 msgid "Duplicate in queue"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1367
+#: includes/admin/audio-processor-admin.php:1366
 msgid "Saved original source"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1436
+#: includes/admin/audio-processor-admin.php:1435
 msgid "Split word"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1486
+#: includes/admin/audio-processor-admin.php:1485
 #: includes/admin/bulk-translation-admin.php:144
 #: includes/admin/bulk-translation-admin.php:200
 #: includes/admin/dictionary-import-admin.php:2423
@@ -1522,260 +1514,260 @@ msgstr ""
 msgid "Type"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1500
+#: includes/admin/audio-processor-admin.php:1499
 #: includes/admin/uploads/audio-upload-form.php:438
 msgid "Unassigned"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1595
+#: includes/admin/audio-processor-admin.php:1600
 #: includes/pages/wordset-pages.php:14753
 msgid "Process uploaded audio recordings with configurable noise reduction, loudness normalization, and silence trimming."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1598
+#: includes/admin/audio-processor-admin.php:1603
 msgid "Processing Options"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1601
+#: includes/admin/audio-processor-admin.php:1606
 msgid "Trim silence from start and end"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1605
+#: includes/admin/audio-processor-admin.php:1610
 msgid "Apply noise reduction"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1609
+#: includes/admin/audio-processor-admin.php:1614
 msgid "Normalize loudness"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1614
+#: includes/admin/audio-processor-admin.php:1619
 #: includes/admin/bulk-translation-admin.php:186
 msgid "Select All"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1615
+#: includes/admin/audio-processor-admin.php:1620
 #: includes/admin/bulk-translation-admin.php:187
 msgid "Deselect All"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1617
+#: includes/admin/audio-processor-admin.php:1622
 msgid "Process Selected"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1628
+#: includes/admin/audio-processor-admin.php:1633
 #: includes/pages/wordset-audio-processor.php:80
-#: includes/shortcodes/audio-recording-shortcode.php:1720
+#: includes/shortcodes/audio-recording-shortcode.php:1723
 msgid "Processing..."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1634
+#: includes/admin/audio-processor-admin.php:1639
 msgid "Saving Processed Audio"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1641
+#: includes/admin/audio-processor-admin.php:1646
 msgid "Keep this page open until saving is complete. Navigating away will interrupt remaining uploads."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1660
+#: includes/admin/audio-processor-admin.php:1665
 #: includes/pages/wordset-audio-processor.php:13
 msgid "Queue"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1671
+#: includes/admin/audio-processor-admin.php:1676
 #: includes/pages/wordset-audio-processor.php:14
 msgid "Duplicates"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1682
+#: includes/admin/audio-processor-admin.php:1687
 #: includes/pages/wordset-audio-processor.php:15
 msgid "Reprocess"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1693
-#: includes/shortcodes/audio-recording-shortcode.php:2202
+#: includes/admin/audio-processor-admin.php:1698
+#: includes/shortcodes/audio-recording-shortcode.php:2217
 msgid "Review Processed Audio"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1807
+#: includes/admin/audio-processor-admin.php:1812
 msgid "This save could not be verified. Check the recording before starting a new save."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1850
+#: includes/admin/audio-processor-admin.php:1855
 msgid "Audio processed and published successfully"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1943
-#: includes/admin/audio-processor-admin.php:2953
-#: includes/admin/audio-processor-admin.php:2959
-#: includes/admin/audio-processor-admin.php:3104
+#: includes/admin/audio-processor-admin.php:1948
+#: includes/admin/audio-processor-admin.php:2958
+#: includes/admin/audio-processor-admin.php:2964
+#: includes/admin/audio-processor-admin.php:3109
 msgid "Invalid audio post"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1947
+#: includes/admin/audio-processor-admin.php:1952
 msgid "Insufficient permissions to edit this recording."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1951
+#: includes/admin/audio-processor-admin.php:1956
 msgid "No parent word post found"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1956
+#: includes/admin/audio-processor-admin.php:1961
 msgid "Invalid parent word post"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:1959
+#: includes/admin/audio-processor-admin.php:1964
 msgid "Insufficient permissions to edit the parent word."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:2004
+#: includes/admin/audio-processor-admin.php:2009
 msgid "The recording has changed. Reload it before saving."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:2007
-#: includes/admin/audio-processor-admin.php:2182
+#: includes/admin/audio-processor-admin.php:2012
+#: includes/admin/audio-processor-admin.php:2187
 msgid "Missing required data"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:2010
+#: includes/admin/audio-processor-admin.php:2015
 msgid "Audio upload validation is unavailable"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:2014
+#: includes/admin/audio-processor-admin.php:2019
 #: includes/pages/wordset-games.php:6804
 #: includes/pages/wordset-zipa-games.php:516
 #: includes/shortcodes/audio-recording-shortcode.php:464
-#: includes/shortcodes/audio-recording-shortcode.php:6057
-#: includes/shortcodes/audio-recording-shortcode.php:9983
+#: includes/shortcodes/audio-recording-shortcode.php:6073
+#: includes/shortcodes/audio-recording-shortcode.php:9999
 #: includes/shortcodes/word-grid-shortcode.php:8262
 msgid "Invalid audio upload."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:2018
+#: includes/admin/audio-processor-admin.php:2023
 msgid "Upload directory is unavailable"
 msgstr ""
 
 #. translators: %s: upload subsystem error message
-#: includes/admin/audio-processor-admin.php:2079
-#: includes/shortcodes/audio-recording-shortcode.php:9143
-#: includes/shortcodes/audio-recording-shortcode.php:10193
+#: includes/admin/audio-processor-admin.php:2084
+#: includes/shortcodes/audio-recording-shortcode.php:9159
+#: includes/shortcodes/audio-recording-shortcode.php:10209
 #: includes/shortcodes/word-grid-shortcode.php:8321
 msgid "Failed to save file: %s"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:2080
-#: includes/shortcodes/audio-recording-shortcode.php:9146
-#: includes/shortcodes/audio-recording-shortcode.php:10199
+#: includes/admin/audio-processor-admin.php:2085
+#: includes/shortcodes/audio-recording-shortcode.php:9162
+#: includes/shortcodes/audio-recording-shortcode.php:10215
 msgid "Failed to save file"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:2105
+#: includes/admin/audio-processor-admin.php:2110
 msgid "Invalid audio save request."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:2109
+#: includes/admin/audio-processor-admin.php:2114
 msgid "The recording is being saved or deleted. Try again shortly."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:2187
+#: includes/admin/audio-processor-admin.php:2192
 msgid "Invalid word post"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:2191
+#: includes/admin/audio-processor-admin.php:2196
 #: includes/shortcodes/word-grid-shortcode.php:4358
 #: includes/shortcodes/word-grid-shortcode.php:4361
 msgid "Insufficient permissions to edit this word."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:2575
+#: includes/admin/audio-processor-admin.php:2580
 msgid "Audio recording deleted"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:2763
-#: includes/admin/audio-processor-admin.php:2943
-#: includes/admin/audio-processor-admin.php:2967
-#: includes/admin/audio-processor-admin.php:3017
-#: includes/admin/audio-processor-admin.php:3024
+#: includes/admin/audio-processor-admin.php:2768
+#: includes/admin/audio-processor-admin.php:2948
+#: includes/admin/audio-processor-admin.php:2972
+#: includes/admin/audio-processor-admin.php:3022
+#: includes/admin/audio-processor-admin.php:3029
 msgid "Could not prepare this deletion safely. Please retry."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:2809
-#: includes/admin/audio-processor-admin.php:3099
+#: includes/admin/audio-processor-admin.php:2814
+#: includes/admin/audio-processor-admin.php:3104
 msgid "The recording was deleted, but cleanup is still pending. Please retry."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:2974
-#: includes/admin/audio-processor-admin.php:3107
+#: includes/admin/audio-processor-admin.php:2979
+#: includes/admin/audio-processor-admin.php:3112
 msgid "Insufficient permissions to delete this recording."
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:3033
-#: includes/admin/audio-processor-admin.php:3138
+#: includes/admin/audio-processor-admin.php:3038
+#: includes/admin/audio-processor-admin.php:3143
 msgid "Failed to delete audio recording"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:3054
+#: includes/admin/audio-processor-admin.php:3059
 msgid "Invalid post ID"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:3078
 #: includes/admin/audio-processor-admin.php:3083
-#: includes/admin/audio-processor-admin.php:3121
+#: includes/admin/audio-processor-admin.php:3088
+#: includes/admin/audio-processor-admin.php:3126
 msgid "Deletion is already in progress. Please retry shortly."
 msgstr ""
 
 #. translators: %d: number of audio recordings
-#: includes/admin/audio-processor-admin.php:3188
+#: includes/admin/audio-processor-admin.php:3193
 msgid "%d audio recording needs processing"
 msgid_plural "%d audio recordings need processing"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of categories
-#: includes/admin/audio-processor-admin.php:3214
+#: includes/admin/audio-processor-admin.php:3219
 msgid "Images need aspect ratio normalization in %d category"
 msgid_plural "Images need aspect ratio normalization in %d categories"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of word images
-#: includes/admin/audio-processor-admin.php:3245
+#: includes/admin/audio-processor-admin.php:3250
 msgid "%d image needs WebP optimization"
 msgid_plural "%d images need WebP optimization"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of words
-#: includes/admin/audio-processor-admin.php:3274
+#: includes/admin/audio-processor-admin.php:3279
 msgid "%d word is not in any quizzable category"
 msgid_plural "%d words are not in any quizzable category"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: wordset name
-#: includes/admin/audio-processor-admin.php:3314
-#: includes/admin/audio-processor-admin.php:3360
+#: includes/admin/audio-processor-admin.php:3319
+#: includes/admin/audio-processor-admin.php:3365
 msgid "Transcription Manager: %s"
 msgstr ""
 
 #. translators: 1: number of recordings, 2: wordset name
-#: includes/admin/audio-processor-admin.php:3319
+#: includes/admin/audio-processor-admin.php:3324
 msgid "%1$d recording in %2$s has possible transcription issues"
 msgid_plural "%1$d recordings in %2$s have possible transcription issues"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: number of recordings, 2: wordset name
-#: includes/admin/audio-processor-admin.php:3365
+#: includes/admin/audio-processor-admin.php:3370
 msgid "%1$d recording in %2$s has auto-generated transcription data that needs review"
 msgid_plural "%1$d recordings in %2$s have auto-generated transcription data that needs review"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/admin/audio-processor-admin.php:3435
+#: includes/admin/audio-processor-admin.php:3440
 msgid "LL Tools Admin Tasks"
 msgstr ""
 
-#: includes/admin/audio-processor-admin.php:3436
+#: includes/admin/audio-processor-admin.php:3441
 msgid "The following maintenance tasks need attention."
 msgstr ""
 
@@ -1852,7 +1844,7 @@ msgstr ""
 #: includes/privacy.php:923
 #: includes/privacy.php:1012
 #: includes/privacy.php:1094
-#: includes/shortcodes/audio-recording-shortcode.php:1984
+#: includes/shortcodes/audio-recording-shortcode.php:1997
 #: includes/shortcodes/editor-hub-shortcode.php:1077
 #: includes/shortcodes/editor-hub-shortcode.php:1109
 #: includes/shortcodes/image-copyright-grid-shortcode.php:222
@@ -2457,7 +2449,7 @@ msgstr ""
 #: includes/privacy.php:925
 #: includes/privacy.php:1014
 #: includes/privacy.php:1096
-#: includes/shortcodes/audio-recording-shortcode.php:1774
+#: includes/shortcodes/audio-recording-shortcode.php:1787
 #: includes/shortcodes/image-copyright-grid-shortcode.php:207
 #: includes/shortcodes/site-tools-shortcode.php:1013
 #: templates/content-lesson-template.php:138
@@ -3532,7 +3524,7 @@ msgstr ""
 #: includes/pages/vocab-lesson-pages.php:7158
 #: includes/pages/wordset-editor.php:424
 #: includes/pages/wordset-pages.php:10455
-#: includes/shortcodes/audio-recording-shortcode.php:5294
+#: includes/shortcodes/audio-recording-shortcode.php:5310
 #: includes/taxonomies/word-category-taxonomy.php:782
 #: includes/taxonomies/word-category-taxonomy.php:796
 #: includes/taxonomies/word-category-taxonomy.php:815
@@ -7432,17 +7424,17 @@ msgstr ""
 #: includes/user-progress.php:11908
 #: includes/user-progress.php:11958
 #: includes/user-progress.php:12636
-#: includes/user-progress.php:13507
-#: includes/user-progress.php:13540
-#: includes/user-progress.php:13566
-#: includes/user-progress.php:13605
-#: includes/user-progress.php:13661
-#: includes/user-progress.php:13715
-#: includes/user-progress.php:13757
-#: includes/user-progress.php:13821
-#: includes/user-progress.php:13846
-#: includes/user-progress.php:13998
-#: includes/user-progress.php:14192
+#: includes/user-progress.php:13519
+#: includes/user-progress.php:13552
+#: includes/user-progress.php:13578
+#: includes/user-progress.php:13617
+#: includes/user-progress.php:13673
+#: includes/user-progress.php:13727
+#: includes/user-progress.php:13769
+#: includes/user-progress.php:13833
+#: includes/user-progress.php:13858
+#: includes/user-progress.php:14010
+#: includes/user-progress.php:14204
 #: includes/user-study.php:1502
 #: includes/user-study.php:1527
 msgid "Something went wrong. Please try again."
@@ -7636,7 +7628,7 @@ msgid "Play recording"
 msgstr ""
 
 #: includes/admin/ipa-keyboard-admin.php:430
-#: includes/shortcodes/audio-recording-shortcode.php:1671
+#: includes/shortcodes/audio-recording-shortcode.php:1674
 msgid "Download recording"
 msgstr ""
 
@@ -8724,7 +8716,7 @@ msgstr ""
 #: includes/admin/ipa-keyboard-admin.php:10351
 #: includes/admin/ipa-keyboard-admin.php:10391
 #: includes/admin/ipa-keyboard-admin.php:10512
-#: includes/shortcodes/audio-recording-shortcode.php:9975
+#: includes/shortcodes/audio-recording-shortcode.php:9991
 #: includes/shortcodes/word-grid-shortcode.php:11369
 msgid "Missing data"
 msgstr ""
@@ -11323,8 +11315,8 @@ msgid "Sync IDs"
 msgstr ""
 
 #: includes/admin/site-sync-admin.php:1062
-#: includes/shortcodes/audio-recording-shortcode.php:2058
-#: includes/shortcodes/audio-recording-shortcode.php:2148
+#: includes/shortcodes/audio-recording-shortcode.php:2071
+#: includes/shortcodes/audio-recording-shortcode.php:2162
 msgid "Record"
 msgstr ""
 
@@ -12372,7 +12364,7 @@ msgstr ""
 
 #: includes/admin/uploads/audio-upload-form.php:535
 #: includes/admin/uploads/image-upload-form.php:604
-#: includes/shortcodes/audio-recording-shortcode.php:2013
+#: includes/shortcodes/audio-recording-shortcode.php:2026
 msgid "New Category Name"
 msgstr ""
 
@@ -12507,7 +12499,7 @@ msgstr ""
 
 #: includes/admin/uploads/audio-upload-form.php:577
 #: includes/admin/uploads/image-upload-form.php:646
-#: includes/shortcodes/audio-recording-shortcode.php:2017
+#: includes/shortcodes/audio-recording-shortcode.php:2030
 #: includes/taxonomies/word-category-taxonomy.php:4981
 #: includes/taxonomies/word-category-taxonomy.php:5024
 msgid "Desired Recording Types"
@@ -12549,7 +12541,7 @@ msgstr ""
 #: includes/admin/uploads/audio-upload-form.php:696
 #: includes/pages/wordset-pages.php:24518
 #: includes/post-types/content-lesson-post-type.php:1004
-#: includes/shortcodes/audio-recording-shortcode.php:1725
+#: includes/shortcodes/audio-recording-shortcode.php:1728
 msgid "%1$s (%2$s)"
 msgstr ""
 
@@ -13767,7 +13759,7 @@ msgstr ""
 #: includes/api/automation-rest.php:3994
 #: includes/api/automation-rest.php:4594
 #: includes/api/word-metadata-plan-rest.php:1747
-#: includes/shortcodes/audio-recording-shortcode.php:5718
+#: includes/shortcodes/audio-recording-shortcode.php:5734
 #: includes/shortcodes/word-grid-shortcode.php:9191
 msgid "Missing word ID."
 msgstr ""
@@ -14638,14 +14630,14 @@ msgstr ""
 #: includes/shortcodes/audio-recording-shortcode.php:1401
 #: includes/shortcodes/audio-recording-shortcode.php:1440
 #: includes/shortcodes/audio-recording-shortcode.php:1640
-#: includes/shortcodes/audio-recording-shortcode.php:1987
-#: includes/shortcodes/audio-recording-shortcode.php:2246
-#: includes/shortcodes/audio-recording-shortcode.php:3699
-#: includes/shortcodes/audio-recording-shortcode.php:5231
-#: includes/shortcodes/audio-recording-shortcode.php:6425
-#: includes/shortcodes/audio-recording-shortcode.php:6786
-#: includes/shortcodes/audio-recording-shortcode.php:7032
-#: includes/shortcodes/audio-recording-shortcode.php:7426
+#: includes/shortcodes/audio-recording-shortcode.php:2000
+#: includes/shortcodes/audio-recording-shortcode.php:2262
+#: includes/shortcodes/audio-recording-shortcode.php:3715
+#: includes/shortcodes/audio-recording-shortcode.php:5247
+#: includes/shortcodes/audio-recording-shortcode.php:6441
+#: includes/shortcodes/audio-recording-shortcode.php:6802
+#: includes/shortcodes/audio-recording-shortcode.php:7048
+#: includes/shortcodes/audio-recording-shortcode.php:7442
 #: includes/shortcodes/editor-hub-shortcode.php:199
 #: includes/shortcodes/editor-hub-shortcode.php:742
 #: includes/shortcodes/editor-hub-shortcode.php:776
@@ -15243,8 +15235,8 @@ msgstr ""
 #: includes/pages/wordset-pages.php:30476
 #: includes/pages/wordset-pages.php:30693
 #: includes/pages/wordset-pages.php:30698
-#: includes/shortcodes/audio-recording-shortcode.php:1941
-#: includes/shortcodes/audio-recording-shortcode.php:1966
+#: includes/shortcodes/audio-recording-shortcode.php:1954
+#: includes/shortcodes/audio-recording-shortcode.php:1979
 msgid "Close"
 msgstr ""
 
@@ -15255,7 +15247,7 @@ msgid "Quiz"
 msgstr ""
 
 #: includes/flashcard-shell.php:107
-#: includes/shortcodes/audio-recording-shortcode.php:1719
+#: includes/shortcodes/audio-recording-shortcode.php:1722
 msgid "Play"
 msgstr ""
 
@@ -16706,13 +16698,13 @@ msgstr ""
 #: includes/taxonomies/word-category-taxonomy.php:11829
 #: includes/taxonomies/word-category-taxonomy.php:11839
 #: includes/user-progress.php:1816
-#: includes/user-progress.php:13476
 #: includes/user-progress.php:13488
-#: includes/user-progress.php:14025
-#: includes/user-progress.php:14035
-#: includes/user-progress.php:14057
-#: includes/user-progress.php:14066
+#: includes/user-progress.php:13500
+#: includes/user-progress.php:14037
+#: includes/user-progress.php:14047
 #: includes/user-progress.php:14069
+#: includes/user-progress.php:14078
+#: includes/user-progress.php:14081
 msgid "Invalid request."
 msgstr ""
 
@@ -16739,7 +16731,7 @@ msgstr ""
 #: includes/lib/recorder-mutations.php:66
 #: includes/lib/recorder-mutations.php:73
 #: includes/lib/recorder-mutations.php:153
-#: includes/shortcodes/audio-recording-shortcode.php:1668
+#: includes/shortcodes/audio-recording-shortcode.php:1671
 msgid "Failed to prepare new word"
 msgstr ""
 
@@ -16756,9 +16748,9 @@ msgid "The original new word request must be checked before changing it."
 msgstr ""
 
 #: includes/lib/recorder-mutations.php:138
-#: includes/shortcodes/audio-recording-shortcode.php:1669
-#: includes/shortcodes/audio-recording-shortcode.php:5186
-#: includes/shortcodes/audio-recording-shortcode.php:5424
+#: includes/shortcodes/audio-recording-shortcode.php:1672
+#: includes/shortcodes/audio-recording-shortcode.php:5202
+#: includes/shortcodes/audio-recording-shortcode.php:5440
 msgid "New word creation could not be confirmed. Check for an existing draft before recording this word again."
 msgstr ""
 
@@ -16766,21 +16758,21 @@ msgstr ""
 #: includes/lib/recorder-mutations.php:189
 #: includes/lib/word-translations.php:206
 #: includes/post-types/dictionary-entry-post-type.php:1023
-#: includes/shortcodes/audio-recording-shortcode.php:5723
-#: includes/shortcodes/audio-recording-shortcode.php:6282
-#: includes/shortcodes/audio-recording-shortcode.php:9305
+#: includes/shortcodes/audio-recording-shortcode.php:5739
+#: includes/shortcodes/audio-recording-shortcode.php:6298
+#: includes/shortcodes/audio-recording-shortcode.php:9321
 msgid "Invalid word ID."
 msgstr ""
 
 #: includes/lib/recorder-mutations.php:192
 #: includes/lib/recorder-mutations.php:207
 #: includes/lib/recorder-mutations.php:230
-#: includes/shortcodes/audio-recording-shortcode.php:5165
-#: includes/shortcodes/audio-recording-shortcode.php:5713
-#: includes/shortcodes/audio-recording-shortcode.php:5730
-#: includes/shortcodes/audio-recording-shortcode.php:6045
-#: includes/shortcodes/audio-recording-shortcode.php:6119
-#: includes/shortcodes/audio-recording-shortcode.php:6178
+#: includes/shortcodes/audio-recording-shortcode.php:5181
+#: includes/shortcodes/audio-recording-shortcode.php:5729
+#: includes/shortcodes/audio-recording-shortcode.php:5746
+#: includes/shortcodes/audio-recording-shortcode.php:6061
+#: includes/shortcodes/audio-recording-shortcode.php:6135
+#: includes/shortcodes/audio-recording-shortcode.php:6194
 msgid "Forbidden."
 msgstr ""
 
@@ -16788,10 +16780,10 @@ msgstr ""
 #: includes/lib/recorder-mutations.php:204
 #: includes/lib/recorder-mutations.php:212
 #: includes/lib/recorder-mutations.php:235
-#: includes/shortcodes/audio-recording-shortcode.php:1667
-#: includes/shortcodes/audio-recording-shortcode.php:5735
-#: includes/shortcodes/audio-recording-shortcode.php:5809
-#: includes/shortcodes/audio-recording-shortcode.php:5818
+#: includes/shortcodes/audio-recording-shortcode.php:1670
+#: includes/shortcodes/audio-recording-shortcode.php:5751
+#: includes/shortcodes/audio-recording-shortcode.php:5825
+#: includes/shortcodes/audio-recording-shortcode.php:5834
 msgid "Failed to update word text"
 msgstr ""
 
@@ -17732,15 +17724,15 @@ msgid "The rollback was applied, but its progress could not be saved. Reload to 
 msgstr ""
 
 #: includes/lib/word-grid-bulk-operations.php:1111
-#: includes/shortcodes/audio-recording-shortcode.php:4797
-#: includes/shortcodes/audio-recording-shortcode.php:4990
-#: includes/shortcodes/audio-recording-shortcode.php:5048
-#: includes/shortcodes/audio-recording-shortcode.php:5081
-#: includes/shortcodes/audio-recording-shortcode.php:5200
-#: includes/shortcodes/audio-recording-shortcode.php:5709
-#: includes/shortcodes/audio-recording-shortcode.php:6041
-#: includes/shortcodes/audio-recording-shortcode.php:6115
-#: includes/shortcodes/audio-recording-shortcode.php:6174
+#: includes/shortcodes/audio-recording-shortcode.php:4813
+#: includes/shortcodes/audio-recording-shortcode.php:5006
+#: includes/shortcodes/audio-recording-shortcode.php:5064
+#: includes/shortcodes/audio-recording-shortcode.php:5097
+#: includes/shortcodes/audio-recording-shortcode.php:5216
+#: includes/shortcodes/audio-recording-shortcode.php:5725
+#: includes/shortcodes/audio-recording-shortcode.php:6057
+#: includes/shortcodes/audio-recording-shortcode.php:6131
+#: includes/shortcodes/audio-recording-shortcode.php:6190
 msgid "You must be logged in."
 msgstr ""
 
@@ -18360,7 +18352,7 @@ msgstr ""
 #: includes/lib/wordset-level-labels.php:48
 #: includes/pages/wordset-pages.php:28068
 #: includes/pages/wordset-transcription-review.php:284
-#: includes/shortcodes/audio-recording-shortcode.php:1680
+#: includes/shortcodes/audio-recording-shortcode.php:1683
 msgid "Saved"
 msgstr ""
 
@@ -18404,6 +18396,7 @@ msgid "Replay recording"
 msgstr ""
 
 #: includes/lib/wordset-level-labels.php:64
+#: includes/pages/wordset-audio-processor.php:99
 msgid "Approve"
 msgstr ""
 
@@ -18540,12 +18533,12 @@ msgstr ""
 #: includes/lib/wordset-level-page.php:510
 #: includes/pages/wordset-pages.php:28071
 #: includes/user-progress.php:12610
-#: includes/user-progress.php:13100
-#: includes/user-progress.php:13524
-#: includes/user-progress.php:13553
-#: includes/user-progress.php:13582
-#: includes/user-progress.php:13833
-#: includes/user-progress.php:13935
+#: includes/user-progress.php:13146
+#: includes/user-progress.php:13536
+#: includes/user-progress.php:13565
+#: includes/user-progress.php:13594
+#: includes/user-progress.php:13845
+#: includes/user-progress.php:13947
 msgid "No quiz words are available for this selection."
 msgstr ""
 
@@ -20724,7 +20717,7 @@ msgid "Go to Quiz Pages"
 msgstr ""
 
 #: includes/pages/recording-page.php:16
-#: includes/shortcodes/audio-recording-shortcode.php:1737
+#: includes/shortcodes/audio-recording-shortcode.php:1750
 msgid "Record Audio"
 msgstr ""
 
@@ -21349,7 +21342,7 @@ msgstr ""
 
 #: includes/pages/wordset-editor.php:148
 #: includes/pages/wordset-editor.php:153
-#: includes/shortcodes/audio-recording-shortcode.php:9831
+#: includes/shortcodes/audio-recording-shortcode.php:9847
 msgid "Unknown user"
 msgstr ""
 
@@ -22584,8 +22577,8 @@ msgstr ""
 #: includes/user-progress.php:11771
 #: includes/user-progress.php:11927
 #: includes/user-progress.php:11996
-#: includes/user-progress.php:14016
-#: includes/user-progress.php:14111
+#: includes/user-progress.php:14028
+#: includes/user-progress.php:14123
 #: includes/user-study.php:1390
 #: includes/user-study.php:1428
 #: includes/user-study.php:1546
@@ -22602,7 +22595,7 @@ msgstr ""
 
 #: includes/pages/wordset-games.php:6796
 #: includes/pages/wordset-zipa-games.php:512
-#: includes/shortcodes/audio-recording-shortcode.php:6049
+#: includes/shortcodes/audio-recording-shortcode.php:6065
 msgid "Missing audio file."
 msgstr ""
 
@@ -23602,7 +23595,7 @@ msgid "You do not have permission to view this recorder queue."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:12652
-#: includes/shortcodes/audio-recording-shortcode.php:4921
+#: includes/shortcodes/audio-recording-shortcode.php:4937
 msgid "No queue categories were requested."
 msgstr ""
 
@@ -23954,7 +23947,7 @@ msgid "Listening..."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:13739
-#: includes/shortcodes/audio-recording-shortcode.php:1685
+#: includes/shortcodes/audio-recording-shortcode.php:1688
 #: includes/shortcodes/word-grid-shortcode.php:4199
 msgid "Transcribing..."
 msgstr ""
@@ -25135,7 +25128,7 @@ msgid "No category (optional)"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:18403
-#: includes/shortcodes/audio-recording-shortcode.php:1834
+#: includes/shortcodes/audio-recording-shortcode.php:1847
 #: includes/shortcodes/word-grid-shortcode.php:6511
 msgid "Hidden"
 msgstr ""
@@ -25229,7 +25222,7 @@ msgid "Recorder processes audio"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:23997
-#: includes/shortcodes/audio-recording-shortcode.php:1714
+#: includes/shortcodes/audio-recording-shortcode.php:1717
 msgid "Unhide"
 msgstr ""
 
@@ -25393,8 +25386,8 @@ msgid "Open Recorder Access"
 msgstr ""
 
 #: includes/pages/wordset-pages.php:25236
-#: includes/shortcodes/audio-recording-shortcode.php:1746
-#: includes/shortcodes/audio-recording-shortcode.php:1752
+#: includes/shortcodes/audio-recording-shortcode.php:1759
+#: includes/shortcodes/audio-recording-shortcode.php:1765
 msgid "Back to categories"
 msgstr ""
 
@@ -25916,7 +25909,7 @@ msgid "Unable to save right now."
 msgstr ""
 
 #: includes/pages/wordset-pages.php:28070
-#: includes/user-progress.php:13502
+#: includes/user-progress.php:13514
 msgid "Select at least one category."
 msgstr ""
 
@@ -28156,763 +28149,782 @@ msgid "Error: Could not access microphone"
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1643
-msgid "Starting..."
+#: includes/shortcodes/audio-recording-shortcode.php:1744
+msgid "Keep mic on between takes"
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1644
+msgid "Mic on between takes"
+msgstr ""
+
+#: includes/shortcodes/audio-recording-shortcode.php:1645
+msgid "Microphone disconnected. Try recording again."
+msgstr ""
+
+#: includes/shortcodes/audio-recording-shortcode.php:1646
+msgid "Starting..."
+msgstr ""
+
+#: includes/shortcodes/audio-recording-shortcode.php:1647
 #: includes/shortcodes/word-grid-shortcode.php:4116
 msgid "Processing audio..."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1645
+#: includes/shortcodes/audio-recording-shortcode.php:1648
 msgid "Review the processed audio below."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1646
+#: includes/shortcodes/audio-recording-shortcode.php:1649
 msgid "Audio processing failed. You can upload the raw recording instead."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1647
+#: includes/shortcodes/audio-recording-shortcode.php:1650
 msgid "Starting upload for image:"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1648
+#: includes/shortcodes/audio-recording-shortcode.php:1651
 msgid "HTTP %d: %s"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1649
+#: includes/shortcodes/audio-recording-shortcode.php:1652
 msgid "Server returned invalid response format"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1650
+#: includes/shortcodes/audio-recording-shortcode.php:1653
 msgid "Request failed"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1651
+#: includes/shortcodes/audio-recording-shortcode.php:1654
 msgid "Switching category..."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1652
+#: includes/shortcodes/audio-recording-shortcode.php:1655
 msgid "Loading more words in this category..."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1653
+#: includes/shortcodes/audio-recording-shortcode.php:1656
 msgid "Unable to load words right now. Please try again."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1654
+#: includes/shortcodes/audio-recording-shortcode.php:1657
 msgid "Skipping..."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1655
+#: includes/shortcodes/audio-recording-shortcode.php:1658
 msgid "Skip failed:"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1656
+#: includes/shortcodes/audio-recording-shortcode.php:1659
 msgid "No images need audio in this category."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1657
+#: includes/shortcodes/audio-recording-shortcode.php:1660
 msgid "Category switched. Ready to record."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1658
+#: includes/shortcodes/audio-recording-shortcode.php:1661
 msgid "Switch failed:"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1659
+#: includes/shortcodes/audio-recording-shortcode.php:1662
 msgid "Switch failed"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1660
-#: includes/shortcodes/audio-recording-shortcode.php:1917
+#: includes/shortcodes/audio-recording-shortcode.php:1663
+#: includes/shortcodes/audio-recording-shortcode.php:1930
 msgid "Loading recording queues..."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1661
+#: includes/shortcodes/audio-recording-shortcode.php:1664
 msgid "Recording queues loaded."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1662
-#: includes/shortcodes/audio-recording-shortcode.php:1915
+#: includes/shortcodes/audio-recording-shortcode.php:1665
+#: includes/shortcodes/audio-recording-shortcode.php:1928
 msgid "Some recording queues could not be loaded."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1664
-#: includes/shortcodes/audio-recording-shortcode.php:1909
+#: includes/shortcodes/audio-recording-shortcode.php:1667
+#: includes/shortcodes/audio-recording-shortcode.php:1922
 msgid "No words currently need recordings."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1665
+#: includes/shortcodes/audio-recording-shortcode.php:1668
 msgid "Preparing new word..."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1666
+#: includes/shortcodes/audio-recording-shortcode.php:1669
 msgid "New word setup failed:"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1670
+#: includes/shortcodes/audio-recording-shortcode.php:1673
 msgid "Retry preparation"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1672
+#: includes/shortcodes/audio-recording-shortcode.php:1675
 msgid "Checking new word..."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1673
-#: includes/shortcodes/audio-recording-shortcode.php:5747
+#: includes/shortcodes/audio-recording-shortcode.php:1676
+#: includes/shortcodes/audio-recording-shortcode.php:5763
 msgid "This word changed elsewhere. Review the saved text before choosing which changes to keep."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1674
+#: includes/shortcodes/audio-recording-shortcode.php:1677
 msgid "Current saved text"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1675
+#: includes/shortcodes/audio-recording-shortcode.php:1678
 msgid "Use saved text"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1676
+#: includes/shortcodes/audio-recording-shortcode.php:1679
 msgid "Save my changes"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1677
+#: includes/shortcodes/audio-recording-shortcode.php:1680
 msgid "Check saved text"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1678
+#: includes/shortcodes/audio-recording-shortcode.php:1681
 msgid "The saved word text could not be checked. Please try again."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1681
+#: includes/shortcodes/audio-recording-shortcode.php:1684
 msgid "Missing word data"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1682
+#: includes/shortcodes/audio-recording-shortcode.php:1685
 #: includes/shortcodes/word-grid-shortcode.php:8422
 msgid "New word"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1683
+#: includes/shortcodes/audio-recording-shortcode.php:1686
 msgid "Enter a category name or disable \"Create new category\"."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1684
+#: includes/shortcodes/audio-recording-shortcode.php:1687
 msgid "Record audio before saving this word."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1686
+#: includes/shortcodes/audio-recording-shortcode.php:1689
 msgid "Translating..."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1687
+#: includes/shortcodes/audio-recording-shortcode.php:1690
 msgid "Transcription failed:"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1688
+#: includes/shortcodes/audio-recording-shortcode.php:1691
 msgid "Transcription failed"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1689
+#: includes/shortcodes/audio-recording-shortcode.php:1692
 msgid "Transcription is still processing. Please try again in a moment."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1690
+#: includes/shortcodes/audio-recording-shortcode.php:1693
 msgid "Speech-to-text is not available. Please enter the word manually."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1691
+#: includes/shortcodes/audio-recording-shortcode.php:1694
 msgid "Translation failed:"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1692
+#: includes/shortcodes/audio-recording-shortcode.php:1695
 msgid "Translation failed"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1693
+#: includes/shortcodes/audio-recording-shortcode.php:1696
 msgid "Translation ready."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1694
+#: includes/shortcodes/audio-recording-shortcode.php:1697
 msgid "Microphone requires a secure connection. Please use HTTPS or localhost."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1695
+#: includes/shortcodes/audio-recording-shortcode.php:1698
 msgid "Microphone permission is blocked for this site. Click the lock icon in the address bar → Site settings → allow Microphone, then reload."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1696
+#: includes/shortcodes/audio-recording-shortcode.php:1699
 msgid "No microphone input devices detected. Check Windows microphone privacy and Sound settings."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1697
+#: includes/shortcodes/audio-recording-shortcode.php:1700
 msgid "Microphone requires a secure connection. Open this page over HTTPS or localhost and try again."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1698
+#: includes/shortcodes/audio-recording-shortcode.php:1701
 msgid "Microphone permission is blocked for this site. Click the lock icon → Site settings → set Microphone to Allow, then reload the page."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1699
+#: includes/shortcodes/audio-recording-shortcode.php:1702
 msgid "Microphone access was not granted. If no browser prompt appears, open Site settings from the lock icon and allow Microphone for this site, then reload."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1700
+#: includes/shortcodes/audio-recording-shortcode.php:1703
 msgid "Microphone is in use by another app or blocked by the OS. Close apps that use the mic (Zoom/Teams/Discord), then try again."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1701
+#: includes/shortcodes/audio-recording-shortcode.php:1704
 msgid "No microphone found. Connect a microphone and check Windows Privacy & Sound settings."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1702
+#: includes/shortcodes/audio-recording-shortcode.php:1705
 msgid "The selected microphone doesn’t meet the requested constraints. Set your default input device in system settings and try again."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1703
+#: includes/shortcodes/audio-recording-shortcode.php:1706
 msgid "Browser blocked access due to security policy. Ensure you are on HTTPS and try again."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1704
+#: includes/shortcodes/audio-recording-shortcode.php:1707
 msgid "Audio capture aborted unexpectedly. Try again."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1705
+#: includes/shortcodes/audio-recording-shortcode.php:1708
 msgid "Windows/Chrome: Click the lock icon → Site settings → Microphone: Allow."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1706
+#: includes/shortcodes/audio-recording-shortcode.php:1709
 msgid "No input devices detected: Windows Settings → Privacy & Security → Microphone → allow apps and desktop apps; then check Sound settings for the default input."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1707
+#: includes/shortcodes/audio-recording-shortcode.php:1710
 msgid "Browser does not support required audio formats for recording"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1708
+#: includes/shortcodes/audio-recording-shortcode.php:1711
 msgid "Hiding..."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1709
+#: includes/shortcodes/audio-recording-shortcode.php:1712
 msgid "Hide failed:"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1710
+#: includes/shortcodes/audio-recording-shortcode.php:1713
 msgid "Word hidden. Moving to the next item."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1711
+#: includes/shortcodes/audio-recording-shortcode.php:1714
 msgid "Stop recording before hiding this word."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1712
-#: includes/shortcodes/audio-recording-shortcode.php:1825
-#: includes/shortcodes/audio-recording-shortcode.php:1940
+#: includes/shortcodes/audio-recording-shortcode.php:1715
+#: includes/shortcodes/audio-recording-shortcode.php:1838
+#: includes/shortcodes/audio-recording-shortcode.php:1953
 msgid "Hidden words"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1713
-#: includes/shortcodes/audio-recording-shortcode.php:1948
+#: includes/shortcodes/audio-recording-shortcode.php:1716
+#: includes/shortcodes/audio-recording-shortcode.php:1961
 msgid "No hidden words yet."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1715
+#: includes/shortcodes/audio-recording-shortcode.php:1718
 msgid "Unhide failed:"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1716
+#: includes/shortcodes/audio-recording-shortcode.php:1719
 msgid "Word unhidden."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1717
+#: includes/shortcodes/audio-recording-shortcode.php:1720
 msgid "HTTP 500 (no recording found)"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1718
+#: includes/shortcodes/audio-recording-shortcode.php:1721
 msgid "Verify failed"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1721
+#: includes/shortcodes/audio-recording-shortcode.php:1724
 msgid "Selected"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1722
+#: includes/shortcodes/audio-recording-shortcode.php:1725
 msgid "Recorded by you"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1723
+#: includes/shortcodes/audio-recording-shortcode.php:1726
 msgid "Needs recording"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1724
+#: includes/shortcodes/audio-recording-shortcode.php:1727
 msgid "Available"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1726
+#: includes/shortcodes/audio-recording-shortcode.php:1729
 msgid "Say:"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1763
+#: includes/shortcodes/audio-recording-shortcode.php:1776
 #: templates/vocab-lesson-template.php:1150
 msgid "Tools"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1773
+#: includes/shortcodes/audio-recording-shortcode.php:1786
 msgid "Set"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1789
+#: includes/shortcodes/audio-recording-shortcode.php:1802
 #: includes/shortcodes/editor-hub-shortcode.php:1076
 #: includes/shortcodes/editor-hub-shortcode.php:1129
 msgid "Set:"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1798
+#: includes/shortcodes/audio-recording-shortcode.php:1811
 msgid "Recordings remaining"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1812
+#: includes/shortcodes/audio-recording-shortcode.php:1825
 msgid "Record New Word"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1959
+#: includes/shortcodes/audio-recording-shortcode.php:1972
 msgid "Record a New Word"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1964
+#: includes/shortcodes/audio-recording-shortcode.php:1977
 msgid "Cancel automatic transcription"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:1979
+#: includes/shortcodes/audio-recording-shortcode.php:1992
 msgid "Create a new category for these words"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:2014
+#: includes/shortcodes/audio-recording-shortcode.php:2027
 msgid "e.g., Food"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:2037
+#: includes/shortcodes/audio-recording-shortcode.php:2050
 msgid "No recording types available."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:2044
+#: includes/shortcodes/audio-recording-shortcode.php:2057
 msgid "Target Word (optional)"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:2045
+#: includes/shortcodes/audio-recording-shortcode.php:2058
 msgid "Enter the word in the target language"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:2048
+#: includes/shortcodes/audio-recording-shortcode.php:2061
 msgid "Translation (optional)"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:2049
+#: includes/shortcodes/audio-recording-shortcode.php:2062
 msgid "Enter the translation"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:2082
-#: includes/shortcodes/audio-recording-shortcode.php:2185
-#: includes/shortcodes/audio-recording-shortcode.php:2205
+#: includes/shortcodes/audio-recording-shortcode.php:2096
+#: includes/shortcodes/audio-recording-shortcode.php:2200
+#: includes/shortcodes/audio-recording-shortcode.php:2220
 msgid "Record again"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:2157
+#: includes/shortcodes/audio-recording-shortcode.php:2097
+#: includes/shortcodes/audio-recording-shortcode.php:2202
+#: includes/shortcodes/audio-recording-shortcode.php:2221
+msgid "Save and continue"
+msgstr ""
+
+#: includes/shortcodes/audio-recording-shortcode.php:2171
 msgid "Hide this word"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:2217
+#: includes/shortcodes/audio-recording-shortcode.php:2233
 msgid "recordings completed"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:2336
+#: includes/shortcodes/audio-recording-shortcode.php:2352
 msgid "%1$s (%2$d)"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4641
+#: includes/shortcodes/audio-recording-shortcode.php:4657
 msgid "No word images have been created yet. Please create some word images first."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4645
+#: includes/shortcodes/audio-recording-shortcode.php:4661
 msgid "Create a word image"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4668
+#: includes/shortcodes/audio-recording-shortcode.php:4684
 msgid "You have %d word image(s), but none have a featured image set."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4671
+#: includes/shortcodes/audio-recording-shortcode.php:4687
 msgid "<strong>To fix this:</strong> Edit each word image and set a featured image using the \"Featured Image\" panel on the right side of the editor."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4675
-#: includes/shortcodes/audio-recording-shortcode.php:4705
+#: includes/shortcodes/audio-recording-shortcode.php:4691
+#: includes/shortcodes/audio-recording-shortcode.php:4721
 msgid "Edit Word Images"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4698
+#: includes/shortcodes/audio-recording-shortcode.php:4714
 msgid "You have %d word image(s) with featured images, but none are assigned to any word categories."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4701
+#: includes/shortcodes/audio-recording-shortcode.php:4717
 msgid "<strong>To fix this:</strong> Edit each word image and assign it to at least one word category."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4720
+#: includes/shortcodes/audio-recording-shortcode.php:4736
 msgid "No recording types are configured in your system."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4724
+#: includes/shortcodes/audio-recording-shortcode.php:4740
 msgid "Set Up Recording Types"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4731
+#: includes/shortcodes/audio-recording-shortcode.php:4747
 msgid "You have %d word image(s) with featured images in categories (%s), but all images in the selected wordset already have recordings."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4739
+#: includes/shortcodes/audio-recording-shortcode.php:4755
 msgid "Current wordset filter: <strong>%s</strong>"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4743
+#: includes/shortcodes/audio-recording-shortcode.php:4759
 msgid "This means all available images already have the required recording types. Great work!"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4800
-#: includes/shortcodes/audio-recording-shortcode.php:4993
-#: includes/shortcodes/audio-recording-shortcode.php:5051
-#: includes/shortcodes/audio-recording-shortcode.php:5085
-#: includes/shortcodes/audio-recording-shortcode.php:5204
+#: includes/shortcodes/audio-recording-shortcode.php:4816
+#: includes/shortcodes/audio-recording-shortcode.php:5009
+#: includes/shortcodes/audio-recording-shortcode.php:5067
+#: includes/shortcodes/audio-recording-shortcode.php:5101
+#: includes/shortcodes/audio-recording-shortcode.php:5220
 msgid "You do not have permission to record audio."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4804
+#: includes/shortcodes/audio-recording-shortcode.php:4820
 msgid "Missing parameters."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4814
-#: includes/shortcodes/audio-recording-shortcode.php:4904
+#: includes/shortcodes/audio-recording-shortcode.php:4830
+#: includes/shortcodes/audio-recording-shortcode.php:4920
 msgid "No recording word set is assigned for this account."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4889
+#: includes/shortcodes/audio-recording-shortcode.php:4905
 msgid "You do not have permission to view recording queues."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:4926
+#: includes/shortcodes/audio-recording-shortcode.php:4942
 msgid "Recording queues are not available right now."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5009
-#: includes/shortcodes/audio-recording-shortcode.php:5062
+#: includes/shortcodes/audio-recording-shortcode.php:5025
+#: includes/shortcodes/audio-recording-shortcode.php:5078
 msgid "Missing hide key."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5091
+#: includes/shortcodes/audio-recording-shortcode.php:5107
 msgid "No accessible recording word set was selected."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5096
-#: includes/shortcodes/audio-recording-shortcode.php:5227
+#: includes/shortcodes/audio-recording-shortcode.php:5112
+#: includes/shortcodes/audio-recording-shortcode.php:5243
 msgid "No recording types are configured."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5114
-#: includes/shortcodes/audio-recording-shortcode.php:5274
-#: includes/shortcodes/audio-recording-shortcode.php:5329
-#: includes/shortcodes/audio-recording-shortcode.php:10001
-#: includes/shortcodes/audio-recording-shortcode.php:10025
-#: includes/shortcodes/audio-recording-shortcode.php:10048
-#: includes/shortcodes/audio-recording-shortcode.php:10069
+#: includes/shortcodes/audio-recording-shortcode.php:5130
+#: includes/shortcodes/audio-recording-shortcode.php:5290
+#: includes/shortcodes/audio-recording-shortcode.php:5345
+#: includes/shortcodes/audio-recording-shortcode.php:10017
+#: includes/shortcodes/audio-recording-shortcode.php:10041
+#: includes/shortcodes/audio-recording-shortcode.php:10064
+#: includes/shortcodes/audio-recording-shortcode.php:10085
 msgid "You do not have access to that category."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5119
-#: includes/shortcodes/audio-recording-shortcode.php:5334
+#: includes/shortcodes/audio-recording-shortcode.php:5135
+#: includes/shortcodes/audio-recording-shortcode.php:5350
 msgid "Recording is disabled for this category."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5134
-#: includes/shortcodes/audio-recording-shortcode.php:5348
+#: includes/shortcodes/audio-recording-shortcode.php:5150
+#: includes/shortcodes/audio-recording-shortcode.php:5364
 msgid "No recording types are available for this category."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5169
-#: includes/shortcodes/audio-recording-shortcode.php:5210
+#: includes/shortcodes/audio-recording-shortcode.php:5185
+#: includes/shortcodes/audio-recording-shortcode.php:5226
 msgid "New word recording is not enabled for your account."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5238
+#: includes/shortcodes/audio-recording-shortcode.php:5254
 msgid "Missing new category name."
 msgstr ""
 
 #. translators: %s: category creation error message
-#: includes/shortcodes/audio-recording-shortcode.php:5246
-#: includes/shortcodes/audio-recording-shortcode.php:5263
+#: includes/shortcodes/audio-recording-shortcode.php:5262
+#: includes/shortcodes/audio-recording-shortcode.php:5279
 msgid "Failed to create category: %s"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5352
+#: includes/shortcodes/audio-recording-shortcode.php:5368
 msgid "New word %s"
 msgstr ""
 
 #. translators: %s: word creation error
-#: includes/shortcodes/audio-recording-shortcode.php:5367
-#: includes/shortcodes/audio-recording-shortcode.php:6289
+#: includes/shortcodes/audio-recording-shortcode.php:5383
+#: includes/shortcodes/audio-recording-shortcode.php:6305
 msgid "Failed to create word: %s"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:5982
+#: includes/shortcodes/audio-recording-shortcode.php:5998
 msgid "Unknown recorder error."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:6002
+#: includes/shortcodes/audio-recording-shortcode.php:6018
 msgid "No transcript text returned."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:6066
-#: includes/shortcodes/audio-recording-shortcode.php:6128
+#: includes/shortcodes/audio-recording-shortcode.php:6082
+#: includes/shortcodes/audio-recording-shortcode.php:6144
 msgid "AssemblyAI integration not available."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:6124
+#: includes/shortcodes/audio-recording-shortcode.php:6140
 msgid "Missing transcript ID."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:6183
+#: includes/shortcodes/audio-recording-shortcode.php:6199
 msgid "Missing text."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:6190
+#: includes/shortcodes/audio-recording-shortcode.php:6206
 msgid "DeepL API key not configured."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:6198
+#: includes/shortcodes/audio-recording-shortcode.php:6214
 msgid "Translation language is not configured."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:6203
+#: includes/shortcodes/audio-recording-shortcode.php:6219
 msgid "Translation failed."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:6221
+#: includes/shortcodes/audio-recording-shortcode.php:6237
 msgid "You must be logged in to verify recordings."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:6224
+#: includes/shortcodes/audio-recording-shortcode.php:6240
 msgid "You do not have permission to verify recordings."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:6239
-#: includes/shortcodes/audio-recording-shortcode.php:9040
+#: includes/shortcodes/audio-recording-shortcode.php:6255
+#: includes/shortcodes/audio-recording-shortcode.php:9056
 msgid "You do not have access to that prompt card."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:6260
-#: includes/shortcodes/audio-recording-shortcode.php:9283
+#: includes/shortcodes/audio-recording-shortcode.php:6276
+#: includes/shortcodes/audio-recording-shortcode.php:9299
 msgid "Missing image_id or word_id."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:6267
-#: includes/shortcodes/audio-recording-shortcode.php:9290
+#: includes/shortcodes/audio-recording-shortcode.php:6283
+#: includes/shortcodes/audio-recording-shortcode.php:9306
 msgid "Invalid image ID."
 msgstr ""
 
 #. translators: %s: word creation error
-#: includes/shortcodes/audio-recording-shortcode.php:6273
+#: includes/shortcodes/audio-recording-shortcode.php:6289
 msgid "Failed to find/create word: %s"
 msgstr ""
 
 #. translators: %d: prompt card post ID
-#: includes/shortcodes/audio-recording-shortcode.php:7239
-#: includes/shortcodes/audio-recording-shortcode.php:9101
+#: includes/shortcodes/audio-recording-shortcode.php:7255
+#: includes/shortcodes/audio-recording-shortcode.php:9117
 msgid "Prompt card #%d"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9090
-#: includes/shortcodes/audio-recording-shortcode.php:10093
+#: includes/shortcodes/audio-recording-shortcode.php:9106
+#: includes/shortcodes/audio-recording-shortcode.php:10109
 msgid "This recording is already uploading. Please wait a moment and try again."
 msgstr ""
 
 #. translators: %s: prompt text or prompt card title
-#: includes/shortcodes/audio-recording-shortcode.php:9161
+#: includes/shortcodes/audio-recording-shortcode.php:9177
 msgid "Prompt audio: %s"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9180
+#: includes/shortcodes/audio-recording-shortcode.php:9196
 msgid "Unknown insert failure"
 msgstr ""
 
 #. translators: %s: attachment creation error
-#: includes/shortcodes/audio-recording-shortcode.php:9183
+#: includes/shortcodes/audio-recording-shortcode.php:9199
 msgid "Failed to create prompt audio attachment: %s"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9267
+#: includes/shortcodes/audio-recording-shortcode.php:9283
 msgid "You must be logged in to skip recordings."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9270
+#: includes/shortcodes/audio-recording-shortcode.php:9286
 msgid "You do not have permission to skip recordings."
 msgstr ""
 
 #. translators: %s: word creation error
-#: includes/shortcodes/audio-recording-shortcode.php:9296
-#: includes/shortcodes/audio-recording-shortcode.php:10033
+#: includes/shortcodes/audio-recording-shortcode.php:9312
+#: includes/shortcodes/audio-recording-shortcode.php:10049
 msgid "Failed to find/create word post: %s"
 msgstr ""
 
 #. translators: %s: word creation error
-#: includes/shortcodes/audio-recording-shortcode.php:9312
-#: includes/shortcodes/audio-recording-shortcode.php:10057
+#: includes/shortcodes/audio-recording-shortcode.php:9328
+#: includes/shortcodes/audio-recording-shortcode.php:10073
 msgid "Failed to create word post: %s"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9468
+#: includes/shortcodes/audio-recording-shortcode.php:9484
 msgid "Admin Notification Email"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9478
+#: includes/shortcodes/audio-recording-shortcode.php:9494
 msgid "Used for recording summaries and user registration alerts."
 msgstr ""
 
 #. translators: %s: admin email address
-#: includes/shortcodes/audio-recording-shortcode.php:9485
+#: includes/shortcodes/audio-recording-shortcode.php:9501
 msgid "Leave blank to use the site admin email (%s)."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9489
+#: includes/shortcodes/audio-recording-shortcode.php:9505
 msgid "Leave blank to use the site admin email."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9506
+#: includes/shortcodes/audio-recording-shortcode.php:9522
 msgid "Recording Notification First Email Delay (minutes)"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9518
+#: includes/shortcodes/audio-recording-shortcode.php:9534
 msgid "For the first recording email sent each day, wait this many quiet minutes after the most recent upload."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9521
+#: includes/shortcodes/audio-recording-shortcode.php:9537
 msgid "After the first email is sent that day, follow-up summaries wait about 2 hours after recording activity stops."
 msgstr ""
 
 #. translators: %d: term ID
-#: includes/shortcodes/audio-recording-shortcode.php:9568
+#: includes/shortcodes/audio-recording-shortcode.php:9584
 msgid "Category #%d"
 msgstr ""
 
 #. translators: 1: total distinct categories, 2: shown category names, 3: remaining category count
-#: includes/shortcodes/audio-recording-shortcode.php:9633
+#: includes/shortcodes/audio-recording-shortcode.php:9649
 msgid "Categories (%1$d total): %2$s (+%3$d more category)"
 msgid_plural "Categories (%1$d total): %2$s (+%3$d more categories)"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: total distinct categories, 2: category names
-#: includes/shortcodes/audio-recording-shortcode.php:9646
+#: includes/shortcodes/audio-recording-shortcode.php:9662
 msgid "Categories (%1$d total): %2$s"
 msgstr ""
 
 #. translators: %d: recording count
-#: includes/shortcodes/audio-recording-shortcode.php:9658
+#: includes/shortcodes/audio-recording-shortcode.php:9674
 msgid "Uncategorized recording: %d"
 msgid_plural "Uncategorized recordings: %d"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: user ID
-#: includes/shortcodes/audio-recording-shortcode.php:9744
+#: includes/shortcodes/audio-recording-shortcode.php:9760
 msgid "User #%d"
 msgstr ""
 
 #. translators: 1: site name, 2: number of recordings
-#: includes/shortcodes/audio-recording-shortcode.php:9800
+#: includes/shortcodes/audio-recording-shortcode.php:9816
 msgid "[%1$s] %2$d new recording is ready for processing"
 msgid_plural "[%1$s] %2$d new recordings are ready for processing"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of new recordings
-#: includes/shortcodes/audio-recording-shortcode.php:9818
+#: includes/shortcodes/audio-recording-shortcode.php:9834
 msgid "%d new audio recording was uploaded through the recording interface."
 msgid_plural "%d new audio recordings were uploaded through the recording interface."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9829
+#: includes/shortcodes/audio-recording-shortcode.php:9845
 msgid "Recorders:"
 msgstr ""
 
 #. translators: 1: display name, 2: recording count
-#: includes/shortcodes/audio-recording-shortcode.php:9835
+#: includes/shortcodes/audio-recording-shortcode.php:9851
 msgid "- %1$s (%2$d recording)"
 msgid_plural "- %1$s (%2$d recordings)"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: date/time
-#: includes/shortcodes/audio-recording-shortcode.php:9859
+#: includes/shortcodes/audio-recording-shortcode.php:9875
 msgid "Batch started: %s"
 msgstr ""
 
 #. translators: %s: date/time
-#: includes/shortcodes/audio-recording-shortcode.php:9866
+#: includes/shortcodes/audio-recording-shortcode.php:9882
 msgid "Most recent upload: %s"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9871
+#: includes/shortcodes/audio-recording-shortcode.php:9887
 msgid "Review and process recordings:"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9898
+#: includes/shortcodes/audio-recording-shortcode.php:9914
 msgid "Invalid original audio upload."
 msgstr ""
 
 #. translators: %s: upload subsystem error message
-#: includes/shortcodes/audio-recording-shortcode.php:9929
+#: includes/shortcodes/audio-recording-shortcode.php:9945
 msgid "Failed to save original audio: %s"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9932
+#: includes/shortcodes/audio-recording-shortcode.php:9948
 msgid "Failed to save original audio."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9956
+#: includes/shortcodes/audio-recording-shortcode.php:9972
 msgid "You must be logged in to upload recordings"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:9959
-#: includes/shortcodes/audio-recording-shortcode.php:9962
+#: includes/shortcodes/audio-recording-shortcode.php:9975
+#: includes/shortcodes/audio-recording-shortcode.php:9978
 msgid "You do not have permission to upload recordings"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:10012
+#: includes/shortcodes/audio-recording-shortcode.php:10028
 msgid "Missing image_id or word_id"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:10020
+#: includes/shortcodes/audio-recording-shortcode.php:10036
 msgid "Invalid image ID"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:10043
+#: includes/shortcodes/audio-recording-shortcode.php:10059
 #: includes/shortcodes/word-grid-shortcode.php:8512
 msgid "Invalid word ID"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:10139
+#: includes/shortcodes/audio-recording-shortcode.php:10155
 msgid "Original audio source was not included with the processed upload."
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:10229
+#: includes/shortcodes/audio-recording-shortcode.php:10245
 msgid "Failed to create word_audio post: %s"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:10460
+#: includes/shortcodes/audio-recording-shortcode.php:10476
 msgid "Image has no attachment"
 msgstr ""
 
-#: includes/shortcodes/audio-recording-shortcode.php:10597
+#: includes/shortcodes/audio-recording-shortcode.php:10613
 msgid "Missing word title"
 msgstr ""
 

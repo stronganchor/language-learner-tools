@@ -30190,3 +30190,16 @@ msgstr "Video kapak görseli bağlantısı (isteğe bağlı)"
 #: includes/post-types/content-lesson-post-type.php:2048
 msgid "Paste the direct media URL here."
 msgstr "Doğrudan medya URL'sini buraya yapıştır."
+
+#: includes/shortcodes/audio-recording-shortcode.php:1643
+#: includes/shortcodes/audio-recording-shortcode.php:1744
+msgid "Keep mic on between takes"
+msgstr "Kayıtlar arasında mikrofonu açık tut"
+
+#: includes/shortcodes/audio-recording-shortcode.php:1644
+msgid "Mic on between takes"
+msgstr "Kayıtlar arasında mikrofon açık"
+
+#: includes/shortcodes/audio-recording-shortcode.php:1645
+msgid "Microphone disconnected. Try recording again."
+msgstr "Mikrofon bağlantısı kesildi. Tekrar kaydetmeyi dene."

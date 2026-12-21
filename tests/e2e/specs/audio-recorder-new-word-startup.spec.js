@@ -8,16 +8,23 @@ async function installFakeRecorderRuntime(page) {
     let resolveMicStart = null;
     window.__llTrackStopCount = 0;
     window.__llGetUserMediaCalls = 0;
-    const fakeTrack = {
-      stop() {
-        window.__llTrackStopCount += 1;
-      }
-    };
-    const fakeStream = {
-      getTracks() {
-        return [fakeTrack];
-      }
-    };
+    window.__llCaptureRequests = [];
+    window.__llTakes = [];
+    function microphone() {
+      const track = Object.assign(new EventTarget(), {
+        readyState: 'live',
+        kind: 'audio',
+        stop() {
+          window.__llTrackStopCount += 1;
+          this.readyState = 'ended';
+        }
+      });
+      return {
+        get active() { return track.readyState === 'live'; },
+        getTracks: () => [track],
+        getAudioTracks: () => [track]
+      };
+    }
 
     class FakeMediaRecorder {
       static isTypeSupported() {
@@ -26,6 +33,7 @@ async function installFakeRecorderRuntime(page) {
 
       constructor(stream, options = {}) {
         this.stream = stream;
+        this.take = window.__llTakes.push(this);
         this.mimeType = options.mimeType || 'audio/webm';
         this.state = 'inactive';
         this.ondataavailable = null;
@@ -40,7 +48,7 @@ async function installFakeRecorderRuntime(page) {
         this.state = 'inactive';
         if (typeof this.ondataavailable === 'function') {
           this.ondataavailable({
-            data: new Blob(['RIFF'], { type: this.mimeType })
+            data: new Blob(['RIFF', this.take], { type: this.mimeType })
           });
         }
         if (typeof this.onstop === 'function') {
@@ -50,8 +58,14 @@ async function installFakeRecorderRuntime(page) {
     }
 
     const mediaDevices = {
-      getUserMedia() {
+      getUserMedia(constraints) {
         window.__llGetUserMediaCalls += 1;
+        window.__llCaptureRequests.push(constraints);
+        if (window.__llNextMicError) {
+          const error = new DOMException('Microphone unavailable', window.__llNextMicError);
+          delete window.__llNextMicError;
+          return Promise.reject(error);
+        }
         return new Promise((resolve) => {
           resolveMicStart = resolve;
         });
@@ -218,11 +232,188 @@ async function installFakeRecorderRuntime(page) {
 
     window.__llResolveRecorderMic = () => {
       if (typeof resolveMicStart === 'function') {
-        resolveMicStart(fakeStream);
+        resolveMicStart(microphone());
+        resolveMicStart = null;
       }
     };
   });
 }
+
+async function mountMicSession(page, options = {}) {
+  await installFakeRecorderRuntime(page);
+  await mountNewWordRecorderFixture(page, { mainRecorder: true, ...options });
+  const button = page.locator('#ll-record-btn');
+  const toggle = page.locator('.ll-recording-main .ll-keep-mic-input');
+  const ready = page.locator('.ll-recording-main .ll-keep-mic.is-ready');
+  const playback = page.locator('#ll-playback-controls');
+  const redo = page.locator('#ll-redo-btn');
+  const start = async () => {
+    await button.click();
+    await page.evaluate(() => window.__llResolveRecorderMic());
+    await expect(button).toHaveClass(/recording/);
+  };
+  return { button, toggle, ready, playback, redo, start };
+}
+
+test('audio capture requests unprocessed sound, falls back once on unsupported constraints and releases by default', async ({ page }) => {
+  const { button, toggle, start, playback } = await mountMicSession(page);
+  await expect(toggle).not.toBeChecked();
+  await page.evaluate(() => { window.__llNextMicError = 'OverconstrainedError'; });
+  await start();
+  expect(await page.evaluate(() => window.__llCaptureRequests)).toEqual([
+    { audio: {
+      autoGainControl: { ideal: false },
+      noiseSuppression: { ideal: false },
+      echoCancellation: { ideal: false }
+    } },
+    { audio: true }
+  ]);
+  await button.click();
+  await expect(playback).toBeVisible();
+  expect(await page.evaluate(() => window.__llTakes[0].stream.active)).toBe(false);
+});
+
+test('mic permission denial waits for another explicit tap', async ({ page }) => {
+  const { button, start } = await mountMicSession(page);
+  await page.evaluate(() => { window.__llNextMicError = 'NotAllowedError'; });
+  await button.click();
+  await expect(page.locator('#ll-upload-status')).toContainText(/microphone (access|permission)/i);
+  expect(await page.evaluate(() => window.__llCaptureRequests.length)).toBe(1);
+  await start();
+  expect(await page.evaluate(() => window.__llCaptureRequests.length)).toBe(2);
+});
+
+test('optional warm mic keeps a single stream and separates retakes, playback and upload', async ({ page }) => {
+  const { button, toggle, ready, start, playback, redo } = await mountMicSession(page);
+  await page.evaluate(() => {
+    const create = URL.createObjectURL.bind(URL);
+    window.__llPlayback = [];
+    URL.createObjectURL = blob => {
+      window.__llPlayback.push(blob.text());
+      return create(blob);
+    };
+  });
+  await toggle.check();
+  expect(await page.evaluate(() => window.__llCaptureRequests.length)).toBe(0);
+  await start();
+  await button.click();
+  await expect(playback).toBeVisible();
+  await expect(ready).toBeVisible();
+  expect(await page.evaluate(() => window.__llTakes[0].state)).toBe('inactive');
+  await redo.click();
+  await start();
+  await button.click();
+  await expect(playback).toBeVisible();
+  expect(await page.evaluate(async () => ({
+    requests: window.__llCaptureRequests.length,
+    states: window.__llTakes.map(take => take.state),
+    reused: window.__llTakes[0].stream === window.__llTakes[1].stream,
+    audio: await Promise.all(window.__llPlayback),
+    uploads: window.__llStartupTestState.uploadRecordingTypes.length
+  }))).toEqual({ requests: 1, states: ['inactive', 'inactive'], reused: true, audio: ['RIFF1', 'RIFF2'], uploads: 0 });
+  await page.locator('#ll-submit-btn').click();
+  await expect(page.locator('.ll-recording-complete')).toBeVisible();
+  expect(await page.evaluate(() => window.__llStartupTestState.uploadRecordingTypes)).toEqual(['isolation']);
+  expect(await page.evaluate(() => window.__llTakes[1].stream.active)).toBe(false);
+});
+
+test('mic idle deadline never stops a live take or skips its delayed stop', async ({ page }) => {
+  await page.clock.install();
+  const { button, toggle, ready, start, playback, redo } = await mountMicSession(page, { stopDelayMs: 500 });
+  await toggle.check();
+  await start();
+  await button.click();
+  await expect(button).toHaveClass(/stopping/);
+  await page.clock.fastForward(510);
+  await expect(playback).toBeVisible();
+  await redo.click();
+  await start();
+  await page.clock.fastForward(61000);
+  expect(await page.evaluate(() => window.__llTakes[1].stream.active)).toBe(true);
+  await button.click();
+  await page.clock.fastForward(510);
+  await expect(ready).toBeVisible();
+  await page.clock.fastForward(61000);
+  await expect(ready).toHaveCount(0);
+  await expect(playback).toBeVisible();
+  expect(await page.evaluate(() => window.__llTakes[1].stream.active)).toBe(false);
+});
+
+test('an ended mic is replaced on retry and can be switched off from processed review', async ({ page }) => {
+  const { button, toggle, ready, start } = await mountMicSession(page, { autoProcessRecordings: true });
+  await toggle.check();
+  await start();
+  await button.click();
+  const panel = page.locator('#ll-recording-review');
+  await expect(panel).toBeVisible();
+  await page.evaluate(() => {
+    const [track] = window.__llTakes[0].stream.getTracks();
+    track.readyState = 'ended';
+    track.dispatchEvent(new Event('ended'));
+  });
+  await expect(ready).toHaveCount(0);
+  await page.locator('#ll-review-redo').click();
+  await start();
+  await button.click();
+  await expect(panel).toBeVisible();
+  expect(await page.evaluate(() => window.__llCaptureRequests.length)).toBe(2);
+  await panel.locator('.ll-keep-mic-input').uncheck();
+  await expect(toggle).not.toBeChecked();
+  expect(await page.evaluate(() => window.__llTakes[1].stream.active)).toBe(false);
+  await expect(panel).toBeVisible();
+});
+
+test('an interrupted recorder without audio releases the mic and lets the user retry', async ({ page }) => {
+  const { button, toggle, playback, start } = await mountMicSession(page);
+  await toggle.check();
+  await start();
+  await page.evaluate(() => {
+    const take = window.__llTakes[0];
+    take.ondataavailable = null;
+    take.stream.getTracks()[0].dispatchEvent(new Event('mute'));
+  });
+  await expect(page.locator('#ll-upload-status')).toContainText('Microphone disconnected');
+  await expect(playback).toBeHidden();
+  await expect(button).toBeEnabled();
+  expect(await page.evaluate(() => window.__llTakes[0].stream.active)).toBe(false);
+  await start();
+  await button.click();
+  await expect(playback).toBeVisible();
+});
+
+test('pagehide cancels pending microphone permission and releases the late stream', async ({ page }) => {
+  const { button, toggle } = await mountMicSession(page);
+  await toggle.check();
+  await button.click();
+  await expect(button).toHaveClass(/starting/);
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('pagehide'));
+    window.__llResolveRecorderMic();
+  });
+  await expect.poll(() => page.evaluate(() => window.__llTrackStopCount)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.__llTakes.length)).toBe(0);
+  await expect(button).toBeEnabled();
+});
+
+test('hiding a recording page ends capture immediately and retains the take for silent review', async ({ page }) => {
+  const { toggle, playback, start } = await mountMicSession(page);
+  await toggle.check();
+  await start();
+  await page.evaluate(() => {
+    window.__llPlayCount = 0;
+    HTMLMediaElement.prototype.play = async () => { window.__llPlayCount++; };
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(playback).toBeVisible();
+  expect(await page.evaluate(() => ({
+    active: window.__llTakes[0].stream.active,
+    state: window.__llTakes[0].state,
+    plays: window.__llPlayCount,
+    uploads: window.__llStartupTestState.uploadRecordingTypes.length
+  }))).toEqual({ active: false, state: 'inactive', plays: 0, uploads: 0 });
+});
 
 async function openNewWordPanel(page) {
   const overlay = page.locator('#ll-new-word-overlay');
@@ -286,9 +477,14 @@ test('recorder dialogs contain focus, isolate the page, and restore their opener
   await expect(newWordClose).toBeFocused();
   await expect(outsideBefore).toHaveAttribute('inert', '');
 
+  const keepMic = newWordPanel.getByRole('checkbox', { name: 'Keep mic on between takes' });
   await newWordRecord.focus();
   await page.keyboard.press('Tab');
+  await expect(keepMic).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(newWordClose).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(keepMic).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(newWordRecord).toBeFocused();
 
@@ -747,6 +943,7 @@ test('overview new-word recording submits the selected type and keeps later type
 
   await page.locator('#ll-new-word-create-category').check();
   await page.locator('#ll-new-word-category-name').fill('Two-type category');
+  await page.locator('.ll-new-word-recording .ll-keep-mic-input').check();
   await page.locator('.ll-new-word-types input[value="introduction"]').check();
 
   const recordButton = page.locator('#ll-new-word-record-btn');
@@ -771,6 +968,13 @@ test('overview new-word recording submits the selected type and keeps later type
   await expect(page.locator('#ll-new-word-recording-type-label')).toHaveText('Isolation');
   await expect(recordButton).toBeVisible();
   await expect(recordButton).toBeEnabled();
+  await recordButton.click();
+  await expect(recordButton).toHaveClass(/recording/);
+  expect(await page.evaluate(() => window.__llCaptureRequests.length)).toBe(1);
+  await recordButton.click();
+  await page.locator('#ll-new-word-redo-btn').click();
+  await page.locator('#ll-new-word-back').click();
+  expect(await page.evaluate(() => window.__llTakes[1].stream.active)).toBe(false);
 });
 
 test('new-word redo keeps entered text and translation intact', async ({ page }) => {
