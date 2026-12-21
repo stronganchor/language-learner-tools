@@ -250,6 +250,12 @@ async function mountNewWordRecorderFixture(page, options = {}) {
   await page.setContent(buildNewWordRecorderMarkup(options));
 
   await page.evaluate((mountOptions) => {
+    document.querySelectorAll('.ll-keep-mic-input').forEach(input => {
+      input.defaultChecked = mountOptions.keepMicOn === true;
+      if (typeof mountOptions.restoredMicChecked === 'boolean') {
+        input.checked = mountOptions.restoredMicChecked;
+      }
+    });
     window.__llStartupTestState = {
       prepareRequests: 0,
       transcribeRequests: 0,

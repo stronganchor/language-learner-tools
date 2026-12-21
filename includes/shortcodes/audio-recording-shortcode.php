@@ -1737,10 +1737,12 @@ function ll_audio_recording_interface_shortcode($atts) {
     ?>
     <?php
     $initial_count = is_array($images_needing_audio) ? count($images_needing_audio) : 0;
-    $render_keep_mic = static function (): void {
+    // This site-specific account preference cannot be enabled by a shortcode or launch URL.
+    $keep_mic_on = get_user_option('ll_tools_recorder_keep_mic_on', $current_user_id) === '1';
+    $render_keep_mic = static function () use ($keep_mic_on): void {
         ?>
         <label class="ll-keep-mic">
-            <input type="checkbox" autocomplete="off" class="ll-keep-mic-input">
+            <input type="checkbox" autocomplete="off" class="ll-keep-mic-input"<?php checked($keep_mic_on); ?>>
             <span class="ll-keep-mic-label" aria-live="polite"><?php esc_html_e('Keep mic on between takes', 'll-tools-text-domain'); ?></span>
         </label>
         <?php

@@ -51,14 +51,35 @@ final class AudioRecorderStartupLocalizationTest extends LL_Tools_TestCase
         $this->assert_mic_opt_ins($output, 2);
     }
 
-    private function assert_mic_opt_ins(string $html, int $expected): void
+    public function test_keep_mic_default_is_scoped_to_the_signed_in_account(): void
+    {
+        $recorder = self::factory()->user->create(['role' => 'administrator']);
+        $other = self::factory()->user->create(['role' => 'administrator']);
+        wp_set_current_user($recorder);
+        $wordset = $this->ensure_term('wordset', 'Mic Account', 'mic-account');
+        $category = $this->ensure_term('word-category', 'Mic Account Prompts', 'mic-account-prompts');
+        ll_tools_set_category_wordset_owner($category, $wordset, $category);
+        $shortcode = '[audio_recording_interface wordset="mic-account" category="mic-account-prompts" auto_process_recordings="1"]';
+
+        update_user_option($recorder, 'll_tools_recorder_keep_mic_on', '1');
+        $this->assert_mic_opt_ins(do_shortcode($shortcode), 2, true);
+        $this->assert_mic_opt_ins(do_shortcode('[audio_recording_interface wordset="mic-account" allow_new_words="1"]'), 1, true);
+
+        wp_set_current_user($other);
+        $this->assert_mic_opt_ins(do_shortcode($shortcode), 2);
+        wp_set_current_user($recorder);
+        delete_user_option($recorder, 'll_tools_recorder_keep_mic_on');
+        $this->assert_mic_opt_ins(do_shortcode($shortcode), 2);
+    }
+
+    private function assert_mic_opt_ins(string $html, int $expected, bool $checked = false): void
     {
         $tags = new WP_HTML_Tag_Processor($html);
         for ($i = 0; $i < $expected; ++$i) {
             $this->assertTrue($tags->next_tag(['tag_name' => 'LABEL', 'class_name' => 'll-keep-mic']));
             $this->assertTrue($tags->next_tag(['tag_name' => 'INPUT', 'class_name' => 'll-keep-mic-input']));
             $this->assertSame('checkbox', $tags->get_attribute('type'));
-            $this->assertNull($tags->get_attribute('checked'));
+            $this->assertSame($checked, $tags->get_attribute('checked') !== null);
             $this->assertSame('off', $tags->get_attribute('autocomplete'));
             $this->assertTrue($tags->next_tag(['class_name' => 'll-keep-mic-label']));
             $this->assertSame('polite', $tags->get_attribute('aria-live'));

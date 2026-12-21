@@ -256,7 +256,7 @@ async function mountMicSession(page, options = {}) {
 }
 
 test('audio capture requests unprocessed sound, falls back once on unsupported constraints and releases by default', async ({ page }) => {
-  const { button, toggle, start, playback } = await mountMicSession(page);
+  const { button, toggle, start, playback } = await mountMicSession(page, { restoredMicChecked: true });
   await expect(toggle).not.toBeChecked();
   await page.evaluate(() => { window.__llNextMicError = 'OverconstrainedError'; });
   await start();
@@ -271,6 +271,30 @@ test('audio capture requests unprocessed sound, falls back once on unsupported c
   await button.click();
   await expect(playback).toBeVisible();
   expect(await page.evaluate(() => window.__llTakes[0].stream.active)).toBe(false);
+});
+
+test('account mic default waits for Record, reuses the stream and lets the recorder switch it off', async ({ page }) => {
+  const { button, toggle, ready, start, redo } = await mountMicSession(page, {
+    keepMicOn: true,
+    restoredMicChecked: false
+  });
+  await expect(toggle).toBeChecked();
+  await expect(page.locator('.ll-keep-mic-input:not(:checked)')).toHaveCount(0);
+  await expect(ready).toHaveCount(0);
+  expect(await page.evaluate(() => window.__llGetUserMediaCalls)).toBe(0);
+  await start();
+  await button.click();
+  await expect(ready).toBeVisible();
+  await redo.click();
+  await start();
+  await button.click();
+  await expect(ready).toBeVisible();
+  expect(await page.evaluate(() => window.__llGetUserMediaCalls)).toBe(1);
+  expect(await page.evaluate(() => window.__llTakes[0].stream === window.__llTakes[1].stream)).toBe(true);
+  await toggle.uncheck();
+  await expect(ready).toHaveCount(0);
+  await expect(page.locator('.ll-keep-mic-input:checked')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__llTakes[1].stream.active)).toBe(false);
 });
 
 test('mic permission denial waits for another explicit tap', async ({ page }) => {

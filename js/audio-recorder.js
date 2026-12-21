@@ -4933,8 +4933,11 @@
 
     function setupEventListeners() {
         const el = window.llRecorder;
-        document.querySelectorAll('.ll-keep-mic-input').forEach(input => {
-            input.checked = false;
+        const micControls = document.querySelectorAll('.ll-keep-mic-input');
+        // Start from the account default even when the browser restores form state.
+        keepMicOn = micControls[0]?.defaultChecked === true;
+        micControls.forEach(input => {
+            input.checked = keepMicOn;
             input.addEventListener('change', () => {
                 keepMicOn = input.checked;
                 if (!keepMicOn) releaseIdleMic();
