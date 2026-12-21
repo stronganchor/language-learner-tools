@@ -63,6 +63,47 @@ final class AudioProcessorFrontendQueueTest extends LL_Tools_TestCase
         ));
     }
 
+    public function test_review_trim_is_limited_to_the_matching_pending_draft_source(): void
+    {
+        $id = $this->createAudio($this->createWord($this->wordset), true);
+        $path = get_post_meta($id, 'audio_file_path', true);
+        $meta = [
+            'source' => hash('sha256', $path),
+            'start_ms' => 0,
+            'end_ms' => 620,
+            'duration_ms' => 1390,
+        ];
+        update_post_meta($id, '_ll_audio_processor_review_trim', $meta);
+        $queue = fn () => ll_audio_processor_get_queue_page('queue', 1, null, '', $this->wordset)['recordings'][0];
+        $recording = $queue();
+        $this->assertSame(site_url($path), $recording['audioUrl']);
+        $this->assertSame(['startMs' => 0, 'endMs' => 620, 'durationMs' => 1390], $recording['reviewTrim']);
+        $this->assertArrayNotHasKey('reviewTrim', ll_audio_processor_get_queue_page('queue', 1)['recordings'][0]);
+
+        update_post_meta($id, 'audio_file_path', '/wp-content/uploads/replacement.wav');
+        $this->assertArrayNotHasKey('reviewTrim', $queue());
+        $this->assertSame($meta, get_post_meta($id, '_ll_audio_processor_review_trim', true));
+        delete_post_meta($id, '_ll_needs_audio_processing');
+        $this->assertNull(ll_audio_processor_get_review_trim($id, $path));
+        wp_update_post(['ID' => $id, 'post_status' => 'publish']);
+        update_post_meta($id, '_ll_needs_audio_processing', '1');
+        $this->assertNull(ll_audio_processor_get_review_trim($id, $path));
+    }
+
+    public function test_review_trim_rejects_malformed_or_out_of_range_times(): void
+    {
+        $id = $this->createAudio($this->createWord($this->wordset), true);
+        $path = get_post_meta($id, 'audio_file_path', true);
+        $valid = ['source' => hash('sha256', $path), 'start_ms' => 100, 'end_ms' => 500, 'duration_ms' => 1000];
+        foreach ([
+            ['source' => []], ['start_ms' => -1], ['start_ms' => '100'], ['end_ms' => 100],
+            ['end_ms' => 500.5], ['end_ms' => 1001], ['duration_ms' => null],
+        ] as $invalid) {
+            update_post_meta($id, '_ll_audio_processor_review_trim', $invalid + $valid);
+            $this->assertNull(ll_audio_processor_get_review_trim($id, $path));
+        }
+    }
+
     public function test_skips_follow_fresh_recordings_across_cursors_for_this_reviewer_only(): void
     {
         foreach (['queue', 'reprocess'] as $tab) {

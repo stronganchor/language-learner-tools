@@ -490,10 +490,38 @@ function ll_audio_processor_current_user_can_view_parent_word(int $parent_word_i
     return !empty(array_intersect(array_map('intval', $wordset_ids), $allowed_wordset_ids));
 }
 
+/**
+ * A draft's initial selection belongs to the path used for audioUrl, which can
+ * differ from the current file used for the save receipt.
+ */
+function ll_audio_processor_get_review_trim(int $audio_post_id, string $source_audio_file): ?array {
+    $trim = get_post_meta($audio_post_id, '_ll_audio_processor_review_trim', true);
+    if (!is_array($trim)
+        || get_post_status($audio_post_id) !== 'draft'
+        || get_post_meta($audio_post_id, '_ll_needs_audio_processing', true) !== '1'
+        || ($trim['source'] ?? null) !== hash('sha256', $source_audio_file)
+        || !is_int($trim['start_ms'] ?? null)
+        || !is_int($trim['end_ms'] ?? null)
+        || !is_int($trim['duration_ms'] ?? null)
+        || $trim['start_ms'] < 0
+        || $trim['end_ms'] <= $trim['start_ms']
+        || $trim['end_ms'] > $trim['duration_ms']
+    ) {
+        return null;
+    }
+
+    return [
+        'startMs' => $trim['start_ms'],
+        'endMs' => $trim['end_ms'],
+        'durationMs' => $trim['duration_ms'],
+    ];
+}
+
 function ll_audio_processor_build_recording_payload(
     int $audio_post_id,
     bool $prefer_original_source = false,
-    bool $allow_legacy_image_lookup = true
+    bool $allow_legacy_image_lookup = true,
+    bool $include_review_trim = false
 ) {
     $audio_post_id = (int) $audio_post_id;
     if ($audio_post_id <= 0) {
@@ -567,7 +595,7 @@ function ll_audio_processor_build_recording_payload(
     );
     $word_image_url = (string) ($word_image_data['url'] ?? '');
 
-    return [
+    $recording = [
         'id' => $audio_post_id,
         'title' => $word_title,
         'wordText' => $word_title,
@@ -588,6 +616,13 @@ function ll_audio_processor_build_recording_payload(
         'hasOriginalAudio' => $original_audio_path !== '',
         'usesOriginalAudio' => $source_audio_file !== $audio_file,
     ];
+    if ($include_review_trim) {
+        $trim = ll_audio_processor_get_review_trim($audio_post_id, $source_audio_file);
+        if ($trim !== null) {
+            $recording['reviewTrim'] = $trim;
+        }
+    }
+    return $recording;
 }
 
 /**
@@ -1279,7 +1314,7 @@ function ll_audio_processor_get_queue_page(
     $recordings = [];
     $parent_word_ids = [];
     foreach ($rows as $row) {
-        $recording = ll_audio_processor_build_recording_payload((int) ($row['ID'] ?? 0), true, false);
+        $recording = ll_audio_processor_build_recording_payload((int) ($row['ID'] ?? 0), true, false, $wordset_id > 0);
         if (!is_array($recording)) {
             continue;
         }

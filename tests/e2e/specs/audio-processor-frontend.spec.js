@@ -39,6 +39,8 @@ async function mountProcessor(page, {
   interruptFirstSave = true,
   holdFirstSave = false,
   holdInitialEffects = false,
+  reviewTrim = null,
+  sampleRate = 1000,
   withSplitWord = false,
   i18n = {},
 } = {}) {
@@ -88,7 +90,7 @@ async function mountProcessor(page, {
 
   await page.addStyleTag({ path: path.join(assets, 'css/language-learner-tools.css') });
   await page.addStyleTag({ path: path.join(assets, 'css/audio-processor.css') });
-  await page.evaluate(({ workTab, queueSize, interruptFirstCount, interruptFirstDefer, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, withSplitWord, i18n }) => {
+  await page.evaluate(({ workTab, queueSize, interruptFirstCount, interruptFirstDefer, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, reviewTrim, sampleRate, withSplitWord, i18n }) => {
     class AudioBufferFixture {
       constructor(length, sampleRate, withSignal = false) {
         this.length = length;
@@ -105,7 +107,7 @@ async function mountProcessor(page, {
       getChannelData() { return this.samples; }
     }
     const AudioContextFixture = class {
-      decodeAudioData() { return Promise.resolve(new AudioBufferFixture(10000, 1000, true)); }
+      decodeAudioData() { return Promise.resolve(new AudioBufferFixture(10000, sampleRate, true)); }
       createBuffer(channels, length, sampleRate) { return new AudioBufferFixture(length, sampleRate); }
     };
     window.AudioContext = AudioContextFixture;
@@ -152,7 +154,7 @@ async function mountProcessor(page, {
 
     const saved = new Set();
     const recordings = [
-      { id: 101, title: 'First recording', wordText: 'First recording', translationText: 'Birinci', parentWordId: 501 },
+      { id: 101, title: 'First recording', wordText: 'First recording', translationText: 'Birinci', parentWordId: 501, reviewTrim },
       { id: 102, title: 'Second recording', wordText: 'Second recording', translationText: 'İkinci', parentWordId: 502 },
       { id: 103, title: 'Third recording', wordText: 'Third recording', translationText: 'Üçüncü', parentWordId: 503 },
     ].slice(0, queueSize).map((recording, index) => ({
@@ -166,7 +168,9 @@ async function mountProcessor(page, {
     // A keyset cursor still represents the old position when its recording moves.
     const positions = new Map(recordings.map(({ id }) => [id, id]));
     const position = recording => positions.get(recording.id);
+    const fetchBlob = window.fetch.bind(window);
     window.fetch = async (url, options) => {
+      if (typeof url === 'string' && url.startsWith('blob:')) return fetchBlob(url, options);
       if (typeof url === 'string' && url.startsWith('/fake-audio-')) {
         window.processorCalls.audio.push(Number(url.match(/(\d+)\.wav$/)[1]));
         return new Response(new Uint8Array(16));
@@ -247,7 +251,7 @@ async function mountProcessor(page, {
           '</div>' : '',
       } });
     };
-  }, { workTab, queueSize, interruptFirstCount, interruptFirstDefer, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, withSplitWord, i18n });
+  }, { workTab, queueSize, interruptFirstCount, interruptFirstDefer, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, reviewTrim, sampleRate, withSplitWord, i18n });
   await page.addScriptTag({ path: path.join(assets, 'js/audio-processor.js') });
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true })));
 }
@@ -548,6 +552,48 @@ test('touch trimming plays the selected clip and the next recording opens during
   expect(calls.save[0].trimStart).toBeGreaterThan(draggedPosition);
   expect(calls.save[0].trimEnd).toBeLessThan(originalEnd);
   expect(calls.save[0].audioSize).toBeGreaterThan(0);
+});
+
+test('draft trim opens on the full waveform and remains editable through preview, toggle and save', async ({ page }) => {
+  await mountProcessor(page, {
+    sampleRate: 8000,
+    reviewTrim: { startMs: 200, endMs: 650, durationMs: 1251 },
+    interruptFirstSave: false,
+  });
+  const review = await expectFirstTrimEditor(page);
+  const start = review.getByRole('slider', { name: 'Trim start' });
+  const end = review.getByRole('slider', { name: 'Trim end' });
+  const trim = review.getByRole('checkbox', { name: 'Trim' });
+  const previewSize = () => review.locator('.ll-frontend-clip-audio').evaluate(async audio =>
+    (await (await fetch(audio.src)).blob()).size
+  );
+  await expect(start).toHaveAttribute('aria-valuenow', '1600');
+  await expect(end).toHaveAttribute('aria-valuenow', '5200');
+  await expect(end).toHaveAttribute('aria-valuemax', '10000');
+  await expect.poll(() => getPlaybackAttempts(page)).toEqual([{ id: 101, clip: true }]);
+  await expect.poll(previewSize).toBe(44 + 3600 * 2);
+
+  await trim.uncheck();
+  await expect.poll(previewSize).toBe(44 + 10000 * 2);
+  await trim.check();
+  await expect.poll(previewSize).toBe(44 + 3600 * 2);
+  await start.press('ArrowRight');
+  await expect.poll(previewSize).toBe(44 + 3520 * 2);
+  await page.locator('#ll-save-all').click();
+  await expect.poll(() => page.evaluate(() => window.processorCalls.save[0])).toMatchObject({
+    id: 101, trimStart: 1680, trimEnd: 5200, audioSize: 44 + 3520 * 2,
+  });
+});
+
+test('a stale draft duration falls back to silence detection', async ({ page }) => {
+  await mountProcessor(page, { reviewTrim: { startMs: 2500, endMs: 4500, durationMs: 8000 } });
+  const review = await expectFirstTrimEditor(page);
+  const start = await review.locator('.ll-trim-boundary.ll-start').getAttribute('aria-valuenow');
+  const end = await review.locator('.ll-trim-boundary.ll-end').getAttribute('aria-valuenow');
+  expect(Number(start)).toBeGreaterThan(0);
+  expect(Number(start)).toBeLessThan(2000);
+  expect(Number(end)).toBeGreaterThan(8000);
+  expect(Number(end)).toBeLessThan(10000);
 });
 
 test('initial autoplay waits for the selected clip processing to finish', async ({ page }) => {

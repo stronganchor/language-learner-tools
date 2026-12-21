@@ -1364,6 +1364,25 @@
         processFrontendRecording(recording, retryButton, originalBuffer);
     }
 
+    function frontendTrimMinGap(length, sampleRate) {
+        return Math.min(length, Math.max(1, Math.round(sampleRate * 0.02)));
+    }
+
+    function frontendReviewTrim(trim, { length, sampleRate }) {
+        if (!trim) return null;
+        const { startMs, endMs, durationMs } = trim;
+        if (![startMs, endMs, durationMs].every(Number.isSafeInteger) ||
+            startMs < 0 || endMs <= startMs || endMs > durationMs) return null;
+
+        // Allow for millisecond rounding and small decoder padding differences.
+        const toleranceMs = Math.max(1, Math.min(50, durationMs * 0.02));
+        if (Math.abs(length * 1000 / sampleRate - durationMs) > toleranceMs) return null;
+
+        const start = Math.round(startMs * sampleRate / 1000);
+        const end = Math.min(length, Math.round(endMs * sampleRate / 1000));
+        return end - start >= frontendTrimMinGap(length, sampleRate) ? { start, end } : null;
+    }
+
     async function processFrontendRecording(recording, button, preloadedBuffer = null) {
         const dialogClosed = () => state.frontendDialog && !state.frontendDialog.hasAttribute('open');
         if (frontendNavigationBlocked() || dialogClosed() || state.frontendUploads.has(Number(recording.id))) return;
@@ -1385,13 +1404,15 @@
         try {
             const originalBuffer = (preloadedBuffer && await preloadedBuffer) || await decodeAudioFile(recording.audioUrl);
             if (dialogClosed()) return;
-            const { start, end } = options.enableTrim ? detectSilenceBoundaries(originalBuffer) : {
+            const reviewTrim = frontendReviewTrim(recording.reviewTrim, originalBuffer);
+            const { start, end } = reviewTrim || (options.enableTrim ? detectSilenceBoundaries(originalBuffer) : {
                 start: 0,
                 end: originalBuffer.length
-            };
+            });
             const data = createReviewData(recording, {
                 originalBuffer,
                 processedBuffer: options.enableTrim ? trimSilence(originalBuffer, start, end) : originalBuffer,
+                manualBoundaries: !!reviewTrim,
                 trimStart: start,
                 trimEnd: end
             }, options);
@@ -2415,7 +2436,7 @@
         const end = waveform?.querySelector('.ll-trim-boundary.ll-end');
         if (!start || !end) return;
 
-        const minGap = Math.min(length, Math.max(1, Math.round(sampleRate * 0.02)));
+        const minGap = frontendTrimMinGap(length, sampleRate);
         const keyStep = Math.max(1, Math.round(sampleRate * 0.01));
         const position = boundary => Number(boundary.dataset.position);
         const lowerLimit = boundary => boundary === start ? 0 : Math.min(length, position(start) + minGap);
