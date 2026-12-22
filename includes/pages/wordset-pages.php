@@ -11934,6 +11934,13 @@ function ll_tools_wordset_page_audio_upload_notice(): ?array {
         return null;
     }
 
+    if ($status === 'no_file') {
+        return [
+            'type' => 'error',
+            'message' => __('Please choose at least one audio file.', 'll-tools-text-domain'),
+        ];
+    }
+
     $success_count = isset($_GET['ll_wordset_audio_upload_success'])
         ? max(0, (int) wp_unslash((string) $_GET['ll_wordset_audio_upload_success']))
         : 0;

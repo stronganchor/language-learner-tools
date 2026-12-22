@@ -394,7 +394,7 @@ function ll_audio_upload_form_shortcode($atts = []) {
     ?>
     <form action="<?php echo esc_url(admin_url('admin-post.php')); ?>" method="post" enctype="multipart/form-data" data-ll-audio-upload-form="1">
         <!-- only allow audio files -->
-        <input type="file" name="ll_audio_files[]" accept="audio/*" multiple /><br>
+        <input type="file" name="ll_audio_files[]" accept="audio/*" multiple required aria-label="<?php esc_attr_e('Audio files', 'll-tools-text-domain'); ?>" /><br>
 
         <label>
             <input type="checkbox" id="match_existing_posts" name="match_existing_posts" value="1" data-ll-match-existing>
@@ -605,7 +605,7 @@ function ll_audio_upload_form_shortcode($atts = []) {
             <input type="hidden" name="ll_return_url" value="<?php echo esc_url($return_url); ?>">
         <?php endif; ?>
         <?php wp_nonce_field('ll_process_audio_files', 'll_audio_upload_nonce'); ?>
-        <input type="submit" class="button button-primary ll-tools-upload-submit" value="<?php esc_attr_e( 'Bulk Add Audio', 'll-tools-text-domain' ); ?>">
+        <input type="submit" class="button button-primary ll-tools-upload-submit" data-ll-uploading-label="<?php esc_attr_e('Uploading…', 'll-tools-text-domain'); ?>" value="<?php esc_attr_e( 'Bulk Add Audio', 'll-tools-text-domain' ); ?>">
     </form>
     <?php
     return ob_get_clean();
@@ -664,31 +664,40 @@ function ll_handle_audio_file_uploads() {
         }
     }
 
-    $selected_categories = [];
-    if (!$match_existing_posts) {
-        $selected_categories = ll_audio_upload_get_selected_categories_from_request($requested_wordset_ids);
-        if (is_wp_error($selected_categories)) {
-            wp_die(esc_html($selected_categories->get_error_message()));
-        }
-    }
-
-    $upload_dir      = wp_upload_dir();
+    $selected_categories = null;
+    $upload_dir = null;
     $success_matches = [];
     $failed_matches  = [];
 
     $allowed_audio_types  = ['audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/mp4', 'audio/x-m4a', 'audio/webm', 'video/webm', 'video/x-matroska'];
     $max_file_size        = 10 * 1024 * 1024; // 10MB
 
-    foreach ($_FILES['ll_audio_files']['tmp_name'] as $key => $tmp_name) {
-        $original_name = $_FILES['ll_audio_files']['name'][$key];
-        $file_size     = $_FILES['ll_audio_files']['size'][$key];
+    $files = $_FILES['ll_audio_files'] ?? [];
+    $errors = $files['error'] ?? [];
+    if (!is_array($errors) || !$errors) {
+        $errors = [UPLOAD_ERR_NO_FILE];
+    }
+    $no_selection = count($errors) === 1 && reset($errors) === UPLOAD_ERR_NO_FILE;
 
-        $validation_result = ll_validate_uploaded_file($tmp_name, $original_name, $file_size, $allowed_audio_types, $max_file_size);
+    foreach ($errors as $key => $error) {
+        $tmp_name = $files['tmp_name'][$key] ?? '';
+        $original_name = $files['name'][$key] ?? '';
+        $file_size = $files['size'][$key] ?? 0;
+
+        $validation_result = ll_validate_uploaded_file($tmp_name, $original_name, $file_size, $allowed_audio_types, $max_file_size, $error);
         if ($validation_result !== true) {
             $failed_matches[] = $validation_result;
             continue;
         }
 
+        // Resolving the selected category may create it. Wait for a valid file.
+        if (!$match_existing_posts && $selected_categories === null) {
+            $selected_categories = ll_audio_upload_get_selected_categories_from_request($requested_wordset_ids);
+            if (is_wp_error($selected_categories)) {
+                wp_die(esc_html($selected_categories->get_error_message()));
+            }
+        }
+        $upload_dir ??= wp_upload_dir();
         $upload_result = ll_upload_file($tmp_name, $original_name, $upload_dir['path']);
         if (is_wp_error($upload_result)) {
             $failed_matches[] = sprintf(
@@ -785,7 +794,9 @@ function ll_handle_audio_file_uploads() {
         $success_count = count($success_matches);
         $failed_count = count($failed_matches);
         $status = 'ok';
-        if ($success_count === 0 && $failed_count > 0) {
+        if ($no_selection) {
+            $status = 'no_file';
+        } elseif ($success_count === 0 && $failed_count > 0) {
             $status = 'error';
         } elseif ($success_count > 0 && $failed_count > 0) {
             $status = 'partial';
@@ -846,9 +857,26 @@ add_action('admin_post_process_audio_files', 'll_handle_audio_file_uploads');
  * @param int    $file_size File size in bytes.
  * @param array  $allowed_types Allowed MIME types.
  * @param int    $max_size Maximum allowed file size in bytes.
+ * @param int    $upload_error PHP upload status for this file.
  * @return true|string True if valid, otherwise error message.
  */
-function ll_validate_uploaded_file($tmp_name, $original_name, $file_size, $allowed_types, $max_size) {
+function ll_validate_uploaded_file($tmp_name, $original_name, $file_size, $allowed_types, $max_size, $upload_error = UPLOAD_ERR_OK) {
+    if ($upload_error === UPLOAD_ERR_NO_FILE) {
+        return __('Please choose at least one audio file.', 'll-tools-text-domain');
+    }
+    if ($upload_error === UPLOAD_ERR_INI_SIZE || $upload_error === UPLOAD_ERR_FORM_SIZE) {
+        return __('Audio file is too large.', 'll-tools-text-domain');
+    }
+    if ($upload_error !== UPLOAD_ERR_OK || !is_string($original_name) || trim($original_name) === '') {
+        return __('Audio upload failed. Please try again.', 'll-tools-text-domain');
+    }
+    if (!is_string($tmp_name) || $tmp_name === '' || !is_file($tmp_name) || !is_readable($tmp_name)) {
+        return __('Uploaded audio file is missing or unreadable.', 'll-tools-text-domain');
+    }
+    if (!is_int($file_size) || $file_size <= 0) {
+        return __('Uploaded audio file is empty.', 'll-tools-text-domain');
+    }
+
     // Check if the file type is allowed
     $finfo = finfo_open(FILEINFO_MIME_TYPE);
     $mime_type = finfo_file($finfo, $tmp_name);
