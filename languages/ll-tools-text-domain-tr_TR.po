@@ -30426,3 +30426,23 @@ msgstr "Yükleniyor…"
 #: includes/admin/audio-processor-admin.php:1469
 msgid "Could not skip this recording. Try again or refresh the queue."
 msgstr "Bu kayıt atlanamadı. Tekrar dene veya listeyi yenile."
+
+#: includes/lib/voice-review.php:450
+msgctxt "recording type in speaker review"
+msgid "Word alone"
+msgstr "Tek başına"
+
+#: includes/lib/voice-review.php:451
+msgctxt "recording type in speaker review"
+msgid "Introduction"
+msgstr "Tanıtım"
+
+#: includes/lib/voice-review.php:452
+msgctxt "recording type in speaker review"
+msgid "Question"
+msgstr "Soru"
+
+#: includes/lib/voice-review.php:453
+msgctxt "recording type in speaker review"
+msgid "Sentence"
+msgstr "Cümle"

@@ -179,4 +179,17 @@ final class VoiceReviewTest extends LL_Tools_TestCase
         wp_set_object_terms($this->word, [$visible], 'word-category', true);
         $this->assertSame($this->word, $this->page()['word']['id']);
     }
+
+    public function test_review_uses_short_labels_and_preserves_recorder_instructions(): void
+    {
+        $type = get_term_by('slug', 'isolation', 'recording_type');
+        $id = $type ? $type->term_id : self::factory()->term->create([
+            'taxonomy' => 'recording_type', 'name' => 'Isolation', 'slug' => 'isolation',
+        ]);
+        update_term_meta($id, 'term_translation', 'Record this word by itself.');
+        wp_set_object_terms($this->mine, [$id], 'recording_type');
+        $this->assertSame('Word alone', $this->page()['word']['recordings'][0]['type']);
+        $history = ll_tools_recording_history_item($this->mine, $this->set);
+        $this->assertSame('Record this word by itself.', $history['recording_type']);
+    }
 }

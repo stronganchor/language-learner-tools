@@ -90,7 +90,7 @@ function ll_tools_recording_history_candidates(int $wordset_id, int $before_id, 
 }
 
 /** Exact object checks precede titles, attribution labels, links, and media URLs. */
-function ll_tools_recording_history_item(int $recording_id, int $wordset_id) {
+function ll_tools_recording_history_item(int $recording_id, int $wordset_id, ?callable $type_label = null) {
     global $wpdb;
     $recording = get_post($recording_id);
     $parent = $recording instanceof WP_Post ? get_post((int) $recording->post_parent) : null;
@@ -143,7 +143,7 @@ function ll_tools_recording_history_item(int $recording_id, int $wordset_id) {
     $wpdb->last_error = '';
     $types = $is_prompt ? [] : wp_get_post_terms($recording->ID, 'recording_type');
     if (is_wp_error($types) || $wpdb->last_error !== '') { return ll_tools_recording_history_error(); }
-    $type_names = $is_prompt ? [__('Prompt audio', 'll-tools-text-domain')] : array_map(static function (WP_Term $type): string {
+    $type_names = $is_prompt ? [__('Prompt audio', 'll-tools-text-domain')] : array_map($type_label ?? static function (WP_Term $type): string {
         return ll_get_recording_type_name((string) $type->slug, (string) $type->name);
     }, $types);
     $wpdb->last_error = '';

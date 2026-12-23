@@ -192,7 +192,7 @@ function ll_voice_review_word(int $word_id, int $set) {
     $clips = [];
     foreach ($ids as $id) {
         $id = (int) $id;
-        $item = ll_tools_recording_history_item($id, $set);
+        $item = ll_tools_recording_history_item($id, $set, 'll_voice_review_type_label');
         if (is_wp_error($item)) { return $item; }
         if (!$item || get_post_type($id) !== 'word_audio' || (int) wp_get_post_parent_id($id) !== $word_id) { continue; }
         $clips[] = [
@@ -443,3 +443,14 @@ add_action('wp_ajax_ll_voice_review', static function (): void {
     }
     wp_send_json_success($data);
 });
+
+/** Recorder translations may be whole instructions to record. Here the take already exists. */
+function ll_voice_review_type_label(WP_Term $type): string {
+    return match ($type->slug) {
+        'isolation' => _x('Word alone', 'recording type in speaker review', 'll-tools-text-domain'),
+        'introduction' => _x('Introduction', 'recording type in speaker review', 'll-tools-text-domain'),
+        'question' => _x('Question', 'recording type in speaker review', 'll-tools-text-domain'),
+        'sentence', 'in-sentence' => _x('Sentence', 'recording type in speaker review', 'll-tools-text-domain'),
+        default => ll_get_recording_type_name($type->slug, $type->name),
+    };
+}
