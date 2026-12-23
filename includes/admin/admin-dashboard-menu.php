@@ -88,6 +88,7 @@ if (!function_exists('ll_tools_get_tools_hub_related_page_slugs')) {
     function ll_tools_get_tools_hub_related_page_slugs() {
         return [
             'll-audio-processor',
+            'll-voice-review',
             'll-audio-image-matcher',
             'language-learner-tools-missing-audio',
             'll-bulk-word-import',
@@ -476,6 +477,15 @@ function ll_tools_get_tools_hub_card_sections(): array {
                 'icon' => 'dashicons-format-audio',
             ],
             [
+                'label' => __('Recording review', 'll-tools-text-domain'),
+                'description' => __('Read recorder notes and manage archived takes.', 'll-tools-text-domain'),
+                'menu_slug' => 'tools.php?page=ll-voice-review',
+                'url' => ll_tools_get_tools_page_url('ll-voice-review'),
+                'page_slug' => 'll-voice-review',
+                'cap' => 'manage_options',
+                'icon' => 'dashicons-archive',
+            ],
+            [
                 'label' => __('Audio/Image Matcher', 'll-tools-text-domain'),
                 'description' => __('Match uploaded audio and images to the correct words and categories.', 'll-tools-text-domain'),
                 'menu_slug' => 'tools.php?page=ll-audio-image-matcher',
@@ -740,6 +750,7 @@ function ll_tools_get_tools_hub_direct_submenu_page_slugs(): array {
 
     return [
         'll-audio-processor',
+        'll-voice-review',
         'll-bulk-word-import',
         'll-dictionary-import',
         $export_page_slug,

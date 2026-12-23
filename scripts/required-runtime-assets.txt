@@ -49,6 +49,10 @@ includes/lib/dictionary-static-cache.php
 includes/lib/recorder-mutations.php
 includes/lib/ipa-keyboard-inventory.php
 includes/admin/audio-processor-admin.php
+includes/lib/voice-review.php
+includes/lib/voice-review-replace.php
+includes/admin/voice-review-archive.php
+includes/pages/voice-review.php
 includes/pages/wordset-audio-processor.php
 includes/admin/category-video-export.php
 includes/lib/category-video-data.php
@@ -62,6 +66,7 @@ css/wordset-levels.css
 css/word-copy-dialog.css
 css/wordset-transcription-review.css
 css/recording-history.css
+css/voice-review.css
 css/audio-processor.css
 css/recording-interface.css
 css/category-video-export.css
@@ -87,6 +92,7 @@ js/daily-transcription-review.js
 js/word-copy-dialog.js
 js/wordset-transcription-review.js
 js/recording-history.js
+js/voice-review.js
 js/audio-processor.js
 js/audio-recorder.js
 js/category-video-export.js

@@ -635,12 +635,12 @@ function ll_tools_orphan_media_get_current_audio_reference_map(): array {
         FROM {$wpdb->posts} p
         INNER JOIN {$wpdb->postmeta} pm
             ON pm.post_id = p.ID
-            AND pm.meta_key = %s
-        WHERE p.post_type = %s
-          AND p.post_status IN ({$status_placeholders})
+            AND pm.meta_key IN (%s, %s)
+        WHERE (p.post_type = %s AND p.post_status IN ({$status_placeholders}))
+           OR p.post_type = 'll_voice_archive'
     ";
 
-    $params = array_merge(['audio_file_path', 'word_audio'], $statuses);
+    $params = array_merge(['audio_file_path', LL_TOOLS_ORIGINAL_AUDIO_FILE_PATH_META_KEY, 'word_audio'], $statuses);
     $rows = ll_tools_orphan_media_query_rows($sql, $params);
     $map = [];
 
@@ -1588,6 +1588,9 @@ function ll_tools_orphan_media_delete_item(array $item): bool {
     if (($item['kind'] ?? '') === 'audio') {
         $resolved = ll_tools_orphan_media_resolve_item_file($item);
         if (!empty($resolved['path']) && file_exists((string) $resolved['path'])) {
+            if (ll_voice_archive_file_in_use((string) $resolved['path'], true)) {
+                return false;
+            }
             $deleted = @unlink((string) $resolved['path']);
             if (!$deleted) {
                 return false;

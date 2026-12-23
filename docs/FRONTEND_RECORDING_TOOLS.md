@@ -140,6 +140,32 @@ date, and processing/publication status. Own pending uploads can appear while
 their word is still a staff-created draft. Word links are shown only for
 published readable words. History does not add deletion or rerecording rights.
 
+## Speaker review
+
+Audio recorders can use **Review recordings** in the compact site header. On
+other layouts the recorder's **My recordings** section also offers the dialog.
+The authenticated `ll_voice_review` action checks recorder access, credits,
+category visibility and the current word set. A recorder with no current
+assignment can review their own takes in public sets. The queue covers words
+with active audio and excludes prompt cards. Its aggregate counts words once
+and loads one word at a time. The first stored speaker ID takes precedence
+over authorship. Recording IPA stays outside the response and the editor.
+
+The fields save inline. Title and translation update the shared word.
+Recording text and translation apply to that speaker's individual take.
+An approval stores the active recording IDs for this word and speaker.
+New takes and edits reopen review. Speaker approval never publishes audio.
+The recorder word lock, recording metadata leases and a fresh revision check
+protect writes. Removal and replacement also take the processor's lock.
+
+A replacement must pass the normal upload checks and read back as a complete
+draft before its source moves to the archive. New takes require processing.
+Removing the last published take returns the word to draft. Under **LL Tools
+Utilities → Recording review**, admins can resolve follow-up notes, download
+or restore archived takes and confirm permanent deletion. The internal
+`ll_voice_archive` post type keeps the file references and metadata outside
+Trash. Orphan cleanup must protect both playback files and preserved originals.
+
 ## Source owners and regression guards
 
 | Surface | Source / request boundary | Canonical tests |
@@ -147,6 +173,7 @@ published readable words. History does not add deletion or rerecording rights.
 | Copy/Split | `includes/lib/word-copy.php`, `includes/pages/wordset-editor.php`, `includes/shortcodes/word-grid-shortcode.php`, `js/word-copy-dialog.js`; `ll_tools_word_copy_preview`, `ll_tools_word_copy_apply`, `ll_tools_word_copy_status` | `WordCopySplitTest.php`, `word-copy-dialog.spec.js`, `word-copy-popup.spec.js`, existing `SplitWordReturnFlowTest.php` |
 | Transcription review | `includes/pages/wordset-transcription-review.php`, `js/wordset-transcription-review.js`; `ll_tools_get_wordset_transcription_review`, `ll_tools_save_wordset_transcription_review`; settings tool `transcription-review` | `WordsetTranscriptionReviewTest.php`, `wordset-transcription-review.spec.js`, existing `IpaKeyboardAdminAjaxTest.php` |
 | Private history | `includes/lib/recording-history.php`, `includes/shortcodes/audio-recording-shortcode.php`, `js/recording-history.js`; authenticated `ll_tools_recording_history` | `RecordingHistoryTest.php`, `recording-history.spec.js`, existing recorder/upload attribution tests |
+| Speaker review | `includes/lib/voice-review.php`, `includes/lib/voice-review-replace.php`, `includes/admin/voice-review-archive.php`, `includes/pages/voice-review.php`, `js/voice-review.js` | `VoiceReviewTest.php`, `VoiceReviewReplaceTest.php`, `VoiceReviewArchiveTest.php`, `voice-review.spec.js` |
 
 Each feature has matching dedicated CSS and timestamped assets. AJAX endpoints
 check nonces and current object/wordset access before exposing media or writing.

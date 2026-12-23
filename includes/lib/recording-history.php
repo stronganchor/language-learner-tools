@@ -266,6 +266,11 @@ function ll_tools_recording_history_enqueue(): void {
 function ll_tools_recording_history_render(int $wordset_id): string {
     if (is_wp_error(ll_tools_recording_history_scope($wordset_id))) { return ''; }
     ll_tools_recording_history_enqueue();
+    $offer_review = !ll_tools_compact_site_header_is_enabled() || !in_array('audio_recorder', wp_get_current_user()->roles, true);
+    if ($offer_review && ll_voice_review_allowed()) {
+        $term = get_term($wordset_id, 'wordset');
+        ll_voice_review_enqueue([['id' => $wordset_id, 'name' => $term->name]]);
+    }
     ob_start();
     ?>
     <details class="ll-recording-history" data-ll-recording-history data-wordset-id="<?php echo esc_attr((string) $wordset_id); ?>">
@@ -274,6 +279,9 @@ function ll_tools_recording_history_render(int $wordset_id): string {
             <?php esc_html_e('My recordings', 'll-tools-text-domain'); ?>
         </summary>
         <div class="ll-recording-history__body" data-history-body aria-busy="false">
+            <?php if ($offer_review && wp_script_is('ll-voice-review', 'enqueued')) {
+                echo ll_voice_review_button($wordset_id); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+            } ?>
             <p class="ll-recording-history__hint"><?php esc_html_e('Recordings credited to you in this word set.', 'll-tools-text-domain'); ?></p>
             <p class="ll-recording-history__message" data-history-message role="status" aria-live="polite"></p>
             <button class="ll-recording-history__button" type="button" data-history-retry hidden><?php esc_html_e('Retry', 'll-tools-text-domain'); ?></button>

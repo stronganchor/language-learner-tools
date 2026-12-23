@@ -394,6 +394,10 @@ module list.
 - includes/shortcodes/quiz-pages-shortcodes.php
 - includes/shortcodes/audio-recording-shortcode.php
 - includes/lib/recording-history.php
+- includes/lib/voice-review.php
+- includes/lib/voice-review-replace.php
+- includes/admin/voice-review-archive.php
+- includes/pages/voice-review.php
 - includes/shortcodes/language-switcher-shortcode.php
 - includes/shortcodes/wordset-page-shortcode.php
 - includes/shortcodes/wordset-buttons-shortcode.php

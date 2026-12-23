@@ -1,0 +1,182 @@
+<?php
+declare(strict_types=1);
+
+final class VoiceReviewTest extends LL_Tools_TestCase
+{
+    private int $speaker;
+    private int $staff;
+    private int $set;
+    private int $word;
+    private int $mine;
+    private int $other;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        ll_tools_register_or_refresh_audio_recorder_role();
+        $this->speaker = self::factory()->user->create(['role' => 'audio_recorder']);
+        $this->staff = self::factory()->user->create(['role' => 'administrator']);
+        wp_set_current_user($this->staff);
+        $this->set = self::factory()->term->create(['taxonomy' => 'wordset']);
+        update_user_meta($this->speaker, 'll_recording_config', ['wordset' => get_term($this->set)->slug]);
+        $this->word = $this->makeWord();
+        $this->mine = $this->clip($this->word, $this->speaker);
+        $this->other = $this->clip($this->word, $this->staff);
+        wp_set_current_user($this->speaker);
+    }
+
+    private function makeWord(): int
+    {
+        $id = self::factory()->post->create(['post_type' => 'words', 'post_title' => 'Çem',
+            'post_status' => 'draft', 'post_author' => $this->staff]);
+        wp_set_object_terms($id, [$this->set], 'wordset');
+        return $id;
+    }
+
+    private function clip(int $word, int $speaker): int
+    {
+        $id = self::factory()->post->create(['post_type' => 'word_audio', 'post_status' => 'draft',
+            'post_author' => $speaker === $this->staff ? $this->speaker : $this->staff, 'post_parent' => $word]);
+        update_post_meta($id, 'speaker_user_id', $speaker);
+        update_post_meta($id, 'audio_file_path', '/wp-content/uploads/voice-' . $id . '.wav');
+        update_post_meta($id, 'recording_text', 'Test');
+        update_post_meta($id, 'recording_translation', 'Deneme');
+        update_post_meta($id, 'recording_ipa', 'hidden pronunciation');
+        update_post_meta($id, '_ll_needs_audio_processing', '1');
+        return $id;
+    }
+
+    private function page(array $args = [])
+    {
+        return ll_voice_review_request($args + ['op' => 'get', 'wordset_id' => $this->set]);
+    }
+
+    private function change(string $op, array $word, array $patch = [], int $recording = 0)
+    {
+        return $this->page(['op' => $op, 'word_id' => $word['id'], 'revision' => $word['revision'],
+            'changes' => wp_json_encode($patch), 'recording_id' => $recording]);
+    }
+
+    public function test_one_word_per_step_effective_speaker_only_and_approval_survives_revisit(): void
+    {
+        $later = $this->makeWord();
+        $one = $this->clip($later, $this->speaker);
+        $two = $this->clip($later, $this->speaker);
+        $this->clip($later, $this->staff);
+        $first = $this->page();
+        $this->assertSame(2, $first['total']);
+        $this->assertSame(2, $first['remaining']);
+        $this->assertSame($later, $first['word']['id']);
+        $this->assertSame([$one, $two], array_column($first['word']['recordings'], 'id'));
+        $this->assertStringNotContainsString('hidden pronunciation', wp_json_encode($first));
+        $this->assertStringNotContainsString('recording_ipa', wp_json_encode($first));
+        $this->assertSame('Deneme', $first['word']['recordings'][0]['translation']);
+        $this->assertSame($this->word, $this->page(['before_id' => $later])['word']['id']);
+
+        $approved = $this->change('approve', $first['word']);
+        $this->assertIsArray($approved);
+        $this->assertTrue($approved['word']['approved']);
+        $this->assertSame(1, $approved['remaining']);
+        $this->assertSame('draft', get_post_status($one));
+        $this->assertSame('1', get_post_meta($one, '_ll_needs_audio_processing', true));
+        $this->assertSame($this->word, $this->page()['word']['id']);
+        $this->assertTrue($this->page(['word_id' => $later])['word']['approved']);
+        $this->assertSame($later, $this->page(['mode' => 'all'])['word']['id']);
+        $this->clip($later, $this->speaker);
+        $this->assertSame(2, $this->page()['remaining']);
+    }
+
+    public function test_inline_edits_save_to_canonical_fields_and_preserve_ipa_and_staff_flags(): void
+    {
+        update_post_meta($this->mine, 'll_auto_transcription_review_note', 'Staff only');
+        $word = $this->page()['word'];
+        $this->assertSame('Çem', $word['title']);
+        $this->assertStringNotContainsString('Staff only', wp_json_encode($word));
+        $approved = $this->change('approve', $word);
+        $note = $this->change('save', $approved['word'], ['note' => "Bak\nLütfen"]);
+        $this->assertTrue($note['word']['approved']);
+        $result = $this->change('save', $note['word'], [
+            'title' => 'Çêm', 'translation' => 'Nehir',
+            'recordings' => [['id' => $this->mine, 'text' => "Ez 'a'!", 'translation' => 'Örnek cümle.']],
+        ]);
+        $this->assertIsArray($result);
+        $this->assertSame('Çêm', get_post_field('post_title', $this->word, 'raw'));
+        $this->assertSame('Nehir', $result['word']['translation']);
+        $this->assertSame("Bak\nLütfen", $result['word']['note']);
+        $this->assertSame("Ez 'a'!", get_post_meta($this->mine, 'recording_text', true));
+        $this->assertSame('Örnek cümle.', get_post_meta($this->mine, 'recording_translation', true));
+        $this->assertSame('Test', get_post_meta($this->other, 'recording_text', true));
+        $this->assertSame('hidden pronunciation', get_post_meta($this->mine, 'recording_ipa', true));
+        $this->assertSame('Staff only', get_post_meta($this->mine, 'll_auto_transcription_review_note', true));
+        $this->assertFalse($result['word']['approved']);
+        $this->assertSame(1, $result['remaining']);
+        $this->assertSame('draft', get_post_status($this->word));
+    }
+
+    public function test_invalid_or_foreign_patch_rejected_before_any_write_and_stale_revision_fails(): void
+    {
+        $word = $this->page()['word'];
+        foreach ([['id' => $this->other, 'text' => 'Bad'], ['id' => $this->mine, 'recording_ipa' => 'Bad']] as $clip) {
+            $bad = $this->change('save', $word, ['title' => 'Bad', 'recordings' => [$clip]]);
+            $this->assertWPError($bad);
+            $this->assertSame(400, $bad->get_error_data()['status']);
+            $this->assertSame('Çem', get_post_field('post_title', $this->word, 'raw'));
+        }
+        $this->assertWPError($this->change('archive', $word, [], $this->other));
+        $this->assertWPError($this->change('replace', $word, [], $this->other));
+        update_post_meta($this->mine, 'recording_text', 'Newer');
+        $this->assertSame(409, $this->change('approve', $word)->get_error_data()['status']);
+        $this->assertWPError($this->change('archive', $word, [], $this->mine));
+        $this->assertSame('word_audio', get_post_type($this->mine));
+        $this->assertSame('word_audio', get_post_type($this->other));
+    }
+
+    public function test_archive_last_take_leaves_note_and_sibling_intact(): void
+    {
+        $word = $this->change('save', $this->page()['word'], ['note' => 'Check'])['word'];
+        $result = $this->change('archive', $word, [], $this->mine);
+        $this->assertIsArray($result);
+        $this->assertNull($result['word']);
+        $this->assertSame(0, $result['total']);
+        $this->assertSame('ll_voice_archive', get_post_type($this->mine));
+        $this->assertSame('word_audio', get_post_type($this->other));
+        $this->assertSame('Check', get_post_meta($this->word, '_ll_voice_note_' . $this->speaker, true));
+        $this->assertWPError($this->change('archive', $word, [], $this->mine));
+    }
+
+    public function test_recorder_header_scope_unassigned_public_only_and_no_learner_access(): void
+    {
+        $this->assertSame([$this->set], array_column(ll_voice_review_header_sets(), 'id'));
+        $this->assertStringContainsString('data-ll-voice-review', ll_voice_review_button());
+        wp_set_current_user($this->staff);
+        $another = self::factory()->term->create(['taxonomy' => 'wordset']);
+        wp_set_current_user($this->speaker);
+        $this->assertWPError($this->page(['wordset_id' => $another]));
+        update_user_meta($this->speaker, 'll_recording_config', ['wordset' => 'retired-slug']);
+        $this->assertSame([$this->set], array_column(ll_voice_review_header_sets(), 'id'));
+        update_term_meta($this->set, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
+        $this->assertWPError($this->page());
+        $this->assertSame([], ll_voice_review_header_sets());
+        wp_set_current_user(self::factory()->user->create(['role' => 'subscriber']));
+        $this->assertSame([], ll_voice_review_header_sets());
+        $this->assertWPError($this->page());
+        wp_set_current_user(0);
+        $this->assertWPError($this->page());
+        $this->assertFalse(has_action('wp_ajax_nopriv_ll_voice_review'));
+    }
+
+    public function test_hidden_categories_do_not_leak_into_the_queue_or_its_counts(): void
+    {
+        $private = self::factory()->term->create(['taxonomy' => 'word-category']);
+        update_term_meta($private, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'private');
+        wp_set_object_terms($this->word, [$private], 'word-category');
+        $result = $this->page();
+        $this->assertSame(0, $result['total']);
+        $this->assertSame(0, $result['remaining']);
+        $this->assertNull($result['word']);
+        $this->assertNull($this->page(['word_id' => $this->word])['word']);
+        $visible = self::factory()->term->create(['taxonomy' => 'word-category']);
+        wp_set_object_terms($this->word, [$visible], 'word-category', true);
+        $this->assertSame($this->word, $this->page()['word']['id']);
+    }
+}

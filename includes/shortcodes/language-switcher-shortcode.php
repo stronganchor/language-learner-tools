@@ -1203,6 +1203,7 @@ function ll_tools_maybe_enqueue_header_language_switcher_assets(): void {
     ll_tools_enqueue_language_switcher_assets();
     if (ll_tools_compact_site_header_is_enabled() && function_exists('ll_tools_enqueue_frontend_utility_assets')) {
         ll_tools_enqueue_frontend_utility_assets(!ll_tools_compact_site_header_expand_account());
+        ll_voice_review_enqueue(ll_voice_review_header_sets());
         if (is_user_logged_in()) {
             ll_enqueue_asset_by_timestamp('/css/family-profiles.css', 'll-tools-family-profiles-css', ['ll-tools-frontend-utility-menu-css']);
             ll_enqueue_asset_by_timestamp('/css/family-points.css', 'll-tools-family-points-css', ['ll-tools-family-profiles-css']);
@@ -1247,6 +1248,9 @@ function ll_tools_render_compact_site_header(string $language_switcher): string 
             </a>
             <div class="ll-tools-compact-site-header__controls">
                 <?php if (!$pictorial) echo $language_switcher . ll_tools_zza_switch(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                <?php if (!$pictorial && wp_script_is('ll-voice-review', 'enqueued') && in_array('audio_recorder', wp_get_current_user()->roles, true)) {
+                    echo ll_voice_review_button(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+                } ?>
                 <?php echo do_shortcode(ll_tools_compact_site_header_expand_account() ? '[ll_account_menu expand="auto"]' : '[ll_account_menu]'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
             </div>
         </div>

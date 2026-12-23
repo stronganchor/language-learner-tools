@@ -3498,11 +3498,11 @@ msgstr "Kelime örneği cümle çevirisi"
 
 #: includes/admin/export-import.php:14407 includes/admin/export-import.php:14439 includes/admin/export-import.php:3376 includes/lib/wordset-language-settings.php:1261 includes/pages/wordset-pages.php:18154 includes/pages/wordset-pages.php:27239 includes/pages/wordset-transcription-review.php:289 includes/shortcodes/word-grid-shortcode.php:4131
 msgid "Recording text"
-msgstr "Metin kaydediliyor"
+msgstr "Kayıt metni"
 
 #: includes/admin/export-import.php:14413 includes/admin/export-import.php:3384 includes/admin/site-sync-admin.php:1054
 msgid "Recording translation"
-msgstr "Çeviri kaydediliyor"
+msgstr "Kaydın çevirisi"
 
 #: includes/admin/export-import.php:3392
 msgid "Recording transcription / IPA"
@@ -30203,3 +30203,226 @@ msgstr "Kayıtlar arasında mikrofon açık"
 #: includes/shortcodes/audio-recording-shortcode.php:1645
 msgid "Microphone disconnected. Try recording again."
 msgstr "Mikrofon bağlantısı kesildi. Tekrar kaydetmeyi dene."
+
+#: includes/admin/voice-review-archive.php:20
+msgid "The recording could not be moved. Reload and try again."
+msgstr "Kayıt taşınamadı. Sayfayı yenileyip tekrar dene."
+
+#: includes/admin/voice-review-archive.php:119
+#: includes/admin/voice-review-archive.php:322
+#: includes/admin/admin-dashboard-menu.php:480
+msgid "Recording review"
+msgstr "Kayıt kontrolü"
+
+#: includes/admin/voice-review-archive.php:264
+#, php-format
+msgid "Replaced by #%d"
+msgstr "Yerine gelen kayıt #%d"
+
+#: includes/admin/voice-review-archive.php:268
+msgid "Check this word’s publication status and audio link."
+msgstr "Kelimenin yayın durumunu ve ses bağlantısını kontrol et."
+
+#: includes/admin/voice-review-archive.php:279
+msgid "Mark resolved"
+msgstr "Çözüldü olarak işaretle"
+
+#: includes/admin/voice-review-archive.php:283
+msgid "Download original"
+msgstr "Orijinal kaydı indir"
+
+#: includes/admin/voice-review-archive.php:290
+msgid "Republish the word when restoring this recording"
+msgstr "Bu kaydı geri yüklerken kelimeyi yeniden yayımla"
+
+#: includes/admin/voice-review-archive.php:292
+msgid "Restore recording"
+msgstr "Kaydı geri yükle"
+
+#: includes/admin/voice-review-archive.php:295
+#: includes/admin/voice-review-archive.php:297
+msgid "Delete permanently"
+msgstr "Kalıcı olarak sil"
+
+#: includes/admin/voice-review-archive.php:296
+msgid "Permanently remove this take and its unshared audio files. This cannot be undone."
+msgstr "Bu kaydı ve başka yerde kullanılmayan ses dosyalarını kalıcı olarak sil. Bu işlem geri alınamaz."
+
+#: includes/admin/voice-review-archive.php:311
+msgid "Recording restored."
+msgstr "Kayıt geri yüklendi."
+
+#: includes/admin/voice-review-archive.php:312
+msgid "Recording restored. The word is still a draft."
+msgstr "Kayıt geri yüklendi. Kelime hâlâ taslak durumunda."
+
+#: includes/admin/voice-review-archive.php:314
+msgid "Recording deleted. Shared or unavailable files were left untouched."
+msgstr "Kayıt silindi. Başka yerde kullanılan veya erişilemeyen dosyalar korundu."
+
+#: includes/admin/voice-review-archive.php:315
+msgid "Note resolved."
+msgstr "Not çözüldü olarak işaretlendi."
+
+#: includes/admin/voice-review-archive.php:316
+msgid "Action failed. Check the item and try again."
+msgstr "İşlem başarısız oldu. Seçimini kontrol edip tekrar dene."
+
+#: includes/admin/voice-review-archive.php:327
+msgid "Archived recordings"
+msgstr "Arşivlenen kayıtlar"
+
+#: includes/admin/voice-review-archive.php:328
+msgid "Follow-up notes"
+msgstr "Takip notları"
+
+#: includes/admin/voice-review-archive.php:331
+msgid "No items to review."
+msgstr "Kontrol edilecek bir şey yok."
+
+#: includes/lib/voice-review.php:12
+msgid "Please check the recording fields and try again."
+msgstr "Kayıt bilgilerini kontrol edip tekrar dene."
+
+#: includes/lib/voice-review.php:14
+msgid "This word has changed. Reload it before continuing."
+msgstr "Bu kelime değişti. Devam etmeden önce kelimeyi yeniden yükle."
+
+#: includes/lib/voice-review.php:15
+msgid "The recordings could not be verified. Please try again."
+msgstr "Kayıtlar doğrulanamadı. Lütfen tekrar dene."
+
+#: includes/lib/voice-review.php:93
+#: includes/pages/voice-review.php:17
+msgid "Review my recordings"
+msgstr "Kayıtlarımı kontrol et"
+
+#: includes/lib/voice-review.php:97
+msgid "Review recordings"
+msgstr "Kayıt kontrolü"
+
+#: includes/pages/voice-review.php:20
+msgid "Show words"
+msgstr "Kelimeleri göster"
+
+#: includes/pages/voice-review.php:21
+msgid "To review"
+msgstr "Bekleyenler"
+
+#: includes/pages/voice-review.php:22
+msgid "All words"
+msgstr "Tüm kelimeler"
+
+#: includes/pages/voice-review.php:23
+msgid "Words approved"
+msgstr "Onaylanan kelimeler"
+
+#: includes/pages/voice-review.php:25
+msgid "All words reviewed"
+msgstr "Tüm kelimeler kontrol edildi"
+
+#: includes/pages/voice-review.php:27
+msgid "End of the list"
+msgstr "Listenin sonu"
+
+#: includes/pages/voice-review.php:28
+msgid "Review remaining words"
+msgstr "Kalan kelimeleri kontrol et"
+
+#: includes/pages/voice-review.php:29
+msgid "Browse all words"
+msgstr "Tüm kelimelere göz at"
+
+#: includes/pages/voice-review.php:34
+msgid "Follow-up note for the admin"
+msgstr "Yöneticiye not bırak"
+
+#: includes/pages/voice-review.php:35
+msgid "Previous word"
+msgstr "Önceki kelime"
+
+#: includes/pages/voice-review.php:36
+msgid "Next word"
+msgstr "Sonraki kelime"
+
+#: includes/pages/voice-review.php:38
+msgid "Approved"
+msgstr "Onaylandı"
+
+#: includes/pages/voice-review.php:41
+msgid "Play all"
+msgstr "Hepsini dinle"
+
+#: includes/pages/voice-review.php:43
+msgid "Tap Play to hear the recordings."
+msgstr "Kayıtları dinlemek için oynat düğmesine dokun."
+
+#: includes/pages/voice-review.php:46
+msgid "Request failed. Please try again."
+msgstr "İstek başarısız oldu. Lütfen tekrar dene."
+
+#: includes/pages/voice-review.php:48
+msgid "Reload word"
+msgstr "Kelimeyi yeniden yükle"
+
+#: includes/pages/voice-review.php:49
+msgid "Discard unsaved changes to this word?"
+msgstr "Bu kelimede kaydedilmeyen değişikliklerden vazgeçilsin mi?"
+
+#: includes/pages/voice-review.php:50
+msgid "Archive recording"
+msgstr "Arşive taşı"
+
+#: includes/pages/voice-review.php:51
+msgid "Remove this recording? An admin can restore it from the archive."
+msgstr "Bu kayıt kaldırılsın mı? Yönetici kaydı arşivden geri yükleyebilir."
+
+#: includes/pages/voice-review.php:54
+msgid "Allow microphone access to record."
+msgstr "Kayıt için mikrofona erişim izni ver."
+
+#: includes/pages/voice-review.php:55
+msgid "Recording…"
+msgstr "Ses kaydediliyor…"
+
+#: includes/pages/voice-review.php:56
+msgid "Could not record. Check microphone access and try again."
+msgstr "Kayıt yapılamadı. Mikrofon iznini kontrol edip tekrar dene."
+
+#: includes/pages/voice-review.php:57
+msgid "Play new recording"
+msgstr "Yeni kaydı dinle"
+
+#: includes/pages/voice-review.php:58
+msgid "Send this take for processing and archive the original?"
+msgstr "Yeni kayıt işlenmek üzere gönderilsin ve eski kayıt arşive taşınsın mı?"
+
+#: includes/pages/voice-review.php:59
+msgid "Use recording"
+msgstr "Kaydı kullan"
+
+#: includes/admin/admin-dashboard-menu.php:481
+msgid "Read recorder notes and manage archived takes."
+msgstr "Ses kaydedenlerin notlarını oku ve arşivlenen kayıtları yönet."
+
+#: includes/admin/uploads/audio-upload-form.php:397
+msgid "Audio files"
+msgstr "Ses dosyaları"
+
+#: includes/admin/audio-processor-admin.php:236
+msgid "Move to the end of this queue"
+msgstr "Bu sıranın sonuna taşı"
+
+#: includes/admin/uploads/audio-upload-form.php:865
+#: includes/pages/wordset-pages.php:11940
+msgid "Please choose at least one audio file."
+msgstr "Lütfen en az bir ses dosyası seç."
+
+#: includes/admin/uploads/audio-upload-form.php:608
+msgid "Uploading…"
+msgstr "Yükleniyor…"
+
+#: includes/admin/audio-processor-admin.php:237
+#: includes/admin/audio-processor-admin.php:1469
+msgid "Could not skip this recording. Try again or refresh the queue."
+msgstr "Bu kayıt atlanamadı. Tekrar dene veya listeyi yenile."
