@@ -32,9 +32,12 @@ apply their own settings. Check the first few takes by ear on each device.
 
 ## Process recordings
 
-Open **Process audio** on the wordset when it has new recordings. Staff with
-wordset editing and audio processing access can also open **Audio Processor**
-from **Word Set Tools** to check duplicates or reprocess existing audio.
+The **Process audio** button shows the number of pending recordings in the
+wordset, including duplicates. The editor starts in the blue **Queue**.
+Once the last save is confirmed and the queue is empty, a one-second notice
+announces the switch to the amber **Duplicates** tab if it has work.
+Staff with wordset editing and audio processing access can also open
+**Audio Processor** from **Word Set Tools** to reprocess existing audio.
 
 The frontend opens a full-screen trim editor with one recording from this
 wordset. The processed selection plays once as it opens when the browser
@@ -44,7 +47,7 @@ that clip. Trim, noise reduction, loudness, and recording type are available
 beside the waveform. Click the word or its translation to edit it in place.
 **Split word** opens the existing splitter and returns to this queue.
 
-**Save and continue** opens the preloaded next recording while the current
+**Approve** opens the preloaded next recording while the current
 clip uploads in the background. The progress bar counts confirmed work.
 If a save cannot be confirmed, **Retry** keeps the earlier recording and its
 edits queued without interrupting the current recording. Skipping leaves

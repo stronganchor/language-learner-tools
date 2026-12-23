@@ -26322,10 +26322,11 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     $can_use_audio_processor = $view === 'settings'
         && function_exists('ll_audio_processor_can_access_wordset')
         && ll_audio_processor_can_access_wordset($wordset_id);
-    $show_audio_processor_link = $is_main_view
+    $audio_processor_pending_total = $is_main_view
         && !$child_game_shortcuts
-        && function_exists('ll_audio_processor_wordset_has_pending')
-        && ll_audio_processor_wordset_has_pending($wordset_id);
+        && function_exists('ll_audio_processor_wordset_pending_total')
+        ? ll_audio_processor_wordset_pending_total($wordset_id)
+        : null;
     $can_manage_offline_app_export = $can_manage_wordset_content && (
         function_exists('ll_tools_current_user_can_offline_app_export')
             ? ll_tools_current_user_can_offline_app_export()
@@ -29193,13 +29194,14 @@ JS
                 <?php echo ll_tools_wordset_page_render_profile_section($wordset_term, $wordset_profile); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
             <?php endif; ?>
 
-            <?php if ($show_audio_processor_link) : ?>
+            <?php if ($audio_processor_pending_total > 0) : ?>
                 <div class="ll-wordset-audio-processor-link">
                     <a class="ll-wordset-link-chip ll-wordset-link-chip--audio-processor" data-ll-wordset-audio-processor-link href="<?php echo esc_url(add_query_arg('ll_ap_from', 'wordset', $settings_tool_urls['audio-processor'])); ?>">
                         <span class="ll-wordset-link-chip__icon" aria-hidden="true">
                             <?php echo ll_tools_wordset_page_render_settings_tool_icon('audio-processor', 'll-wordset-audio-processor-link__icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                         </span>
                         <span class="ll-wordset-link-chip__label"><?php esc_html_e('Process audio', 'll-tools-text-domain'); ?></span>
+                        <span class="ll-wordset-link-chip__count"><?php echo esc_html(number_format_i18n($audio_processor_pending_total)); ?></span>
                     </a>
                 </div>
             <?php endif; ?>

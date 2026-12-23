@@ -23,9 +23,11 @@ final class AudioProcessorFrontendRouteTest extends LL_Tools_TestCase {
         parent::tearDown();
     }
 
-    private function createPendingRecording(WP_Term $wordset): int {
-        $word_id = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'draft']);
-        wp_set_object_terms($word_id, [$wordset->term_id], 'wordset');
+    private function createPendingRecording(WP_Term $wordset, int $word_id = 0): int {
+        if (!$word_id) {
+            $word_id = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'draft']);
+            wp_set_object_terms($word_id, [$wordset->term_id], 'wordset');
+        }
         $audio_id = self::factory()->post->create([
             'post_type' => 'word_audio',
             'post_status' => 'draft',
@@ -61,6 +63,24 @@ final class AudioProcessorFrontendRouteTest extends LL_Tools_TestCase {
         $settings = $this->render($wordset, 'settings');
         $this->assertStringContainsString('data-auto-select-work="true"', $settings);
         $this->assertStringContainsString('data-pending-total="0"', $settings);
+    }
+
+    public function test_wordset_shortcut_counts_queue_and_duplicates_even_when_only_duplicates_remain(): void {
+        $staff = self::factory()->user->create_and_get(['role' => 'administrator']);
+        $staff->add_cap('view_ll_tools');
+        wp_set_current_user($staff->ID);
+        $wordset = self::factory()->term->create_and_get(['taxonomy' => 'wordset']);
+        $this->createPendingRecording(self::factory()->term->create_and_get(['taxonomy' => 'wordset']));
+        $older = $this->createPendingRecording($wordset);
+        $newer = $this->createPendingRecording($wordset, wp_get_post_parent_id($older));
+        $home = ll_tools_get_wordset_page_view_url($wordset);
+        $count = 'string(//a[@data-ll-wordset-audio-processor-link]/span[@class="ll-wordset-link-chip__count"])';
+        $this->assertSame('2', $this->visit($wordset, $home, '')->evaluate($count));
+
+        delete_post_meta($newer, '_ll_needs_audio_processing');
+        wp_update_post(['ID' => $newer, 'post_status' => 'publish']);
+        $this->assertSame(1, ll_audio_processor_get_queue_counts($wordset->term_id)['duplicates']);
+        $this->assertSame('1', $this->visit($wordset, $home, '')->evaluate($count));
     }
 
     public function test_close_returns_to_the_wordset_shortcut_or_tools_card_that_opened_the_processor(): void {

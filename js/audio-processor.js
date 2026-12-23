@@ -11,6 +11,7 @@
         frontendDialog: null,
         frontendProgress: null,
         frontendLookahead: null,
+        frontendQueueEnd: null,
         // Signed cursors locate pending work, not recordings that have since
         // been approved. Remember visited cards without retaining audio buffers.
         frontendHistory: { queue: new Map(), duplicates: new Map(), reprocess: new Map() },
@@ -615,6 +616,7 @@
             }
             // Keep the editor open if the browser's upload warning is canceled.
             if (state.frontendUploads.size) return;
+            cancelFrontendQueueEnd();
             resetFrontendReview();
             if (typeof dialog.close === 'function') dialog.close();
             else dialog.removeAttribute('open');
@@ -1033,7 +1035,9 @@
 
         if (frontendWordsetId) {
             if (!confirmDiscardFrontendReview()) return false;
+            cancelFrontendQueueEnd();
             resetFrontendReview();
+            state.frontendDialog.dataset.activeTab = tab;
         }
 
         state.activeTab = tab;
@@ -1090,12 +1094,59 @@
         status.classList.toggle('is-loading', mode === 'loading');
         status.classList.toggle('is-error', mode === 'error');
         status.classList.toggle('is-empty', mode === 'empty');
+        status.classList.toggle('is-moving-to-duplicates', mode === 'duplicates');
         if (text) {
             text.textContent = message;
         }
         if (retry) {
             retry.hidden = mode !== 'error';
         }
+    }
+
+    function cancelFrontendQueueEnd() {
+        const end = state.frontendQueueEnd;
+        if (!end) return;
+        state.frontendQueueEnd = null;
+        window.clearTimeout(end.timer);
+        setQueueStatus(end.list, getQueueEmptyMessage('queue'), 'empty');
+    }
+
+    function hasPendingQueueUploads() {
+        return [...state.frontendUploads.values()].some(upload => upload.tab === 'queue');
+    }
+
+    async function continueFrontendQueue() {
+        const end = state.frontendQueueEnd;
+        if (!end || end.checking || hasPendingQueueUploads()) return;
+        end.checking = true;
+
+        // An exhausted cursor can still have earlier takes passed over with Next.
+        // A final save can also change which take counts as a duplicate.
+        if (end.recheck) {
+            loadQueuePage('queue', 1, { resumePage: Number(end.list.dataset.page) });
+            return;
+        }
+
+        setQueueStatus(end.list, t('queueLoading', 'Loading recordings...'));
+        const duplicates = await loadQueuePage('duplicates');
+        if (state.frontendQueueEnd !== end) return;
+        if (!duplicates) {
+            end.checking = false;
+            setQueueStatus(end.list, t('queueLoadFailed', 'Could not load recordings. Please try again.'), 'error');
+            return;
+        }
+        if (!duplicates.recordings?.length) {
+            state.frontendQueueEnd = null;
+            setQueueStatus(end.list, t('frontendQueueComplete', 'No recordings left to process.'), 'empty');
+            return;
+        }
+
+        setQueueStatus(end.list, t('movingToDuplicates', 'Moving on to duplicates…'), 'duplicates');
+        end.timer = window.setTimeout(() => {
+            if (state.frontendQueueEnd === end && state.frontendDialog.hasAttribute('open')) {
+                setActiveTab('duplicates');
+            }
+        }, 1000);
     }
 
     function ensureQueuePageLoaded(tab) {
@@ -1210,6 +1261,7 @@
         }
 
         const page = Math.max(1, parseInt(requestedPage, 10) || 1);
+        const pendingApproval = frontendWordsetId && tab === 'queue' && hasPendingQueueUploads();
         const cursorMap = state.queueCursors[tab] instanceof Map
             ? state.queueCursors[tab]
             : new Map([[1, '']]);
@@ -1228,6 +1280,7 @@
         list.dataset.loading = 'true';
         list.dataset.loaded = 'false';
         if (frontendWordsetId) {
+            if (tab === 'queue') cancelFrontendQueueEnd();
             list.dataset.page = String(page);
             list.dataset.cursor = requestCursor;
             showFrontendLoading(list);
@@ -1256,7 +1309,7 @@
             // The server checks the last cursor again for new work. Give the
             // result its own slot so Previous can still reach the last approval.
             const serverPage = Math.max(1, parseInt(data.page, 10) || page);
-            const currentPage = options.afterLast ? page + 1 : serverPage;
+            const currentPage = options.resumePage || (options.afterLast ? page + 1 : serverPage);
             list.dataset.page = String(currentPage);
             list.dataset.cursor = requestCursor;
             list.dataset.loaded = 'true';
@@ -1278,7 +1331,20 @@
                 }
             }
 
-            if (recordings.length === 0) {
+            const tabsWrapper = document.querySelector('.ll-audio-processor-tabs');
+            const shouldFindFirstWorkTab = !options.skipAutoSelect
+                && tab === 'queue'
+                && serverPage === 1
+                && recordings.length === 0
+                && tabsWrapper?.dataset.autoSelectWork === 'true';
+            const checkDuplicates = frontendWordsetId && tab === 'queue' && !recordings.length &&
+                state.activeTab === tab && state.frontendDialog.hasAttribute('open') &&
+                (shouldFindFirstWorkTab || options.afterReview || options.resumePage);
+            if (checkDuplicates) {
+                tabsWrapper.dataset.autoSelectWork = 'false';
+                state.frontendQueueEnd = { list, recheck: !options.resumePage && (serverPage > 1 || pendingApproval) };
+                setQueueStatus(list, '', 'ready');
+            } else if (recordings.length === 0) {
                 setQueueStatus(list, getQueueEmptyMessage(tab), 'empty');
             } else {
                 setQueueStatus(list, '', 'ready');
@@ -1298,17 +1364,9 @@
                 restoreReturnedRecordingFocus();
             }
 
-            const tabsWrapper = document.querySelector('.ll-audio-processor-tabs');
-            const shouldFindFirstWorkTab = !options.skipAutoSelect
-                && tab === 'queue'
-                && serverPage === 1
-                && recordings.length === 0
-                && tabsWrapper
-                && tabsWrapper.dataset.autoSelectWork === 'true';
-            if (shouldFindFirstWorkTab) {
+            if (!frontendWordsetId && shouldFindFirstWorkTab) {
                 tabsWrapper.dataset.autoSelectWork = 'false';
-                const candidates = frontendWordsetId ? ['duplicates'] : ['duplicates', 'reprocess'];
-                for (const candidateTab of candidates) {
+                for (const candidateTab of ['duplicates', 'reprocess']) {
                     const candidateData = await loadQueuePage(candidateTab, 1, { skipAutoSelect: true });
                     if (
                         candidateData
@@ -1332,6 +1390,7 @@
             items.removeAttribute('aria-busy');
             if (frontendWordsetId && tab === state.activeTab && !state.processing && !state.reviewData.size) {
                 resetFrontendReview();
+                if (tab === 'queue') continueFrontendQueue();
             }
         }
     }
@@ -1617,8 +1676,10 @@
                 resetFrontendReview();
             }
             if (e.target.closest && e.target.closest('.ll-queue-retry')) {
-                if (queueList) {
-                    loadQueuePage(queueList.dataset.tab || state.activeTab, parseInt(queueList.dataset.page || '1', 10) || 1);
+                if (state.frontendQueueEnd?.list === queueList) {
+                    continueFrontendQueue();
+                } else if (queueList) {
+                    loadQueuePage(queueList.dataset.tab || state.activeTab, parseInt(queueList.dataset.page || '1', 10) || 1, { afterReview: true });
                 }
             } else if (e.target.closest && e.target.closest('.ll-queue-page-previous')) {
                 if (queueList) {
@@ -3483,7 +3544,7 @@
             return;
         }
         loadQueuePage(state.activeTab, advance && hasMore ? page + 1 : page, {
-            focus: true, visit: advance && hasMore, afterLast: advance && !hasMore
+            focus: true, visit: advance && hasMore, afterLast: advance && !hasMore, afterReview: true
         });
     }
 
@@ -3651,6 +3712,7 @@
             }
         } finally {
             state.frontendUploadRunning = false;
+            continueFrontendQueue();
             scheduleFrontendUploads();
         }
     }

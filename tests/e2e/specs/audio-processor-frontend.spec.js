@@ -8,7 +8,7 @@ test.use({ hasTouch: true });
 function queuePanel(tab, active = false) {
   return `
     <div class="ll-recordings-list ${active ? 'is-active' : ''}" data-tab="${tab}" data-page="1" data-cursor="" data-loaded="false">
-      <div class="ll-queue-status is-loading">
+      <div class="ll-queue-status is-loading" role="status" aria-live="polite">
         <span class="ll-queue-status-text"></span>
         <button class="ll-queue-retry" type="button" hidden>Retry</button>
       </div>
@@ -32,6 +32,7 @@ function queuePanel(tab, active = false) {
 async function mountProcessor(page, {
   workTab = 'queue',
   queueSize = 2,
+  withDuplicate = false,
   pendingTotal = null,
   interruptFirstCount = false,
   interruptFirstDefer = false,
@@ -91,7 +92,7 @@ async function mountProcessor(page, {
 
   await page.addStyleTag({ path: path.join(assets, 'css/language-learner-tools.css') });
   await page.addStyleTag({ path: path.join(assets, 'css/audio-processor.css') });
-  await page.evaluate(({ workTab, queueSize, interruptFirstCount, interruptFirstDefer, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, holdNextRecording, reviewTrim, sampleRate, withSplitWord, i18n }) => {
+  await page.evaluate(({ workTab, queueSize, withDuplicate, interruptFirstCount, interruptFirstDefer, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, holdNextRecording, reviewTrim, sampleRate, withSplitWord, i18n }) => {
     class AudioBufferFixture {
       constructor(length, sampleRate, withSignal = false) {
         this.length = length;
@@ -172,8 +173,15 @@ async function mountProcessor(page, {
       categories: ['Test'],
       wordsets: [],
     }));
+    const byTab = { [workTab]: workTab === 'reprocess' ? recordings.slice(0, 1) : recordings };
+    if (withDuplicate) {
+      byTab.duplicates = [{
+        ...recordings[0], id: 104, audioUrl: '/fake-audio-104.wav', saveBase: 'e'.repeat(64), duplicateReason: 'published',
+      }];
+    }
+    const queueFor = tab => (byTab[tab] || []).filter(recording => tab === 'reprocess' || !saved.has(recording.id));
     // A keyset cursor still represents the old position when its recording moves.
-    const positions = new Map(recordings.map(({ id }) => [id, id]));
+    const positions = new Map(Object.values(byTab).flat().map(({ id }) => [id, id]));
     const position = recording => positions.get(recording.id);
     const fetchBlob = window.fetch.bind(window);
     window.fetch = async (url, options) => {
@@ -198,9 +206,9 @@ async function mountProcessor(page, {
           return new Response('Unavailable', { status: 503 });
         }
         return Response.json({ success: true, data: {
-          queue: workTab === 'queue' ? recordings.length : 0,
-          duplicates: workTab === 'duplicates' ? recordings.length : 0,
-          reprocess: workTab === 'reprocess' ? 1 : 0,
+          queue: queueFor('queue').length,
+          duplicates: queueFor('duplicates').length,
+          reprocess: queueFor('reprocess').length,
         } });
       }
       if (params.get('action') === 'll_audio_processor_defer_recording') {
@@ -211,6 +219,10 @@ async function mountProcessor(page, {
         }
         positions.set(id, Math.max(...positions.values()) + 1);
         return Response.json({ success: true, data: { id } });
+      }
+      if (params.get('action') === 'll_delete_audio_recording') {
+        saved.add(Number(params.get('post_id')));
+        return Response.json({ success: true });
       }
       if (params.get('action') === 'll_save_processed_audio') {
         const id = Number(params.get('post_id'));
@@ -245,10 +257,7 @@ async function mountProcessor(page, {
       if (holdNextRecording && tab === workTab && page === 2) {
         await new Promise(resolve => { window.releaseNextPage = resolve; });
       }
-      let queue = [];
-      if (tab === workTab) {
-        queue = tab === 'reprocess' ? recordings.slice(0, 1) : recordings.filter(recording => !saved.has(recording.id));
-      }
+      const queue = queueFor(tab);
       queue.sort((a, b) => position(a) - position(b));
       const remaining = cursor ? queue.filter(recording => position(recording) > Number(cursor)) : queue;
       const current = remaining[0];
@@ -263,7 +272,7 @@ async function mountProcessor(page, {
           '</div>' : '',
       } });
     };
-  }, { workTab, queueSize, interruptFirstCount, interruptFirstDefer, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, holdNextRecording, reviewTrim, sampleRate, withSplitWord, i18n });
+  }, { workTab, queueSize, withDuplicate, interruptFirstCount, interruptFirstDefer, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, holdNextRecording, reviewTrim, sampleRate, withSplitWord, i18n });
   await page.addScriptTag({ path: path.join(assets, 'js/audio-processor.js') });
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true })));
 }
@@ -819,6 +828,108 @@ test('the selected clip can be played manually if the browser blocks autoplay', 
   await page.locator('#ll-save-all').scrollIntoViewIfNeeded();
   await expect(page.locator('#ll-save-all')).toBeInViewport();
   expect(await getPlaybackAttempts(page)).toHaveLength(2);
+});
+
+test('the last confirmed Queue approval announces Duplicates for one second and opens the next take', async ({ page }) => {
+  await page.clock.install();
+  await mountProcessor(page, { withDuplicate: true, pendingTotal: 3, holdFirstSave: true, interruptFirstSave: false });
+  const review = await expectFirstTrimEditor(page);
+  const tab = page.getByRole('tab', { selected: true });
+  const background = element => getComputedStyle(element).backgroundColor;
+  const queueTab = await tab.evaluate(background);
+  const queueCard = await review.evaluate(background);
+  const count = page.locator('.ll-frontend-queue-count');
+  const notice = page.locator('.ll-queue-status.is-moving-to-duplicates');
+  const approve = page.locator('#ll-save-all');
+  await approve.tap();
+  await expect(review).toHaveAttribute('data-post-id', '102');
+  await expect.poll(() => page.evaluate(() => typeof window.releaseFirstSave)).toBe('function');
+  await expect(approve).toBeEnabled();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await approve.tap();
+  await page.clock.runFor(1100);
+  await expect(count).toHaveText('0/3');
+  await expect(tab).toHaveText('Queue');
+  await expect(notice).toBeHidden();
+
+  await page.evaluate(() => window.releaseFirstSave());
+  await expect(count).toHaveText('2/3');
+  await expect(notice).toBeVisible();
+  await expect(notice.locator('.ll-queue-status-text')).toHaveText('Moving on to duplicates…');
+  await page.clock.runFor(999);
+  await expect(notice).toBeVisible();
+  await expect(tab).toHaveText('Queue');
+  await page.clock.runFor(1);
+  await expect(tab).toHaveText('Duplicates');
+  await page.clock.resume();
+  await expect(notice).toBeHidden();
+  await expect(review).toHaveAttribute('data-post-id', '104');
+  await expect(approve).toBeEnabled();
+  expect(await tab.evaluate(background)).not.toBe(queueTab);
+  expect(await review.evaluate(background)).not.toBe(queueCard);
+  await expect(count).toHaveText('2/3');
+  await approve.tap();
+  await expect(count).toHaveText('3/3');
+  await expect(tab).toHaveText('Duplicates');
+});
+
+test('choosing another tab during the notice cancels the automatic switch', async ({ page }) => {
+  await page.clock.install();
+  await mountProcessor(page, { queueSize: 1, withDuplicate: true, interruptFirstSave: false });
+  await expectFirstTrimEditor(page);
+  await page.locator('#ll-save-all').tap();
+  await expect(page.locator('.ll-queue-status.is-moving-to-duplicates')).toBeVisible();
+  await page.getByRole('tab', { name: 'Reprocess' }).tap();
+  await page.clock.runFor(1200);
+  await expect(page.getByRole('tab', { selected: true })).toHaveText('Reprocess');
+  await expect(page.locator('.ll-queue-status.is-moving-to-duplicates')).toHaveCount(0);
+});
+
+test('using Next to leave a recording pending keeps the reviewer in Queue after the last page', async ({ page }) => {
+  await page.clock.install();
+  await mountProcessor(page, { withDuplicate: true, interruptFirstSave: false });
+  const review = await expectFirstTrimEditor(page);
+  await page.getByRole('button', { name: 'Next', exact: true }).tap();
+  await expect(review).toHaveAttribute('data-post-id', '102');
+  await page.locator('#ll-save-all').tap();
+  await expect(page.locator('.ll-frontend-queue-count')).toHaveText('1/3');
+  await expect(review).toHaveAttribute('data-post-id', '101');
+  await page.clock.runFor(1200);
+  await expect(page.getByRole('tab', { selected: true })).toHaveText('Queue');
+  await expect(page.locator('.ll-queue-status.is-moving-to-duplicates')).toHaveCount(0);
+});
+
+test('an unconfirmed last approval waits for Retry before announcing duplicates', async ({ page }) => {
+  await mountProcessor(page, { queueSize: 1, withDuplicate: true, i18n: { movingToDuplicates: 'Şimdi kopyalara geçiyoruz…' } });
+  await expectFirstTrimEditor(page);
+  await page.locator('#ll-save-all').tap();
+  const retry = page.locator('#ll-frontend-retry-upload');
+  await expect(retry).toBeVisible();
+  expect(await page.evaluate(() => window.processorCalls.queue.some(call => call.tab === 'duplicates'))).toBe(false);
+  await retry.tap();
+  await expect(page.locator('.is-moving-to-duplicates .ll-queue-status-text')).toHaveText('Şimdi kopyalara geçiyoruz…');
+  await expect(page.locator('.ll-review-file')).toHaveAttribute('data-post-id', '104');
+});
+
+test('deleting the last take lets the reviewer retry a failed duplicate lookup', async ({ page }) => {
+  await mountProcessor(page, { queueSize: 1, withDuplicate: true });
+  const review = await expectFirstTrimEditor(page);
+  await page.evaluate(() => {
+    const fetch = window.fetch;
+    window.fetch = async (url, options) => {
+      if (new URLSearchParams(options?.body).get('tab') === 'duplicates') {
+        window.fetch = fetch;
+        return new Response('Unavailable', { status: 503 });
+      }
+      return fetch(url, options);
+    };
+  });
+  page.once('dialog', dialog => dialog.accept());
+  await review.locator('.ll-delete-review-btn').tap();
+  await expect(page.locator('.ll-frontend-queue-count')).toHaveText('1/2');
+  await page.locator('.ll-recordings-list.is-active .ll-queue-retry').tap();
+  await expect(page.locator('.ll-queue-status.is-moving-to-duplicates')).toBeVisible();
+  await expect(review).toHaveAttribute('data-post-id', '104');
 });
 
 test('the default entry finds duplicates when the new-recording queue is empty', async ({ page }) => {

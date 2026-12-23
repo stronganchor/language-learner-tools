@@ -31,6 +31,7 @@ function ll_tools_render_wordset_audio_processor(int $wordset_id, string $close_
     <dialog
         id="ll-audio-processor-dialog"
         class="ll-audio-processor-wrap ll-audio-processor-frontend"
+        data-active-tab="<?php echo esc_attr($active_tab); ?>"
         <?php if ($pending_total !== null) : ?>data-pending-total="<?php echo esc_attr((string) $pending_total); ?>"<?php endif; ?>
         aria-labelledby="ll-audio-processor-title"
         aria-busy="false"

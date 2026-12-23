@@ -56,7 +56,7 @@ msgstr "Dil Öğrenme Araçları"
 msgid "Language Learning Tools Settings"
 msgstr "Dil Öğrenme Araçları Ayarları"
 
-#: includes/admin/admin-dashboard-menu.php:157 includes/admin/admin-dashboard-menu.php:470 includes/admin/audio-processor-admin.php:1594 includes/admin/audio-processor-admin.php:3185 includes/pages/wordset-audio-processor.php:38 includes/pages/wordset-pages.php:14626
+#: includes/admin/admin-dashboard-menu.php:157 includes/admin/admin-dashboard-menu.php:470 includes/admin/audio-processor-admin.php:1596 includes/admin/audio-processor-admin.php:3187 includes/pages/wordset-audio-processor.php:38 includes/pages/wordset-pages.php:14626
 msgid "Audio Processor"
 msgstr "Ses İşlemcisi"
 
@@ -116,11 +116,11 @@ msgstr "Transkripsiyon Yöneticisi"
 msgid "Word Option Rules"
 msgstr "Kelime Seçeneği Kuralları"
 
-#: includes/admin/admin-dashboard-menu.php:172 includes/admin/audio-processor-admin.php:3211 includes/admin/image-aspect-normalizer-admin.php:129
+#: includes/admin/admin-dashboard-menu.php:172 includes/admin/audio-processor-admin.php:3213 includes/admin/image-aspect-normalizer-admin.php:129
 msgid "Image Aspect Normalizer"
 msgstr "Görüntü En Boy Normalleştirici"
 
-#: includes/admin/admin-dashboard-menu.php:173 includes/admin/audio-processor-admin.php:3242 includes/admin/image-webp-optimizer-admin.php:1778
+#: includes/admin/admin-dashboard-menu.php:173 includes/admin/audio-processor-admin.php:3244 includes/admin/image-webp-optimizer-admin.php:1778
 msgid "WebP Image Optimizer"
 msgstr "WebP Görüntü İyileştirici"
 
@@ -192,7 +192,7 @@ msgstr "Quiz Sayfaları"
 msgid "Review generated public quiz pages without mixing them into normal Pages."
 msgstr "Oluşturulan herkese açık quiz sayfalarını, normal Sayfalarla karıştırmadan incele."
 
-#: includes/admin/admin-dashboard-menu.php:356 includes/admin/admin-dashboard-menu.php:824 includes/admin/admin-dashboard-menu.php:825 includes/admin/audio-processor-admin.php:3271 includes/admin/bulk-translation-admin.php:147 includes/admin/image-aspect-normalizer-admin.php:111 includes/admin/user-progress-report.php:942 includes/lib/wordset-level-labels.php:40 includes/pages/wordset-editor.php:4658 includes/pages/wordset-pages.php:28094 includes/pages/wordset-pages.php:28375 includes/post-types/words-post-type.php:21 includes/post-types/words-post-type.php:26 includes/wordset-isolation.php:5501
+#: includes/admin/admin-dashboard-menu.php:356 includes/admin/admin-dashboard-menu.php:824 includes/admin/admin-dashboard-menu.php:825 includes/admin/audio-processor-admin.php:3273 includes/admin/bulk-translation-admin.php:147 includes/admin/image-aspect-normalizer-admin.php:111 includes/admin/user-progress-report.php:942 includes/lib/wordset-level-labels.php:40 includes/pages/wordset-editor.php:4658 includes/pages/wordset-pages.php:28094 includes/pages/wordset-pages.php:28375 includes/post-types/words-post-type.php:21 includes/post-types/words-post-type.php:26 includes/wordset-isolation.php:5501
 msgid "Words"
 msgstr "Kelimeler"
 
@@ -580,7 +580,7 @@ msgstr "Kategoriler yüklenemedi."
 msgid "The request timed out. Please try again."
 msgstr "İstek zaman aşımına uğradı. Lütfen yeniden dene."
 
-#: includes/admin/audio-image-matcher.php:76 includes/admin/audio-processor-admin.php:1547 includes/admin/audio-processor-admin.php:220 includes/admin/ipa-keyboard-admin.php:436 includes/admin/site-sync-admin.php:1934 includes/admin/site-sync-admin.php:655 includes/admin/word-option-rules-admin.php:297 includes/content-lesson-cloze.php:289 includes/lib/recording-history.php:279 includes/lib/word-copy.php:465 includes/lib/wordset-level-labels.php:53 includes/lms/assignment-experience.php:626 includes/pages/content-lesson-pages.php:1312 includes/pages/quiz-pages.php:1120 includes/pages/quiz-pages.php:2075 includes/pages/vocab-lesson-pages.php:4961 includes/pages/wordset-pages.php:13728 includes/pages/wordset-pages.php:25263 includes/pages/wordset-pages.php:25326 includes/pages/wordset-pages.php:28053 includes/pages/wordset-pages.php:28173 includes/pages/wordset-pages.php:28310 includes/pages/wordset-pages.php:28739 includes/pages/wordset-pages.php:29382 includes/shortcodes/audio-recording-shortcode.php:1663 includes/shortcodes/audio-recording-shortcode.php:1922 includes/shortcodes/dictionary-shortcode.php:345 includes/shortcodes/flashcard-widget.php:833 includes/shortcodes/quiz-pages-shortcodes.php:2403 includes/taxonomies/word-category-taxonomy.php:3671 templates/audio-image-matcher-template.php:57 templates/quiz-page-template.php:25 templates/vocab-lesson-template.php:448
+#: includes/admin/audio-image-matcher.php:76 includes/admin/audio-processor-admin.php:1549 includes/admin/audio-processor-admin.php:220 includes/admin/ipa-keyboard-admin.php:436 includes/admin/site-sync-admin.php:1934 includes/admin/site-sync-admin.php:655 includes/admin/word-option-rules-admin.php:297 includes/content-lesson-cloze.php:289 includes/lib/recording-history.php:279 includes/lib/word-copy.php:465 includes/lib/wordset-level-labels.php:53 includes/lms/assignment-experience.php:626 includes/pages/content-lesson-pages.php:1312 includes/pages/quiz-pages.php:1120 includes/pages/quiz-pages.php:2075 includes/pages/vocab-lesson-pages.php:4961 includes/pages/wordset-pages.php:13728 includes/pages/wordset-pages.php:25263 includes/pages/wordset-pages.php:25326 includes/pages/wordset-pages.php:28053 includes/pages/wordset-pages.php:28173 includes/pages/wordset-pages.php:28310 includes/pages/wordset-pages.php:28739 includes/pages/wordset-pages.php:29382 includes/shortcodes/audio-recording-shortcode.php:1663 includes/shortcodes/audio-recording-shortcode.php:1922 includes/shortcodes/dictionary-shortcode.php:345 includes/shortcodes/flashcard-widget.php:833 includes/shortcodes/quiz-pages-shortcodes.php:2403 includes/taxonomies/word-category-taxonomy.php:3671 templates/audio-image-matcher-template.php:57 templates/quiz-page-template.php:25 templates/vocab-lesson-template.php:448
 msgid "Retry"
 msgstr "Yeniden Dene"
 
@@ -637,7 +637,7 @@ msgstr "LL Ses İşlemcisi"
 msgid "Save %d processed audio file(s)?"
 msgstr "İşlenmiş %d ses dosyası kaydedilsin mi?"
 
-#: includes/admin/audio-processor-admin.php:141 includes/admin/audio-processor-admin.php:1697
+#: includes/admin/audio-processor-admin.php:141 includes/admin/audio-processor-admin.php:1699
 msgid "Save All Changes"
 msgstr "Tüm Değişiklikleri Kaydet"
 
@@ -645,7 +645,7 @@ msgstr "Tüm Değişiklikleri Kaydet"
 msgid "Saving..."
 msgstr "Kaydediliyor..."
 
-#: includes/admin/audio-processor-admin.php:143 includes/admin/audio-processor-admin.php:1635
+#: includes/admin/audio-processor-admin.php:143 includes/admin/audio-processor-admin.php:1637
 msgid "Preparing uploads..."
 msgstr "Yüklemeler hazırlanıyor..."
 
@@ -669,31 +669,31 @@ msgstr "Kaydetme işlemi hala devam ediyor. Bu sayfadan ayrılmak yüklemeleri k
 msgid "Deletion is still in progress. Leaving this page may interrupt it."
 msgstr "Silme işlemi hâlâ devam ediyor. Bu sayfadan ayrılırsan işlem kesintiye uğrayabilir."
 
-#: includes/admin/audio-processor-admin.php:1427 includes/admin/audio-processor-admin.php:158 includes/admin/ipa-keyboard-admin.php:509 includes/pages/wordset-editor.php:4931 includes/pages/wordset-pages.php:24082 includes/shortcodes/word-grid-shortcode.php:5935
+#: includes/admin/audio-processor-admin.php:1429 includes/admin/audio-processor-admin.php:158 includes/admin/ipa-keyboard-admin.php:509 includes/pages/wordset-editor.php:4931 includes/pages/wordset-pages.php:24082 includes/shortcodes/word-grid-shortcode.php:5935
 msgid "Edit word"
 msgstr "Kelimeyi düzenle"
 
-#: includes/admin/audio-processor-admin.php:1471 includes/admin/audio-processor-admin.php:159
+#: includes/admin/audio-processor-admin.php:1473 includes/admin/audio-processor-admin.php:159
 msgid "Save changes"
 msgstr "Değişiklikleri kaydet"
 
-#: includes/admin/audio-processor-admin.php:1474 includes/admin/audio-processor-admin.php:160 includes/admin/audio-processor-admin.php:1699 includes/admin/missing-audio-admin-page.php:606 includes/admin/offline-app-export.php:2954 includes/admin/offline-app-export.php:3696 includes/admin/split-word-admin.php:210 includes/lib/word-copy.php:463 includes/pages/wordset-games.php:19 includes/pages/wordset-games.php:21 includes/shortcodes/language-switcher-shortcode.php:1086 includes/shortcodes/word-grid-shortcode.php:5994 templates/offline-app-shell-template.php:691 templates/vocab-lesson-template.php:688
+#: includes/admin/audio-processor-admin.php:1476 includes/admin/audio-processor-admin.php:160 includes/admin/audio-processor-admin.php:1701 includes/admin/missing-audio-admin-page.php:606 includes/admin/offline-app-export.php:2954 includes/admin/offline-app-export.php:3696 includes/admin/split-word-admin.php:210 includes/lib/word-copy.php:463 includes/pages/wordset-games.php:19 includes/pages/wordset-games.php:21 includes/shortcodes/language-switcher-shortcode.php:1086 includes/shortcodes/word-grid-shortcode.php:5994 templates/offline-app-shell-template.php:691 templates/vocab-lesson-template.php:688
 msgid "Cancel"
 msgstr "İptal"
 
-#: includes/admin/audio-processor-admin.php:1444 includes/admin/audio-processor-admin.php:161 includes/admin/bulk-translation-admin.php:199 includes/admin/bulk-translation-admin.php:221 includes/admin/export-import.php:4648 includes/admin/ipa-keyboard-admin.php:412 includes/admin/ipa-keyboard-admin.php:454 includes/admin/missing-audio-admin-page.php:939 includes/admin/orphan-media-admin.php:854 includes/admin/user-progress-report.php:980 includes/admin/word-option-rules-admin.php:2275 includes/pages/wordset-editor.php:4879 includes/pages/wordset-editor.php:4918 includes/pages/wordset-pages.php:28073 includes/pages/wordset-pages.php:28532 includes/pages/wordset-pages.php:28534 includes/post-types/word-audio-post-type.php:114 includes/post-types/words-post-type.php:22 includes/privacy.php:1090 includes/privacy.php:921 includes/shortcodes/editor-hub-shortcode.php:1052 includes/shortcodes/editor-hub-shortcode.php:510 includes/shortcodes/ranked-word-list-shortcode.php:635 includes/shortcodes/ranked-word-list-shortcode.php:652 includes/shortcodes/word-grid-shortcode.php:5938
+#: includes/admin/audio-processor-admin.php:1446 includes/admin/audio-processor-admin.php:161 includes/admin/bulk-translation-admin.php:199 includes/admin/bulk-translation-admin.php:221 includes/admin/export-import.php:4648 includes/admin/ipa-keyboard-admin.php:412 includes/admin/ipa-keyboard-admin.php:454 includes/admin/missing-audio-admin-page.php:939 includes/admin/orphan-media-admin.php:854 includes/admin/user-progress-report.php:980 includes/admin/word-option-rules-admin.php:2275 includes/pages/wordset-editor.php:4879 includes/pages/wordset-editor.php:4918 includes/pages/wordset-pages.php:28073 includes/pages/wordset-pages.php:28532 includes/pages/wordset-pages.php:28534 includes/post-types/word-audio-post-type.php:114 includes/post-types/words-post-type.php:22 includes/privacy.php:1090 includes/privacy.php:921 includes/shortcodes/editor-hub-shortcode.php:1052 includes/shortcodes/editor-hub-shortcode.php:510 includes/shortcodes/ranked-word-list-shortcode.php:635 includes/shortcodes/ranked-word-list-shortcode.php:652 includes/shortcodes/word-grid-shortcode.php:5938
 msgid "Word"
 msgstr "Kelime"
 
-#: includes/admin/audio-processor-admin.php:1451 includes/admin/audio-processor-admin.php:162
+#: includes/admin/audio-processor-admin.php:1453 includes/admin/audio-processor-admin.php:162
 msgid "Enter word"
 msgstr "Kelime gir"
 
-#: includes/admin/audio-processor-admin.php:1458 includes/admin/audio-processor-admin.php:163 includes/admin/export-import.php:13918 includes/admin/export-import.php:13953 includes/admin/user-progress-report.php:981 includes/lib/interlinear.php:2007 includes/pages/wordset-editor.php:4880 includes/pages/wordset-editor.php:5031 includes/pages/wordset-editor.php:930 includes/post-types/dictionary-entry-post-type.php:1328 includes/post-types/dictionary-entry-post-type.php:1471 includes/post-types/dictionary-entry-post-type.php:1958 includes/post-types/words-post-type.php:2003 includes/shortcodes/editor-hub-shortcode.php:1053 includes/shortcodes/editor-hub-shortcode.php:1080 includes/shortcodes/editor-hub-shortcode.php:511 includes/shortcodes/editor-hub-shortcode.php:668 includes/shortcodes/ranked-word-list-shortcode.php:636 includes/shortcodes/ranked-word-list-shortcode.php:654 includes/shortcodes/word-grid-shortcode.php:5939
+#: includes/admin/audio-processor-admin.php:1460 includes/admin/audio-processor-admin.php:163 includes/admin/export-import.php:13918 includes/admin/export-import.php:13953 includes/admin/user-progress-report.php:981 includes/lib/interlinear.php:2007 includes/pages/wordset-editor.php:4880 includes/pages/wordset-editor.php:5031 includes/pages/wordset-editor.php:930 includes/post-types/dictionary-entry-post-type.php:1328 includes/post-types/dictionary-entry-post-type.php:1471 includes/post-types/dictionary-entry-post-type.php:1958 includes/post-types/words-post-type.php:2003 includes/shortcodes/editor-hub-shortcode.php:1053 includes/shortcodes/editor-hub-shortcode.php:1080 includes/shortcodes/editor-hub-shortcode.php:511 includes/shortcodes/editor-hub-shortcode.php:668 includes/shortcodes/ranked-word-list-shortcode.php:636 includes/shortcodes/ranked-word-list-shortcode.php:654 includes/shortcodes/word-grid-shortcode.php:5939
 msgid "Translation"
 msgstr "Çeviri"
 
-#: includes/admin/audio-processor-admin.php:1465 includes/admin/audio-processor-admin.php:164
+#: includes/admin/audio-processor-admin.php:1467 includes/admin/audio-processor-admin.php:164
 msgid "Enter translation"
 msgstr "Çeviri gir"
 
@@ -705,7 +705,7 @@ msgstr "Kelime boş olamaz."
 msgid "Translation cannot be empty for this word."
 msgstr "Bu kelime için çeviri boş olamaz."
 
-#: includes/admin/audio-processor-admin.php:168 includes/admin/audio-processor-admin.php:2205
+#: includes/admin/audio-processor-admin.php:168 includes/admin/audio-processor-admin.php:2207
 msgid "Could not update word details."
 msgstr "Kelime detayları güncellenemedi."
 
@@ -724,11 +724,11 @@ msgstr "Siliniyor..."
 msgid "Deleting %1$d of %2$d..."
 msgstr "Siliniyor: %1$d/%2$d..."
 
-#: includes/admin/audio-processor-admin.php:1620 includes/admin/audio-processor-admin.php:174 includes/admin/orphan-media-admin.php:1813 includes/admin/orphan-media-admin.php:1885
+#: includes/admin/audio-processor-admin.php:1622 includes/admin/audio-processor-admin.php:174 includes/admin/orphan-media-admin.php:1813 includes/admin/orphan-media-admin.php:1885
 msgid "Delete Selected"
 msgstr "Seçileni Sil"
 
-#: includes/admin/audio-processor-admin.php:1698 includes/admin/audio-processor-admin.php:175
+#: includes/admin/audio-processor-admin.php:1700 includes/admin/audio-processor-admin.php:175
 msgid "Delete All"
 msgstr "Tümünü Sil"
 
@@ -872,7 +872,7 @@ msgstr "Hiçbir ses kaydı işlenmedi. Atlanan ses kayıtları seçili kaldı; y
 msgid "Processing complete! Review the results below."
 msgstr "İşleme tamamlandı! Aşağıdaki sonuçları inceleyin."
 
-#: includes/admin/audio-processor-admin.php:1545 includes/admin/audio-processor-admin.php:218 includes/admin/ipa-keyboard-admin.php:400
+#: includes/admin/audio-processor-admin.php:1547 includes/admin/audio-processor-admin.php:218 includes/admin/ipa-keyboard-admin.php:400
 msgid "Loading recordings..."
 msgstr "Ses kayıtları yükleniyor..."
 
@@ -889,225 +889,233 @@ msgid "No duplicates found."
 msgstr "Yinelenen öğe bulunamadı."
 
 #: includes/admin/audio-processor-admin.php:223
+msgid "Moving on to duplicates…"
+msgstr "Şimdi kopyalara geçiyoruz…"
+
+#: includes/admin/audio-processor-admin.php:224
+msgid "No recordings left to process."
+msgstr "İşlenecek kayıt kalmadı."
+
+#: includes/admin/audio-processor-admin.php:225
 msgid "No recordings with preserved original audio are ready to reprocess."
 msgstr "Orijinal sesin korunduğu hiçbir kayıt yeniden işlenmeye hazır değildir."
 
-#: includes/admin/audio-processor-admin.php:1553 includes/admin/audio-processor-admin.php:224 includes/admin/image-webp-optimizer-admin.php:1736 includes/admin/ipa-keyboard-admin.php:474 includes/admin/site-sync-admin.php:1128 includes/admin/teacher-classes-page.php:497 includes/admin/word-option-rules-admin.php:1968 includes/admin/word-option-rules-admin.php:2572 includes/lib/interlinear.php:1763 includes/lib/interlinear.php:1767 includes/pages/content-lesson-pages.php:1092 includes/pages/content-lesson-pages.php:1148 includes/pages/wordset-pages.php:13080 includes/pages/wordset-pages.php:13211 includes/pages/wordset-pages.php:13448 includes/pages/wordset-pages.php:18052 includes/pages/wordset-pages.php:24590 includes/pages/wordset-pages.php:24863 includes/pages/wordset-transcription-review.php:308 includes/shortcodes/audio-credit-grid-shortcode.php:407 includes/shortcodes/content-lesson-index-shortcode.php:542 includes/shortcodes/content-lesson-index-shortcode.php:708 includes/shortcodes/dictionary-shortcode.php:2948 includes/shortcodes/image-copyright-grid-shortcode.php:590 includes/shortcodes/site-tools-shortcode.php:1069 includes/taxonomies/word-category-taxonomy.php:3662
+#: includes/admin/audio-processor-admin.php:1555 includes/admin/audio-processor-admin.php:226 includes/admin/image-webp-optimizer-admin.php:1736 includes/admin/ipa-keyboard-admin.php:474 includes/admin/site-sync-admin.php:1128 includes/admin/teacher-classes-page.php:497 includes/admin/word-option-rules-admin.php:1968 includes/admin/word-option-rules-admin.php:2572 includes/lib/interlinear.php:1763 includes/lib/interlinear.php:1767 includes/pages/content-lesson-pages.php:1092 includes/pages/content-lesson-pages.php:1148 includes/pages/wordset-pages.php:13080 includes/pages/wordset-pages.php:13211 includes/pages/wordset-pages.php:13448 includes/pages/wordset-pages.php:18052 includes/pages/wordset-pages.php:24590 includes/pages/wordset-pages.php:24863 includes/pages/wordset-transcription-review.php:308 includes/shortcodes/audio-credit-grid-shortcode.php:407 includes/shortcodes/content-lesson-index-shortcode.php:542 includes/shortcodes/content-lesson-index-shortcode.php:708 includes/shortcodes/dictionary-shortcode.php:2948 includes/shortcodes/image-copyright-grid-shortcode.php:590 includes/shortcodes/site-tools-shortcode.php:1069 includes/taxonomies/word-category-taxonomy.php:3662
 msgid "Previous"
 msgstr "Önceki"
 
-#: includes/admin/audio-processor-admin.php:1557 includes/admin/audio-processor-admin.php:225 includes/admin/image-webp-optimizer-admin.php:1737 includes/admin/ipa-keyboard-admin.php:475 includes/admin/site-sync-admin.php:1131 includes/admin/teacher-classes-page.php:502 includes/admin/word-option-rules-admin.php:1975 includes/admin/word-option-rules-admin.php:2582 includes/flashcard-shell.php:162 includes/lib/interlinear.php:1779 includes/lib/interlinear.php:1783 includes/pages/content-lesson-pages.php:1095 includes/pages/content-lesson-pages.php:1149 includes/pages/wordset-gender-game.php:238 includes/pages/wordset-pages.php:13084 includes/pages/wordset-pages.php:13215 includes/pages/wordset-pages.php:13452 includes/pages/wordset-pages.php:13698 includes/pages/wordset-pages.php:13729 includes/pages/wordset-pages.php:18058 includes/pages/wordset-pages.php:24604 includes/pages/wordset-pages.php:24878 includes/pages/wordset-pages.php:30471 includes/pages/wordset-pages.php:30596 includes/pages/wordset-transcription-review.php:309 includes/shortcodes/audio-credit-grid-shortcode.php:408 includes/shortcodes/content-lesson-index-shortcode.php:722 includes/shortcodes/dictionary-shortcode.php:2971 includes/shortcodes/flashcard-widget.php:800 includes/shortcodes/image-copyright-grid-shortcode.php:591 includes/shortcodes/site-tools-shortcode.php:1072 includes/taxonomies/word-category-taxonomy.php:3663
+#: includes/admin/audio-processor-admin.php:1559 includes/admin/audio-processor-admin.php:227 includes/admin/image-webp-optimizer-admin.php:1737 includes/admin/ipa-keyboard-admin.php:475 includes/admin/site-sync-admin.php:1131 includes/admin/teacher-classes-page.php:502 includes/admin/word-option-rules-admin.php:1975 includes/admin/word-option-rules-admin.php:2582 includes/flashcard-shell.php:162 includes/lib/interlinear.php:1779 includes/lib/interlinear.php:1783 includes/pages/content-lesson-pages.php:1095 includes/pages/content-lesson-pages.php:1149 includes/pages/wordset-gender-game.php:238 includes/pages/wordset-pages.php:13084 includes/pages/wordset-pages.php:13215 includes/pages/wordset-pages.php:13452 includes/pages/wordset-pages.php:13698 includes/pages/wordset-pages.php:13729 includes/pages/wordset-pages.php:18058 includes/pages/wordset-pages.php:24604 includes/pages/wordset-pages.php:24878 includes/pages/wordset-pages.php:30471 includes/pages/wordset-pages.php:30596 includes/pages/wordset-transcription-review.php:309 includes/shortcodes/audio-credit-grid-shortcode.php:408 includes/shortcodes/content-lesson-index-shortcode.php:722 includes/shortcodes/dictionary-shortcode.php:2971 includes/shortcodes/flashcard-widget.php:800 includes/shortcodes/image-copyright-grid-shortcode.php:591 includes/shortcodes/site-tools-shortcode.php:1072 includes/taxonomies/word-category-taxonomy.php:3663
 msgid "Next"
 msgstr "Sonraki"
 
 #. translators: %d: current queue page number
 #. translators: %d: current queue page
 #. translators: %d: current lesson-index page
-#: includes/admin/audio-processor-admin.php:227 includes/pages/wordset-pages.php:13082 includes/pages/wordset-pages.php:13213 includes/pages/wordset-pages.php:13450 includes/pages/wordset-pages.php:24597 includes/shortcodes/content-lesson-index-shortcode.php:546 includes/shortcodes/content-lesson-index-shortcode.php:715
+#: includes/admin/audio-processor-admin.php:229 includes/pages/wordset-pages.php:13082 includes/pages/wordset-pages.php:13213 includes/pages/wordset-pages.php:13450 includes/pages/wordset-pages.php:24597 includes/shortcodes/content-lesson-index-shortcode.php:546 includes/shortcodes/content-lesson-index-shortcode.php:715
 #, php-format
 msgid "Page %d"
 msgstr "Sayfa %d"
 
-#: includes/admin/audio-processor-admin.php:228 includes/lib/ai-crawler-support.php:1624
+#: includes/admin/audio-processor-admin.php:230 includes/lib/ai-crawler-support.php:1624
 msgid "Wordset:"
 msgstr "Kelime seti:"
 
-#: includes/admin/audio-processor-admin.php:229 includes/shortcodes/audio-recording-shortcode.php:1639 templates/audio-image-matcher-template.php:31
+#: includes/admin/audio-processor-admin.php:231 includes/shortcodes/audio-recording-shortcode.php:1639 templates/audio-image-matcher-template.php:31
 msgid "Category:"
 msgstr "Kategori:"
 
-#: includes/admin/audio-processor-admin.php:1281
+#: includes/admin/audio-processor-admin.php:1283
 msgid "Duplicates are hidden so you can process one recording per word and recording type first."
 msgstr "Kopyalar gizlenir, böylece önce kelime ve kayıt türü başına bir kayıt işleyebilirsin."
 
-#: includes/admin/audio-processor-admin.php:1285
+#: includes/admin/audio-processor-admin.php:1287
 msgid "These recordings use their saved original audio source. Saving replaces the current processed audio for the same word."
 msgstr "Bu kayıtlar kayıtlı orijinal ses kaynaklarını kullanır. Kaydetme, aynı kelime için geçerli olarak işlenmiş sesin yerini alır."
 
-#: includes/admin/audio-processor-admin.php:1301 includes/admin/audio-processor-admin.php:1324
+#: includes/admin/audio-processor-admin.php:1303 includes/admin/audio-processor-admin.php:1326
 msgid "The queue request expired. Refresh the page and try again."
 msgstr "Kuyruk isteğinin süresi doldu. Sayfayı yenile ve tekrar dene."
 
-#: includes/admin/audio-processor-admin.php:1304 includes/admin/audio-processor-admin.php:1326 includes/admin/audio-processor-admin.php:1962 includes/admin/audio-processor-admin.php:2102 includes/admin/audio-processor-admin.php:2163 includes/admin/audio-processor-admin.php:2194 includes/admin/audio-processor-admin.php:2927 includes/admin/audio-processor-admin.php:2983 includes/admin/audio-processor-admin.php:3048 includes/admin/audio-processor-admin.php:3060 includes/admin/audio-processor-admin.php:3110 includes/admin/audio-processor-admin.php:426 includes/admin/word-images-fixer.php:120 includes/pages/default-shortcode-page-helper.php:391 includes/post-types/word-audio-post-type.php:531 includes/taxonomies/word-category-taxonomy.php:11847
+#: includes/admin/audio-processor-admin.php:1306 includes/admin/audio-processor-admin.php:1328 includes/admin/audio-processor-admin.php:1964 includes/admin/audio-processor-admin.php:2104 includes/admin/audio-processor-admin.php:2165 includes/admin/audio-processor-admin.php:2196 includes/admin/audio-processor-admin.php:2929 includes/admin/audio-processor-admin.php:2985 includes/admin/audio-processor-admin.php:3050 includes/admin/audio-processor-admin.php:3062 includes/admin/audio-processor-admin.php:3112 includes/admin/audio-processor-admin.php:428 includes/admin/word-images-fixer.php:120 includes/pages/default-shortcode-page-helper.php:391 includes/post-types/word-audio-post-type.php:531 includes/taxonomies/word-category-taxonomy.php:11847
 msgid "Permission denied"
 msgstr "İzin reddedildi"
 
-#: includes/admin/audio-processor-admin.php:1309
+#: includes/admin/audio-processor-admin.php:1311
 msgid "Invalid queue."
 msgstr "Geçersiz kuyruk."
 
-#: includes/admin/audio-processor-admin.php:1362
+#: includes/admin/audio-processor-admin.php:1364
 msgid "Published audio exists"
 msgstr "Yayınlanmış ses var"
 
-#: includes/admin/audio-processor-admin.php:1364
+#: includes/admin/audio-processor-admin.php:1366
 msgid "Duplicate in queue"
 msgstr "Kuyrukta kopya"
 
-#: includes/admin/audio-processor-admin.php:1367
+#: includes/admin/audio-processor-admin.php:1369
 msgid "Saved original source"
 msgstr "Orijinal kaynak kaydedildi"
 
-#: includes/admin/audio-processor-admin.php:1436
+#: includes/admin/audio-processor-admin.php:1438
 msgid "Split word"
 msgstr "Bölünmüş kelime"
 
-#: includes/admin/audio-processor-admin.php:1486 includes/admin/bulk-translation-admin.php:144 includes/admin/bulk-translation-admin.php:200 includes/admin/dictionary-import-admin.php:2423 includes/admin/split-word-admin.php:414 includes/lib/dictionary-browser.php:7230 includes/post-types/dictionary-entry-post-type.php:1963 includes/post-types/word-audio-post-type.php:117
+#: includes/admin/audio-processor-admin.php:1488 includes/admin/bulk-translation-admin.php:144 includes/admin/bulk-translation-admin.php:200 includes/admin/dictionary-import-admin.php:2423 includes/admin/split-word-admin.php:414 includes/lib/dictionary-browser.php:7230 includes/post-types/dictionary-entry-post-type.php:1963 includes/post-types/word-audio-post-type.php:117
 msgid "Type"
 msgstr "Tip"
 
-#: includes/admin/audio-processor-admin.php:1500 includes/admin/uploads/audio-upload-form.php:438
+#: includes/admin/audio-processor-admin.php:1502 includes/admin/uploads/audio-upload-form.php:438
 msgid "Unassigned"
 msgstr "Atanmamış"
 
-#: includes/admin/audio-processor-admin.php:1595 includes/pages/wordset-pages.php:14734
+#: includes/admin/audio-processor-admin.php:1597 includes/pages/wordset-pages.php:14734
 msgid "Process uploaded audio recordings with configurable noise reduction, loudness normalization, and silence trimming."
 msgstr "Yüklenen ses kayıtlarını, yapılandırılabilir gürültü azaltma, ses yüksekliği normalleştirme ve sessizlik düzeltme özellikleriyle işleyin."
 
-#: includes/admin/audio-processor-admin.php:1598
+#: includes/admin/audio-processor-admin.php:1600
 msgid "Processing Options"
 msgstr "İşleme Seçenekleri"
 
-#: includes/admin/audio-processor-admin.php:1601
+#: includes/admin/audio-processor-admin.php:1603
 msgid "Trim silence from start and end"
 msgstr "Sessizliği başlangıçtan ve bitişten kesin"
 
-#: includes/admin/audio-processor-admin.php:1605
+#: includes/admin/audio-processor-admin.php:1607
 msgid "Apply noise reduction"
 msgstr "Gürültü azaltmayı uygula"
 
-#: includes/admin/audio-processor-admin.php:1609
+#: includes/admin/audio-processor-admin.php:1611
 msgid "Normalize loudness"
 msgstr "Ses yüksekliğini normalleştir"
 
-#: includes/admin/audio-processor-admin.php:1614 includes/admin/bulk-translation-admin.php:186
+#: includes/admin/audio-processor-admin.php:1616 includes/admin/bulk-translation-admin.php:186
 msgid "Select All"
 msgstr "Tümünü Seç"
 
-#: includes/admin/audio-processor-admin.php:1615 includes/admin/bulk-translation-admin.php:187
+#: includes/admin/audio-processor-admin.php:1617 includes/admin/bulk-translation-admin.php:187
 msgid "Deselect All"
 msgstr "Tümünün Seçimini Kaldır"
 
-#: includes/admin/audio-processor-admin.php:1617
+#: includes/admin/audio-processor-admin.php:1619
 msgid "Process Selected"
 msgstr "Seçilen İşlem"
 
-#: includes/admin/audio-processor-admin.php:1628 includes/pages/wordset-audio-processor.php:80 includes/shortcodes/audio-recording-shortcode.php:1720
+#: includes/admin/audio-processor-admin.php:1630 includes/pages/wordset-audio-processor.php:80 includes/shortcodes/audio-recording-shortcode.php:1720
 msgid "Processing..."
 msgstr "İşlem..."
 
-#: includes/admin/audio-processor-admin.php:1634
+#: includes/admin/audio-processor-admin.php:1636
 msgid "Saving Processed Audio"
 msgstr "İşlenmiş Sesi Kaydetme"
 
-#: includes/admin/audio-processor-admin.php:1641
+#: includes/admin/audio-processor-admin.php:1643
 msgid "Keep this page open until saving is complete. Navigating away will interrupt remaining uploads."
 msgstr "Kaydetme işlemi tamamlanana kadar bu sayfayı açık tutun. Uzaklaşmak kalan yüklemeleri kesintiye uğratacaktır."
 
-#: includes/admin/audio-processor-admin.php:1660 includes/pages/wordset-audio-processor.php:13
+#: includes/admin/audio-processor-admin.php:1662 includes/pages/wordset-audio-processor.php:13
 msgid "Queue"
 msgstr "Sıra"
 
-#: includes/admin/audio-processor-admin.php:1671 includes/pages/wordset-audio-processor.php:14
+#: includes/admin/audio-processor-admin.php:1673 includes/pages/wordset-audio-processor.php:14
 msgid "Duplicates"
 msgstr "Kopyalar"
 
-#: includes/admin/audio-processor-admin.php:1682 includes/pages/wordset-audio-processor.php:15
+#: includes/admin/audio-processor-admin.php:1684 includes/pages/wordset-audio-processor.php:15
 msgid "Reprocess"
 msgstr "Yeniden işleme"
 
-#: includes/admin/audio-processor-admin.php:1693 includes/shortcodes/audio-recording-shortcode.php:2202
+#: includes/admin/audio-processor-admin.php:1695 includes/shortcodes/audio-recording-shortcode.php:2202
 msgid "Review Processed Audio"
 msgstr "İşlenmiş Sesi İncele"
 
-#: includes/admin/audio-processor-admin.php:2007 includes/admin/audio-processor-admin.php:2182
+#: includes/admin/audio-processor-admin.php:2009 includes/admin/audio-processor-admin.php:2184
 msgid "Missing required data"
 msgstr "Gerekli veriler eksik"
 
-#: includes/admin/audio-processor-admin.php:1943 includes/admin/audio-processor-admin.php:2953 includes/admin/audio-processor-admin.php:2959 includes/admin/audio-processor-admin.php:3104
+#: includes/admin/audio-processor-admin.php:1945 includes/admin/audio-processor-admin.php:2955 includes/admin/audio-processor-admin.php:2961 includes/admin/audio-processor-admin.php:3106
 msgid "Invalid audio post"
 msgstr "Geçersiz ses gönderimi"
 
-#: includes/admin/audio-processor-admin.php:1947
+#: includes/admin/audio-processor-admin.php:1949
 msgid "Insufficient permissions to edit this recording."
 msgstr "Bu kaydı düzenlemek için yeterli izin yok."
 
-#: includes/admin/audio-processor-admin.php:1951
+#: includes/admin/audio-processor-admin.php:1953
 msgid "No parent word post found"
 msgstr "Üst kelime gönderisi bulunamadı"
 
-#: includes/admin/audio-processor-admin.php:1956
+#: includes/admin/audio-processor-admin.php:1958
 msgid "Invalid parent word post"
 msgstr "Geçersiz üst kelime gönderisi"
 
-#: includes/admin/audio-processor-admin.php:1959
+#: includes/admin/audio-processor-admin.php:1961
 msgid "Insufficient permissions to edit the parent word."
 msgstr "Üst kelimeyi düzenlemek için yeterli izin yok."
 
-#: includes/admin/audio-processor-admin.php:2010
+#: includes/admin/audio-processor-admin.php:2012
 msgid "Audio upload validation is unavailable"
 msgstr "Ses yükleme doğrulaması kullanılamıyor"
 
-#: includes/admin/audio-processor-admin.php:2014 includes/pages/wordset-games.php:6804 includes/pages/wordset-zipa-games.php:516 includes/shortcodes/audio-recording-shortcode.php:464 includes/shortcodes/audio-recording-shortcode.php:6057 includes/shortcodes/audio-recording-shortcode.php:9983 includes/shortcodes/word-grid-shortcode.php:8259
+#: includes/admin/audio-processor-admin.php:2016 includes/pages/wordset-games.php:6804 includes/pages/wordset-zipa-games.php:516 includes/shortcodes/audio-recording-shortcode.php:464 includes/shortcodes/audio-recording-shortcode.php:6057 includes/shortcodes/audio-recording-shortcode.php:9983 includes/shortcodes/word-grid-shortcode.php:8259
 msgid "Invalid audio upload."
 msgstr "Geçersiz ses yüklemesi."
 
-#: includes/admin/audio-processor-admin.php:2018
+#: includes/admin/audio-processor-admin.php:2020
 msgid "Upload directory is unavailable"
 msgstr "Yükleme dizini kullanılamıyor"
 
 #. translators: %s: upload subsystem error message
-#: includes/admin/audio-processor-admin.php:2079 includes/shortcodes/audio-recording-shortcode.php:10193 includes/shortcodes/audio-recording-shortcode.php:9143 includes/shortcodes/word-grid-shortcode.php:8318
+#: includes/admin/audio-processor-admin.php:2081 includes/shortcodes/audio-recording-shortcode.php:10193 includes/shortcodes/audio-recording-shortcode.php:9143 includes/shortcodes/word-grid-shortcode.php:8318
 #, php-format
 msgid "Failed to save file: %s"
 msgstr "Dosya kaydedilemedi: %s"
 
-#: includes/admin/audio-processor-admin.php:2080 includes/shortcodes/audio-recording-shortcode.php:10199 includes/shortcodes/audio-recording-shortcode.php:9146
+#: includes/admin/audio-processor-admin.php:2082 includes/shortcodes/audio-recording-shortcode.php:10199 includes/shortcodes/audio-recording-shortcode.php:9146
 msgid "Failed to save file"
 msgstr "Dosya kaydedilemedi"
 
-#: includes/admin/audio-processor-admin.php:1850
+#: includes/admin/audio-processor-admin.php:1852
 msgid "Audio processed and published successfully"
 msgstr "Ses başarıyla işlendi ve yayınlandı"
 
-#: includes/admin/audio-processor-admin.php:2187
+#: includes/admin/audio-processor-admin.php:2189
 msgid "Invalid word post"
 msgstr "Geçersiz kelime gönderimi"
 
-#: includes/admin/audio-processor-admin.php:2191 includes/shortcodes/word-grid-shortcode.php:4358 includes/shortcodes/word-grid-shortcode.php:4361
+#: includes/admin/audio-processor-admin.php:2193 includes/shortcodes/word-grid-shortcode.php:4358 includes/shortcodes/word-grid-shortcode.php:4361
 msgid "Insufficient permissions to edit this word."
 msgstr "Bu kelimeyi düzenlemek için yeterli izin yok."
 
-#: includes/admin/audio-processor-admin.php:2575
+#: includes/admin/audio-processor-admin.php:2577
 msgid "Audio recording deleted"
 msgstr "Ses kaydı silindi"
 
-#: includes/admin/audio-processor-admin.php:2763 includes/admin/audio-processor-admin.php:2943 includes/admin/audio-processor-admin.php:2967 includes/admin/audio-processor-admin.php:3017 includes/admin/audio-processor-admin.php:3024
+#: includes/admin/audio-processor-admin.php:2765 includes/admin/audio-processor-admin.php:2945 includes/admin/audio-processor-admin.php:2969 includes/admin/audio-processor-admin.php:3019 includes/admin/audio-processor-admin.php:3026
 msgid "Could not prepare this deletion safely. Please retry."
 msgstr "Bu silme işlemi güvenli bir şekilde hazırlanamadı. Lütfen yeniden dene."
 
-#: includes/admin/audio-processor-admin.php:2809 includes/admin/audio-processor-admin.php:3099
+#: includes/admin/audio-processor-admin.php:2811 includes/admin/audio-processor-admin.php:3101
 msgid "The recording was deleted, but cleanup is still pending. Please retry."
 msgstr "Ses kaydı silindi ancak temizleme işlemi hâlâ bekliyor. Lütfen yeniden dene."
 
-#: includes/admin/audio-processor-admin.php:2974 includes/admin/audio-processor-admin.php:3107
+#: includes/admin/audio-processor-admin.php:2976 includes/admin/audio-processor-admin.php:3109
 msgid "Insufficient permissions to delete this recording."
 msgstr "Bu kaydı silmek için yeterli izin yok."
 
-#: includes/admin/audio-processor-admin.php:3033 includes/admin/audio-processor-admin.php:3138
+#: includes/admin/audio-processor-admin.php:3035 includes/admin/audio-processor-admin.php:3140
 msgid "Failed to delete audio recording"
 msgstr "Ses kaydı silinemedi"
 
-#: includes/admin/audio-processor-admin.php:3054
+#: includes/admin/audio-processor-admin.php:3056
 msgid "Invalid post ID"
 msgstr "Geçersiz gönderi kimliği"
 
-#: includes/admin/audio-processor-admin.php:3078 includes/admin/audio-processor-admin.php:3083 includes/admin/audio-processor-admin.php:3121
+#: includes/admin/audio-processor-admin.php:3080 includes/admin/audio-processor-admin.php:3085 includes/admin/audio-processor-admin.php:3123
 msgid "Deletion is already in progress. Please retry shortly."
 msgstr "Silme işlemi zaten devam ediyor. Lütfen kısa süre sonra yeniden dene."
 
 #. translators: %d: number of audio recordings
-#: includes/admin/audio-processor-admin.php:3188
+#: includes/admin/audio-processor-admin.php:3190
 #, php-format
 msgid "%d audio recording needs processing"
 msgid_plural "%d audio recordings need processing"
@@ -1115,7 +1123,7 @@ msgstr[0] "%d ses kaydı işlenmeyi bekliyor"
 msgstr[1] "%d ses kaydı işlenmeyi bekliyor"
 
 #. translators: %d: number of categories
-#: includes/admin/audio-processor-admin.php:3214
+#: includes/admin/audio-processor-admin.php:3216
 #, php-format
 msgid "Images need aspect ratio normalization in %d category"
 msgid_plural "Images need aspect ratio normalization in %d categories"
@@ -1123,7 +1131,7 @@ msgstr[0] "Görüntülerin %d kategorisinde en boy oranının normalleştirilmes
 msgstr[1] "Görüntülerin %d kategorilerinde en boy oranının normalleştirilmesi gerekiyor"
 
 #. translators: %d: number of word images
-#: includes/admin/audio-processor-admin.php:3245
+#: includes/admin/audio-processor-admin.php:3247
 #, php-format
 msgid "%d image needs WebP optimization"
 msgid_plural "%d images need WebP optimization"
@@ -1131,7 +1139,7 @@ msgstr[0] "%d görüntünün WebP optimizasyonuna ihtiyacı var"
 msgstr[1] "%d görüntünün WebP optimizasyonuna ihtiyacı var"
 
 #. translators: %d: number of words
-#: includes/admin/audio-processor-admin.php:3274
+#: includes/admin/audio-processor-admin.php:3276
 #, php-format
 msgid "%d word is not in any quizzable category"
 msgid_plural "%d words are not in any quizzable category"
@@ -1139,13 +1147,13 @@ msgstr[0] "%d kelime quiz’e uygun hiçbir kategoride değil"
 msgstr[1] "%d kelime quiz’e uygun hiçbir kategoride değil"
 
 #. translators: %s: wordset name
-#: includes/admin/audio-processor-admin.php:3314 includes/admin/audio-processor-admin.php:3360
+#: includes/admin/audio-processor-admin.php:3316 includes/admin/audio-processor-admin.php:3362
 #, php-format
 msgid "Transcription Manager: %s"
 msgstr "Transkripsiyon Yöneticisi: %s"
 
 #. translators: 1: number of recordings, 2: wordset name
-#: includes/admin/audio-processor-admin.php:3319
+#: includes/admin/audio-processor-admin.php:3321
 #, php-format
 msgid "%1$d recording in %2$s has possible transcription issues"
 msgid_plural "%1$d recordings in %2$s have possible transcription issues"
@@ -1153,17 +1161,17 @@ msgstr[0] "%2$s içindeki %1$d kayıtta olası transkripsiyon sorunları var"
 msgstr[1] "%2$s içindeki %1$d kayıtta olası transkripsiyon sorunları var"
 
 #. translators: 1: number of recordings, 2: wordset name
-#: includes/admin/audio-processor-admin.php:3365
+#: includes/admin/audio-processor-admin.php:3367
 msgid "%1$d recording in %2$s has auto-generated transcription data that needs review"
 msgid_plural "%1$d recordings in %2$s have auto-generated transcription data that needs review"
 msgstr[0] "%2$s'da otomatik oluşturulan transkripsiyon verilerinin incelenmesi gereken %1$d kayıt var"
 msgstr[1] "%2$s'da otomatik oluşturulan transkripsiyon verilerinin incelenmesi gereken %1$d kayıt var"
 
-#: includes/admin/audio-processor-admin.php:3435
+#: includes/admin/audio-processor-admin.php:3437
 msgid "LL Tools Admin Tasks"
 msgstr "LL Tools Yönetici Görevleri"
 
-#: includes/admin/audio-processor-admin.php:3436
+#: includes/admin/audio-processor-admin.php:3438
 msgid "The following maintenance tasks need attention."
 msgstr "Aşağıdaki bakım görevlerine dikkat edilmesi gerekir."
 
@@ -15710,7 +15718,7 @@ msgstr "Bu denemenin süresi doldu."
 msgid "Choose an answer first."
 msgstr "Önce bir cevap seç."
 
-#: includes/admin/audio-processor-admin.php:245 includes/lms/assignment-experience.php:631 includes/pages/vocab-lesson-pages.php:2022 includes/pages/vocab-lesson-pages.php:2043 includes/pages/wordset-gender-game.php:262 includes/pages/wordset-pages.php:28104 includes/shortcodes/flashcard-widget.php:772 includes/shortcodes/flashcard-widget.php:777 includes/shortcodes/ranked-word-list-shortcode.php:377 includes/shortcodes/ranked-word-list-shortcode.php:383 includes/shortcodes/word-audio-shortcode.php:211 includes/taxonomies/word-category-taxonomy.php:2910
+#: includes/admin/audio-processor-admin.php:247 includes/lms/assignment-experience.php:631 includes/pages/vocab-lesson-pages.php:2022 includes/pages/vocab-lesson-pages.php:2043 includes/pages/wordset-gender-game.php:262 includes/pages/wordset-pages.php:28104 includes/shortcodes/flashcard-widget.php:772 includes/shortcodes/flashcard-widget.php:777 includes/shortcodes/ranked-word-list-shortcode.php:377 includes/shortcodes/ranked-word-list-shortcode.php:383 includes/shortcodes/word-audio-shortcode.php:211 includes/taxonomies/word-category-taxonomy.php:2910
 msgid "Play audio"
 msgstr "Sesi çal"
 
@@ -19685,7 +19693,7 @@ msgstr "%2$d harften %1$d tanesi doğru yerde."
 msgid "Solved."
 msgstr "Çözüldü."
 
-#: includes/admin/audio-processor-admin.php:235 includes/lib/wordset-level-labels.php:65 includes/pages/wordset-pages.php:13709 includes/pages/wordset-pages.php:30469 includes/shortcodes/audio-recording-shortcode.php:2151 includes/shortcodes/editor-hub-shortcode.php:1073 includes/shortcodes/editor-hub-shortcode.php:1146 templates/audio-image-matcher-template.php:52
+#: includes/admin/audio-processor-admin.php:237 includes/lib/wordset-level-labels.php:65 includes/pages/wordset-pages.php:13709 includes/pages/wordset-pages.php:30469 includes/shortcodes/audio-recording-shortcode.php:2151 includes/shortcodes/editor-hub-shortcode.php:1073 includes/shortcodes/editor-hub-shortcode.php:1146 templates/audio-image-matcher-template.php:52
 msgid "Skip"
 msgstr "Atla"
 
@@ -21580,7 +21588,7 @@ msgstr "Bu kelime setinde gizlenmiş kategori yoktur."
 msgid "Hidden Categories"
 msgstr "Gizlenmiş Kategoriler"
 
-#: includes/admin/audio-processor-admin.php:246 includes/pages/wordset-game-demos.php:351 includes/pages/wordset-pages.php:27903 includes/pages/wordset-pages.php:28068 includes/pages/wordset-pages.php:28079 includes/pages/wordset-pages.php:28282 includes/pages/wordset-pages.php:28373 includes/pages/wordset-pages.php:28425 includes/pages/wordset-pages.php:30511 includes/pages/wordset-pages.php:7491 includes/shortcodes/editor-hub-shortcode.php:1102
+#: includes/admin/audio-processor-admin.php:248 includes/pages/wordset-game-demos.php:351 includes/pages/wordset-pages.php:27903 includes/pages/wordset-pages.php:28068 includes/pages/wordset-pages.php:28079 includes/pages/wordset-pages.php:28282 includes/pages/wordset-pages.php:28373 includes/pages/wordset-pages.php:28425 includes/pages/wordset-pages.php:30511 includes/pages/wordset-pages.php:7491 includes/shortcodes/editor-hub-shortcode.php:1102
 msgid "Progress"
 msgstr "İlerleme"
 
@@ -23894,7 +23902,7 @@ msgstr "Çeviriyi gir"
 msgid "Record again"
 msgstr "Tekrar kaydet"
 
-#: includes/admin/audio-processor-admin.php:236 includes/pages/wordset-audio-processor.php:95 includes/shortcodes/audio-recording-shortcode.php:2083 includes/shortcodes/audio-recording-shortcode.php:2187 includes/shortcodes/audio-recording-shortcode.php:2206
+#: includes/admin/audio-processor-admin.php:238 includes/pages/wordset-audio-processor.php:95 includes/shortcodes/audio-recording-shortcode.php:2083 includes/shortcodes/audio-recording-shortcode.php:2187 includes/shortcodes/audio-recording-shortcode.php:2206
 msgid "Save and continue"
 msgstr "Kaydet ve devam et"
 
@@ -28531,7 +28539,7 @@ msgstr "Bugünkü hedeflerinin hepsini tamamladın!"
 #~ msgstr "Modu Değiştir"
 
 #~ #. translators: 1: number of recordings, 2: wordset name
-#~ #: includes/admin/audio-processor-admin.php:2886
+#~ #: includes/admin/audio-processor-admin.php:2888
 #~ #, php-format
 #~ msgid "%1$d auto-generated transcription in %2$s needs review"
 #~ msgid_plural "%1$d auto-generated transcriptions in %2$s need review"
@@ -29602,19 +29610,19 @@ msgstr "Sunucu kaydetme işlemini doğrulayamadı. Kaydı kontrol etmek veya kay
 msgid "%1$d of %2$d attempted"
 msgstr "%2$d kaydın %1$d tanesi denendi"
 
-#: includes/admin/audio-processor-admin.php:1807
+#: includes/admin/audio-processor-admin.php:1809
 msgid "This save could not be verified. Check the recording before starting a new save."
 msgstr "Kaydetme işlemi doğrulanamadı. Yeniden kaydetmeden önce kaydı kontrol et."
 
-#: includes/admin/audio-processor-admin.php:2004
+#: includes/admin/audio-processor-admin.php:2006
 msgid "The recording has changed. Reload it before saving."
 msgstr "Kayıt değişti. Kaydetmeden önce yeniden yükle."
 
-#: includes/admin/audio-processor-admin.php:2105
+#: includes/admin/audio-processor-admin.php:2107
 msgid "Invalid audio save request."
 msgstr "Geçersiz ses kaydı kaydetme isteği."
 
-#: includes/admin/audio-processor-admin.php:2109
+#: includes/admin/audio-processor-admin.php:2111
 msgid "The recording is being saved or deleted. Try again shortly."
 msgstr "Kayıt kaydediliyor veya siliniyor. Biraz sonra yeniden dene."
 
@@ -29784,52 +29792,52 @@ msgstr "Söylediğin kelime kontrol ediliyor…"
 msgid "Controls Space Shooter. Large uses 3 picture cards at a time instead of 4 so images can render bigger."
 msgstr "Uzay Nişancısı için geçerlidir. Büyük seçeneğinde aynı anda 4 yerine 3 görsel kart kullanılır. Böylece görseller daha büyük gösterilir."
 
-#: includes/admin/audio-processor-admin.php:237
+#: includes/admin/audio-processor-admin.php:239
 msgid "Recording saved."
 msgstr "Kayıt kaydedildi."
 
-#: includes/admin/audio-processor-admin.php:238
+#: includes/admin/audio-processor-admin.php:240
 msgid "Process recording"
 msgstr "Kaydı işle"
 
-#: includes/admin/audio-processor-admin.php:239
+#: includes/admin/audio-processor-admin.php:241
 msgid "Preparing preview…"
 msgstr "Önizleme hazırlanıyor…"
 
-#: includes/admin/audio-processor-admin.php:240
+#: includes/admin/audio-processor-admin.php:242
 msgid "Could not prepare this recording."
 msgstr "Bu kayıt hazırlanamadı."
 
-#: includes/admin/audio-processor-admin.php:241
+#: includes/admin/audio-processor-admin.php:243
 msgid "Could not update the preview. Change a setting or adjust the trim to try again."
 msgstr "Önizleme güncellenemedi. Tekrar denemek için bir ayarı değiştir veya kesme sınırını kaydır."
 
-#: includes/admin/audio-processor-admin.php:242
+#: includes/admin/audio-processor-admin.php:244
 msgid "Leave this recording without saving the preview?"
 msgstr "Önizlemeyi kaydetmeden bu kayıttan çıkılsın mı?"
 
-#: includes/admin/audio-processor-admin.php:243
+#: includes/admin/audio-processor-admin.php:245
 msgid "Processed preview"
 msgstr "İşlenmiş kayıt"
 
-#: includes/admin/audio-processor-admin.php:244
+#: includes/admin/audio-processor-admin.php:246
 msgid "Original recording"
 msgstr "Orijinal kayıt"
 
-#: includes/admin/audio-processor-admin.php:247
+#: includes/admin/audio-processor-admin.php:249
 msgid "Trim start"
 msgstr "Kesme başlangıcı"
 
-#: includes/admin/audio-processor-admin.php:248
+#: includes/admin/audio-processor-admin.php:250
 msgid "Trim end"
 msgstr "Kesme bitişi"
 
 #. translators: %s: duration in seconds
-#: includes/admin/audio-processor-admin.php:250
+#: includes/admin/audio-processor-admin.php:252
 msgid "%s seconds"
 msgstr "%s saniye"
 
-#: includes/admin/audio-processor-admin.php:251
+#: includes/admin/audio-processor-admin.php:253
 msgid "Processing settings"
 msgstr "İşleme ayarları"
 
@@ -30417,7 +30425,7 @@ msgstr "Ses kaydedenlerin notlarını oku ve arşivlenen kayıtları yönet."
 msgid "Audio files"
 msgstr "Ses dosyaları"
 
-#: includes/admin/audio-processor-admin.php:236
+#: includes/admin/audio-processor-admin.php:238
 msgid "Move to the end of this queue"
 msgstr "Bu sıranın sonuna taşı"
 
@@ -30430,8 +30438,8 @@ msgstr "Lütfen en az bir ses dosyası seç."
 msgid "Uploading…"
 msgstr "Yükleniyor…"
 
-#: includes/admin/audio-processor-admin.php:237
-#: includes/admin/audio-processor-admin.php:1469
+#: includes/admin/audio-processor-admin.php:239
+#: includes/admin/audio-processor-admin.php:1471
 msgid "Could not skip this recording. Try again or refresh the queue."
 msgstr "Bu kayıt atlanamadı. Tekrar dene veya listeyi yenile."
 

@@ -823,10 +823,33 @@ body.ll-audio-save-in-progress .ll-audio-processor-wrap .ll-playback-controls {
 
 .ll-audio-processor-frontend {
     --ll-processor-gutter: clamp(10px, 2vw, 24px);
-    --ll-processor-border: var(--ll-wp-border, #e6ded1);
-    --ll-processor-accent: var(--ll-wp-accent, #1f6b5c);
-    --ll-processor-active: var(--ll-wp-bg-accent, #eef6f1);
     min-width: 0;
+}
+
+/* Keep each tab in its own colors even while another queue is open. */
+.ll-audio-processor-frontend,
+.ll-audio-processor-frontend .ll-audio-processor-tab[data-tab="reprocess"] {
+    --ll-processor-accent: #475569;
+    --ll-processor-active: var(--ll-wp-pill-slate, #eceff3);
+    --ll-processor-border: var(--ll-wp-pill-slate-border, rgb(73 84 99 / 22%));
+    --ll-processor-card: #f8fafc;
+}
+
+.ll-audio-processor-frontend[data-active-tab="queue"],
+.ll-audio-processor-frontend .ll-audio-processor-tab[data-tab="queue"] {
+    --ll-processor-accent: var(--ll-wp-pill-blue-text, #1d4d99);
+    --ll-processor-active: var(--ll-wp-pill-blue, #d8e8ff);
+    --ll-processor-border: var(--ll-wp-pill-blue-border, rgb(29 77 153 / 22%));
+    --ll-processor-card: #eff6ff;
+}
+
+.ll-audio-processor-frontend[data-active-tab="duplicates"],
+.ll-audio-processor-frontend .ll-audio-processor-tab[data-tab="duplicates"],
+.ll-audio-processor-frontend .ll-queue-status.is-moving-to-duplicates {
+    --ll-processor-accent: var(--ll-wp-pill-gold-text, #8a5600);
+    --ll-processor-active: var(--ll-wp-pill-gold, #fde7a3);
+    --ll-processor-border: var(--ll-wp-pill-gold-border, rgb(138 86 0 / 22%));
+    --ll-processor-card: #fff8e7;
 }
 
 dialog.ll-audio-processor-frontend {
@@ -843,7 +866,7 @@ dialog.ll-audio-processor-frontend {
     overflow: hidden;
     border: 0;
     border-radius: 0;
-    background: var(--ll-wp-bg, #f8f5ee);
+    background: var(--ll-processor-active);
     color: var(--ll-wp-text, #241e17);
 }
 
@@ -1009,11 +1032,23 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
     outline-offset: 2px;
 }
 
-.ll-audio-processor-frontend .ll-audio-processor-tab.is-active {
-    background: var(--ll-processor-active);
+.ll-audio-processor-frontend .ll-audio-processor-tab {
+    background: var(--ll-processor-card);
     color: var(--ll-processor-accent);
-    border-color: var(--ll-wp-accent-border, #a5cec1);
+    border-color: currentColor;
+}
+
+.ll-audio-processor-frontend .ll-audio-processor-tab.is-active {
+    background: var(--ll-processor-accent);
+    border-color: var(--ll-processor-accent);
+    color: #fff;
     box-shadow: none;
+}
+
+@media (forced-colors: active) {
+    .ll-audio-processor-frontend .ll-audio-processor-tab.is-active {
+        text-decoration: underline;
+    }
 }
 
 .ll-audio-processor-frontend #ll-save-all {
@@ -1108,7 +1143,7 @@ html:has(dialog.ll-audio-processor-frontend[open]) {
     margin: 0;
     border: 1px solid var(--ll-processor-border);
     border-radius: 16px;
-    background: #fff;
+    background: var(--ll-processor-card);
 }
 
 .ll-audio-processor-frontend .ll-review-file {
@@ -1422,6 +1457,36 @@ body.ll-audio-save-in-progress .ll-audio-processor-frontend .ll-review-interface
     border: 1px solid var(--ll-processor-border);
     border-radius: 12px;
     max-width: none;
+}
+
+.ll-audio-processor-frontend .ll-queue-status.is-moving-to-duplicates {
+    position: relative;
+    overflow: hidden;
+    justify-content: center;
+    min-height: clamp(96px, 24vh, 200px);
+    background: var(--ll-processor-active);
+    color: var(--ll-processor-accent);
+    border-color: currentColor;
+    font-size: clamp(1.125rem, 3vw, 1.5rem);
+    font-weight: 700;
+    text-align: center;
+    text-wrap: balance;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .ll-audio-processor-frontend .ll-queue-status.is-moving-to-duplicates::after {
+        content: '';
+        position: absolute;
+        inset: auto 0 0;
+        height: 4px;
+        background: currentColor;
+        animation: ll-audio-processor-handoff 1s linear;
+    }
+}
+
+@keyframes ll-audio-processor-handoff {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
 }
 
 .ll-audio-processor-frontend .ll-processor-status :is(.ll-progress-bar, p) {
