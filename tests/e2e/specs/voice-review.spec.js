@@ -255,3 +255,55 @@ test('native MediaRecorder previews a synthetic microphone or fails safely when 
   expect(upload.audio).toBe('recording.' + upload.type.split('/')[1].split(';')[0].replace('mpeg', 'mp3'));
   expect(upload.size).toBeGreaterThan(256);
 });
+
+test('the recorder and review share one equal-width row below the mobile alphabet controls', async ({ page }) => {
+  await page.setContent(`<!doctype html><html lang="tr"><style>
+    body { margin:0; font-family:system-ui,sans-serif }
+    .ll-tools-compact-site-header a.zo-recorder-link {
+      box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center;
+      gap:6px; min-height:44px; padding:6px 14px; font:600 15px/1.25 system-ui; white-space:nowrap;
+    }
+    @media(max-width:600px) {
+      .ll-tools-compact-site-header a.zo-recorder-link { order:1; flex-basis:100% }
+    }
+  </style>
+  <header class="ll-tools-header-language-switcher ll-tools-compact-site-header">
+    <div class="ll-tools-compact-site-header__inner">
+      <a class="ll-tools-compact-site-header__brand"><img class="ll-tools-compact-site-header__logo" alt="">
+        <span class="ll-tools-compact-site-header__title">Zazaca Öğren</span></a>
+      <div class="ll-tools-compact-site-header__controls">
+        <nav><span class="ll-lang-switcher__summary">TR</span></nav>
+        <span data-ll-zza-slot><span data-ll-zza-switch>ı · i</span></span>
+        <button class="ll-voice-launch"><svg width="20" height="20"></svg><span>Kayıt kontrolü</span></button>
+        <a class="zo-recorder-link"><svg width="19" height="19"></svg><span>Ses Kaydedici</span></a>
+        <nav class="ll-account-menu--family"><span>Üye</span><span class="ll-family-points">123</span></nav>
+      </div>
+    </div>
+  </header>`);
+  for (const asset of ['zazaki-alphabet', 'language-switcher', 'voice-review']) {
+    await page.addStyleTag({ path: path.join(root, 'css', asset + '.css') });
+  }
+  for (const width of [280, 320, 375, 390, 540, 600, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    const bounds = await page.evaluate(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
+      return { row: rect('.ll-tools-compact-site-header__inner'), alphabet: rect('[data-ll-zza-slot]'),
+        recorder: rect('.zo-recorder-link'), review: rect('.ll-voice-launch') };
+    });
+    const { row, alphabet, recorder, review } = bounds;
+    expect(recorder.left).toBeCloseTo(row.left, 0);
+    expect(review.right).toBeCloseTo(row.right, 0);
+    expect(review.top).toBeCloseTo(recorder.top, 0);
+    expect(review.top).toBeGreaterThanOrEqual(alphabet.bottom);
+    expect(review.left).toBeGreaterThan(recorder.right);
+    expect(Math.abs(review.width - recorder.width)).toBeLessThanOrEqual(1);
+    for (const selector of ['.zo-recorder-link', '.ll-voice-launch']) {
+      const fits = await page.locator(selector).evaluate(el => {
+        const box = el.getBoundingClientRect();
+        const label = el.querySelector('span').getBoundingClientRect();
+        return box.height >= 44 && label.height <= 22 && label.left >= box.left && label.right <= box.right;
+      });
+      expect(fits, selector + ' at ' + width).toBe(true);
+    }
+  }
+});

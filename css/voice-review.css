@@ -441,7 +441,32 @@ button.ll-voice-launch svg { flex: none; }
         flex: 1 1 calc(50% - 8px);
         min-width: 0;
         padding-inline: 3px;
+        white-space: nowrap;
         font-size: clamp(12px, 3.6vw, 15px);
     }
     .ll-tools-compact-site-header__inner:has(.ll-voice-launch) a.zo-recorder-link { order: 1; }
+}
+
+/* The alphabet picker uses a grid with unequal columns for the controls above.
+   Share a full grid row so neither shortcut inherits a narrow control column. */
+@media (max-width: 600px) {
+    .ll-tools-compact-site-header__inner:has([data-ll-zza-slot]):has(.zo-recorder-link):has(.ll-voice-launch)
+        :is(a.zo-recorder-link, button.ll-voice-launch) {
+        grid-row: var(--ll-voice-row, 2);
+        grid-column: 1 / -1;
+        width: calc((100% - var(--zza-control-gap, 6px)) / 2);
+        justify-self: start;
+    }
+    .ll-tools-compact-site-header__inner:has([data-ll-zza-slot]):has(.zo-recorder-link):has(.ll-voice-launch)
+        button.ll-voice-launch {
+        justify-self: end;
+    }
+}
+
+@media (max-width: 319px) {
+    /* The brand gets its own row when the points control is present. */
+    .ll-tools-compact-site-header__inner:has(.ll-family-points) { --ll-voice-row: 3; }
+    .ll-tools-compact-site-header__inner:has(.ll-voice-launch) :is(.zo-recorder-link, .ll-voice-launch) svg {
+        display: none;
+    }
 }
