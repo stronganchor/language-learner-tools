@@ -3748,6 +3748,27 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
             'source_complete' => $cycle_source_complete && $ids_complete,
         ];
     }
+    // Classroom courses can keep automatic play available after the first
+    // answer. Only a complete online study read can switch to the starter.
+    // Explicit lessons and starter-only reads never set $use_progress.
+    $minimum = $plan['minimum_word_count'];
+    if ($use_progress && !$picture_starter_id && $plan['source_complete']
+        && in_array($game_slug, ['bubble-pop', 'space-shooter'], true)
+        && ($count < $minimum || ($share_bubble_count && $bubble_count < $minimum))
+        && get_term_meta($wordset_id, 'll_tools_games_allow_starter_top_up', true) === '1') {
+        if ($count < $minimum) {
+            $starter = ll_tools_wordset_games_build_practice_deferred_count_pool(
+                $wordset_id, $uid, $game_slug, $launch_word_cap,
+                recent_word_ids: $recent_word_ids, cycle_word_ids: $cycle_word_ids, starter_only: true
+            );
+            if ($starter['source_complete'] && $starter['available_word_count'] >= $minimum) {
+                return $starter;
+            }
+        }
+        // Captioned pictures may make Shooter playable while Bubble still
+        // needs its own eligibility check against the starter lesson.
+        $plan['bubble_available_word_count'] = null;
+    }
     return $plan;
 }
 

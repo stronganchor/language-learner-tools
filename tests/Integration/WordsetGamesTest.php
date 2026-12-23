@@ -1976,6 +1976,54 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_automatic_picture_games_use_an_opted_in_starter_until_five_studied_pictures_are_ready(): void
+    {
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $starter = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($starter, $ws);
+        $this->publishGameLesson($ws, $starter);
+        update_term_meta($ws, 'll_tools_picture_games_starter_category_id', $starter);
+        update_term_meta($ws, 'll_tools_games_starter_category_id', $starter);
+        update_term_meta($starter, 'll_quiz_prompt_type', 'audio');
+        update_term_meta($starter, 'll_quiz_option_type', 'image');
+        $this->setCategoryEnabledGames($starter, ['space-shooter', 'bubble-pop']);
+        $words = [];
+        foreach (['Red', 'Blue', 'Green', 'Yellow', 'Orange', 'Purple'] as $name) {
+            $words[] = $this->createWordWithGameMedia($name, $name, $starter, $ws, true, ['isolation' => $name]);
+        }
+        wp_set_current_user($uid);
+        foreach (array_slice($words, 0, 2) as $id) {
+            $this->seedWordProgressRow($uid, $id, $starter, $ws, ['total_coverage' => 1]);
+        }
+        $this->completeLlToolsSimulatedRequest();
+        $before = ll_tools_wordset_games_build_catalog($ws, $uid, false);
+        foreach (['bubble-pop', 'space-shooter'] as $slug) {
+            $this->assertSame(2, $before[$slug]['available_word_count'], $slug);
+            $this->assertFalse($before[$slug]['launchable'], $slug);
+            $this->assertFalse(ll_tools_wordset_games_build_launch_entry($slug, $ws, $uid)['launchable'], $slug);
+        }
+
+        update_term_meta($ws, 'll_tools_games_allow_starter_top_up', '1');
+        foreach ([2, 5] as $studied) {
+            if ($studied === 5) {
+                foreach (array_slice($words, 2, 3) as $id) {
+                    $this->seedWordProgressRow($uid, $id, $starter, $ws, ['total_coverage' => 1]);
+                }
+            }
+            $this->completeLlToolsSimulatedRequest();
+            $expected = $studied === 2 ? $words : array_slice($words, 0, 5);
+            $catalog = ll_tools_wordset_games_build_catalog($ws, $uid, false);
+            foreach (['frog-pond', 'dragon-hatchery', 'bubble-pop', 'space-shooter'] as $slug) {
+                $this->assertTrue($catalog[$slug]['launchable'], $slug);
+                $this->assertSame(count($expected), $catalog[$slug]['available_word_count'], $slug);
+                $launch = ll_tools_wordset_games_build_launch_entry($slug, $ws, $uid);
+                $this->assertTrue($launch['launchable'], $slug);
+                $this->assertEqualsCanonicalizing($expected, array_column($launch['words'], 'id'), $slug);
+            }
+        }
+    }
+
     public function test_frog_pond_starter_keeps_partial_child_progress_playable_without_changing_bubble_pop_or_adults(): void
     {
         $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
