@@ -1906,6 +1906,27 @@ function ll_tools_after_delete_word_specific_wrong_answers($post_id): void {
 add_action('deleted_post', 'll_tools_after_delete_word_specific_wrong_answers', 10, 1);
 
 /**
+ * Keep private categories off the public word template, including theme post
+ * classes. Filter after the relationship cache so recorder assignments stay intact.
+ */
+function ll_tools_public_word_category_terms($terms, int $post_id, string $taxonomy) {
+    if ($taxonomy !== 'word-category' || !is_array($terms) || !$terms || is_admin()
+        || !is_singular('words') || get_queried_object_id() !== $post_id) {
+        return $terms;
+    }
+
+    $hidden = ll_tools_child_profile_hidden_category_ids();
+    return array_values(array_filter($terms, static function ($term) use ($hidden): bool {
+        if (!($term instanceof WP_Term) || in_array((int) $term->term_id, $hidden, true)) {
+            return false;
+        }
+        $visibility = ll_tools_get_category_visibility($term, $complete);
+        return $complete && $visibility === 'public';
+    }));
+}
+add_filter('get_the_terms', 'll_tools_public_word_category_terms', 10, 3);
+
+/**
  * Displays the content of custom fields on the "words" posts.
  *
  * @param string $content The original post content.

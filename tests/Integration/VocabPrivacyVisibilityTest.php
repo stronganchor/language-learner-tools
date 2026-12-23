@@ -91,6 +91,60 @@ final class VocabPrivacyVisibilityTest extends LL_Tools_TestCase
         $this->assertTrue(ll_tools_user_can_view_category($visible_term), $debug);
     }
 
+    public function test_single_word_excludes_private_categories_from_links_and_theme_classes(): void
+    {
+        $wordset = $this->ensure_term('wordset', 'Weather Course', 'weather-course');
+        $public = $this->ensure_term('word-category', 'Weather', 'weather');
+        $private = $this->ensure_term('word-category', 'Recorder Requests', 'recorder-requests');
+        update_term_meta($private, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'private');
+        $word = $this->create_word($wordset, [$public, $private], 'Snow', 'Kar');
+        self::factory()->post->create([
+            'post_type' => 'word_audio',
+            'post_status' => 'publish',
+            'post_parent' => $word,
+        ]);
+
+        // Prime the relationship cache before visiting the public page.
+        wp_set_current_user(0);
+        $terms = get_the_terms($word, 'word-category');
+        $this->assertCount(2, $terms);
+        $visible = ll_tools_filter_category_terms_for_user($terms, 0);
+        $this->assertCount(1, $visible);
+        $hidden_term = $terms[0]->term_id === $visible[0]->term_id ? $terms[1] : $terms[0];
+
+        $this->go_to('/?post_type=words&p=' . $word);
+        $this->assertTrue(is_singular('words'));
+        $this->assertTrue(have_posts());
+        the_post();
+        $html = ll_tools_display_vocab_content('Body');
+        $this->assertStringContainsString(esc_url(get_term_link($visible[0])), $html);
+        $this->assertStringNotContainsString($hidden_term->name, $html);
+        $this->assertStringNotContainsString($hidden_term->slug, $html);
+        $this->assertContains('word-category-' . $visible[0]->slug, get_post_class('', $word));
+        $this->assertNotContains('word-category-' . $hidden_term->slug, get_post_class('', $word));
+
+        // No empty label or fallback private link if the only public term disappears.
+        $hide_public = static function (string $visibility): string {
+            return 'private';
+        };
+        add_filter('ll_tools_category_visibility', $hide_public);
+        try {
+            $this->assertStringNotContainsString('word-categories', ll_tools_display_vocab_content('Body'));
+        } finally {
+            remove_filter('ll_tools_category_visibility', $hide_public);
+        }
+
+        // A private assignment still works away from the public word template.
+        $recorder = self::factory()->user->create(['role' => 'subscriber']);
+        update_term_meta($hidden_term->term_id, LL_TOOLS_CATEGORY_ACCESS_USER_IDS_META_KEY, [$recorder]);
+        wp_set_current_user($recorder);
+        $this->assertTrue(ll_tools_user_can_view_category($hidden_term));
+        $this->assertCount(1, get_the_terms($word, 'word-category'));
+        $this->assertCount(2, wp_get_post_terms($word, 'word-category'));
+        $this->go_to(home_url('/'));
+        $this->assertCount(2, get_the_terms($word, 'word-category'));
+    }
+
     private function dispatch_rest_request(string $method, string $route, array $params = []): WP_REST_Response
     {
         $request = new WP_REST_Request($method, $route);
