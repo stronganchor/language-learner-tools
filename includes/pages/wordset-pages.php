@@ -27650,6 +27650,14 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     // Keep the regular catalog usable if a private, expiring progress scope could not be stored.
     $can_show_levels = !$is_study_user || $category_search_token !== '';
     $curriculum_levels = $can_show_levels ? ($level_catalog['public'] ?? []) : [];
+    $daily_transcription = [];
+    if ($is_main_view && $is_study_user && function_exists('ll_tools_daily_transcription_can_access')
+        && ll_tools_daily_transcription_can_access(get_current_user_id(), $wordset_id)) {
+        $daily_transcription = [
+            'transcriptionReviewNonce' => wp_create_nonce('ll_tools_daily_transcription_review'),
+            'transcriptionReviewPrimeAudio' => LL_TOOLS_BASE_URL . 'media/daily-transcription-audio-prime.mp3',
+        ];
+    }
     if ($curriculum_levels) {
         $curriculum_levels['wordsetId'] = $wordset_id;
         if ($young_home) { $curriculum_levels['lessonsOnly'] = true; }
@@ -27661,11 +27669,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         $curriculum_levels['nonce'] = $level_token !== '' ? wp_create_nonce('ll_tools_wordset_levels') : '';
         $curriculum_levels['token'] = $level_token;
         $curriculum_levels['i18n'] = ll_tools_wordset_level_labels();
-        if ($level_token !== '' && !$young_home && function_exists('ll_tools_daily_transcription_can_access')
-            && ll_tools_daily_transcription_can_access($category_search_user_id, $wordset_id)) {
-            $curriculum_levels['transcriptionReviewNonce'] = wp_create_nonce('ll_tools_daily_transcription_review');
-            $curriculum_levels['transcriptionReviewPrimeAudio'] = LL_TOOLS_BASE_URL . 'media/daily-transcription-audio-prime.mp3';
-        }
+        $curriculum_levels += $daily_transcription;
         if ($is_study_user && $show_games_link && !$young_home) {
             $curriculum_levels['gamesUrl'] = $games_url;
             $game_definitions = ll_tools_get_category_game_definitions();
@@ -27809,7 +27813,11 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
 
     ll_tools_wordset_page_enqueue_styles();
     ll_tools_wordset_page_enqueue_scripts($wordset_term);
-    if (!empty($curriculum_levels['transcriptionReviewNonce'])) {
+    if ($daily_transcription) {
+        if (!$curriculum_levels) {
+            $daily_transcription += ['transcriptionOnly' => true, 'levels' => [], 'i18n' => ll_tools_wordset_level_labels(),
+                'badgeLayout' => ll_tools_wordset_level_badge_layout(get_current_user_id(), $wordset_id)];
+        }
         $transcription_handle = 'll-tools-daily-transcription-review';
         ll_enqueue_asset_by_timestamp('/js/daily-transcription-review.js', $transcription_handle, ['jquery'], true);
         $wordset_script = wp_scripts()->registered['ll-wordset-pages-js'] ?? null;
@@ -28009,7 +28017,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         'summaryCountsDeferred' => $summary_counts_deferred,
         'lazyCards' => $localized_lazy_cards,
         'categorySearch' => $localized_category_search,
-        'curriculumLevels' => $curriculum_levels,
+        'curriculumLevels' => $curriculum_levels ?: $daily_transcription,
         'youngChildHome' => $young_home,
         'middleChildProfile' => $middle_child_profile,
         'allowStars' => $allow_stars,
@@ -29274,6 +29282,9 @@ JS
             <?php endif; ?>
 
             <?php if ($curriculum_levels && (!$content_lessons_complete || $featured_content_lessons)) : ?></details><?php endif; ?>
+            <?php if ($daily_transcription && !$curriculum_levels) : ?>
+                <div data-ll-wordset-levels hidden></div>
+            <?php endif; ?>
             <?php if (empty($mixed_lesson_cards)) : ?>
                 <div class="ll-wordset-empty">
                     <?php if ($show_enable_lessons_button) : ?>

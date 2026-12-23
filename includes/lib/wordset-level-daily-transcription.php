@@ -10,7 +10,7 @@ function ll_tools_daily_transcription_meta_key(): string {
 
 function ll_tools_daily_transcription_can_access(int $uid, int $wordset_id, ?bool &$complete = null): bool {
     $complete = true;
-    return $uid > 0 && $uid === get_current_user_id()
+    return $uid > 0 && $uid === get_current_user_id() && ll_tools_child_profile_allows_advanced_quizzes($uid)
         && ll_tools_wordset_transcription_review_can_access($wordset_id, $complete);
 }
 
@@ -43,6 +43,7 @@ function ll_tools_daily_transcription_fill(int $wordset_id, array &$queue) {
     global $wpdb;
     $batch_size = 100;
     $queue_size = 2 * LL_TOOLS_DAILY_TRANSCRIPTION_LIMIT;
+    $queued = array_fill_keys(array_merge($queue['pending'], $queue['skipped']), true);
     for ($batch = 0; $batch < 5 && !$queue['end'] && count($queue['pending']) < $queue_size; ++$batch) {
         $wpdb->last_error = '';
         $rows = $wpdb->get_results($wpdb->prepare(
@@ -62,9 +63,10 @@ function ll_tools_daily_transcription_fill(int $wordset_id, array &$queue) {
         if ($wpdb->last_error !== '') { return ll_tools_wordset_transcription_review_access_error(false); }
         foreach ($ids as $id) {
             $queue['cursor'] = (int) $id;
+            if (isset($queued[$id]) || isset($queue['approved'][$id])) { continue; }
             $item = ll_tools_daily_transcription_item($wordset_id, (int) $id);
             if (is_wp_error($item)) { return $item; }
-            if ($item && !isset($queue['approved'][$id])) { $queue['pending'][] = (int) $id; }
+            if ($item) { $queue['pending'][] = (int) $id; }
             if (count($queue['pending']) >= $queue_size) { return true; }
         }
         $queue['end'] = count($ids) < $batch_size;
@@ -121,6 +123,20 @@ function ll_tools_daily_transcription_goal(int $uid, int $wordset_id, string $da
         if (!$allow_board_creation) { return new WP_Error('ll_level_daily_board_recheck'); }
         ll_tools_daily_transcription_undo($uid, $wordset_id, $state, $queue);
         if (!isset($state['undo_intents'][$wordset_id])) { $previous = $queue; }
+    }
+    // Staff may have opened this course before today's transcriptions arrived. Recheck even older
+    // recording IDs for newly flagged text without disturbing pending order, skips or completed goals.
+    $done = count($queue['approved']);
+    if ($previous !== null && $queue['target'] < LL_TOOLS_DAILY_TRANSCRIPTION_LIMIT
+        && (!$queue['target'] || $done < $queue['target'])
+        && !isset($state['approval_intents'][$wordset_id]) && !isset($state['undo_intents'][$wordset_id])) {
+        if ($queue['end']) {
+            $queue['end'] = false;
+            $queue['cursor'] = 0;
+        }
+        $filled = ll_tools_daily_transcription_fill($wordset_id, $queue);
+        if (is_wp_error($filled)) { return $filled; }
+        $queue['target'] = min(LL_TOOLS_DAILY_TRANSCRIPTION_LIMIT, $done + count($queue['pending']) + count($queue['skipped']));
     }
     // An interrupted approval may already have removed its review flag. Keep the goal reachable until its credit settles.
     if ($previous !== null && !isset($state['approval_intents'][$wordset_id]) && count($queue['approved']) < $queue['target']) {
@@ -233,8 +249,8 @@ function ll_tools_daily_transcription_request(int $uid, array $request, ?int $no
     $text = (string) ($request['text'] ?? '');
     $now = $now ?? time();
     $day = ll_tools_wordset_level_day_start($now)->format('Y-m-d');
-    if (!in_array($operation, ['load', 'approve', 'skip', 'undo'], true)
-        || ($operation !== 'load' && (!$id || !preg_match('/^[a-f0-9]{64}$/D', $revision)))
+    if (!in_array($operation, ['summary', 'load', 'approve', 'skip', 'undo'], true)
+        || (!in_array($operation, ['summary', 'load'], true) && (!$id || !preg_match('/^[a-f0-9]{64}$/D', $revision)))
         || ($operation === 'approve' && (strlen($text) > 8000 || ll_tools_word_grid_sanitize_non_ipa_text($text) === ''))) {
         return new WP_Error('invalid_request', __('Invalid request.', 'll-tools-text-domain'), ['status' => 400]);
     }
@@ -247,6 +263,13 @@ function ll_tools_daily_transcription_request(int $uid, array $request, ?int $no
     try {
         if (ll_tools_offline_app_user_data_write_is_fenced($uid)) {
             return ll_tools_offline_app_user_data_write_error('user_data_privacy_erasure_in_progress');
+        }
+        // Courses without curriculum levels use the same daily queue without creating a learner board.
+        if ($operation === 'summary') {
+            $goal = ll_tools_daily_transcription_goal($uid, $wordset_id, $day);
+            if (is_wp_error($goal)) { return $goal; }
+            return ['review' => ['day' => $day, 'goals' => $goal ? [$goal] : []],
+                'next_reset_in' => ll_tools_wordset_level_day_start($now, 1)->getTimestamp() - $now];
         }
         $state = ll_tools_daily_transcription_state($uid, $day);
         if (is_wp_error($state)) { return $state; }

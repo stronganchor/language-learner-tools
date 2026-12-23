@@ -57,7 +57,8 @@
         const root = options.root;
         const section = root.querySelector('[data-ll-wordset-levels]');
         const config = options.config;
-        if (!section || !config || !Array.isArray(config.levels) || !config.levels.length) return null;
+        const transcriptionOnly = options.signedIn && config?.transcriptionOnly === true && !!config.transcriptionReviewNonce;
+        if (!section || !Array.isArray(config?.levels) || (!config.levels.length && !transcriptionOnly)) return null;
 
         const recommendedLearnMinimum = config.recommendedLearnMinimum || 5;
         const t = config.i18n;
@@ -214,7 +215,7 @@
 
         function home() { return {wordset, view: 'home', level: null, query: '', limit: batch, parent: false}; }
         function readState(raw) {
-            if (config.lessonsOnly) return home();
+            if (config.lessonsOnly || transcriptionOnly) return home();
             const saved = raw && raw[historyKey];
             if (!saved || saved.wordset !== wordset || !['home','level','search'].includes(saved.view)) return home();
             if (saved.view === 'level' && (!saved.level || (groups.size && !groups.has(saved.level)))) return home();
@@ -361,7 +362,8 @@
                 render();
             }
             return $.ajax({url: options.ajaxUrl, method: 'POST', dataType: 'json', timeout,
-                data: Object.assign({action:'ll_tools_wordset_levels', operation, wordset_id:wordset,
+                data: transcriptionOnly ? {action:'ll_tools_daily_transcription_review', operation, wordset_id:wordset,
+                    nonce:config.transcriptionReviewNonce} : Object.assign({action:'ll_tools_wordset_levels', operation, wordset_id:wordset,
                     nonce:config.nonce, token:config.token},data)}).done(response => {
                 if (response === -1 || response === '-1') requireReload();
                 else if (!credentialsExpired && pageRecovery !== 'renewal-attempted' && operation !== 'completion_seen'
@@ -430,7 +432,7 @@
             } catch (_) { /* The board works without a first-paint hint when cookies are blocked. */ }
         }
         function studySyncPending() {
-            return window.LLFlashcards?.ProgressTracker?.hasPendingWordsetSync?.(wordset, {
+            return !transcriptionOnly && window.LLFlashcards?.ProgressTracker?.hasPendingWordsetSync?.(wordset, {
                 includeDeferred: !config.lessonsOnly
             });
         }
@@ -547,7 +549,7 @@
             request.done(response => {
                 if (credentialsExpired || (!config.lessonsOnly && (dirty || studySyncPending()))) return;
                 const data = response && response.success && response.data;
-                fetchError = !data || !data.levels;
+                fetchError = !data || (transcriptionOnly ? !Array.isArray(data.review?.goals) : !data.levels);
                 summaryStale = false;
                 if (!fetchError) {
                     resetSummaryRetries();
@@ -1629,7 +1631,7 @@
         }
         function render() {
             const unavailable = progressUnavailable();
-            options.updateDue?.(options.signedIn ? lastCompleteSummary?.due : 0, unavailable);
+            if (!transcriptionOnly) options.updateDue?.(options.signedIn ? lastCompleteSummary?.due : 0, unavailable);
             if (state.view === 'home' && section.querySelector('.ll-level-detail-body.is-animating,.ll-level-card.is-celebrating')) {
                 renderAfterMotion = true;
                 return;
@@ -1704,7 +1706,7 @@
                 });
                 badgeSlots = rememberLayoutSlots(badgeChanges,'',badgeSlots,/^[0-3-]{1,3800}$/);
                 rowSlots = rememberLayoutSlots(rowChanges,'_rows',rowSlots,/^[0-5-]{1,1024}$/);
-                if (!config.lessonsOnly && !currentGrid) fragment.append(grid);
+                if (!config.lessonsOnly && !transcriptionOnly && !currentGrid) fragment.append(grid);
             } else {
                 const nav = element('div','ll-level-nav');
                 const prev = button(t.back,'ll-level-back','back',() => back());
@@ -1733,7 +1735,7 @@
                 section.replaceChildren(fragment);
             }
             syncLevelSelection();
-            section.hidden = !!config.lessonsOnly && !unavailable;
+            section.hidden = !unavailable && (config.lessonsOnly || (transcriptionOnly && !section.querySelector('[data-ll-daily-goal]')));
             completionObserver?.disconnect();
             syncCompletions();
             const track = section.querySelector('[data-ll-daily-track]');
@@ -1781,7 +1783,7 @@
             updateDailyEdges();
             syncDailyCompletion();
         }
-        const grid = root.querySelector('[data-ll-wordset-main-grid], .ll-wordset-grid');
+        const grid = !transcriptionOnly && root.querySelector('[data-ll-wordset-main-grid], .ll-wordset-grid');
         let paginationReady = false;
         let paginationNearby = false;
         let autoPageAt = null;
@@ -1938,7 +1940,7 @@
             },
             badges
         };
-        window.addEventListener('popstate',event => {
+        if (!transcriptionOnly) window.addEventListener('popstate',event => {
             const previous = state;
             const restoreSearchFocus = focusSearchAfterBack;
             focusSearchAfterBack = false;
@@ -1980,6 +1982,11 @@
         window.addEventListener('online',() => {
             if (fetchError) retryProgress();
         });
+        // Keep the flat lesson grid, search, paging, and history under the regular catalog's control.
+        if (transcriptionOnly) {
+            if (transcriptionReview) refresh();
+            return null;
+        }
         $(document).on('lltools:flashcard-closed.llLevels',() => returnFromDailyGoal());
         if (!completionObserver && options.signedIn) window.addEventListener('scroll',() => {
             syncCompletions();

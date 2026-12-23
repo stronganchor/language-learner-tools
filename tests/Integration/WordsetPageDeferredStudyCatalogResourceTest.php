@@ -171,6 +171,59 @@ final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCas
         }
     }
 
+    public function test_unstudied_courses_offer_staff_review_with_or_without_a_curriculum(): void
+    {
+        $minimum = static fn() => 1;
+        add_filter('ll_tools_quiz_min_words', $minimum);
+        $original = get_current_user_id();
+        try {
+            $fixture = $this->createWordsetFixture(2);
+            $set = $fixture['wordset_id'];
+            $cats = $fixture['category_ids'];
+            $manager = self::factory()->user->create(['role' => 'wordset_manager']);
+            ll_tools_set_wordset_manager_user_ids($set, [$manager], $manager);
+            $learner = self::factory()->user->create(['role' => 'subscriber']);
+            $admin = self::factory()->user->create(['role' => 'administrator']);
+            $word = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish']);
+            wp_set_object_terms($word, [$set], 'wordset');
+            $recording = self::factory()->post->create(['post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $word]);
+            update_post_meta($recording, 'audio_file_path', 'wp-content/uploads/staff/audio.mp3');
+            update_post_meta($recording, 'll_auto_transcription_review_fields', ['recording_text' => true]);
+
+            foreach ([false, true] as $levels) {
+                if ($levels) {
+                    update_term_meta($set, 'll_wordset_category_ordering_mode', 'prerequisite');
+                    update_term_meta($set, 'll_wordset_category_prerequisites', [$cats[1] => [$cats[0]]]);
+                }
+                foreach ([$learner, $manager, $admin] as $uid) {
+                    $this->completeLlToolsSimulatedRequest();
+                    wp_set_current_user($uid);
+                    $html = $this->renderWordsetView($set, 'main');
+                    $config = $this->extractLocalizedConfig()['curriculumLevels'];
+                    $this->assertSame($levels, str_contains($html, 'data-ll-level-initial'));
+                    if ($uid === $learner) {
+                        $this->assertArrayNotHasKey('transcriptionReviewNonce', $config);
+                        $this->assertArrayNotHasKey('transcriptionOnly', $config);
+                        continue;
+                    }
+                    $this->assertNotFalse(wp_verify_nonce($config['transcriptionReviewNonce'], 'll_tools_daily_transcription_review'));
+                    $this->assertContains('ll-tools-daily-transcription-review', wp_scripts()->registered['ll-wordset-pages-js']->deps);
+                    $this->assertSame(!$levels, !empty($config['transcriptionOnly']));
+                    $this->assertSame(1, substr_count($html, 'data-ll-wordset-levels'));
+                    $request = ['wordset_id' => $set, 'operation' => 'summary'];
+                    $result = $levels ? ll_tools_wordset_level_request($uid, $request + ['token' => $config['token']])
+                        : ll_tools_daily_transcription_request($uid, $request);
+                    $this->assertNotWPError($result);
+                    $this->assertSame('orthography', $result['review']['goals'][0]['reason']);
+                    $this->assertSame(1, $result['review']['goals'][0]['target']);
+                }
+            }
+        } finally {
+            wp_set_current_user($original);
+            remove_filter('ll_tools_quiz_min_words', $minimum);
+        }
+    }
+
     public function test_shortcode_projects_the_full_curriculum_before_pagination_for_guests_and_learners(): void
     {
         $minimum = static function (): int { return 1; };
@@ -228,7 +281,7 @@ final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCas
                     $this->assertSame($day, $hint['day']);
                     $this->assertSame(1, $hint['pending']);
                     $this->assertGreaterThan(0, $hint['resetIn']);
-                    $this->assertSame(['due', 'working', 'hard', 'starred', 'gender'], array_column($hint['completed'], 'reason'));
+                    $this->assertSame(['gender', 'due', 'working', 'hard', 'starred'], array_column($hint['completed'], 'reason'));
                     $this->assertSame(1, substr_count($shell[1], 'll-level-review-placeholder'));
                     $this->assertSame(5, substr_count($shell[1], 'data-ll-goal-hit'));
                     $this->assertLessThan(strpos($shell[1], 'data-ll-daily-goal="due"'), strpos($shell[1], 'll-level-review-placeholder'));

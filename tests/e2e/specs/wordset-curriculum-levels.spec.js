@@ -132,7 +132,10 @@ async function mount(page, options = {}) {
     config.categories = config.categories.map(cat=>({...cat,preview_deferred:true,has_images:true}));
     config.lazyCards={enabled:true,nonce:'lazy',token:'cards',wordsetId:77,total:16,loaded:1};
   }
-  if (options.flat) delete config.curriculumLevels;
+  if (options.flat && options.transcriptionReview) {
+    config.curriculumLevels = {transcriptionOnly:true,levels:[],i18n:labels,
+      transcriptionReviewNonce:'transcript-editor',transcriptionReviewPrimeAudio:'/orthography-prime.mp3'};
+  } else if (options.flat) delete config.curriculumLevels;
   if (options.young) {
     config.youngChildHome = true;
     config.curriculumLevels.lessonsOnly = true;
@@ -142,7 +145,8 @@ async function mount(page, options = {}) {
     Object.assign(config, policy);
     Object.assign(config.curriculumLevels, policy);
   }
-  const shell = options.flat ? '' : '<section data-ll-wordset-levels><div class="ll-level-grid">' +
+  const flatShell = options.transcriptionReview ? '<div data-ll-wordset-levels hidden></div>' : '';
+  const shell = options.flat ? flatShell : '<section data-ll-wordset-levels><div class="ll-level-grid">' +
     config.curriculumLevels.levels.map(group => '<article class="ll-level-card"><h2 class="ll-level-title">Level ' + group.level + '</h2></article>').join('') + '</div></section>';
   const selectionBar = options.selectionBar
     ? '<div class="ll-wordset-selection-bar" data-ll-wordset-selection-bar hidden><span data-ll-wordset-selection-text></span>'
@@ -2903,6 +2907,39 @@ test("Today's goals permits out-of-order practice and retains a completed tile w
   await expect(board.locator('[data-ll-daily-goal].is-complete')).toHaveCount(5);
   await expectDailyCount(hard,5,3);
   expect(launched()).toHaveLength(2);
+});
+
+test('flat wordsets offer staff transcription review without levels or learner progress', async ({page}) => {
+  let done = 0;
+  const requests = await mount(page, {signed:true, flat:true, transcriptionReview(data) {
+    if (data.operation === 'summary') return {review:dailyReview(goal('orthography', 50, done)), next_reset_in:800};
+    if (data.operation === 'approve') done++;
+    return {day, done, target:50, item:{id:41 + done, audio_url:'/orthography-first.mp3', text:'Draft ' + done, revision:'revision-' + done}};
+  }});
+  const tile = dailyTile(page,'orthography');
+  await expectDailyCount(tile,0,50);
+  await expect(page.locator('[data-ll-level-view], .ll-level-grid, .ll-level-more')).toHaveCount(0);
+  await expect(page.locator('.ll-wordset-card').first()).toBeVisible();
+  await tile.click();
+  const dialog = page.getByRole('dialog', {name:'Review transcriptions'});
+  await expect(dialog.getByRole('textbox')).toHaveValue('Draft 0');
+  await dialog.getByRole('button', {name:'Approve'}).click();
+  await expect(dialog.getByRole('textbox')).toHaveValue('Draft 1');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expectDailyCount(tile,1,50);
+  await expect(page.locator('.ll-wordset-card').first()).toBeVisible();
+  expect(requests.some(data => data.action === 'll_tools_wordset_levels')).toBe(false);
+  expect(requests.filter(data => data.operation === 'summary')[0]).toMatchObject({
+    action:'ll_tools_daily_transcription_review',nonce:'transcript-editor',wordset_id:'77'
+  });
+});
+
+test('flat transcription review hides an empty goal without hiding the lessons', async ({page}) => {
+  const requests = await mount(page, {signed:true, flat:true, transcriptionReview:() => ({review:dailyReview(), next_reset_in:800})});
+  await expect.poll(() => requests.some(data => data.operation === 'summary')).toBe(true);
+  await expect(page.locator('[data-ll-wordset-levels]')).toBeHidden();
+  await expect(page.locator('.ll-wordset-card').first()).toBeVisible();
 });
 
 test('transcription review plays each item, skips without credit, and updates the daily board after approval', async ({page, browserName}) => {

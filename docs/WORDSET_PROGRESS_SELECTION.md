@@ -89,11 +89,15 @@ It stays available at portrait phone widths even when the Last column is hidden.
   The two activities use separate words, and Practice puts the earliest review
   deadlines first. With too few eligible Self Check words, all the slots go to
   Practice.
-- Course editors see **Review transcriptions** first when recordings are
-  flagged for orthography review. Each item automatically plays its recording
+- Admins and course managers see **Review transcriptions** first on each
+  wordset they can edit when recordings are flagged for orthography review.
+  The goal is independent of lesson progress and works on flat catalogs and
+  courses with levels. An empty or unfinished short queue picks up new flags
+  on refresh. Finished goals stay complete until the next site day.
+  Each item automatically plays its recording
   and shows the word’s picture when one is available. Approve the existing
   spelling or edit it first. Each approval counts toward
-  the goal of up to 50 and records a correct Practice answer, which can also
+  the goal of up to 50 per wordset each day and records a correct Practice answer, which can also
   advance the learner's other eligible goals. Skip sends the recording to the
   back of the queue without earning credit. The review saves the spelling heard
   in that recording and clears its orthography flag. It preserves the word's

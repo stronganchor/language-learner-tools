@@ -341,6 +341,86 @@ final class WordsetDailyTranscriptionReviewTest extends LL_Tools_TestCase {
         $this->assertContains('ll-tools-daily-transcriptions-' . $this->manager, array_column($export['data'], 'item_id'));
     }
 
+    public function test_staff_get_independent_goals_in_each_managed_wordset_without_study_history(): void {
+        $other = self::factory()->term->create(['taxonomy' => 'wordset', 'name' => 'Another managed set']);
+        $admin = self::factory()->user->create(['role' => 'administrator']);
+        ll_tools_set_wordset_manager_user_ids($other, [$this->manager], $admin);
+        foreach ([$this->wordset, $other] as $set) {
+            $first = $this->recording(['recording_text' => true], $set);
+            $word = (int) wp_get_post_parent_id($first);
+            for ($index = 1; $index <= 50; ++$index) {
+                $this->recording(['recording_text' => true], $set, $word);
+            }
+        }
+        foreach ([$admin, $this->manager] as $uid) {
+            wp_set_current_user($uid);
+            foreach ([$this->wordset, $other] as $set) {
+                $plan = ll_tools_wordset_level_daily_plan($uid, $set, [], [], [], $this->now);
+                $this->assertIsArray($plan);
+                $this->assertSame(['orthography'], array_column($plan['goals'], 'reason'));
+                $this->assertSame(50, $plan['goals'][0]['target']);
+            }
+        }
+        $this->assertSame(1, $this->request('approve', $this->request()['item'])['done']);
+        $flat = ll_tools_daily_transcription_request($this->manager, ['wordset_id' => $other, 'operation' => 'summary'], $this->now);
+        $this->assertSame(0, $flat['review']['goals'][0]['done']);
+        $this->assertSame(50, $flat['review']['goals'][0]['count']);
+        $this->assertSame(1, $this->request('summary')['review']['goals'][0]['done']);
+    }
+
+    public function test_flat_course_summary_stays_scoped_and_handles_same_day_additions_without_losing_skips(): void {
+        $admin = self::factory()->user->create(['role' => 'administrator']);
+        wp_set_current_user($admin);
+        $unassigned = self::factory()->term->create(['taxonomy' => 'wordset', 'name' => 'Unassigned set']);
+        ll_tools_set_wordset_manager_user_ids($unassigned, [$admin], $admin);
+        wp_set_current_user($this->manager);
+        $this->recording(['recording_text' => true], $unassigned);
+        $denied = ['wordset_id' => $unassigned, 'operation' => 'summary'];
+        $this->assertWPError(ll_tools_daily_transcription_request($this->manager, $denied, $this->now));
+        $learner = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($learner);
+        $this->assertWPError(ll_tools_daily_transcription_request($learner, ['wordset_id' => $this->wordset, 'operation' => 'summary'], $this->now));
+        wp_set_current_user($this->manager);
+
+        $older = $this->recording(['recording_ipa' => true]);
+        $empty = $this->request('summary');
+        $this->assertSame([], $empty['review']['goals']);
+        $this->assertGreaterThan(0, $empty['next_reset_in']);
+        $one = $this->recording(['recording_text' => true]);
+        $two = $this->recording(['recording_text' => true]);
+        $three = $this->recording(['recording_text' => true]);
+        $day = $empty['review']['day'];
+        $recheck = ll_tools_daily_transcription_goal($this->manager, $this->wordset, $day, false);
+        $this->assertSame('ll_level_daily_board_recheck', $recheck->get_error_code());
+        $summary = $this->request('summary');
+        $this->assertSame(3, $summary['review']['goals'][0]['target']);
+        $this->assertArrayNotHasKey('item', $summary);
+        $this->assertSame('', get_user_meta($this->manager, ll_tools_wordset_level_daily_meta_key(), true));
+        $first = $this->request()['item'];
+        $this->assertSame($one, $first['id']);
+        $second = $this->request('skip', $first)['item'];
+        $this->assertSame($two, $second['id']);
+        $third = $this->request('approve', $second)['item'];
+        $this->assertSame($three, $third['id']);
+        update_post_meta($older, 'll_auto_transcription_review_fields', ['recording_text' => true]);
+        $goal = $this->request('summary')['review']['goals'][0];
+        $this->assertSame(4, $goal['target']);
+        $this->assertSame(1, $goal['done']);
+        $this->assertSame($third, $this->request()['item']);
+        $late = $this->request('approve', $third)['item'];
+        $this->assertSame($older, $late['id']);
+        $last = $this->request('approve', $late)['item'];
+        $this->assertSame($one, $last['id']);
+        $this->assertSame(4, $this->request('approve', $last)['done']);
+        $this->recording(['recording_text' => true]);
+        $finished = $this->request('summary')['review']['goals'][0];
+        $this->assertSame(0, $finished['count']);
+        $this->assertTrue($finished['undo_available']);
+        $tomorrow = $this->request('summary', now: $this->now + DAY_IN_SECONDS)['review']['goals'][0];
+        $this->assertSame(1, $tomorrow['count']);
+        $this->assertSame(0, $tomorrow['done']);
+    }
+
     public function test_summary_closes_an_exhausted_queue_after_another_editor_finishes_it(): void {
         $this->recording(['recording_text' => true]);
         $second = $this->recording(['recording_text' => true]);
