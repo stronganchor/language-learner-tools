@@ -148,8 +148,13 @@ The authenticated `ll_voice_review` action checks recorder access, credits,
 category visibility and the current word set. A recorder with no current
 assignment can review their own takes in public sets. The queue covers words
 with active audio and excludes prompt cards. Its aggregate counts words once
-and loads one word at a time. The first stored speaker ID takes precedence
-over authorship. Recording IPA stays outside the response and the editor.
+and loads one word at a time. Both views start with the speaker's oldest
+active recording for each word. The queue uses the first stored
+`recording_date`, falling back to the audio post date, and breaks ties by
+word ID. The dialog keeps the forward cursor separate from its Previous
+history so a replacement or removal cannot move the user past other words.
+The first stored speaker ID takes precedence over authorship. Recording IPA
+stays outside the response and the editor.
 
 The fields save inline. Title and translation update the shared word.
 Recording text and translation apply to that speaker's individual take.

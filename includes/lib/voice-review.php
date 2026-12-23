@@ -140,10 +140,12 @@ function ll_voice_review_category_sql(WP_Term $term) {
  * Select one parent by keyset, plus counts, without fetching a collection of
  * IDs or hydrating a wordset. The receipt belongs to a speaker and covers the
  * exact ordered set of takes. A new or retired take reopens the word.
+ * The cursor sorts by the speaker's first active take, then by word ID. It
+ * stays usable even if the speaker archives that take before navigating.
  */
-function ll_voice_review_progress(WP_Term $term, int $before, bool $all) {
+function ll_voice_review_progress(WP_Term $term, string $after, bool $all, int $word_id = 0) {
     global $wpdb;
-    // Materialize first-row speaker attribution once. The empty UNION arm
+    // Materialize first-row speaker and date metadata once. The empty UNION arm
     // keeps MariaDB from repeating the grouped lookup for every take.
     $speaker = $wpdb->prepare('(CASE WHEN CAST(s.meta_value AS SIGNED) > 0
         THEN CAST(s.meta_value AS SIGNED) ELSE a.post_author END) = %d', get_current_user_id());
@@ -153,9 +155,16 @@ function ll_voice_review_progress(WP_Term $term, int $before, bool $all) {
     if (is_wp_error($category_sql)) { return $category_sql; }
     $next = $all ? '1=1' : 'pending = 1';
     $sql = $wpdb->prepare("SELECT COUNT(*) AS total, SUM(pending) AS remaining,
-            MAX(CASE WHEN {$next} AND (%d = 0 OR word_id < %d) THEN word_id END) AS next_id
+            MIN(CASE WHEN {$next} AND position_key > %s THEN position_key END) AS next_cursor,
+            MAX(CASE WHEN word_id = %d THEN position_key END) AS current_cursor
         FROM (
             SELECT w.ID AS word_id,
+                CONCAT(DATE_FORMAT(MIN(COALESCE(CASE
+                    WHEN recorded.meta_value REGEXP '^[0-9]{1,10}$'
+                        THEN FROM_UNIXTIME(CAST(recorded.meta_value AS UNSIGNED))
+                    WHEN recorded.meta_value REGEXP '^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$'
+                        THEN CAST(recorded.meta_value AS DATETIME)
+                    END, a.post_date)), '%%Y%%m%%d%%H%%i%%s'), LPAD(w.ID,20,'0')) AS position_key,
                 IF(MAX(ok.meta_value) = GROUP_CONCAT(a.ID ORDER BY a.ID SEPARATOR ','),0,1) AS pending
             FROM {$wpdb->term_relationships} tr
             JOIN {$wpdb->posts} w ON w.ID = tr.object_id AND w.post_type = 'words'
@@ -163,18 +172,25 @@ function ll_voice_review_progress(WP_Term $term, int $before, bool $all) {
             JOIN {$wpdb->posts} a ON a.post_parent = w.ID AND a.post_type = 'word_audio'
                 AND a.post_status IN {$statuses} AND a.post_password = ''
             LEFT JOIN (
-                SELECT post_id, MIN(meta_id) AS first_id FROM {$wpdb->postmeta}
-                WHERE meta_key = 'speaker_user_id' GROUP BY post_id
-                UNION ALL SELECT 0, 0 WHERE 1 = 0
+                SELECT post_id,
+                    MIN(CASE WHEN meta_key = 'speaker_user_id' THEN meta_id END) AS first_id,
+                    MIN(CASE WHEN meta_key = 'recording_date' THEN meta_id END) AS date_id
+                FROM {$wpdb->postmeta}
+                WHERE meta_key IN ('speaker_user_id','recording_date') GROUP BY post_id
+                UNION ALL SELECT 0, 0, 0 WHERE 1 = 0
             ) attribution ON attribution.post_id = a.ID
             LEFT JOIN {$wpdb->postmeta} s ON s.meta_id = attribution.first_id
+            LEFT JOIN {$wpdb->postmeta} recorded ON recorded.meta_id = attribution.date_id
             LEFT JOIN {$wpdb->postmeta} ok ON ok.post_id = w.ID AND ok.meta_key = %s
             WHERE tr.term_taxonomy_id = %d AND {$speaker} {$category_sql}
             GROUP BY w.ID
-        ) review_words", $before, $before, '_ll_voice_ok_' . get_current_user_id(), $term->term_taxonomy_id);
+        ) review_words", $after, $word_id, '_ll_voice_ok_' . get_current_user_id(), $term->term_taxonomy_id);
     $row = $wpdb->get_row($sql, ARRAY_A);
     if (!$row || $wpdb->last_error !== '') { return ll_voice_review_error(); }
-    return array_map('intval', $row);
+    return [
+        'total' => (int) $row['total'], 'remaining' => (int) $row['remaining'],
+        'next_cursor' => (string) $row['next_cursor'], 'current_cursor' => (string) $row['current_cursor'],
+    ];
 }
 
 /** Only return editable fields. Never include IPA or staff review data. */
@@ -406,17 +422,27 @@ function ll_voice_review_request(array $request, array $file = []) {
     $op = $request['op'] ?? '';
     if (!in_array($op, ['get','save','approve','archive','replace'], true)) { return ll_voice_review_error(400); }
     $id = (int) ($request['word_id'] ?? 0);
-    $before = (int) ($request['before_id'] ?? 0);
+    $after = $request['after'] ?? '';
+    if (!is_string($after) || ($after !== '' && !preg_match('/^[0-9]{34}$/D', $after))) {
+        return ll_voice_review_error(400);
+    }
     $all = ($request['mode'] ?? '') === 'all';
+    // A tab opened before the update can still supply its previous word ID.
+    if ($op === 'get' && !$id && $after === '' && !empty($request['before_id'])) {
+        $previous = ll_voice_review_progress($term, '', $all, (int) $request['before_id']);
+        if (is_wp_error($previous)) { return $previous; }
+        $after = $previous['current_cursor'];
+    }
     $word = null;
     if ($op !== 'get') {
         $word = ll_voice_review_mutate($set, $id, $op, $request, $file);
         if (is_wp_error($word)) { return $word; }
     }
-    $stats = ll_voice_review_progress($term, $id ?: $before, $all);
+    $stats = ll_voice_review_progress($term, $after, $all, $id);
     if (is_wp_error($stats)) { return $stats; }
+    $cursor = $id ? $stats['current_cursor'] : $stats['next_cursor'];
     if ($op === 'get') {
-        $id = $id ?: $stats['next_id'];
+        $id = $id ?: (int) substr($cursor, -20);
         if ($id) {
             $word = ll_voice_review_word($id, $set);
             if (is_wp_error($word)) { return $word; }
@@ -424,7 +450,7 @@ function ll_voice_review_request(array $request, array $file = []) {
     }
     if (is_wp_error(ll_voice_review_scope($set))) { return ll_voice_review_error(403); }
     return [
-        'word' => $word, 'before_id' => $id, 'has_more' => $id > 0,
+        'word' => $word, 'cursor' => $cursor, 'before_id' => $id, 'has_more' => $cursor !== '',
         'total' => $stats['total'], 'remaining' => $stats['remaining'],
     ];
 }

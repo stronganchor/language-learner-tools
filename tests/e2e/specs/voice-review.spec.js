@@ -23,15 +23,17 @@ async function launch(page, options = {}) {
       nonce: 'nonce', locale: 'tr_TR', ajaxUrl: '/wp-admin/admin-ajax.php',
       wordsets: [{ id: 3, name: 'Other' }, { id: 17, name: 'Bingöl Merkez' }], strings: { ...strings, ...options.strings }
     };
-    const words = [52, 51].map((id, i) => ({
-      id, title: i ? 'word 2' : 'word 1', translation: 'çeviri', note: '', approved: false,
+    const queue = options.queue || [[52, '20200101'], [51, '20210101']];
+    const words = queue.map(([id, date], i) => ({
+      id, title: 'word ' + (i + 1), translation: 'çeviri', note: '', approved: false,
       image_url: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><text x="25" y="60" style="font-size:42px">🍎</text></svg>'),
       revision: String(id),
       recordings: ['Isolation', 'Introduction', 'Question', 'Sentence'].slice(0, options.takes || 3).map((type, n) => ({
-        id: id * 10 + n, type, text: 'text ' + n, translation: 'çeviri ' + n,
+        id: id * 10 + n, date, type, text: 'text ' + n, translation: 'çeviri ' + n,
         ipa: 'secret-ipa', audio_url: '/sample' + id + n
       }))
     }));
+    const cursor = word => word.recordings.map(take => take.date).sort()[0] + '000000' + String(word.id).padStart(20, '0');
     window.calls = [];
     window.played = [];
     window.closedTracks = 0;
@@ -71,7 +73,7 @@ async function launch(page, options = {}) {
     };
     window.fetch = async (url, { body }) => {
       const params = Object.fromEntries(body);
-      const { action, op, mode, revision, recording_id, word_id, before_id, changes, audio, wordset_id, nonce } = params;
+      const { action, op, mode, revision, recording_id, word_id, after, changes, audio, wordset_id, nonce } = params;
       window.calls.push({ ...params, audio: audio?.name, type: audio?.type, size: audio?.size });
       if (options.interrupt === op) {
         options.interrupt = '';
@@ -80,7 +82,8 @@ async function launch(page, options = {}) {
       const reply = (success, data, status = 200) => ({ json: async () => ({ success, data }), ok: success, status });
       if (action !== 'll_voice_review' || nonce !== 'nonce') return reply(false, {}, 403);
       let word = word_id ? words.find(item => item.id === +word_id) :
-        words.find(item => (!+before_id || item.id < +before_id) && (mode === 'all' || !item.approved));
+        words.filter(item => cursor(item) > after && (mode === 'all' || !item.approved))
+          .sort((a, b) => cursor(a).localeCompare(cursor(b)))[0];
       if (wordset_id === '3') word = null;
       if (op !== 'get') {
         if (revision !== word.revision || options.stale) return reply(false, { message: 'Stale' }, 409);
@@ -96,7 +99,8 @@ async function launch(page, options = {}) {
         }
         if (op === 'approve') word.approved = true;
         if (op === 'archive') word.recordings = word.recordings.filter(item => item.id !== +recording_id);
-        if (op === 'replace') word.recordings.find(item => item.id === +recording_id).audio_url = '/new';
+        if (op === 'replace') Object.assign(word.recordings.find(item => item.id === +recording_id),
+          { audio_url: '/new', date: '20261223' });
         word.revision += 'x';
         if (!word.recordings.length) {
           words.splice(words.indexOf(word), 1);
@@ -104,6 +108,11 @@ async function launch(page, options = {}) {
         }
       }
       const info = { word: word || null, remaining: words.filter(w => !w.approved).length, total: words.length };
+      if (op === 'get' && word) {
+        info.cursor = cursor(word);
+        info.has_more = true;
+        if (word.id === options.invisible) info.word = null;
+      }
       return reply(true, JSON.parse(JSON.stringify(info)));
     };
   }, { strings, options });
@@ -160,6 +169,41 @@ test('approval flushes edits including those entered during a save, previous rev
   await expect(page.locator('.vr-title')).toHaveValue('New title');
 });
 
+test('oldest recording first with tied dates, invisible rows and approved history', async ({ page }) => {
+  await launch(page, { queue: [[52, '20200101'], [53, '20210101'], [51, '20210101'], [27, '20200601']], invisible: 27 });
+  const title = page.locator('.vr-title');
+  await page.locator('.vr-approve').tap();
+  await expect(title).toHaveValue('word 3');
+  await page.locator('.vr-previous').tap();
+  await expect(title).toHaveValue('word 1');
+  await page.locator('.vr-next').tap();
+  await expect(title).toHaveValue('word 3');
+  await page.locator('.vr-next').tap();
+  await expect(title).toHaveValue('word 2');
+  const gets = await page.evaluate(() => window.calls.filter(c => c.op === 'get'));
+  expect(gets.map(c => c.word_id || c.after)).toEqual([
+    '', '2020010100000000000000000000000052', '2020060100000000000000000000000027', '52', '51', '2021010100000000000000000000000051'
+  ]);
+});
+
+test('a retake keeps the original queue position without showing the same word again', async ({ page }) => {
+  await launch(page, { takes: 1 });
+  await page.locator('.vr-again').tap();
+  await page.locator('.vr-stop').tap();
+  await page.locator('.vr-replace').tap();
+  await page.locator('.vr-next').tap();
+  await expect(page.locator('.vr-title')).toHaveValue('word 2');
+  await page.locator('.vr-previous').tap();
+  await expect(page.locator('.vr-title')).toHaveValue('word 1');
+  await page.locator('.vr-next').tap();
+  await page.locator('.vr-next').tap();
+  await expect(page.locator('.vr-empty')).toBeVisible();
+  await page.locator('.vr-previous').tap();
+  await expect(page.locator('.vr-title')).toHaveValue('word 2');
+  await page.locator('.vr-replay').tap();
+  expect(await page.evaluate(() => window.played.at(-1))).toBe('/sample510');
+});
+
 test('removal requires confirmation and a new take requires acceptance before upload', async ({ page }) => {
   await launch(page);
   await page.locator('.vr-clip .vr-archive').first().tap();
@@ -180,6 +224,8 @@ test('removal requires confirmation and a new take requires acceptance before up
     await page.locator('.vr-options .vr-archive').tap();
   }
   await expect(page.locator('.vr-title')).toHaveValue('word 2');
+  await expect(page.locator('.vr-previous')).toBeDisabled();
+  expect(await page.evaluate(() => window.calls.at(-1))).toMatchObject({ op: 'get', after: '2020010100000000000000000000000052' });
 });
 
 test('blocked audio can restart, stale edits cannot approve or overwrite changes', async ({ page }) => {

@@ -59,19 +59,25 @@ final class VoiceReviewTest extends LL_Tools_TestCase
 
     public function test_one_word_per_step_effective_speaker_only_and_approval_survives_revisit(): void
     {
-        $later = $this->makeWord();
-        $one = $this->clip($later, $this->speaker);
-        $two = $this->clip($later, $this->speaker);
-        $this->clip($later, $this->staff);
+        $oldest = $this->makeWord();
+        $one = $this->clip($oldest, $this->speaker);
+        $two = $this->clip($oldest, $this->speaker);
+        $this->clip($oldest, $this->staff);
+        // The newest parent has both the oldest and newest of this speaker's takes.
+        update_post_meta($this->other, 'recording_date', '2019-04-01 00:00:00');
+        update_post_meta($this->mine, 'recording_date', '2021-04-01 00:00:00');
+        update_post_meta($one, 'recording_date', '2022-04-01 00:00:00');
+        update_post_meta($two, 'recording_date', '2020-04-01 00:00:00');
         $first = $this->page();
         $this->assertSame(2, $first['total']);
         $this->assertSame(2, $first['remaining']);
-        $this->assertSame($later, $first['word']['id']);
+        $this->assertSame($oldest, $first['word']['id']);
         $this->assertSame([$one, $two], array_column($first['word']['recordings'], 'id'));
         $this->assertStringNotContainsString('hidden pronunciation', wp_json_encode($first));
         $this->assertStringNotContainsString('recording_ipa', wp_json_encode($first));
         $this->assertSame('Deneme', $first['word']['recordings'][0]['translation']);
-        $this->assertSame($this->word, $this->page(['before_id' => $later])['word']['id']);
+        $this->assertSame($this->word, $this->page(['after' => $first['cursor']])['word']['id']);
+        $this->assertSame($this->word, $this->page(['before_id' => $oldest])['word']['id']);
 
         $approved = $this->change('approve', $first['word']);
         $this->assertIsArray($approved);
@@ -80,10 +86,52 @@ final class VoiceReviewTest extends LL_Tools_TestCase
         $this->assertSame('draft', get_post_status($one));
         $this->assertSame('1', get_post_meta($one, '_ll_needs_audio_processing', true));
         $this->assertSame($this->word, $this->page()['word']['id']);
-        $this->assertTrue($this->page(['word_id' => $later])['word']['approved']);
-        $this->assertSame($later, $this->page(['mode' => 'all'])['word']['id']);
-        $this->clip($later, $this->speaker);
+        $previous = $this->page(['word_id' => $oldest]);
+        $this->assertTrue($previous['word']['approved']);
+        $this->assertSame($first['cursor'], $previous['cursor']);
+        $this->assertSame($oldest, $this->page(['mode' => 'all'])['word']['id']);
+        $this->clip($oldest, $this->speaker);
         $this->assertSame(2, $this->page()['remaining']);
+    }
+
+    public function test_tied_recording_times_and_missing_dates_page_once_in_stable_order(): void
+    {
+        $last = $this->makeWord();
+        $middle = $this->makeWord();
+        $lastClip = $this->clip($last, $this->speaker);
+        $middleClip = $this->clip($middle, $this->speaker);
+        wp_update_post(['ID' => $this->mine, 'edit_date' => true, 'post_date' => '2021-03-02 13:00:00']);
+        $this->assertSame('2021-03-02 13:00:00', get_post($this->mine)->post_date);
+        update_post_meta($lastClip, 'recording_date', '2021-03-02 13:00:01');
+        update_post_meta($middleClip, 'recording_date', '2021-03-02 13:00:00');
+        add_post_meta($middleClip, 'recording_date', '2020-01-01 00:00:00');
+        $after = '';
+        foreach ([$this->word, $middle, $last] as $id) {
+            $page = $this->page(['after' => $after]);
+            $this->assertSame($id, $page['word']['id']);
+            $this->assertGreaterThan(0, strcmp($page['cursor'], $after));
+            $after = $page['cursor'];
+        }
+        $end = $this->page(['after' => $after]);
+        $this->assertNull($end['word']);
+        $this->assertFalse($end['has_more']);
+        foreach (['123', str_repeat('0', 35), ['bad']] as $bad) {
+            $this->assertSame(400, $this->page(['after' => $bad])->get_error_data()['status']);
+        }
+    }
+
+    public function test_cursor_still_advances_after_archiving_the_last_take_on_a_word(): void
+    {
+        $middle = $this->makeWord();
+        $last = $this->makeWord();
+        update_post_meta($this->mine, 'recording_date', '2021-01-01 00:00:00');
+        update_post_meta($this->clip($last, $this->speaker), 'recording_date', '2021-02-01 00:00:00');
+        $clip = $this->clip($middle, $this->speaker);
+        update_post_meta($clip, 'recording_date', strtotime('2021-01-10 UTC'));
+        $page = $this->page(['after' => $this->page()['cursor']]);
+        $this->assertSame($middle, $page['word']['id']);
+        $this->assertNull($this->change('archive', $page['word'], [], $clip)['word']);
+        $this->assertSame($last, $this->page(['after' => $page['cursor']])['word']['id']);
     }
 
     public function test_inline_edits_save_to_canonical_fields_and_preserve_ipa_and_staff_flags(): void

@@ -103,6 +103,8 @@
         let filter = mode.value;
         let word = null;
         let trail = [];
+        // Only scanning forward moves this cursor. A retake can change a visited word's date.
+        let after = '';
         let index = -1;
         let loading = false;
         let busy = false;
@@ -393,8 +395,7 @@
         }
 
         // A visited word stays addressable even after approval removes it from "To review".
-        async function load(target, before = 0) {
-            const cursor = before;
+        async function load(target) {
             loading = true;
             if (playing) stop();
             word = null;
@@ -410,17 +411,18 @@
                 let result;
                 do {
                     const visited = trail[target];
-                    result = await send('get', visited ? { word_id: visited, mode: 'all' } : { before_id: before });
+                    result = await send('get', visited ? { word_id: visited, mode: 'all' } : { after });
                     if (!dialog.open) return;
-                    if (result.word) break;
                     if (visited) {
+                        if (result.word) break;
                         trail.splice(target, 1);
                         if (target < index && target > 0) target--;
                         continue;
                     }
-                    if (!result.has_more) break;
-                    if (!result.before_id || (before && Number(result.before_id) >= Number(before))) throw new Error();
-                    before = result.before_id;
+                    if (!result.word && !result.has_more) break;
+                    if (typeof result.cursor !== 'string' || result.cursor <= after) throw new Error();
+                    after = result.cursor;
+                    if (result.word && !trail.includes(result.word.id)) break;
                 } while (dialog.open);
                 index = target;
                 if (result.word) trail[index] = result.word.id;
@@ -430,7 +432,7 @@
                 loading = false;
                 content.replaceChildren();
                 syncControls();
-                showError(error, () => load(target, cursor));
+                showError(error, () => load(target));
             }
         }
 
@@ -459,6 +461,7 @@
                 wordset.value = scope = destination;
                 mode.value = filter = view;
                 trail = [];
+                after = '';
                 index = -1;
                 load(0);
             });
@@ -467,7 +470,7 @@
         function move(direction, confirm = false) {
             commit(async () => {
                 if (confirm && !word.approved) await send('approve');
-                load(index + direction, word?.id || 0);
+                load(index + direction);
             });
         }
 
@@ -479,7 +482,7 @@
                 if (data.word) render(data);
                 else {
                     trail.splice(index, 1);
-                    load(index, word.id);
+                    load(index);
                 }
             });
         }
