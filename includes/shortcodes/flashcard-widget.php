@@ -735,7 +735,7 @@ function ll_flashcards_get_messages(): array {
     }
 
     $messages = [
-        // Results page messages
+        'progressCount'           => __('%1$d of %2$d', 'll-tools-text-domain'),
         'learningComplete'        => __('Learning Complete!', 'll-tools-text-domain'),
         'learningCompleteMessage' => __('✓', 'll-tools-text-domain'),
         'learningContinuePrompt'  => __('Great work. Continue?', 'll-tools-text-domain'),

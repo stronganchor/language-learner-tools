@@ -433,6 +433,30 @@ final class PublicUiTranslationManifestTest extends LL_Tools_TestCase
         $this->assertSame(['%s öğe', '%s öğe'], $plural_translations['%s item'] ?? []);
     }
 
+    public function test_turkish_counts_keep_the_noun_singular_even_when_the_number_is_rendered_separately(): void
+    {
+        $mo = new MO();
+        $this->assertTrue($mo->import_from_file($this->pluginRoot() . '/languages/ll-tools-text-domain-tr_TR.mo'));
+
+        foreach ([0, 1, 2, 10] as $count) {
+            // These labels follow a separate number in the HTML.
+            $this->assertSame("$count kayıt tamamlandı", $count . ' ' . $mo->translate('recordings completed'));
+            $this->assertSame("$count karakter", $count . ' ' . $mo->translate('chars'));
+            $this->assertSame("$count farklı IP adresi", $count . ' ' . $mo->translate('Distinct IP addresses'));
+            $this->assertSame("$count kayıt silindi.", sprintf($mo->translate('Deleted %d recording(s).'), $count));
+            $this->assertSame("$count seçili kelime", sprintf($mo->translate('%d selected words'), $count));
+            $this->assertSame(
+                "$count gramer özelliği",
+                sprintf($mo->translate_plural('%d grammar feature', '%d grammar features', $count), $count)
+            );
+        }
+
+        $this->assertStringContainsString(
+            'tüm kayıtlar tamamlandı',
+            $mo->translate('All recordings completed for the selected set. Thank you!')
+        );
+    }
+
     public function test_turkish_catalog_preserves_curated_verbatim_import_and_api_tokens(): void
     {
         $entries = ll_tools_public_i18n_parse_po_file(

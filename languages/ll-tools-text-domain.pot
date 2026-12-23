@@ -8910,6 +8910,7 @@ msgstr ""
 #: includes/lib/interlinear.php:1771
 #: includes/lib/wordset-level-labels.php:59
 #: includes/pages/wordset-editor.php:4491
+#: includes/shortcodes/flashcard-widget.php:738
 msgid "%1$d of %2$d"
 msgstr ""
 

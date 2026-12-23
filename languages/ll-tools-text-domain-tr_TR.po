@@ -659,7 +659,7 @@ msgstr "Kaydediliyor: %1$s (%2$d/%3$d)"
 #: includes/admin/audio-processor-admin.php:147
 #, php-format
 msgid "Success! Saved %1$d of %2$d files."
-msgstr "Başarılı! %2$d dosyadan %1$d'si kaydedildi."
+msgstr "Başarılı! %2$d dosyadan %1$d tanesi kaydedildi."
 
 #: includes/admin/audio-processor-admin.php:156
 msgid "Saving is still in progress. Leaving this page will interrupt uploads."
@@ -713,7 +713,7 @@ msgstr "Kelime detayları güncellenemedi."
 #: includes/admin/audio-processor-admin.php:170
 #, php-format
 msgid "Delete %d recording(s)? This action cannot be undone."
-msgstr "Kayıt(lar) %d silinsin mi? Bu eylem geri alınamaz."
+msgstr "%d kayıt silinsin mi? Bu işlem geri alınamaz."
 
 #: includes/admin/audio-processor-admin.php:171
 msgid "Deleting..."
@@ -736,13 +736,13 @@ msgstr "Tümünü Sil"
 #: includes/admin/audio-processor-admin.php:177
 #, php-format
 msgid "Deleted %d recording(s)."
-msgstr "Silinen %d kayıt(lar)."
+msgstr "%d kayıt silindi."
 
 #. translators: 1: deleted recording count, 2: failed deletion count
 #: includes/admin/audio-processor-admin.php:179
 #, php-format
 msgid "Deleted %1$d recording(s). Failed to delete %2$d."
-msgstr "%1$d kayıt(lar) silindi. %2$d silinemedi."
+msgstr "%1$d kayıt silindi. %2$d kayıt silinemedi."
 
 #. translators: %d: number of failed deletions available to retry
 #: includes/admin/audio-processor-admin.php:181
@@ -762,7 +762,7 @@ msgstr "Silme işlemi tamamlandı: %1$d ses kaydı silindi, %2$d ses kaydı sili
 #: includes/admin/audio-processor-admin.php:186
 #, php-format
 msgid "Successfully deleted %d recording(s)"
-msgstr "Başarıyla %d kayıt(lar) silindi"
+msgstr "%d kayıt başarıyla silindi"
 
 #. translators: %s: recording title
 #: includes/admin/audio-processor-admin.php:188
@@ -1127,8 +1127,8 @@ msgstr[1] "%d ses kaydı işlenmeyi bekliyor"
 #, php-format
 msgid "Images need aspect ratio normalization in %d category"
 msgid_plural "Images need aspect ratio normalization in %d categories"
-msgstr[0] "Görüntülerin %d kategorisinde en boy oranının normalleştirilmesi gerekiyor"
-msgstr[1] "Görüntülerin %d kategorilerinde en boy oranının normalleştirilmesi gerekiyor"
+msgstr[0] "%d kategorideki görsellerin en boy oranının normalleştirilmesi gerekiyor"
+msgstr[1] "%d kategorideki görsellerin en boy oranının normalleştirilmesi gerekiyor"
 
 #. translators: %d: number of word images
 #: includes/admin/audio-processor-admin.php:3247
@@ -1439,15 +1439,15 @@ msgstr[1] "%d kelime taslak olarak içe aktarıldı."
 #, php-format
 msgid "%d imported word included a translation."
 msgid_plural "%d imported words included translations."
-msgstr[0] "%d içe aktarılan kelime bir çeviri içeriyordu."
-msgstr[1] "%d içe aktarılan kelime çevirileri içeriyordu."
+msgstr[0] "İçe aktarılan %d kelimenin çevirisi vardı."
+msgstr[1] "İçe aktarılan %d kelimenin çevirisi vardı."
 
 #: includes/admin/bulk-word-import-admin.php:505
 #, php-format
 msgid "%1$d word was skipped because it already exists: %2$s"
 msgid_plural "%1$d words were skipped because they already exist: %2$s"
 msgstr[0] "Zaten mevcut olduğu için %1$d kelime atlandı: %2$s"
-msgstr[1] "Zaten mevcut oldukları için %1$d kelime atlandı: %2$s"
+msgstr[1] "Zaten mevcut olduğu için %1$d kelime atlandı: %2$s"
 
 #: includes/admin/bulk-word-import-admin.php:521 includes/admin/prompt-audio-import-admin.php:386 includes/pages/wordset-pages.php:10079
 #, php-format
@@ -4400,8 +4400,8 @@ msgstr "%1$s medya dosyası algılandı (uyarı eşiği: %2$s). Büyük içe akt
 #, php-format
 msgid "CSV parsing skipped %d file before import. Review the warnings below for details."
 msgid_plural "CSV parsing skipped %d files before import. Review the warnings below for details."
-msgstr[0] "CSV ayrıştırma içe aktarmadan önce %d dosyasını atladı. Ayrıntılar için aşağıdaki uyarıları incele."
-msgstr[1] "CSV ayrıştırma içe aktarmadan önce %d dosyayı atladı. Ayrıntılar için aşağıdaki uyarıları incele."
+msgstr[0] "İçe aktarma öncesinde CSV dosyaları ayrıştırılırken %d dosya atlandı. Ayrıntılar için aşağıdaki uyarıları incele."
+msgstr[1] "İçe aktarma öncesinde CSV dosyaları ayrıştırılırken %d dosya atlandı. Ayrıntılar için aşağıdaki uyarıları incele."
 
 #: includes/admin/export-import.php:16332 includes/admin/export-import.php:5606
 #, php-format
@@ -4412,8 +4412,8 @@ msgstr "CSV ayrıştırma, içe aktarmadan önce %2$d boş olmayan satırın %1$
 #, php-format
 msgid "CSV parsing skipped %d row before import."
 msgid_plural "CSV parsing skipped %d rows before import."
-msgstr[0] "CSV ayrıştırması içe aktarmadan önce %d satırını atladı."
-msgstr[1] "CSV ayrıştırma, içe aktarmadan önce %d satırı atladı."
+msgstr[0] "İçe aktarma öncesinde CSV dosyaları ayrıştırılırken %d satır atlandı."
+msgstr[1] "İçe aktarma öncesinde CSV dosyaları ayrıştırılırken %d satır atlandı."
 
 #: includes/admin/export-import.php:5724 includes/admin/export-import.php:5752
 msgid "Imported metadata contains an unsupported object or resource value."
@@ -5211,7 +5211,7 @@ msgstr "STT dışa aktarım meta veri dosyaları tamamlanamadı."
 #: includes/admin/export-import.php:15397
 #, php-format
 msgid "Only %1$d of %2$d categories from the import bundle were created or updated."
-msgstr "İçe aktarma paketindeki %2$d kategoriden yalnızca %1$d'si oluşturuldu veya güncellendi."
+msgstr "İçe aktarma paketindeki %2$d kategoriden yalnızca %1$d tanesi oluşturuldu veya güncellendi."
 
 #: includes/admin/export-import.php:15407
 #, php-format
@@ -5648,12 +5648,12 @@ msgstr "Şu anda hiçbir kategorinin görüntü en boy normalleştirmesine ihtiy
 #: includes/admin/image-aspect-normalizer-admin.php:87
 #, php-format
 msgid "%1$d of %2$d images need fixes"
-msgstr "%2$d görüntüden %1$d'sinin düzeltilmesi gerekiyor"
+msgstr "%2$d görselden %1$d tanesinin düzeltilmesi gerekiyor"
 
 #: includes/admin/image-aspect-normalizer-admin.php:88
 #, php-format
 msgid "%d aspect ratios detected"
-msgstr "%d en boy oranları algılandı"
+msgstr "%d en boy oranı algılandı"
 
 #: includes/admin/image-aspect-normalizer-admin.php:91
 msgid "Loading category details..."
@@ -5666,7 +5666,7 @@ msgstr "Kırpmaları ve beyaz dolgu güncellemelerini önizlemek için soldan bi
 #: includes/admin/image-aspect-normalizer-admin.php:93
 #, php-format
 msgid "%1$d images need fixes out of %2$d tracked images."
-msgstr "%2$d izlenen görüntüden %1$d görüntünün düzeltilmesi gerekiyor."
+msgstr "İzlenen %2$d görselden %1$d tanesinin düzeltilmesi gerekiyor."
 
 #: includes/admin/image-aspect-normalizer-admin.php:156 includes/admin/image-aspect-normalizer-admin.php:94
 msgid "Canonical ratio"
@@ -5761,7 +5761,7 @@ msgstr "Kırpma: x:%1$d y:%2$d w:%3$d h:%4$d"
 #: includes/admin/image-aspect-normalizer-admin.php:117
 #, php-format
 msgid "Completed with %d warning(s). Check the error list below."
-msgstr "%d uyarı(lar) ile tamamlandı. Aşağıdaki hata listesini kontrol et."
+msgstr "%d uyarıyla tamamlandı. Aşağıdaki hata listesini kontrol et."
 
 #: includes/admin/image-aspect-normalizer-admin.php:131
 msgid "Find mixed-aspect categories, preview fixed-ratio crops, adjust crop boxes, or apply white-padding updates to affected posts."
@@ -6087,7 +6087,7 @@ msgstr "WebP kodlaması bu sunucuda kullanılamıyor. Kuyruk hala incelenebilir,
 #: includes/admin/image-webp-optimizer-admin.php:1730
 #, php-format
 msgid "Optimizing batch %1$d of %2$d..."
-msgstr "%2$d'nin %1$d grubu optimize ediliyor..."
+msgstr "Grup optimize ediliyor: %1$d / %2$d..."
 
 #: includes/admin/image-webp-optimizer-admin.php:1731
 msgid "Batch optimization finished."
@@ -6106,13 +6106,13 @@ msgstr "%1$d görsel optimize edildi; %2$d başarısız oldu; toplam %3$s yer ka
 #: includes/admin/image-webp-optimizer-admin.php:1734
 #, php-format
 msgid "%d image(s) are still flagged and remain in the queue."
-msgstr "%d görüntü(ler) hala işaretli ve kuyrukta kalmaya devam ediyor."
+msgstr "%d görsel hâlâ işaretli ve kuyrukta bekliyor."
 
 #. translators: 1: current page, 2: total pages
 #: includes/admin/image-webp-optimizer-admin.php:1735 includes/pages/content-lesson-pages.php:1108 includes/pages/wordset-pages.php:18055 includes/pages/wordset-pages.php:24870
 #, php-format
 msgid "Page %1$d of %2$d"
-msgstr "%2$d'nin %1$d sayfası"
+msgstr "Sayfa %1$d / %2$d"
 
 #: includes/admin/image-webp-optimizer-admin.php:1738
 msgid "animated WebP"
@@ -6535,27 +6535,27 @@ msgstr "İncelenmesi gereken %1$d transkripsiyon gösteriliyor"
 #: includes/admin/ipa-keyboard-admin.php:447
 #, php-format
 msgid "Showing %1$d transcriptions needing review"
-msgstr "İncelenmesi gereken %1$d çeviri yazı gösteriliyor"
+msgstr "İncelenmesi gereken %1$d transkripsiyon gösteriliyor"
 
 #: includes/admin/ipa-keyboard-admin.php:448
 #, php-format
 msgid "Showing %1$d-%2$d of %3$d results"
-msgstr "%3$d sonuçtan %1$d-%2$d gösteriliyor"
+msgstr "Toplam %3$d sonuçtan %1$d-%2$d arası gösteriliyor"
 
 #: includes/admin/ipa-keyboard-admin.php:449
 #, php-format
 msgid "Showing %1$d-%2$d of %3$d flagged recordings"
-msgstr "%3$d işaretli kayıttan %1$d-%2$d tanesi gösteriliyor"
+msgstr "Toplam %3$d işaretli kayıttan %1$d-%2$d arası gösteriliyor"
 
 #: includes/admin/ipa-keyboard-admin.php:450
 #, php-format
 msgid "Showing %1$d-%2$d of %3$d transcriptions needing review"
-msgstr "İncelenmesi gereken %3$d transkripsiyondan %1$d-%2$d tanesi gösteriliyor"
+msgstr "İncelenmesi gereken %3$d transkripsiyondan %1$d-%2$d arası gösteriliyor"
 
 #: includes/admin/ipa-keyboard-admin.php:451
 #, php-format
 msgid "Showing the first %1$d results. Narrow the search to see more."
-msgstr "İlk %1$d sonuç gösteriliyor. Daha fazlasını görmek için aramayı daraltın."
+msgstr "İlk %1$d sonuç gösteriliyor. Daha fazlasını görmek için aramayı daralt."
 
 #: includes/admin/ipa-keyboard-admin.php:456
 msgid "Transcriptions"
@@ -8567,7 +8567,7 @@ msgstr "Seçilen çevrimdışı uygulama kategorisi artık mevcut değil."
 #: includes/admin/offline-app-export.php:2599
 #, php-format
 msgid "Category \"%1$s\" was omitted from the offline app because fewer than %2$d usable words remained after offline asset checks."
-msgstr "Çevrimdışı varlık kontrollerinden sonra %2$d'den az kullanılabilir kelime kaldığı için \"%1$s\" kategorisi çevrimdışı uygulamadan çıkarıldı."
+msgstr "Çevrimdışı dosyalar kontrol edildikten sonra kullanılabilir kelime sayısı %2$d sınırının altına düştüğü için \"%1$s\" kategorisi çevrimdışı uygulamaya eklenmedi."
 
 #: includes/admin/offline-app-export.php:2620 includes/admin/offline-app-export.php:3497
 msgid "Every selected category was removed because required offline assets could not be bundled."
@@ -9448,7 +9448,7 @@ msgstr "Temizleme güvenlik kontrolü başarısız oldu. Lütfen tekrar dene."
 #: includes/admin/settings.php:302
 #, php-format
 msgid "Purged %d legacy meta rows."
-msgstr "Eski %d meta satırları temizlendi."
+msgstr "%d eski meta veri satırı temizlendi."
 
 #. translators: %d: number of word categories
 #: includes/admin/settings.php:310
@@ -10302,7 +10302,7 @@ msgstr[1] "%d kayıt taşındı."
 #, php-format
 msgid "%d recording could not be moved."
 msgid_plural "%d recordings could not be moved."
-msgstr[0] "%d kaydı taşınamadı."
+msgstr[0] "%d kayıt taşınamadı."
 msgstr[1] "%d kayıt taşınamadı."
 
 #: includes/admin/split-word-admin.php:811
@@ -10520,11 +10520,11 @@ msgstr "Sınıf sonuçları"
 
 #: includes/admin/teacher-classes-page.php:914 includes/pages/wordset-pages.php:13250
 msgid "Page 30d rounds"
-msgstr "Sayfadaki 30 günlük turlar"
+msgstr "Sayfadaki turlar (30 gün)"
 
 #: includes/admin/teacher-classes-page.php:914 includes/pages/wordset-pages.php:13250
 msgid "30d rounds"
-msgstr "30 günlük turlar"
+msgstr "Turlar (30 gün)"
 
 #: includes/admin/teacher-classes-page.php:918 includes/pages/wordset-pages.php:13254
 msgid "Page studied"
@@ -10652,11 +10652,11 @@ msgstr "Son alıştırma"
 
 #: includes/admin/teacher-classes-page.php:1032 includes/teacher-classes.php:1571
 msgid "30d attempts"
-msgstr "30 günlük denemeler"
+msgstr "Denemeler (30 gün)"
 
 #: includes/admin/teacher-classes-page.php:1033 includes/admin/user-progress-report.php:736
 msgid "30d Rounds"
-msgstr "30 günlük Turlar"
+msgstr "Turlar (30 gün)"
 
 #: includes/admin/teacher-classes-page.php:1034 includes/admin/user-progress-report.php:740 includes/admin/user-progress-report.php:909 includes/admin/user-progress-report.php:943 includes/pages/wordset-pages.php:13254 includes/pages/wordset-pages.php:13387 includes/shortcodes/site-tools-shortcode.php:988
 msgid "Studied"
@@ -11153,13 +11153,13 @@ msgstr "Yakın zamanda alışılmadık derecede yoğun quiz etkinliği (%1$d tur
 #: includes/admin/user-progress-report.php:321
 #, php-format
 msgid "High speech-to-text volume in 7 days: %d calls."
-msgstr "7 gün içinde yüksek konuşma-metin hacmi: %d çağrı."
+msgstr "Son 7 günde yoğun konuşma tanıma kullanımı: %d çağrı."
 
 #. translators: %d: call count
 #: includes/admin/user-progress-report.php:328
 #, php-format
 msgid "High speech-to-text volume in 30 days: %d calls."
-msgstr "30 günde yüksek konuşma-metin hacmi: %d arama."
+msgstr "Son 30 günde yoğun konuşma tanıma kullanımı: %d çağrı."
 
 #: includes/admin/user-progress-report.php:335
 msgid "Speech-to-text usage is far higher than quiz outcomes."
@@ -11239,15 +11239,15 @@ msgstr "Bot Riski"
 
 #: includes/admin/user-progress-report.php:737
 msgid "30d Outcomes"
-msgstr "30. Gün Sonuçları"
+msgstr "Sonuçlar (30 gün)"
 
 #: includes/admin/user-progress-report.php:738
 msgid "STT Calls"
-msgstr "STT Aramaları"
+msgstr "STT çağrıları"
 
 #: includes/admin/user-progress-report.php:739
 msgid "30d STT"
-msgstr "30 günlük STT"
+msgstr "STT (30 gün)"
 
 #: includes/admin/user-progress-report.php:754 includes/shortcodes/site-tools-shortcode.php:1044
 msgid "No learner progress data matched the current filters."
@@ -11287,15 +11287,15 @@ msgstr "Kapsamdaki toplam kelime sayısı"
 
 #: includes/admin/user-progress-report.php:919
 msgid "30d rounds window"
-msgstr "30d mermi penceresi"
+msgstr "Günlük en yüksek tur sayısı (30 gün)"
 
 #: includes/admin/user-progress-report.php:923
 msgid "STT calls"
-msgstr "STT aramaları"
+msgstr "STT çağrıları"
 
 #: includes/admin/user-progress-report.php:925
 msgid "7d STT calls"
-msgstr "7d STT çağrıları"
+msgstr "STT çağrıları (7 gün)"
 
 #: includes/admin/user-progress-report.php:927
 msgid "Last STT call (UTC)"
@@ -13496,7 +13496,7 @@ msgstr "STT uç noktası geçersiz veya çok büyük bir yanıt döndürdü."
 #: includes/lib/custom-stt-endpoint.php:332
 #, php-format
 msgid "STT endpoint returned HTTP %d."
-msgstr "STT uç noktası HTTP %d'yi döndürdü."
+msgstr "STT uç noktası HTTP %d kodunu döndürdü."
 
 #: includes/lib/custom-stt-endpoint.php:342
 msgid "Runpod endpoint returned Not Found. Use the public load-balancer URL and make sure it ends with /transcribe."
@@ -14195,7 +14195,7 @@ msgstr[1] "LL Tools statik önbellekleri temizlendi. %d önbellek dosyası kald�
 
 #: includes/lib/quiz-sampling.php:38 includes/lib/quiz-sampling.php:8
 msgid "Enter a whole number of at least 5 questions."
-msgstr "En az 5 sorudan oluşan bir tam sayı girin."
+msgstr "Soru sayısı için en az 5 olan bir tam sayı gir."
 
 #: includes/lib/quiz-sampling.php:135 includes/lib/quiz-sampling.php:32 includes/lib/user-study-stars.php:32 includes/lib/wordset-level-daily-transcription-approval.php:84 includes/lib/wordset-level-daily-transcription.php:226 includes/lib/wordset-level-daily-transcription.php:239 includes/offline-app-sync.php:2135 includes/pages/vocab-lesson-pages.php:5626 includes/pages/vocab-lesson-pages.php:6370 includes/pages/vocab-lesson-pages.php:6385 includes/pages/vocab-lesson-pages.php:6401 includes/pages/vocab-lesson-pages.php:6416 includes/pages/vocab-lesson-pages.php:6431 includes/pages/vocab-lesson-pages.php:6446 includes/pages/vocab-lesson-pages.php:6479 includes/pages/vocab-lesson-pages.php:6531 includes/pages/vocab-lesson-pages.php:6646 includes/pages/vocab-lesson-pages.php:8874 includes/pages/vocab-lesson-pages.php:8879 includes/pages/vocab-lesson-pages.php:8885 includes/pages/vocab-lesson-pages.php:9002 includes/pages/vocab-lesson-pages.php:9071 includes/pages/wordset-transcription-review.php:106 includes/pages/wordset-transcription-review.php:167 includes/pages/wordset-transcription-review.php:237 includes/post-types/word-audio-post-type.php:491 includes/post-types/word-audio-post-type.php:507 includes/post-types/word-audio-post-type.php:517 includes/shortcodes/dictionary-shortcode.php:161 includes/shortcodes/dictionary-shortcode.php:170 includes/shortcodes/dictionary-shortcode.php:183 includes/shortcodes/dictionary-shortcode.php:193 includes/shortcodes/dictionary-shortcode.php:208 includes/shortcodes/dictionary-shortcode.php:217 includes/shortcodes/dictionary-shortcode.php:3838 includes/shortcodes/flashcard-widget.php:2821 includes/shortcodes/quiz-pages-shortcodes.php:1862 includes/shortcodes/quiz-pages-shortcodes.php:1890 includes/taxonomies/word-category-taxonomy.php:11808 includes/taxonomies/word-category-taxonomy.php:11824 includes/taxonomies/word-category-taxonomy.php:11834 includes/taxonomies/word-category-taxonomy.php:1732 includes/taxonomies/word-category-taxonomy.php:1748 includes/taxonomies/word-category-taxonomy.php:1752 includes/taxonomies/word-category-taxonomy.php:3847 includes/taxonomies/word-category-taxonomy.php:4099 includes/taxonomies/word-category-taxonomy.php:4113 includes/taxonomies/word-category-taxonomy.php:774 includes/user-progress.php:13476 includes/user-progress.php:13488 includes/user-progress.php:14025 includes/user-progress.php:14035 includes/user-progress.php:14057 includes/user-progress.php:14066 includes/user-progress.php:14069 includes/user-progress.php:1816
 msgid "Invalid request."
@@ -16979,7 +16979,7 @@ msgstr "Açık ders"
 msgid "%d vocab lesson"
 msgid_plural "%d vocab lessons"
 msgstr[0] "%d kelime dersi"
-msgstr[1] "%d kelime bilgisi dersi"
+msgstr[1] "%d kelime dersi"
 
 #: includes/pages/content-lesson-pages.php:1099
 msgid "Text pages"
@@ -17554,14 +17554,14 @@ msgstr "Ders kelimeleri hâlâ hazırlanıyor. Biraz sonra tekrar dene."
 #, php-format
 msgid "%d vocab lesson page was restored."
 msgid_plural "%d vocab lesson pages were restored."
-msgstr[0] "%d kelime bilgisi dersi sayfası geri yüklendi."
-msgstr[1] "%d kelime bilgisi dersi sayfası geri yüklendi."
+msgstr[0] "%d kelime dersi sayfası geri yüklendi."
+msgstr[1] "%d kelime dersi sayfası geri yüklendi."
 
 #. translators: 1: restored lesson page count, 2: failed lesson page count
 #: includes/pages/vocab-lesson-pages.php:9355
 #, php-format
 msgid "Restored %1$d vocab lesson pages. %2$d could not be restored."
-msgstr "%1$d kelime bilgisi dersi sayfası geri yüklendi. %2$d geri yüklenemedi."
+msgstr "%1$d kelime dersi sayfası geri yüklendi. %2$d sayfa geri yüklenemedi."
 
 #: includes/pages/vocab-lesson-pages.php:9360
 msgid "No trashed vocab lesson pages were waiting to be restored."
@@ -17853,8 +17853,8 @@ msgstr[1] "%d kelime için kategoriler güncellendi."
 #, php-format
 msgid "Split %d word into another category."
 msgid_plural "Split %d words into another category."
-msgstr[0] "%d kelimeyi başka bir kategoriye böl."
-msgstr[1] "%d kelimeyi başka bir kategoriye böl."
+msgstr[0] "%d kelime başka bir kategoriye taşındı."
+msgstr[1] "%d kelime başka bir kategoriye taşındı."
 
 #: includes/pages/wordset-editor.php:3921
 msgid "Missing audio review: this word needs a published recording before it is learner-ready."
@@ -19043,8 +19043,8 @@ msgstr[1] "%d satır, soru ve cevap çifti içermediği için atlandı."
 #, php-format
 msgid "%d item failed during creation."
 msgid_plural "%d items failed during creation."
-msgstr[0] "oluşturma sırasında %d öğesi başarısız oldu."
-msgstr[1] "oluşturma sırasında %d öğe başarısız oldu."
+msgstr[0] "%d öğe oluşturulamadı."
+msgstr[1] "%d öğe oluşturulamadı."
 
 #: includes/pages/wordset-pages.php:10090
 msgid "No words were imported."
@@ -19643,7 +19643,7 @@ msgstr "Kelime Yığını oyun tahtası"
 #: includes/pages/wordset-pages.php:13693 includes/pages/wordset-pages.php:30452
 #, php-format
 msgid "Sequence %1$d of %2$d"
-msgstr "%1$d / %2$d dizisi"
+msgstr "Dizi %1$d / %2$d"
 
 #: includes/pages/wordset-pages.php:13696 includes/pages/wordset-pages.php:30468
 msgid "Shuffle"
@@ -19773,7 +19773,7 @@ msgstr "Konuşma turu tamamlandı"
 #: includes/pages/wordset-pages.php:13735
 #, php-format
 msgid "Right: %1$d · Close: %2$d · Wrong: %3$d"
-msgstr "Doğru: %1$d · Kapat: %2$d · Yanlış: %3$d"
+msgstr "Doğru: %1$d · Yakın: %2$d · Yanlış: %3$d"
 
 #: includes/pages/wordset-pages.php:13736 includes/pages/wordset-pages.php:30487
 #, php-format
@@ -20276,7 +20276,7 @@ msgstr "alfabetik"
 msgid "%d grammar feature"
 msgid_plural "%d grammar features"
 msgstr[0] "%d gramer özelliği"
-msgstr[1] "%d gramer özellikleri"
+msgstr[1] "%d gramer özelliği"
 
 #: includes/pages/wordset-pages.php:15476 includes/pages/wordset-pages.php:27365
 msgid "Original audio kept"
@@ -21412,8 +21412,8 @@ msgstr "%s için ilerlemeyi sıfırla"
 #, php-format
 msgid "%d mode enabled"
 msgid_plural "%d modes enabled"
-msgstr[0] "%d modu etkin"
-msgstr[1] "%d mod etkinleştirildi"
+msgstr[0] "%d mod etkin"
+msgstr[1] "%d mod etkin"
 
 #: includes/pages/wordset-pages.php:27263
 #, php-format
@@ -21681,7 +21681,7 @@ msgstr "Son 24 saat"
 
 #: includes/pages/wordset-pages.php:28120
 msgid "Last 7d"
-msgstr "Son 7d"
+msgstr "Son 7 gün"
 
 #: includes/pages/wordset-pages.php:28121
 msgid "Last 30d"
@@ -21716,7 +21716,7 @@ msgstr "Filtrelenmiş kelimeler"
 #: includes/pages/wordset-pages.php:28131 includes/pages/wordset-pages.php:28735
 #, php-format
 msgid "%d selected words"
-msgstr "%d seçilen kelimeler"
+msgstr "%d seçili kelime"
 
 #: includes/pages/wordset-pages.php:28132
 #, php-format
@@ -22216,8 +22216,8 @@ msgstr "Örnek kaynaklar arasında line_alignment.vtt, line_alignment.tsv, sente
 #, php-format
 msgid "%d cue parsed and ready for playback."
 msgid_plural "%d cues parsed and ready for playback."
-msgstr[0] "%d işaret ayrıştırıldı ve oynatmaya hazır."
-msgstr[1] "%d ipucu ayrıştırıldı ve oynatmaya hazır."
+msgstr[0] "%d zamanlama işareti ayrıştırıldı ve oynatmaya hazır."
+msgstr[1] "%d zamanlama işareti ayrıştırıldı ve oynatmaya hazır."
 
 #: includes/post-types/content-lesson-post-type.php:2047
 msgid "Related vocab categories"
@@ -22259,7 +22259,7 @@ msgstr "Bu ders ana tabloya dahil edildiğinde daha önceki içerik derslerinin 
 #: includes/post-types/dictionary-entry-post-type.php:689
 #, php-format
 msgid "View %d more"
-msgstr "%d'yi daha fazla görüntüle"
+msgstr "%d kelime daha göster"
 
 #: includes/post-types/dictionary-entry-post-type.php:1191 includes/post-types/dictionary-entry-post-type.php:1639 includes/post-types/dictionary-entry-post-type.php:1646 includes/post-types/dictionary-entry-post-type.php:1957 includes/post-types/dictionary-entry-post-type.php:704
 msgid "Dictionary Entry"
@@ -23912,7 +23912,7 @@ msgstr "Bu kelimeyi gizle"
 
 #: includes/shortcodes/audio-recording-shortcode.php:2217
 msgid "recordings completed"
-msgstr "kayıtlar tamamlandı"
+msgstr "kayıt tamamlandı"
 
 #: includes/shortcodes/audio-recording-shortcode.php:2336
 #, php-format
@@ -23930,7 +23930,7 @@ msgstr "Bir kelime görseli oluştur"
 #: includes/shortcodes/audio-recording-shortcode.php:4668
 #, php-format
 msgid "You have %d word image(s), but none have a featured image set."
-msgstr "%d kelime görsel(ler)in var, ancak hiçbirinin öne çıkan görsel seti yok."
+msgstr "%d kelime görselin var ama hiçbiri için öne çıkan görsel ayarlanmamış."
 
 #: includes/shortcodes/audio-recording-shortcode.php:4671
 msgid "<strong>To fix this:</strong> Edit each word image and set a featured image using the \"Featured Image\" panel on the right side of the editor."
@@ -23943,7 +23943,7 @@ msgstr "Kelime Görsellerini Düzenleme"
 #: includes/shortcodes/audio-recording-shortcode.php:4698
 #, php-format
 msgid "You have %d word image(s) with featured images, but none are assigned to any word categories."
-msgstr "Öne çıkan görsellere sahip %d kelime görsel(ler)in var, ancak hiçbiri herhangi bir kelime kategorisine atanmamış."
+msgstr "Öne çıkan görseli olan %d kelime görselin var ama hiçbiri bir kelime kategorisine atanmamış."
 
 #: includes/shortcodes/audio-recording-shortcode.php:4701
 msgid "<strong>To fix this:</strong> Edit each word image and assign it to at least one word category."
@@ -24221,8 +24221,8 @@ msgstr[1] "[%1$s] %2$d yeni kayıt işlenmek üzere hazır"
 #, php-format
 msgid "%d new audio recording was uploaded through the recording interface."
 msgid_plural "%d new audio recordings were uploaded through the recording interface."
-msgstr[0] "kayıt arayüzü üzerinden %d yeni ses kaydı yüklendi."
-msgstr[1] "kayıt arayüzü aracılığıyla %d yeni ses kaydı yüklendi."
+msgstr[0] "Kayıt arayüzü üzerinden %d yeni ses kaydı yüklendi."
+msgstr[1] "Kayıt arayüzü üzerinden %d yeni ses kaydı yüklendi."
 
 #: includes/shortcodes/audio-recording-shortcode.php:9829
 msgid "Recorders:"
@@ -25890,17 +25890,17 @@ msgstr "Toplu değişiklikler geri alınamıyor."
 #: includes/shortcodes/word-grid-shortcode.php:4168
 #, php-format
 msgid "Updated %d words."
-msgstr "Güncellenmiş %d kelime."
+msgstr "%d kelime güncellendi."
 
 #: includes/shortcodes/word-grid-shortcode.php:4169 includes/shortcodes/word-grid-shortcode.php:4170
 #, php-format
 msgid "Updated %d nouns."
-msgstr "Güncellenmiş %d isimler."
+msgstr "%d isim güncellendi."
 
 #: includes/shortcodes/word-grid-shortcode.php:4171 includes/shortcodes/word-grid-shortcode.php:4172
 #, php-format
 msgid "Updated %d verbs."
-msgstr "%d fiilleri güncellendi."
+msgstr "%d fiil güncellendi."
 
 #: includes/shortcodes/word-grid-shortcode.php:4173
 msgid "Choose a part of speech."
@@ -25988,7 +25988,7 @@ msgstr "Bu dersin transkripsiyonu temizlensin mi?"
 #: includes/shortcodes/word-grid-shortcode.php:4200
 #, php-format
 msgid "Transcribing %1$d of %2$d..."
-msgstr "%2$d'nin %1$d'si yazıya dökülüyor..."
+msgstr "Yazıya dökülüyor: %1$d / %2$d..."
 
 #: includes/shortcodes/word-grid-shortcode.php:4201
 msgid "Transcription complete."
@@ -26868,7 +26868,7 @@ msgstr[1] "%d yayınlanmış kelime bu sunumla eşleşmiyor ve ders ya da quiz s
 #: includes/taxonomies/word-category-taxonomy.php:6980
 #, php-format
 msgid "Changing this category to %1$s would include %2$d of %3$d published words instead."
-msgstr "Bu kategoriyi %1$s olarak değiştirmek, bunun yerine yayınlanmış %3$d kelimeden %2$d'sini içerecektir."
+msgstr "Bu kategorinin biçimini %1$s olarak değiştirirsen yayımlanmış %3$d kelimeden %2$d tanesi gösterilir."
 
 #: includes/taxonomies/word-category-taxonomy.php:6987
 #, php-format
@@ -27176,7 +27176,7 @@ msgstr "Rastgele örneklem"
 
 #: includes/taxonomies/wordset-taxonomy.php:3616
 msgid "chars"
-msgstr "karakterler"
+msgstr "karakter"
 
 #: includes/taxonomies/wordset-taxonomy.php:3624
 msgid "Show 2 Other Words"
@@ -27826,15 +27826,15 @@ msgstr[1] "%d kelimenin şüpheli kategori izolasyon durumu var."
 #, php-format
 msgid "%d word image has suspicious category isolation state."
 msgid_plural "%d word images have suspicious category isolation state."
-msgstr[0] "%d kelime resminde şüpheli kategori izolasyon durumu var."
-msgstr[1] "%d kelime görselinde şüpheli kategori izolasyon durumu var."
+msgstr[0] "%d kelime görselinin kategori yalıtımı şüpheli."
+msgstr[1] "%d kelime görselinin kategori yalıtımı şüpheli."
 
 #: includes/wordset-isolation.php:6402
 #, php-format
 msgid "%d vocab lesson points at a non-owned category."
 msgid_plural "%d vocab lessons point at non-owned categories."
-msgstr[0] "Sahip olunmayan bir kategoride %d kelime dersi puanı."
-msgstr[1] "%d kelime bilgisi dersi sahip olunmayan kategorilere işaret ediyor."
+msgstr[0] "%d kelime dersi kendi kelime setine ait olmayan bir kategoriye bağlı."
+msgstr[1] "%d kelime dersi kendi kelime setine ait olmayan bir kategoriye bağlı."
 
 #: includes/wordset-isolation.php:6415
 #, php-format
@@ -28016,8 +28016,8 @@ msgstr "Transkript"
 #, php-format
 msgid "%d cue"
 msgid_plural "%d cues"
-msgstr[0] "%d işaret"
-msgstr[1] "%d ipucu"
+msgstr[0] "%d zamanlama işareti"
+msgstr[1] "%d zamanlama işareti"
 
 #: templates/content-lesson-template.php:277
 msgid "Notes"
@@ -29267,7 +29267,7 @@ msgstr "Son %d gün"
 
 #: includes/shortcodes/site-tools-shortcode.php:1132
 msgid "Distinct IP addresses"
-msgstr "Farklı IP adresleri"
+msgstr "farklı IP adresi"
 
 #: includes/shortcodes/site-tools-shortcode.php:1135
 msgid "No guest activity recorded for this period."

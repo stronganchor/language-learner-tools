@@ -1331,12 +1331,20 @@ test('header restoration leaves practice progress visible when requested', async
 
   const display = await page.evaluate(() => {
     const progress = document.getElementById('ll-tools-learning-progress');
+    window.llToolsFlashcardsMessages = { progressCount: '%1$d / %2$d' };
     window.LLFlashcards.Dom.updateSimpleProgress(1, 3);
     window.LLFlashcards.Dom.restoreHeaderUI({ preserveProgress: true });
     return window.getComputedStyle(progress).display;
   });
 
   expect(display).not.toBe('none');
+  const bar = page.getByRole('progressbar');
+  await expect(bar).toHaveAttribute('aria-valuetext', '1 / 3');
+  await page.evaluate(() => {
+    window.llToolsFlashcardsMessages.progressCount = '%2$d öğeden %1$d tanesi';
+    window.LLFlashcards.Dom.updateSimpleProgress(2, 3);
+  });
+  await expect(bar).toHaveAttribute('aria-valuetext', '3 öğeden 2 tanesi');
 });
 
 test('practice progress reopens a completed word while its wrong-answer replay is pending', async ({ page }) => {

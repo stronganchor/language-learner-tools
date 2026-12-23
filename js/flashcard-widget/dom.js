@@ -858,10 +858,13 @@
                 $fill = $bar.find('.learning-progress-fill.simple-fill');
             }
 
+            const progressText = String(getMessages().progressCount || '%1$d / %2$d')
+                .replaceAll('%1$d', String(clampedCurrent))
+                .replaceAll('%2$d', String(total));
             $bar
                 .attr('aria-valuemax', String(total || 0))
                 .attr('aria-valuenow', String(clampedCurrent))
-                .attr('aria-valuetext', total > 0 ? (String(clampedCurrent) + ' of ' + String(total)) : '0');
+                .attr('aria-valuetext', total > 0 ? progressText : '0');
 
             $fill.css('width', widthValue);
             $progress.show();

@@ -2145,11 +2145,13 @@
                 "includes/admin/login-blocks-admin.php:264",
                 "includes/lib/interlinear.php:1771",
                 "includes/lib/wordset-level-labels.php:59",
-                "includes/pages/wordset-editor.php:4491"
+                "includes/pages/wordset-editor.php:4491",
+                "includes/shortcodes/flashcard-widget.php:738"
             ],
             "public_references": [
                 "includes/lib/interlinear.php:1771",
-                "includes/lib/wordset-level-labels.php:59"
+                "includes/lib/wordset-level-labels.php:59",
+                "includes/shortcodes/flashcard-widget.php:738"
             ]
         },
         {

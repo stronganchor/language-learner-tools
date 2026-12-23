@@ -45,6 +45,8 @@
 
 ## Review Checklist
 
+- After a number, use the singular noun in both gettext forms. Check labels that follow a separate count in HTML or JavaScript too (e.g. `10 kayıt tamamlandı`, `10 seçili kelime`). Keep uncounted plurals such as `tüm kayıtlar`.
+- Avoid fixed suffixes on variable numbers. Use `%1$d tanesi` or `%1$d / %2$d` when the suffix would depend on the number.
 - Keep placeholders exactly intact: `%s`, `%1$d`, `%2$s`, etc.
 - Keep HTML, shortcodes, and path-like strings intact: `<strong>`, `[word_grid]`, `/quiz/<category>`.
 - Keep external product names unchanged: `WordPress`, `Quizlet`, `DeepL`, `AssemblyAI`.
