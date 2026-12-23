@@ -10,6 +10,7 @@ html:has(#ll-voice-review[open]) { overflow: hidden; }
     --vr-sub: #536579;
     --vr-blue: #1368a3;
     --vr-green: #08784f;
+    --vr-red: #c02232;
     --vr-border: #dbe2eb;
     --vr-pad: clamp(10px, 3vw, 18px);
     position: fixed;
@@ -251,6 +252,11 @@ html:has(#ll-voice-review[open]) { overflow: hidden; }
 }
 #ll-voice-review .vr-actions { display: flex; flex-direction: column; }
 #ll-voice-review button.vr-again { color: var(--vr-blue); }
+#ll-voice-review .vr-actions .vr-archive { color: var(--vr-red); }
+#ll-voice-review .vr-actions .vr-archive:is(:hover, :active):enabled {
+    background: #ffe9eb;
+    color: #9e1523;
+}
 #ll-voice-review button.vr-play,
 #ll-voice-review button.vr-preview {
     border-radius: 50%;
@@ -319,8 +325,9 @@ html:has(#ll-voice-review[open]) { overflow: hidden; }
 }
 #ll-voice-review .vr-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #ll-voice-review .vr-options { justify-content: flex-end; }
-#ll-voice-review .vr-options .vr-stop,
-#ll-voice-review .vr-options .vr-archive { background: #a23528; color: white; }
+#ll-voice-review .vr-options .vr-stop { background: #a23528; color: white; }
+#ll-voice-review .vr-options .vr-archive { background: var(--vr-red); color: white; }
+#ll-voice-review .vr-options .vr-archive:is(:hover, :active):enabled { background: #9e1523; color: white; }
 #ll-voice-review .vr-preview { margin-inline-end: auto; }
 #ll-voice-review [inert] { opacity: .62; }
 #ll-voice-review[aria-busy="true"] { cursor: wait; }

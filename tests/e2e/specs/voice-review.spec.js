@@ -204,6 +204,27 @@ test('a retake keeps the original queue position without showing the same word a
   expect(await page.evaluate(() => window.played.at(-1))).toBe('/sample510');
 });
 
+test('red trash control archives only the selected take after confirmation', async ({ page }) => {
+  await launch(page);
+  const trash = page.locator('.vr-clip .vr-archive').nth(1);
+  await expect(trash).toHaveAccessibleName(strings.archive);
+  await expect(trash.locator('svg')).toHaveCSS('stroke', 'rgb(192, 34, 50)');
+  const target = await trash.boundingBox();
+  expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
+  await trash.tap();
+  const confirm = page.locator('.vr-options .vr-archive');
+  await expect(page.locator('.vr-hint')).toHaveText(strings.confirmArchive);
+  await expect(confirm).toHaveAccessibleName(strings.archive);
+  await expect(confirm).toHaveCSS('background-color', 'rgb(192, 34, 50)');
+  await expect(confirm.locator('svg path')).toHaveAttribute('d', await trash.locator('svg path').getAttribute('d'));
+  expect(await page.evaluate(() => window.calls.map(c => c.op))).toEqual(['get']);
+  await confirm.tap();
+  await expect(page.locator('.vr-clip')).toHaveCount(2);
+  expect(await page.evaluate(() => window.calls.slice(1))).toEqual([
+    expect.objectContaining({ op: 'archive', recording_id: '521' })
+  ]);
+});
+
 test('removal requires confirmation and a new take requires acceptance before upload', async ({ page }) => {
   await launch(page);
   await page.locator('.vr-clip .vr-archive').first().tap();

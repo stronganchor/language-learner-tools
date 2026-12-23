@@ -13,7 +13,7 @@
         previous: 'M20 12H4l7-7m-7 7 7 7',
         next: 'M4 12h16l-7-7m7 7-7 7',
         mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1m-7 8v3',
-        archive: 'M3 4h18v4H3ZM5 8v12h14V8m-9 5h4',
+        trash: 'M3 6h18M9 6V3h6v3M5 6l1 14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-14M10 10v8m4-8v8',
         note: 'M4 4h16v12l-5 5H4ZM8 9h8m-8 4h5m2 8v-5h5',
         pencil: 'M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1ZM14 6l4 4',
     };
@@ -382,7 +382,7 @@
                     field('translation', recording, recording.id));
                 const buttons = node('div', 'actions');
                 buttons.append(button('again', 'mic', event => task(recording, event.currentTarget, true)),
-                    button('archive', 'archive', event => task(recording, event.currentTarget, false)));
+                    button('archive', 'trash', event => task(recording, event.currentTarget, false)));
                 row.append(listen, pair, buttons);
                 content.append(row);
             }
@@ -527,7 +527,7 @@
             panel.replaceChildren(name, hint, actions);
             cancel.focus({ preventScroll: true });
             if (record) capture(hint, actions, cancel);
-            else actions.append(button('archive', 'archive', () => applyTask(), true));
+            else actions.append(button('archive', 'trash', () => applyTask(), true));
         }
 
         async function capture(hint, actions, cancel) {
