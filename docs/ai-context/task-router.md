@@ -64,7 +64,10 @@ maintenance retries retain a durable cooldown and exact-owner admission.
 Homepage counts restarting during recording use `wordset-vocab-manager`:
 `ll_tools_wordset_button_pair_eligibility_cache_key`, `WordsetButtonsShortcodeTest`,
 and `wordset-buttons-loading-refresh.spec.js` cover category-specific reuse and
-signed public status-token renewal after content changes.
+signed public status-token renewal after content changes. For badges disappearing
+on lesson publication, check `wordset-button-count-snapshots.php` and
+`ll_tools_finish_wordset_button_counts`. Additions rotate the exact generation.
+Removals and access changes also invalidate saved numbers.
 For a copied word invalidating a large lesson cursor, use `wordset-vocab-manager`
 and `vocab-lesson-deferred-grid.spec.js`: restart with bounded replacement,
 retain the copied card/focus, fence old responses, and avoid duplicate cards.

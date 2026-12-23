@@ -1,14 +1,23 @@
 <?php
 if (!defined('WPINC')) { die; }
 
-/** A separate publication/access generation keeps ordinary quiz edits off the homepage. */
+/** Invalidate saved numbers when a lesson can disappear or its audience can change. */
 function ll_tools_wordset_button_membership_epoch(bool $force = false): int {
     return ll_tools_read_option_epoch('ll_tools_wordset_button_membership_epoch', $force);
 }
 
 function ll_tools_wordset_button_membership_changed(): void {
     ll_tools_atomic_increment_option_epoch('ll_tools_wordset_button_membership_epoch');
+    ll_tools_wordset_button_queue_public_snapshot();
+}
 
+/** Additions rotate exact HTML and worker state, but cannot revoke a confirmed lesson. */
+function ll_tools_wordset_button_membership_expanded(): void {
+    ll_tools_bump_wordset_buttons_shortcode_generation_epoch();
+    ll_tools_wordset_button_queue_public_snapshot();
+}
+
+function ll_tools_wordset_button_queue_public_snapshot(): void {
     if (get_option('ll_tools_wordset_button_public_counts') && !has_action('shutdown', 'll_tools_wordset_button_schedule_public_snapshot')) {
         add_action('shutdown', 'll_tools_wordset_button_schedule_public_snapshot', 8);
     }
@@ -29,7 +38,12 @@ function ll_tools_wordset_button_schedule_public_snapshot(): void {
 }
 
 add_action('transition_post_status', static function ($new, $old, $post): void {
-    if ($post->post_type === 'll_vocab_lesson' && $new !== $old && ($new === 'publish' || $old === 'publish')) {
+    if ($post->post_type !== 'll_vocab_lesson' || $new === $old) {
+        return;
+    }
+    if ($new === 'publish') {
+        ll_tools_wordset_button_membership_expanded();
+    } elseif ($old === 'publish') {
         ll_tools_wordset_button_membership_changed();
     }
 }, 30, 3);
@@ -42,7 +56,14 @@ add_action('deleted_post', static function ($id, $post): void {
 function ll_tools_wordset_button_lesson_meta_changed($meta_id, $post_id, $key): void {
     if (in_array($key, [LL_TOOLS_VOCAB_LESSON_WORDSET_META, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, LL_TOOLS_VOCAB_LESSON_PREVIEW_ONLY_META], true)
         && get_post_type($post_id) === 'll_vocab_lesson' && get_post_status($post_id) === 'publish') {
-        ll_tools_wordset_button_membership_changed();
+        // New lessons are published before their first two identity fields are
+        // written. Reassignments, removals and preview flags remain hard fences.
+        if (current_action() === 'added_post_meta' && $key !== LL_TOOLS_VOCAB_LESSON_PREVIEW_ONLY_META
+            && count((array) get_post_meta($post_id, $key, false)) === 1) {
+            ll_tools_wordset_button_membership_expanded();
+        } else {
+            ll_tools_wordset_button_membership_changed();
+        }
     }
 }
 
@@ -74,11 +95,13 @@ function ll_tools_wordset_button_snapshot_capabilities(): string {
 }
 
 /** Store only a complete, generation-fenced result. Use one slot per audience and site. */
-function ll_tools_wordset_button_store_snapshot(array $ids, array $counts, int $minimum, string $generation): void {
+function ll_tools_wordset_button_store_snapshot(array $ids, array $counts, int $minimum, string $generation): bool {
+    ll_tools_wordset_buttons_shortcode_generation_epoch(true);
     $epoch = ll_tools_wordset_button_membership_epoch(true);
     if ($generation !== ll_tools_wordset_button_counts_generation_key($ids, $minimum)) {
-        return;
+        return false;
     }
+    $expected_generation = $generation;
     $user_id = get_current_user_id();
     $caps = ll_tools_wordset_button_snapshot_capabilities();
     $previous = $user_id ? get_user_option('ll_tools_wordset_button_counts', $user_id) : get_option('ll_tools_wordset_button_public_counts');
@@ -99,6 +122,11 @@ function ll_tools_wordset_button_store_snapshot(array $ids, array $counts, int $
     } else {
         update_option('ll_tools_wordset_button_public_counts', $snapshot, false);
     }
+    // A publish can reuse the pending event while the old worker is saving.
+    // Only retire that event if the completed generation is still the latest.
+    ll_tools_wordset_buttons_shortcode_generation_epoch(true);
+    ll_tools_wordset_button_membership_epoch(true);
+    return $expected_generation === ll_tools_wordset_button_counts_generation_key($ids, $minimum);
 }
 
 /** Ordinary learners with no private category grants can reuse the public totals. */
@@ -131,7 +159,8 @@ function ll_tools_wordset_button_can_share_public_counts(array $terms): bool {
 }
 
 /** Null means the bounded builder still has to establish a count for this scope. */
-function ll_tools_wordset_button_snapshot_items(array $atts, bool &$current, int &$epoch): ?array {
+function ll_tools_wordset_button_snapshot_items(array $atts, bool &$current, int &$epoch, array &$known_counts = []): ?array {
+    $known_counts = [];
     foreach (['ll_tools_category_visibility', 'll_tools_category_access_user_ids', 'll_tools_user_can_view_category',
         'll_tools_wordset_visibility', 'll_tools_user_can_view_wordset'] as $filter) {
         if (has_filter($filter)) {
@@ -155,8 +184,13 @@ function ll_tools_wordset_button_snapshot_items(array $atts, bool &$current, int
     }
     $terms = ll_tools_get_wordset_button_visible_terms(ll_tools_wordset_buttons_shortcode_is_truthy($atts['hide_empty'] ?? '0'), $terms_complete);
     $ids = ll_tools_wordset_button_normalize_wordset_ids(wp_list_pluck($terms, 'term_id'));
-    if (!$terms_complete || array_diff($ids, array_keys($snapshot['counts']))
-        || (!$personal && $uid && !ll_tools_wordset_button_can_share_public_counts($terms))) {
+    if (!$terms_complete || (!$personal && $uid && !ll_tools_wordset_button_can_share_public_counts($terms))) {
+        return null;
+    }
+    if (array_diff($ids, array_keys($snapshot['counts']))) {
+        // A new wordset needs the full scoped worker. During that wait only
+        // already confirmed, still visible cards can display their numbers.
+        $known_counts = array_intersect_key($snapshot['counts'], array_flip($ids));
         return null;
     }
     $generation = ll_tools_wordset_button_counts_generation_key(array_keys($snapshot['counts']), $minimum, $personal ? $uid : 0);

@@ -109,9 +109,9 @@ function ll_tools_wordset_buttons_shortcode_cache_enabled(): bool {
     return (bool) apply_filters('ll_tools_wordset_buttons_shortcode_cache_enabled', true);
 }
 
-function ll_tools_wordset_buttons_shortcode_generation_epoch(): int {
+function ll_tools_wordset_buttons_shortcode_generation_epoch(bool $force = false): int {
     if (function_exists('ll_tools_read_option_epoch')) {
-        return max(1, (int) ll_tools_read_option_epoch('ll_tools_wordset_buttons_generation_epoch'));
+        return max(1, (int) ll_tools_read_option_epoch('ll_tools_wordset_buttons_generation_epoch', $force));
     }
     return max(1, (int) get_option('ll_tools_wordset_buttons_generation_epoch', 1));
 }
@@ -619,7 +619,8 @@ function ll_tools_wordset_buttons_shortcode_context_matches(
     string $expected_cache_key,
     string $expected_stale_key
 ): bool {
-    // Refresh the membership boundary before accepting HTML across a concurrent edit.
+    // Recheck both additions and removals before publishing an exact render.
+    ll_tools_wordset_buttons_shortcode_generation_epoch(true);
     ll_tools_wordset_button_membership_epoch(true);
     return $expected_cache_key !== ''
         && $expected_stale_key !== ''
@@ -1397,6 +1398,19 @@ function ll_tools_process_wordset_button_active_pair(
     return (bool) $can_generate_quiz;
 }
 
+/** A stale completion must leave a continuation for both WP-Cron and the CLI worker. */
+function ll_tools_finish_wordset_button_counts(
+    array $ids, array $counts, int $minimum, string $generation, bool &$complete, int &$retry_after_ms
+): array {
+    $complete = ll_tools_wordset_button_store_snapshot($ids, $counts, $minimum, $generation);
+    ll_tools_schedule_wordset_button_count_refresh($ids, !$complete);
+    if (!$complete) {
+        return [];
+    }
+    $retry_after_ms = 0;
+    return $counts;
+}
+
 /**
  * Advance one exact visible-wordset lesson-count generation by one bounded pair page.
  * Incomplete progress is durable but never returned as authoritative counts.
@@ -1441,11 +1455,9 @@ function ll_tools_get_wordset_button_lesson_counts_bounded(
             $counts_valid
             && ll_tools_wordset_button_counts_generation_key($wordset_ids, $min_word_count) === $generation_key
         ) {
-            $complete = true;
-            $retry_after_ms = 0;
-            ll_tools_wordset_button_store_snapshot($wordset_ids, $counts, $min_word_count, $generation_key);
-            ll_tools_schedule_wordset_button_count_refresh($wordset_ids, false);
-            return $counts;
+            return ll_tools_finish_wordset_button_counts(
+                $wordset_ids, $counts, $min_word_count, $generation_key, $complete, $retry_after_ms
+            );
         }
     }
 
@@ -1541,10 +1553,9 @@ function ll_tools_get_wordset_button_lesson_counts_bounded_unlocked(
         return [];
     }
     if (!empty($state['complete'])) {
-        $complete = true;
-        $retry_after_ms = 0;
-        ll_tools_schedule_wordset_button_count_refresh($wordset_ids, false);
-        return $counts;
+        return ll_tools_finish_wordset_button_counts(
+            $wordset_ids, $counts, $min_word_count, $generation_key, $complete, $retry_after_ms
+        );
     }
 
     $now = ll_tools_wordset_button_now();
@@ -1726,11 +1737,9 @@ function ll_tools_get_wordset_button_lesson_counts_bounded_unlocked(
         return [];
     }
 
-    $complete = true;
-    $retry_after_ms = 0;
-    ll_tools_schedule_wordset_button_count_refresh($wordset_ids, false);
-    ll_tools_wordset_button_store_snapshot($wordset_ids, $state['counts'], $min_word_count, $generation_key);
-    return (array) $state['counts'];
+    return ll_tools_finish_wordset_button_counts(
+        $wordset_ids, $state['counts'], $min_word_count, $generation_key, $complete, $retry_after_ms
+    );
 }
 
 function ll_tools_refresh_wordset_button_lesson_counts($wordset_ids = [], ?int $user_id = null): void {
@@ -2241,7 +2250,8 @@ function ll_tools_wordset_buttons_shortcode_prime_card_media(array $items): void
 function ll_tools_wordset_buttons_shortcode_items_html(
     array $atts,
     array $items,
-    bool $count_loading = false
+    bool $count_loading = false,
+    array $known_counts = []
 ): string {
     $classes = ll_tools_wordset_buttons_shortcode_classes($atts, $count_loading);
     if ($count_loading) {
@@ -2251,7 +2261,11 @@ function ll_tools_wordset_buttons_shortcode_items_html(
     ll_tools_wordset_buttons_shortcode_prime_card_media($items);
     $cards = [];
     foreach ($items as $item) {
-        $card = ll_tools_wordset_buttons_shortcode_card_html($item, $count_loading);
+        $known = (int) ($known_counts[$item['term']->term_id] ?? 0);
+        if ($count_loading && $known > 0) {
+            $item['lesson_count'] = $known;
+        }
+        $card = ll_tools_wordset_buttons_shortcode_card_html($item, $count_loading && $known <= 0);
         if ($card !== '') {
             $cards[] = $card;
         }
@@ -2313,7 +2327,8 @@ function ll_tools_wordset_buttons_shortcode_navigation_html(
     array $atts,
     string $tag = 'll_wordset_buttons',
     ?bool &$complete = null,
-    ?bool &$manifest_found = null
+    ?bool &$manifest_found = null,
+    array $known_counts = []
 ): string {
     $manifest_found = false;
     $items = ll_tools_get_wordset_button_navigation_manifest_items(
@@ -2326,7 +2341,7 @@ function ll_tools_wordset_buttons_shortcode_navigation_html(
         return '';
     }
 
-    return ll_tools_wordset_buttons_shortcode_items_html($atts, $items, true);
+    return ll_tools_wordset_buttons_shortcode_items_html($atts, $items, true, $known_counts);
 }
 
 function ll_tools_wordset_buttons_shortcode_refresh_retry_ms(): int {
@@ -2700,7 +2715,8 @@ function ll_tools_wordset_buttons_shortcode_incomplete_html(
     string $tag,
     bool $allow_refresh,
     string $expected_cache_key = '',
-    string $expected_stale_key = ''
+    string $expected_stale_key = '',
+    array $known_counts = []
 ): string {
     if ($expected_cache_key === '') {
         $expected_cache_key = ll_tools_wordset_buttons_shortcode_cache_key($atts, $tag);
@@ -2735,7 +2751,8 @@ function ll_tools_wordset_buttons_shortcode_incomplete_html(
             $atts,
             $tag,
             $navigation_complete,
-            $navigation_manifest_found
+            $navigation_manifest_found,
+            $known_counts
         )
         : '';
     if (
@@ -2837,8 +2854,9 @@ function ll_tools_wordset_buttons_shortcode_render(
     $retry_after_ms = ll_tools_wordset_buttons_shortcode_refresh_retry_ms();
     $snapshot_current = false;
     $snapshot_epoch = 0;
+    $known_counts = [];
     $items = $allow_refresh && !$advance_bounded_counts
-        ? ll_tools_wordset_button_snapshot_items($atts, $snapshot_current, $snapshot_epoch)
+        ? ll_tools_wordset_button_snapshot_items($atts, $snapshot_current, $snapshot_epoch, $known_counts)
         : null;
     if ($items !== null && !$snapshot_current) {
         $html = $items ? ll_tools_wordset_buttons_shortcode_items_html($atts, $items) : '';
@@ -2864,7 +2882,8 @@ function ll_tools_wordset_buttons_shortcode_render(
             $tag,
             $allow_refresh,
             $expected_cache_key,
-            $expected_stale_key
+            $expected_stale_key,
+            $known_counts
         );
     }
     if (!ll_tools_wordset_buttons_shortcode_context_matches(

@@ -70,6 +70,139 @@ final class WordsetButtonsShortcodeTest extends LL_Tools_TestCase
         $this->assertSame('', do_shortcode('[ll_wordset_buttons]'));
     }
 
+    public function test_publishing_a_lesson_keeps_confirmed_public_and_personal_totals_until_their_workers_finish(): void
+    {
+        $id = (int) wp_insert_term('Existing course', 'wordset')['term_id'];
+        $other = (int) wp_insert_term('Growing course', 'wordset')['term_id'];
+        $admin = self::factory()->user->create(['role' => 'administrator']);
+        $this->createPublishedLessonForWordset($id, 'Public lesson');
+        $private = $this->createPublishedLessonForWordset($id, 'Staff lesson');
+        $category = (int) get_post_meta($private, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, true);
+        update_term_meta($category, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'private');
+        $this->createPublishedLessonForWordset($other, 'Original lesson');
+        $next = $this->createLessonCategoryForWordset($other, 'New lesson', $this->quizMinWordCount());
+        $shortcode = '[ll_wordset_buttons hide_empty="1"]';
+        $ids = ll_tools_wordset_button_normalize_wordset_ids([$id, $other]);
+        foreach ([0, $admin] as $viewer) {
+            wp_set_current_user($viewer);
+            $this->warmCurrentWordsetButtonCounts(true);
+            $before[$viewer] = do_shortcode($shortcode);
+            $this->assertSame($viewer ? 1 : 2, substr_count($before[$viewer], '>1 lesson<'));
+            $this->assertSame($viewer ? 1 : 0, substr_count($before[$viewer], '>2 lessons<'));
+        }
+
+        $atts = ['class' => '', 'hide_empty' => '1'];
+        $old_key = ll_tools_wordset_buttons_shortcode_cache_key($atts);
+        $old = get_option('ll_tools_wordset_button_public_counts');
+        // The publisher inserts a published post, then writes its two identities.
+        $added = $this->createLessonPostForWordsetCategory($other, $next, 'New publication');
+        $this->assertNotSame($old_key, ll_tools_wordset_buttons_shortcode_cache_key($atts));
+        $this->assertNotSame($old['generation'], ll_tools_wordset_button_counts_generation_key($ids, $this->quizMinWordCount(), 0));
+        ll_tools_purge_wordset_buttons_shortcode_html_cache();
+        $scans = did_action('ll_tools_wordset_buttons_shortcode_eligibility_pair_scanned');
+        foreach ([$admin, 0] as $viewer) {
+            wp_set_current_user($viewer);
+            $html = do_shortcode($shortcode);
+            $this->assertSame($before[$viewer], $html);
+            $this->assertStringNotContainsString('data-ll-wordset-buttons-refresh', $html);
+            $this->assertNotFalse(wp_next_scheduled('ll_tools_refresh_wordset_button_lesson_counts', [$ids, $viewer]));
+        }
+        $this->assertSame($scans, did_action('ll_tools_wordset_buttons_shortcode_eligibility_pair_scanned'));
+        $this->assertFalse(get_transient(ll_tools_wordset_buttons_shortcode_cache_key($atts)));
+        $this->assertSame($old, get_option('ll_tools_wordset_button_public_counts'));
+
+        foreach ([0, $admin] as $viewer) {
+            ll_tools_refresh_wordset_button_lesson_counts($ids, $viewer);
+            wp_set_current_user($viewer);
+            $this->assertSame($viewer ? 2 : 1, substr_count(do_shortcode($shortcode), '>2 lessons<'));
+        }
+        // A move can shrink an existing total. A subsequent addition must never revive it.
+        update_post_meta($added, LL_TOOLS_VOCAB_LESSON_WORDSET_META, (string) $id);
+        $this->createLessonPostForWordsetCategory($other, $next, 'Another publication');
+        foreach ([0, $admin] as $viewer) {
+            wp_set_current_user($viewer);
+            $this->assertStringNotContainsString('>2 lessons<', do_shortcode($shortcode));
+        }
+    }
+
+    public function test_new_wordset_preserves_authorized_badges_without_publishing_an_incomplete_total(): void
+    {
+        $id = (int) wp_insert_term('Known course', 'wordset')['term_id'];
+        $admin = self::factory()->user->create(['role' => 'administrator']);
+        $this->createPublishedLessonForWordset($id, 'Visible');
+        $lesson = $this->createPublishedLessonForWordset($id, 'Restricted');
+        $category = (int) get_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, true);
+        update_term_meta($category, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'private');
+        // An already provisioned, empty course receives its first recordings.
+        // Provisioning itself sets isolation metadata, which must invalidate totals.
+        $new_id = (int) wp_insert_term('New course', 'wordset')['term_id'];
+        $next = $this->createLessonCategoryForWordset($new_id, 'New lesson', 0);
+        ll_tools_set_category_wordset_owner($next, $new_id);
+        $shortcode = '[ll_wordset_buttons hide_empty="1"]';
+        foreach ([$admin, 0] as $viewer) {
+            wp_set_current_user($viewer);
+            $this->warmCurrentWordsetButtonCounts(true);
+            do_shortcode($shortcode);
+        }
+        $snapshot = get_option('ll_tools_wordset_button_public_counts');
+        $this->assertArrayNotHasKey($new_id, $snapshot['counts']);
+        for ($i = 1; $i <= $this->quizMinWordCount(); $i++) {
+            $this->createWordWithAudio("New word $i", "New meaning $i", $next, $new_id, "new-$i.mp3");
+        }
+        $this->createLessonPostForWordsetCategory($new_id, $next, 'Just added');
+        $this->assertSame($snapshot['epoch'], ll_tools_wordset_button_membership_epoch());
+        $ids = ll_tools_wordset_button_normalize_wordset_ids([$id, $new_id]);
+        foreach ([0, $admin] as $viewer) {
+            wp_set_current_user($viewer);
+            $html = do_shortcode($shortcode);
+            $this->assertStringContainsString('data-ll-wordset-buttons-refresh', $html);
+            $this->assertStringContainsString($viewer ? '>2 lessons<' : '>1 lesson<', $html);
+            $this->assertStringNotContainsString('New course', $html);
+            $this->assertNotFalse(wp_next_scheduled('ll_tools_refresh_wordset_button_lesson_counts', [$ids, $viewer]));
+        }
+        $this->assertSame($snapshot, get_option('ll_tools_wordset_button_public_counts'));
+        wp_set_current_user(0);
+        $this->warmCurrentWordsetButtonCounts(true);
+        $html = do_shortcode($shortcode);
+        $this->assertStringContainsString('New course', $html);
+        $this->assertSame(2, substr_count($html, '>1 lesson<'));
+        $this->assertStringNotContainsString('data-ll-wordset-buttons-refresh', $html);
+        wp_set_current_user($admin);
+        $html = do_shortcode($shortcode);
+        $this->assertSame(1, substr_count($html, '>2 lessons<'));
+        $this->assertSame(1, substr_count($html, 'data-ll-wordset-card-state="hydrating"'));
+        $this->assertStringNotContainsString('>1 lesson<', $html);
+        ll_tools_set_category_wordset_owner($next, $id);
+        $this->assertGreaterThan($snapshot['epoch'], ll_tools_wordset_button_membership_epoch());
+        $this->assertStringNotContainsString('>2 lessons<', do_shortcode($shortcode));
+    }
+
+    public function test_publication_during_snapshot_write_keeps_the_new_generation_queued(): void
+    {
+        wp_set_current_user(0);
+        $id = (int) wp_insert_term('Publishing course', 'wordset')['term_id'];
+        $this->createPublishedLessonForWordset($id, 'Earlier lesson');
+        $draft = $this->createPublishedLessonForWordset($id, 'Incoming lesson');
+        wp_update_post(['ID' => $draft, 'post_status' => 'draft']);
+        $this->warmCurrentWordsetButtonCounts();
+        ll_tools_bump_wordset_buttons_shortcode_generation_epoch();
+        $publish = static function () use ($draft): void {
+            wp_update_post(['ID' => $draft, 'post_status' => 'publish']);
+        };
+        add_action('update_option_ll_tools_wordset_button_public_counts', $publish);
+        try {
+            $result = ll_tools_public_aggregate_worker_process_event('ll_tools_refresh_wordset_button_lesson_counts', [[$id], 0]);
+        } finally {
+            remove_action('update_option_ll_tools_wordset_button_public_counts', $publish);
+        }
+        $this->assertFalse($result['complete']);
+        $this->assertNotFalse(wp_next_scheduled('ll_tools_refresh_wordset_button_lesson_counts', [[$id], 0]));
+        $this->assertStringContainsString('>1 lesson<', do_shortcode('[ll_wordset_buttons]'));
+        $this->warmCurrentWordsetButtonCounts();
+        $this->assertStringContainsString('>2 lessons<', do_shortcode('[ll_wordset_buttons]'));
+        $this->assertFalse(wp_next_scheduled('ll_tools_refresh_wordset_button_lesson_counts', [[$id], 0]));
+    }
+
     public function test_shortcode_renders_viewable_wordsets_with_published_lesson_counts_only(): void
     {
         $public_term = wp_insert_term('Buttons Public Wordset', 'wordset');

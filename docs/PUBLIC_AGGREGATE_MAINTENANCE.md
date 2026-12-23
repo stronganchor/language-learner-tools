@@ -56,9 +56,15 @@ total pending. The bounded scans collect identities beyond the two card previews
 
 The homepage stores complete lesson totals in a non-autoloaded public option and
 a site-specific option for each viewer who needs private counts. These totals have
-no time expiry. Published lesson membership, preview flags, category access and
-isolation changes fence both the saved counts and HTML. Quiz-content changes
-schedule a bounded recount while the last confirmed numbers stay visible.
+no time expiry. Publishing a lesson and adding its first category and wordset
+IDs rotate the exact HTML and worker generation. The last confirmed totals
+stay visible while the worker checks quiz eligibility, just as for quiz edits.
+Unpublishing, deleting or moving a lesson, editing preview flags, changing
+access or changing isolation still invalidates the saved totals immediately.
+A publication during a snapshot write leaves the refresh queued.
+When a new wordset expands the visible scope, the navigation can display
+previously confirmed numbers for existing cards in the same audience. Missing
+numbers stay pending. The navigation manifest supplies links and ordering only.
 Ordinary signed-in learners can use the public result when it covers all their
 visible wordsets and they have no private category grants. The regression lives
 in `WordsetButtonsShortcodeTest`.
