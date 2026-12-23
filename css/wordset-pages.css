@@ -304,6 +304,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 /* Theme guard: some themes add horizontal padding to section/header blocks but not nav, causing the top user menu to misalign. */
 .ll-wordset-page .ll-wordset-hero,
 .ll-wordset-page .ll-wordset-utility-bar,
+.ll-wordset-page .ll-wordset-audio-processor-link,
 .ll-wordset-page .ll-wordset-top-actions,
 .ll-wordset-page .ll-wordset-subpage-head {
     width: 100% !important;

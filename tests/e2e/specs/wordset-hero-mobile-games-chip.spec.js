@@ -666,6 +666,33 @@ function expectMobileActionTargets(metrics) {
   expect(metrics.settingsHref).toBe('#settings');
 }
 
+test('Process audio lines up with the wordset title and first activity on wide and narrow screens', async ({ page }) => {
+  await page.setContent(`
+    <style>${wordsetCssSource}</style>
+    <div class="ll-wordset-page" data-ll-wordset-view="main">
+      <header class="ll-wordset-hero"><h1 class="ll-wordset-title">Test Wordset</h1></header>
+      <div class="ll-wordset-audio-processor-link">
+        <a class="ll-wordset-link-chip ll-wordset-link-chip--audio-processor" href="#process">
+          Process audio <span class="ll-wordset-link-chip__count">45</span>
+        </a>
+      </div>
+      <section class="ll-wordset-top-actions">
+        <div class="ll-wordset-mode-buttons"><button class="ll-study-btn">Learn</button></div>
+      </section>
+    </div>
+  `);
+
+  for (const width of [1440, 1920, 390]) {
+    await page.setViewportSize({ width, height: 840 });
+    const title = await page.getByRole('heading').boundingBox();
+    const link = await page.getByRole('link', { name: 'Process audio 45' }).boundingBox();
+    const learn = await page.getByRole('button', { name: 'Learn' }).boundingBox();
+    expect(link.x).toBeCloseTo(title.x, 0);
+    expect(link.x).toBeCloseTo(learn.x, 0);
+    expect(link.x + link.width).toBeLessThanOrEqual(width);
+  }
+});
+
 test('mobile hero keeps the games chip anchored while progress metrics hydrate', async ({ page }) => {
   await mountWordsetHeroHarness(page);
 
