@@ -2440,7 +2440,11 @@
         const replayOptions = root.FlashcardLoader?.getPracticeReplayOptions?.(targetWord);
         let availableWords = [];
 
-        if (State.isLearningMode) {
+        // A single new target still needs a choice. Borrow other answers from
+        // its lesson's option pool without adding them to the study session.
+        const singleNewWord = State.isLearningMode && State.wordsToIntroduce?.length === 1
+            && root.llToolsFlashcardsData?.lastLaunchPlan?.details?.priority_focus === 'new';
+        if (State.isLearningMode && !singleNewWord) {
             const introducedIds = normalizeWordIdSet(State.introducedWordIDs);
             // Familiar daily review words are available without a second introduction.
             (State.learningReviewWordIDs || []).forEach(id => introducedIds.add(id));

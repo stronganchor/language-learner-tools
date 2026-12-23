@@ -9492,6 +9492,12 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     gap: 10px;
 }
 
+[data-ll-wordset-selection-bar] {
+    flex-wrap: wrap;
+    max-height: calc(100dvh - 28px);
+    overflow-y: auto;
+}
+
 .ll-wordset-selection-bar[hidden] {
     display: none !important;
 }
@@ -9573,8 +9579,8 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 .ll-wordset-selection-bar__hard-toggle {
     position: relative;
     min-width: 34px;
-    min-height: 34px;
-    height: 34px;
+    box-sizing: border-box;
+    min-height: 44px;
     padding: 0 10px;
     border-radius: 10px;
     border: 1px solid #e2e8f0;
@@ -9644,6 +9650,15 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     border-color: var(--ll-wp-pill-red-border);
 }
 
+.ll-wordset-selection-bar label.is-active {
+    box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.ll-wordset-selection-bar label:has(input:focus-visible) {
+    outline: 2px solid var(--ll-wp-pill-blue-text);
+    outline-offset: 2px;
+}
+
 .ll-wordset-selection-bar__priority-toggle.is-active {
     background: var(--ll-wordset-selection-priority-active-bg);
     border-color: var(--ll-wordset-selection-priority-active-border);
@@ -9670,7 +9685,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     justify-content: center;
     flex: 0 0 auto;
     line-height: 1;
-    color: inherit;
+    color: var(--ll-wordset-selection-priority-active-text);
 }
 
 .ll-wordset-selection-bar__priority-icon svg {
@@ -9682,7 +9697,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 .ll-wordset-selection-bar__starred-icon {
     font-size: 0;
     line-height: 0;
-    color: inherit;
+    color: var(--ll-wp-pill-gold-text);
     width: 15px;
     height: 15px;
     display: inline-flex;
@@ -9735,7 +9750,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     justify-content: center;
     flex: 0 0 auto;
     line-height: 1;
-    color: inherit;
+    color: var(--ll-wp-pill-red-text);
 }
 
 .ll-wordset-selection-bar__hard-icon svg {
@@ -10613,6 +10628,49 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 
     .ll-wordset-selection-bar {
         padding: 8px;
+    }
+
+    [data-ll-wordset-selection-bar] {
+        gap: 6px;
+    }
+
+    .ll-wordset-selection-bar > label {
+        flex: 1 0 calc(50% - 3px);
+        padding: 4px 6px;
+        text-align: center;
+    }
+
+    .ll-wordset-selection-bar > label span:last-child {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: 1.2;
+    }
+
+    [data-ll-wordset-selection-bar] .ll-wordset-selection-bar__actions {
+        flex-basis: 100%;
+    }
+
+    [data-ll-wordset-selection-bar] .ll-wordset-selection-bar__actions > button {
+        flex-grow: 1;
+    }
+
+    .ll-wordset-page [data-ll-wordset-selection-bar] .ll-wordset-selection-bar__clear {
+        order: -1;
+        margin-inline-start: auto !important;
+    }
+
+    [data-ll-wordset-selection-bar] .ll-wordset-selection-bar__text,
+    .ll-wordset-selection-bar > .ll-wordset-select-all {
+        order: -2;
+    }
+
+    .ll-wordset-selection-bar > button.ll-wordset-select-all {
+        min-width: calc(50% - 34px);
+        max-width: calc(100% - 140px);
+        padding: 6px 8px !important;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: 1.15 !important;
     }
 
     .ll-wordset-progress-summary {

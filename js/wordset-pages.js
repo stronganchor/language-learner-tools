@@ -96,9 +96,7 @@
     let progressAnalyticsFailed = false;
     let cardProgressInitialLoading = (view === 'main' && summaryMetricsLoading);
     let selectedCategoryIds = [];
-    let selectionPriorityOnly = false;
-    let selectionStarredOnly = false;
-    let selectionHardOnly = false;
+    let selectionFilter = '';
     let curriculum = null;
     let mainCategorySearchQuery = '';
     let mainCategorySearchRenderTimer = null;
@@ -780,6 +778,8 @@
     const $recorderQueueSummarySentinel = $recorderQueueSummaryRoot.find('[data-ll-recorder-queue-summary-sentinel]').first();
     const $selectionBar = $root.find('[data-ll-wordset-selection-bar]');
     const $selectionText = $root.find('[data-ll-wordset-selection-text]');
+    const $selectionNewToggle = $selectionBar.find('[data-ll-wordset-selection-new-only]');
+    const $selectionNewWrap = $selectionNewToggle.closest('.ll-wordset-selection-bar__priority-toggle');
     const $selectionPriorityToggle = $root.find('[data-ll-wordset-selection-priority-only]');
     const $selectionPriorityIcon = $root.find('[data-ll-wordset-selection-priority-icon]');
     const $selectionPriorityLabel = $root.find('[data-ll-wordset-selection-priority-label]');
@@ -8760,9 +8760,8 @@
         analyticsScopeCategoryIds.forEach(function (id) {
             analyticsScopeLookup[id] = true;
         });
-        const analyticsCoversSelection = !!analyticsScopeCategoryIds.length && ids.every(function (id) {
-            return !!analyticsScopeLookup[id];
-        });
+        const analyticsCoversSelection = !analytics.wordsOmitted && analytics.words.length > 0
+            && analyticsScopeCategoryIds.length > 0 && ids.every(id => analyticsScopeLookup[id]);
         const applyWord = function (wordId, row) {
             if (!wordId || seen[wordId]) { return; }
             seen[wordId] = true;
@@ -8821,6 +8820,13 @@
                 applyWord(parseInt(row && row.id, 10) || 0, row);
             });
         });
+        // The main page loads progress summaries without word rows. Quiz rows can
+        // lack a status, so prefer the learner's counts over those cached rows.
+        if (mainCategoryMetricsReady && !analyticsRows.length) {
+            metrics.new = selectionMatchesVisibleScope ? summaryCounts.new : categories.reduce(function (sum, cat) {
+                return categoryLookup[cat.id] ? sum + cat.new_words : sum;
+            }, 0);
+        }
         if (selectionMatchesVisibleScope) {
             const summary = normalizeSummaryCounts(summaryCounts || {});
             if (summary.mastered > metrics.mastered) {
@@ -8880,16 +8886,9 @@
 
     function getSelectionEffectiveWordCount(metrics) {
         const data = (metrics && typeof metrics === 'object') ? metrics : { total: 0, mastered: 0, studied: 0, new: 0, starred: 0, hard: 0, starredHard: 0 };
-        if (selectionPriorityOnly) {
-            return getSelectionPriorityMetricCount(data, getSelectionPriorityFilterFocus());
-        }
-        if (selectionStarredOnly) {
-            return Math.max(0, parseInt(data.starred, 10) || 0);
-        }
-        if (selectionHardOnly) {
-            return Math.max(0, parseInt(data.hard, 10) || 0);
-        }
-        return Math.max(0, parseInt(data.total, 10) || 0);
+        if (selectionFilter === 'starred') { return data.starred; }
+        if (selectionFilter === 'hard') { return data.hard; }
+        return selectionFilter ? getSelectionPriorityMetricCount(data, selectionFilter) : data.total;
     }
 
     function getSelectableCategoryIdsFromUI() {
@@ -14144,6 +14143,9 @@
             const shouldSurfaceMetricsUpdate = hasCountChanges || !!hasCategoryProgressChanges;
             summaryCounts = nextCounts;
             finishMetricsLoading();
+            if (selectedCategoryIds.length) {
+                renderSelectionBar();
+            }
             if (stickyMiniWhenOffscreen && shouldSurfaceMetricsUpdate) {
                 stickyMiniSession = showStickyProgressMiniForMetricsAnimationIfOffscreen();
             }
@@ -14763,41 +14765,31 @@
                 .attr('aria-disabled', available ? 'false' : 'true');
         });
 
-        if ($selectionPriorityToggle.length) {
-            $selectionPriorityToggle.prop('checked', !!selectionPriorityOnly);
-        }
-        if ($selectionPriorityWrap.length) {
-            $selectionPriorityWrap
-                .toggleClass('is-active', !!selectionPriorityOnly)
-                .toggleClass('ll-wordset-selection-bar__priority-toggle--new', selectionPriorityFocus === 'new')
-                .toggleClass('ll-wordset-selection-bar__priority-toggle--studied', selectionPriorityFocus === 'studied')
-                .toggleClass('ll-wordset-selection-bar__priority-toggle--learned', selectionPriorityFocus === 'learned')
-                .attr('aria-label', selectionPriorityLabelText || '');
-        }
+        const newOnly = selectionFilter === 'new' && selectionPriorityFocus !== 'new';
+        const priorityOnly = !!selectionPriorityFocus && selectionFilter === selectionPriorityFocus;
+        $selectionNewToggle.prop('checked', newOnly);
+        $selectionNewWrap.toggleClass('is-active', newOnly);
+        $selectionPriorityToggle.prop('checked', priorityOnly);
+        $selectionPriorityWrap
+            .toggleClass('is-active', priorityOnly)
+            .toggleClass('ll-wordset-selection-bar__priority-toggle--new', selectionPriorityFocus === 'new')
+            .toggleClass('ll-wordset-selection-bar__priority-toggle--studied', selectionPriorityFocus === 'studied')
+            .toggleClass('ll-wordset-selection-bar__priority-toggle--learned', selectionPriorityFocus === 'learned')
+            .attr('aria-label', selectionPriorityLabelText || '');
         if ($selectionPriorityIcon.length) {
             $selectionPriorityIcon.html(selectionPriorityIconMarkup(selectionPriorityFocus));
         }
         if ($selectionPriorityLabel.length) {
             $selectionPriorityLabel.text(selectionPriorityLabelText);
         }
-        if ($selectionStarredToggle.length) {
-            $selectionStarredToggle.prop('checked', !!selectionStarredOnly);
-        }
-        if ($selectionStarredWrap.length) {
-            $selectionStarredWrap.toggleClass('is-active', !!selectionStarredOnly);
-        }
-        if ($selectionStarredIcon.length) {
-            $selectionStarredIcon.text(selectionStarredOnly ? '★' : '☆');
-        }
+        $selectionStarredToggle.prop('checked', selectionFilter === 'starred');
+        $selectionStarredWrap.toggleClass('is-active', selectionFilter === 'starred');
+        $selectionStarredIcon.text(selectionFilter === 'starred' ? '★' : '☆');
         if ($selectionStarredLabel.length) {
             $selectionStarredLabel.text(i18n.selectionStarredOnly || '');
         }
-        if ($selectionHardToggle.length) {
-            $selectionHardToggle.prop('checked', !!selectionHardOnly);
-        }
-        if ($selectionHardWrap.length) {
-            $selectionHardWrap.toggleClass('is-active', !!selectionHardOnly);
-        }
+        $selectionHardToggle.prop('checked', selectionFilter === 'hard');
+        $selectionHardWrap.toggleClass('is-active', selectionFilter === 'hard');
         if ($selectionHardIcon.length) {
             $selectionHardIcon.html(hardWordsIconSvgMarkup());
         }
@@ -14839,27 +14831,8 @@
             if ($selectionText.length) {
                 $selectionText.text(i18n.selectionLabel || '');
             }
-            selectionPriorityOnly = false;
-            selectionStarredOnly = false;
-            selectionHardOnly = false;
-            if ($selectionPriorityToggle.length) {
-                $selectionPriorityToggle.prop('checked', false);
-            }
-            if ($selectionStarredToggle.length) {
-                $selectionStarredToggle.prop('checked', false);
-            }
-            if ($selectionHardToggle.length) {
-                $selectionHardToggle.prop('checked', false);
-            }
-            if ($selectionStarredWrap.length) {
-                $selectionStarredWrap.prop('hidden', true);
-            }
-            if ($selectionHardWrap.length) {
-                $selectionHardWrap.prop('hidden', true);
-            }
-            if ($selectionPriorityWrap.length) {
-                $selectionPriorityWrap.prop('hidden', true);
-            }
+            selectionFilter = '';
+            $selectionNewWrap.add($selectionPriorityWrap).add($selectionStarredWrap).add($selectionHardWrap).prop('hidden', true);
             syncSelectionModeButtons();
             syncSettingsButtons();
             syncPrimaryActionState();
@@ -14871,61 +14844,30 @@
         const selectionPriorityFocus = getSelectionPriorityFilterFocus();
         const filteredMinimumWords = getSelectionFilteredMinimumWordCount();
         // Selection filters are user-specific and should stay unavailable for guests.
-        const showPriorityOnly = isLoggedIn
+        const showNewOnly = isLoggedIn && metrics.new > 0;
+        const showPriorityOnly = selectionPriorityFocus === 'new' ? showNewOnly : isLoggedIn
             && selectionPriorityFocus !== ''
             && getSelectionPriorityMetricCount(metrics, selectionPriorityFocus) >= filteredMinimumWords;
         const showStarredOnly = allowStars && isLoggedIn && metrics.starred >= filteredMinimumWords;
-        const minimumHardWordsForSelectionFilter = Math.max(5, getSelectionMinimumWordCount());
-        const showHardOnly = isLoggedIn && metrics.hard >= minimumHardWordsForSelectionFilter;
+        const showHardOnly = isLoggedIn && metrics.hard >= Math.max(5, getSelectionMinimumWordCount());
 
-        if (!showPriorityOnly) {
-            selectionPriorityOnly = false;
-            if ($selectionPriorityToggle.length) {
-                $selectionPriorityToggle.prop('checked', false);
-            }
-        }
-        if (!showStarredOnly) {
-            selectionStarredOnly = false;
-            if ($selectionStarredToggle.length) {
-                $selectionStarredToggle.prop('checked', false);
-            }
-        }
-        if (!showHardOnly) {
-            selectionHardOnly = false;
-            if ($selectionHardToggle.length) {
-                $selectionHardToggle.prop('checked', false);
-            }
-        }
-        if (selectionPriorityOnly) {
-            selectionStarredOnly = false;
-            selectionHardOnly = false;
-            if ($selectionStarredToggle.length) {
-                $selectionStarredToggle.prop('checked', false);
-            }
-            if ($selectionHardToggle.length) {
-                $selectionHardToggle.prop('checked', false);
-            }
-        } else if (selectionStarredOnly && selectionHardOnly) {
-            selectionHardOnly = false;
-            if ($selectionHardToggle.length) {
-                $selectionHardToggle.prop('checked', false);
-            }
-        }
-
-        if ($selectionPriorityWrap.length) {
-            $selectionPriorityWrap.prop('hidden', !showPriorityOnly);
-        }
-        if ($selectionStarredWrap.length) {
-            $selectionStarredWrap.prop('hidden', !showStarredOnly);
-        }
-        if ($selectionHardWrap.length) {
-            $selectionHardWrap.prop('hidden', !showHardOnly);
+        // The priority control already represents New when that is the saved focus.
+        $selectionNewWrap.prop('hidden', !showNewOnly || selectionPriorityFocus === 'new');
+        $selectionPriorityWrap.prop('hidden', !showPriorityOnly);
+        $selectionStarredWrap.prop('hidden', !showStarredOnly);
+        $selectionHardWrap.prop('hidden', !showHardOnly);
+        const filterAvailable = (selectionFilter === 'new' && showNewOnly)
+            || (selectionFilter === selectionPriorityFocus && showPriorityOnly)
+            || (selectionFilter === 'starred' && showStarredOnly)
+            || (selectionFilter === 'hard' && showHardOnly);
+        if (!filterAvailable) {
+            selectionFilter = '';
         }
 
         const effectiveWordCount = getSelectionEffectiveWordCount(metrics);
         $selectionBar.prop('hidden', false);
         if ($selectionText.length) {
-            const template = i18n.selectionWordsOnly || '';
+            const template = (effectiveWordCount === 1 && i18n.selectionOneWord) || i18n.selectionWordsOnly || '';
             $selectionText.text(formatTemplate(template, [effectiveWordCount]));
         }
         syncSelectionModeButtons({
@@ -14946,12 +14888,13 @@
         const allowGender = selectionHasGenderSupport(ids);
         const effectiveWordCount = Math.max(0, parseInt(opts.effectiveWordCount, 10) || 0);
         const totalWordCount = Math.max(0, parseInt(opts.totalWordCount, 10) || effectiveWordCount);
-        const hasEnoughWords = effectiveWordCount >= getSelectionMinimumWordCount();
+        const newOnly = selectionFilter === 'new';
+        const hasEnoughWords = effectiveWordCount >= (newOnly ? 1 : getSelectionMinimumWordCount());
         const isUnfilteredLearningCategory = ids.length === 1
             && categorySupportsMode('learning', ids[0])
-            && !selectionPriorityOnly && !selectionStarredOnly && !selectionHardOnly;
+            && !selectionFilter;
         const hasEnoughLearningWords = hasEnoughWords
-            && (isUnfilteredLearningCategory || totalWordCount >= LEARNING_MIN_CHUNK_SIZE);
+            && (newOnly || isUnfilteredLearningCategory || totalWordCount >= LEARNING_MIN_CHUNK_SIZE);
 
         $root.find('[data-ll-wordset-selection-mode]').each(function () {
             const $btn = $(this);
@@ -14978,19 +14921,7 @@
         const opts = (options && typeof options === 'object') ? options : {};
         selectedCategoryIds = [];
         curriculum?.clearLevelSelection();
-        selectionPriorityOnly = false;
-        selectionStarredOnly = false;
-        selectionHardOnly = false;
         $root.find('[data-ll-wordset-select]').prop('checked', false);
-        if ($selectionPriorityToggle.length) {
-            $selectionPriorityToggle.prop('checked', false);
-        }
-        if ($selectionStarredToggle.length) {
-            $selectionStarredToggle.prop('checked', false);
-        }
-        if ($selectionHardToggle.length) {
-            $selectionHardToggle.prop('checked', false);
-        }
         renderSelectionBar();
         if (opts.refreshRecommendation) {
             refreshRecommendation({ forceRefresh: true });
@@ -16318,6 +16249,9 @@
             item.category_label_override ||
             resolveLearningCategoryLabelOverride(item.mode, categoryIds, details, '')
         ).trim();
+        // Repeat the exact new-word batch even when it is shorter than a normal quiz.
+        const repeatExact = !!details.curriculum_exact
+            || (details.bounded_selection_plan && details.priority_focus === 'new' && sessionWordIds.length > 0);
         chunkSession = null;
         launchFlashcards(item.mode, categoryIds, sessionWordIds, {
             source: String(opts.source || item.source || 'wordset_results_action'),
@@ -16327,8 +16261,8 @@
             categoryLabelOverride: categoryLabelOverride,
             allowSessionCategoryDisplay: !!details.allow_session_category_display,
             skipCompatibilityFilter: !!details.preserve_mixed_presentation,
-            boundedSelectionPlan: !!details.curriculum_exact,
-            rejectOnLoadFailure: !!details.curriculum_exact
+            boundedSelectionPlan: repeatExact,
+            rejectOnLoadFailure: repeatExact
         });
     }
 
@@ -17282,6 +17216,12 @@
             || plannedCount !== Object.keys(candidateWordLookup).length)) {
             return invalidResult();
         }
+        // A New-only launch may have a single target. Never accept filler words
+        // or apply this exception to a Progress or curriculum candidate list.
+        const newOnly = !hasCandidateScope && fallbackDetails.priority_focus === 'new';
+        if (newOnly && (plan.criteria !== 'new' || expandedCount !== 0)) {
+            return invalidResult();
+        }
         // An ordinary short Learn plan must cover the entire unfiltered category in one chunk.
         const shortCategoryPlan = !exactLevelQuiz && plan.minimum_words === MIN_ACTIVITY_WORDS;
         if (shortCategoryPlan && (
@@ -17296,7 +17236,7 @@
             return invalidResult();
         }
         const minimumWords = Math.max(
-            dailyLearn ? 2 : exactLevelQuiz ? 1 : (shortCategoryPlan ? getSelectionMinimumWordCount() : LEARNING_MIN_CHUNK_SIZE),
+            dailyLearn ? 2 : (exactLevelQuiz || newOnly) ? 1 : (shortCategoryPlan ? getSelectionMinimumWordCount() : LEARNING_MIN_CHUNK_SIZE),
             Number(fallbackDetails.recommended_learn_minimum) || 0
         );
 
@@ -17940,7 +17880,7 @@
         ) ? 'practice' : normalizedMode;
         const exactLevelSelection = boundedSelectionPlan && launchDetails.curriculum_exact === true;
         const singleTargetAllowed = (finalMode === 'listening' && launchDetails.curriculum_listening_stream) || (boundedSelectionPlan && (
-            finalMode === 'gender' || finalMode === 'self-check' || exactLevelSelection
+            finalMode === 'gender' || finalMode === 'self-check' || exactLevelSelection || launchDetails.priority_focus === 'new'
         ));
         const launchChunkMinimum = Math.max(
             singleTargetAllowed ? 1 : getSelectionMinimumWordCount(),
@@ -18627,7 +18567,6 @@
             return details;
         }
         const normalizedMode = normalizeMode(mode) || 'practice';
-        const minimumWordCount = Math.max(getSelectionMinimumWordCount(), selectionOptions.minimumWords || 0);
         const requestedCategoryIds = Array.isArray(selectionOptions.categoryIds)
             ? selectionOptions.categoryIds
             : selectedCategoryIds;
@@ -18635,20 +18574,13 @@
             return categoryIdIsLaunchable(id);
         });
         const ignoreSelectionFilters = !!selectionOptions.ignoreSelectionFilters;
-        const selectionPriorityFocus = ignoreSelectionFilters ? '' : getSelectionPriorityFilterFocus();
-        const priorityOnlyActive = !ignoreSelectionFilters && !!selectionPriorityOnly && selectionPriorityFocus !== '';
-        const starredOnlyActive = !ignoreSelectionFilters && !!selectionStarredOnly;
-        const hardOnlyActive = !ignoreSelectionFilters && !!selectionHardOnly;
-        const criteriaKey = resolveSelectionCriteriaKey({
-            starOnly: starredOnlyActive,
-            hardOnly: hardOnlyActive,
-            priorityOnly: priorityOnlyActive,
-            priorityFocus: selectionPriorityFocus
-        });
+        const criteriaKey = ignoreSelectionFilters ? '' : selectionFilter;
+        const minimumWordCount = Math.max(criteriaKey === 'new' ? 1 : getSelectionMinimumWordCount(), selectionOptions.minimumWords || 0);
+        const selectionPriorityFocus = normalizeSelectionPriorityFilterFocus(criteriaKey);
+        const priorityOnlyActive = !!selectionPriorityFocus;
+        const starredOnlyActive = criteriaKey === 'starred';
+        const hardOnlyActive = criteriaKey === 'hard';
         const resolveEmptyMessage = function () {
-            if (starredOnlyActive && hardOnlyActive) {
-                return i18n.noStarredHardWordsInSelection || '';
-            }
             if (priorityOnlyActive) {
                 return selectionPriorityOnlyEmptyMessage(selectionPriorityFocus);
             }
@@ -18697,6 +18629,12 @@
         const shouldUseBoundedSelectionPlan = isLoggedIn
             && !!ajaxUrl
             && !!nonce;
+        // Only the progress-aware planner can reliably distinguish unseen words
+        // from quiz rows that have no status. Do not expand to the whole lesson.
+        if (criteriaKey === 'new' && !shouldUseBoundedSelectionPlan) {
+            abortSelectionLaunch(i18n.selectionLaunchError || i18n.saveError || '');
+            return;
+        }
         if (shouldUseBoundedSelectionPlan) {
             requestSelectionLaunchPlan(selectedIds, criteriaKey, normalizedMode, {
                 requestTimeoutMs: SELECTION_LAUNCH_REQUEST_TIMEOUT_MS,
@@ -18717,7 +18655,7 @@
                 const launchOptions = withSelectionLaunchGuards({
                     mode: normalizedMode,
                     categoryIds: selectedIds,
-                    minimumWordCount: normalizedMode === 'learning' ? LEARNING_MIN_CHUNK_SIZE : minimumWordCount,
+                    minimumWordCount: normalizedMode === 'learning' && criteriaKey !== 'new' ? LEARNING_MIN_CHUNK_SIZE : minimumWordCount,
                     requestTimeoutMs: SELECTION_LAUNCH_REQUEST_TIMEOUT_MS,
                     source: String(selectionOptions.source || 'wordset_selection_bounded_start'),
                     launchUi: launchUi,
@@ -19811,50 +19749,16 @@
             scheduleMainCategorySearchRender({ showLoading: true });
         });
 
-        $root.on('change', '[data-ll-wordset-selection-priority-only]', function () {
-            selectionPriorityOnly = !!$(this).is(':checked');
-            if (selectionPriorityOnly) {
-                selectionStarredOnly = false;
-                selectionHardOnly = false;
-                if ($selectionStarredToggle.length) {
-                    $selectionStarredToggle.prop('checked', false);
-                }
-                if ($selectionHardToggle.length) {
-                    $selectionHardToggle.prop('checked', false);
-                }
-            }
-            renderSelectionBar();
-        });
-
-        $root.on('change', '[data-ll-wordset-selection-starred-only]', function () {
-            selectionStarredOnly = !!$(this).is(':checked');
-            if (selectionStarredOnly) {
-                selectionPriorityOnly = false;
-                selectionHardOnly = false;
-                if ($selectionPriorityToggle.length) {
-                    $selectionPriorityToggle.prop('checked', false);
-                }
-                if ($selectionHardToggle.length) {
-                    $selectionHardToggle.prop('checked', false);
-                }
-            }
-            renderSelectionBar();
-        });
-
-        $root.on('change', '[data-ll-wordset-selection-hard-only]', function () {
-            selectionHardOnly = !!$(this).is(':checked');
-            if (selectionHardOnly) {
-                selectionPriorityOnly = false;
-                selectionStarredOnly = false;
-                if ($selectionPriorityToggle.length) {
-                    $selectionPriorityToggle.prop('checked', false);
-                }
-                if ($selectionStarredToggle.length) {
-                    $selectionStarredToggle.prop('checked', false);
-                }
-            }
-            renderSelectionBar();
-        });
+        function bindSelectionFilter($toggle, filter) {
+            $toggle.on('change', function () {
+                selectionFilter = this.checked ? (filter === 'priority' ? getSelectionPriorityFilterFocus() : filter) : '';
+                renderSelectionBar();
+            });
+        }
+        bindSelectionFilter($selectionNewToggle, 'new');
+        bindSelectionFilter($selectionPriorityToggle, 'priority');
+        bindSelectionFilter($selectionStarredToggle, 'starred');
+        bindSelectionFilter($selectionHardToggle, 'hard');
 
         $root.on('click', '[data-ll-wordset-select-all]', function (e) {
             e.preventDefault();

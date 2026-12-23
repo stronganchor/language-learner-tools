@@ -2831,6 +2831,41 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         );
     }
 
+    public function test_new_words_only_selection_launches_the_last_new_word_without_studied_fillers(): void
+    {
+        $user_id = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user_id);
+        $wordset = wp_insert_term('New only ' . wp_generate_password(6, false), 'wordset');
+        $this->assertIsArray($wordset);
+        $wordset_id = (int) $wordset['term_id'];
+        $category = $this->createLearningSelectionCategory($wordset_id, 'New only', 'audio', 'text_title', 8);
+        $category_id = $category['category_id'];
+        $new_id = array_pop($category['word_ids']);
+        $this->prepareSelfCheckReference($new_id);
+        foreach ($category['word_ids'] as $word_id) {
+            $this->seedWordProgressRow($user_id, $word_id, $category_id, $wordset_id, ['total_coverage' => 1]);
+        }
+
+        foreach (['learning', 'practice', 'listening', 'self-check'] as $mode) {
+            $plan = ll_tools_build_user_study_selection_launch_plan($user_id, $wordset_id, [$category_id], 'new', $mode);
+            $this->assertIsArray($plan, $mode);
+            $this->assertSame(1, $plan['matched_count'], $mode);
+            $this->assertSame(1, $plan['planned_count'], $mode);
+            $this->assertSame([[$new_id]], array_column($plan['chunks'], 'word_ids'), $mode);
+            if ($mode === 'learning') {
+                $this->assertSame(1, $plan['minimum_words']);
+                $this->assertSame(0, $plan['expanded_count']);
+                $this->assertSame([$new_id], $plan['target_word_ids']);
+            }
+        }
+
+        // An explicit list from Progress still uses the usual Learn expansion.
+        $exact = ll_tools_build_user_study_selection_launch_plan($user_id, $wordset_id, [$category_id], 'new', 'learning', [$new_id]);
+        $this->assertIsArray($exact);
+        $this->assertSame(8, $exact['minimum_words']);
+        $this->assertSame(7, $exact['expanded_count']);
+    }
+
     public function test_learning_selection_launch_plan_separates_compatibility_groups_and_adds_only_compatible_fillers(): void
     {
         $user_id = self::factory()->user->create(['role' => 'subscriber']);

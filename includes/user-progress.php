@@ -13140,7 +13140,7 @@ function ll_tools_match_learning_filler_slots(array $slot_group_keys, array $fil
  * Target IDs are assigned to their first eligible category exactly once. A
  * short chunk may then use non-target words from the same compatibility group
  * as filler, but target and filler identities remain distinct in the contract.
- * A shorter minimum is reserved for a complete, unfiltered single category.
+ * A shorter minimum is allowed for a complete single category or a new-words-only selection.
  *
  * @param array<int,int[]>              $matched_by_category
  * @param array<int,int[]>              $word_ids_by_category
@@ -13525,6 +13525,9 @@ function ll_tools_build_user_study_selection_launch_plan(
         return $word_id > 0;
     })));
     $has_exact_candidate_scope = !empty($candidate_word_ids);
+    // The selection bar can target the last new word without adding studied words to Learn.
+    $new_only = $criteria === 'new' && !$has_exact_candidate_scope;
+    $learning_min_words = $new_only ? 1 : 8;
     $candidate_word_lookup = $has_exact_candidate_scope
         ? array_fill_keys($candidate_word_ids, true)
         : [];
@@ -13667,7 +13670,7 @@ function ll_tools_build_user_study_selection_launch_plan(
             $empty_plan['target_word_ids'] = [];
             $empty_plan['compatibility_key'] = '';
             $empty_plan['expanded_count'] = 0;
-            $empty_plan['minimum_words'] = 8;
+            $empty_plan['minimum_words'] = $learning_min_words;
             $empty_plan['maximum_words'] = $learning_max_words;
             $empty_plan['preferred_maximum_words'] = $learning_preferred_max_words;
         }
@@ -13824,7 +13827,7 @@ function ll_tools_build_user_study_selection_launch_plan(
             $empty_plan['target_word_ids'] = [];
             $empty_plan['compatibility_key'] = '';
             $empty_plan['expanded_count'] = 0;
-            $empty_plan['minimum_words'] = 8;
+            $empty_plan['minimum_words'] = $learning_min_words;
             $empty_plan['maximum_words'] = $learning_max_words;
             $empty_plan['preferred_maximum_words'] = $learning_preferred_max_words;
         }
@@ -13909,7 +13912,6 @@ function ll_tools_build_user_study_selection_launch_plan(
             min(12, $learning_max_words),
             $wordset_id
         )));
-        $learning_min_words = 8;
         $quiz_min_words = max(LL_TOOLS_MIN_WORDS_PER_QUIZ, (int) apply_filters(
             'll_tools_quiz_min_words',
             LL_TOOLS_MIN_WORDS_PER_QUIZ
@@ -13925,7 +13927,7 @@ function ll_tools_build_user_study_selection_launch_plan(
         }
         $learning_chunks = ll_tools_build_user_study_learning_selection_launch_chunks(
             $matched_by_category,
-            $word_ids_by_category,
+            $new_only ? $matched_by_category : $word_ids_by_category,
             $category_payload_lookup,
             $learning_max_words,
             (int) ($limits['hard_max_categories'] ?? 8),
@@ -13989,7 +13991,7 @@ function ll_tools_build_user_study_selection_launch_plan(
         ];
     }
     [$minimum_words] = ll_tools_recommendation_session_word_bounds();
-    $chunk_minimum_words = ($mode === 'self-check') ? 1 : $minimum_words;
+    $chunk_minimum_words = ($mode === 'self-check' || $new_only) ? 1 : $minimum_words;
     $rotate_starred_self_check = $criteria === 'starred' && $mode === 'self-check';
     if ($rotate_starred_self_check) {
         $chunks = ll_tools_build_starred_self_check_selection_chunks(

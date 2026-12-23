@@ -151,6 +151,8 @@ async function mount(page, options = {}) {
   const selectionBar = options.selectionBar
     ? '<div class="ll-wordset-selection-bar" data-ll-wordset-selection-bar hidden><span data-ll-wordset-selection-text></span>'
       + '<button type="button" class="ll-wordset-select-all" data-ll-wordset-select-all hidden>Select all</button>'
+      + '<label class="ll-wordset-selection-bar__priority-toggle ll-wordset-selection-bar__priority-toggle--new" hidden>'
+      + '<input type="checkbox" data-ll-wordset-selection-new-only><span class="ll-wordset-selection-bar__priority-icon" aria-hidden="true"></span>New words only</label>'
       + '<div class="ll-wordset-selection-bar__actions">' + Object.entries(modeNames).map(([mode,name]) =>
         '<button type="button" data-ll-wordset-selection-mode data-mode="' + mode + '">' + name + '</button>').join('')
       + '</div><button type="button" data-ll-wordset-selection-clear aria-label="Clear selection">×</button></div>'
@@ -4907,6 +4909,7 @@ for (const width of [390,1240]) {
     const chunk={category_ids:[2,15],word_ids:[201,202,203,1501,1502,1503]};
     const requestLog=await mount(page,{
       signed:true,sparse:true,catalogNonce:true,selectionBar:true,
+      categories:categories.map(cat=>({...cat,new_words:cat.id===15 ? 2 : 0})),
       groups:[groups[0],{...groups[1],categoryIds:[2,15]}],
       selectionPlan:{...chunk,chunks:[chunk],mode:'practice',matched_count:6,planned_count:6,chunk_count:1,truncated:false}
     });
@@ -4925,6 +4928,12 @@ for (const width of [390,1240]) {
     await expect(level1).not.toBeChecked();
     await expect(bar).toBeVisible();
     await expect(bar).toHaveCSS('position','fixed');
+    const newOnly=bar.getByRole('checkbox',{name:'New words only'});
+    await expect(bar.locator('.ll-wordset-selection-bar__priority-icon')).toHaveCSS('color','rgb(100, 116, 139)');
+    await newOnly.press('Space');
+    await expect(newOnly).toBeChecked();
+    await expect(bar.locator('[data-ll-wordset-selection-text]')).toHaveText('2 words');
+    await newOnly.press('Space');
     await expect(bar.locator('[data-ll-wordset-selection-text]')).toHaveText('20 words');
     await expect(selectAll).toBeInViewport();
     await selectAll.click();

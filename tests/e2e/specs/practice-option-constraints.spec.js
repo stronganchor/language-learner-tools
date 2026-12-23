@@ -494,6 +494,28 @@ test('practice mode advances the next prompt on the same page after tracking an 
   });
 });
 
+test('a single new Learn target can use another answer from its lesson without introducing it', async ({ page }) => {
+  const target = { id: 101, title: 'Lamb', image: 'https://img.test/lamb.jpg', __categoryName: 'Animals' };
+  const distractor = { id: 102, title: 'Calf', image: 'https://img.test/calf.jpg' };
+  await mountSelectionHarness(page, {
+    categories: [{ name: 'Animals', prompt_type: 'audio', option_type: 'image' }],
+    targetCategoryName: 'Animals',
+    wordsByCategory: { Animals: [target] },
+    optionWordsByCategory: { Animals: [target, distractor] },
+    state: { isLearningMode: true, wordsToIntroduce: [101], introducedWordIDs: [101] }
+  });
+
+  const result = await page.evaluate(async (word) => {
+    window.llToolsFlashcardsData.lastLaunchPlan = { details: { priority_focus: 'new' } };
+    await window.LLFlashcards.Selection.fillQuizOptions(word);
+    return {
+      answers: Array.from(document.querySelectorAll('.flashcard-container'), el => Number(el.dataset.wordId)),
+      targets: window.LLFlashcards.State.wordsToIntroduce
+    };
+  }, target);
+  expect(result).toEqual({ answers: [101, 102], targets: [101] });
+});
+
 test('practice options stay within the target category pool', async ({ page }) => {
   const targetCategory = 'Baby animals';
   const otherCategory = 'People';

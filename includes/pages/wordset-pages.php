@@ -28060,6 +28060,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'selectionLabel' => __('Select categories to study together', 'll-tools-text-domain'),
             'selectionCount' => __('%d selected', 'll-tools-text-domain'),
             'selectionCountWords' => __('%1$d selected · %2$d words', 'll-tools-text-domain'),
+            'selectionOneWord' => _n('%d word', '%d words', 1, 'll-tools-text-domain'),
             'selectionWordsOnly' => __('%d words', 'll-tools-text-domain'),
             'selectionStarredOnly' => __('Starred only', 'll-tools-text-domain'),
             'selectionHardOnly' => __('Hard words only', 'll-tools-text-domain'),
@@ -29440,6 +29441,11 @@ JS
                 <button type="button" class="ll-wordset-select-all" data-ll-wordset-select-all aria-pressed="false" hidden>
                     <?php echo esc_html__('Select all', 'll-tools-text-domain'); ?>
                 </button>
+                <label class="ll-wordset-selection-bar__priority-toggle ll-wordset-selection-bar__priority-toggle--new" hidden>
+                    <input type="checkbox" data-ll-wordset-selection-new-only />
+                    <?php echo ll_tools_wordset_page_render_priority_focus_icon('new', 'll-wordset-selection-bar__priority-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                    <span class="ll-wordset-selection-bar__priority-text"><?php echo esc_html(ll_tools_wordset_page_selection_priority_only_label('new')); ?></span>
+                </label>
                 <label class="ll-wordset-selection-bar__priority-toggle<?php echo $selection_priority_focus !== '' ? ' ll-wordset-selection-bar__priority-toggle--' . esc_attr($selection_priority_focus) : ''; ?>" aria-label="<?php echo esc_attr($selection_priority_label); ?>" hidden>
                     <input type="checkbox" data-ll-wordset-selection-priority-only />
                     <span class="ll-wordset-selection-bar__priority-icon" data-ll-wordset-selection-priority-icon aria-hidden="true"><?php echo ll_tools_wordset_page_render_priority_focus_icon($selection_priority_focus, 'll-wordset-selection-bar__priority-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
