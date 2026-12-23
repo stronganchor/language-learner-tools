@@ -26,10 +26,11 @@ async function launch(page, options = {}) {
     const queue = options.queue || [[52, '20200101'], [51, '20210101']];
     const words = queue.map(([id, date], i) => ({
       id, title: 'word ' + (i + 1), translation: 'çeviri', note: '', approved: false,
+      can_edit_text: options.canEditText, target_lang: 'zza', translation_lang: 'tr',
       image_url: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><text x="25" y="60" style="font-size:42px">🍎</text></svg>'),
       revision: String(id),
       recordings: ['Isolation', 'Introduction', 'Question', 'Sentence'].slice(0, options.takes || 3).map((type, n) => ({
-        id: id * 10 + n, date, type, text: 'text ' + n, translation: 'çeviri ' + n,
+        id: id * 10 + n, date, type, text: 'text ' + n, translation: n === options.untranslated ? '' : 'çeviri ' + n,
         ipa: 'secret-ipa', audio_url: '/sample' + id + n
       }))
     }));
@@ -88,6 +89,11 @@ async function launch(page, options = {}) {
       if (op !== 'get') {
         if (revision !== word.revision || options.stale) return reply(false, { message: 'Stale' }, 409);
         if (op === 'save') {
+          if (options.denyText) {
+            word.can_edit_text = false;
+            return reply(false, { message: 'Editing disabled' }, 403);
+          }
+          if (options.toggleEditing) word.can_edit_text = !word.can_edit_text;
           if (options.delay) {
             options.delay = false;
             await new Promise(resolve => { window.finish = resolve; });
@@ -118,8 +124,72 @@ async function launch(page, options = {}) {
   }, { strings, options });
   await page.addScriptTag({ path: path.join(root, 'js/voice-review.js') });
   await page.locator('button span').tap();
-  await expect(page.locator('.vr-title')).toHaveValue('word 1');
+  if (options.canEditText === false) await expect(page.locator('.vr-title')).toHaveText('word 1');
+  else await expect(page.locator('.vr-title')).toHaveValue('word 1');
 }
+
+test('read-only review presents plain text and supports audio, notes, retakes, archiving and approval', async ({ page }) => {
+  await launch(page, { canEditText: false, untranslated: 1, takes: 4 });
+  await expect(page.locator('.vr-hero > svg, .vr-hero textarea, .vr-clip textarea')).toHaveCount(0);
+  await expect(page.locator('.vr-title')).toHaveAttribute('lang', 'zza');
+  await expect(page.locator('.vr-titles .vr-translation')).toHaveText('çeviri');
+  await expect(page.locator('.vr-clip .vr-text').first()).toHaveText('text 0');
+  await expect(page.locator('.vr-clip .vr-translation').first()).toHaveText('çeviri 0');
+  await expect(page.locator('.vr-clip .vr-translation').first()).toHaveAttribute('lang', 'tr');
+  await expect(page.locator('.vr-clip .vr-translation').nth(1)).toBeHidden();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect.poll(() => page.locator('.vr-content').evaluate(el =>
+    [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth])).toEqual([0, 0]);
+  await page.locator('.vr-title').tap();
+  await expect(page.locator('.vr-title')).not.toBeFocused();
+  await page.locator('.vr-clip .vr-play').nth(1).tap();
+  expect(await page.evaluate(() => window.played)).toEqual(['/sample520', '/sample521']);
+  await page.locator('.vr-note').fill('Please check');
+  await expect(page.locator('.vr-status')).toHaveText(strings.saved);
+  await page.locator('.vr-again').nth(1).tap();
+  await expect(page.locator('.vr-subject')).toHaveText('Introduction · text 1');
+  await page.locator('.vr-stop').tap();
+  await page.locator('.vr-replace').tap();
+  await page.locator('.vr-clip .vr-archive').last().tap();
+  await expect(page.locator('.vr-subject')).toHaveText('Sentence · text 3');
+  await page.locator('.vr-options .vr-archive').tap();
+  await expect(page.locator('.vr-clip')).toHaveCount(3);
+  await expect(page.locator('dialog textarea')).toHaveCount(1);
+  await expect(page.locator('.vr-note')).toHaveValue('Please check');
+  await page.locator('.vr-approve').tap();
+  await expect(page.locator('.vr-title')).toHaveText('word 2');
+  const calls = await page.evaluate(() => window.calls);
+  expect(calls.map(c => c.op)).toEqual(['get', 'save', 'replace', 'archive', 'approve', 'get']);
+  expect(JSON.parse(calls[1].changes)).toEqual({ note: 'Please check' });
+});
+
+test('a changed editing setting takes effect on a note save without interrupting notes or audio', async ({ page }) => {
+  await launch(page, { canEditText: true, toggleEditing: true });
+  const note = page.locator('.vr-note');
+  await note.fill('Check');
+  await expect(page.locator('.vr-title')).toHaveText('word 1');
+  await expect(page.locator('.vr-hero > svg, .vr-clip textarea')).toHaveCount(0);
+  await expect(note).toBeFocused();
+  await note.fill('Check this');
+  await expect(page.locator('textarea.vr-title')).toHaveValue('word 1');
+  await expect(page.locator('.vr-hero > svg')).toBeVisible();
+  await expect(note).toBeFocused();
+  await expect(note).toHaveValue('Check this');
+  expect(await page.evaluate(() => window.played)).toEqual(['/sample520']);
+});
+
+test('a previously open editor can reload after text editing is revoked', async ({ page }) => {
+  await launch(page, { canEditText: true, denyText: true });
+  await page.locator('.vr-title').fill('Correction');
+  await page.locator('.vr-approve').tap();
+  await expect(page.locator('.vr-failure')).toContainText('Editing disabled');
+  await expect(page.locator('.vr-title')).toHaveValue('Correction');
+  page.once('dialog', popup => popup.accept());
+  await page.locator('.vr-reload').tap();
+  await expect(page.locator('.vr-title')).toHaveText('word 1');
+  await expect(page.locator('dialog textarea')).toHaveCount(1);
+  expect(await page.evaluate(() => window.calls.map(c => c.op))).toEqual(['get', 'save', 'get']);
+});
 
 test('sequential playback, single-screen controls, replay and close', async ({ page }) => {
   await launch(page);

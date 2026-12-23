@@ -215,6 +215,18 @@ function ll_audio_recorder_profile_fields($user) {
             </td>
         </tr>
         <tr>
+            <th><label for="ll_voice_review_allow_text"><?php esc_html_e('Review text editing', 'll-tools-text-domain'); ?></label></th>
+            <td>
+                <?php wp_nonce_field('ll_voice_review_settings_' . $user->ID, 'll_voice_review_settings_nonce', false); ?>
+                <input type="hidden" name="ll_voice_review_allow_text" value="0" />
+                <label>
+                    <input type="checkbox" name="ll_voice_review_allow_text" id="ll_voice_review_allow_text" value="1"
+                        <?php checked(ll_voice_review_can_edit_text($user->ID)); ?> />
+                    <?php esc_html_e('Allow this user to edit words, recording text and translations during review.', 'll-tools-text-domain'); ?>
+                </label>
+            </td>
+        </tr>
+        <tr>
             <th><label for="ll_auto_process_recordings"><?php _e('Auto-process Recordings', 'll-tools-text-domain'); ?></label></th>
             <td>
                 <input type="hidden" name="ll_recording_config[auto_process_recordings]" value="0" />
@@ -383,6 +395,18 @@ add_action('user_new_form', 'll_audio_recorder_new_user_fields');
 function ll_save_audio_recorder_profile_fields($user_id) {
     if (!current_user_can('edit_user', $user_id)) {
         return false;
+    }
+
+    // Separate from recording assignments, which can be replaced by other recorder tools.
+    $allow_text = $_POST['ll_voice_review_allow_text'] ?? null;
+    $review_nonce = $_POST['ll_voice_review_settings_nonce'] ?? null;
+    if (current_user_can('manage_options') && in_array($allow_text, ['0', '1'], true)
+        && is_string($review_nonce) && wp_verify_nonce(wp_unslash($review_nonce), 'll_voice_review_settings_' . $user_id)) {
+        if ($allow_text === '1') {
+            delete_user_meta($user_id, '_ll_voice_review_text_disabled');
+        } else {
+            update_user_meta($user_id, '_ll_voice_review_text_disabled', '1');
+        }
     }
 
     // Save recording config

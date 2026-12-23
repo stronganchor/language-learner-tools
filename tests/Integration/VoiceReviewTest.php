@@ -161,6 +161,75 @@ final class VoiceReviewTest extends LL_Tools_TestCase
         $this->assertSame('draft', get_post_status($this->word));
     }
 
+    public function test_read_only_speaker_can_review_and_leave_notes_but_cannot_edit_content(): void
+    {
+        $open = $this->page()['word'];
+        $this->assertTrue($open['can_edit_text']);
+        update_user_meta($this->speaker, '_ll_voice_review_text_disabled', '1');
+        $word = $this->page()['word'];
+        $this->assertFalse($word['can_edit_text']);
+        $this->assertSame('Çem', $word['title']);
+        $this->assertSame('Deneme', $word['recordings'][0]['translation']);
+        $this->assertSame($open['revision'], $word['revision']);
+        foreach ([
+            ['title' => 'Changed'],
+            ['translation' => 'Changed'],
+            ['recordings' => [['id' => $this->mine, 'text' => 'Changed']]],
+            ['recordings' => [['id' => $this->mine, 'translation' => 'Changed']]],
+        ] as $patch) {
+            $bad = $this->change('save', $open, $patch + ['note' => 'Invalid']);
+            $this->assertWPError($bad);
+            $this->assertSame(403, $bad->get_error_data()['status']);
+            $this->assertSame($word, $this->page()['word']);
+        }
+        $this->assertWPError(ll_voice_review_save($open, ['title' => 'Changed']));
+        $approved = $this->change('approve', $open)['word'];
+        $this->assertTrue($approved['approved']);
+        $result = $this->change('save', $approved, ['note' => 'Eksik'])['word'];
+        $this->assertSame('Eksik', $result['note']);
+        $this->assertTrue($result['approved']);
+        $this->assertFalse($result['can_edit_text']);
+        $this->assertNull($this->change('archive', $result, [], $this->mine)['word']);
+        $this->assertSame('ll_voice_archive', get_post_type($this->mine));
+        $this->assertSame('word_audio', get_post_type($this->other));
+    }
+
+    public function test_only_an_admin_can_change_text_editing_for_one_profile(): void
+    {
+        $saved_post = $_POST;
+        $key = 'll_voice_review_settings_nonce';
+        $action = 'll_voice_review_settings_' . $this->speaker;
+        try {
+            wp_set_current_user($this->staff);
+            ob_start();
+            ll_audio_recorder_profile_fields(get_userdata($this->speaker));
+            $html = ob_get_clean();
+            $this->assertStringContainsString('id="ll_voice_review_allow_text"', $html);
+            $this->assertStringContainsString('name="' . $key . '"', $html);
+            $_POST = ['ll_voice_review_allow_text' => '0', $key => wp_create_nonce($action)];
+            ll_save_audio_recorder_profile_fields($this->speaker);
+            $this->assertFalse(ll_voice_review_can_edit_text($this->speaker));
+            $this->assertTrue(ll_voice_review_can_edit_text($this->staff));
+            ll_set_user_recording_config($this->speaker, ['wordset' => get_term($this->set)->slug]);
+            wp_set_current_user($this->speaker);
+            $_POST = ['ll_voice_review_allow_text' => '1', $key => wp_create_nonce($action)];
+            ll_save_audio_recorder_profile_fields($this->speaker);
+            $this->assertFalse(ll_voice_review_can_edit_text($this->speaker));
+            wp_set_current_user($this->staff);
+            $_POST[$key] = wp_create_nonce('ll_voice_review_settings_' . $this->staff);
+            ll_save_audio_recorder_profile_fields($this->speaker);
+            $this->assertFalse(ll_voice_review_can_edit_text($this->speaker));
+            $_POST[$key] = wp_create_nonce($action);
+            ll_save_audio_recorder_profile_fields($this->speaker);
+            wp_set_current_user($this->speaker);
+            $word = $this->page()['word'];
+            $this->assertTrue($word['can_edit_text']);
+            $this->assertSame('Nehir', $this->change('save', $word, ['translation' => 'Nehir'])['word']['translation']);
+        } finally {
+            $_POST = $saved_post;
+        }
+    }
+
     public function test_invalid_or_foreign_patch_rejected_before_any_write_and_stale_revision_fails(): void
     {
         $word = $this->page()['word'];

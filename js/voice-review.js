@@ -215,7 +215,7 @@
                 if (!result?.success || !response.ok || !result.data) {
                     const error = new Error();
                     error.reason = result?.data?.message;
-                    error.stale = response.status === 409;
+                    error.stale = response.status === 409 || (op === 'save' && response.status === 403);
                     throw error;
                 }
                 return result.data;
@@ -269,6 +269,7 @@
                     saveStatus.textContent = strings.saving;
                     const result = await send('save', { changes: JSON.stringify(changes) });
                     if (!result.word || result.word.id !== word.id) throw new Error();
+                    const editChanged = (word.can_edit_text === false) !== (result.word.can_edit_text === false);
                     word = result.word;
                     for (const { field, value } of pending) {
                         const source = field.id ? word.recordings.find(row => row.id === field.id) : word;
@@ -277,6 +278,7 @@
                         field.canonical = source[field.name] || '';
                         if (field.element !== document.activeElement) normalizeField(field);
                     }
+                    if (editChanged) renderText();
                     updateProgress(result);
                     label(approve, word.approved ? 'approved' : 'approve', 'check', true);
                     saveStatus.textContent = strings.saved;
@@ -306,15 +308,22 @@
         }
 
         function field(name, source, id) {
-            const element = node('textarea', name);
+            const readOnly = name !== 'note' && word.can_edit_text === false;
+            const element = node(readOnly ? 'span' : 'textarea', name);
+            element.dir = 'auto';
+            const lang = name === 'translation' ? word.translation_lang : name === 'note' ? '' : word.target_lang;
+            if (lang) element.lang = lang;
+            if (readOnly) {
+                element.classList.add('vr-static');
+                element.textContent = source[name] || '';
+                element.hidden = !element.textContent;
+                return element;
+            }
             const caption = name === 'translation' && id ? 'recordingTranslation' : name;
             element.placeholder = strings[caption];
             element.setAttribute('aria-label', strings[caption]);
             element.maxLength = name === 'title' ? 250 : 2000;
             element.rows = 1;
-            element.dir = 'auto';
-            const lang = name === 'translation' ? word.translation_lang : name === 'note' ? '' : word.target_lang;
-            if (lang) element.lang = lang;
             element.value = source[name] || '';
             const state = { element, name, id, original: element.value, canonical: element.value };
             fields.push(state);
@@ -332,6 +341,21 @@
         function fit(element) {
             element.style.height = 'auto';
             element.style.height = element.scrollHeight + 'px';
+        }
+
+        // A permission change must leave playback and any in-progress note alone.
+        function renderText() {
+            fields = fields.filter(item => item.name === 'note');
+            const titles = content.querySelector('.vr-titles');
+            titles.replaceChildren(field('title', word), field('translation', word));
+            content.querySelector('.vr-hero > svg')?.remove();
+            if (word.can_edit_text !== false) titles.after(icon('pencil'));
+            content.querySelectorAll('.vr-pair').forEach((pair, i) => {
+                const recording = word.recordings[i];
+                pair.replaceChildren(node('span', 'type', recording.type), field('text', recording, recording.id),
+                    field('translation', recording, recording.id));
+            });
+            fields.forEach(item => fit(item.element));
         }
 
         function render(data) {
@@ -363,9 +387,7 @@
                 image.src = word.image_url;
                 hero.append(image);
             }
-            const titles = node('div', 'titles');
-            titles.append(field('title', word), field('translation', word));
-            hero.append(titles, icon('pencil'));
+            hero.append(node('div', 'titles'));
             content.append(hero);
             for (const recording of word.recordings) {
                 const row = node('div', 'clip');
@@ -377,20 +399,17 @@
                     else play(recording.audio_url, listen, 'play');
                 });
                 playButtons.push(listen);
-                const pair = node('div', 'pair');
-                pair.append(node('span', 'type', recording.type), field('text', recording, recording.id),
-                    field('translation', recording, recording.id));
                 const buttons = node('div', 'actions');
                 buttons.append(button('again', 'mic', event => task(recording, event.currentTarget, true)),
                     button('archive', 'trash', event => task(recording, event.currentTarget, false)));
-                row.append(listen, pair, buttons);
+                row.append(listen, node('div', 'pair'), buttons);
                 content.append(row);
             }
             const note = node('div', 'note-box');
             note.append(icon('note'), field('note', word), saveStatus);
             content.append(note);
             label(approve, word.approved ? 'approved' : 'approve', 'check', true);
-            fields.forEach(item => fit(item.element));
+            renderText();
             playSequence(0);
         }
 
@@ -518,7 +537,7 @@
             selected = { recording, trigger };
             syncControls();
             const currentText = fields.find(item => item.id === recording.id && item.name === 'text');
-            const name = node('strong', 'subject', [recording.type, currentText.element.value].filter(Boolean).join(' · '));
+            const name = node('strong', 'subject', [recording.type, currentText?.element.value ?? recording.text].filter(Boolean).join(' · '));
             const hint = node('span', 'hint', record ? strings.waiting : strings.confirmArchive);
             hint.setAttribute('role', 'status');
             const actions = node('div', 'options');

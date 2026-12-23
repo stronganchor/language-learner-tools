@@ -156,7 +156,14 @@ history so a replacement or removal cannot move the user past other words.
 The first stored speaker ID takes precedence over authorship. Recording IPA
 stays outside the response and the editor.
 
-The fields save inline. Title and translation update the shared word.
+In **Users → Edit User → Audio Recording Configuration**, admins can turn
+**Review text editing** off or on for an individual recorder. It defaults to
+on. When off, the speaker sees the existing text without editing controls.
+The server rejects content changes even from an older tab. Notes, playback,
+approval, re-recording and archiving remain available. The restriction is
+separate from recording assignments and only applies to speaker review.
+
+Editable fields save inline. Title and translation update the shared word.
 Recording text and translation apply to that speaker's individual take.
 An approval stores the active recording IDs for this word and speaker.
 New takes and edits reopen review. Speaker approval never publishes audio.

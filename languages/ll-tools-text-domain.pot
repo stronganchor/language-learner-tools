@@ -3247,7 +3247,7 @@ msgstr ""
 #: includes/post-types/words-post-type.php:2006
 #: includes/taxonomies/wordset-taxonomy.php:1475
 #: includes/user-roles/audio-recorder-role.php:134
-#: includes/user-roles/audio-recorder-role.php:268
+#: includes/user-roles/audio-recorder-role.php:280
 msgid "Word Set"
 msgstr ""
 
@@ -16978,12 +16978,12 @@ msgid "Scheduled"
 msgstr ""
 
 #: includes/lib/recording-history.php:225
-#: includes/lib/voice-review.php:13
+#: includes/lib/voice-review.php:18
 msgid "You do not have access to these recordings."
 msgstr ""
 
 #: includes/lib/recording-history.php:231
-#: includes/lib/voice-review.php:437
+#: includes/lib/voice-review.php:476
 msgid "Please reload the page and try again."
 msgstr ""
 
@@ -17700,43 +17700,43 @@ msgstr ""
 msgid "Choose at least one activity and enable the activity that opens on this lesson."
 msgstr ""
 
-#: includes/lib/voice-review.php:12
+#: includes/lib/voice-review.php:17
 msgid "Please check the recording fields and try again."
 msgstr ""
 
-#: includes/lib/voice-review.php:14
+#: includes/lib/voice-review.php:19
 msgid "This word has changed. Reload it before continuing."
 msgstr ""
 
-#: includes/lib/voice-review.php:15
+#: includes/lib/voice-review.php:20
 msgid "The recordings could not be verified. Please try again."
 msgstr ""
 
-#: includes/lib/voice-review.php:93
+#: includes/lib/voice-review.php:98
 #: includes/pages/voice-review.php:17
 msgid "Review my recordings"
 msgstr ""
 
-#: includes/lib/voice-review.php:97
+#: includes/lib/voice-review.php:102
 msgid "Review recordings"
 msgstr ""
 
-#: includes/lib/voice-review.php:450
+#: includes/lib/voice-review.php:489
 msgctxt "recording type in speaker review"
 msgid "Word alone"
 msgstr ""
 
-#: includes/lib/voice-review.php:451
+#: includes/lib/voice-review.php:490
 msgctxt "recording type in speaker review"
 msgid "Introduction"
 msgstr ""
 
-#: includes/lib/voice-review.php:452
+#: includes/lib/voice-review.php:491
 msgctxt "recording type in speaker review"
 msgid "Question"
 msgstr ""
 
-#: includes/lib/voice-review.php:453
+#: includes/lib/voice-review.php:492
 msgctxt "recording type in speaker review"
 msgid "Sentence"
 msgstr ""
@@ -32633,82 +32633,90 @@ msgid "Audio Recorder"
 msgstr ""
 
 #: includes/user-roles/audio-recorder-role.php:127
-#: includes/user-roles/audio-recorder-role.php:261
+#: includes/user-roles/audio-recorder-role.php:273
 msgid "Audio Recording Configuration"
 msgstr ""
 
 #: includes/user-roles/audio-recorder-role.php:129
-#: includes/user-roles/audio-recorder-role.php:263
+#: includes/user-roles/audio-recorder-role.php:275
 msgid "Configure what this user should record when they use the audio recording interface."
 msgstr ""
 
 #: includes/user-roles/audio-recorder-role.php:137
-#: includes/user-roles/audio-recorder-role.php:271
+#: includes/user-roles/audio-recorder-role.php:283
 msgid "-- Default --"
 msgstr ""
 
 #: includes/user-roles/audio-recorder-role.php:145
-#: includes/user-roles/audio-recorder-role.php:278
+#: includes/user-roles/audio-recorder-role.php:290
 msgid "Which word set should this user record?"
 msgstr ""
 
 #: includes/user-roles/audio-recorder-role.php:150
-#: includes/user-roles/audio-recorder-role.php:283
+#: includes/user-roles/audio-recorder-role.php:295
 msgid "Include Recording Types"
 msgstr ""
 
 #: includes/user-roles/audio-recorder-role.php:163
-#: includes/user-roles/audio-recorder-role.php:292
+#: includes/user-roles/audio-recorder-role.php:304
 msgid "Leave empty to allow all types. Select specific types to limit what they record. Hold Ctrl/Cmd to select multiple."
 msgstr ""
 
 #: includes/user-roles/audio-recorder-role.php:168
-#: includes/user-roles/audio-recorder-role.php:297
+#: includes/user-roles/audio-recorder-role.php:309
 msgid "Exclude Recording Types"
 msgstr ""
 
 #: includes/user-roles/audio-recorder-role.php:181
-#: includes/user-roles/audio-recorder-role.php:306
+#: includes/user-roles/audio-recorder-role.php:318
 msgid "Types to exclude from this user. Only used if \"Include Types\" is empty."
 msgstr ""
 
 #: includes/user-roles/audio-recorder-role.php:186
-#: includes/user-roles/audio-recorder-role.php:311
+#: includes/user-roles/audio-recorder-role.php:323
 msgid "Custom Recording Page"
 msgstr ""
 
 #: includes/user-roles/audio-recorder-role.php:194
-#: includes/user-roles/audio-recorder-role.php:319
+#: includes/user-roles/audio-recorder-role.php:331
 msgid "-- Default recording page --"
 msgstr ""
 
 #: includes/user-roles/audio-recorder-role.php:202
-#: includes/user-roles/audio-recorder-role.php:327
+#: includes/user-roles/audio-recorder-role.php:339
 msgid "Optional: Choose a published page to redirect this user to on login. Leave the default option selected to use the shared recording page."
 msgstr ""
 
 #: includes/user-roles/audio-recorder-role.php:207
-#: includes/user-roles/audio-recorder-role.php:332
+#: includes/user-roles/audio-recorder-role.php:344
 msgid "Allow New Words"
 msgstr ""
 
 #: includes/user-roles/audio-recorder-role.php:213
-#: includes/user-roles/audio-recorder-role.php:337
+#: includes/user-roles/audio-recorder-role.php:349
 msgid "Allow this user to record brand new words without existing posts or images."
 msgstr ""
 
 #: includes/user-roles/audio-recorder-role.php:218
-#: includes/user-roles/audio-recorder-role.php:342
+msgid "Review text editing"
+msgstr ""
+
+#: includes/user-roles/audio-recorder-role.php:225
+msgid "Allow this user to edit words, recording text and translations during review."
+msgstr ""
+
+#: includes/user-roles/audio-recorder-role.php:230
+#: includes/user-roles/audio-recorder-role.php:354
 msgid "Auto-process Recordings"
 msgstr ""
 
-#: includes/user-roles/audio-recorder-role.php:224
-#: includes/user-roles/audio-recorder-role.php:347
+#: includes/user-roles/audio-recorder-role.php:236
+#: includes/user-roles/audio-recorder-role.php:359
 msgid "Process recordings immediately and publish them after review."
 msgstr ""
 
-#: includes/user-roles/audio-recorder-role.php:227
-#: includes/user-roles/audio-recorder-role.php:350
+#: includes/user-roles/audio-recorder-role.php:239
+#: includes/user-roles/audio-recorder-role.php:362
 msgid "Applies trimming, noise reduction, and loudness normalization in the recording interface so the recorder can review and adjust trim boundaries before saving."
 msgstr ""
 

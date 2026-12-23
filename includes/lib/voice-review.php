@@ -7,6 +7,11 @@ function ll_voice_review_allowed(): bool {
         && !ll_tools_is_young_child_profile();
 }
 
+/** This per-speaker restriction covers content edits, leaving follow-up notes independent. */
+function ll_voice_review_can_edit_text(int $user_id): bool {
+    return $user_id > 0 && get_user_meta($user_id, '_ll_voice_review_text_disabled', true) !== '1';
+}
+
 function ll_voice_review_error(int $status = 503): WP_Error {
     $messages = [
         400 => __('Please check the recording fields and try again.', 'll-tools-text-domain'),
@@ -193,7 +198,7 @@ function ll_voice_review_progress(WP_Term $term, string $after, bool $all, int $
     ];
 }
 
-/** Only return editable fields. Never include IPA or staff review data. */
+/** Return the speaker-facing content only. Never include IPA or staff review data. */
 function ll_voice_review_word(int $word_id, int $set) {
     global $wpdb;
     $speaker = ll_voice_review_speaker_sql();
@@ -240,6 +245,8 @@ function ll_voice_review_word(int $word_id, int $set) {
     ];
     if ($wpdb->last_error !== '') { return ll_voice_review_error(); }
     $word['revision'] = hash('sha256', (string) wp_json_encode([$uid, $set, $word]));
+    // A permission change should not invalidate an in-progress audio review.
+    $word['can_edit_text'] = ll_voice_review_can_edit_text($uid);
     return $word;
 }
 
@@ -250,6 +257,9 @@ function ll_voice_review_patch(array $word, string $json) {
     if (!is_array($input) || !$input || array_diff(array_keys($input), ['title','translation','note','recordings'])
         || (array_key_exists('recordings', $input) && !is_array($input['recordings']))) {
         return ll_voice_review_error(400);
+    }
+    if (empty($word['can_edit_text']) && array_diff(array_keys($input), ['note'])) {
+        return ll_voice_review_error(403);
     }
     $known = array_column($word['recordings'], null, 'id');
     $patch = [];
@@ -287,6 +297,9 @@ function ll_voice_review_patch(array $word, string $json) {
 function ll_voice_review_save(array $word, array $patch) {
     $id = $word['id'];
     $uid = get_current_user_id();
+    if (array_diff(array_keys($patch), ['note']) && !ll_voice_review_can_edit_text($uid)) {
+        return ll_voice_review_error(403);
+    }
     // WordPress can publish a scheduled post during wp_update_post when its
     // release is imminent. Do not let a speaker trigger that transition.
     if ((isset($patch['title']) || isset($patch['translation'])) && get_post_status($id) === 'future'
