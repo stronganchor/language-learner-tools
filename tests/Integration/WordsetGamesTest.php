@@ -1742,6 +1742,160 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
     }
 
+    private function publishGameLesson(int $ws, int $category): int
+    {
+        return self::factory()->post->create([
+            'post_type' => 'll_vocab_lesson', 'post_status' => 'publish',
+            'meta_input' => [LL_TOOLS_VOCAB_LESSON_WORDSET_META => $ws, LL_TOOLS_VOCAB_LESSON_CATEGORY_META => $category],
+        ]);
+    }
+
+    public function test_game_lesson_parameter_distinguishes_an_absent_selection_from_invalid_links(): void
+    {
+        $this->assertNull(ll_tools_wordset_games_requested_category([]));
+        $this->assertSame(123, ll_tools_wordset_games_requested_category(['ll_game_category' => '123']));
+        foreach (['', '0', '-1', '123abc', '1.2', '1e2', ['123'], str_repeat('9', 40)] as $invalid) {
+            $this->assertSame(0, ll_tools_wordset_games_requested_category(['ll_game_category' => $invalid]));
+        }
+    }
+
+    public function test_game_lesson_ajax_uses_only_the_selected_lesson_even_before_study_or_with_progress_elsewhere(): void
+    {
+        $fixture = $this->createGamesFixture(5);
+        $ws = $fixture['wordset_id'];
+        $starter = $this->resolveEffectiveCategoryId($fixture['category_id'], $ws);
+        update_term_meta($ws, 'll_tools_picture_games_starter_category_id', $starter);
+        update_term_meta($ws, 'll_tools_games_starter_category_id', $starter);
+        $lesson = self::factory()->term->create(['taxonomy' => 'word-category', 'name' => 'School colours']);
+        ll_tools_set_category_wordset_owner($lesson, $ws);
+        $this->publishGameLesson($ws, $lesson);
+        update_term_meta($lesson, 'll_quiz_prompt_type', 'audio');
+        update_term_meta($lesson, 'll_quiz_option_type', 'image');
+        $this->setCategoryEnabledGames($lesson, ['space-shooter', 'bubble-pop']);
+        $ids = [];
+        foreach (['Red', 'Blue', 'Green', 'Yellow', 'Orange'] as $name) {
+            $ids[] = $this->createWordWithGameMedia($name, $name, $lesson, $ws, true, ['isolation' => $name]);
+        }
+        // A shared word must be attributed to the chosen lesson for game progress.
+        $shared = $fixture['eligible_word_ids'][0];
+        $ids[] = $shared;
+        wp_set_post_terms($shared, [$lesson], 'word-category', true);
+        update_user_meta($fixture['user_id'], LL_TOOLS_USER_STARRED_META, [$fixture['eligible_word_ids'][1]]);
+        $this->completeLlToolsSimulatedRequest();
+
+        foreach ([0, $fixture['user_id']] as $uid) {
+            wp_set_current_user($uid);
+            $this->assertTrue(ll_tools_wordset_games_can_offer_lesson($ws, $lesson, $uid));
+            $request = function (string $slug = '', string|array|null $category = null) use ($ws, $uid, $lesson): array {
+                $_REQUEST = $_POST = [
+                    'wordset_id' => $ws, 'game_slug' => $slug, 'll_game_category' => $category ?? (string) $lesson,
+                    'nonce' => wp_create_nonce($uid ? 'll_user_study' : 'll_wordset_guest_games_' . $ws),
+                ];
+                try {
+                    return $this->runJsonEndpoint($slug === '' ? 'll_tools_wordset_games_bootstrap_ajax' : 'll_tools_wordset_games_launch_ajax');
+                } finally {
+                    $_REQUEST = $_POST = [];
+                }
+            };
+            $catalog = $request();
+            $this->assertTrue($catalog['success']);
+            $games = $catalog['data']['games'];
+            $this->assertEqualsCanonicalizing(['frog-pond', 'dragon-hatchery', 'bubble-pop', 'space-shooter'], array_keys($games));
+            foreach ($games as $slug => $card) {
+                $this->assertSame(count($ids), $card['available_word_count'], $slug);
+                $this->assertSame([], $card['words']);
+                $launch = $request($slug);
+                $this->assertTrue($launch['success'], $slug);
+                $entry = $launch['data']['game'];
+                $this->assertTrue($entry['launchable']);
+                $this->assertSame([$lesson], $entry['category_ids']);
+                $this->assertEqualsCanonicalizing($ids, array_column($entry['words'], 'id'), $slug);
+                $this->assertSame([$lesson], array_unique(array_column($entry['words'], 'category_id')));
+            }
+            $this->assertFalse($request('frog-pond', [$lesson])['success']);
+            $this->assertFalse($request('frog-pond', $lesson . 'bad')['success']);
+            $this->assertFalse($request('line-up')['success']);
+        }
+    }
+
+    public function test_game_lesson_does_not_expose_protected_lesson_or_fall_back_when_too_small(): void
+    {
+        $fixture = $this->createGamesFixture(5);
+        $ws = $fixture['wordset_id'];
+        $category = self::factory()->term->create(['taxonomy' => 'word-category', 'name' => 'Small group']);
+        ll_tools_set_category_wordset_owner($category, $ws);
+        $this->setCategoryEnabledGames($category, ['bubble-pop']);
+        $post = $this->publishGameLesson($ws, $category);
+        for ($i = 1; $i <= 4; $i++) {
+            $this->createWordWithGameMedia("Small $i", "Small $i", $category, $ws, true, ['isolation' => "Small $i"]);
+        }
+        wp_set_current_user(0);
+        $this->completeLlToolsSimulatedRequest();
+        $this->assertArrayNotHasKey($category, ll_tools_wordset_games_lesson_options($ws, 0));
+        $this->assertFalse(ll_tools_wordset_games_can_offer_lesson($ws, $category));
+        $round = ll_tools_wordset_games_lesson_catalog($ws, 0, $category, 'frog-pond')['frog-pond'];
+        $this->assertFalse($round['launchable']);
+        $this->assertSame([$category], $round['category_ids']);
+        $this->assertSame(4, $round['available_word_count']);
+        wp_update_post(['ID' => $post, 'post_password' => 'class']);
+        $this->completeLlToolsSimulatedRequest();
+        $this->assertSame([], ll_tools_wordset_games_lesson_catalog($ws, 0, $category, 'frog-pond'));
+    }
+
+    public function test_game_lesson_selection_rechecks_visibility_ownership_and_per_game_exclusions(): void
+    {
+        $fixture = $this->createGamesFixture(5);
+        $ws = $fixture['wordset_id'];
+        $uid = $fixture['user_id'];
+        $lesson = $this->resolveEffectiveCategoryId($fixture['category_id'], $ws);
+        update_term_meta($ws, 'll_tools_picture_games_starter_category_id', $lesson);
+        $this->publishGameLesson($ws, $lesson);
+        wp_set_current_user($uid);
+        $foreign = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($foreign, self::factory()->term->create(['taxonomy' => 'wordset']));
+        foreach ([0, $foreign] as $invalid) {
+            $this->assertFalse(ll_tools_wordset_games_can_offer_lesson($ws, $invalid, $uid));
+            $this->assertSame([], ll_tools_wordset_games_lesson_catalog($ws, $uid, $invalid, 'frog-pond'));
+        }
+        $this->assertTrue(ll_tools_wordset_games_lesson_catalog($ws, $uid, $lesson, 'frog-pond')['frog-pond']['launchable']);
+        set_query_var('ll_wordset_view', 'games');
+        $_GET['ll_game_category'] = (string) $lesson;
+        try {
+            $html = ll_tools_render_wordset_page_content($ws);
+            $this->assertStringContainsString('data-ll-game-lesson', $html);
+            $this->assertStringContainsString('value="' . $lesson . '" selected=', $html);
+            $this->assertStringContainsString('data-game-slug="frog-pond"', $html);
+            $this->assertStringNotContainsString('data-game-slug="unscramble"', $html);
+            $_GET['ll_game_category'] = 'wrong';
+            $this->assertStringNotContainsString('data-game-slug="frog-pond"', ll_tools_render_wordset_page_content($ws));
+        } finally {
+            unset($_GET['ll_game_category']);
+            set_query_var('ll_wordset_view', '');
+        }
+        ll_tools_save_user_study_goals(['ignored_category_ids' => [$lesson]], $uid);
+        $this->completeLlToolsSimulatedRequest();
+        $this->assertFalse(ll_tools_wordset_games_can_offer_lesson($ws, $lesson, $uid));
+        $this->assertSame([], ll_tools_wordset_games_lesson_catalog($ws, $uid, $lesson, 'frog-pond'));
+        wp_set_current_user(0);
+        $this->setCategoryEnabledGames($lesson, ['space-shooter']);
+        $this->assertSame(['space-shooter'], array_keys(ll_tools_wordset_games_lesson_catalog($ws, 0, $lesson)));
+        foreach (['frog-pond', 'dragon-hatchery', 'bubble-pop'] as $slug) {
+            $this->assertSame([], ll_tools_wordset_games_lesson_catalog($ws, 0, $lesson, $slug));
+        }
+        $this->setCategoryEnabledGames($lesson, []);
+        $this->assertFalse(ll_tools_wordset_games_can_offer_lesson($ws, $lesson));
+        $this->assertSame([], ll_tools_wordset_games_lesson_catalog($ws, 0, $lesson));
+        $this->setCategoryEnabledGames($lesson, ['bubble-pop']);
+        // Copies inherit their source's visibility. The per-copy override is authoritative here.
+        $source = ll_tools_get_category_isolation_source_id($lesson);
+        update_term_meta($lesson, $source && $source !== $lesson
+            ? LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY : LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'private');
+        $this->completeLlToolsSimulatedRequest();
+        $this->assertTrue(ll_tools_is_category_private($lesson));
+        $this->assertFalse(ll_tools_wordset_games_can_offer_lesson($ws, $lesson));
+        $this->assertSame([], ll_tools_wordset_games_lesson_catalog($ws, 0, $lesson, 'frog-pond'));
+    }
+
     public function test_bingol_frog_pond_broadens_only_the_default_starter_to_level_one_picture_lessons(): void
     {
         $fixture = static fn(array $data): array => ['term_id' => 7970] + $data;

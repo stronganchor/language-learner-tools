@@ -179,6 +179,7 @@ if (have_posts()) {
         : '';
     $lesson_activity_settings = ll_tools_get_vocab_lesson_activity_settings($post_id);
     $lesson_modes = ll_tools_get_vocab_lesson_available_modes($post_id);
+    $lesson_games_url = ll_tools_get_vocab_lesson_games_url($post_id);
     $embedded_mode = ll_tools_get_vocab_lesson_embedded_mode($post_id);
     $embedded_url = $embedded_mode !== '' ? ll_tools_get_vocab_lesson_activity_embed_url($post_id, $embedded_mode) : '';
     $has_print_settings = $embedded_mode === '' && is_string($print_form_action) && $print_form_action !== '';
@@ -598,6 +599,12 @@ if (have_posts()) {
                             </svg>
                         </span>
                         <span class="ll-vocab-lesson-back__label"><?php echo esc_html($wordset_name !== '' ? $wordset_name : __('Word set', 'll-tools-text-domain')); ?></span>
+                    </a>
+                <?php endif; ?>
+                <?php if ($lesson_games_url !== '' || $can_manage_category_settings) : ?>
+                    <a class="ll-vocab-lesson-games" <?php if ($lesson_games_url !== '') : ?>href="<?php echo esc_url($lesson_games_url); ?>"<?php else : ?>hidden<?php endif; ?>>
+                        <?php echo ll_tools_wordset_games_render_page_icon('ll-vocab-lesson-games__icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                        <span><?php echo esc_html__('Games', 'll-tools-text-domain'); ?></span>
                     </a>
                 <?php endif; ?>
                 <?php if (is_user_logged_in() && (ll_tools_child_profile_allows_stars() || $can_transcribe)) : ?>

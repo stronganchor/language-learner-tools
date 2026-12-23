@@ -43,11 +43,47 @@ final class VocabLessonActivitiesTest extends LL_Tools_TestCase
     public function test_defaults_keep_overview_but_no_audio_hides_listen(): void
     {
         $f = $this->fixture();
+        $this->assertSame('', ll_tools_get_vocab_lesson_games_url($f['lesson']));
         $this->assertSame('', ll_tools_get_vocab_lesson_embedded_mode($f['lesson']));
         $this->assertContains('learning', ll_tools_get_vocab_lesson_activity_settings($f['lesson'])['enabled_modes']);
         $this->assertContains('practice', ll_tools_get_vocab_lesson_available_modes($f['lesson']));
         $this->assertNotContains('listening', ll_tools_get_vocab_lesson_available_modes($f['lesson']));
         $this->assertNotContains('self-check', ll_tools_get_vocab_lesson_available_modes($f['lesson']));
+    }
+
+    public function test_guest_gets_one_link_to_the_wordsets_games_for_this_picture_lesson(): void
+    {
+        $f = $this->fixture();
+        update_term_meta($f['category'], 'll_quiz_prompt_type', 'audio');
+        update_term_meta($f['category'], 'll_quiz_option_type', 'image');
+        update_term_meta($f['category'], LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY, ['bubble-pop']);
+        update_term_meta($f['wordset'], 'll_tools_picture_games_starter_category_id', $f['category']);
+        $words = get_objects_in_term($f['category'], 'word-category');
+        foreach ($words as $word) {
+            if (get_post_type($word) !== 'words') { continue; }
+            $image = self::factory()->post->create([
+                'post_type' => 'attachment', 'post_mime_type' => 'image/jpeg', 'post_status' => 'inherit',
+            ]);
+            update_post_meta($image, '_wp_attached_file', '2026/12/lesson-' . $word . '.jpg');
+            set_post_thumbnail($word, $image);
+            $clip = self::factory()->post->create([
+                'post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $word,
+            ]);
+            wp_set_object_terms($clip, ['isolation'], 'recording_type');
+            update_post_meta($clip, 'audio_file_path', '/wp-content/uploads/lesson-' . $word . '.mp3');
+            update_post_meta($clip, 'recording_text', get_the_title($word));
+        }
+        wp_set_current_user(0);
+        $this->go_to('/?post_type=ll_vocab_lesson&p=' . $f['lesson']);
+        ob_start();
+        include LL_TOOLS_BASE_PATH . '/templates/vocab-lesson-template.php';
+        $html = (string) ob_get_clean();
+        $base = ll_tools_get_wordset_page_view_url(get_term($f['wordset'], 'wordset'), 'games');
+        $url = add_query_arg('ll_game_category', $f['category'], $base);
+        $this->assertSame(1, substr_count($html, 'class="ll-vocab-lesson-games" href="' . esc_url($url) . '"'));
+        $this->assertStringContainsString('class="ll-vocab-lesson-games__icon"', $html);
+        update_term_meta($f['category'], LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY, []);
+        $this->assertSame('', ll_tools_get_vocab_lesson_games_url($f['lesson']));
     }
 
     public function test_self_check_needs_reviewed_isolation_audio_in_the_lesson_and_must_be_enabled(): void

@@ -12588,6 +12588,41 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     margin-bottom: 24px;
 }
 
+.ll-wordset-games-page label.ll-wordset-games-lesson {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 18px;
+    margin: 0 0 14px;
+    padding: 0 16px;
+    min-width: 0;
+}
+
+.ll-wordset-games-page .ll-wordset-games-lesson select {
+    flex: 1 1 16rem;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 32rem;
+    min-height: 44px;
+    height: auto;
+    padding: 8px 12px;
+    appearance: auto;
+    background: #fff;
+    border: 1px solid var(--ll-games-line);
+    border-radius: 12px;
+    color: var(--ll-games-ink);
+    font: inherit;
+    font-size: max(16px, 1rem);
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+
+.ll-wordset-games-page .ll-wordset-games-lesson select:focus-visible {
+    outline: 2px solid var(--ll-games-ink);
+    outline-offset: 2px;
+}
+
 .ll-wordset-games-length {
     display: flex;
     flex-wrap: wrap;

@@ -2,6 +2,7 @@
 // /includes/pages/wordset-games.php
 if (!defined('WPINC')) { die; }
 require_once dirname(__DIR__) . '/lib/wordset-game-progress.php';
+require_once dirname(__DIR__) . '/lib/wordset-game-lessons.php';
 
 function ll_tools_wordset_games_loading_indicator(): string {
     return '<span class="ll-game-loading-indicator" aria-hidden="true">' . ll_tools_wordset_games_render_page_icon() . '</span>';
@@ -535,7 +536,8 @@ function ll_tools_wordset_games_get_speaking_hidden_notice(int $wordset_id, int 
 function ll_tools_wordset_games_categories_for_wordset(
     int $wordset_id,
     ?bool &$complete = null,
-    ?string &$source_operation = null
+    ?string &$source_operation = null,
+    int $min_picture_words = 0
 ): array {
     global $wpdb;
 
@@ -551,7 +553,8 @@ function ll_tools_wordset_games_categories_for_wordset(
     $category_ids = ll_tools_wordset_games_category_ids_for_wordset(
         $wordset_id,
         $category_ids_complete,
-        $category_ids_operation
+        $category_ids_operation,
+        $min_picture_words
     );
     if (!$category_ids_complete) {
         $complete = false;
@@ -664,7 +667,8 @@ function ll_tools_wordset_games_categories_for_wordset(
 function ll_tools_wordset_games_category_ids_for_wordset(
     int $wordset_id,
     ?bool &$complete = null,
-    ?string &$source_operation = null
+    ?string &$source_operation = null,
+    int $min_picture_words = 0
 ): array {
     global $wpdb;
 
@@ -700,6 +704,21 @@ function ll_tools_wordset_games_category_ids_for_wordset(
         'publish'
     );
 
+    if ($min_picture_words > 0) {
+        // Cheap upper bound for the lesson picker. Check actual media, child
+        // restrictions and caption conflicts only for the selected lesson.
+        $sql .= $wpdb->prepare(
+            " AND EXISTS (SELECT 1 FROM {$wpdb->postmeta} image_ref
+                           WHERE image_ref.post_id = p.ID
+                             AND image_ref.meta_key IN ('_thumbnail_id', '_ll_autopicked_image_id')
+                             AND CAST(image_ref.meta_value AS UNSIGNED) > 0)
+              AND EXISTS (SELECT 1 FROM {$wpdb->posts} audio
+                           WHERE audio.post_parent = p.ID AND audio.post_type = 'word_audio' AND audio.post_status = 'publish')
+              GROUP BY category_tt.term_id HAVING COUNT(DISTINCT p.ID) >= %d",
+            $min_picture_words
+        );
+    }
+
     $wpdb->last_error = '';
     $category_ids = $wpdb->get_col($sql);
     $query_failed = (string) $wpdb->last_error !== '';
@@ -721,7 +740,8 @@ function ll_tools_wordset_games_visible_categories(
     string $game_slug = '',
     ?bool &$complete = null,
     ?string &$source_operation = null,
-    ?array $offline_category_ids = null
+    ?array $offline_category_ids = null,
+    int $min_picture_words = 0
 ): array {
     $complete = true;
     $source_operation = '';
@@ -735,7 +755,8 @@ function ll_tools_wordset_games_visible_categories(
     $categories_payload = ll_tools_wordset_games_categories_for_wordset(
         $wordset_id,
         $complete,
-        $source_operation
+        $source_operation,
+        $min_picture_words
     );
     if (!$complete) {
         return [];
@@ -3586,16 +3607,20 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
     array $recent_word_ids = [],
     ?array $cycle_word_ids = null,
     bool $starter_only = false,
-    int $picture_starter_id = 0
+    int $picture_starter_id = 0,
+    ?array $game_lesson = null
 ): array {
     $uid = $offline_category_ids === null ? (int) ($user_id ?: get_current_user_id()) : 0;
-    $categories = ll_tools_wordset_games_visible_categories(
+    // A lesson row has already passed visibility, ownership and game checks in
+    // ll_tools_wordset_games_lesson_options(). Never accept a client-provided row.
+    $complete = true;
+    $categories = $game_lesson !== null ? [$game_lesson] : ll_tools_wordset_games_visible_categories(
         $wordset_id, $uid, $picture_starter_id ? 'frog-pond' : $game_slug, $complete, $operation, $offline_category_ids
     );
     $use_progress = false;
     $cycle_enabled = $game_slug === 'bubble-pop' && $offline_category_ids === null && $uid > 0 && $cycle_word_ids !== null;
     $cycle_source_complete = $complete;
-    if ($offline_category_ids === null && $categories) {
+    if ($game_lesson === null && $offline_category_ids === null && $categories) {
         $scope = $starter_only
             ? ['has_progress' => false, 'starter_category_id' => ll_tools_wordset_games_starter_category_id($wordset_id, $scope_complete)]
             : ll_tools_wordset_games_progress_scope($wordset_id, $uid, $scope_complete);
@@ -3702,6 +3727,7 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
         }
     }
     $source = $use_progress ? ($has_mastered ? 'studied_mastered' : 'studied') : 'starter';
+    if ($game_lesson !== null) { $source = 'lesson'; }
     $plan = [
         'minimum_word_count' => ll_tools_wordset_games_min_word_count(),
         'pool_source' => $source . '_deferred_count',
@@ -7220,8 +7246,11 @@ function ll_tools_wordset_games_build_launch_entry(
 
 function ll_tools_wordset_games_bootstrap_ajax(): void {
     [$wordset_id] = ll_tools_wordset_games_validate_catalog_request();
-    $include_native_speaking = ($_POST['browser_speaking_only'] ?? '') !== '1';
-    $games = ll_tools_wordset_games_build_catalog($wordset_id, get_current_user_id(), false, null, $include_native_speaking);
+    $lesson = ll_tools_wordset_games_requested_category($_POST);
+    $include_native_speaking = $lesson === null && ($_POST['browser_speaking_only'] ?? '') !== '1';
+    $games = $lesson === null
+        ? ll_tools_wordset_games_build_catalog($wordset_id, get_current_user_id(), false, null, $include_native_speaking)
+        : ll_tools_wordset_games_lesson_catalog($wordset_id, get_current_user_id(), $lesson);
     $lineup_entry = isset($games['line-up']) && is_array($games['line-up']) ? $games['line-up'] : null;
     if (is_array($lineup_entry) && array_key_exists('source_complete', $lineup_entry) && empty($lineup_entry['source_complete'])) {
         ll_tools_wordset_games_send_lineup_source_incomplete_error();
@@ -7303,7 +7332,12 @@ function ll_tools_wordset_games_launch_ajax(): void {
             ], 400);
         }
     }
-    $entry = ll_tools_wordset_games_build_launch_entry($game_slug, $wordset_id, $user_id, $recent_word_ids, $cycle_word_ids);
+    $lesson = ll_tools_wordset_games_requested_category($_POST);
+    $entry = $lesson === null
+        ? ll_tools_wordset_games_build_launch_entry($game_slug, $wordset_id, $user_id, $recent_word_ids, $cycle_word_ids)
+        : (ll_tools_wordset_games_lesson_catalog(
+            $wordset_id, $user_id, $lesson, $game_slug, $recent_word_ids, $cycle_word_ids
+        )[$game_slug] ?? null);
     if (!is_array($entry)) {
         wp_send_json_error(['message' => __('Game is unavailable right now.', 'll-tools-text-domain')], 404);
     }

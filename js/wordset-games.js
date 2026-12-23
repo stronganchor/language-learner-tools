@@ -1027,7 +1027,8 @@
 
     function getBubblePromptStorageKey(ctx) {
         const scope = ctx.progressStorageScope || (ctx.offlineMode ? 'offline' : (!ctx.isLoggedIn ? 'guest' : ''));
-        return ctx.wordsetId && scope ? 'll-wordset-bubble-recent:' + ctx.wordsetId + ':' + scope : '';
+        const lesson = ctx.lessonCategoryId ? ':lesson-' + ctx.lessonCategoryId : '';
+        return ctx.wordsetId && scope ? 'll-wordset-bubble-recent:' + ctx.wordsetId + ':' + scope + lesson : '';
     }
 
     function getBubbleCycle(ctx) {
@@ -4668,6 +4669,7 @@
             nonce: ctx.nonce || ctx.publicGamesNonce,
             wordset_id: ctx.wordsetId,
             game_slug: normalizedSlug,
+            ...(ctx.lessonCategoryId != null ? { ll_game_category: ctx.lessonCategoryId } : {}),
             ...(cycle ? {
                 bubble_cycle_word_ids: Array.from(excluded).join(','),
                 ...(cycle.shown.length ? {
@@ -9450,6 +9452,7 @@
             action: ctx.bootstrapAction,
             nonce: ctx.nonce || ctx.publicGamesNonce,
             wordset_id: ctx.wordsetId,
+            ...(ctx.lessonCategoryId != null ? { ll_game_category: ctx.lessonCategoryId } : {}),
             ...(ctx.browserSpeakingOnly ? { browser_speaking_only: '1' } : {})
         }, ctx.catalogRequestTimeoutMs).done(function (response) {
             if (!isCurrent()) return;
@@ -12970,6 +12973,18 @@
                 });
             }
         }
+        ctx.$page.on('change' + MODULE_NS, '[data-ll-game-lesson]', function () {
+            // Navigation keeps the choice shareable and starts with fresh launch and replay state.
+            const url = new URL(root.location.href);
+            url.hash = '';
+            url.searchParams.delete('ll_game');
+            url.searchParams.delete('ll_demo');
+            if (this.value) url.searchParams.set('ll_game_category', this.value);
+            else url.searchParams.delete('ll_game_category');
+            // Back may restore this document from memory with its old deck.
+            this.selectedIndex = Math.max(0, Array.from(this.options).findIndex(option => option.defaultSelected));
+            root.location.assign(url.href);
+        });
         ctx.$page.on('click' + MODULE_NS, '[data-ll-wordset-game-launch]', function (event) {
             event.preventDefault();
             const slug = normalizeGameSlug($(this).closest('[data-ll-wordset-game-card]').attr('data-game-slug') || '');
@@ -13504,6 +13519,7 @@
             rootEl: rootEl,
             $page: $page,
             $gamesRoot: $gamesRoot,
+            lessonCategoryId: gamesCfg.lessonCategoryId ?? null,
             directPictureGame: directPictureGame,
             preReader: gamesCfg.preReader === true,
             allowIpa: gamesCfg.allowIpa !== false,
@@ -13791,7 +13807,7 @@
         }
         renderAllCatalogCards(ctx, null, !!(ctx.isLoggedIn || ctx.publicGamesNonce || ctx.offlineMode));
 
-        const slug = handoff.get('ll_level_game');
+        const slug = ctx.lessonCategoryId == null ? handoff.get('ll_level_game') : null;
         if (slug === SPEAKING_PRACTICE_GAME_SLUG) {
             const back = wordsetExitLink(ctx, 'game-over');
             if (back && !ctx.offlineMode) {

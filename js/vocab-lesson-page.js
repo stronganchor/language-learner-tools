@@ -142,6 +142,9 @@
     }
 
     function applySavedLessonActivities(data) {
+        if (typeof data.games_url === 'string') {
+            $('.ll-vocab-lesson-games').attr('href', data.games_url || null).prop('hidden', !data.games_url);
+        }
         if (!Array.isArray(data.available_modes) || !activityCfg.embedBase) { return; }
         const modes = data.available_modes;
         const embedded = data.embedded_mode || '';

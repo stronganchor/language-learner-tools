@@ -175,7 +175,8 @@ function ll_tools_gender_game_pilot(WP_Term $wordset): array {
 }
 
 function ll_tools_gender_game_requested(): bool {
-    return ll_tools_get_wordset_page_view() === 'games' && ($_GET['ll_game'] ?? '') === 'listen-for-gender';
+    return ll_tools_get_wordset_page_view() === 'games' && !array_key_exists('ll_game_category', $_GET)
+        && ($_GET['ll_game'] ?? '') === 'listen-for-gender';
 }
 
 function ll_tools_gender_game_catalogue_category_deck(WP_Term $wordset, int $category_id): array {

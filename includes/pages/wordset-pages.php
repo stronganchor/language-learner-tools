@@ -27826,8 +27826,11 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             $wordset_script->deps[] = $transcription_handle;
         }
     }
-    $zipa_catalog_pending = $view === 'games' && ll_tools_zipa_enqueue_games($wordset_id);
-    $busy_pictures = $view === 'games' ? ll_tools_busy_pictures_frontend_catalog($wordset_id) : [];
+    $game_lesson = $view === 'games' ? ll_tools_wordset_games_requested_category($_GET) : null;
+    $game_lessons = $view === 'games' ? ll_tools_wordset_games_lesson_options($wordset_id, get_current_user_id()) : [];
+    $course_games = $view === 'games' && $game_lesson === null;
+    $zipa_catalog_pending = $course_games && ll_tools_zipa_enqueue_games($wordset_id);
+    $busy_pictures = $course_games ? ll_tools_busy_pictures_frontend_catalog($wordset_id) : [];
     ll_tools_busy_pictures_enqueue($busy_pictures);
     $games_catalog = [];
     $show_games_preview = $show_games_link && $show_title && !$young_home;
@@ -27849,6 +27852,10 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         $games_catalog = $is_study_user || !is_user_logged_in()
             ? ll_tools_wordset_games_shell_catalog($include_native_speaking, wordset_id: $wordset_id)
             : ll_tools_wordset_games_base_catalog(wordset_id: $wordset_id);
+        if ($game_lesson !== null) {
+            $games_catalog = $game_lessons[$game_lesson]['cards'] ?? [];
+            $visible_category_ids = $games_catalog ? [$game_lesson] : [];
+        }
     }
     $games_frontend_config = ($has_games_runtime && function_exists('ll_tools_get_wordset_games_frontend_config'))
         ? ll_tools_get_wordset_games_frontend_config($wordset_id)
@@ -27872,6 +27879,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     $localized_games = $has_games_runtime
         ? array_merge($games_frontend_config, [
             'catalog' => $games_catalog,
+            'lessonCategoryId' => $game_lesson,
             'directPictureGame' => $young_picture_game,
             'canManageSettings' => $can_manage_wordset_content,
             'speakingSettingsUrl' => $speaking_settings_url,
@@ -27926,7 +27934,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         wp_scripts()->registered['ll-wordset-games-js']->deps[] = 'll-hungry-monsters';
         $localized_games['hungryMonsters'] = ll_tools_hungry_monsters_config();
     }
-    if ($picture_starter && $has_games_runtime) {
+    if ($picture_starter && ($young_picture_game || ($view === 'games' && isset($games_catalog['dragon-hatchery'])))) {
         ll_enqueue_asset_by_timestamp('/js/dragon-hatchery.js', 'll-dragon-hatchery', [], true);
         wp_scripts()->registered['ll-wordset-games-js']->deps[] = 'll-dragon-hatchery';
         $localized_games['dragonHatchery'] = [
@@ -28804,7 +28812,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             <?php endif; ?>
         <?php elseif ($view === 'games') : ?>
             <?php
-            $gender_game_embedded = !empty(ll_tools_gender_game_pilot($wordset_term));
+            $gender_game_embedded = $course_games && !empty(ll_tools_gender_game_pilot($wordset_term));
             if ($gender_game_embedded) {
                 echo '<div data-ll-gender-catalogue>';
             }
@@ -28844,7 +28852,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
 })();
 JS
             , [
-                'data-ll-level-game-slugs' => implode(',', ll_tools_wordset_level_game_slugs()),
+                'data-ll-level-game-slugs' => $course_games ? implode(',', ll_tools_wordset_level_game_slugs()) : '',
                 'data-wordset-id' => $wordset_id,
                 'data-ajax-url' => $is_study_user ? admin_url('admin-ajax.php') : '',
                 'data-timeout' => $games_frontend_config['launchRequestTimeoutMs'],
@@ -28857,7 +28865,9 @@ JS
                 'is_study_user' => $is_study_user,
                 'back_url' => $back_url,
                 'catalog_pending' => true,
-                'include_picture_parts' => true,
+                'include_picture_parts' => $course_games,
+                'lesson_options' => array_map(static fn(array $lesson) => $lesson['label'], $game_lessons),
+                'game_lesson' => $game_lesson,
             ]);
             if ($gender_game_embedded) {
                 echo '</div><dialog id="ll-gender-game" class="ll-wordset-page ll-gender-game" data-ll-gender-embedded></dialog>';
@@ -30276,6 +30286,8 @@ function ll_tools_render_wordset_games_shell(array $args): string {
     $speaking_hidden_notice = !$zipa_catalog && is_array($args['speaking_hidden_notice'] ?? null)
         ? $args['speaking_hidden_notice']
         : [];
+    $lesson_options = $args['lesson_options'] ?? [];
+    $game_lesson = $args['game_lesson'] ?? null;
     $young_direct = !empty($args['young_direct']);
     $direct_with_text = $young_direct && !empty($args['direct_with_text']);
     $is_study_user = !empty($args['is_study_user']);
@@ -30325,6 +30337,20 @@ function ll_tools_render_wordset_games_shell(array $args): string {
 
         <section class="ll-wordset-games-page"<?php if (!$preview_only) : ?> data-ll-wordset-games-root<?php endif; ?><?php if ($young_direct) : ?> data-ll-young-game-run="<?php echo $direct_with_text ? 'text' : ''; ?>"<?php endif; ?>>
             <?php if (!$young_direct) : ?>
+            <?php if ($lesson_options || $game_lesson !== null) : ?>
+                <label class="ll-wordset-games-lesson">
+                    <span class="ll-wordset-games-length__label"><?php esc_html_e('Choose a lesson', 'll-tools-text-domain'); ?></span>
+                    <select data-ll-game-lesson autocomplete="off">
+                        <option value=""><?php esc_html_e('Automatic', 'll-tools-text-domain'); ?></option>
+                        <?php if ($game_lesson !== null && !isset($lesson_options[$game_lesson])) : ?>
+                            <option disabled selected><?php esc_html_e('Game is unavailable right now.', 'll-tools-text-domain'); ?></option>
+                        <?php endif; ?>
+                        <?php foreach ($lesson_options as $id => $label) : ?>
+                            <option value="<?php echo esc_attr((string) $id); ?>"<?php selected($game_lesson, $id); ?>><?php echo esc_html($label); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+            <?php endif; ?>
             <section
                 class="ll-wordset-games-length"
                 data-ll-wordset-game-length-picker
@@ -30364,9 +30390,9 @@ function ll_tools_render_wordset_games_shell(array $args): string {
             <div class="ll-wordset-games-catalog" data-ll-wordset-games-catalog>
                 <?php if ($busy_pictures) { ll_tools_busy_pictures_render_card($busy_pictures); } ?>
                 <?php if ($busy_pictures && !$young_direct && !$preview_only) { ll_tools_busy_pictures_render_3d_card((int) $wordset_term->term_id); } ?>
-                <?php $private_demos = !$preview_only && !$young_direct && !$as_modal && ll_tools_game_demos_allowed($wordset_term); ?>
+                <?php $private_demos = $game_lesson === null && !$preview_only && !$young_direct && !$as_modal && ll_tools_game_demos_allowed($wordset_term); ?>
                 <?php if ($show_picture_parts && !$private_demos) { ll_tools_render_picture_parts_card((int) $wordset_term->term_id); } ?>
-                <?php if (!$preview_only) { ll_tools_gender_game_render_card($wordset_term); } ?>
+                <?php if ($game_lesson === null && !$preview_only) { ll_tools_gender_game_render_card($wordset_term); } ?>
                 <?php foreach ($games_catalog as $game_slug => $game_row) : ?>
                     <?php if (!is_array($game_row)) { continue; } ?>
                     <?php

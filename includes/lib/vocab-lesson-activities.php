@@ -113,6 +113,20 @@ function ll_tools_get_vocab_lesson_embedded_mode(int $lesson_id): string {
     return in_array($settings['embedded_mode'], $available, true) ? $settings['embedded_mode'] : (string) ($available[0] ?? $settings['embedded_mode']);
 }
 
+/** Keep the category ID in the link even when the lesson title is translated. */
+function ll_tools_get_vocab_lesson_games_url(int $lesson_id): string {
+    $wordset_id = (int) get_post_meta($lesson_id, LL_TOOLS_VOCAB_LESSON_WORDSET_META, true);
+    $category_id = (int) get_post_meta($lesson_id, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, true);
+    if (get_post_status($lesson_id) !== 'publish' || ll_tools_vocab_lesson_is_preview_only($lesson_id)
+        || !ll_tools_vocab_lesson_activity_context_is_accessible($lesson_id, $category_id, $wordset_id)
+        || !ll_tools_wordset_games_can_offer_lesson($wordset_id, $category_id)) {
+        return '';
+    }
+    $wordset = get_term($wordset_id, 'wordset');
+    if (!$wordset instanceof WP_Term || $wordset->slug === '') { return ''; }
+    return add_query_arg('ll_game_category', $category_id, ll_tools_get_wordset_page_view_url($wordset, 'games'));
+}
+
 function ll_tools_get_vocab_lesson_activity_embed_url(int $lesson_id, string $mode): string {
     $category = get_term((int) get_post_meta($lesson_id, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, true), 'word-category');
     $wordset = get_term((int) get_post_meta($lesson_id, LL_TOOLS_VOCAB_LESSON_WORDSET_META, true), 'wordset');

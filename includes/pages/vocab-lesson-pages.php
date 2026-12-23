@@ -7394,6 +7394,8 @@ function ll_tools_save_vocab_lesson_category_settings_ajax_handler(): void {
         'category_id' => $category_id,
         'revision' => max(0, (int) ($result['revision'] ?? 0)),
         'result' => (string) ($result['result'] ?? 'saved'),
+        'games_url' => in_array($delete_result_status, ['deleted', 'deleting'], true)
+            ? '' : ll_tools_get_vocab_lesson_games_url($lesson_id),
         'redirect_url' => $redirect_url,
     ]);
 }

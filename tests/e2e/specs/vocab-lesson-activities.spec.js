@@ -24,6 +24,7 @@ async function mount(page, embedded = false, options = {}) {
   });
   await page.goto('https://lesson.test/lesson');
   await page.setContent(`<main class="ll-vocab-lesson-page" data-ll-vocab-lesson>
+    <a class="ll-vocab-lesson-games" hidden>Games</a>
     <div class="ll-vocab-lesson-category-settings">
       <button class="ll-vocab-lesson-category-settings-trigger" aria-expanded="false">Category</button>
       <form class="ll-vocab-lesson-category-settings-panel" aria-hidden="false">
@@ -70,6 +71,7 @@ async function mount(page, embedded = false, options = {}) {
           d.resolve({ success: true, data: {
             revision: window.saves.length,
             available_modes: enabled,
+            games_url: window.savedGamesUrl,
             activity_settings: { enabled_modes: enabled, embedded_mode: mode },
             embedded_mode: mode,
             embedded_url: mode ? 'https://lesson.test/embed/exercise/?wordset=hebrew&ll_context=vocab_lesson&lesson_id=91&mode=' + mode : ''
@@ -107,6 +109,26 @@ async function mount(page, embedded = false, options = {}) {
   }
   return activityRequests;
 }
+
+test('saving lesson settings updates the Games link independently of quiz modes', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await mount(page);
+  const link = page.locator('a.ll-vocab-lesson-games');
+  await expect(link).toBeHidden();
+  const url = 'https://lesson.test/hebrew/games/?ll_game_category=73';
+  await page.evaluate(value => { window.savedGamesUrl = value; }, url);
+  await page.selectOption('[name="ll_vocab_lesson_embedded_mode"]', 'practice');
+  await expect(link).toHaveAttribute('href', url);
+  await expect(link).toBeVisible();
+  await expect(page.locator('.ll-vocab-lesson-modes')).toBeHidden();
+  await link.focus();
+  await expect(link).toBeFocused();
+  expect(await link.evaluate(el => el.offsetHeight)).toBeGreaterThanOrEqual(44);
+  await page.evaluate(() => { window.savedGamesUrl = ''; });
+  await page.selectOption('[name="ll_vocab_lesson_embedded_mode"]', '');
+  await expect(link).toBeHidden();
+  await expect(link).not.toHaveAttribute('href');
+});
 
 test('initial embedded lesson loads its child activity directly at the canonical URL', async ({ page }) => {
   const activityRequests = await mount(page, true);

@@ -2461,8 +2461,10 @@ test('picture game checks the selected prompt audio before deciding if its optio
 
 for (const showWords of [false, true]) {
   test(`Frog Pond opens from a guest link, preserves practice conflicts and returns to Games (words ${showWords})`, async ({page}) => {
-    await openCatalogHistoryEntry(page, '/games/?keep=1&ll_game=frog-pond');
+    const lesson = showWords ? '&ll_game_category=78' : '';
+    await openCatalogHistoryEntry(page, '/games/?keep=1' + lesson + '&ll_game=frog-pond');
     const cfg = buildGamesConfig(false);
+    if (showWords) cfg.games.lessonCategoryId = 78;
     cfg.games.catalog = {'frog-pond': {title: 'Frog Pond'}};
     cfg.games.frogPond = {assets: '/plugin/', text: {title: 'Frog Pond', gameOver: 'Game over'}, showWords};
     const words = buildSpaceShooterWords();
@@ -2475,7 +2477,9 @@ for (const showWords of [false, true]) {
     for (const content of [jquerySource, optionConflictsSource, wordsetGamesSource]) await page.addScriptTag({content});
     await page.evaluate(({cfg, words}) => {
       const game = {slug: 'frog-pond', launchable: true, available_word_count: words.length, minimum_word_count: 5, launch_word_cap: 60};
+      window.lessonRequests = [];
       window.jQuery.post = (_, body) => {
+        window.lessonRequests.push(body.ll_game_category ?? null);
         const response = window.jQuery.Deferred();
         if (body.action === cfg.games.bootstrapAction) {
           response.resolve({success: true, data: {games: {'frog-pond': {...game, payload_deferred: true}}}});
@@ -2505,8 +2509,17 @@ for (const showWords of [false, true]) {
     });
     await page.goBack();
     await expect.poll(() => page.evaluate(() => window.pond)).toBeNull();
-    await expect(page).toHaveURL(/games\/\?keep=1$/);
+    await expect(page).toHaveURL('https://catalog-games.example.test/games/?keep=1' + lesson);
+    expect(await page.evaluate(() => window.lessonRequests.slice(0, 2))).toEqual(showWords ? [78, 78] : [null, null]);
     await expect(gameLaunchButton(page, 'frog-pond')).toBeEnabled();
+    const next = 'https://catalog-games.example.test/games/?keep=1' + (showWords ? '' : '&ll_game_category=79');
+    await page.route(next, route => route.fulfill({ contentType: 'text/html', body: '<body></body>' }));
+    await page.locator('[data-ll-wordset-games-root]').evaluate((node, scoped) => {
+      node.insertAdjacentHTML('afterbegin', '<select data-ll-game-lesson><option value="">Automatic</option><option value="78">Colors</option><option value="79">Family</option></select>');
+      node.querySelector('select').value = scoped ? '78' : '';
+    }, showWords);
+    await page.locator('[data-ll-game-lesson]').selectOption(showWords ? '' : '79');
+    await expect(page).toHaveURL(next);
   });
 }
 
