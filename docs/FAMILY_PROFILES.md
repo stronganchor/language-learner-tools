@@ -123,6 +123,15 @@ levels, including an incorrect or “I don’t know” answer. A later round can
 earn another point for the same word. In Listen, the first fully played round
 earns one point for that activity. Playing more rounds or looping the playlist
 in the same activity keeps that total at one.
+
+Listen sends a separate `listening_activity` event for that point. New
+events include the lesson ID when the active course identifies it uniquely.
+Older tabs may retry a saved event with only the lesson name. On sites with
+isolated courses, look up that name only within the event's course. A missing
+or ambiguous match leaves the point at course level. A failed database read
+keeps the event queued for retry. Replaying the same event ID earns no
+additional point. Word exposure uses its own `category_study` event.
+
 Open the coin to see the family ranking. The highest positive score earns a
 crown on the profile badge. Profiles tied for first share the crown.
 The coin badge counts up and pulses for adults and children ages 5 and up

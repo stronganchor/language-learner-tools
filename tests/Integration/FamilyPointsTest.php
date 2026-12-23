@@ -216,6 +216,84 @@ final class FamilyPointsTest extends LL_Tools_TestCase
         $this->assertSame([], ll_tools_get_user_category_progress($child));
     }
 
+    public function test_queued_listening_credit_uses_the_current_courses_own_lesson_and_can_finish_syncing(): void
+    {
+        global $wpdb;
+        $this->assertTrue(ll_tools_install_user_progress_schema());
+        update_option(LL_TOOLS_WORDSET_ISOLATION_ENABLED_OPTION, '0', false);
+        $user = self::factory()->user->create(['role' => 'subscriber']);
+        $course = self::factory()->term->create(['taxonomy' => 'wordset', 'slug' => 'listen-target']);
+        $name = 'Listen Vehicles';
+        $source = self::factory()->term->create(['taxonomy' => 'word-category', 'name' => $name, 'slug' => 'listen-vehicles']);
+        $owned = wp_insert_term($name, 'word-category', [
+            'slug' => ll_tools_build_isolated_category_slug('listen-vehicles', $course),
+        ]);
+        $this->assertIsArray($owned);
+        $lesson = (int) $owned['term_id'];
+        ll_tools_set_category_wordset_owner($lesson, $course, $lesson);
+        update_option(LL_TOOLS_WORDSET_ISOLATION_ENABLED_OPTION, '1', false);
+        $this->assertSame($source, (int) get_term_by('slug', sanitize_title($name), 'word-category')->term_id);
+
+        // Older tabs send a lesson ID for the word and only the display name for the Listen credit.
+        $base = ['mode' => 'listening', 'wordset_id' => $course, 'category_name' => $name];
+        $study = ['event_uuid' => wp_generate_uuid4(), 'event_type' => 'category_study', 'category_id' => $lesson] + $base;
+        $credit = ['event_uuid' => wp_generate_uuid4(), 'event_type' => 'listening_activity'] + $base;
+        $stats = ll_tools_process_progress_events_batch($user, [$study, $credit]);
+        $this->assertSame([], $stats['failed_event_uuids'], wp_json_encode($stats));
+        $this->assertSame(2, $stats['processed']);
+        $this->assertSame(1, ll_tools_process_progress_events_batch($user, [$credit])['duplicates']);
+        $table = ll_tools_user_progress_table_names()['events'];
+        $this->assertSame([$lesson], array_map('intval', $wpdb->get_col($wpdb->prepare(
+            "SELECT category_id FROM $table WHERE user_id = %d AND event_type = 'listening_activity'", $user
+        ))));
+        $this->assertSame(1, ll_tools_get_user_category_progress($user)[$lesson]['exposure_total']);
+        $this->assertSame($lesson, ll_tools_get_category_isolation_source_id($lesson));
+
+        // A different course with no matching lesson must not acquire a copy on retry.
+        $other = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $unknown = ['wordset_id' => $other, 'event_uuid' => wp_generate_uuid4()] + $credit;
+        $this->assertSame(1, ll_tools_process_progress_events_batch($user, [$unknown])['processed']);
+        $this->assertSame('0', $wpdb->get_var($wpdb->prepare(
+            "SELECT category_id FROM $table WHERE user_id = %d AND wordset_id = %d", $user, $other
+        )));
+        $this->assertSame(0, ll_tools_get_existing_isolated_category_copy_id($source, $other));
+    }
+
+    public function test_listen_credit_survives_an_ambiguous_name_but_retries_an_incomplete_read(): void
+    {
+        global $wpdb;
+        $this->assertTrue(ll_tools_install_user_progress_schema());
+        update_option(LL_TOOLS_WORDSET_ISOLATION_ENABLED_OPTION, '0', false);
+        $user = self::factory()->user->create(['role' => 'subscriber']);
+        $course = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $name = 'Shared Listen Title';
+        foreach (['first', 'second'] as $slug) {
+            $term = wp_insert_term($name, 'word-category', ['slug' => 'listen-' . $slug]);
+            $this->assertIsArray($term);
+            ll_tools_set_category_wordset_owner((int) $term['term_id'], $course);
+        }
+        update_option(LL_TOOLS_WORDSET_ISOLATION_ENABLED_OPTION, '1', false);
+        $credit = [
+            'event_type' => 'listening_activity', 'mode' => 'listening', 'event_uuid' => wp_generate_uuid4(),
+            'wordset_id' => $course, 'category_name' => $name,
+        ];
+        $fail = static function ($terms, $taxonomies, $args) use ($name) {
+            return in_array($name, (array) ($args['name'] ?? []), true) ? new WP_Error('term_read_failed') : $terms;
+        };
+        add_filter('get_terms', $fail, 10, 3);
+        try {
+            $failed = ll_tools_process_progress_events_batch($user, [$credit]);
+            $this->assertSame([$credit['event_uuid']], $failed['failed_event_uuids']);
+        } finally {
+            remove_filter('get_terms', $fail, 10);
+        }
+        $this->assertSame(1, ll_tools_process_progress_events_batch($user, [$credit])['processed']);
+        $table = ll_tools_user_progress_table_names()['events'];
+        $this->assertSame('0', $wpdb->get_var($wpdb->prepare(
+            "SELECT category_id FROM $table WHERE user_id = %d AND wordset_id = %d", $user, $course
+        )));
+    }
+
     public function test_a_middle_child_hard_practice_round_credits_one_family_point(): void
     {
         global $wpdb;

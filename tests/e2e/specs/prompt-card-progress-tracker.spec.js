@@ -276,6 +276,46 @@ test('attributed category study is in the journal without updating offline word 
   expect(result.events).toEqual([['listening',21,73,77,1],['learning',31,73,77,1]]);
 });
 
+test('listening activity carries the matching course category ID only for unambiguous new events', async ({ page }) => {
+  const key = `lltools_wp_progress_journal_v1::user:${progressScopeA}::wordset:77`;
+  await openStorageBackedPage(page);
+  await page.evaluate(({ key, scope }) => {
+    window.llToolsFlashcardsData = {
+      runtimeMode: 'wp', isUserLoggedIn: true, progressStorageScope: scope,
+      wordsetIds: [77], categories: [
+        { id: 73, name: 'Animals' }, { id: 74, name: 'People' }, { id: 75, name: 'People' }
+      ]
+    };
+    const pending = {
+      event_type: 'listening_activity', mode: 'listening', wordset_id: 77, category_name: 'Animals'
+    };
+    sessionStorage.setItem(key, JSON.stringify({ version: 1, events: [
+      { ...pending, event_uuid: 'legacy', category_id: 0 }
+    ] }));
+  }, { key, scope: progressScopeA });
+  await page.addScriptTag({ content: progressTrackerSource });
+  const events = await page.evaluate(key => {
+    const tracker = window.LLFlashcards.ProgressTracker;
+    tracker.setContext({ mode: 'listening', wordsetId: 77 });
+    const round = { categoryName: 'Animals', wordsetId: 77 };
+    tracker.trackCategoryStudy({ ...round, mode: 'listening', wordId: 21, units: 1 });
+    tracker.trackListeningActivity(round);
+    tracker.trackListeningActivity({ categoryName: 'Other', wordsetId: 77 });
+    tracker.trackListeningActivity({ categoryName: 'People', wordsetId: 77 });
+    window.llToolsFlashcardsData.wordsetIds = [78];
+    tracker.trackListeningActivity(round);
+    return JSON.parse(sessionStorage.getItem(key)).events;
+  }, key);
+  expect(events).toMatchObject([
+    { event_uuid: 'legacy', category_id: 0 },
+    { event_type: 'category_study', category_id: 73 },
+    { event_type: 'listening_activity', category_id: 73, category_name: 'Animals', wordset_id: 77 },
+    { event_type: 'listening_activity', category_id: 0, category_name: 'Other', wordset_id: 77 },
+    { event_type: 'listening_activity', category_id: 0, category_name: 'People', wordset_id: 77 },
+    { event_type: 'listening_activity', category_id: 0, category_name: 'Animals', wordset_id: 77 }
+  ]);
+});
+
 test('offline Learned words stay learned and Hard after a miss and a same-round correction', async ({ page }) => {
   await openStorageBackedPage(page);
   await page.evaluate(() => {

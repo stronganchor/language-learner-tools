@@ -857,22 +857,26 @@
         return !!sanitizeString(session.auth_token || '');
     }
 
-    function categoryNameToId(name) {
+    function categoryNameToId(name, requireUnique = false) {
         const target = sanitizeString(name);
         if (!target) {
             return 0;
         }
         const categories = Array.isArray(getFlashData().categories) ? getFlashData().categories : [];
         const lowered = target.toLowerCase();
+        let matchedId = 0;
         for (let i = 0; i < categories.length; i += 1) {
             const category = categories[i] || {};
             const catName = sanitizeString(category.name).toLowerCase();
             const catSlug = sanitizeString(category.slug).toLowerCase();
             if ((catName && catName === lowered) || (catSlug && catSlug === lowered)) {
-                return toInt(category.id);
+                const id = toInt(category.id);
+                if (!requireUnique) return id;
+                if (matchedId && matchedId !== id) return 0;
+                matchedId = id;
             }
         }
-        return 0;
+        return matchedId;
     }
 
     function categoryIdForWord(word) {
@@ -2034,9 +2038,13 @@
     }
 
     function trackListeningActivity({categoryName, wordsetId} = {}) {
+        // Lesson names can repeat across courses. Only use the current launch's unambiguous ID.
+        const courses = toIntList(getFlashData().wordsetIds);
+        const sameCourse = courses.length === 1 && courses[0] === resolveWordsetId(wordsetId);
         const eventId = enqueue({
             event_type: 'listening_activity',
             mode: 'listening',
+            category_id: sameCourse ? categoryNameToId(categoryName, true) : 0,
             category_name: categoryName,
             wordset_id: wordsetId
         });

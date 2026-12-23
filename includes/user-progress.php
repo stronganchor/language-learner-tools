@@ -2745,6 +2745,28 @@ function ll_tools_resolve_category_id_from_event(array $event): int {
         return $resolve_effective_category_id((int) $event['category_id']);
     }
     $name = isset($event['category_name']) ? trim((string) $event['category_name']) : '';
+    if (($event['event_type'] ?? '') === 'listening_activity' && $wordset_id > 0 && ll_tools_is_wordset_isolation_enabled()) {
+        // Older Listen journals carry only a display name. A global lookup can try to copy
+        // another course's lesson. The one-per-launch credit needs no category if uncertain.
+        if ($name === '') {
+            return 0;
+        }
+        ll_tools_user_progress_prepare_source_read();
+        $ids = get_terms([
+            'taxonomy' => 'word-category',
+            'hide_empty' => false,
+            'name' => $name,
+            'meta_key' => LL_TOOLS_CATEGORY_WORDSET_OWNER_META_KEY,
+            'meta_value' => $wordset_id,
+            'fields' => 'ids',
+            'number' => 2,
+        ]);
+        if (ll_tools_user_progress_capture_source_error('listening_activity_category', $ids) instanceof WP_Error
+            || count($ids) !== 1) {
+            return 0;
+        }
+        return ll_tools_user_progress_resolve_effective_category_id((int) $ids[0], $wordset_id, false);
+    }
     if ($name !== '') {
         ll_tools_user_progress_prepare_source_read();
         $term = get_term_by('slug', sanitize_title($name), 'word-category');
