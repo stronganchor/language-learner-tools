@@ -2361,6 +2361,57 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertStringContainsString('ll-wordset-link-chip--games', ll_tools_render_wordset_page_content($wordsetId));
     }
 
+    public function test_picture_parts_retirement_withholds_both_activities_and_assets_even_from_the_bingol_owner(): void
+    {
+        $fixture = static fn(array $data): array => ['ID' => 2] + $data;
+        add_filter('wp_pre_insert_user_data', $fixture);
+        try {
+            $owner = self::factory()->user->create(['role' => 'administrator']);
+        } finally {
+            remove_filter('wp_pre_insert_user_data', $fixture);
+        }
+        [$ws] = $this->createBingolPictureFixture();
+        $term = get_term($ws, 'wordset');
+        wp_set_current_user($owner);
+        // Force the English fallback and seed the request cache on a different host.
+        update_term_meta($ws, 'll_language', 'en');
+        $this->assertArrayHasKey('tree', ll_tools_picture_parts_activities($ws));
+        $site = static fn(): string => 'https://zazacaogren.com/';
+        add_filter('home_url', $site);
+        $scripts = wp_scripts();
+        $styles = wp_styles();
+        unset($GLOBALS['wp_scripts'], $GLOBALS['wp_styles']);
+        try {
+            $_GET['ll_game'] = 'picture-parts';
+            $this->assertTrue(ll_tools_game_demos_allowed($term));
+            $this->assertFalse(ll_tools_picture_parts_staff_can_preview($ws));
+            $this->assertFalse(ll_tools_picture_parts_is_available($ws));
+            $this->assertSame([], ll_tools_picture_parts_activities($ws));
+            $this->assertSame([], ll_tools_picture_parts_load_zazaki_views($ws, [
+                ll_tools_picture_parts_tree_view(), ...ll_tools_picture_parts_body_views(),
+            ]));
+            $this->assertNull(ll_tools_wordset_games_build_launch_entry('picture-parts', $ws, $owner));
+            $html = ll_tools_render_wordset_games_shell([
+                'wordset_term' => $term, 'include_picture_parts' => true, 'is_study_user' => true,
+            ]);
+            $this->assertStringContainsString('data-ll-demo-card="do-what-i-say"', $html);
+            $this->assertStringNotContainsString('data-ll-picture-parts', $html);
+            $this->assertStringNotContainsString('data-game-slug="picture-parts"', $html);
+            ob_start();
+            ll_tools_render_picture_parts_card($ws);
+            $this->assertSame('', ob_get_clean());
+            ll_tools_enqueue_picture_parts_assets($ws);
+            $this->assertFalse(wp_script_is('ll-picture-parts-js', 'enqueued'));
+            $this->assertFalse(wp_style_is('ll-picture-parts-css', 'enqueued'));
+            $this->assertFalse(wp_scripts()->get_data('ll-picture-parts-js', 'data'));
+        } finally {
+            $GLOBALS['wp_scripts'] = $scripts;
+            $GLOBALS['wp_styles'] = $styles;
+            remove_filter('home_url', $site);
+        }
+        $this->assertArrayHasKey('tree', ll_tools_picture_parts_activities($ws));
+    }
+
     public function test_picture_parts_preview_hides_the_cards_dialog_and_assets_from_non_staff(): void
     {
         $wordsetId = self::factory()->term->create(['taxonomy' => 'wordset']);

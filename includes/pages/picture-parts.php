@@ -13,17 +13,16 @@ function ll_tools_picture_parts_is_staff_preview_wordset(int $wordset_id): bool 
 }
 
 function ll_tools_picture_parts_staff_can_preview(int $wordset_id): bool {
-    return $wordset_id > 0 && ll_tools_current_user_can_manage_wordset_content($wordset_id);
+    // The Bingöl tree and body pilots have ended. Do not fall back to the
+    // English tree on this site, even for the course owner.
+    return $wordset_id > 0 && !ll_tools_picture_parts_is_zazacaogren()
+        && ll_tools_current_user_can_manage_wordset_content($wordset_id);
 }
 
 function ll_tools_picture_parts_is_available(int $wordset_id): bool {
     if (!ll_tools_picture_parts_staff_can_preview($wordset_id)) {
         return false;
     }
-    if (ll_tools_picture_parts_is_zazacaogren()) {
-        return ll_tools_picture_parts_is_staff_preview_wordset($wordset_id);
-    }
-
     $language = ll_tools_get_wordset_target_language([$wordset_id]);
     return $language === '' || ll_tools_resolve_language_code_from_label($language) === 'en';
 }
@@ -89,6 +88,9 @@ function ll_tools_picture_parts_tree_view(): array {
 
 /** Resolve only the exact authored, published word and audio IDs. */
 function ll_tools_picture_parts_load_zazaki_views(int $wordset_id, array $views): array {
+    if (ll_tools_picture_parts_is_zazacaogren()) {
+        return [];
+    }
     $word_ids = [];
     $recording_ids = [];
     foreach ($views as $view) {
