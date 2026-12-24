@@ -8864,15 +8864,15 @@ msgstr "Dein neuer Lernfortschritt konnte auf diesem Gerät nicht gespeichert we
 msgid "Connect to Sync"
 msgstr "Mit Sync verbinden"
 
-#: includes/admin/offline-app-export.php:2836 includes/login-window.php:2822 includes/pages/wordset-pages.php:15343 includes/pages/wordset-pages.php:25594 templates/offline-app-shell-template.php:673
+#: includes/admin/offline-app-export.php:2836 includes/login-window.php:2831 includes/pages/wordset-pages.php:15343 includes/pages/wordset-pages.php:25594 templates/offline-app-shell-template.php:673
 msgid "Username or email"
 msgstr "Benutzername oder E-Mail"
 
-#: includes/admin/offline-app-export.php:2837 includes/login-window.php:2832 includes/login-window.php:2904 templates/offline-app-shell-template.php:677
+#: includes/admin/offline-app-export.php:2837 includes/login-window.php:2841 includes/login-window.php:2921 templates/offline-app-shell-template.php:677
 msgid "Password"
 msgstr "Passwort"
 
-#: includes/admin/offline-app-export.php:2838 includes/login-window.php:2598 includes/login-window.php:2600 includes/login-window.php:3001 includes/pages/wordset-pages.php:30464 templates/offline-app-shell-template.php:693
+#: includes/admin/offline-app-export.php:2838 includes/login-window.php:2607 includes/login-window.php:2609 includes/login-window.php:2874 includes/login-window.php:3018 includes/login-window.php:448 includes/pages/wordset-pages.php:30464 templates/offline-app-shell-template.php:693
 msgid "Sign in"
 msgstr "Anmelden"
 
@@ -10877,7 +10877,7 @@ msgstr "Die letzte Übung zeigt die Anzahl der verschiedenen Wörter, die beim e
 msgid "Learner"
 msgstr "Lernende"
 
-#: includes/admin/teacher-classes-page.php:1030 includes/admin/user-progress-report.php:732 includes/login-window.php:2882 includes/pages/wordset-pages.php:13476
+#: includes/admin/teacher-classes-page.php:1030 includes/admin/user-progress-report.php:732 includes/login-window.php:2899 includes/pages/wordset-pages.php:13476
 msgid "Email"
 msgstr "E-Mail"
 
@@ -12189,7 +12189,7 @@ msgstr "Setze closeMic auf true, um die Rauschunterdrückung des Browsers zu akt
 msgid "Unexpected REST automation error."
 msgstr "Unerwarteter REST Automatisierungsfehler."
 
-#: includes/api/automation-rest.php:519 includes/login-window.php:1512
+#: includes/api/automation-rest.php:519 includes/login-window.php:1509
 msgid "Too many login attempts from this connection. Please try again in a few minutes."
 msgstr "Zu viele Anmeldeversuche von dieser Verbindung. Bitte versuche es in ein paar Minuten noch einmal."
 
@@ -17728,189 +17728,193 @@ msgstr "Plattform"
 msgid "Learner identifier"
 msgstr "Kennung der lernenden Person"
 
-#: includes/login-window.php:156 includes/shortcodes/site-tools-shortcode.php:451
+#: includes/login-window.php:148 includes/shortcodes/site-tools-shortcode.php:451
 msgid "Please enter a valid notification email address."
 msgstr "Bitte gib eine gültige Benachrichtigungs-E-Mail-Adresse ein."
 
-#: includes/login-window.php:356
+#: includes/login-window.php:348
 msgid "Admin Email On User Registration"
 msgstr "Admin-E-Mail bei Benutzerregistrierung"
 
-#: includes/login-window.php:366
+#: includes/login-window.php:358
 msgid "Send an admin notification when a new user account is created through LL Tools or standard WordPress registration flows. Uses the Admin Notification Email setting below."
 msgstr "Sende eine Admin-Benachrichtigung, wenn ein neues Benutzerkonto über LL Tools oder Standard-WordPress-Registrierungsabläufe erstellt wird. Verwendet die unten angegebene Admin-Benachrichtigungs-E-Mail."
 
-#: includes/login-window.php:451
+#: includes/login-window.php:443
 msgid "Create an account to track your next lessons"
 msgstr "Erstelle ein Konto, um deine nächsten Lektionen im Blick zu behalten"
 
-#: includes/login-window.php:452
+#: includes/login-window.php:444
 msgid "Sign in to track your next lessons"
 msgstr "Melde dich an, um deine nächsten Lektionen im Blick zu behalten"
 
-#: includes/login-window.php:1135
+#: includes/login-window.php:1132
 msgid "Too many sign-up attempts from this connection. Please try again in a few minutes."
 msgstr "Zu viele Anmeldeversuche von dieser Verbindung. Bitte versuche es in ein paar Minuten noch einmal."
 
-#: includes/login-window.php:1241 includes/login-window.php:1257 includes/pages/wordset-pages.php:11283 includes/pages/wordset-pages.php:11493
+#: includes/login-window.php:1238 includes/login-window.php:1254 includes/pages/wordset-pages.php:11283 includes/pages/wordset-pages.php:11493
 msgid "Please enter a valid email address."
 msgstr "Bitte gib eine gültige E-Mail Adresse ein."
 
-#: includes/login-window.php:1269 includes/login-window.php:1291
+#: includes/login-window.php:1266 includes/login-window.php:1288
 msgid "Please use a non-temporary email address."
 msgstr "Bitte verwende eine nicht-temporäre E-Mail Adresse."
 
-#: includes/login-window.php:1271
+#: includes/login-window.php:1268
 msgid "That email is already registered."
 msgstr "Diese E-Mail ist bereits registriert."
 
-#: includes/login-window.php:1313 includes/login-window.php:1357
+#: includes/login-window.php:1310 includes/login-window.php:1354
 msgid "Bot protection check failed. Please try again."
 msgstr "Bot-Schutz-Prüfung fehlgeschlagen. Bitte versuche es erneut."
 
-#: includes/login-window.php:1332
+#: includes/login-window.php:1329
 msgid "Registration security check failed. Please refresh and try again."
 msgstr "Die Sicherheitsüberprüfung der Registrierung ist fehlgeschlagen. Bitte aktualisiere und versuche es noch einmal."
 
-#: includes/login-window.php:1341
+#: includes/login-window.php:1338
 msgid "Please wait a moment before submitting the form."
 msgstr "Bitte warte einen Moment, bevor du das Formular abschickst."
 
-#: includes/login-window.php:1343
+#: includes/login-window.php:1340
 msgid "That sign up form expired. Please try again."
 msgstr "Das Anmeldeformular ist abgelaufen. Bitte versuche es erneut."
 
-#: includes/login-window.php:1350
+#: includes/login-window.php:1347
 msgid "Please solve the math question."
 msgstr "Bitte löse die Mathefrage."
 
-#: includes/login-window.php:1777
+#: includes/login-window.php:1774
 msgid "Login"
 msgstr "Anmeldung"
 
-#: includes/login-window.php:1782
+#: includes/login-window.php:1779
 msgid "Sign-up"
 msgstr "Registrierung"
 
-#: includes/login-window.php:1787
+#: includes/login-window.php:1784
 msgid "Username suggestions"
 msgstr "Benutzernamensvorschläge"
 
-#: includes/login-window.php:2049 includes/login-window.php:2096
+#: includes/login-window.php:2046 includes/login-window.php:2093
 msgid "Unable to sign you in right now. Please try again."
 msgstr "Du kannst dich im Moment nicht anmelden. Bitte versuche es noch einmal."
 
-#: includes/login-window.php:2058 includes/login-window.php:2152
+#: includes/login-window.php:2055 includes/login-window.php:2149
 msgid "Please enter your username or email address."
 msgstr "Bitte gib deinen Benutzernamen oder deine E-Mail Adresse ein."
 
-#: includes/login-window.php:2062 includes/login-window.php:2155
+#: includes/login-window.php:2059 includes/login-window.php:2152
 msgid "Please enter your password."
 msgstr "Bitte gib dein Passwort ein."
 
-#: includes/login-window.php:2074
+#: includes/login-window.php:2071
 msgid "This account cannot sign in right now."
 msgstr "Dieses Konto kann sich im Moment nicht anmelden."
 
-#: includes/login-window.php:2091 includes/login-window.php:2158
+#: includes/login-window.php:2088 includes/login-window.php:2155
 msgid "The username, email, or password you entered is incorrect."
 msgstr "Der Benutzername, die E-Mail oder das Passwort, das du eingegeben hast, ist falsch."
 
-#: includes/login-window.php:2121
+#: includes/login-window.php:2118
 msgid "Login security check failed. Please try again."
 msgstr "Login-Sicherheitsüberprüfung fehlgeschlagen. Bitte versuche es noch einmal."
 
-#: includes/login-window.php:2227
+#: includes/login-window.php:2224
 msgid "Your account is ready. To add any missing child profiles, open your profile menu and choose Add child profile."
 msgstr "Dein Konto ist bereit. Um fehlende Kinderprofile anzulegen, öffne dein Profilmenü und wähle „Kinderprofil hinzufügen“."
 
-#: includes/login-window.php:2291 includes/login-window.php:2519 includes/login-window.php:2608 includes/login-window.php:2685
+#: includes/login-window.php:2288 includes/login-window.php:2528 includes/login-window.php:2617 includes/login-window.php:2694
 msgid "New account registration is currently disabled."
 msgstr "Die Registrierung neuer Konten ist derzeit deaktiviert."
 
-#: includes/login-window.php:2309
+#: includes/login-window.php:2306
 msgid "Registration security check failed. Please try again."
 msgstr "Die Sicherheitsüberprüfung der Registrierung ist fehlgeschlagen. Bitte versuche es erneut."
 
-#: includes/login-window.php:2354
+#: includes/login-window.php:2351
 msgid "Please use the invited recorder email address for this signup link."
 msgstr "Bitte verwende für diesen Anmeldelink die E-Mail-Adresse des eingeladenen Audio-Recorders."
 
-#: includes/login-window.php:2374 includes/login-window.php:2378
+#: includes/login-window.php:2371 includes/login-window.php:2375
 msgid "That username is not valid."
 msgstr "Dieser Benutzername ist nicht gültig."
 
-#: includes/login-window.php:2376
+#: includes/login-window.php:2373
 msgid "Please choose a username."
 msgstr "Bitte wähle einen Benutzernamen."
 
-#: includes/login-window.php:2380
+#: includes/login-window.php:2377
 msgid "That username is already taken."
 msgstr "Dieser Benutzername ist bereits vergeben."
 
-#: includes/login-window.php:2384
+#: includes/login-window.php:2381
 msgid "Please enter a password."
 msgstr "Bitte gib ein Passwort ein."
 
-#: includes/login-window.php:2386
+#: includes/login-window.php:2383
 msgid "Use at least 8 characters for your password."
 msgstr "Verwende mindestens 8 Zeichen für dein Passwort."
 
-#: includes/login-window.php:2388 includes/login-window.php:2447
+#: includes/login-window.php:2385 includes/login-window.php:2444
 msgid "Unable to create the account right now."
 msgstr "Du kannst das Konto im Moment nicht erstellen."
 
-#: includes/login-window.php:2599
+#: includes/login-window.php:2501
+msgid "Your account was created, but we couldn’t sign you in automatically. Please sign in below."
+msgstr "Dein Konto wurde erstellt, aber die automatische Anmeldung ist fehlgeschlagen. Melde dich unten an."
+
+#: includes/login-window.php:2608
 msgid "Sign in to continue."
 msgstr "Melde dich an, um fortzufahren."
 
-#: includes/login-window.php:2605 includes/login-window.php:2607 includes/login-window.php:2681 includes/login-window.php:2803 includes/login-window.php:2994 includes/pages/wordset-pages.php:28419 includes/pages/wordset-pages.php:28445 includes/pages/wordset-pages.php:30502
+#: includes/login-window.php:2614 includes/login-window.php:2616 includes/login-window.php:2690 includes/login-window.php:2812 includes/login-window.php:3011 includes/pages/wordset-pages.php:28419 includes/pages/wordset-pages.php:28445 includes/pages/wordset-pages.php:30502
 msgid "Create account"
 msgstr "Konto erstellen"
 
-#: includes/login-window.php:2722 includes/login-window.php:2730 includes/shortcodes/audio-recording-shortcode.php:1263 includes/shortcodes/audio-recording-shortcode.php:1265
+#: includes/login-window.php:2731 includes/login-window.php:2739 includes/shortcodes/audio-recording-shortcode.php:1263 includes/shortcodes/audio-recording-shortcode.php:1265
 msgid "Create recorder account"
 msgstr "Audio-Recorder-Konto erstellen"
 
 #. translators: %s: word set name
-#: includes/login-window.php:2726
+#: includes/login-window.php:2735
 #, php-format
 msgid "Create a recorder account to record for %s."
 msgstr "Erstelle ein Audio-Recorder-Konto, um für %s aufzuzeichnen."
 
-#: includes/login-window.php:2729
+#: includes/login-window.php:2738
 msgid "Create a recorder account for this word set."
 msgstr "Erstelle ein Audio-Recorder-Konto für dieses Vokabelset."
 
-#: includes/login-window.php:2847 includes/login-window.php:2946
+#: includes/login-window.php:2856 includes/login-window.php:2963
 msgid "Keep me signed in"
 msgstr "Angemeldet bleiben"
 
-#: includes/login-window.php:2893
+#: includes/login-window.php:2910
 msgid "Username"
 msgstr "Benutzername"
 
-#: includes/login-window.php:2920 includes/login-window.php:2923 includes/login-window.php:2934 includes/pages/wordset-editor.php:5119
+#: includes/login-window.php:2937 includes/login-window.php:2940 includes/login-window.php:2951 includes/pages/wordset-editor.php:5119
 msgid "Show"
 msgstr "Anzeigen"
 
-#: includes/login-window.php:2921 includes/login-window.php:2923 includes/login-window.php:2933 includes/pages/wordset-pages.php:24081 includes/pages/wordset-pages.php:28153 includes/pages/wordset-pages.php:28182
+#: includes/login-window.php:2938 includes/login-window.php:2940 includes/login-window.php:2950 includes/pages/wordset-pages.php:24081 includes/pages/wordset-pages.php:28153 includes/pages/wordset-pages.php:28182
 msgid "Hide"
 msgstr "Ausblenden"
 
-#: includes/login-window.php:2950
+#: includes/login-window.php:2967
 msgid "Leave this field empty"
 msgstr "Lass dieses Feld leer"
 
-#: includes/login-window.php:2992
+#: includes/login-window.php:3009
 msgid "Need an account?"
 msgstr "Du brauchst ein Konto?"
 
-#: includes/login-window.php:2999
+#: includes/login-window.php:2872 includes/login-window.php:3016
 msgid "Already have an account?"
 msgstr "Du hast bereits ein Konto?"
 
-#: includes/login-window.php:3009
+#: includes/login-window.php:3026
 msgid "Forgot password?"
 msgstr "Passwort vergessen?"
 

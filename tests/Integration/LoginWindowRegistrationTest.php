@@ -322,7 +322,8 @@ final class LoginWindowRegistrationTest extends LL_Tools_TestCase
         $this->assertStringContainsString('id="ll-tools-register-remember-', $markup);
         $this->assertStringContainsString('Create learner account', $markup);
         $this->assertStringContainsString('Use an account to save your progress and keep learning from this page.', $markup);
-        $this->assertStringNotContainsString('Already have an account?', $markup);
+        $this->assertStringContainsString('Already have an account?', $markup);
+        $this->assertMatchesRegularExpression('/<a href="[^"]*ll_tools_auth=login#ll-tools-auth-window" data-ll-switch-to-login>/', $markup);
         $this->assertStringNotContainsString('Need an account?', $markup);
         $this->assertStringNotContainsString('ll-tools-login-window__divider', $markup);
     }
@@ -811,6 +812,40 @@ final class LoginWindowRegistrationTest extends LL_Tools_TestCase
         $parent = get_user_by('email', 'adult-only-signup@example.org');
         $this->assertInstanceOf(WP_User::class, $parent);
         $this->assertSame([], ll_tools_family_child_ids((int) $parent->ID));
+    }
+
+    public function test_created_account_with_failed_auto_login_returns_to_sign_in_once(): void
+    {
+        $deny = static fn() => new WP_Error('denied', 'Private provider error');
+        add_filter('authenticate', $deny, PHP_INT_MAX);
+        $course = 'http://example.org/learn/?ll_wordset_page=first';
+        try {
+            $redirect = $this->runRegistrationRequest([
+                'redirect_to' => $course,
+                'user_login' => 'newlearner',
+                'user_email' => 'new-learner@example.org',
+            ]);
+        } finally {
+            remove_filter('authenticate', $deny, PHP_INT_MAX);
+        }
+
+        $this->assertInstanceOf(WP_User::class, get_user_by('email', 'new-learner@example.org'));
+        $this->assertSame($course, ll_tools_login_window_strip_internal_query_args($redirect));
+        $this->assertStringContainsString('ll_tools_auth=login', $redirect);
+        $this->assertStringNotContainsString('newlearner', $redirect);
+        $payload = $this->getFeedbackPayloadFromRedirect($redirect);
+        $this->assertSame('login', $payload['form']);
+        $this->assertSame(['login_identifier' => 'newlearner', 'login_remember' => '0'], $payload['prefill']);
+        $this->assertStringNotContainsString('password123', wp_json_encode($payload));
+        $this->assertStringNotContainsString('Private provider error', wp_json_encode($payload));
+
+        parse_str((string) wp_parse_url($redirect, PHP_URL_QUERY), $_GET);
+        $markup = ll_tools_render_login_window(['show_registration' => true, 'redirect_to' => $redirect]);
+        $this->assertStringContainsString('data-ll-auth-mode="login"', $markup);
+        $this->assertStringContainsString('Your account was created', $markup);
+        $this->assertStringContainsString('value="newlearner"', $markup);
+        $this->assertStringContainsString('name="redirect_to" value="' . $course . '"', $markup);
+        $this->assertSame([], ll_tools_login_window_consume_feedback_from_request());
     }
 
     public function test_signup_creates_linked_children_with_age_ranges_and_distinct_pictures(): void

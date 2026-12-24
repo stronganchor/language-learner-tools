@@ -229,6 +229,16 @@
       syncMode(true);
     });
 
+    var signIn = registerSection.querySelector("[data-ll-switch-to-login]");
+    if (signIn) {
+      signIn.addEventListener("click", function (event) {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        toggle.checked = false;
+        syncMode(true);
+      });
+    }
+
     syncMode(false);
   }
 

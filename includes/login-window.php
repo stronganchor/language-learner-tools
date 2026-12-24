@@ -101,17 +101,9 @@ if (!function_exists('ll_tools_is_learner_self_registration_available')) {
             }
         }
 
-        if (function_exists('ll_tools_teacher_class_current_request_allows_signup_registration')
-            && ll_tools_teacher_class_current_request_allows_signup_registration()) {
-            return true;
-        }
-        // The form posts to admin-post.php and carries its class invitation in the return URL.
-        if (defined('LL_TOOLS_TEACHER_CLASS_INVITE_QUERY_ARG') && function_exists('ll_tools_teacher_class_parse_invite_token')) {
-            $token = $redirect_query[LL_TOOLS_TEACHER_CLASS_INVITE_QUERY_ARG] ?? '';
-            if (is_string($token) && $token !== '') {
-                $invite = ll_tools_teacher_class_parse_invite_token($token);
-                return is_array($invite) && ($invite['mode'] ?? '') === 'signup';
-            }
+        // The teacher helper also validates invitations in the form's return URL.
+        if (function_exists('ll_tools_teacher_class_current_request_allows_signup_registration')) {
+            return ll_tools_teacher_class_current_request_allows_signup_registration();
         }
 
         return false;
@@ -445,12 +437,17 @@ function ll_tools_guest_lesson_account_action(string $wordset_url): array {
         return [];
     }
     $register = ll_tools_is_learner_self_registration_enabled() && ll_tools_is_wordpress_user_registration_enabled();
-    return [
+    $action = [
         'url' => ll_tools_get_frontend_auth_url($wordset_url, $register ? 'register' : 'login'),
         'label' => $register
             ? __('Create an account to track your next lessons', 'll-tools-text-domain')
             : __('Sign in to track your next lessons', 'll-tools-text-domain'),
     ];
+    if ($register) {
+        $action['loginUrl'] = ll_tools_get_frontend_auth_url($wordset_url, 'login');
+        $action['loginLabel'] = __('Sign in', 'll-tools-text-domain');
+    }
+    return $action;
 }
 
 if (!function_exists('ll_tools_get_frontend_auth_url')) {
@@ -2495,6 +2492,18 @@ if (!function_exists('ll_tools_handle_frontend_learner_registration')) {
                 $signed_in_user
             );
             $redirect_to = (string) wp_validate_redirect((string) $final_redirect, home_url('/'));
+        } else {
+            // Account creation already succeeded. Send the learner to sign-in
+            // without exposing the authentication error or resubmitting signup.
+            $redirect_to = ll_tools_login_window_append_feedback_to_url($redirect_to, [
+                'type' => 'success',
+                'form' => 'login',
+                'messages' => [__('Your account was created, but we couldn’t sign you in automatically. Please sign in below.', 'll-tools-text-domain')],
+                'prefill' => [
+                    'login_identifier' => $insert_args['user_login'],
+                    'login_remember' => $remember ? '1' : '0',
+                ],
+            ], 'login');
         }
 
         if ($child_result['failed'] > 0) {
@@ -2858,6 +2867,14 @@ if (!function_exists('ll_tools_render_login_window')) {
                         id="<?php echo esc_attr($registration_section_id); ?>"
                         class="ll-tools-login-window__register"
                         data-ll-auth-section="register">
+                        <?php if ($use_auth_toggle && $login_screen_url !== ''): ?>
+                            <p class="ll-tools-login-window__assist">
+                                <?php esc_html_e('Already have an account?', 'll-tools-text-domain'); ?>
+                                <a href="<?php echo esc_url($login_screen_url); ?>" data-ll-switch-to-login>
+                                    <?php esc_html_e('Sign in', 'll-tools-text-domain'); ?>
+                                </a>
+                            </p>
+                        <?php endif; ?>
                         <?php if ($show_registration_intro && $registration_title !== ''): ?>
                             <h3 class="ll-tools-login-window__register-title"><?php echo esc_html($registration_title); ?></h3>
                         <?php endif; ?>

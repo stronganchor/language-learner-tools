@@ -82,6 +82,32 @@ test('guest account prompt appears only after the final learning set and links b
   await expect(link).toHaveCount(0);
 });
 
+test('Practice results offer sign-in alongside registration and keep a single action when registration is off', async ({ page }) => {
+  await mount(page);
+  await page.addScriptTag({ content: source('results.js') });
+  await page.evaluate(() => {
+    window.jQuery('#quiz-results-title').after('<p id="quiz-results-message"></p>');
+    window.llToolsFlashcardsData.guestLessonAccount = {
+      loginUrl: 'https://course.test/course/?ll_tools_auth=login#ll-tools-auth-window',
+      loginLabel: 'Sign in',
+      url: 'https://course.test/course/?ll_tools_auth=register#ll-tools-auth-window',
+      label: 'Create account'
+    };
+    window.LLFlashcards.Results.showResults();
+    window.LLFlashcards.Results.showResults();
+  });
+  const links = page.locator('#quiz-results .ll-results-guest-account');
+  await expect(links).toHaveText(['Sign in', 'Create account']);
+  await expect(links.first()).toHaveAttribute('href', /course\/\?ll_tools_auth=login#ll-tools-auth-window$/);
+  await expect(links.last()).toHaveAttribute('href', /course\/\?ll_tools_auth=register#ll-tools-auth-window$/);
+  await page.evaluate(() => {
+    const data = window.llToolsFlashcardsData;
+    data.guestLessonAccount = { url: data.guestLessonAccount.loginUrl, label: 'Sign in' };
+    window.LLFlashcards.Results.showResults();
+  });
+  await expect(links).toHaveText(['Sign in']);
+});
+
 test('finishing Practice offers Listen for the original lesson and keeps Repeat separate', async ({ page }) => {
   await mount(page, { audio: true, modes: ['practice', 'listening', 'self-check'] });
   await page.evaluate(() => {

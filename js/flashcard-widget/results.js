@@ -664,12 +664,18 @@
     function showGuestLessonAccount() {
         const account = (root.llWordsetPageData || {}).guestLessonAccount || (root.llToolsFlashcardsData || {}).guestLessonAccount;
         if (!account || !account.url || !account.label) return;
-        const link = document.createElement('a');
-        link.className = 'll-results-guest-account';
-        link.textContent = account.label;
-        link.href = account.url;
-        if (root.self !== root.top) link.target = '_top';
-        $('#quiz-results-message').after(link);
+        const links = document.createDocumentFragment();
+        function addLink(url, label) {
+            const link = document.createElement('a');
+            link.className = 'll-results-guest-account';
+            link.textContent = label;
+            link.href = url;
+            if (root.self !== root.top) link.target = '_top';
+            links.appendChild(link);
+        }
+        if (account.loginUrl && account.loginLabel) addLink(account.loginUrl, account.loginLabel);
+        addLink(account.url, account.label);
+        $('#quiz-results-message').after(links);
     }
 
     function hideResults() {

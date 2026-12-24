@@ -18,6 +18,7 @@ async function mount(page, delayed) {
       <label>Register<input type="checkbox" data-ll-auth-toggle></label>
       <div data-ll-auth-section="login"><input name="log"></div>
       <div data-ll-auth-section="register" hidden>
+        <a data-ll-switch-to-login href="/?ll_tools_auth=login#ll-tools-auth-window">Sign in</a>
         <label>Email<input data-ll-register-email></label><label>Username<input data-ll-register-username></label>
         <input type="hidden" data-ll-register-username-custom value="0">
       </div>
@@ -30,6 +31,17 @@ async function mount(page, delayed) {
 test('registration controls initialize when the script loads after the page', async ({ page }) => {
   await mount(page, true);
   await expect(page.getByLabel('Email')).toBeVisible();
+});
+
+test('returning learners can switch to sign-in without losing a partially filled registration', async ({ page }) => {
+  await mount(page, false);
+  await page.getByLabel('Email').fill('learner@example.test');
+  await page.getByRole('link', { name: 'Sign in' }).click();
+  await expect(page.locator('input[name="log"]')).toBeFocused();
+  await expect(page.getByLabel('Register')).not.toBeChecked();
+  await expect(page.getByLabel('Email')).toBeHidden();
+  await page.getByLabel('Register').check();
+  await expect(page.getByLabel('Email')).toHaveValue('learner@example.test');
 });
 
 test('an old username suggestion cannot replace a new email or a manually chosen username', async ({ page }) => {

@@ -91,12 +91,17 @@ final class WordsetLevelPageTest extends LL_Tools_TestCase
     public function test_guest_completion_invitation_uses_available_account_screen(): void
     {
         wp_set_current_user(0);
-        $url = home_url('/intro/');
+        $url = home_url('/intro/?ll_wordset_page=first');
         update_option('ll_allow_learner_self_registration', 1);
         update_option('users_can_register', 0);
-        $this->assertSame(ll_tools_get_frontend_auth_url($url, 'login'), ll_tools_guest_lesson_account_action($url)['url']);
+        $login = ll_tools_guest_lesson_account_action($url);
+        $this->assertSame(ll_tools_get_frontend_auth_url($url, 'login'), $login['url']);
+        $this->assertArrayNotHasKey('loginUrl', $login);
         update_option('users_can_register', 1);
-        $this->assertSame(ll_tools_get_frontend_auth_url($url, 'register'), ll_tools_guest_lesson_account_action($url)['url']);
+        $both = ll_tools_guest_lesson_account_action($url);
+        $this->assertSame(ll_tools_get_frontend_auth_url($url, 'register'), $both['url']);
+        $this->assertSame($login['url'], $both['loginUrl']);
+        $this->assertSame('Sign in', $both['loginLabel']);
         wp_set_current_user(self::factory()->user->create());
         $this->assertSame([], ll_tools_guest_lesson_account_action($url));
     }

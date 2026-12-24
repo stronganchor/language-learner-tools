@@ -2700,8 +2700,11 @@ body.ll-qpg-popup-active #ll-tools-flashcard-content {
 #quiz-results .ll-results-guest-account {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
+    max-width: 100%;
+    box-sizing: border-box;
     min-height: 44px;
-    margin: .25rem auto;
+    margin: .25rem;
     padding: .3rem .8rem;
     border: 1px solid #175c84;
     border-radius: .55rem;

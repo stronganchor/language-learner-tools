@@ -672,15 +672,15 @@ msgstr "हाल की प्रगति इस डिवाइस पर स
 msgid "Connect to Sync"
 msgstr "सिंक से कनेक्ट करें"
 
-#: includes/admin/offline-app-export.php:2836 includes/login-window.php:2822 includes/pages/wordset-pages.php:15343 includes/pages/wordset-pages.php:25594 templates/offline-app-shell-template.php:673
+#: includes/admin/offline-app-export.php:2836 includes/login-window.php:2831 includes/pages/wordset-pages.php:15343 includes/pages/wordset-pages.php:25594 templates/offline-app-shell-template.php:673
 msgid "Username or email"
 msgstr "उपयोगकर्ता नाम या ईमेल"
 
-#: includes/admin/offline-app-export.php:2837 includes/login-window.php:2832 includes/login-window.php:2904 templates/offline-app-shell-template.php:677
+#: includes/admin/offline-app-export.php:2837 includes/login-window.php:2841 includes/login-window.php:2921 templates/offline-app-shell-template.php:677
 msgid "Password"
 msgstr "पासवर्ड"
 
-#: includes/admin/offline-app-export.php:2838 includes/login-window.php:2598 includes/login-window.php:2600 includes/login-window.php:3001 includes/pages/wordset-pages.php:30464 templates/offline-app-shell-template.php:693
+#: includes/admin/offline-app-export.php:2838 includes/login-window.php:2607 includes/login-window.php:2609 includes/login-window.php:2874 includes/login-window.php:3018 includes/login-window.php:448 includes/pages/wordset-pages.php:30464 templates/offline-app-shell-template.php:693
 msgid "Sign in"
 msgstr "साइन इन"
 
@@ -726,7 +726,7 @@ msgstr "कक्षा बनाएँ"
 msgid "Hard words"
 msgstr "कठिन शब्द"
 
-#: includes/admin/teacher-classes-page.php:1030 includes/admin/user-progress-report.php:732 includes/login-window.php:2882 includes/pages/wordset-pages.php:13476
+#: includes/admin/teacher-classes-page.php:1030 includes/admin/user-progress-report.php:732 includes/login-window.php:2899 includes/pages/wordset-pages.php:13476
 msgid "Email"
 msgstr "ईमेल"
 
@@ -778,7 +778,7 @@ msgstr "ताला लगा"
 msgid "Automatic"
 msgstr "अपने आप"
 
-#: includes/api/automation-rest.php:519 includes/login-window.php:1512
+#: includes/api/automation-rest.php:519 includes/login-window.php:1509
 msgid "Too many login attempts from this connection. Please try again in a few minutes."
 msgstr "इस कनेक्शन से बहुत अधिक लॉगिन प्रयास हो चुके हैं। कृपया कुछ मिनटों में फिर से प्रयास करें।"
 
@@ -2642,172 +2642,176 @@ msgstr "Moodle कनेक्शन हटाएँ"
 msgid "Disconnected"
 msgstr "कनेक्शन हटाया गया"
 
-#: includes/login-window.php:451
+#: includes/login-window.php:443
 msgid "Create an account to track your next lessons"
 msgstr "अपने अगले पाठों का रिकॉर्ड रखने के लिए खाता बनाएँ"
 
-#: includes/login-window.php:452
+#: includes/login-window.php:444
 msgid "Sign in to track your next lessons"
 msgstr "अपने अगले पाठों का रिकॉर्ड रखने के लिए साइन इन करें"
 
-#: includes/login-window.php:1135
+#: includes/login-window.php:1132
 msgid "Too many sign-up attempts from this connection. Please try again in a few minutes."
 msgstr "इस कनेक्शन से बहुत अधिक साइन-अप प्रयास हो चुके हैं। कृपया कुछ मिनटों में फिर से प्रयास करें।"
 
-#: includes/login-window.php:1241 includes/login-window.php:1257 includes/pages/wordset-pages.php:11283 includes/pages/wordset-pages.php:11493
+#: includes/login-window.php:1238 includes/login-window.php:1254 includes/pages/wordset-pages.php:11283 includes/pages/wordset-pages.php:11493
 msgid "Please enter a valid email address."
 msgstr "कृपया एक वैध ईमेल पता दर्ज करें।"
 
-#: includes/login-window.php:1269 includes/login-window.php:1291
+#: includes/login-window.php:1266 includes/login-window.php:1288
 msgid "Please use a non-temporary email address."
 msgstr "कृपया एक गैर-अस्थायी ईमेल पता उपयोग करें।"
 
-#: includes/login-window.php:1271
+#: includes/login-window.php:1268
 msgid "That email is already registered."
 msgstr "वह ईमेल पहले से ही पंजीकृत है।"
 
-#: includes/login-window.php:1313 includes/login-window.php:1357
+#: includes/login-window.php:1310 includes/login-window.php:1354
 msgid "Bot protection check failed. Please try again."
 msgstr "बॉट सुरक्षा जाँच विफल हो गई। कृपया फिर से प्रयास करें।"
 
-#: includes/login-window.php:1332
+#: includes/login-window.php:1329
 msgid "Registration security check failed. Please refresh and try again."
 msgstr "पंजीकरण सुरक्षा जाँच विफल हो गई। कृपया रिफ्रेश करें और फिर से प्रयास करें।"
 
-#: includes/login-window.php:1341
+#: includes/login-window.php:1338
 msgid "Please wait a moment before submitting the form."
 msgstr "कृपया फॉर्म जमा करने से पहले एक क्षण प्रतीक्षा करें।"
 
-#: includes/login-window.php:1343
+#: includes/login-window.php:1340
 msgid "That sign up form expired. Please try again."
 msgstr "उस साइन-अप फॉर्म की समय-सीमा समाप्त हो गई है। कृपया फिर से प्रयास करें।"
 
-#: includes/login-window.php:1350
+#: includes/login-window.php:1347
 msgid "Please solve the math question."
 msgstr "कृपया गणित का प्रश्न हल करें।"
 
-#: includes/login-window.php:1777
+#: includes/login-window.php:1774
 msgid "Login"
 msgstr "लॉगिन"
 
-#: includes/login-window.php:1782
+#: includes/login-window.php:1779
 msgid "Sign-up"
 msgstr "साइन अप"
 
-#: includes/login-window.php:2049 includes/login-window.php:2096
+#: includes/login-window.php:2046 includes/login-window.php:2093
 msgid "Unable to sign you in right now. Please try again."
 msgstr "अभी आपको साइन इन नहीं किया जा सकता। कृपया फिर से प्रयास करें।"
 
-#: includes/login-window.php:2058 includes/login-window.php:2152
+#: includes/login-window.php:2055 includes/login-window.php:2149
 msgid "Please enter your username or email address."
 msgstr "कृपया अपना उपयोगकर्ता नाम या ईमेल पता दर्ज करें।"
 
-#: includes/login-window.php:2062 includes/login-window.php:2155
+#: includes/login-window.php:2059 includes/login-window.php:2152
 msgid "Please enter your password."
 msgstr "कृपया अपना पासवर्ड दर्ज करें।"
 
-#: includes/login-window.php:2074
+#: includes/login-window.php:2071
 msgid "This account cannot sign in right now."
 msgstr "यह खाता अभी साइन इन नहीं कर सकता।"
 
-#: includes/login-window.php:2091 includes/login-window.php:2158
+#: includes/login-window.php:2088 includes/login-window.php:2155
 msgid "The username, email, or password you entered is incorrect."
 msgstr "आपके द्वारा दर्ज किया गया उपयोगकर्ता नाम, ईमेल या पासवर्ड गलत है।"
 
-#: includes/login-window.php:2121
+#: includes/login-window.php:2118
 msgid "Login security check failed. Please try again."
 msgstr "लॉगिन सुरक्षा जाँच विफल हो गई। कृपया फिर से प्रयास करें।"
 
-#: includes/login-window.php:2227
+#: includes/login-window.php:2224
 msgid "Your account is ready. To add any missing child profiles, open your profile menu and choose Add child profile."
 msgstr "आपका खाता तैयार है। बाकी बच्चों की प्रोफ़ाइल जोड़ने के लिए अपना प्रोफ़ाइल मेन्यू खोलें और “बच्चे की प्रोफ़ाइल जोड़ें” चुनें।"
 
-#: includes/login-window.php:2291 includes/login-window.php:2519 includes/login-window.php:2608 includes/login-window.php:2685
+#: includes/login-window.php:2288 includes/login-window.php:2528 includes/login-window.php:2617 includes/login-window.php:2694
 msgid "New account registration is currently disabled."
 msgstr "नए खाते का पंजीकरण वर्तमान में अक्षम है।"
 
-#: includes/login-window.php:2309
+#: includes/login-window.php:2306
 msgid "Registration security check failed. Please try again."
 msgstr "पंजीकरण सुरक्षा जाँच विफल हो गई। कृपया फिर से प्रयास करें।"
 
-#: includes/login-window.php:2354
+#: includes/login-window.php:2351
 msgid "Please use the invited recorder email address for this signup link."
 msgstr "इस साइनअप लिंक के लिए आमंत्रित रिकॉर्ड करने वाले व्यक्ति का ईमेल पता इस्तेमाल करें।"
 
-#: includes/login-window.php:2374 includes/login-window.php:2378
+#: includes/login-window.php:2371 includes/login-window.php:2375
 msgid "That username is not valid."
 msgstr "यह उपयोगकर्ता नाम मान्य नहीं है."
 
-#: includes/login-window.php:2376
+#: includes/login-window.php:2373
 msgid "Please choose a username."
 msgstr "कृपया उपयोगकर्ता नाम चुनें."
 
-#: includes/login-window.php:2380
+#: includes/login-window.php:2377
 msgid "That username is already taken."
 msgstr "यह उपयोगकर्ता नाम पहले से लिया जा चुका है."
 
-#: includes/login-window.php:2384
+#: includes/login-window.php:2381
 msgid "Please enter a password."
 msgstr "कृपया पासवर्ड दर्ज करें."
 
-#: includes/login-window.php:2386
+#: includes/login-window.php:2383
 msgid "Use at least 8 characters for your password."
 msgstr "अपने पासवर्ड के लिए कम से कम 8 वर्ण इस्तेमाल करें."
 
-#: includes/login-window.php:2388 includes/login-window.php:2447
+#: includes/login-window.php:2385 includes/login-window.php:2444
 msgid "Unable to create the account right now."
 msgstr "अभी खाता बनाने में असमर्थ।"
 
-#: includes/login-window.php:2599
+#: includes/login-window.php:2501
+msgid "Your account was created, but we couldn’t sign you in automatically. Please sign in below."
+msgstr "आपका खाता बन गया है, लेकिन हम आपको अपने आप साइन इन नहीं करा पाए। कृपया नीचे साइन इन करें।"
+
+#: includes/login-window.php:2608
 msgid "Sign in to continue."
 msgstr "जारी रखने के लिए साइन इन करें।"
 
-#: includes/login-window.php:2605 includes/login-window.php:2607 includes/login-window.php:2681 includes/login-window.php:2803 includes/login-window.php:2994 includes/pages/wordset-pages.php:28419 includes/pages/wordset-pages.php:28445 includes/pages/wordset-pages.php:30502
+#: includes/login-window.php:2614 includes/login-window.php:2616 includes/login-window.php:2690 includes/login-window.php:2812 includes/login-window.php:3011 includes/pages/wordset-pages.php:28419 includes/pages/wordset-pages.php:28445 includes/pages/wordset-pages.php:30502
 msgid "Create account"
 msgstr "खाता बनाएँ"
 
-#: includes/login-window.php:2722 includes/login-window.php:2730 includes/shortcodes/audio-recording-shortcode.php:1263 includes/shortcodes/audio-recording-shortcode.php:1265
+#: includes/login-window.php:2731 includes/login-window.php:2739 includes/shortcodes/audio-recording-shortcode.php:1263 includes/shortcodes/audio-recording-shortcode.php:1265
 msgid "Create recorder account"
 msgstr "रिकॉर्डर खाता बनाएँ"
 
 #. translators: %s: word set name
-#: includes/login-window.php:2726
+#: includes/login-window.php:2735
 msgid "Create a recorder account to record for %s."
 msgstr "%s के लिए रिकॉर्ड करने हेतु एक रिकॉर्डर खाता बनाएँ।"
 
-#: includes/login-window.php:2729
+#: includes/login-window.php:2738
 msgid "Create a recorder account for this word set."
 msgstr "इस शब्द समूह के लिए एक रिकॉर्डर खाता बनाएँ।"
 
-#: includes/login-window.php:2847 includes/login-window.php:2946
+#: includes/login-window.php:2856 includes/login-window.php:2963
 msgid "Keep me signed in"
 msgstr "मुझे साइन इन रखें"
 
-#: includes/login-window.php:2893
+#: includes/login-window.php:2910
 msgid "Username"
 msgstr "उपयोगकर्ता नाम"
 
-#: includes/login-window.php:2920 includes/login-window.php:2923 includes/login-window.php:2934 includes/pages/wordset-editor.php:5119
+#: includes/login-window.php:2937 includes/login-window.php:2940 includes/login-window.php:2951 includes/pages/wordset-editor.php:5119
 msgid "Show"
 msgstr "दिखाएँ"
 
-#: includes/login-window.php:2921 includes/login-window.php:2923 includes/login-window.php:2933 includes/pages/wordset-pages.php:24081 includes/pages/wordset-pages.php:28153 includes/pages/wordset-pages.php:28182
+#: includes/login-window.php:2938 includes/login-window.php:2940 includes/login-window.php:2950 includes/pages/wordset-pages.php:24081 includes/pages/wordset-pages.php:28153 includes/pages/wordset-pages.php:28182
 msgid "Hide"
 msgstr "छिपाएँ"
 
-#: includes/login-window.php:2950
+#: includes/login-window.php:2967
 msgid "Leave this field empty"
 msgstr "इस फ़ील्ड को खाली छोड़ें"
 
-#: includes/login-window.php:2992
+#: includes/login-window.php:3009
 msgid "Need an account?"
 msgstr "खाते की ज़रूरत है?"
 
-#: includes/login-window.php:2999
+#: includes/login-window.php:2872 includes/login-window.php:3016
 msgid "Already have an account?"
 msgstr "क्या आपका पहले से ही खाता है?"
 
-#: includes/login-window.php:3009
+#: includes/login-window.php:3026
 msgid "Forgot password?"
 msgstr "पासवर्ड भूल गए?"
 
