@@ -934,7 +934,11 @@ wordset can opt into it.
   one-card replacement must never become interactive. True first-build option
   shortages retain their minimum-options error. After
   an image retry, recheck the already-mounted prompt audio before considering a
-  foreground remount.
+  foreground remount. If the initial prompt and its replacement both report
+  native audio errors within five seconds, retry once after 1.4 seconds on
+  the same active round. Keep the original choices, prompt and score.
+  A pending download does not qualify for this extra attempt. If audio
+  remains unavailable with ready images, Retry explains the audio failure.
 - `state.js` - shared state container and constants.
 - `selection.js` - category/word selection, prompt rendering, and star-weighted
   selection. Option preloads request only media used by the option type; an

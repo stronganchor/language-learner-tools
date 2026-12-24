@@ -830,6 +830,7 @@ function ll_flashcards_get_messages(): array {
         'loadingError'            => __('Something went wrong', 'll-tools-text-domain'),
         'somethingWentWrong'      => __('Something went wrong', 'll-tools-text-domain'),
         'sessionContinuationError'=> __('Something went wrong. Please try again.', 'll-tools-text-domain'),
+        'promptAudioError'        => __('Could not play the audio. Check your connection and try again.', 'll-tools-text-domain'),
         'retry'                   => __('Retry', 'll-tools-text-domain'),
         'categoryCatalogLoadMore' => __('Load more', 'll-tools-text-domain'),
         'categoryCatalogLoading'  => __('Loading categories...', 'll-tools-text-domain'),

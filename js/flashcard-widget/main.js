@@ -4707,6 +4707,7 @@
                 StarManager.updateForWord(target, { variant: State.isListeningMode ? 'listening' : 'content' });
             } catch (_) { /* no-op */ }
 
+            const promptLoadStartedAt = Date.now();
             if (promptTypeHasAudio(promptType)) {
                 root.FlashcardAudio.setTargetAudioHasPlayed(false);
                 const targetAudioOptions = { autoplay: false };
@@ -4760,7 +4761,20 @@
                         ready = await waitForTargetAudioReady('audio', 5200);
                     }
                     if (isStaleRound() || recoverInterruptedMedia()) return;
+                    const failed = !!audio?.error;
                     if (!ready) ready = await retryPromptAudioForRound(target);
+                    if (isStaleRound() || recoverInterruptedMedia()) return;
+                    // Two native errors can arrive milliseconds apart during a connection
+                    // change. Give the network time to recover once, without restarting
+                    // a slow download or selecting another question.
+                    if (!ready && failed && root.FlashcardAudio.getCurrentTargetAudio?.()?.error
+                        && Date.now() - promptLoadStartedAt < 5000) {
+                        setGuardedTimeout(function () {
+                            if (isStaleRound() || loadingRoundMedia !== media || recoverInterruptedMedia()) return;
+                            retryMountedMedia(false);
+                        }, 1400);
+                        return;
+                    }
                 } catch (error) {
                     console.warn('Unable to recover quiz prompt audio', error);
                 }
@@ -4821,10 +4835,16 @@
                 });
                 const messages = root.llToolsFlashcardsMessages || {};
                 const progressWasVisible = $('#ll-tools-learning-progress').is(':visible');
-                showLoadingError({ reason: 'round-media-retry', preserveRoundMedia: true });
-                const $retry = $('#restart-quiz');
                 const audio = needsPromptAudio ? root.FlashcardAudio.getCurrentTargetAudio?.() : null;
                 const images = getRenderedQuizImages();
+                const audioUnavailable = needsPromptAudio && (!audio || audio.error || audio.readyState < 2)
+                    && images.every(isImageElementReady);
+                showLoadingError({
+                    reason: 'round-media-retry',
+                    preserveRoundMedia: true,
+                    retryMessage: audioUnavailable ? messages.promptAudioError : ''
+                });
+                const $retry = $('#restart-quiz');
                 const $retainedMedia = $(images).add(audio);
                 loadingRoundMedia = media;
 
@@ -5223,7 +5243,7 @@
         } else if (isBoundedSessionContinuationError || isInitialCategoryRetryError || reason === 'round-media-retry') {
             errorMessage = detailHtml
                 ? detailHtml.replace(/<br>$/, '')
-                : escapeErrorText(msgs.sessionContinuationError || msgs.somethingWentWrong || 'Please try again.');
+                : escapeErrorText(opts.retryMessage || msgs.sessionContinuationError || msgs.somethingWentWrong || 'Please try again.');
         } else {
             errorMessage = detailHtml +
                 escapeErrorText(msgs.noContentAvailable || msgs.noWordsFound || 'No content available.');

@@ -2691,6 +2691,82 @@ for (const recovery of ['pending download', 'automatic remount', 'late loadeddat
   });
 }
 
+for (const outcome of ['automatic recovery', 'close during backoff', 'manual retry']) {
+  test(`two fast prompt audio errors preserve the Practice round through ${outcome}`, async ({ page }) => {
+    await page.clock.install();
+    await mountRenderedImageReadinessHarness(page);
+    await page.clock.pauseAt(new Date(Date.now() + 1000));
+    await page.evaluate(outcome => {
+      const { State, Selection, Util, Main } = window.LLFlashcards;
+      window.__targets = [{ id: 704, audio: 'https://media.test/road.mp3', __categoryName: 'Kitchen' }];
+      window.__mounts = [];
+      window.__resultsVisits = 0;
+      State.quizResults.correctOnFirstTry = 5;
+      window.llToolsFlashcardsMessages = { promptAudioError: 'No se pudo reproducir el audio.' };
+      State.onStateChange(next => { if (next === State.STATES.SHOWING_RESULTS) window.__resultsVisits++; });
+      window.jQuery('#quiz-results').hide().html('<p id="quiz-results-message"></p><button id="restart-quiz" type="button">Retry</button>');
+      Util.getPromptAudioUrl = word => word.audio;
+      Selection.getCategoryConfig = () => ({ option_type: 'text', prompt_type: 'audio' });
+      Selection.fillQuizOptions = () => {
+        window.jQuery('#ll-tools-flashcard').append('<button data-word-id="704">Road</button><button data-word-id="900">Table</button>');
+        window.__choices = [...document.querySelectorAll('#ll-tools-flashcard button')];
+        return Promise.resolve({ ready: true });
+      };
+      window.FlashcardAudio.setTargetWordAudio = word => {
+        window.__mounts.push(word.id);
+        const failed = window.__mounts.length <= 2 || (outcome === 'manual retry' && window.__mounts.length === 3);
+        window.__mountedAudio?.remove();
+        const audio = document.createElement('audio');
+        Object.defineProperties(audio, {
+          error: { value: failed ? { code: 2 } : null },
+          readyState: { value: failed ? 0 : 3 },
+          networkState: { value: failed ? 3 : 1 }
+        });
+        document.querySelector('#ll-tools-flashcard').append(audio);
+        window.__mountedAudio = audio;
+        return Promise.resolve(audio);
+      };
+      window.FlashcardAudio.getCurrentTargetAudio = () => window.__mountedAudio;
+      window.FlashcardAudio.waitForAudioPlayable = audio => Promise.resolve(!audio.error && audio.readyState >= 2);
+      window.FlashcardAudio.playAudio = () => Promise.resolve();
+      Main.runQuizRound();
+    }, outcome);
+
+    // The first two requests fail in the same turn. Neither a third request
+    // nor a visible error should happen until the recovery delay has elapsed.
+    expect(await page.evaluate(() => [window.__mounts, window.__resultsVisits])).toEqual([[704, 704], 0]);
+    if (outcome === 'close during backoff') {
+      await page.evaluate(() => {
+        const { State } = window.LLFlashcards;
+        State.widgetActive = false;
+        State.forceTransitionTo(State.STATES.IDLE, 'Closed while waiting for prompt recovery');
+      });
+    }
+    await page.clock.runFor(5000);
+    if (outcome === 'manual retry') {
+      await expect(page.locator('#restart-quiz')).toBeVisible();
+      await expect(page.locator('#quiz-results-message')).toHaveText('No se pudo reproducir el audio.');
+      expect(await page.evaluate(() => [window.__mounts, window.__shownWordIds])).toEqual([[704, 704, 704], []]);
+      await page.locator('#restart-quiz').evaluate(button => button.click());
+    }
+    const closed = outcome === 'close during backoff';
+    const manual = outcome === 'manual retry';
+    await expect(page.locator('#restart-quiz')).toBeHidden();
+    expect(await page.evaluate(() => ({
+      mounts: window.__mounts,
+      shown: window.__shownWordIds,
+      results: window.__resultsVisits,
+      selections: window.__targetSelectionCalls,
+      score: window.LLFlashcards.State.quizResults.correctOnFirstTry,
+      sameChoices: window.__choices.every((el, i) => el === document.querySelectorAll('#ll-tools-flashcard button')[i])
+    }))).toEqual({
+      mounts: Array(closed ? 2 : manual ? 4 : 3).fill(704),
+      shown: closed ? [] : [704], results: manual ? 1 : 0,
+      selections: 1, score: 5, sameChoices: true
+    });
+  });
+}
+
 test('prompt-audio retry remounts a failed foreground element without another preload probe', async ({ page }) => {
   await mountRenderedImageReadinessHarness(page);
 
