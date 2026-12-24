@@ -4418,6 +4418,44 @@ test('a star earned during Busy Pictures waits for the game to close before cele
   await expect.poll(() => page.evaluate(() => window.__lessonStarEffectFinished)).toBe(true);
 });
 
+test('a large course summary scans the mounted cards once and ignores lazy sort placeholders', async ({ page }) => {
+  await mountWordsetPage(page);
+  await expect.poll(() => page.evaluate(() => window.__llAnalyticsRequests.length)).toBe(1);
+
+  const metrics = await page.evaluate((payload) => {
+    const root = document.querySelector('[data-ll-wordset-page]');
+    const card = root.querySelector('.ll-wordset-card');
+    const placeholder = card.cloneNode(true);
+    placeholder.dataset.llWordsetInlinePlaceholder = 'true';
+    card.before(placeholder);
+    for (let id = 12; id <= 60; id++) {
+      const extra = card.cloneNode(true);
+      extra.dataset.catId = String(id);
+      card.parentElement.append(extra);
+    }
+    payload.categories = Array.from({ length: 1200 }, (_, index) => ({ ...payload.categories[0], id: index + 11 }));
+
+    let cardScans = 0;
+    const query = root.querySelectorAll;
+    root.querySelectorAll = function (selector) {
+      if (selector.includes('data-cat-id')) cardScans++;
+      return query.call(this, selector);
+    };
+    window.__resolveAnalyticsRequest(0, payload);
+    delete root.querySelectorAll;
+    const mastered = '.ll-wordset-card__progress-segment--mastered';
+    return {
+      cardScans,
+      placeholder: placeholder.querySelector(mastered).style.width,
+      loaded: [...root.querySelectorAll(mastered)].filter(el => el.style.width === '25%').length
+    };
+  }, buildAnalytics({ masteredWords: 5, studiedWords: 12, newWords: 8 }));
+
+  expect(metrics.placeholder).toBe('0%');
+  expect(metrics.loaded).toBe(50);
+  expect(metrics.cardScans).toBeLessThanOrEqual(1);
+});
+
 test('offscreen loading progress bars keep the loading mask until real category progress is applied', async ({ page }) => {
   await mountWordsetPage(page);
 

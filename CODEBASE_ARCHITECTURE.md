@@ -402,6 +402,7 @@ module list.
 - includes/shortcodes/wordset-page-shortcode.php
 - includes/shortcodes/wordset-buttons-shortcode.php
 - includes/shortcodes/dictionary-shortcode.php
+- includes/shortcodes/source-glossary.php
 - includes/shortcodes/site-tools-shortcode.php
 - includes/i18n/language-switcher.php
 <!-- bootstrap-include-index:end -->
@@ -562,6 +563,7 @@ js/
   quiz-pages.js
   quiz-pages-shortcodes.js
   wordset-pages.js
+  wordset-games-page.js     # Games page startup after game and speaking dependencies
   wordset-games.js
   picture-parts.js
   wordset-settings-media.js

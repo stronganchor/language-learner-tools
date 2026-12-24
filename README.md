@@ -350,6 +350,10 @@ FREE | little boy
   - `lang` / `language`: language keys or locale codes, separated by commas, spaces, or pipes.
   - `hide_for_children="1"`: omit the enclosed content for signed-in child profiles at any age.
 
+### `[ll_source_glossary]`
+- Browse a public glossary by spelling, meaning or page. Supply the registered `source` slug, the `edition` slug and the published dictionary page ID as `dictionary`. Optional `lang` values are `en`, `tr` and `de`.
+- The dictionary link works without JavaScript.
+
 ### `[ll_dictionary]` / `[dictionary_search]` / `[dictionary_browser]`
 - Front-end dictionary browser/search surface.
 - **Attributes**: `wordset`, `show_title`, `per_page`, `sense_limit`, `linked_word_limit`, `title`, `gloss_lang`.

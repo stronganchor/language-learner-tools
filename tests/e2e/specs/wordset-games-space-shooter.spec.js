@@ -16,6 +16,10 @@ const wordsetGamesStyles = fs.readFileSync(
   path.resolve(__dirname, '../../../css/wordset-games.css'),
   'utf8'
 );
+const gamesPageSource = fs.readFileSync(
+  path.resolve(__dirname, '../../../js/wordset-games-page.js'),
+  'utf8'
+);
 const wordsetPagesSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/wordset-pages.js'),
   'utf8'
@@ -2069,7 +2073,7 @@ async function mountGamesPage(page, {
   }
   await page.addScriptTag({ content: optionConflictsSource });
   await page.addScriptTag({ content: wordsetGamesSource });
-  if (!offlineShell) await page.addScriptTag({ content: wordsetPagesSource });
+  if (!offlineShell) await page.addScriptTag({ content: directPictureGame ? wordsetPagesSource : gamesPageSource });
 }
 
 async function holdZipaResponse(page, matchesUrl) {
@@ -2079,9 +2083,12 @@ async function holdZipaResponse(page, matchesUrl) {
   return async (response) => (await receivedRoute).fulfill(response);
 }
 
-for (const responseState of ['success', 'configured Line Up', 'failure']) {
-  test(`native Games cards settle after a delayed catalog ${responseState}`, async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
+for (const [responseState, width] of [
+  ['success', 1440], ['configured Line Up', 1440], ['failure', 1440],
+  ['locked', 320], ['locked', 390], ['locked', 1280]
+]) {
+  test(`native Games cards settle after a delayed catalog ${responseState} at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
     const origin = 'https://wordset-catalog.test';
     const config = buildGamesConfig(true);
     const catalog = config.games.catalog;
@@ -2090,7 +2097,7 @@ for (const responseState of ['success', 'configured Line Up', 'failure']) {
     const doc = origin + '/wordset/games/';
     const endpoint = origin + config.ajaxUrl;
     await page.route(doc, route => route.fulfill({
-      contentType: 'text/html', body: buildGamesMarkup(false, catalog)
+      contentType: 'text/html', body: '<meta name="viewport" content="width=device-width,initial-scale=1">' + buildGamesMarkup(false, catalog)
     }));
     let receiveRequest;
     const request = new Promise(resolve => { receiveRequest = resolve; });
@@ -2120,7 +2127,24 @@ for (const responseState of ['success', 'configured Line Up', 'failure']) {
       await expect(gameLaunchButton(page, slug)).toBeDisabled();
     }
 
-    if (responseState !== 'failure') {
+    if (responseState === 'locked') {
+      const card = gameCard(page, 'space-shooter');
+      const layout = () => card.evaluate(el => [el, ...el.querySelectorAll('h2, .ll-wordset-game-card__description, button')]
+        .map(node => node.getBoundingClientRect().toJSON()));
+      const before = await layout();
+      await held.fulfill({json: {success: true, data: {games: {
+        'space-shooter': {slug: 'space-shooter', available_word_count: 2, minimum_word_count: 5, launchable: false, payload_deferred: true},
+        'bubble-pop': {slug: 'bubble-pop', available_word_count: 7, minimum_word_count: 5, launchable: true, payload_deferred: true}
+      }}}});
+      await expect(gameStatus(page, 'space-shooter')).toHaveText('Need 3 more words to unlock this game.');
+      await expect(gameLaunchButton(page, 'space-shooter')).toBeDisabled();
+      await expect(gameLaunchButton(page, 'bubble-pop')).toBeEnabled();
+      const count = card.locator('[data-ll-wordset-game-count]');
+      await expect(count).toBeVisible();
+      await expect(count).toHaveText('2');
+      expect(await layout()).toEqual(before);
+      expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    } else if (responseState !== 'failure') {
       const ready = {available_word_count: 7, minimum_word_count: 5, launchable: true, payload_deferred: true};
       const optional = responseState === 'configured Line Up' ? {'line-up': {
         ...ready, slug: 'line-up', available_sequence_count: 1, minimum_sequence_count: 1, launch_sequence_count: 1,

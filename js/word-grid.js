@@ -1198,160 +1198,150 @@
         return measureCtx.measureText(text).width || 0;
     }
 
-    function updateTitleWraps() {
-        $grids.find('.word-item').each(function () {
-            const $item = $(this);
-            const item = $item.get(0);
-            const rowEl = $item.find('.ll-word-title-row').get(0);
-            const titleEl = $item.find('.word-title').get(0);
-            const textEl = $item.find('[data-ll-word-text]').get(0);
-            const translationEl = $item.find('[data-ll-word-translation]').get(0);
-            if (!item || !rowEl || !titleEl || !textEl || !translationEl) {
-                $item.removeClass('ll-word-title--stack');
-                if (item) {
-                    item.style.removeProperty('--ll-word-title-width');
-                }
+    function measureTitleWrap(item, contentWidth) {
+        const rowEl = item.querySelector('.ll-word-title-row');
+        if (!rowEl || !contentWidth) { return null; }
+        const titleEl = rowEl.querySelector('.word-title');
+        const textEl = rowEl.querySelector('[data-ll-word-text]');
+        const translationEl = rowEl.querySelector('[data-ll-word-translation]');
+        const translationText = translationEl ? translationEl.textContent.trim() : '';
+        if (!titleEl || !textEl || !translationText) { return null; }
+
+        const rowStyle = window.getComputedStyle(rowEl);
+        const rowGap = parseGapValue(rowStyle.columnGap || rowStyle.gap || '0');
+        const starEl = rowEl.querySelector('.ll-word-star');
+        const editEl = rowEl.querySelector('.ll-word-edit-toggle');
+        const starWidth = starEl ? starEl.getBoundingClientRect().width + rowGap : 0;
+        const editWidth = editEl ? editEl.getBoundingClientRect().width + rowGap : 0;
+        const availableWidth = contentWidth - starWidth - editWidth;
+        if (availableWidth <= 0) { return null; }
+
+        const titleStyle = window.getComputedStyle(titleEl);
+        const titleGap = parseGapValue(titleStyle.columnGap || titleStyle.gap || '0');
+        const textWidth = measureTextWidth(textEl.textContent.trim(), textEl);
+        const translationWidth = measureTextWidth('(' + translationText + ')', translationEl);
+        const combinedWidth = textWidth + translationWidth + titleGap;
+        const stack = combinedWidth > availableWidth;
+        const width = stack ? Math.min(availableWidth, Math.max(textWidth, translationWidth)) : combinedWidth;
+        return { stack, width: (width + 2) + 'px' };
+    }
+
+    function measureRecordingRowWidth(row, contentWidth) {
+        const textWrap = row.querySelector('.ll-word-recording-text');
+        if (!textWrap) { return ''; }
+        const mainEl = textWrap.querySelector('.ll-word-recording-text-main');
+        const translationEl = textWrap.querySelector('.ll-word-recording-text-translation');
+        const ipaEl = textWrap.querySelector('.ll-word-recording-ipa');
+        const mainText = mainEl ? ((mainEl.value || mainEl.textContent || '').trim()) : '';
+        const translationText = translationEl ? (translationEl.textContent || '').trim() : '';
+        const ipaText = ipaEl ? (ipaEl.textContent || '').trim() : '';
+
+        if (!mainText && !translationText && !ipaText) {
+            return '';
+        }
+
+        const rowStyle = window.getComputedStyle(row);
+        const rowGap = parseGapValue(rowStyle.columnGap || rowStyle.gap || '0');
+        const rowPaddingX = parseGapValue(rowStyle.paddingLeft) + parseGapValue(rowStyle.paddingRight);
+        const textStyle = window.getComputedStyle(textWrap);
+        const textGap = parseGapValue(textStyle.columnGap || textStyle.gap || '0');
+        const btnEl = row.querySelector('.ll-study-recording-btn');
+        const btnWidth = btnEl ? btnEl.getBoundingClientRect().width : 0;
+        const availableTextWidth = Math.max(0, contentWidth - btnWidth - rowGap - rowPaddingX);
+
+        let mainWidth = 0;
+        if (mainText) {
+            mainWidth = measureTextWidth(mainText, mainEl || textWrap);
+        }
+        let translationWidth = 0;
+        if (translationText) {
+            translationWidth = measureTextWidth('(' + translationText + ')', translationEl || textWrap);
+        }
+        let ipaWidth = 0;
+        if (ipaText) {
+            ipaWidth = measureTextWidth('[' + ipaText + ']', ipaEl || textWrap);
+        }
+
+        const hasBoth = mainWidth > 0 && translationWidth > 0;
+        const combinedWidth = hasBoth ? (mainWidth + translationWidth + textGap) : Math.max(mainWidth, translationWidth);
+        let lineWidth = combinedWidth;
+        if (combinedWidth > availableTextWidth) {
+            lineWidth = Math.max(mainWidth, translationWidth);
+        }
+        if (ipaWidth > lineWidth) {
+            lineWidth = ipaWidth;
+        }
+        if (availableTextWidth > 0) {
+            lineWidth = Math.min(lineWidth, availableTextWidth);
+        }
+
+        let targetWidth = btnWidth + rowGap + lineWidth + rowPaddingX;
+        if (contentWidth > 0) {
+            targetWidth = Math.min(contentWidth, targetWidth);
+        }
+
+        return targetWidth > 0 ? targetWidth.toFixed(2) + 'px' : '';
+    }
+
+    const canDeferGridLayout = 'oncontentvisibilityautostatechange' in document.documentElement
+        && typeof Element.prototype.checkVisibility === 'function';
+
+    function updateGridLayouts($scope = $grids) {
+        // Read the grid before changing any widths. Interleaving writes with
+        // the next card's measurements forces a layout for every card and row.
+        const titles = [];
+        const recordings = [];
+        $scope.find('.word-item').addBack('.word-item').each(function () {
+            const item = this;
+            // A skipped card still has a box. Measuring its children would
+            // force the browser to lay out the offscreen subtree immediately.
+            const content = item.querySelector('.ll-word-title-row, .ll-word-recording-row');
+            if (!content || (canDeferGridLayout && !content.checkVisibility({ contentVisibilityAuto: true }))) {
                 return;
             }
-            const translationText = (translationEl.textContent || '').trim();
-            if (!translationText) {
-                $item.removeClass('ll-word-title--stack');
-                item.style.removeProperty('--ll-word-title-width');
-                return;
-            }
-
-            $item.removeClass('ll-word-title--stack');
-            item.style.removeProperty('--ll-word-title-width');
-
-            const itemStyle = window.getComputedStyle(item);
             const itemWidth = item.getBoundingClientRect().width;
+            const itemStyle = window.getComputedStyle(item);
             const paddingX = parseGapValue(itemStyle.paddingLeft) + parseGapValue(itemStyle.paddingRight);
             const contentWidth = Math.max(0, itemWidth - paddingX);
-
-            const rowStyle = window.getComputedStyle(rowEl);
-            const rowGap = parseGapValue(rowStyle.columnGap || rowStyle.gap || '0');
-            const starEl = rowEl.querySelector('.ll-word-star');
-            const editEl = rowEl.querySelector('.ll-word-edit-toggle');
-            const starWidth = starEl ? starEl.getBoundingClientRect().width : 0;
-            const editWidth = editEl ? editEl.getBoundingClientRect().width : 0;
-            let gapCount = 0;
-            if (starEl && editEl) {
-                gapCount = 2;
-            } else if (starEl || editEl) {
-                gapCount = 1;
+            titles.push({ item, layout: measureTitleWrap(item, contentWidth) });
+            if (itemWidth) {
+                item.querySelectorAll('.ll-word-recording-row').forEach(function (row) {
+                    recordings.push({ row, width: measureRecordingRowWidth(row, contentWidth) });
+                });
             }
-            const availableWidth = Math.max(0, contentWidth - starWidth - editWidth - (rowGap * gapCount));
-            if (availableWidth <= 0) {
-                return;
-            }
-
-            const titleStyle = window.getComputedStyle(titleEl);
-            const titleGap = parseGapValue(titleStyle.columnGap || titleStyle.gap || '0');
-            const rawText = (textEl.textContent || '').trim();
-            const rawTranslation = translationText;
-            const measuredTextWidth = measureTextWidth(rawText, textEl);
-            const measuredTranslationWidth = measureTextWidth(rawTranslation ? ('(' + rawTranslation + ')') : '', translationEl);
-            const combinedWidth = measuredTextWidth + measuredTranslationWidth + (rawTranslation ? titleGap : 0);
-            const cushion = 2;
-
-            if (combinedWidth <= availableWidth) {
-                $item.removeClass('ll-word-title--stack');
-                item.style.setProperty('--ll-word-title-width', (combinedWidth + cushion) + 'px');
+        });
+        titles.forEach(function ({ item, layout }) {
+            item.classList.toggle('ll-word-title--stack', !!layout && layout.stack);
+            if (layout) {
+                item.style.setProperty('--ll-word-title-width', layout.width);
             } else {
-                $item.addClass('ll-word-title--stack');
-                const widestLine = Math.max(measuredTextWidth, measuredTranslationWidth);
-                const targetWidth = Math.min(availableWidth, widestLine);
-                item.style.setProperty('--ll-word-title-width', (targetWidth + cushion) + 'px');
+                item.style.removeProperty('--ll-word-title-width');
             }
         });
-    }
-
-    function updateRecordingRowWidths() {
-        $grids.find('.word-item').each(function () {
-            const item = this;
-            if (!item) { return; }
-            const itemRect = item.getBoundingClientRect();
-            if (!itemRect.width) { return; }
-            const itemStyle = window.getComputedStyle(item);
-            const paddingX = parseGapValue(itemStyle.paddingLeft) + parseGapValue(itemStyle.paddingRight);
-            const contentWidth = Math.max(0, itemRect.width - paddingX);
-
-            $(item).find('.ll-word-recording-row').each(function () {
-                const row = this;
-                const textWrap = row.querySelector('.ll-word-recording-text');
-                if (!textWrap) {
-                    row.style.removeProperty('width');
-                    return;
-                }
-                const mainEl = textWrap.querySelector('.ll-word-recording-text-main');
-                const translationEl = textWrap.querySelector('.ll-word-recording-text-translation');
-                const ipaEl = textWrap.querySelector('.ll-word-recording-ipa');
-                const mainText = mainEl ? ((mainEl.value || mainEl.textContent || '').trim()) : '';
-                const translationText = translationEl ? (translationEl.textContent || '').trim() : '';
-                const ipaText = ipaEl ? (ipaEl.textContent || '').trim() : '';
-
-                if (!mainText && !translationText && !ipaText) {
-                    row.style.removeProperty('width');
-                    return;
-                }
-
-                const rowStyle = window.getComputedStyle(row);
-                const rowGap = parseGapValue(rowStyle.columnGap || rowStyle.gap || '0');
-                const rowPaddingX = parseGapValue(rowStyle.paddingLeft) + parseGapValue(rowStyle.paddingRight);
-                const textStyle = window.getComputedStyle(textWrap);
-                const textGap = parseGapValue(textStyle.columnGap || textStyle.gap || '0');
-                const btnEl = row.querySelector('.ll-study-recording-btn');
-                const btnWidth = btnEl ? btnEl.getBoundingClientRect().width : 0;
-                const availableTextWidth = Math.max(0, contentWidth - btnWidth - rowGap - rowPaddingX);
-
-                let mainWidth = 0;
-                if (mainText) {
-                    mainWidth = measureTextWidth(mainText, mainEl || textWrap);
-                }
-                let translationWidth = 0;
-                if (translationText) {
-                    translationWidth = measureTextWidth('(' + translationText + ')', translationEl || textWrap);
-                }
-                let ipaWidth = 0;
-                if (ipaText) {
-                    ipaWidth = measureTextWidth('[' + ipaText + ']', ipaEl || textWrap);
-                }
-
-                const hasBoth = mainWidth > 0 && translationWidth > 0;
-                const combinedWidth = hasBoth ? (mainWidth + translationWidth + textGap) : Math.max(mainWidth, translationWidth);
-                let lineWidth = combinedWidth;
-                if (combinedWidth > availableTextWidth) {
-                    lineWidth = Math.max(mainWidth, translationWidth);
-                }
-                if (ipaWidth > lineWidth) {
-                    lineWidth = ipaWidth;
-                }
-                if (availableTextWidth > 0) {
-                    lineWidth = Math.min(lineWidth, availableTextWidth);
-                }
-
-                let targetWidth = btnWidth + rowGap + lineWidth + rowPaddingX;
-                if (contentWidth > 0) {
-                    targetWidth = Math.min(contentWidth, targetWidth);
-                }
-
-                if (targetWidth > 0) {
-                    row.style.width = targetWidth.toFixed(2) + 'px';
-                } else {
-                    row.style.removeProperty('width');
-                }
-            });
+        recordings.forEach(function ({ row, width }) {
+            row.style.width = width;
         });
-    }
-
-    function updateGridLayouts() {
-        updateTitleWraps();
-        updateRecordingRowWidths();
     }
 
     function scheduleTitleWrapUpdate() {
         clearTimeout(titleWrapTimer);
         titleWrapTimer = setTimeout(updateGridLayouts, 50);
+    }
+
+    if (canDeferGridLayout) {
+        const revealed = new Set();
+        $grids.on('contentvisibilityautostatechange', function (event) {
+            const item = event.target;
+            if (event.originalEvent.skipped || !item.matches('.word-item')) { return; }
+            if (!revealed.size) {
+                window.requestAnimationFrame(function () {
+                    const items = Array.from(revealed).filter(node => node.isConnected);
+                    revealed.clear();
+                    updateGridLayouts($(items));
+                });
+            }
+            revealed.add(item);
+        });
     }
 
     updateGridLayouts();
@@ -1372,7 +1362,7 @@
                 }
             });
         }
-        updateGridLayouts();
+        updateGridLayouts($scope.length ? $scope : $grids);
     });
 
     if (!isLoggedIn) { return; }
@@ -6850,7 +6840,6 @@
 
                 cacheOriginalInputs($item);
                 updateOriginalInputs($item);
-                updateGridLayouts();
                 $(document).trigger('lltools:word-grid-rendered', [{ scope: $item }]);
 
                 const $bulkWrap = $item.closest('[data-ll-vocab-lesson],.ll-vocab-lesson-page').find('[data-ll-word-grid-bulk]').first();
@@ -9592,7 +9581,6 @@
                 $(document).trigger('lltools:word-grid-rendered', [{ scope: $item }]);
                 if (!$target.length && $grid.is(':visible')) { $target = $item; }
             });
-            updateGridLayouts();
             if ($target.length) {
                 const target = $target.get(0);
                 target.setAttribute('tabindex', '-1');

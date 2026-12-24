@@ -386,6 +386,33 @@ test('text-based category loading preview keeps rectangular option slots', async
   expect(metrics.firstMinHeight).toBe('42px');
   expect(metrics.firstWidth).toBeGreaterThan(metrics.firstHeight * 2);
   expect(metrics.previewHeight).toBeLessThan(metrics.firstWidth * 1.2);
+
+  const loaded = await page.locator('.ll-wordset-card__preview.has-text').evaluate((preview) => {
+    const card = preview.closest('article');
+    const root = card.closest('.ll-wordset-page');
+    root.setAttribute('data-ll-young-lessons', '');
+    const childLoading = preview.getBoundingClientRect().height;
+    root.removeAttribute('data-ll-young-lessons');
+    card.classList.remove('ll-wordset-card--lazy-placeholder');
+    preview.classList.remove('ll-wordset-card__preview--lazy-placeholder');
+    preview.innerHTML = ['One', 'Two', 'Three', 'Four'].map(word =>
+      `<span class="ll-wordset-preview-item ll-wordset-preview-item--text"><span class="ll-wordset-preview-text">${word}</span></span>`
+    ).join('');
+    const full = preview.getBoundingClientRect().height;
+    [...preview.children].slice(2).forEach(slot => {
+      slot.className = 'll-wordset-preview-item ll-wordset-preview-item--empty';
+      slot.replaceChildren();
+    });
+    const sparse = preview.getBoundingClientRect().height;
+    root.setAttribute('data-ll-young-lessons', '');
+    preview.querySelectorAll('.ll-wordset-preview-item--text').forEach(slot => {
+      slot.className = 'll-wordset-preview-item ll-wordset-preview-item--audio';
+    });
+    return { full, sparse, childLoading, childLoaded: preview.getBoundingClientRect().height };
+  });
+  expect(loaded.full).toBe(metrics.previewHeight);
+  expect(loaded.sparse).toBe(metrics.previewHeight);
+  expect(loaded.childLoaded).toBe(loaded.childLoading);
 });
 
 test('main category grid keeps three columns across compact laptop widths', async ({ page }) => {

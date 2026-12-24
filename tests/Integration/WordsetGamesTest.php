@@ -1515,12 +1515,9 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame('', trim($gamesLink->textContent));
         $this->assertSame(1, $mainXpath->query('.//*[local-name()="svg" and @aria-hidden="true"]', $gamesLink)->length);
         $this->assertSame(1, $mainXpath->query('following-sibling::*[1][self::details]', $gamesLink)->length);
-        $transition = $mainXpath->query('//template[@data-ll-wordset-games-transition-template]/*[@data-ll-wordset-games-transition]');
-        $this->assertSame(1, $transition->length);
-        $preview = $transition->item(0);
-        $this->assertSame('Games', trim($mainXpath->evaluate('string(.//h1)', $preview)));
-        $this->assertSame($expectedBack, $mainXpath->evaluate('string(.//a[@data-ll-wordset-games-home]/@href)', $preview));
-        $this->assertSame(0, $mainXpath->query('.//*[@data-ll-wordset-game-run-modal]', $preview)->length);
+        $this->assertStringNotContainsString('data-ll-wordset-games-transition-template', $mainHtml);
+        $this->assertStringNotContainsString('data-ll-wordset-games-catalog', $mainHtml);
+        $this->assertStringEndsWith('/js/wordset-pages.js', wp_scripts()->registered['ll-wordset-pages-js']->src);
         $this->assertStringContainsString(
             'href="' . esc_url(ll_tools_get_wordset_page_view_url($wordset, 'settings')),
             $mainHtml
@@ -1530,17 +1527,35 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             $mainHtml
         );
 
+        // A new document has a fresh script registry.
+        wp_deregister_script('ll-wordset-pages-js');
         set_query_var('ll_wordset_view', 'games');
-        $gamesHtml = ll_tools_render_wordset_page_content((int) $fixture['wordset_id']);
+        $dashboardReads = [];
+        $trackReads = static function ($value, $uid, $key) use (&$dashboardReads) {
+            if (in_array($key, [LL_TOOLS_USER_CATEGORY_META, LL_TOOLS_USER_RECOMMENDATION_QUEUE_META], true)) {
+                $dashboardReads[] = $key;
+            }
+            return $value;
+        };
+        add_filter('get_user_metadata', $trackReads, 10, 3);
+        try {
+            $gamesHtml = ll_tools_render_wordset_page_content((int) $fixture['wordset_id']);
+        } finally {
+            remove_filter('get_user_metadata', $trackReads, 10);
+        }
+        $this->assertSame([], $dashboardReads);
         $this->assertMatchesRegularExpression('~<dialog\b(?![^>]*\bopen\b)[^>]*data-ll-level-game-loading[^>]*>.*?'
             . '<a href="' . preg_quote(esc_url($expectedBack), '~') . '" data-ll-level-game-cancel>.*?</dialog>\s*'
             . '<script\b[^>]*data-ll-level-game-slugs="' . implode(',', ll_tools_wordset_level_game_slugs()) . '"[^>]*>.*?</script>'
             . '.*?data-ll-wordset-games-catalog~s', $gamesHtml);
         $this->assertStringContainsString('data-ajax-url="' . esc_url(admin_url('admin-ajax.php')) . '"', $gamesHtml);
         $this->assertStringNotContainsString('data-ll-level-game-slugs=', $mainHtml);
-        $this->assertStringNotContainsString('LLToolsGamesNavigation?.restoreScroll(root)', $mainHtml);
-        $this->assertStringContainsString('LLToolsGamesNavigation?.restoreScroll(root)', $gamesHtml);
-        $this->assertTrue(wp_script_is('ll-wordset-games-navigation', 'enqueued'));
+        $boot = wp_scripts()->registered['ll-wordset-pages-js'];
+        $this->assertStringEndsWith('/js/wordset-games-page.js', $boot->src);
+        $this->assertContains('ll-wordset-games-js', $boot->deps);
+        $this->assertNotContains('ll-tools-locale-sort', $boot->deps);
+        $this->assertNotContains('ll-tools-star-save', $boot->deps);
+        $this->assertFalse(wp_script_is('ll-wordset-games-navigation', 'enqueued'));
         $this->assertStringContainsString('data-ll-wordset-games-root', $gamesHtml);
         $this->assertStringContainsString('data-ll-wordset-game-run-modal', $gamesHtml);
         $this->assertStringContainsString('data-ll-wordset-games-back', $gamesHtml);
@@ -1557,14 +1572,10 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame($expectedBack, $gamesXpath->evaluate('string(//a[@data-ll-wordset-games-back]/@href)'));
         foreach (['space-shooter', 'bubble-pop', 'frog-pond', 'unscramble', 'line-up'] as $slug) {
             $pending = './/*[@data-game-slug="' . $slug . '" and @data-ll-wordset-game-pending and @aria-busy="true"]';
-            $this->assertSame(1, $mainXpath->query($pending, $preview)->length, $slug);
             $this->assertSame(1, $gamesXpath->query($pending . '//button[@disabled]')->length, $slug);
             $is_optional = in_array($slug, ['unscramble', 'line-up'], true);
-            $this->assertSame($is_optional, $mainXpath->evaluate('boolean(' . $pending . '/@hidden)', $preview), $slug);
             $this->assertSame($is_optional, $gamesXpath->evaluate('boolean(' . $pending . '/@hidden)'), $slug);
-            $previewTitle = trim($mainXpath->evaluate('string(' . $pending . '//h2)', $preview));
-            $this->assertNotSame('', $previewTitle, $slug);
-            $this->assertSame($previewTitle, trim($gamesXpath->evaluate('string(' . $pending . '//h2)')), $slug);
+            $this->assertNotSame('', trim($gamesXpath->evaluate('string(' . $pending . '//h2)')), $slug);
         }
 
         $localized = (string) wp_scripts()->get_data('ll-wordset-pages-js', 'data');
@@ -1577,6 +1588,10 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertTrue($gamesData['games']['frogPond']['showWords']);
         $this->assertSame(1, $gamesData['games']['frogPond']['mistakeLimit']);
         $this->assertSame('Game over', $gamesData['games']['frogPond']['text']['gameOver']);
+        $this->assertNotEmpty($gamesData['i18n']['gamesPlay']);
+        $this->assertArrayNotHasKey('nextNone', $gamesData['i18n']);
+        $this->assertNull($gamesData['nextActivity']);
+        $this->assertSame([], $gamesData['recommendationQueue']);
         $this->assertSame([], $gamesData['visibleCategoryIds']);
         $this->assertSame([], $gamesData['categories']);
         $progressScope = (string) ($gamesData['progressStorageScope'] ?? '');
@@ -1791,7 +1806,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertStringContainsString(esc_url(ll_tools_get_wordset_page_view_url($wordset, 'games')), $home);
         $this->assertStringContainsString('data-ll-young-game-run="text"', $home);
         $this->assertStringContainsString('data-ll-wordset-game-return aria-label="Close">Close</button>', $home);
-        $this->assertStringContainsString('data-ll-wordset-games-transition-template', $home);
+        $this->assertStringNotContainsString('data-ll-wordset-games-catalog', $home);
         $this->assertTrue(wp_style_is('ll-wordset-games-css', 'enqueued'));
         $zipa = wp_scripts()->get_inline_script_data('ll-zipa-games', 'before');
         $this->assertStringContainsString('"busyPicturesOnly":true', $zipa);
@@ -6962,15 +6977,11 @@ final class WordsetGamesTest extends LL_Tools_TestCase
 
         set_query_var('ll_wordset_view', '');
         $_SERVER['REQUEST_URI'] = $this->requestUriFromUrl(ll_tools_get_wordset_page_view_url($wordsetTerm));
-        foreach ([$learnerId => false, $managerId => true] as $userId => $canPlay) {
+        foreach ([$learnerId, $managerId] as $userId) {
             wp_set_current_user($userId);
             $html = ll_tools_render_wordset_page_content($wordsetId);
-            $document = new DOMDocument();
-            $this->assertTrue($document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING));
-            $xpath = new DOMXPath($document);
-            $preview = $xpath->query('//template[@data-ll-wordset-games-transition-template]')->item(0);
-            $this->assertInstanceOf(DOMElement::class, $preview);
-            $this->assertSame($canPlay, $xpath->evaluate('boolean(.//*[@data-game-slug="speaking-stack"])', $preview));
+            $this->assertStringNotContainsString('data-ll-wordset-games-catalog', $html);
+            $this->assertStringNotContainsString('data-game-slug="speaking-stack"', $html);
         }
     }
 

@@ -977,8 +977,29 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     background: var(--ll-wp-bg-accent);
 }
 
-[data-ll-wordset-games-navigating] > :not([data-ll-wordset-games-transition]) {
-    display: none !important;
+.ll-wordset-link-chip--games[aria-busy="true"] .ll-wordset-link-chip__icon {
+    position: relative;
+}
+
+.ll-wordset-link-chip--games[aria-busy="true"] .ll-wordset-link-chip__icon svg {
+    visibility: hidden;
+}
+
+.ll-wordset-link-chip--games[aria-busy="true"] .ll-wordset-link-chip__icon::after {
+    content: "";
+    position: absolute;
+    box-sizing: border-box;
+    width: 18px;
+    height: 18px;
+    border: 2px solid currentColor;
+    border-inline-end-color: transparent;
+    border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .ll-wordset-link-chip--games[aria-busy="true"] .ll-wordset-link-chip__icon::after {
+        animation: ll-wordset-progress-spin .8s linear infinite;
+    }
 }
 
 .ll-wordset-menu-row > .ll-wordset-menu__games {
@@ -3029,9 +3050,15 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     aspect-ratio: 1 / 1;
 }
 
-.ll-wordset-card__preview.has-text .ll-wordset-preview-item--lazy-skeleton {
+/* Keep text rows in place as the preview loads, including a partially populated last row. */
+.ll-wordset-card__preview.has-text .ll-wordset-preview-item--lazy-skeleton,
+.ll-wordset-card .ll-wordset-card__preview.has-text :is(.ll-wordset-preview-item--text, .ll-wordset-preview-item--empty) {
     min-height: 42px;
     aspect-ratio: auto;
+}
+
+.ll-wordset-card .ll-wordset-card__preview.has-text .ll-wordset-preview-item--empty {
+    visibility: hidden;
 }
 
 .ll-wordset-card__preview.has-images .ll-wordset-preview-item--lazy-skeleton,
@@ -3288,10 +3315,14 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     min-block-size: 0;
 }
 
+.ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__preview.has-text .ll-wordset-preview-item,
+.ll-wordset-preview-item--audio {
+    min-block-size: 3.25rem;
+}
+
 .ll-wordset-preview-item--audio {
     display: grid;
     place-items: center;
-    min-block-size: 3.25rem;
     border-radius: .65rem;
     background: var(--ll-wp-bg-accent);
 }
@@ -8466,10 +8497,10 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     font-variant-numeric: tabular-nums;
 }
 
-.ll-wordset-progress-table td.ll-wordset-progress-col--part-of-speech,
 /* Keep the responsive table's column positions when the star column is unavailable. */
 .ll-wordset-progress-table--words [data-ll-wordset-progress-star-placeholder][hidden] { display: none; }
 
+.ll-wordset-progress-table td.ll-wordset-progress-col--part-of-speech,
 .ll-wordset-progress-table--words th[data-ll-wordset-progress-sort-th="part_of_speech"] {
     text-align: center;
 }
@@ -12955,23 +12986,36 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     }
 }
 
-/* ZIPA swaps Play for Download in place. Keep its layout through every model state. */
-.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending], [data-ll-wordset-zipa-catalog-card]) {
-    grid-template-rows: auto auto 1fr auto;
+/* Native cards keep the same grid when availability resolves, including locked games
+   and ZIPA cards that swap Play for Download. */
+.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-card]) {
+    grid-template-rows: auto auto 1fr var(--ll-game-actions-row, auto);
     grid-template-areas: "preview preview" "title title" "description description" "status play";
     align-items: center;
     row-gap: 8px;
 }
 
-.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending], [data-ll-wordset-zipa-catalog-card]) :is(.ll-wordset-game-card__body, .ll-wordset-game-card__actions) {
+.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-card]) :is(.ll-wordset-game-card__body, .ll-wordset-game-card__actions) {
     display: contents;
 }
 
-.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending], [data-ll-wordset-zipa-catalog-card]) > .ll-wordset-game-card__preview { grid-area: preview; }
-:is(#ll-wordset-games-theme-guard, .ll-wordset-games-page) .ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending], [data-ll-wordset-zipa-catalog-card]) .ll-wordset-game-card__title { grid-area: title; align-self: end; margin-bottom: 0 !important; }
-.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending], [data-ll-wordset-zipa-catalog-card]) .ll-wordset-game-card__description { grid-area: description; align-self: start; }
-.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending], [data-ll-wordset-zipa-catalog-card]) .ll-wordset-game-card__status { grid-area: status; margin: 0; }
-.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending], [data-ll-wordset-zipa-catalog-card]) .ll-wordset-game-card__launch { grid-area: play; justify-self: end; }
+.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-card]) > .ll-wordset-game-card__preview { grid-area: preview; }
+:is(#ll-wordset-games-theme-guard, .ll-wordset-games-page) .ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-card]) .ll-wordset-game-card__title { grid-area: title; align-self: end; margin-bottom: 0 !important; }
+.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-card]) .ll-wordset-game-card__description { grid-area: description; align-self: start; }
+.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-card]) .ll-wordset-game-card__status { grid-area: status; margin: 0; overflow-wrap: anywhere; }
+.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-card]) .ll-wordset-game-card__launch { grid-area: play; justify-self: end; }
+
+/* Reserve three lines for the unlock message and let longer translations grow. */
+.ll-wordset-game-card[data-ll-wordset-game-card]:not([data-ll-wordset-zipa-catalog-card]) {
+    --ll-game-actions-row: minmax(3.9rem, auto);
+}
+
+/* A locked game's count sits over the preview without narrowing the title or description. */
+.ll-wordset-game-card[data-ll-wordset-game-card] .ll-wordset-game-card__count {
+    grid-area: preview;
+    place-self: start end;
+    margin: 8px;
+}
 
 @media (max-width: 640px) {
     .ll-wordset-games-catalog {

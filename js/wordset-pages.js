@@ -10475,7 +10475,7 @@
         });
         syncInsertedWordsetCardProgressState($insertedCards);
         scheduleWordsetTextPreviewRefit(0, $grid[0]);
-        observeCategoryCardsForProgressVisibility();
+        observeCategoryCardsForProgressVisibility($insertedCards);
         schedulePendingCategoryProgressVisibilityCheck();
 
         if (selectedCategoryIds.length) {
@@ -13326,6 +13326,20 @@
         return $root.find('.ll-wordset-card[data-cat-id="' + id + '"]:not([data-ll-wordset-inline-placeholder="true"])').first();
     }
 
+    // Snapshot only mounted cards for this pass. Sort and lazy hydration can replace them between updates.
+    function mountedProgressCards() {
+        return $root.find('.ll-wordset-card[data-cat-id]:not([data-ll-wordset-inline-placeholder="true"])');
+    }
+
+    function indexProgressCards($cards) {
+        const cards = new Map();
+        $cards.each(function () {
+            const id = Number(this.dataset.catId);
+            if (id && !cards.has(id)) { cards.set(id, this); }
+        });
+        return cards;
+    }
+
     function getWordsetCardProgressSegments($card) {
         const $source = ($card && $card.length) ? $card : $();
         const $track = $source.find('.ll-wordset-card__progress-track').first();
@@ -13621,33 +13635,29 @@
         const ids = Object.keys(pendingCategoryProgressUpdates);
         if (!ids.length) { return; }
 
+        const cards = indexProgressCards(mountedProgressCards());
         ids.forEach(function (rawId) {
             const categoryId = parseInt(rawId, 10) || 0;
             if (!categoryId) {
                 delete pendingCategoryProgressUpdates[rawId];
                 return;
             }
-            const $card = getWordsetCardByCategoryId(categoryId);
-            if (!$card.length) {
-                delete pendingCategoryProgressUpdates[categoryId];
-                return;
-            }
-
+            const card = cards.get(categoryId);
             const pending = normalizePendingCategoryProgressEntry(pendingCategoryProgressUpdates[categoryId]);
-            if (!pending) {
+            if (!card || !pending) {
                 delete pendingCategoryProgressUpdates[categoryId];
                 return;
             }
 
-            const cardEl = $card.get(0);
-            const isVisible = !!(cardEl && typeof cardEl.getBoundingClientRect === 'function' && isRectInViewport(cardEl.getBoundingClientRect()));
-            if (pending.awaitNextView && !isVisible) {
-                pending.awaitNextView = false;
-                pendingCategoryProgressUpdates[categoryId] = pending;
+            if (pending.awaitNextView) {
+                if (!isRectInViewport(card.getBoundingClientRect())) {
+                    pending.awaitNextView = false;
+                    pendingCategoryProgressUpdates[categoryId] = pending;
+                }
                 return;
             }
 
-            applyPendingCategoryProgressForCard($card);
+            applyPendingCategoryProgressForCard($(card));
         });
     }
 
@@ -13728,11 +13738,11 @@
         }, CATEGORY_PROGRESS_POST_METRICS_DELAY_MS);
     }
 
-    function observeCategoryCardsForProgressVisibility() {
+    function observeCategoryCardsForProgressVisibility($cards) {
         if (!categoryProgressVisibilityObserver || typeof categoryProgressVisibilityObserver.observe !== 'function') {
             return;
         }
-        $root.find('.ll-wordset-card[data-cat-id]').each(function () {
+        $cards.each(function () {
             if (!this) { return; }
             try {
                 categoryProgressVisibilityObserver.observe(this);
@@ -13740,7 +13750,7 @@
         });
     }
 
-    function ensureCategoryProgressVisibilityTracking() {
+    function ensureCategoryProgressVisibilityTracking($cards = mountedProgressCards()) {
         if (!categoryProgressVisibilityEventBound && typeof document !== 'undefined' && document.addEventListener) {
             categoryProgressVisibilityEventBound = true;
             document.addEventListener('visibilitychange', function () {
@@ -13760,7 +13770,7 @@
         }
 
         if (categoryProgressVisibilityObserver) {
-            observeCategoryCardsForProgressVisibility();
+            observeCategoryCardsForProgressVisibility($cards);
             return;
         }
 
@@ -13787,7 +13797,7 @@
                 root: null,
                 threshold: [0, 0.12, 0.35]
             });
-            observeCategoryCardsForProgressVisibility();
+            observeCategoryCardsForProgressVisibility($cards);
             return;
         }
     }
@@ -13804,19 +13814,22 @@
 
         let hasCategoryProgressChanges = false;
 
-        ensureCategoryProgressVisibilityTracking();
+        const $cards = mountedProgressCards();
+        const cards = indexProgressCards($cards);
+        ensureCategoryProgressVisibilityTracking($cards);
 
         rows.forEach(function (row) {
             const source = (row && typeof row === 'object') ? row : {};
             const categoryId = parseInt(source.id, 10) || 0;
             if (!categoryId) { return; }
 
-            const $card = getWordsetCardByCategoryId(categoryId);
-            if (!$card.length) {
+            const card = cards.get(categoryId);
+            if (!card) {
                 delete pendingCategoryProgressUpdates[categoryId];
                 return;
             }
 
+            const $card = $(card);
             const nextValues = buildWordsetCardProgressPercentsFromAnalyticsRow(source);
             const currentValues = readWordsetCardProgressPercents($card);
             const hasDelta = hasWordsetCardProgressDelta(currentValues, nextValues);
@@ -19523,7 +19536,36 @@
         });
     }
 
+    // Keep the course in place until the browser commits the real Games page.
+    // A temporary catalogue cannot predict the learner's available games or lessons.
+    function bindGamesNavigation() {
+        const link = $root[0].querySelector('a.ll-wordset-link-chip--games[href]');
+        if (!link) return;
+        let timer;
+        function reset() {
+            window.clearTimeout(timer);
+            link.removeAttribute('aria-busy');
+        }
+        link.addEventListener('click', event => {
+            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey
+                || event.shiftKey || event.altKey || link.hash || link.hasAttribute('download')
+                || (link.target && link.target.toLowerCase() !== '_self') || link.origin !== location.origin) return;
+            if (link.getAttribute('aria-busy') === 'true') {
+                event.preventDefault();
+                return;
+            }
+            link.setAttribute('aria-busy', 'true');
+            // Native navigation can be stopped without a pagehide event.
+            timer = window.setTimeout(reset, 10000);
+        });
+        window.addEventListener('pagehide', reset);
+        window.addEventListener('keydown', event => {
+            if (event.key === 'Escape') reset();
+        });
+    }
+
     function bindMainInteractions() {
+        bindGamesNavigation();
         bindWordsetMenu();
         bindProgressMiniPacking();
         if (cfg.curriculumLevels && window.LLWordsetLevels) {

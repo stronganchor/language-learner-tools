@@ -164,7 +164,7 @@ media/family-tree/card.svg
 css/wordset-games.css
 css/wordset-game-demos.css
 js/flashcard-widget/option-conflicts.js
-js/wordset-games-navigation.js
+js/wordset-games-page.js
 js/wordset-games.js
 js/wordset-game-demos.js
 js/vendor/three-0.180.0.module.js
