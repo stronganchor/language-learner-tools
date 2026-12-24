@@ -31,23 +31,28 @@
 
     const url = new URL(window.location.href);
     const handoff = new URLSearchParams(url.hash.slice(1));
-    const play = say?.querySelector('[data-ll-demo-play]');
-    if (!play || !config.say) return;
-    if (typeof window.LLDoWhatISay?.open !== 'function') {
-        play.disabled = true;
-        play.textContent = config.say.text.error;
-        play.removeAttribute('aria-label');
-        return;
-    }
-    const launch = () => window.LLDoWhatISay.open({
-        ...config.say,
-        onClose() { play.focus({preventScroll: true}); }
-    });
-    say.addEventListener('click', launch);
-    if (url.searchParams.get('ll_demo') === say.dataset.llDemoCard && !url.searchParams.has('ll_game')
-        && !handoff.has('ll_game') && !handoff.has('ll_level_game')) {
-        url.searchParams.delete('ll_demo');
-        window.history.replaceState(window.history.state, '', url.href);
-        launch();
+    for (const [card, options, game] of [
+        [say, config.say, window.LLDoWhatISay],
+        [grid.querySelector('[data-ll-demo-card="family-tree"]'), config.tree, window.LLFamilyTree],
+    ]) {
+        const play = card?.querySelector('[data-ll-demo-play]');
+        if (!play || !options) continue;
+        if (typeof game?.open !== 'function') {
+            play.disabled = true;
+            play.textContent = options.text.error || config.text.error;
+            play.removeAttribute('aria-label');
+            continue;
+        }
+        const launch = () => game.open({
+            ...options,
+            onClose() { play.focus({preventScroll: true}); }
+        });
+        card.addEventListener('click', launch);
+        if (url.searchParams.get('ll_demo') === card.dataset.llDemoCard && !url.searchParams.has('ll_game')
+            && !handoff.has('ll_game') && !handoff.has('ll_level_game')) {
+            url.searchParams.delete('ll_demo');
+            window.history.replaceState(window.history.state, '', url.href);
+            launch();
+        }
     }
 })();

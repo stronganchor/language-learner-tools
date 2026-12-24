@@ -1,0 +1,610 @@
+/* Keep the game independent of theme styles, including on small phone screens. */
+#ll-family-tree {
+    --teal: #116553;
+    --accent: var(--teal);
+    --ink: #264b41;
+    --paper: #fffefa;
+    --muted: #aec3b8;
+    --shadow: 0 3px 8px #3454480b, 0 9px 28px #2c574312, 0 1px 2px #27392812;
+    --safe: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
+    --top: max(14px, env(safe-area-inset-top));
+    --bottom: max(14px, env(safe-area-inset-bottom));
+    margin: 0;
+    padding: 0;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    background-color: #f3f6ef;
+    background-image:
+        radial-gradient(#709d8530 1px, transparent 1.2px),
+        radial-gradient(ellipse at center, #fffdf6 0%, transparent 74%);
+    background-size:
+        22px 22px,
+        100% 100%;
+    color: var(--ink);
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    user-select: none;
+    -webkit-user-select: none;
+    overflow: clip;
+    overscroll-behavior: none;
+    font:
+        normal 15px/1.4 system-ui,
+        sans-serif;
+    direction: ltr;
+    isolation: isolate;
+}
+#ll-family-tree::backdrop {
+    background: #f2f5ef;
+}
+#ll-family-tree[data-mode='practice'] {
+    --accent: #22619a;
+}
+#ll-family-tree[data-mode='listen'] {
+    --accent: #694a9c;
+}
+#ll-family-tree * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+}
+#ll-family-tree [hidden] {
+    display: none !important;
+}
+#ll-family-tree button {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    position: relative;
+    cursor: pointer;
+    touch-action: manipulation;
+    background: none;
+    border: none;
+    box-shadow: none;
+    border-radius: 16px;
+    line-height: 1;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+    min-height: 0;
+    width: 44px;
+    height: 44px;
+    color: inherit;
+    transition:
+        color 0.15s,
+        background-color 0.15s,
+        box-shadow 0.15s;
+    transform: none;
+}
+#ll-family-tree button:before,
+#ll-family-tree button:after {
+    content: none;
+}
+#ll-family-tree button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+#ll-family-tree button:focus-visible {
+    outline: 3px solid #2375c1;
+    outline-offset: 4px;
+}
+#ll-family-tree svg {
+    display: block;
+    max-width: none;
+    pointer-events: none;
+}
+#ll-family-tree .ft-icon {
+    width: 24px;
+    height: 24px;
+    flex: none;
+}
+#ll-family-tree .ft-stage {
+    position: absolute;
+    inset: calc(var(--top) + 64px) 0 calc(var(--bottom) + 92px);
+    cursor: grab;
+    touch-action: none;
+    overflow: clip;
+    outline: none;
+}
+#ll-family-tree .ft-stage.ft-dragging,
+#ll-family-tree .ft-stage.ft-dragging * {
+    cursor: grabbing;
+}
+#ll-family-tree .ft-world {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    transform-origin: 0 0;
+    will-change: transform;
+}
+#ll-family-tree .ft-wires {
+    position: absolute;
+    overflow: visible;
+    left: 0;
+    top: 0;
+    width: 1px;
+    height: 1px;
+}
+#ll-family-tree .ft-tree {
+    fill: none;
+    stroke: #8ba699;
+    stroke-width: 3.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+#ll-family-tree .ft-dashed {
+    stroke-dasharray: 5 8;
+}
+#ll-family-tree .ft-joint circle {
+    stroke: none;
+    fill: #fff4ef;
+}
+#ll-family-tree .ft-joint path {
+    stroke: none;
+    fill: #c96b55;
+}
+#ll-family-tree .ft-trail {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+#ll-family-tree .ft-arrowhead {
+    fill: var(--accent);
+    stroke: var(--accent);
+    stroke-width: 2;
+    stroke-linejoin: round;
+}
+#ll-family-tree .ft-person {
+    margin: -50px 0 0 -50px;
+    position: absolute;
+    width: 100px;
+    height: 100px;
+    background: var(--paper);
+    border-radius: 29px;
+    padding: 4px;
+    touch-action: none;
+    box-shadow:
+        0 1px 2px #17362622,
+        0 3px 1px #30533e1a,
+        0 7px 16px #3b5a4024;
+}
+#ll-family-tree .ft-photo {
+    display: block;
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    pointer-events: none;
+    background: #dfe4d8;
+}
+#ll-family-tree .ft-person .ft-photo {
+    border-radius: 25px;
+}
+#ll-family-tree img.ft-image {
+    display: block;
+    position: absolute;
+    max-width: none;
+    max-height: none;
+    height: auto;
+    padding: 0;
+    margin: 0;
+    object-fit: fill;
+    border-radius: 0;
+    pointer-events: none;
+    box-shadow: none;
+    border: none;
+}
+#ll-family-tree .ft-person.ft-speaker {
+    box-shadow:
+        0 0 0 4px #c27814,
+        0 10px 18px #79542321;
+}
+#ll-family-tree .ft-badge,
+#ll-family-tree .ft-result {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    width: 33px;
+    height: 33px;
+    border-radius: 16px;
+    border: 3px solid var(--paper);
+    background: #ac6107;
+    color: white;
+    bottom: -9px;
+    left: calc(50% - 16.5px);
+}
+#ll-family-tree .ft-badge svg,
+#ll-family-tree .ft-result svg {
+    width: 19px;
+    height: 19px;
+    stroke-width: 2.5;
+}
+#ll-family-tree .ft-source .ft-badge,
+#ll-family-tree .ft-speaker .ft-badge {
+    display: flex;
+}
+#ll-family-tree:has(.ft-source) .ft-speaker:not(.ft-source) .ft-badge {
+    display: none;
+}
+#ll-family-tree .ft-person.ft-source {
+    box-shadow:
+        0 0 0 4px #c27814,
+        0 10px 18px #79542321;
+}
+#ll-family-tree .ft-via {
+    box-shadow: 0 0 0 3px #8ba699;
+}
+#ll-family-tree .ft-person.ft-destination {
+    box-shadow:
+        0 0 0 5px var(--accent),
+        0 8px 22px #16694c36;
+}
+#ll-family-tree.ft-playing .ft-destination .ft-photo {
+    animation: ft-breathe 1s ease-in-out infinite;
+}
+#ll-family-tree .ft-hit {
+    --accent: #22834c;
+}
+#ll-family-tree .ft-hit .ft-result {
+    display: flex;
+    background: #22834c;
+}
+#ll-family-tree .ft-miss {
+    animation: ft-miss 0.35s;
+    box-shadow: 0 0 0 4px #c66043;
+}
+#ll-family-tree .ft-unavailable .ft-photo {
+    opacity: 0.46;
+}
+#ll-family-tree .ft-person.ft-unavailable {
+    cursor: default;
+}
+#ll-family-tree .ft-person {
+    transition: none;
+}
+#ll-family-tree:focus {
+    outline: 0;
+}
+#ll-family-tree:has(.ft-source) .ft-speaker:not(.ft-source):not(.ft-destination) {
+    box-shadow: var(--shadow);
+}
+#ll-family-tree .ft-person.ft-broken .ft-photo:after {
+    content: '↻';
+    display: grid;
+    place-items: center;
+    position: absolute;
+    inset: 0;
+    background: #f4ead3;
+    font-size: 36px;
+}
+#ll-family-tree .ft-upper,
+#ll-family-tree .ft-footer {
+    position: absolute;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    top: var(--top);
+    left: var(--safe);
+    right: var(--safe);
+    pointer-events: none;
+}
+#ll-family-tree .ft-footer {
+    top: auto;
+    bottom: var(--bottom);
+}
+#ll-family-tree .ft-upper > *,
+#ll-family-tree .ft-footer > * {
+    pointer-events: auto;
+}
+#ll-family-tree .ft-strip,
+#ll-family-tree .ft-switch button,
+#ll-family-tree .ft-exit button,
+#ll-family-tree .ft-map {
+    padding: 5px;
+    display: flex;
+    align-items: center;
+    background: var(--paper);
+    border: 1px solid #dce4db;
+    box-shadow: var(--shadow);
+    border-radius: 21px;
+}
+#ll-family-tree .ft-strip {
+    gap: 3px;
+}
+#ll-family-tree .ft-modes,
+#ll-family-tree .ft-controls {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+}
+#ll-family-tree .ft-modes button {
+    width: clamp(48px, 9vw, 70px);
+}
+#ll-family-tree .ft-control[aria-pressed='true'],
+#ll-family-tree .ft-controls [data-action='replay'] {
+    background: var(--accent);
+    color: white;
+}
+#ll-family-tree .ft-controls [data-action='replay'] {
+    width: 56px;
+    height: 52px;
+    border-radius: 19px;
+}
+#ll-family-tree .ft-controls [data-action='pause'] svg {
+    stroke-width: 3;
+}
+#ll-family-tree.ft-playing .ft-controls [data-action='replay'] {
+    animation: ft-wave 1s infinite;
+}
+#ll-family-tree .ft-exit button {
+    width: 50px;
+    height: 50px;
+    justify-content: center;
+    border-radius: 18px;
+}
+#ll-family-tree .ft-switch button {
+    height: 54px;
+    width: 71px;
+    gap: 0;
+    padding: 4px;
+    border-radius: 19px;
+    flex-direction: row-reverse;
+}
+#ll-family-tree .ft-switch .ft-photo {
+    width: 43px;
+    height: 43px;
+    border-radius: 15px;
+}
+#ll-family-tree .ft-switch svg {
+    width: 18px;
+}
+#ll-family-tree .ft-switch [aria-expanded='true'] svg {
+    transform: rotate(180deg);
+}
+#ll-family-tree .ft-options {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 8px);
+    padding: 9px;
+    gap: 8px;
+}
+#ll-family-tree .ft-choice {
+    width: 55px;
+    height: 55px;
+}
+#ll-family-tree .ft-choice[aria-pressed='true'] {
+    box-shadow: 0 0 0 3px #b76a0a;
+}
+#ll-family-tree .ft-map {
+    height: 76px;
+    width: 136px;
+    padding: 7px 10px;
+    border-radius: 17px;
+    overflow: hidden;
+}
+#ll-family-tree .ft-map svg {
+    width: 100%;
+    height: 100%;
+    border-radius: 6px;
+    overflow: hidden;
+    fill: #718e83;
+}
+#ll-family-tree .ft-map .ft-viewport {
+    stroke: var(--accent);
+    stroke-width: 21;
+    fill: var(--accent);
+    fill-opacity: 0.14;
+}
+#ll-family-tree .ft-map .ft-from {
+    fill: #c27814;
+}
+#ll-family-tree .ft-map .ft-to {
+    fill: var(--accent);
+}
+#ll-family-tree .ft-status {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+}
+#ll-family-tree .ft-meter {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    left: 50%;
+    top: calc(var(--top) + 63px);
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+#ll-family-tree[data-mode='listen'] .ft-meter {
+    background: #dad9e6;
+    border-radius: 3px;
+    height: 4px;
+    width: 140px;
+    justify-content: start;
+}
+#ll-family-tree .ft-bar {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 3px;
+}
+#ll-family-tree .ft-star svg {
+    width: 19px;
+    height: 19px;
+    fill: #c7d8d4;
+}
+#ll-family-tree .ft-earned svg {
+    fill: #e6a42b;
+    stroke: #ad671b;
+}
+#ll-family-tree .ft-unlock {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: #f7faf1a8;
+    pointer-events: none;
+    z-index: 1;
+}
+#ll-family-tree .ft-unlock button {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    box-shadow: var(--shadow);
+    background: var(--accent);
+    color: white;
+    pointer-events: auto;
+    animation: ft-wave 1s infinite;
+}
+#ll-family-tree .ft-unlock svg {
+    height: 36px;
+    width: 36px;
+}
+#ll-family-tree.ft-busy [data-action='replay'] .ft-icon {
+    animation: ft-spin 1s linear infinite;
+    border: 3px solid #ffffff70;
+    border-top-color: white;
+    border-radius: 50%;
+}
+#ll-family-tree.ft-busy [data-action='replay'] path {
+    opacity: 0;
+}
+#ll-family-tree.ft-empty [data-action='home'] {
+    background: var(--accent);
+    color: white;
+    animation: ft-wave 1s infinite;
+}
+@keyframes ft-miss {
+    25%,
+    75% {
+        transform: translateX(-6px);
+    }
+    50% {
+        transform: translateX(6px);
+    }
+}
+@keyframes ft-breathe {
+    50% {
+        filter: brightness(1.12);
+    }
+}
+@keyframes ft-wave {
+    50% {
+        box-shadow: 0 0 0 5px #63b3944a;
+    }
+}
+@keyframes ft-spin {
+    to {
+        transform: rotate(1turn);
+    }
+}
+@media (hover: hover) {
+    #ll-family-tree .ft-person:hover:not(.ft-unavailable) {
+        outline: 3px solid var(--accent);
+        outline-offset: 5px;
+    }
+    #ll-family-tree .ft-control:not(:disabled):not([aria-pressed='true']):not([data-action='replay']):hover {
+        background: #e0eee6;
+    }
+}
+@media (max-width: 680px) {
+    #ll-family-tree .ft-stage {
+        bottom: calc(var(--bottom) + 148px);
+    }
+    #ll-family-tree .ft-controls {
+        bottom: 76px;
+    }
+    #ll-family-tree .ft-map {
+        width: 105px;
+        height: 61px;
+    }
+    #ll-family-tree .ft-strip {
+        gap: 0;
+    }
+    #ll-family-tree .ft-upper .ft-switch button {
+        width: 60px;
+        height: 48px;
+    }
+    #ll-family-tree .ft-switch .ft-photo {
+        width: 36px;
+        height: 36px;
+        border-radius: 13px;
+    }
+    #ll-family-tree .ft-exit button {
+        width: 46px;
+        height: 46px;
+    }
+    #ll-family-tree .ft-modes button {
+        width: 44px;
+    }
+    #ll-family-tree .ft-zoom {
+        padding: 3px;
+    }
+}
+@media (max-width: 360px) {
+    #ll-family-tree .ft-switch button {
+        max-width: 52px;
+    }
+    #ll-family-tree .ft-map {
+        width: 88px;
+        height: 56px;
+    }
+}
+@media (max-height: 510px) and (min-width: 530px) {
+    #ll-family-tree {
+        --top: 8px;
+        --bottom: 8px;
+    }
+    #ll-family-tree .ft-stage {
+        inset: 32px 112px 80px;
+    }
+    #ll-family-tree .ft-zoom,
+    #ll-family-tree .ft-modes {
+        flex-direction: column;
+        left: auto;
+        right: 0;
+        transform: none;
+    }
+    #ll-family-tree .ft-modes {
+        right: auto;
+        left: 0;
+        top: 65px;
+    }
+    #ll-family-tree .ft-modes button {
+        width: 44px;
+    }
+    #ll-family-tree .ft-controls {
+        bottom: 0;
+    }
+    #ll-family-tree .ft-map {
+        width: 94px;
+        height: 56px;
+    }
+    #ll-family-tree .ft-meter {
+        top: 9px;
+    }
+    #ll-family-tree .ft-controls {
+        bottom: 0;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    #ll-family-tree *,
+    #ll-family-tree button {
+        animation: none !important;
+        transition: none !important;
+    }
+}

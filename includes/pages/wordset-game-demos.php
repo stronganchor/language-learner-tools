@@ -2,6 +2,7 @@
 defined('ABSPATH') || exit;
 require_once __DIR__ . '/word-rush.php';
 require_once __DIR__ . '/wordset-village-demo.php';
+require_once __DIR__ . '/family-tree.php';
 
 /** This course also offers a broader Level 1 starter in the public pond. */
 function ll_tools_is_bingol_game_wordset(WP_Term $term): bool {
@@ -550,14 +551,23 @@ function ll_tools_enqueue_game_demos(WP_Term $term): void {
     ll_enqueue_asset_by_timestamp('/css/wordset-game-demos.css', 'll-wordset-game-demos-css', ['ll-wordset-pages-css']);
     ll_enqueue_asset_by_timestamp('/css/do-what-i-say.css', 'll-do-what-i-say-css', ['ll-wordset-game-demos-css']);
     ll_enqueue_asset_by_timestamp('/js/do-what-i-say.js', 'll-do-what-i-say', [], true);
-    ll_enqueue_asset_by_timestamp('/js/wordset-game-demos.js', 'll-wordset-game-demos', ['ll-do-what-i-say', 'll-wordset-pages-js'], true);
-    wp_localize_script('ll-wordset-game-demos', 'LLToolsGameDemos', [
+    $dependencies = ['ll-do-what-i-say', 'll-wordset-pages-js'];
+    $demos = [
         'text' => ll_tools_game_demo_text(),
         'say' => [
             'text' => ll_tools_do_what_i_say_text(),
             'assets' => ['base' => LL_TOOLS_BASE_URL, 'version' => LL_TOOLS_VERSION],
         ],
-    ]);
+    ];
+    $tree = ll_tools_wordset_games_requested_category($_GET) === null ? ll_tools_family_tree_config($term) : [];
+    if ($tree) {
+        ll_enqueue_asset_by_timestamp('/css/family-tree.css', 'll-family-tree-css', ['ll-wordset-game-demos-css']);
+        ll_enqueue_asset_by_timestamp('/js/family-tree.js', 'll-family-tree', [], true);
+        $dependencies[] = 'll-family-tree';
+        $demos['tree'] = ['data' => $tree, 'text' => ll_tools_family_tree_text()];
+    }
+    ll_enqueue_asset_by_timestamp('/js/wordset-game-demos.js', 'll-wordset-game-demos', $dependencies, true);
+    wp_localize_script('ll-wordset-game-demos', 'LLToolsGameDemos', $demos);
 }
 
 function ll_tools_hungry_monsters_config(): array {
@@ -593,6 +603,9 @@ function ll_tools_render_game_demos(WP_Term $term, bool $picture_parts): void {
     $cards = [
         'do-what-i-say' => [ll_tools_do_what_i_say_text()['title'], 'media/do-what-i-say/card.webp'],
     ];
+    if (wp_script_is('ll-family-tree', 'enqueued')) {
+        $cards['family-tree'] = [ll_tools_family_tree_text()['title'], 'media/family-tree/card.svg'];
+    }
     ?>
     <section class="ll-game-demos" data-ll-game-demos aria-labelledby="ll-game-demos-title">
         <h2 id="ll-game-demos-title">

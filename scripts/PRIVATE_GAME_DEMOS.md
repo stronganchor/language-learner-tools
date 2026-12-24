@@ -6,6 +6,40 @@ for Bingöl Merkez. Direct links use `?ll_game=dragon-hatchery` or
 endpoint. The owner-only section is reserved for the remaining previews and
 admin links. Keep its access check separate from the public games.
 
+## Family Tree
+
+The owner preview on the full Games page uses `?ll_demo=family-tree`. It is
+available only with a valid course configuration and the existing private demo
+permission. There are no learner scores, coins, study events or public game
+entries. The card is omitted when a lesson filter is active.
+
+Use a site-specific associative array in wordset term meta
+`ll_tools_family_tree` or the filter of the same name. The filter receives
+the stored value and the wordset term. Do not put media URLs in the definition.
+The server resolves visible course media on each authorized load.
+
+- `people` maps stable person IDs to `x` and `y` in portrait widths, a
+  word ID in `photo` or a public image ID in `attachment`, and an optional
+  `crop` containing center x, center y and width as percentages of a square
+  photo. Position each person once.
+- `families` lists `parents` (one or two IDs) and `children` (zero or
+  more IDs). Place partners on the same row and children on the next row.
+  Optional `kind` values `engaged` and `step` draw dashed links.
+- `speakers` holds one to four selectable IDs. The first is the default.
+- Each entry in `cues` needs a reference ID in `from`, a list of target
+  IDs in `to`, the course `word` ID, a recording `kind` and a `group`
+  key. Use `alsoFrom` for two reference people, e.g. their mother.
+  Pin a particular audio ID in `recording` if needed. The same group key
+  accepts every valid answer to that sound from the selected speaker.
+  Set `tourOnly` for examples unsuitable for a single-answer question.
+  Multiple targets are always excluded from practice. Listening visits one
+  example per distinct word ID, starting with the selected speaker.
+
+Keep disconnected households as separate examples. Every cue's targets
+must be reachable from its reference people through the supplied families.
+Check these paths in both orientations. Rerun `WordsetGamesTest` and the
+Family Tree and private demo browser specs after changing the contract.
+
 ## A day in the village
 
 Köyde bir gün opens a full-screen outdoor and indoor walk at `/koyde-bir-gun/`.

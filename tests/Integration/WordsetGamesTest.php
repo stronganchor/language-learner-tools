@@ -55,7 +55,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
                 ob_start();
                 ll_tools_render_game_demos($term, false);
                 $this->assertSame('', ob_get_clean());
-                foreach (['hungry-monsters', 'dragon-hatchery', 'do-what-i-say', 'word-rush', 'village'] as $slug) {
+                foreach (['hungry-monsters', 'dragon-hatchery', 'do-what-i-say', 'word-rush', 'village', 'family-tree'] as $slug) {
                     $_GET['ll_game'] = $slug;
                     $this->assertFalse(ll_tools_game_demos_allowed($term));
                     $this->assertFalse(ll_tools_wordset_games_guest_can_play($slug));
@@ -142,6 +142,133 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
         $this->completeLlToolsSimulatedRequest();
         return [$ws, $user, $cid, $ids];
+    }
+
+    public function test_family_tree_uses_only_mapped_public_wordset_media_in_the_owner_preview(): void
+    {
+        $fixture = static fn(array $data): array => ['ID' => 2] + $data;
+        add_filter('wp_pre_insert_user_data', $fixture);
+        try {
+            $owner = self::factory()->user->create(['role' => 'administrator']);
+        } finally {
+            remove_filter('wp_pre_insert_user_data', $fixture);
+        }
+        [$ws, $student, , $ids] = $this->createBingolPictureFixture();
+        $other = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $otherCategory = self::factory()->term->create(['taxonomy' => 'word-category']);
+        $foreign = $this->createWordWithGameMedia('Foreign', 'Foreign', $otherCategory, $other, true, ['isolation' => 'Foreign']);
+        $term = get_term($ws, 'wordset');
+        $image = $this->createImageAttachment('family.jpg');
+        foreach ([$image, get_post_thumbnail_id($ids[0])] as $attachment) {
+            wp_update_attachment_metadata($attachment, [
+                'width' => 1024, 'height' => 1024, 'file' => get_post_meta($attachment, '_wp_attached_file', true),
+            ]);
+        }
+        $takes = [];
+        foreach (ll_tools_wordset_games_get_word_audio_posts($ids[0]) as $take) {
+            $takes[ll_tools_wordset_games_get_audio_recording_type($take)] = $take->ID;
+        }
+        wp_update_post(['ID' => $takes['question'], 'post_password' => 'hidden']);
+        $cue = ['from' => 'child', 'to' => ['myDad'], 'word' => $ids[0], 'kind' => 'isolation', 'group' => 'dad'];
+        $graph = [
+            'people' => [
+                'child' => ['x' => 0, 'y' => 0, 'attachment' => $image],
+                'myDad' => ['x' => -1, 'y' => -1, 'photo' => $ids[0], 'crop' => [50, 30, 40], 'image' => 'bad-url'],
+            ],
+            'speakers' => ['child'],
+            'families' => [['parents' => ['myDad'], 'children' => ['child'], 'kind' => 'step']],
+            'cues' => [
+                ['recording' => $takes['isolation'], 'audio' => 'bad-url'] + $cue,
+                ['from' => 'myDad', 'to' => ['child'], 'kind' => 'introduction', 'tourOnly' => true] + $cue,
+                ['kind' => 'question'] + $cue,
+                ['word' => $foreign] + $cue,
+                ['word' => $ids[4]] + $cue,
+                ['recording' => $takes['introduction']] + $cue,
+                ['word' => $ids[1], 'recording' => $takes['isolation']] + $cue,
+            ],
+        ];
+        $site = static fn(): string => 'https://zazacaogren.com/';
+        add_filter('home_url', $site);
+        try {
+            wp_set_current_user($owner);
+            $this->assertSame([], ll_tools_family_tree_config($term));
+            update_term_meta($ws, 'll_tools_family_tree', $graph);
+            $data = ll_tools_family_tree_config($term);
+            $this->assertSame(['child'], $data['speakers']);
+            $this->assertSame($graph['families'], $data['families']);
+            $this->assertStringEndsWith('family.jpg', $data['people']['child']['image']);
+            $this->assertStringEndsWith('spoon.jpg', $data['people']['myDad']['image']);
+            $this->assertSame([$takes['isolation'], $takes['introduction']], array_column($data['cues'], 'recording'));
+            $this->assertSame('Spoon', $data['cues'][0]['label']);
+            $this->assertStringEndsWith('spoon-isolation.mp3', $data['cues'][0]['audio']);
+            $this->assertTrue($data['cues'][1]['tourOnly']);
+            $this->assertArrayNotHasKey('family-tree', ll_tools_wordset_games_shell_catalog(false, $owner, $ws));
+            $scripts = wp_scripts();
+            $styles = wp_styles();
+            unset($GLOBALS['wp_scripts'], $GLOBALS['wp_styles']);
+            try {
+                ll_tools_enqueue_game_demos($term);
+                $this->assertContains('ll-family-tree', wp_scripts()->registered['ll-wordset-game-demos']->deps);
+                $this->assertTrue(wp_style_is('ll-family-tree-css', 'enqueued'));
+                $localized = (string) wp_scripts()->get_data('ll-wordset-game-demos', 'data');
+                preg_match('/var LLToolsGameDemos = (\{.*\});/s', $localized, $matches);
+                $demo = json_decode($matches[1], true, 512, JSON_THROW_ON_ERROR)['tree'];
+                $this->assertSame($data['cues'], $demo['data']['cues']);
+                $this->assertStringContainsString('%d', $demo['text']['person']);
+                ob_start();
+                ll_tools_render_game_demos($term, false);
+                $this->assertStringContainsString('data-ll-demo-card="family-tree"', ob_get_clean());
+            } finally {
+                $GLOBALS['wp_scripts'] = $scripts;
+                $GLOBALS['wp_styles'] = $styles;
+            }
+            foreach ([0, $student] as $uid) {
+                wp_set_current_user($uid);
+                $this->assertSame([], ll_tools_family_tree_config($term));
+            }
+            wp_set_current_user($owner);
+            $graph['cues'] = [$graph['cues'][0]];
+            update_term_meta($ws, 'll_tools_family_tree', $graph);
+            $this->assertCount(1, ll_tools_family_tree_config($term)['cues']);
+            wp_update_post(['ID' => $takes['isolation'], 'post_status' => 'draft']);
+            $this->assertSame([], ll_tools_family_tree_config($term));
+            $graph['cues'] = [['word' => $ids[1]] + $cue];
+            $graph['people']['myDad']['photo'] = $foreign;
+            update_term_meta($ws, 'll_tools_family_tree', $graph);
+            $this->assertSame([], ll_tools_family_tree_config($term));
+        } finally {
+            remove_filter('home_url', $site);
+        }
+    }
+
+    public function test_family_tree_rejects_dangling_or_oversized_maps_before_loading_media(): void
+    {
+        $graph = [
+            'people' => [
+                'a' => ['x' => 0, 'y' => 0, 'photo' => 1],
+                'b' => ['x' => 1, 'y' => 0, 'photo' => 2],
+                'c' => ['x' => 1, 'y' => 1, 'photo' => 3],
+                'd' => ['x' => 0, 'y' => 1, 'photo' => 4],
+            ],
+            'speakers' => ['a'],
+            'families' => [['parents' => ['a', 'b'], 'kind' => 'engaged']],
+            'cues' => [['word' => 1, 'from' => 'a', 'to' => ['b', 'c'], 'kind' => 'isolation', 'group' => 'family']],
+        ];
+        $this->assertTrue(ll_tools_family_tree_graph($graph)['cues'][0]['tourOnly']);
+        $graph['cues'][0]['alsoFrom'] = 'd';
+        $graph['cues'][] = ['to' => ['b']] + $graph['cues'][0];
+        $cues = ll_tools_family_tree_graph($graph)['cues'];
+        $this->assertSame(['d', 'd'], array_column($cues, 'alsoFrom'));
+        $this->assertSame([true, false], array_column($cues, 'tourOnly'));
+        foreach (['a', 'b', 'c', 'x', ['d'], null] as $invalid) {
+            $bad = $graph;
+            $bad['cues'][0]['alsoFrom'] = $invalid;
+            $this->assertSame([], ll_tools_family_tree_graph($bad));
+        }
+        $this->assertSame([], ll_tools_family_tree_graph(['speakers' => ['x']] + $graph));
+        $this->assertSame([], ll_tools_family_tree_graph(['cues' => array_fill(0, 401, $graph['cues'][0])] + $graph));
+        $graph['cues'][0]['to'][] = 'x';
+        $this->assertSame([], ll_tools_family_tree_graph($graph));
     }
 
     public function test_bingol_public_games_use_visible_reviewed_words_without_exposing_other_demos(): void

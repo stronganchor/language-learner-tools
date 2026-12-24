@@ -156,6 +156,10 @@ media/picture-parts-organs.webp
 media/picture-parts-skeleton.webp
 includes/pages/wordset-games.php
 includes/pages/wordset-game-demos.php
+includes/pages/family-tree.php
+css/family-tree.css
+js/family-tree.js
+media/family-tree/card.svg
 css/wordset-games.css
 css/wordset-game-demos.css
 js/flashcard-widget/option-conflicts.js

@@ -17,7 +17,7 @@ test.use({
     launchOptions: {args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']},
 });
 
-async function renderPrivateSection(page, {adventure = false, explorer = false, say = false, rush = false} = {}) {
+async function renderPrivateSection(page, {adventure = false, explorer = false, say = false, rush = false, tree = false} = {}) {
     await page.setContent(`
         <div data-ll-wordset-games-root>
             ${adventure ? '<a href="/adventure/" data-zo-adventure><img src="/1.svg"><strong>Adventure</strong></a>' : ''}
@@ -26,6 +26,7 @@ async function renderPrivateSection(page, {adventure = false, explorer = false, 
                 <div class="ll-wordset-games-catalog">
                     ${rush ? '<article data-ll-demo-card="word-rush"><button data-ll-demo-play>Play</button></article>' : ''}
                     ${say ? '<article data-ll-demo-card="do-what-i-say"><img alt=""><button data-ll-demo-play>Play</button></article>' : ''}
+                    ${tree ? '<article data-ll-demo-card="family-tree"><img alt=""><button data-ll-demo-play>Play</button></article>' : ''}
                     ${explorer ? '<article data-ll-demo-card="explorer">Explore</article>' : ''}
                 </div>
             </section>
@@ -36,6 +37,8 @@ async function renderPrivateSection(page, {adventure = false, explorer = false, 
         window.LLToolsGameDemos.rush = {text: {title: 'Word Rush'}, wordsetId: 7970};
         window.LLWordRush = {open(options) { window.launches.push(options); }};
         window.LLDoWhatISay = {open(options) { window.launches.push(options); }};
+        window.LLToolsGameDemos.tree = {text: {title: 'Aile ağacı'}, data: {speakers: ['child']}};
+        window.LLFamilyTree = {open(options) { window.launches.push(options); }};
     });
     await page.addScriptTag({path: path.join(root, 'js/wordset-game-demos.js')});
     return page.locator('[data-ll-game-demos]');
@@ -73,6 +76,22 @@ test('the command game consumes only its owner shortcut', async ({page}) => {
     await page.keyboard.press('Enter');
     await section.locator('[data-ll-demo-card="do-what-i-say"] img').dispatchEvent('click');
     expect(await page.evaluate(() => window.launches.length)).toBe(3);
+});
+
+test('the family tree opens only from its own private card and returns focus there', async ({page}) => {
+    await page.route(origin + '**', route => route.fulfill({body: '', contentType: 'text/html'}));
+    await page.goto(origin + '?ll_demo=family-tree&keep=1');
+    const section = await renderPrivateSection(page, {say: true, tree: true});
+    await expect(page).toHaveURL(origin + '?keep=1');
+    expect(await page.evaluate(() => window.launches.map(o => [o.text.title, o.data.speakers])))
+        .toEqual([['Aile ağacı', ['child']]]);
+    await page.evaluate(() => window.launches[0].onClose());
+    await expect(section.locator('[data-ll-demo-card="family-tree"] button')).toBeFocused();
+    await page.keyboard.press('Enter');
+    expect(await page.evaluate(() => window.launches.length)).toBe(2);
+    await page.goto(origin + '?ll_demo=family-tree&ll_game=frog-pond');
+    await renderPrivateSection(page, {tree: true});
+    expect(await page.evaluate(() => window.launches)).toEqual([]);
 });
 
 test('the private section hides only when there are no remaining demos', async ({page}) => {
