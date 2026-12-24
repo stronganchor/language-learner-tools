@@ -3807,11 +3807,14 @@ test('speaking practice ignores recorder events from an attempt closed before st
     return {
       preservedRecorder: state.mediaRecorder === currentRecorder,
       chunks: state.audioChunks.length,
-      currentBlob: state.currentBlob,
+      practiceAttempt: state.practiceAttempt,
+      attemptAudioUrl: state.attemptAudioUrl,
       requests: window.__speakingFetchLog.filter(entry => entry.method === 'POST').length
     };
   });
-  expect(afterLateStop).toEqual({ preservedRecorder: true, chunks: 0, currentBlob: null, requests: 0 });
+  expect(afterLateStop).toEqual({
+    preservedRecorder: true, chunks: 0, practiceAttempt: null, attemptAudioUrl: '', requests: 0
+  });
   await closeRunPopup(page);
 });
 
@@ -3857,9 +3860,9 @@ test('speaking practice revokes every retired attempt URL when retry and close h
   await page.locator('[data-ll-wordset-speaking-record]').click();
   await page.clock.runFor(700);
   await expect(page.locator('[data-ll-wordset-speaking-result]')).toBeVisible();
-  await page.locator('[data-ll-wordset-speaking-retry]').click();
   await page.evaluate(() => { window.LLWordsetGames.__ctx.speaking.audioContext._meterReads = 0; });
-  await page.locator('[data-ll-wordset-speaking-record]').click();
+  await page.locator('[data-ll-wordset-speaking-retry]').click();
+  await expect(page.locator('[data-ll-wordset-speaking-record]')).toHaveAttribute('data-speaking-state', 'listening');
   await page.clock.runFor(700);
   await expect(page.locator('[data-ll-wordset-speaking-result]')).toBeVisible();
   await closeRunPopup(page);
