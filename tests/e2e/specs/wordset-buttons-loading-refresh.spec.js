@@ -82,6 +82,13 @@ function navigationMarkup() {
   `;
 }
 
+function audioBadge(total) {
+  return `<span class="ll-wordset-buttons-shortcode__audio-badge" aria-hidden="true" title="Process audio (${total})">
+    <svg class="ll-wordset-buttons-shortcode__audio-icon" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" stroke="currentColor"/></svg>
+    ${total}
+  </span>`;
+}
+
 function identifiedNavigationMarkup() {
   return `
     <div
@@ -102,14 +109,15 @@ function identifiedNavigationMarkup() {
         <ul class="ll-wordset-buttons-shortcode__list">
           <li class="ll-wordset-buttons-shortcode__item" data-ll-wordset-id="101">
             <a
-              class="ll-wordset-buttons-shortcode__button ll-wordset-buttons-shortcode__button--has-image ll-wordset-buttons-shortcode__button--navigation ll-wordset-buttons-shortcode__button--hydrating"
+              class="ll-study-btn ll-vocab-lesson-mode-button ll-wordset-buttons-shortcode__button ll-wordset-buttons-shortcode__button--has-image ll-wordset-buttons-shortcode__button--has-audio ll-wordset-buttons-shortcode__button--navigation ll-wordset-buttons-shortcode__button--hydrating"
               href="https://example.test/alpha/"
-              aria-label="Alpha"
+              aria-label="Alpha, Process audio (12)"
               data-ll-wordset-id="101"
               data-ll-wordset-card-state="hydrating"
               aria-busy="true">
               <span class="ll-wordset-buttons-shortcode__media" aria-hidden="true"><img class="ll-wordset-buttons-shortcode__image" src="${retainedCardImageSrc}" alt="" loading="lazy" decoding="async" /></span>
               <span class="ll-wordset-buttons-shortcode__label-wrap"><span class="ll-wordset-buttons-shortcode__label">Alpha</span></span>
+              ${audioBadge(12)}
               <span class="ll-wordset-buttons-shortcode__count ll-wordset-buttons-shortcode__count--loading" aria-hidden="true"></span>
             </a>
           </li>
@@ -160,9 +168,10 @@ function identifiedCompleteMarkup() {
           </a>
         </li>
         <li class="ll-wordset-buttons-shortcode__item" data-ll-wordset-id="101">
-          <a class="ll-wordset-buttons-shortcode__button ll-wordset-buttons-shortcode__button--has-image" href="https://example.test/alpha/" aria-label="Alpha, 4 lessons" data-ll-wordset-id="101" data-ll-wordset-card-state="ready">
+          <a class="ll-study-btn ll-vocab-lesson-mode-button ll-wordset-buttons-shortcode__button ll-wordset-buttons-shortcode__button--has-image ll-wordset-buttons-shortcode__button--has-audio" href="https://example.test/alpha/" aria-label="Alpha, 4 lessons, Process audio (9)" data-ll-wordset-id="101" data-ll-wordset-card-state="ready">
             <span class="ll-wordset-buttons-shortcode__media" aria-hidden="true"><img class="ll-wordset-buttons-shortcode__image" src="${retainedCardImageSrc}" alt="" loading="lazy" decoding="async" /></span>
             <span class="ll-wordset-buttons-shortcode__label-wrap"><span class="ll-wordset-buttons-shortcode__label">Alpha</span></span>
+            ${audioBadge(9)}
             <span class="ll-wordset-buttons-shortcode__count">4 lessons</span>
           </a>
         </li>
@@ -665,6 +674,7 @@ test('terminal request failures replace the infinite skeleton with a retry contr
 });
 
 test('identified completion reconciles cards in place without moving retained navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
   let requestCount = 0;
   let releaseCompletion;
   const completionGate = new Promise((resolve) => {
@@ -720,6 +730,9 @@ test('identified completion reconciles cards in place without moving retained na
     '303'
   ]);
 
+  const alpha = page.locator('a[data-ll-wordset-id="101"]');
+  const audio = alpha.locator('.ll-wordset-buttons-shortcode__audio-badge');
+  await expect(audio).toHaveText('12');
   const beta = page.locator('a[data-ll-wordset-id="202"]');
   await expect(beta).toBeFocused();
   await expect(beta).toHaveAttribute('data-ll-wordset-card-state', 'hydrating');
@@ -765,9 +778,13 @@ test('identified completion reconciles cards in place without moving retained na
     betaFocused: true
   });
 
-  const alpha = page.locator('a[data-ll-wordset-id="101"]');
   await expect(alpha).toHaveAttribute('data-ll-wordset-card-state', 'ready');
-  await expect(alpha).toHaveAttribute('aria-label', 'Alpha, 4 lessons');
+  await expect(alpha).toHaveAccessibleName('Alpha, 4 lessons, Process audio (9)');
+  await expect(audio).toHaveText('9');
+  await expect(audio.locator('svg')).toBeVisible();
+  const audioBox = await audio.boundingBox();
+  const lessonsBox = await alpha.locator('.ll-wordset-buttons-shortcode__count').boundingBox();
+  expect(audioBox.x + audioBox.width).toBeLessThan(lessonsBox.x);
   await expect(alpha.locator('.ll-wordset-buttons-shortcode__count')).toHaveText('4 lessons');
   expect(await alpha.getAttribute('aria-busy')).toBeNull();
   expect(await alpha.locator('.ll-wordset-buttons-shortcode__count').getAttribute('aria-hidden')).toBeNull();

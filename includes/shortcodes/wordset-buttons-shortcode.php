@@ -2103,7 +2103,7 @@ function ll_tools_wordset_buttons_shortcode_classes(array $atts, bool $loading =
  * Render one stable card. A hydrating card deliberately keeps its exact last
  * known membership/order and current image while only the count pill shimmers.
  */
-function ll_tools_wordset_buttons_shortcode_card_html(array $item, bool $count_loading = false): string {
+function ll_tools_wordset_buttons_shortcode_card_html(array $item, bool $count_loading = false, int $pending_audio = 0): string {
     $term = $item['term'] ?? null;
     $lesson_count = (int) ($item['lesson_count'] ?? 0);
     $is_private = !empty($item['is_private']);
@@ -2169,6 +2169,17 @@ function ll_tools_wordset_buttons_shortcode_card_html(array $item, bool $count_l
     if ($is_private) {
         $button_classes[] = 'll-wordset-buttons-shortcode__button--private';
     }
+    if ($pending_audio > 0) {
+        $button_classes[] = 'll-wordset-buttons-shortcode__button--has-audio';
+        $audio_count = number_format_i18n($pending_audio);
+        $audio_label = __('Process audio', 'll-tools-text-domain') . ' (' . $audio_count . ')';
+        $link_aria_label = sprintf(
+            /* translators: 1: word set link label, 2: pending audio label and count. */
+            __('%1$s, %2$s', 'll-tools-text-domain'),
+            $link_aria_label,
+            $audio_label
+        );
+    }
     if ($count_loading) {
         $button_classes[] = 'll-wordset-buttons-shortcode__button--navigation';
         $button_classes[] = 'll-wordset-buttons-shortcode__button--hydrating';
@@ -2196,6 +2207,12 @@ function ll_tools_wordset_buttons_shortcode_card_html(array $item, bool $count_l
                     <span class="ll-wordset-buttons-shortcode__privacy-badge" aria-hidden="true" title="<?php echo esc_attr($privacy_label); ?>"></span>
                 <?php endif; ?>
             </span>
+            <?php if ($pending_audio > 0) : ?>
+                <span class="ll-wordset-buttons-shortcode__audio-badge" aria-hidden="true" title="<?php echo esc_attr($audio_label); ?>">
+                    <?php echo ll_tools_wordset_page_render_settings_tool_icon('audio-processor', 'll-wordset-buttons-shortcode__audio-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                    <?php echo esc_html($audio_count); ?>
+                </span>
+            <?php endif; ?>
             <?php if ($count_loading) : ?>
                 <span class="ll-wordset-buttons-shortcode__count ll-wordset-buttons-shortcode__count--loading" aria-hidden="true"></span>
             <?php else : ?>
@@ -2259,13 +2276,18 @@ function ll_tools_wordset_buttons_shortcode_items_html(
     }
 
     ll_tools_wordset_buttons_shortcode_prime_card_media($items);
+    // Keep reviewer-specific totals out of shared lesson snapshots and manifests.
+    $pending_audio = is_user_logged_in() && !ll_tools_is_restricted_child_profile()
+        ? ll_audio_processor_wordset_pending_totals(array_column(array_column($items, 'term'), 'term_id'))
+        : [];
     $cards = [];
     foreach ($items as $item) {
-        $known = (int) ($known_counts[$item['term']->term_id] ?? 0);
+        $term_id = (int) $item['term']->term_id;
+        $known = (int) ($known_counts[$term_id] ?? 0);
         if ($count_loading && $known > 0) {
             $item['lesson_count'] = $known;
         }
-        $card = ll_tools_wordset_buttons_shortcode_card_html($item, $count_loading && $known <= 0);
+        $card = ll_tools_wordset_buttons_shortcode_card_html($item, $count_loading && $known <= 0, $pending_audio[$term_id] ?? 0);
         if ($card !== '') {
             $cards[] = $card;
         }

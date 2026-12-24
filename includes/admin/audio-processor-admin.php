@@ -928,6 +928,38 @@ function ll_audio_processor_wordset_pending_total(int $wordset_id): ?int {
     return $total !== null && $wpdb->last_error === '' ? (int) $total : null;
 }
 
+/**
+ * Count Queue and Duplicates for visible wordsets in one query. A parent can
+ * belong to multiple sets, so authorize each group even for scoped reviewers.
+ *
+ * @return array<int,int> Positive totals keyed by wordset ID.
+ */
+function ll_audio_processor_wordset_pending_totals(array $wordset_ids): array {
+    global $wpdb;
+
+    $allowed = array_filter(array_unique(array_map('intval', $wordset_ids)), 'll_audio_processor_can_access_wordset');
+    if (!$allowed) {
+        return [];
+    }
+
+    $ids = implode(', ', $allowed);
+    $conditions_sql = ll_audio_processor_get_processing_candidate_conditions_sql(0);
+    $rows = $wpdb->get_results("
+        SELECT ws.term_id, COUNT(*) AS pending
+        FROM (SELECT audio.post_parent {$conditions_sql}) candidates
+        INNER JOIN {$wpdb->term_relationships} rel ON rel.object_id = candidates.post_parent
+        INNER JOIN {$wpdb->term_taxonomy} ws ON ws.term_taxonomy_id = rel.term_taxonomy_id
+        WHERE ws.taxonomy = 'wordset' AND ws.term_id IN ({$ids})
+        GROUP BY ws.term_id
+    ");
+
+    $totals = [];
+    foreach ((array) $rows as $row) {
+        $totals[(int) $row->term_id] = (int) $row->pending;
+    }
+    return $totals;
+}
+
 function ll_audio_processor_wordset_has_pending(int $wordset_id): bool {
     global $wpdb;
 

@@ -1483,6 +1483,49 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     border-radius: 8px 8px 0 0;
 }
 
+.ll-wordset-buttons-shortcode__audio-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px 4px 7px;
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    border-radius: 999px;
+    background: var(--ll-wp-pill-blue-text);
+    color: #fff;
+    font-size: 0.82rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+}
+
+.ll-wordset-buttons-shortcode__audio-icon {
+    width: 18px;
+    height: 18px;
+}
+
+.ll-wordset-buttons-shortcode__button--has-image .ll-wordset-buttons-shortcode__audio-badge {
+    position: absolute;
+    z-index: 2;
+    left: 16px;
+    bottom: 16px;
+}
+
+/* Stack both counts beside the name on text-only buttons. */
+.ll-wordset-page .ll-wordset-buttons-shortcode__button--has-audio:not(.ll-wordset-buttons-shortcode__button--has-image) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 10px !important;
+    justify-items: end;
+}
+
+.ll-wordset-buttons-shortcode__button--has-audio:not(.ll-wordset-buttons-shortcode__button--has-image) .ll-wordset-buttons-shortcode__label-wrap {
+    grid-row: span 2;
+    justify-self: stretch;
+    overflow-wrap: anywhere;
+}
+
 .ll-wordset-buttons-shortcode__count {
     flex: 0 0 auto;
     display: inline-flex;
@@ -1595,6 +1638,11 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 
     .ll-wordset-buttons-shortcode__button--has-image .ll-wordset-buttons-shortcode__count {
         right: 14px;
+        bottom: 14px;
+    }
+
+    .ll-wordset-buttons-shortcode__button--has-image .ll-wordset-buttons-shortcode__audio-badge {
+        left: 14px;
         bottom: 14px;
     }
 

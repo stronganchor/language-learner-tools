@@ -192,6 +192,84 @@ final class AudioProcessorFrontendQueueTest extends LL_Tools_TestCase
         $this->assertFalse($this->skipRequest($audio)['success']);
     }
 
+    private function wordsetButtons(bool $loading = false): DOMXPath
+    {
+        $html = ll_tools_wordset_buttons_shortcode_items_html([], [
+            ['term' => get_term($this->wordset, 'wordset'), 'lesson_count' => 7],
+            ['term' => get_term($this->otherWordset, 'wordset'), 'lesson_count' => 4],
+        ], $loading);
+        $document = new DOMDocument();
+        $this->assertTrue($document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING));
+        return new DOMXPath($document);
+    }
+
+    public function test_wordset_buttons_group_pending_audio_including_duplicates_and_refresh_after_processing(): void
+    {
+        $word = $this->createWord($this->wordset);
+        $older = $this->createAudio($word, true);
+        $newer = $this->createAudio($word, true);
+        $other = $this->createWord($this->otherWordset);
+        $this->createAudio($other, true);
+        $this->createAudio($other, false);
+        update_post_meta($this->createAudio($other, true), 'audio_file_path', ' ');
+
+        $queries = [];
+        $capture = static function (string $sql) use (&$queries): string {
+            if (str_contains($sql, '_ll_needs_audio_processing')) {
+                $queries[] = $sql;
+            }
+            return $sql;
+        };
+        add_filter('query', $capture);
+        try {
+            $buttons = $this->wordsetButtons();
+        } finally {
+            remove_filter('query', $capture);
+        }
+        $this->assertCount(1, $queries);
+        $this->assertStringContainsString('GROUP BY', $queries[0]);
+        $first = "//a[@data-ll-wordset-id='{$this->wordset}']";
+        $second = "//a[@data-ll-wordset-id='{$this->otherWordset}']";
+        $badge = '//span[@class="ll-wordset-buttons-shortcode__audio-badge"]';
+        $this->assertSame('2', $buttons->evaluate("normalize-space($first$badge)"));
+        $this->assertSame('1', $buttons->evaluate("normalize-space($second$badge)"));
+        $this->assertSame(2, $buttons->query("$badge//svg")->length);
+        $this->assertMatchesRegularExpression('/7 lessons.*Process audio.*2/', $buttons->evaluate("string($first/@aria-label)"));
+
+        delete_post_meta($newer, '_ll_needs_audio_processing');
+        wp_update_post(['ID' => $newer, 'post_status' => 'publish']);
+        $this->assertSame(1, ll_audio_processor_get_queue_counts($this->wordset)['duplicates']);
+        $this->assertSame('1', $this->wordsetButtons(true)->evaluate("normalize-space($first$badge)"));
+        delete_post_meta($older, '_ll_needs_audio_processing');
+        $buttons = $this->wordsetButtons();
+        $this->assertSame(0, $buttons->query($first . $badge)->length);
+        $this->assertStringNotContainsString('Process audio', $buttons->evaluate("string($first/@aria-label)"));
+    }
+
+    public function test_wordset_audio_badges_require_processor_access_for_each_visible_button(): void
+    {
+        $this->createAudio($this->createWord($this->wordset), true);
+        $this->createAudio($this->createWord($this->otherWordset), true);
+        $manager = self::factory()->user->create_and_get(['role' => 'subscriber']);
+        $manager->add_cap('view_ll_tools');
+        $manager->add_cap('upload_files');
+        update_term_meta($this->wordset, 'manager_user_id', $manager->ID);
+        wp_set_current_user($manager->ID);
+        $buttons = $this->wordsetButtons();
+        $badge = '//span[@class="ll-wordset-buttons-shortcode__audio-badge"]';
+        $this->assertSame(2, $buttons->query('//a[@data-ll-wordset-id]')->length);
+        $this->assertSame(1, $buttons->query($badge)->length);
+        $this->assertSame((string) $this->wordset, $buttons->evaluate("string($badge/ancestor::a/@data-ll-wordset-id)"));
+
+        $manager->remove_cap('upload_files');
+        foreach ([0, $manager->ID, self::factory()->user->create(['role' => 'subscriber'])] as $viewer) {
+            wp_set_current_user($viewer);
+            $buttons = $this->wordsetButtons();
+            $this->assertSame(0, $buttons->query($badge)->length);
+            $this->assertSame(0, $buttons->query('//a[contains(@aria-label, "Process audio")]')->length);
+        }
+    }
+
     public function test_pending_probe_ignores_other_wordsets_and_processed_sources(): void
     {
         $word = $this->createWord($this->wordset);
