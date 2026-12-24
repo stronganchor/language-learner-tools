@@ -13989,7 +13989,9 @@ function ll_tools_wordset_page_enqueue_scripts(?WP_Term $wordset_term = null): v
             ['jquery', 'll-tools-option-conflicts', 'll-wordset-games-audio', 'll-wordset-games-progress-tracker'],
             true
         );
-        $deps[] = 'll-wordset-games-js';
+        // Only the game launcher needs to run on this page.
+        ll_enqueue_asset_by_timestamp('/js/wordset-games-page.js', 'll-wordset-pages-js', ['ll-wordset-games-js'], true);
+        return;
     }
 
     if ($needs_locale_sort) {
@@ -25903,7 +25905,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         $category_args['batch_size'] = ll_tools_wordset_page_hidden_batch_size();
     }
     $categories_complete = true;
-    $categories = ($use_paged_category_manager || $skip_full_category_catalog)
+    $categories = ($view === 'games' || $use_paged_category_manager || $skip_full_category_catalog)
         ? []
         : ll_tools_get_wordset_page_categories($wordset_id, $preview_limit, $category_args, $categories_complete, $remaining_hidden_ids);
     if ($is_hidden_categories_view && !$categories_complete) {
@@ -26165,7 +26167,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         $wordset_id,
         $estimated_category_word_total
     );
-    if ($is_study_user) {
+    // Games uses its own eligible categories and never shows the study dashboard.
+    $load_study_dashboard = $is_study_user && $view !== 'games';
+    if ($load_study_dashboard) {
         if (function_exists('ll_tools_get_user_study_goals')) {
             $goals = $hidden_categories_goals ?? ll_tools_get_user_study_goals(get_current_user_id());
         }
@@ -26358,7 +26362,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     }
     $classes = ll_tools_wordset_page_sanitize_class_list($classes);
     $recommendation_catalog_loaded = !$use_paged_category_manager && !$skip_full_category_catalog && !$is_hidden_categories_view;
-    if ($is_study_user) {
+    if ($load_study_dashboard) {
         if (function_exists('ll_tools_get_user_recommendation_queue')) {
             $recommendation_queue = ll_tools_get_user_recommendation_queue(get_current_user_id(), $wordset_id);
         }
@@ -27404,7 +27408,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         'progressReset' => $localized_progress_reset,
         'progressIncludeHidden' => false,
         'categories' => $script_categories,
-        'visibleCategoryIds' => ($view === 'games') ? $visible_category_ids : [],
+        'visibleCategoryIds' => ($view === 'games' && $is_study_user)
+            ? ll_tools_wordset_games_visible_category_ids($wordset_id, get_current_user_id())
+            : [],
         'hiddenCategoryIds' => array_values(array_map('intval', wp_list_pluck($hidden_categories, 'id'))),
         'hiddenPaging' => $is_hidden_categories_view && $categories_complete && $remaining_hidden_ids ? [
             'batchSize' => $category_args['batch_size'],
@@ -27441,7 +27447,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         'hardWordDifficultyThreshold' => function_exists('ll_tools_user_progress_hard_difficulty_threshold')
             ? ll_tools_user_progress_hard_difficulty_threshold()
             : 4,
-        'i18n' => [
+        'i18n' => $view === 'games' ? $games_i18n : [
             'nextNone' => __('Loading next recommendation...', 'll-tools-text-domain'),
             'nextLoading' => __('Loading next recommendation...', 'll-tools-text-domain'),
             'nextReady' => __('Recommended: %1$s in %2$s (%3$d words).', 'll-tools-text-domain'),
@@ -27614,7 +27620,6 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'recorderQueueLoadedAll' => __('All queue categories are loaded.', 'll-tools-text-domain'),
             'recorderQueueRetry' => __('Retry', 'll-tools-text-domain'),
             'recorderQueueLoadError' => __('Could not load more queue categories right now.', 'll-tools-text-domain'),
-            ...$games_i18n,
             'progressResetCategoryConfirm' => $progress_reset_category_confirm_template,
             'progressResetCategoryAria' => $progress_reset_category_aria_template,
         ],

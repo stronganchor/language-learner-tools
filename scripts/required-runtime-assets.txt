@@ -54,6 +54,7 @@ js/public-viewport-guard.js
 js/wordset-buttons-refresh.js
 js/study-mutation-retry.js
 js/wordset-pages.js
+js/wordset-games-page.js
 js/wordset-games.js
 js/picture-parts.js
 js/word-copy-dialog.js

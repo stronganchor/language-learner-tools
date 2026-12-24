@@ -189,8 +189,28 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             $mainHtml
         );
 
+        // A new document has a fresh script registry.
+        wp_deregister_script('ll-wordset-pages-js');
         set_query_var('ll_wordset_view', 'games');
-        $gamesHtml = ll_tools_render_wordset_page_content((int) $fixture['wordset_id']);
+        $dashboardReads = [];
+        $trackReads = static function ($value, $uid, $key) use (&$dashboardReads) {
+            if (in_array($key, [LL_TOOLS_USER_CATEGORY_META, LL_TOOLS_USER_RECOMMENDATION_QUEUE_META], true)) {
+                $dashboardReads[] = $key;
+            }
+            return $value;
+        };
+        add_filter('get_user_metadata', $trackReads, 10, 3);
+        try {
+            $gamesHtml = ll_tools_render_wordset_page_content((int) $fixture['wordset_id']);
+        } finally {
+            remove_filter('get_user_metadata', $trackReads, 10);
+        }
+        $this->assertSame([], $dashboardReads);
+        $boot = wp_scripts()->registered['ll-wordset-pages-js'];
+        $this->assertStringEndsWith('/js/wordset-games-page.js', $boot->src);
+        $this->assertContains('ll-wordset-games-js', $boot->deps);
+        $this->assertNotContains('ll-tools-locale-sort', $boot->deps);
+        $this->assertNotContains('ll-tools-star-save', $boot->deps);
         $this->assertStringContainsString('data-ll-wordset-games-root', $gamesHtml);
         $this->assertStringContainsString('data-ll-wordset-game-run-modal', $gamesHtml);
         $this->assertStringContainsString('data-ll-wordset-games-back', $gamesHtml);
@@ -206,6 +226,12 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertArrayHasKey(1, $matches);
         $gamesData = json_decode((string) $matches[1], true);
         $this->assertIsArray($gamesData);
+        $this->assertNotEmpty($gamesData['i18n']['gamesPlay']);
+        $this->assertArrayNotHasKey('nextNone', $gamesData['i18n']);
+        $this->assertNull($gamesData['nextActivity']);
+        $this->assertSame([], $gamesData['recommendationQueue']);
+        $this->assertSame([], $gamesData['categories']);
+        $this->assertSame(ll_tools_wordset_games_visible_category_ids((int) $fixture['wordset_id']), $gamesData['visibleCategoryIds']);
         $progressScope = (string) ($gamesData['progressStorageScope'] ?? '');
         $this->assertMatchesRegularExpression('/^[a-f0-9]{32}$/', $progressScope);
         $this->assertSame(

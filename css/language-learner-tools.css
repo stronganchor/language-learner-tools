@@ -101,7 +101,7 @@ p:has(.ll-word-audio) {
 /* Styling for the word-grid shortcode (the entire grid) */
 .word-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
     margin-bottom: 20px;
     gap: 0px !important;
 }
@@ -3039,8 +3039,9 @@ body.ll-word-edit-modal-open .word-grid.ll-word-grid .word-item {
 @supports (content-visibility: auto) {
     .word-grid.ll-word-grid .word-item {
         content-visibility: auto;
-        /* Reserve approximate offscreen card height to reduce scroll jumps before render. */
+        /* Remember the measured size as cards leave the viewport. */
         contain-intrinsic-size: 420px;
+        contain-intrinsic-block-size: auto 420px;
     }
 }
 

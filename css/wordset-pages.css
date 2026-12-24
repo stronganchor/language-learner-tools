@@ -608,6 +608,31 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     gap: 7px;
 }
 
+.ll-wordset-link-chip--games[aria-busy="true"] .ll-wordset-link-chip__icon {
+    position: relative;
+}
+
+.ll-wordset-link-chip--games[aria-busy="true"] .ll-wordset-link-chip__icon svg {
+    visibility: hidden;
+}
+
+.ll-wordset-link-chip--games[aria-busy="true"] .ll-wordset-link-chip__icon::after {
+    content: "";
+    position: absolute;
+    box-sizing: border-box;
+    width: 18px;
+    height: 18px;
+    border: 2px solid currentColor;
+    border-inline-end-color: transparent;
+    border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .ll-wordset-link-chip--games[aria-busy="true"] .ll-wordset-link-chip__icon::after {
+        animation: ll-wordset-progress-spin .8s linear infinite;
+    }
+}
+
 .ll-wordset-link-chip--games {
     min-height: var(--ll-wp-top-chip-height);
     height: var(--ll-wp-top-chip-height);
@@ -2531,9 +2556,15 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     aspect-ratio: 1 / 1;
 }
 
-.ll-wordset-card__preview.has-text .ll-wordset-preview-item--lazy-skeleton {
+/* Keep text rows in place as the preview loads, including a partially populated last row. */
+.ll-wordset-card__preview.has-text .ll-wordset-preview-item--lazy-skeleton,
+.ll-wordset-card .ll-wordset-card__preview.has-text :is(.ll-wordset-preview-item--text, .ll-wordset-preview-item--empty) {
     min-height: 42px;
     aspect-ratio: auto;
+}
+
+.ll-wordset-card .ll-wordset-card__preview.has-text .ll-wordset-preview-item--empty {
+    visibility: hidden;
 }
 
 .ll-wordset-card__progress-track--lazy-skeleton {

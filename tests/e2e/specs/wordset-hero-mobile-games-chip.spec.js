@@ -494,3 +494,95 @@ test('mobile hero keeps the games chip anchored while progress metrics hydrate',
   expect(Math.abs(settled.settings.left - initial.settings.left)).toBeLessThanOrEqual(1);
   expectMobileActionTargets(settled);
 });
+
+for (const width of [390, 1024]) {
+  test(`Games keeps the course in place until a single native navigation commits at ${width}px`, async ({ page, context, isMobile }) => {
+    const startUrl = 'https://wordset-navigation.test/wordset/';
+    const gamesUrl = startUrl + 'games/?ll_wordset_back=' + encodeURIComponent(startUrl);
+    const markup = buildMarkup({}).replace('href="#games"', 'href="' + gamesUrl + '"');
+    const config = buildConfig({ links: {}, isLoggedIn: width === 390, summaryCountsDeferred: false });
+    const script = `window.llWordsetPageData = ${JSON.stringify(config)};\n${wordsetScriptSource}`;
+    const checkNewTab = width === 1024 && !isMobile;
+    let holdMainNavigation = !checkNewTab;
+    let releaseGames;
+    let requests = 0;
+    const heldResponse = new Promise(resolve => { releaseGames = resolve; });
+    await page.route('**/jquery.js', route => route.fulfill({ contentType: 'text/javascript', body: jquerySource }));
+    await page.route('**/wordset.js', route => route.fulfill({ contentType: 'text/javascript', body: script }));
+    await page.route(startUrl, route => route.fulfill({
+      contentType: 'text/html',
+      body: markup + '<script src="/jquery.js"></script><script src="/wordset.js"></script>'
+    }));
+    await context.route(gamesUrl, async route => {
+      if (holdMainNavigation) {
+        requests++;
+        await heldResponse;
+      }
+      await route.fulfill({ contentType: 'text/html', body: '<h1>Games</h1><p data-catalog-ready>Space Shooter</p>' });
+    });
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ reducedMotion: width === 390 ? 'reduce' : 'no-preference' });
+    await page.goto(startUrl);
+    const link = page.getByRole('link', { name: 'Open games' });
+    await expect(link).toHaveAttribute('href', gamesUrl);
+    if (checkNewTab) {
+      const [newTab] = await Promise.all([
+        context.waitForEvent('page'),
+        link.click({ modifiers: ['ControlOrMeta'] })
+      ]);
+      await expect(newTab.locator('[data-catalog-ready]')).toBeVisible();
+      expect(newTab.url()).toBe(gamesUrl);
+      await newTab.close();
+      await expect(link).not.toHaveAttribute('aria-busy', 'true');
+      holdMainNavigation = true;
+    }
+    // Browser evaluation can wait behind the pending navigation. Report from the
+    // original document's next frame while the destination is still held.
+    await link.evaluate(anchor => {
+      const lesson = document.querySelector('[data-cat-id]');
+      const positions = () => [window.scrollY, lesson.getBoundingClientRect().top, anchor.getBoundingClientRect().width];
+      anchor.addEventListener('click', () => {
+        const before = positions();
+        requestAnimationFrame(() => {
+          const spinner = getComputedStyle(anchor.querySelector('.ll-wordset-link-chip__icon'), '::after');
+          const again = new MouseEvent('click', { bubbles: true, cancelable: true });
+          anchor.dispatchEvent(again);
+          console.debug('Games navigation ' + JSON.stringify({
+            busy: anchor.getAttribute('aria-busy'),
+            unchanged: JSON.stringify(before) === JSON.stringify(positions()),
+            visible: lesson.getClientRects().length > 0,
+            spinner: spinner.width,
+            animation: spinner.animationName,
+            duplicateBlocked: again.defaultPrevented,
+            catalog: !!document.querySelector('[data-ll-wordset-games-catalog]')
+          }));
+        });
+      }, { once: true, capture: true });
+    });
+    const prefix = 'Games navigation ';
+    const navigation = Promise.all([
+      page.waitForRequest(gamesUrl, { timeout: 5000 }),
+      page.waitForEvent('console', { predicate: message => message.text().startsWith(prefix), timeout: 5000 })
+    ]);
+    try {
+      if (width === 390) await link.click({ noWaitAfter: true });
+      else await link.press('Enter', { noWaitAfter: true });
+      const [, feedback] = await navigation;
+      expect(JSON.parse(feedback.text().slice(prefix.length))).toEqual({
+        busy: 'true', unchanged: true, visible: true, spinner: '18px',
+        animation: width === 390 ? 'none' : 'll-wordset-progress-spin',
+        duplicateBlocked: true, catalog: false
+      });
+      expect(page.url()).toBe(startUrl);
+    } finally {
+      releaseGames();
+    }
+    await expect(page.locator('[data-catalog-ready]')).toBeVisible();
+    expect(page.url()).toBe(gamesUrl);
+    expect(requests).toBe(1);
+    await page.goBack();
+    await expect(link).toBeVisible();
+    await expect(link).not.toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('[data-cat-id]')).toBeVisible();
+  });
+}

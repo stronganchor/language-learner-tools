@@ -15,8 +15,8 @@ const wordsetGamesStyles = fs.readFileSync(
   path.resolve(__dirname, '../../../css/wordset-games.css'),
   'utf8'
 );
-const wordsetPagesSource = fs.readFileSync(
-  path.resolve(__dirname, '../../../js/wordset-pages.js'),
+const gamesPageSource = fs.readFileSync(
+  path.resolve(__dirname, '../../../js/wordset-games-page.js'),
   'utf8'
 );
 
@@ -1906,7 +1906,7 @@ async function mountGamesPage(page, {
   await page.addStyleTag({ content: wordsetGamesStyles });
   await page.addScriptTag({ content: optionConflictsSource });
   await page.addScriptTag({ content: wordsetGamesSource });
-  await page.addScriptTag({ content: wordsetPagesSource });
+  await page.addScriptTag({ content: gamesPageSource });
 }
 
 async function resolveCorrectRounds(page, slug, totalRounds) {
