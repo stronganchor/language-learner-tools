@@ -214,6 +214,8 @@ final class WordsetGamesTest extends LL_Tools_TestCase
                 preg_match('/var LLToolsGameDemos = (\{.*\});/s', $localized, $matches);
                 $demo = json_decode($matches[1], true, 512, JSON_THROW_ON_ERROR)['tree'];
                 $this->assertSame($data['cues'], $demo['data']['cues']);
+                $this->assertSame(trim(file_get_contents(LL_TOOLS_BASE_PATH . 'media/practice-symbol.svg')), $demo['practiceIcon']);
+                $this->assertSame(LL_TOOLS_BASE_URL . 'media/right-answer.mp3?ver=2', $demo['correctSoundUrl']);
                 $this->assertStringContainsString('%d', $demo['text']['person']);
                 ob_start();
                 ll_tools_render_game_demos($term, false);

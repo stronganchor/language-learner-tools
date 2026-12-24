@@ -3,7 +3,6 @@
     const ns = 'http://www.w3.org/2000/svg';
     const paths = {
         explore: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16.6 7.4l-3.1 6.1-6.1 3.1 3.1-6.1z',
-        practice: 'M21.6 10A9.4 9.4 0 1 1 14 2.5M17 12a5 5 0 1 1-5-5M12 12l7-7m-2 2V4l3-3v3h3l-3 3z',
         listen: 'M3 14v-2a9 9 0 0 1 18 0v2M3 13h4v8H5a2 2 0 0 1-2-2zM21 13h-4v8h2a2 2 0 0 0 2-2z',
         close: 'M6 6l12 12M6 18 18 6',
         zoomOut: 'M5 12h14',
@@ -121,7 +120,7 @@
         img.src = p.image;
         return img;
     }
-    function open({ data, text, onClose }) {
+    function open({ data, text, practiceIcon, correctSoundUrl, onClose }) {
         if (document.querySelector('#ll-family-tree')) return;
         const root = document.createElement('dialog');
         root.id = 'll-family-tree';
@@ -208,7 +207,8 @@
             b.type = 'button';
             b.dataset.action = key;
             label(b, key);
-            b.innerHTML = icon(key === 'sound' ? 'replay' : key);
+            if (key === 'practice') b.innerHTML = practiceIcon || '<span aria-hidden="true">?</span>';
+            else b.innerHTML = icon(key === 'sound' ? 'replay' : key);
             buttons[key] = b;
             return b;
         }
@@ -589,6 +589,27 @@
             if (correct === 5) correct = 0;
             play(pick, false);
         }
+        // Reuse the unlocked player. The arrow belongs to the word that follows the chime.
+        function playSuccess(reveal) {
+            if (!correctSoundUrl) return reveal();
+            const token = turn;
+            let finished = false;
+            function finish(delay) {
+                if (finished || token !== turn) return;
+                finished = true;
+                clearTimeout(timer);
+                audio.onended = audio.onerror = null;
+                audio.pause();
+                timer = setTimeout(reveal, delay);
+            }
+            delete audio.dataset.recording;
+            audio.onended = () => finish(180);
+            audio.onerror = () => finish(0);
+            // A missing or stalled effect must never hold up a practice round.
+            timer = setTimeout(() => finish(0), 1800);
+            audio.src = correctSoundUrl;
+            audio.play().catch(() => finish(0));
+        }
         function answer(id) {
             if (current && !current.to.some((t) => fits(people[t])) && !locked) {
                 question();
@@ -614,12 +635,18 @@
             locked = true;
             correct++;
             lastTarget = id;
-            // If the same word describes two cousins, trace the one the learner chose.
-            play({ ...current, to: [id] }, true, () => {
-                timer = setTimeout(question, correct === 5 ? 1250 : 500);
-            });
+            stop();
+            progress();
             b.classList.add('ft-hit');
             status.textContent = text.correct;
+            // If the same word describes two cousins, trace the one the learner chose.
+            const chosen = { ...current, to: [id] };
+            playSuccess(() => {
+                play(chosen, true, () => {
+                    timer = setTimeout(question, correct === 5 ? 1250 : 500);
+                });
+                b.classList.add('ft-hit');
+            });
         }
         function listen(at, delay = true) {
             stop();

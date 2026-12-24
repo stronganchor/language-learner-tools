@@ -564,7 +564,12 @@ function ll_tools_enqueue_game_demos(WP_Term $term): void {
         ll_enqueue_asset_by_timestamp('/css/family-tree.css', 'll-family-tree-css', ['ll-wordset-game-demos-css']);
         ll_enqueue_asset_by_timestamp('/js/family-tree.js', 'll-family-tree', [], true);
         $dependencies[] = 'll-family-tree';
-        $demos['tree'] = ['data' => $tree, 'text' => ll_tools_family_tree_text()];
+        $demos['tree'] = [
+            'data' => $tree,
+            'text' => ll_tools_family_tree_text(),
+            'practiceIcon' => ll_flashcards_get_mode_ui_config()['practice']['svg'] ?? '',
+            'correctSoundUrl' => LL_TOOLS_BASE_URL . 'media/right-answer.mp3?ver=2',
+        ];
     }
     ll_enqueue_asset_by_timestamp('/js/wordset-game-demos.js', 'll-wordset-game-demos', $dependencies, true);
     wp_localize_script('ll-wordset-game-demos', 'LLToolsGameDemos', $demos);

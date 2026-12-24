@@ -1,13 +1,15 @@
 const {test, expect} = require('@playwright/test');
 const path = require('node:path');
+const fs = require('node:fs');
 const root = path.resolve(__dirname, '../../..');
+const practiceIcon = fs.readFileSync(path.join(root, 'media/practice-symbol.svg'), 'utf8').trim();
 test.use({viewport: {width: 430, height: 844}, contextOptions: {reducedMotion: 'reduce'}, video: 'off'});
 
 async function mount(page, state = 'ready') {
     await page.clock.install();
     await page.addStyleTag({path: path.join(root, 'css/family-tree.css')});
     await page.addScriptTag({path: path.join(root, 'js/family-tree.js')});
-    await page.evaluate(initial => {
+    await page.evaluate(({initial, practiceIcon}) => {
         const photo = (x, y = 0) => ({x, y, crop: [50, 50, 100],
             image: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"/>'});
         const cue = (word, to, group, from = 'child') =>
@@ -35,8 +37,9 @@ async function mount(page, state = 'ready') {
             this.dispatchEvent(new Event('playing'));
             return Promise.resolve();
         };
-        window.LLFamilyTree.open({data, text, onClose() { window.exits = (window.exits || 0) + 1; }});
-    }, state);
+        window.LLFamilyTree.open({data, text, practiceIcon, correctSoundUrl: 'right-answer.mp3',
+            onClose() { window.exits = (window.exits || 0) + 1; }});
+    }, {initial: state, practiceIcon});
 }
 
 test('portrait taps trace the spoken path without switching the speaker', async ({page}) => {
@@ -66,18 +69,58 @@ test('the arrow advances with the recording time, not the wall clock', async ({p
 
 test('practice hides the answer, asks about visible people and accepts either sister', async ({page}) => {
     await mount(page);
+    const mark = page.locator('[data-action="practice"] .ll-quiz-mode-glyph path');
+    await expect(mark).toHaveCount(2);
+    await expect(mark.first()).toHaveAttribute('d', practiceIcon.match(/<path d="([^"]+)"/)[1]);
     for (const id of ['right', 'left']) {
         await page.locator('[data-action="practice"]').click();
+        await expect(mark.first()).toHaveCSS('fill', 'rgb(255, 255, 255)');
         expect(await page.evaluate(() => window.heard.at(-1))).toBe('2.wav');
         await expect(page.locator('.ft-destination, .ft-trail, .ft-arrowhead, .ft-to')).toHaveCount(0);
         await expect(page.getByRole('status')).toHaveText('practice');
         await page.locator('[data-id="parent"]').click();
         await expect(page.locator('.ft-earned, .ft-destination')).toHaveCount(0);
+        expect(await page.evaluate(() => window.heard.at(-1))).toBe('2.wav');
         await page.locator('[data-id="' + id + '"]').click();
+        await expect(page.locator('.ft-hit')).toHaveAttribute('data-id', id);
+        await expect(page.locator('.ft-trail')).toHaveCount(0);
+        await page.locator('[data-id="' + id + '"]').click();
+        expect(await page.evaluate(() => window.heard.slice(-2))).toEqual(['2.wav', 'right-answer.mp3']);
+        await page.locator('audio').dispatchEvent('ended');
+        await page.clock.runFor(210);
+        expect(await page.evaluate(() => window.heard.slice(-2))).toEqual(['right-answer.mp3', '2.wav']);
         await expect(page.locator('.ft-hit.ft-destination')).toHaveAttribute('data-id', id);
         await expect(page.locator('.ft-earned')).toHaveCount(1);
         await page.locator('[data-action="explore"]').click();
     }
+});
+
+test('failed or stalled correct audio cannot block practice or replay after a mode change', async ({page}) => {
+    await mount(page);
+    const practice = page.locator('[data-action="practice"]');
+    const choose = page.locator('[data-id="left"]');
+    await practice.click();
+    await page.evaluate(() => { window.audioState = 'pending'; });
+    await choose.click();
+    await page.evaluate(() => { window.audioState = 'ready'; });
+    await page.clock.runFor(1900);
+    await expect(page.locator('.ft-hit.ft-destination')).toHaveAttribute('data-id', 'left');
+    await page.locator('audio').dispatchEvent('ended');
+    await page.clock.runFor(600);
+    expect(await page.evaluate(() => window.heard.slice(-3))).toEqual(['right-answer.mp3', '2.wav', '3.wav']);
+    await page.locator('[data-id="parent"]').click();
+    await page.locator('audio').dispatchEvent('error');
+    await page.clock.runFor(30);
+    await expect(page.locator('.ft-hit.ft-destination')).toHaveAttribute('data-id', 'parent');
+    await page.locator('audio').dispatchEvent('ended');
+    await page.clock.runFor(600);
+    await page.evaluate(() => { window.audioState = 'pending'; });
+    await choose.click();
+    await page.evaluate(() => { window.audioState = 'ready'; });
+    await page.locator('[data-action="listen"]').click();
+    await page.evaluate(() => window.fail(new Error('late rejection')));
+    await page.clock.runFor(2000);
+    expect(await page.evaluate(() => window.heard.slice(-2))).toEqual(['right-answer.mp3', '1.wav']);
 });
 
 test('listening pauses, replays the interrupted word and advances once per card', async ({page}) => {

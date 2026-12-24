@@ -96,10 +96,14 @@
     max-width: none;
     pointer-events: none;
 }
-#ll-family-tree .ft-icon {
+#ll-family-tree .ft-icon,
+#ll-family-tree [data-action='practice'] .ll-quiz-mode-glyph {
     width: 24px;
     height: 24px;
     flex: none;
+}
+#ll-family-tree [data-action='practice'] .ll-quiz-mode-glyph {
+    --ll-quiz-mode-contrast: currentColor;
 }
 #ll-family-tree .ft-stage {
     position: absolute;
