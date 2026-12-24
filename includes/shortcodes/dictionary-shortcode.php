@@ -3025,6 +3025,13 @@ function ll_tools_dictionary_run_browse_query(
     }
 
     $query = ll_tools_dictionary_query_entries($query_args);
+    if (!current_user_can('manage_options')) {
+        $page_cap = ll_tools_dictionary_anonymous_live_search_page_cap();
+        if ((int) ($query['total_pages'] ?? 1) > $page_cap) {
+            $query['total_pages'] = $page_cap;
+            $query['result_depth_limited'] = true;
+        }
+    }
 
     if (function_exists('ll_tools_dictionary_static_cache_debug_log')) {
         ll_tools_dictionary_static_cache_debug_log('browse_query', [
@@ -3037,6 +3044,10 @@ function ll_tools_dictionary_run_browse_query(
     }
 
     return $query;
+}
+
+function ll_tools_dictionary_browse_results_limited(array $query): bool {
+    return !empty($query['candidate_scan_limited']) || !empty($query['result_depth_limited']);
 }
 
 /**
@@ -3058,7 +3069,12 @@ function ll_tools_dictionary_render_browse_results(array $query, string $base_ur
     $end_index = $total > 0 ? min($total, $start_index + count($items) - 1) : 0;
 
     ob_start();
-    if ($total > 0) : ?>
+    $limited = ll_tools_dictionary_browse_results_limited($query);
+    if ($limited) : ?>
+        <div class="ll-dictionary__meta">
+            <p class="ll-dictionary__count"><?php esc_html_e('Results may be incomplete. Try a more specific search.', 'll-tools-text-domain'); ?></p>
+        </div>
+    <?php elseif ($total > 0) : ?>
         <div class="ll-dictionary__meta">
             <p class="ll-dictionary__count">
                 <?php
@@ -3091,7 +3107,7 @@ function ll_tools_dictionary_render_browse_results(array $query, string $base_ur
             <?php endforeach; ?>
         </div>
         <?php echo ll_tools_dictionary_render_pagination($query, $base_url, $search, $search_scopes, $letter, $pos_slug, $source_ids, $dialect); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-    <?php else : ?>
+    <?php elseif (!$limited) : ?>
         <div class="ll-dictionary__empty">
             <?php if ($search !== '') : ?>
                 <p><?php esc_html_e('Try a shorter query, another spelling, or switch to letter browsing.', 'll-tools-text-domain'); ?></p>
@@ -3343,7 +3359,7 @@ function ll_tools_dictionary_clamp_page_to_result_depth(int $page, int $per_page
         return $page;
     }
 
-    return min($page, max(1, intdiv($result_depth_cap, $per_page)));
+    return min($page, 1 + intdiv($result_depth_cap - 1, $per_page));
 }
 
 function ll_tools_dictionary_live_search_length(string $search): int {
@@ -3725,6 +3741,12 @@ function ll_tools_dictionary_render_toolbar_panel(
     $search_scopes = ll_tools_dictionary_shortcode_resolve_search_scopes($search_scopes);
     $source_ids = ll_tools_dictionary_shortcode_resolve_source_ids_from_request(['ll_dictionary_source' => $source_ids]);
     $context = ll_tools_dictionary_build_toolbar_panel_context($wordset_id, $source_ids, $dialect);
+    // Check against the real alphabet already loaded for this wordset. The
+    // selected letter alone is user input, even when normalized to one glyph.
+    if (!empty($GLOBALS['ll_tools_dictionary_static_cache_request']['active'])
+        && (!empty($context['retryable']) || ($letter !== '' && !in_array($letter, $context['letters'], true)))) {
+        $GLOBALS['ll_tools_dictionary_static_cache_request']['publishable'] = false;
+    }
     if (!empty($context['retryable'])) {
         return '<div class="ll-dictionary__toolbar-panel ll-dictionary__toolbar-panel--retryable" role="status" data-ll-dictionary-toolbar-panel>'
             . esc_html((string) ($context['message'] ?? __('Dictionary data is temporarily unavailable. Please try again in a moment.', 'll-tools-text-domain')))
@@ -3989,6 +4011,7 @@ function ll_tools_dictionary_handle_toolbar_bootstrap(): void {
     if (function_exists('ll_tools_dictionary_browser_clear_query_error')) {
         ll_tools_dictionary_browser_clear_query_error();
     }
+    ll_tools_dictionary_browser_cache_generation();
 
     $wordset_id = isset($_POST['wordset_id']) ? max(0, (int) wp_unslash((string) $_POST['wordset_id'])) : 0;
     if (!ll_tools_dictionary_current_user_can_view_wordset_id($wordset_id)) {
@@ -4091,6 +4114,7 @@ function ll_tools_dictionary_handle_entry_detail(): void {
     if (function_exists('ll_tools_dictionary_browser_clear_query_error')) {
         ll_tools_dictionary_browser_clear_query_error();
     }
+    ll_tools_dictionary_browser_cache_generation();
 
     $wordset_id = isset($_POST['wordset_id']) ? max(0, (int) wp_unslash((string) $_POST['wordset_id'])) : 0;
     if (!ll_tools_dictionary_current_user_can_view_wordset_id($wordset_id)) {
@@ -4260,6 +4284,7 @@ function ll_tools_dictionary_handle_live_search(): void {
     if (function_exists('ll_tools_dictionary_browser_clear_query_error')) {
         ll_tools_dictionary_browser_clear_query_error();
     }
+    ll_tools_dictionary_browser_cache_generation();
 
     $wordset_id = isset($_POST['wordset_id']) ? max(0, (int) wp_unslash((string) $_POST['wordset_id'])) : 0;
     if (!ll_tools_dictionary_current_user_can_view_wordset_id($wordset_id)) {
@@ -4318,14 +4343,17 @@ function ll_tools_dictionary_handle_live_search(): void {
         $search = '';
     }
 
-    $has_active_browse_query = ($search !== '' || $has_non_search_filter);
-    $query = [
-        'items' => [],
-        'total' => 0,
-        'page' => 1,
-        'per_page' => $per_page,
-        'total_pages' => 1,
-    ];
+    // Clearing a search has no query work to share or cache across visitors.
+    if ($search === '' && !$has_non_search_filter) {
+        ll_tools_dictionary_send_ajax_cache_header('BYPASS');
+        wp_send_json_success([
+            'html' => '',
+            'has_active_query' => false,
+            'is_limited' => false,
+            'url' => $base_url,
+        ]);
+    }
+
     $cache_args = [
         'wordset_id' => $wordset_id,
         'per_page' => $per_page,
@@ -4343,7 +4371,7 @@ function ll_tools_dictionary_handle_live_search(): void {
         'preferred_languages' => $preferred_languages,
         'title_language' => $title_language,
         'browse_letter_schema' => 8,
-        'has_active_query' => $has_active_browse_query,
+        'has_active_query' => true,
         'query_limits' => $query_limits,
     ];
     $cached = ll_tools_dictionary_ajax_cache_get('live_search', $cache_args);
@@ -4352,75 +4380,66 @@ function ll_tools_dictionary_handle_live_search(): void {
         wp_send_json_success($cached);
     }
 
-    $lock_key = '';
-    $lock_acquired = false;
-    $client_lease = [
-        'acquired' => true,
-        'retry_after' => 0,
-    ];
-    if ($has_active_browse_query) {
-        $lock_key = ll_tools_dictionary_ajax_cache_build_lock_key('live_search', $cache_args);
-        $lock_acquired = ll_tools_dictionary_ajax_cache_acquire_build_lock($lock_key);
-        if (!$lock_acquired) {
-            $cached = ll_tools_dictionary_ajax_cache_wait_for_payload(
-                'live_search',
-                $cache_args,
-                ll_tools_dictionary_live_search_build_wait_ms()
-            );
-            if (is_array($cached)) {
-                ll_tools_dictionary_send_ajax_cache_header('WAIT_HIT');
-                wp_send_json_success($cached);
-            }
-
-            ll_tools_dictionary_send_cache_warming_ajax(1);
-        }
-        $cached = ll_tools_dictionary_ajax_cache_get('live_search', $cache_args);
+    $client_lease = [];
+    $lock_key = ll_tools_dictionary_ajax_cache_build_lock_key('live_search', $cache_args);
+    $lock_acquired = ll_tools_dictionary_ajax_cache_acquire_build_lock($lock_key);
+    if (!$lock_acquired) {
+        $cached = ll_tools_dictionary_ajax_cache_wait_for_payload(
+            'live_search',
+            $cache_args,
+            ll_tools_dictionary_live_search_build_wait_ms()
+        );
         if (is_array($cached)) {
-            ll_tools_dictionary_ajax_cache_release_build_lock($lock_key);
-            $lock_acquired = false;
             ll_tools_dictionary_send_ajax_cache_header('WAIT_HIT');
             wp_send_json_success($cached);
         }
 
-        $rate_limit_status = ll_tools_dictionary_live_search_rate_limit_status();
-        if (empty($rate_limit_status['allowed'])) {
+        ll_tools_dictionary_send_cache_warming_ajax(1);
+    }
+    $cached = ll_tools_dictionary_ajax_cache_get('live_search', $cache_args);
+    if (is_array($cached)) {
+        ll_tools_dictionary_ajax_cache_release_build_lock($lock_key);
+        $lock_acquired = false;
+        ll_tools_dictionary_send_ajax_cache_header('WAIT_HIT');
+        wp_send_json_success($cached);
+    }
+
+    $rate_limit_status = ll_tools_dictionary_live_search_rate_limit_status();
+    if (empty($rate_limit_status['allowed'])) {
+        ll_tools_dictionary_ajax_cache_release_build_lock($lock_key);
+        $lock_acquired = false;
+        ll_tools_dictionary_send_ajax_cache_header('RATE_LIMITED');
+        ll_tools_dictionary_send_rate_limited_ajax($rate_limit_status);
+    }
+
+    if (!is_user_logged_in()) {
+        $client_lease = ll_tools_dictionary_live_search_acquire_client_inflight();
+        if (empty($client_lease['acquired'])) {
             ll_tools_dictionary_ajax_cache_release_build_lock($lock_key);
             $lock_acquired = false;
-            ll_tools_dictionary_send_ajax_cache_header('RATE_LIMITED');
-            ll_tools_dictionary_send_rate_limited_ajax($rate_limit_status);
-        }
-
-        if (!is_user_logged_in()) {
-            $client_lease = ll_tools_dictionary_live_search_acquire_client_inflight();
-            if (empty($client_lease['acquired'])) {
-                ll_tools_dictionary_ajax_cache_release_build_lock($lock_key);
-                $lock_acquired = false;
-                ll_tools_dictionary_send_cache_warming_ajax(
-                    (int) ($client_lease['retry_after'] ?? 1)
-                );
-            }
+            ll_tools_dictionary_send_cache_warming_ajax(
+                (int) ($client_lease['retry_after'] ?? 1)
+            );
         }
     }
 
     $source_error = null;
     try {
-        if ($has_active_browse_query) {
-            $query = ll_tools_dictionary_run_browse_query(
-                $wordset_id,
-                $search,
-                $search_scopes,
-                $letter,
-                $page,
-                $pos_slug,
-                $source_ids,
-                $dialect,
-                $per_page,
-                $sense_limit,
-                $linked_word_limit,
-                $preferred_languages,
-                $query_limits
-            );
-        }
+        $query = ll_tools_dictionary_run_browse_query(
+            $wordset_id,
+            $search,
+            $search_scopes,
+            $letter,
+            $page,
+            $pos_slug,
+            $source_ids,
+            $dialect,
+            $per_page,
+            $sense_limit,
+            $linked_word_limit,
+            $preferred_languages,
+            $query_limits
+        );
 
         if (!empty($query['retryable'])) {
             $source_error = function_exists('ll_tools_dictionary_browser_get_query_error')
@@ -4435,22 +4454,18 @@ function ll_tools_dictionary_handle_live_search(): void {
             $payload = [];
         } else {
             $payload = [
-                'html' => $has_active_browse_query
-                    ? ll_tools_dictionary_render_browse_results($query, $base_url, $search, $search_scopes, $letter, $pos_slug, $source_ids, $dialect)
-                    : '',
-                'has_active_query' => $has_active_browse_query,
-                'is_limited' => !empty($query['candidate_scan_limited']),
-                'url' => $has_active_browse_query
-                    ? ll_tools_dictionary_build_url($base_url, [
-                        'll_dictionary_q' => $search,
-                        'll_dictionary_scope' => $search_scopes,
-                        'll_dictionary_letter' => $letter,
-                        'll_dictionary_pos' => $pos_slug,
-                        'll_dictionary_source' => $source_ids,
-                        'll_dictionary_dialect' => $dialect,
-                        'll_dictionary_page' => (string) max(1, (int) ($query['page'] ?? $page)),
-                    ])
-                    : $base_url,
+                'html' => ll_tools_dictionary_render_browse_results($query, $base_url, $search, $search_scopes, $letter, $pos_slug, $source_ids, $dialect),
+                'has_active_query' => true,
+                'is_limited' => ll_tools_dictionary_browse_results_limited($query),
+                'url' => ll_tools_dictionary_build_url($base_url, [
+                    'll_dictionary_q' => $search,
+                    'll_dictionary_scope' => $search_scopes,
+                    'll_dictionary_letter' => $letter,
+                    'll_dictionary_pos' => $pos_slug,
+                    'll_dictionary_source' => $source_ids,
+                    'll_dictionary_dialect' => $dialect,
+                    'll_dictionary_page' => (string) max(1, (int) ($query['page'] ?? $page)),
+                ]),
             ];
             ll_tools_dictionary_ajax_cache_set('live_search', $cache_args, $payload);
         }
@@ -4488,9 +4503,17 @@ function ll_tools_dictionary_shortcode($atts = [], $content = null, $tag = ''): 
     // Keep later render helpers and static/global request consumers from
     // re-reading an oversized filter after it has been defaulted safely.
     $_GET = ll_tools_dictionary_public_filter_bounded_request($_GET);
+    // A template, widget, or preview query can reach the shortcode without
+    // passing through the dedicated dictionary page's template_redirect hook.
+    if (empty($GLOBALS['ll_tools_dictionary_html_admitted']) && !is_user_logged_in()
+        && !is_admin() && !wp_doing_ajax() && !wp_doing_cron() && !(defined('REST_REQUEST') && REST_REQUEST)) {
+        $args = ll_tools_dictionary_static_cache_normalize_query_args();
+        ll_tools_dictionary_static_cache_admit_html(isset($args['ll_dictionary_q']), 'dynamic-template');
+    }
     if (function_exists('ll_tools_dictionary_browser_clear_query_error')) {
         ll_tools_dictionary_browser_clear_query_error();
     }
+    ll_tools_dictionary_browser_cache_generation();
 
     ll_tools_dictionary_enqueue_assets();
 
@@ -4681,7 +4704,24 @@ function ll_tools_dictionary_shortcode($atts = [], $content = null, $tag = ''): 
     </section>
     <?php
 
-    return (string) ob_get_clean();
+    $html = (string) ob_get_clean();
+    if (!empty($GLOBALS['ll_tools_dictionary_static_cache_request']['active'])) {
+        // A published entry may still be invisible in this shortcode's scope.
+        // Never persist a missing detail, clamped page, or partial result.
+        $capture = $GLOBALS['ll_tools_dictionary_static_cache_request'];
+        $args = $capture['args'];
+        $complete = empty($query['retryable']) && !ll_tools_dictionary_browser_get_query_error()
+            && !ll_tools_dictionary_browse_results_limited($query);
+        if (isset($args['ll_dictionary_entry'])) {
+            $complete = $complete && (int) $args['ll_dictionary_entry'] === $requested_entry_id
+                && strpos($html, 'data-ll-dictionary-detail>') !== false;
+        } elseif (isset($args['ll_dictionary_letter'])) {
+            $complete = $complete && !empty($query['items']) && $letter === $args['ll_dictionary_letter']
+                && (int) ($args['ll_dictionary_page'] ?? 1) === (int) $query['page'];
+        }
+        $GLOBALS['ll_tools_dictionary_static_cache_request']['publishable'] = ($capture['publishable'] ?? true) && $complete;
+    }
+    return $html;
 }
 
 add_shortcode('ll_dictionary', 'll_tools_dictionary_shortcode');

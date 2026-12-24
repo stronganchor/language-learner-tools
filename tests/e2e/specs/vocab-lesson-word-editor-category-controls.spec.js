@@ -106,6 +106,20 @@ function buildEditorMarkup(options = {}) {
 async function mountEditor(page, options = {}) {
   await page.goto('about:blank');
   await page.setContent(buildEditorMarkup(options));
+  if (options.twoWords) {
+    await page.evaluate(() => {
+      const item = document.querySelector('.word-item');
+      item.insertAdjacentHTML('afterbegin', '<span data-ll-word-text>First</span><div data-ll-word-save-status aria-live="polite"></div>');
+      item.querySelector('[data-ll-word-edit-body]').insertAdjacentHTML('afterbegin', '<input data-ll-word-input="word" value="First">');
+      const otherItem = item.cloneNode(true);
+      otherItem.dataset.wordId = '102';
+      otherItem.querySelector('[data-ll-word-input="word"]').value = 'Second';
+      otherItem.querySelector('[data-ll-word-text]').textContent = 'Second';
+      for (const element of otherItem.querySelectorAll('[id]')) element.id += '-second';
+      for (const label of otherItem.querySelectorAll('[for]')) label.htmlFor += '-second';
+      item.after(otherItem);
+    });
+  }
   await page.addStyleTag({ content: languageLearnerToolsCssSource });
   await page.addScriptTag({ content: jquerySource });
   await page.evaluate((cfg) => {
@@ -113,6 +127,68 @@ async function mountEditor(page, options = {}) {
   }, buildWordGridConfig());
   await page.addScriptTag({ content: wordGridScriptSource });
 }
+
+test('a failed background word save preserves the next open editor and its draft', async ({ page }) => {
+  await mountEditor(page, { startClosed: true, twoWords: true });
+  await page.evaluate(() => {
+    jQuery.ajax = (options) => {
+      const pending = jQuery.Deferred();
+      window.completeWordSave = () => {
+        pending.resolve({ success: true, data: { word_id: Number(options.data.get('word_id')), word_text: options.data.get('word_text') } });
+      };
+      window.completeFailedWordSave = () => {
+        pending.reject({ responseJSON: { data: { message: 'Try again' } } });
+      };
+      return pending.promise();
+    };
+  });
+  const first = page.locator('[data-word-id="101"]');
+  const second = page.locator('[data-word-id="102"]');
+  await first.getByRole('button', { name: 'Edit' }).click();
+  await first.locator('[data-ll-word-input="word"]').fill('First draft');
+  await first.getByRole('button', { name: 'Save' }).click();
+  await expect(first).toHaveAttribute('aria-busy', 'true');
+  await second.getByRole('button', { name: 'Edit' }).click();
+  const nextDraft = second.locator('[data-ll-word-input="word"]');
+  await nextDraft.fill('Second draft');
+  await page.evaluate(() => window.completeFailedWordSave());
+  await expect(first.locator('[data-ll-word-save-status]')).toHaveClass(/is-error/);
+  await expect(second.getByRole('dialog')).toBeVisible({ timeout: 2000 });
+  await expect(nextDraft).toBeFocused();
+  await expect(nextDraft).toHaveValue('Second draft');
+  await second.getByRole('button', { name: 'Cancel' }).click();
+  await first.getByRole('button', { name: 'Edit' }).click();
+  await expect(first.locator('[data-ll-word-input="word"]')).toHaveValue('First draft');
+  await first.getByRole('button', { name: 'Cancel' }).click();
+  await expect(first.locator('[data-ll-word-text]')).toHaveText('First', { timeout: 2000 });
+  await first.getByRole('button', { name: 'Edit' }).click();
+  await first.locator('[data-ll-word-input="word"]').fill('Confirmed title');
+  await first.getByRole('button', { name: 'Save' }).click();
+  await page.evaluate(() => window.completeWordSave());
+  await expect(first.locator('[data-ll-word-text]')).toHaveText('Confirmed title');
+});
+
+test('a background edit requires confirmation for the submitted word and a bounded request', async ({ page }) => {
+  await mountEditor(page, { startClosed: true, twoWords: true });
+  await page.evaluate(() => {
+    jQuery.ajax = options => {
+      window.wordSaveTimeout = options.timeout;
+      const reply = jQuery.Deferred();
+      setTimeout(() => reply.resolve({ success: true, data: { word_id: 102, word_text: 'Wrong record' } }), 10);
+      return reply.promise();
+    };
+  });
+  const first = page.locator('[data-word-id="101"]');
+  await first.getByRole('button', { name: 'Edit' }).click();
+  const word = first.locator('[data-ll-word-input="word"]');
+  await word.fill('Keep draft');
+  await first.getByRole('button', { name: 'Save' }).click();
+  await expect(first.locator('[data-ll-word-save-status]')).toHaveClass(/is-error/);
+  await expect(first.getByRole('dialog')).toBeVisible();
+  await expect(word).toHaveValue('Keep draft');
+  await expect(first.locator('[data-ll-word-text]')).toHaveText('First');
+  expect(await page.evaluate(() => window.wordSaveTimeout)).toBeGreaterThan(0);
+});
 
 async function visibleCategoryLabels(page) {
   return page.locator('[data-ll-word-category-option]').evaluateAll((nodes) =>

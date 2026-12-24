@@ -417,6 +417,7 @@ function ll_tools_qptto_run(): array {
         'pageId' => $page_id,
         'pagePath' => '/' . trim($page_slug, '/') . '/',
         'wordsetId' => $wordset_id,
+        'wordsetPageUrl' => ll_tools_get_wordset_page_view_url(get_term($wordset_id, 'wordset')),
         'wordsetSlug' => $wordset_slug,
         'categoryId' => $category_id,
         'categoryName' => (string) ($category['name'] ?? $category_slug),

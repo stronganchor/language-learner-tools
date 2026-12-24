@@ -41,7 +41,7 @@ if (!defined('LL_TOOLS_DICTIONARY_BROWSER_CACHE_GROUP')) {
     define('LL_TOOLS_DICTIONARY_BROWSER_CACHE_GROUP', 'll_tools');
 }
 if (!defined('LL_TOOLS_DICTIONARY_QUERY_CACHE_PAYLOAD_SCHEMA')) {
-    define('LL_TOOLS_DICTIONARY_QUERY_CACHE_PAYLOAD_SCHEMA', 3);
+    define('LL_TOOLS_DICTIONARY_QUERY_CACHE_PAYLOAD_SCHEMA', 4);
 }
 if (!defined('LL_TOOLS_DICTIONARY_SENSE_POS_META_VERSION_OPTION')) {
     define('LL_TOOLS_DICTIONARY_SENSE_POS_META_VERSION_OPTION', 'll_tools_dictionary_sense_pos_meta_version');
@@ -54,38 +54,53 @@ if (!defined('LL_TOOLS_DICTIONARY_SENSE_POS_META_TARGET_VERSION')) {
 }
 
 /**
- * Resolve the current version token for dictionary browser caches.
+ * Read the legacy numeric invalidation counter.
  */
 function ll_tools_get_dictionary_browser_cache_version(): int {
     if (isset($GLOBALS['ll_tools_dictionary_browser_cache_version'])) {
         return max(1, (int) $GLOBALS['ll_tools_dictionary_browser_cache_version']);
     }
 
-    $version = (int) get_option(LL_TOOLS_DICTIONARY_BROWSER_CACHE_VERSION_OPTION, 1);
-    if ($version < 1) {
-        $version = 1;
-        update_option(LL_TOOLS_DICTIONARY_BROWSER_CACHE_VERSION_OPTION, $version, false);
+    $stored = ll_tools_public_static_cache_read_generation_option(LL_TOOLS_DICTIONARY_BROWSER_CACHE_VERSION_OPTION);
+    if ($stored === '') {
+        return 1;
     }
-
-    $GLOBALS['ll_tools_dictionary_browser_cache_version'] = $version;
-
-    return $version;
+    return $GLOBALS['ll_tools_dictionary_browser_cache_version'] = max(1, (int) $stored);
 }
 
 /**
- * Invalidate all persistent dictionary browser caches.
+ * Invalidate the shared dictionary generation and keep the legacy counter monotonic.
  */
 function ll_tools_bump_dictionary_browser_cache_version(): int {
-    $next_version = ll_tools_get_dictionary_browser_cache_version() + 1;
-    update_option(LL_TOOLS_DICTIONARY_BROWSER_CACHE_VERSION_OPTION, $next_version, false);
-    $GLOBALS['ll_tools_dictionary_browser_cache_version'] = $next_version;
+    global $wpdb;
+    $option = LL_TOOLS_DICTIONARY_BROWSER_CACHE_VERSION_OPTION;
+    $wpdb->query($wpdb->prepare(
+        "INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, '2', 'no')
+         ON DUPLICATE KEY UPDATE option_value = GREATEST(CAST(option_value AS UNSIGNED), 1) + 1",
+        $option
+    ));
+    wp_cache_delete($option, 'options');
+    wp_cache_delete('notoptions', 'options');
+    unset($GLOBALS['ll_tools_dictionary_browser_cache_version']);
+
+    // HTML and payload keys share the durable generation below. A failed
+    // compatibility counter write cannot keep a retired payload addressable.
     if (function_exists('ll_tools_purge_dictionary_static_cache_once')) {
         ll_tools_purge_dictionary_static_cache_once();
     } elseif (function_exists('ll_tools_purge_dictionary_static_cache')) {
         ll_tools_purge_dictionary_static_cache();
     }
 
-    return $next_version;
+    return ll_tools_get_dictionary_browser_cache_version();
+}
+
+/**
+ * Keep late payload writes in the generation that the request first observed.
+ */
+function ll_tools_dictionary_browser_cache_generation(): string {
+    $blog_id = get_current_blog_id();
+    return $GLOBALS['ll_tools_dictionary_browser_cache_generation'][$blog_id]
+        ??= ll_tools_dictionary_static_cache_generation();
 }
 
 /**
@@ -97,7 +112,7 @@ function ll_tools_bump_dictionary_browser_cache_version(): int {
 function ll_tools_dictionary_browser_build_cache_key(string $namespace, array $args = []): string {
     return 'll_dict_' . sanitize_key($namespace) . '_' . md5((string) wp_json_encode([
         'schema' => LL_TOOLS_DICTIONARY_QUERY_CACHE_PAYLOAD_SCHEMA,
-        'version' => ll_tools_get_dictionary_browser_cache_version(),
+        'generation' => ll_tools_dictionary_browser_cache_generation(),
         'args' => $args,
     ]));
 }
@@ -111,7 +126,7 @@ function ll_tools_dictionary_browser_build_cache_key(string $namespace, array $a
 function ll_tools_dictionary_browser_build_request_cache_key(string $namespace, array $args = []): string {
     return $namespace . ':' . md5((string) wp_json_encode([
         'schema' => LL_TOOLS_DICTIONARY_QUERY_CACHE_PAYLOAD_SCHEMA,
-        'version' => ll_tools_get_dictionary_browser_cache_version(),
+        'generation' => ll_tools_dictionary_browser_cache_generation(),
         'args' => $args,
     ]));
 }
@@ -128,6 +143,9 @@ function ll_tools_dictionary_browser_get_cached_payload(string $namespace, array
     $request_key = ll_tools_dictionary_browser_build_request_cache_key($namespace, $args);
     if (array_key_exists($request_key, $request_cache)) {
         return $request_cache[$request_key];
+    }
+    if (ll_tools_dictionary_browser_cache_generation() === '') {
+        return null;
     }
 
     $persistent_key = ll_tools_dictionary_browser_build_cache_key($namespace, $args);
@@ -162,9 +180,12 @@ function ll_tools_dictionary_browser_store_cached_payload(string $namespace, arr
     }
 
     $request_key = ll_tools_dictionary_browser_build_request_cache_key($namespace, $args);
-    $persistent_key = ll_tools_dictionary_browser_build_cache_key($namespace, $args);
-
     $request_cache[$request_key] = $payload;
+    if (ll_tools_dictionary_browser_cache_generation() === '') {
+        return $payload;
+    }
+
+    $persistent_key = ll_tools_dictionary_browser_build_cache_key($namespace, $args);
     wp_cache_set($persistent_key, $payload, LL_TOOLS_DICTIONARY_BROWSER_CACHE_GROUP, $ttl_seconds);
     set_transient($persistent_key, $payload, $ttl_seconds);
 
@@ -267,6 +288,10 @@ function ll_tools_dictionary_clear_failed_postmeta_prime(array $post_ids): void 
  * @param array<string,mixed>            $request_cache Request-scope cache bucket.
  */
 function ll_tools_dictionary_browser_prime_cached_payloads(string $namespace, array $args_list, array &$request_cache): void {
+    if (ll_tools_dictionary_browser_cache_generation() === '') {
+        return;
+    }
+
     $pending = [];
 
     foreach ($args_list as $args) {
@@ -4671,6 +4696,7 @@ function ll_tools_dictionary_get_entry_data(int $entry_id, int $sense_limit = 3,
         return [];
     }
 
+    ll_tools_dictionary_browser_cache_generation();
     if (!ll_tools_dictionary_current_user_can_view_entry($entry_id)) {
         return [];
     }
@@ -5691,6 +5717,7 @@ function ll_tools_dictionary_query_entries(array $args = []): array {
     global $wpdb;
 
     ll_tools_dictionary_browser_clear_query_error();
+    ll_tools_dictionary_browser_cache_generation();
 
     $search = trim((string) ($args['search'] ?? ''));
     $search_scopes = array_key_exists('search_scopes', $args)
@@ -5704,7 +5731,7 @@ function ll_tools_dictionary_query_entries(array $args = []): array {
     $result_depth_limit = max(0, (int) ($args['result_depth_limit'] ?? 0));
     if ($result_depth_limit > 0) {
         $per_page = min($per_page, $result_depth_limit);
-        $page = min($page, max(1, intdiv($result_depth_limit, $per_page)));
+        $page = min($page, 1 + intdiv($result_depth_limit - 1, $per_page));
     }
     $candidate_scan_limit = max(0, (int) ($args['candidate_scan_limit'] ?? 0));
     if ($result_depth_limit > 0 && $candidate_scan_limit <= 0) {
@@ -6064,6 +6091,10 @@ function ll_tools_dictionary_query_entries(array $args = []): array {
     }
 
     $total = count($filtered_ids);
+    $result_depth_limited = $result_depth_limit > 0 && $total > $result_depth_limit;
+    if ($result_depth_limited) {
+        $total = $result_depth_limit;
+    }
     $total_pages = max(1, (int) ceil($total / $per_page));
     if ($total === 0) {
         return ll_tools_dictionary_query_entries_store_cached_result(
@@ -6095,7 +6126,7 @@ function ll_tools_dictionary_query_entries(array $args = []): array {
         $page = $total_pages;
     }
     $offset = ($page - 1) * $per_page;
-    $ids = array_slice($filtered_ids, $offset, $per_page);
+    $ids = array_slice($filtered_ids, $offset, min($per_page, $total - $offset));
 
     if (!empty($ids)) {
         if (!ll_tools_dictionary_prime_entry_data_dependencies($ids)) {
@@ -6175,6 +6206,7 @@ function ll_tools_dictionary_query_entries(array $args = []): array {
         'pos_slugs' => $pos_slugs,
         'preferred_languages' => $preferred_languages,
         'candidate_scan_limited' => $candidate_scan_limited,
+        'result_depth_limited' => $result_depth_limited,
         'candidate_scan_limit' => $candidate_scan_limit,
         'result_depth_limit' => $result_depth_limit,
         ],

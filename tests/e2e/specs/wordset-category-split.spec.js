@@ -2,6 +2,7 @@ const { test, expect } = require('@playwright/test');
 const path = require('path');
 const { randomUUID } = require('crypto');
 const { runWpCliJson } = require('../helpers/wp-cli');
+const { fillWordPressLogin } = require('../helpers/admin');
 
 test.describe.configure({ timeout: 360000 });
 const fixtureScript = path.resolve(__dirname, '../fixtures/seed-wordset-category-split.php');
@@ -24,8 +25,7 @@ async function withFixture(page, exercise) {
       throw error;
     }
     await page.goto('/wp-login.php?reauth=1', { waitUntil: 'domcontentloaded' });
-    await page.locator('#user_login').fill(state.manager.login);
-    await page.locator('#user_pass').fill(state.manager.password);
+    await fillWordPressLogin(page, state.manager.login, state.manager.password);
     await Promise.all([
       page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/wp-login.php'), { timeout: 60000 }),
       page.locator('#wp-submit').click({ noWaitAfter: true })

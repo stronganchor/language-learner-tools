@@ -774,8 +774,7 @@ final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCas
             'publish'
         ), ARRAY_A);
 
-        $tt_static_variables = (new ReflectionFunction('ll_tools_vocab_lesson_get_wordset_term_taxonomy_id'))->getStaticVariables();
-        $tt_static_cache = (array) ($tt_static_variables['request_cache'] ?? []);
+        $tt_static_cache = ll_tools_site_request_cache('ll_tools_vocab_lesson_get_wordset_term_taxonomy_id');
         $tt_static_entry = is_array($tt_static_cache[$wordset_id] ?? null)
             ? $tt_static_cache[$wordset_id]
             : [];
@@ -790,8 +789,7 @@ final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCas
             'wordset_epoch' => $dependencies['wordset_epoch'],
             'content_fallback_epoch' => $dependencies['content_fallback_epoch'],
         ]);
-        $map_static_variables = (new ReflectionFunction('ll_tools_wordset_page_get_published_vocab_lesson_category_map'))->getStaticVariables();
-        $map_static_cache = (array) ($map_static_variables['request_cache'] ?? []);
+        $map_static_cache = ll_tools_site_request_cache('ll_tools_wordset_page_get_published_vocab_lesson_category_map');
         $map_static_present = array_key_exists($map_key, $map_static_cache);
         $map_static_payload = $map_static_present ? $map_static_cache[$map_key] : null;
         $map_payload = ll_tools_wordset_page_get_published_vocab_lesson_category_map($wordset_id);
@@ -806,8 +804,7 @@ final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCas
             'wordset_epoch' => $wordset_epoch,
             'quiz_content_epoch' => $quiz_content_epoch,
         ]));
-        $deep_static_variables = (new ReflectionFunction('ll_tools_get_vocab_lesson_deepest_counts_for_wordset'))->getStaticVariables();
-        $deep_static_cache = (array) ($deep_static_variables['request_cache'] ?? []);
+        $deep_static_cache = ll_tools_site_request_cache('ll_tools_get_vocab_lesson_deepest_counts_for_wordset');
         $deep_static_present = array_key_exists($deep_key, $deep_static_cache);
         $deep_static_payload = $deep_static_present ? $deep_static_cache[$deep_key] : null;
         $deep_payload = ll_tools_get_vocab_lesson_deepest_counts_for_wordset($wordset_id);
@@ -832,8 +829,7 @@ final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCas
             'inactive' => 0,
             'inactive_user_id' => 0,
         ]);
-        $row_static_variables = (new ReflectionFunction('ll_tools_get_wordset_page_category_rows'))->getStaticVariables();
-        $row_static_cache = (array) ($row_static_variables['request_cache'] ?? []);
+        $row_static_cache = ll_tools_site_request_cache('ll_tools_get_wordset_page_category_rows');
         $row_static_present = array_key_exists($row_key, $row_static_cache);
         $row_static_payload = $row_static_present ? $row_static_cache[$row_key] : null;
         $rows_complete = true;
@@ -854,8 +850,7 @@ final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCas
             'user_id' => $user_id,
             'include_inactive' => 0,
         ]);
-        $category_static_variables = (new ReflectionFunction('ll_tools_get_wordset_page_categories'))->getStaticVariables();
-        $category_static_cache = (array) ($category_static_variables['category_request_cache'] ?? []);
+        $category_static_cache = ll_tools_site_request_cache('ll_tools_get_wordset_page_categories');
         $category_static_present = array_key_exists($category_key, $category_static_cache);
         $category_static_payload = $category_static_present ? $category_static_cache[$category_key] : null;
 

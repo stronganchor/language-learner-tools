@@ -520,6 +520,7 @@ async function mountNewWordRecorderFixture(page, options = {}) {
     };
   }, options);
 
+  await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/audio-loudness.js') });
   await page.addScriptTag({ content: recorderJsSource });
   await page.evaluate(() => {
     document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));

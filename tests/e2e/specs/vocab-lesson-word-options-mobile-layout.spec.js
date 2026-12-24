@@ -15,6 +15,40 @@ const adminJsSource = fs.readFileSync(
   'utf8'
 );
 
+test('pair search keeps the current results when an older response arrives after a new query or clear', async ({ page }) => {
+  await page.setContent(`<form class="ll-tools-word-options-form">
+    <input name="wordset_id" value="1"><input name="category_id" value="2">
+    <div data-ll-pair-candidate-field><input type="search" data-ll-pair-candidate-search data-target="pair">
+      <select id="pair"><option value="">Select a word</option><option value="1">Initial</option></select></div>
+  </form>`);
+  await page.evaluate(() => {
+    window.llWordOptionRulesI18n = { ajaxUrl: '/ajax', candidateNonce: 'nonce' };
+    window.searchResolvers = {};
+    window.fetch = async (_url, options) => ({ ok: true, json: () => new Promise(resolve => {
+      const term = options.body.get('search');
+      window.searchResolvers[term] = () => resolve({ success: true, data: { candidates: [{ id: 2, label: term }] } });
+    }) });
+  });
+  await page.addScriptTag({ content: adminJsSource });
+  const input = page.getByRole('searchbox');
+  const options = page.locator('#pair option');
+  async function search(term) {
+    await input.fill(term);
+    await expect.poll(() => page.evaluate(term => typeof window.searchResolvers[term], term)).toBe('function');
+  }
+  await search('older');
+  await search('newer');
+  await page.evaluate(() => window.searchResolvers.newer());
+  await expect(options.last()).toHaveText('newer');
+  await page.evaluate(() => window.searchResolvers.older());
+  expect(await options.last().textContent()).toBe('newer');
+  await search('last');
+  await input.fill('');
+  await expect(options.last()).toHaveText('Initial');
+  await page.evaluate(() => window.searchResolvers.last());
+  expect(await options.last().textContent()).toBe('Initial');
+});
+
 function buildGroupHeaderCells(labels) {
   return labels.map((label, index) => (
     `<th scope="col" data-group-id="g${index}"><span class="ll-tools-word-options-group-header" data-group-header="g${index}">${label}</span></th>`

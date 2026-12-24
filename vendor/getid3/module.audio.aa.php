@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_aa extends getid3_handler
+class LLTools_getid3_aa extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -31,7 +31,7 @@ class getid3_aa extends getid3_handler
 
 		$magic = "\x57\x90\x75\x36";
 		if (substr($AAheader, 4, 4) != $magic) {
-			$this->error('Expecting "'.getid3_lib::PrintHexBytes($magic).'" at offset '.$info['avdataoffset'].', found "'.getid3_lib::PrintHexBytes(substr($AAheader, 4, 4)).'"');
+			$this->error('Expecting "'.LLTools_getid3_lib::PrintHexBytes($magic).'" at offset '.$info['avdataoffset'].', found "'.LLTools_getid3_lib::PrintHexBytes(substr($AAheader, 4, 4)).'"');
 			return false;
 		}
 
@@ -46,7 +46,7 @@ class getid3_aa extends getid3_handler
 		$info['audio']['bitrate_mode'] = 'cbr'; // is it?
 		$thisfile_aa['encoding']       = 'ISO-8859-1';
 
-		$thisfile_aa['filesize'] = getid3_lib::BigEndian2Int(substr($AAheader,  0, 4));
+		$thisfile_aa['filesize'] = LLTools_getid3_lib::BigEndian2Int(substr($AAheader,  0, 4));
 		if ($thisfile_aa['filesize'] > ($info['avdataend'] - $info['avdataoffset'])) {
 			$this->warning('Possible truncated file - expecting "'.$thisfile_aa['filesize'].'" bytes of data, only found '.($info['avdataend'] - $info['avdataoffset']).' bytes"');
 		}

@@ -2,6 +2,7 @@
 if (!defined('ABSPATH')) {
     exit;
 }
+require_once dirname(__DIR__) . '/lib/export-job-files.php';
 
 function ll_tools_get_offline_app_export_capability(): string {
     return (string) apply_filters('ll_tools_offline_app_export_capability', 'manage_options');
@@ -99,18 +100,17 @@ function ll_tools_offline_app_filter_games_catalog_to_categories(array $catalog,
             continue;
         }
         if ($slug === 'line-up') {
-            $sequences = array_values(array_filter($entry['sequences'] ?? [], static function ($sequence) use ($allowed_category_ids): bool {
-                return in_array((int) ($sequence['category_id'] ?? 0), $allowed_category_ids, true);
-            }));
+            $sequences = ll_tools_offline_app_filter_game_entry_words_by_category_ids((array) ($entry['sequences'] ?? []), $allowed_category_ids);
             $count = count($sequences);
+            $launchable = !empty($entry['launchable']) && $count >= max(1, (int) ($entry['minimum_sequence_count'] ?? 1));
             $filtered_catalog[$slug] = array_merge($entry, [
-                'sequences' => $sequences, 'category_ids' => array_column($sequences, 'category_id'),
-                'available_sequence_count' => $count, 'available_word_count' => $count,
-                'launch_sequence_count' => min($count, (int) $entry['launch_sequence_cap']), 'launchable' => $count > 0,
+                'category_ids' => array_values(array_intersect((array) ($entry['category_ids'] ?? []), $allowed_category_ids)),
+                'sequences' => $sequences, 'available_sequence_count' => $count, 'available_word_count' => $count,
+                'launch_sequence_count' => $count, 'launch_word_count' => $count,
+                'launchable' => $launchable, 'reason_code' => $launchable ? '' : (($entry['reason_code'] ?? '') ?: 'lineup_not_configured'),
             ]);
             continue;
         }
-
         $filtered_words = ll_tools_offline_app_filter_game_entry_words_by_category_ids(
             isset($entry['words']) && is_array($entry['words']) ? $entry['words'] : [],
             $allowed_category_ids
@@ -198,29 +198,42 @@ function ll_tools_offline_app_build_games_word_lookup(array $offline_category_da
     return $lookup;
 }
 
-function ll_tools_offline_app_rewrite_games_entry_words(array $words, array $offline_word_lookup): array {
+/** Accept a word map from the direct exporter or a per-ID reader for a streaming job. */
+function ll_tools_offline_app_rewrite_games_entry_words(array $words, $offline_word_lookup): array {
     return array_values(array_map(static function ($word) use ($offline_word_lookup) {
         if (!is_array($word)) {
             return $word;
         }
 
         $word_id = (int) ($word['id'] ?? 0);
-        if ($word_id <= 0 || empty($offline_word_lookup[$word_id]) || !is_array($offline_word_lookup[$word_id])) {
-            return $word;
-        }
-
-        $offline_word = $offline_word_lookup[$word_id];
-        if (!empty($word['unscramble_prompt_image']) && !empty($offline_word['image'])) {
-            $word['unscramble_prompt_image'] = $offline_word['image'];
-        }
-        return array_merge($word, [
-            'image' => (string) ($offline_word['image'] ?? ($word['image'] ?? '')),
-            'audio' => (string) ($offline_word['audio'] ?? ($word['audio'] ?? '')),
-            'audio_files' => isset($offline_word['audio_files']) && is_array($offline_word['audio_files'])
-                ? $offline_word['audio_files']
-                : (isset($word['audio_files']) && is_array($word['audio_files']) ? $word['audio_files'] : []),
+        $offline_word = is_array($offline_word_lookup) ? ($offline_word_lookup[$word_id] ?? []) : $offline_word_lookup($word_id);
+        $word = array_merge($word, [
+            'image' => (string) ($offline_word['image'] ?? ''),
+            'audio' => (string) ($offline_word['audio'] ?? ''),
+            'audio_files' => (array) ($offline_word['audio_files'] ?? []),
         ]);
+        if (array_key_exists('speaking_best_correct_audio_url', $word)) {
+            // The game can select from the packaged recordings using its usual type preference.
+            $word['speaking_best_correct_audio_url'] = '';
+        }
+        if (($word['unscramble_prompt_type'] ?? '') === 'image') {
+            $prompt = ll_tools_wordset_games_resolve_unscramble_prompt($word, (string) ($word['unscramble_answer_text'] ?? ''));
+            $word['unscramble_prompt_type'] = $prompt['type'];
+            $word['unscramble_prompt_text'] = $prompt['text'];
+            $word['unscramble_prompt_image'] = $prompt['image'];
+        }
+        return $word;
     }, $words));
+}
+
+function ll_tools_offline_app_rewrite_catalog_media(array $catalog, $offline_word_lookup): array {
+    foreach ($catalog as $slug => $entry) {
+        $catalog[$slug]['words'] = ll_tools_offline_app_rewrite_games_entry_words((array) ($entry['words'] ?? []), $offline_word_lookup);
+        foreach ((array) ($entry['sequences'] ?? []) as $index => $sequence) {
+            $catalog[$slug]['sequences'][$index]['words'] = ll_tools_offline_app_rewrite_games_entry_words((array) ($sequence['words'] ?? []), $offline_word_lookup);
+        }
+    }
+    return $catalog;
 }
 
 function ll_tools_offline_app_read_json_file(string $path): array {
@@ -437,7 +450,7 @@ function ll_tools_offline_app_resolve_wordset_stt_bundle(int $wordset_id, WP_Ter
     ];
 }
 
-function ll_tools_offline_app_build_games_payload(int $wordset_id, WP_Term $wordset_term, array $allowed_category_ids, array $offline_category_data = [], array &$warnings = []): array {
+function ll_tools_offline_app_build_games_payload(int $wordset_id, WP_Term $wordset_term, array $allowed_category_ids, ?array $offline_category_data = null, array &$warnings = []): array {
     $frontend_config = function_exists('ll_tools_get_wordset_games_frontend_config')
         ? ll_tools_get_wordset_games_frontend_config($wordset_id)
         : [];
@@ -446,21 +459,11 @@ function ll_tools_offline_app_build_games_payload(int $wordset_id, WP_Term $word
         ? ll_tools_get_wordset_games_i18n_messages()
         : [];
     $catalog = function_exists('ll_tools_wordset_games_build_catalog')
-        ? ll_tools_wordset_games_build_catalog($wordset_id, 0, true, $allowed_category_ids)
+        ? ll_tools_wordset_games_build_catalog($wordset_id, 0, true, $allowed_category_ids, false)
         : [];
     $catalog = ll_tools_offline_app_filter_games_catalog_to_categories($catalog, $allowed_category_ids);
-    $offline_word_lookup = ll_tools_offline_app_build_games_word_lookup($offline_category_data);
-    foreach ($catalog as $slug => $entry) {
-        if (!is_array($entry)) {
-            continue;
-        }
-        $catalog[$slug]['words'] = ll_tools_offline_app_rewrite_games_entry_words(
-            isset($entry['words']) && is_array($entry['words']) ? $entry['words'] : [],
-            $offline_word_lookup
-        );
-        foreach ($entry['sequences'] ?? [] as $index => $sequence) {
-            $catalog[$slug]['sequences'][$index]['words'] = ll_tools_offline_app_rewrite_games_entry_words($sequence['words'], $offline_word_lookup);
-        }
+    if ($offline_category_data !== null) {
+        $catalog = ll_tools_offline_app_rewrite_catalog_media($catalog, ll_tools_offline_app_build_games_word_lookup($offline_category_data));
     }
 
     $speaking = ll_tools_get_wordset_speaking_game_config([$wordset_id], true);
@@ -632,8 +635,9 @@ function ll_tools_render_offline_app_export_page(): void {
             $current_job = ll_tools_offline_app_export_build_response($loaded_job);
         }
     }
+    ll_tools_offline_app_enqueue_export_job_script($current_job);
     ?>
-    <div class="wrap">
+    <div class="wrap" data-ll-wordset-offline-export>
         <h1><?php esc_html_e('LL Offline App Export', 'll-tools-text-domain'); ?></h1>
         <p><?php esc_html_e('Build a self-contained offline quiz bundle for one word set. The bundle contains a standalone web app plus exported content and can be turned into an Android APK on an admin machine or CI.', 'll-tools-text-domain'); ?></p>
 
@@ -750,7 +754,7 @@ function ll_tools_render_offline_app_export_page(): void {
             }
         </style>
 
-        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" id="ll-offline-export-form">
+        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" id="ll-offline-export-form" data-ll-wordset-offline-export-form>
             <?php wp_nonce_field('ll_tools_export_offline_app'); ?>
             <input type="hidden" name="action" value="ll_tools_export_offline_app">
             <input type="hidden" name="ll_offline_category_scope" id="ll-offline-category-scope" value="all">
@@ -887,7 +891,7 @@ function ll_tools_render_offline_app_export_page(): void {
                             <label for="ll-offline-version-code"><?php esc_html_e('Version Code', 'll-tools-text-domain'); ?></label>
                         </th>
                         <td>
-                            <input type="number" class="small-text" min="1" step="1" name="ll_offline_version_code" id="ll-offline-version-code" value="1" required>
+                            <input type="number" class="small-text" min="1" max="2147483647" step="1" name="ll_offline_version_code" id="ll-offline-version-code" value="1" required>
                             <p class="description"><?php esc_html_e('Integer version for Android builds. Increase this when distributing an updated APK.', 'll-tools-text-domain'); ?></p>
                         </td>
                     </tr>
@@ -896,17 +900,18 @@ function ll_tools_render_offline_app_export_page(): void {
 
             <p class="description"><?php esc_html_e('The offline bundle exports the standalone APK shell plus bundled media for supported quiz modes. Learners can keep using the app locally, then optionally link a site account later to sync study state and progress when they reconnect.', 'll-tools-text-domain'); ?></p>
             <p>
-                <button type="submit" class="button button-primary" id="ll-offline-export-submit" <?php disabled(empty($wordsets)); ?>>
+                <button type="submit" class="button button-primary" id="ll-offline-export-submit" data-ll-wordset-offline-export-submit <?php disabled(empty($wordsets)); ?>>
                     <?php esc_html_e('Build Offline App Bundle', 'll-tools-text-domain'); ?>
                 </button>
             </p>
         </form>
-        <div class="ll-offline-export-job" id="ll-offline-export-job" aria-live="polite" hidden>
-            <p class="ll-offline-export-job__title"><strong id="ll-offline-export-job-phase"></strong></p>
-            <p class="ll-offline-export-job__status" id="ll-offline-export-job-status"></p>
-            <progress id="ll-offline-export-job-progress" max="100" value="0"></progress>
-            <p class="ll-offline-export-job__error" id="ll-offline-export-job-error" hidden></p>
-            <p><a class="button button-primary" id="ll-offline-export-job-download" href="#" hidden><?php esc_html_e('Download Offline App Bundle (.zip)', 'll-tools-text-domain'); ?></a></p>
+        <div class="ll-offline-export-job" id="ll-offline-export-job" aria-live="polite" data-ll-wordset-offline-export-job hidden>
+            <p class="ll-offline-export-job__title"><strong id="ll-offline-export-job-phase" data-ll-wordset-offline-export-phase></strong></p>
+            <p class="ll-offline-export-job__status" id="ll-offline-export-job-status" data-ll-wordset-offline-export-status></p>
+            <progress id="ll-offline-export-job-progress" aria-labelledby="ll-offline-export-job-phase" max="100" value="0" data-ll-wordset-offline-export-progress></progress>
+            <p class="ll-offline-export-job__error" id="ll-offline-export-job-error" data-ll-wordset-offline-export-error hidden></p>
+            <p><button type="button" class="button" data-ll-wordset-offline-export-resume hidden><?php esc_html_e('Resume export', 'll-tools-text-domain'); ?></button>
+                <a class="button button-primary" id="ll-offline-export-job-download" data-ll-wordset-offline-export-download href="#" hidden><?php esc_html_e('Download Offline App Bundle (.zip)', 'll-tools-text-domain'); ?></a></p>
         </div>
     </div>
     <script>
@@ -919,13 +924,6 @@ function ll_tools_render_offline_app_export_page(): void {
                 'action' => 'll_tools_offline_app_export_categories',
                 'nonce' => wp_create_nonce('ll_tools_offline_app_export_categories'),
             ]); ?>;
-            const exportJobEndpoint = <?php echo wp_json_encode([
-                'ajaxUrl' => admin_url('admin-ajax.php'),
-                'startAction' => 'll_tools_offline_app_export_start',
-                'stepAction' => 'll_tools_offline_app_export_step',
-                'nonce' => wp_create_nonce('ll_tools_offline_app_export_job'),
-            ]); ?>;
-            const currentJob = <?php echo wp_json_encode($current_job); ?>;
             const siteIcon = <?php echo wp_json_encode(!empty($site_icon_payload) ? [
                 'attachmentId' => (int) ($site_icon_payload['attachment_id'] ?? 0),
                 'label'        => (string) ($site_icon_payload['label'] ?? ''),
@@ -947,7 +945,6 @@ function ll_tools_render_offline_app_export_page(): void {
                 'useSiteIcon'        => __('Use Site Icon', 'll-tools-text-domain'),
                 'clearCustomIcon'    => __('Clear Custom Icon', 'll-tools-text-domain'),
                 'noIconLabel'        => __('No icon', 'll-tools-text-domain'),
-                'requestFailed'      => __('The export request failed. You can retry the build without losing a completed bundle.', 'll-tools-text-domain'),
             ]); ?>;
 
             const wordsetField = document.getElementById('ll-offline-wordset-id');
@@ -959,13 +956,6 @@ function ll_tools_render_offline_app_export_page(): void {
             const categoryListWrap = document.getElementById('ll-offline-category-list-wrap');
             const categoryList = document.getElementById('ll-offline-category-list');
             const submitButton = document.getElementById('ll-offline-export-submit');
-            const exportForm = document.getElementById('ll-offline-export-form');
-            const jobPanel = document.getElementById('ll-offline-export-job');
-            const jobPhase = document.getElementById('ll-offline-export-job-phase');
-            const jobStatus = document.getElementById('ll-offline-export-job-status');
-            const jobProgress = document.getElementById('ll-offline-export-job-progress');
-            const jobError = document.getElementById('ll-offline-export-job-error');
-            const jobDownload = document.getElementById('ll-offline-export-job-download');
             const iconAttachmentField = document.getElementById('ll-offline-app-icon-attachment-id');
             const iconChooseButton = document.getElementById('ll-offline-app-icon-choose');
             const iconResetButton = document.getElementById('ll-offline-app-icon-reset');
@@ -977,7 +967,6 @@ function ll_tools_render_offline_app_export_page(): void {
             const selectedByWordset = {};
             let customIcon = null;
             let mediaFrame = null;
-            let jobRunning = false;
 
             if (!wordsetField || !categoryFieldset || !categoryScopeField || !includeAllField || !categoryHelp || !categoryEmpty || !categoryListWrap || !categoryList || !submitButton) {
                 return;
@@ -1114,7 +1103,9 @@ function ll_tools_render_offline_app_export_page(): void {
                 buildCategoryChoices(categories, wordsetId, !hasWordset || includeAll);
 
                 categoryListWrap.hidden = !hasWordset || !hasCategories || includeAll;
-                submitButton.disabled = jobRunning || <?php echo empty($wordsets) ? 'true' : 'false'; ?> || !hasWordset || !hasCategories || isLoading || loadFailed;
+                const canExport = hasWordset && hasCategories && !isLoading && !loadFailed;
+                submitButton.disabled = !canExport;
+                submitButton.dispatchEvent(new CustomEvent('ll-export-availability', { detail: canExport }));
             }
 
             function getEffectiveIcon() {
@@ -1224,131 +1215,9 @@ function ll_tools_render_offline_app_export_page(): void {
                 });
             }
 
-            function renderJob(job) {
-                if (!jobPanel || !jobPhase || !jobStatus || !jobProgress || !jobError || !jobDownload) {
-                    return;
-                }
-
-                const status = String((job && job.status) || 'failed');
-                const progress = Math.max(0, Math.min(100, Number((job && job.progress) || 0)));
-                jobPanel.hidden = false;
-                jobPanel.classList.toggle('is-failed', status === 'failed');
-                jobPanel.classList.toggle('is-complete', status === 'completed');
-                jobPhase.textContent = String((job && job.phaseLabel) || '');
-                jobStatus.textContent = String((job && job.statusText) || '');
-                jobProgress.value = progress;
-                jobError.hidden = status !== 'failed';
-                jobError.textContent = status === 'failed' ? String((job && job.error) || strings.requestFailed) : '';
-                jobDownload.hidden = status !== 'completed' || !(job && job.downloadUrl);
-                if (!jobDownload.hidden) {
-                    jobDownload.href = String(job.downloadUrl);
-                }
-
-                jobRunning = status === 'queued' || status === 'processing';
-                updateCategoryUi();
-            }
-
-            function rememberJobToken(token) {
-                token = String(token || '').trim();
-                if (!token || !window.history || !window.history.replaceState) {
-                    return;
-                }
-                try {
-                    const url = new URL(window.location.href);
-                    url.searchParams.set('ll_offline_job', token);
-                    window.history.replaceState({}, '', url.toString());
-                } catch (error) {
-                    // The export still runs; the current page simply cannot persist its resume URL.
-                }
-            }
-
-            function parseJobResponse(response) {
-                return response.json().then(function (payload) {
-                    if (!response.ok || !payload || !payload.success || !payload.data) {
-                        const message = payload && payload.data && payload.data.message
-                            ? String(payload.data.message)
-                            : strings.requestFailed;
-                        throw new Error(message);
-                    }
-                    return payload.data;
-                });
-            }
-
-            function requestJobStep(token) {
-                if (!jobRunning || !token) {
-                    return;
-                }
-                const payload = new FormData();
-                payload.set('action', exportJobEndpoint.stepAction);
-                payload.set('nonce', exportJobEndpoint.nonce);
-                payload.set('token', token);
-
-                fetch(exportJobEndpoint.ajaxUrl, {
-                    method: 'POST',
-                    body: payload,
-                    credentials: 'same-origin'
-                }).then(parseJobResponse).then(function (job) {
-                    renderJob(job);
-                    if (jobRunning) {
-                        window.setTimeout(function () {
-                            requestJobStep(String(job.token || token));
-                        }, 120);
-                    }
-                }).catch(function (error) {
-                    renderJob({
-                        status: 'failed',
-                        phaseLabel: '',
-                        statusText: '',
-                        error: error && error.message ? error.message : strings.requestFailed,
-                        progress: 0
-                    });
-                });
-            }
-
-            if (exportForm && window.fetch && window.FormData) {
-                exportForm.addEventListener('submit', function (event) {
-                    event.preventDefault();
-                    if (jobRunning) {
-                        return;
-                    }
-
-                    jobRunning = true;
-                    updateCategoryUi();
-                    const payload = new FormData(exportForm);
-                    payload.set('action', exportJobEndpoint.startAction);
-                    payload.set('nonce', exportJobEndpoint.nonce);
-
-                    fetch(exportJobEndpoint.ajaxUrl, {
-                        method: 'POST',
-                        body: payload,
-                        credentials: 'same-origin'
-                    }).then(parseJobResponse).then(function (job) {
-                        rememberJobToken(job.token);
-                        renderJob(job);
-                        if (jobRunning) {
-                            requestJobStep(String(job.token || ''));
-                        }
-                    }).catch(function (error) {
-                        renderJob({
-                            status: 'failed',
-                            phaseLabel: '',
-                            statusText: '',
-                            error: error && error.message ? error.message : strings.requestFailed,
-                            progress: 0
-                        });
-                    });
-                });
-            }
-
             categoryList.setAttribute('data-wordset-id', getCurrentWordsetId());
             updateCategoryUi();
             renderIconState();
-            if (currentJob && currentJob.token) {
-                renderJob(currentJob);
-                if (jobRunning) {
-                    requestJobStep(String(currentJob.token));
-                }
-            }
         })();
     </script>
     <?php
@@ -1468,7 +1337,26 @@ function ll_tools_offline_app_get_wordset_category_options(int $wordset_id): arr
     return $request_cache[$wordset_id];
 }
 
+/** @return int|WP_Error Android stores the version code in a signed 32-bit integer. */
+function ll_tools_offline_app_version_code($value) {
+    if ($value === null || $value === '') {
+        return 1;
+    }
+    $digits = is_int($value) || is_string($value) ? trim((string) $value) : '';
+    if (ctype_digit($digits)) {
+        $digits = ltrim($digits, '0');
+        if ($digits !== '' && (strlen($digits) < 10 || (strlen($digits) === 10 && strcmp($digits, '2147483647') <= 0))) {
+            return (int) $digits;
+        }
+    }
+    return new WP_Error('ll_tools_offline_app_invalid_version_code', __('Android version code must be a whole number between 1 and 2147483647.', 'll-tools-text-domain'));
+}
+
 function ll_tools_offline_app_parse_export_request(array $request) {
+    $version_code = ll_tools_offline_app_version_code($request['ll_offline_version_code'] ?? null);
+    if (is_wp_error($version_code)) {
+        return $version_code;
+    }
     $wordset_id = isset($request['ll_offline_wordset_id']) ? (int) wp_unslash((string) $request['ll_offline_wordset_id']) : 0;
     if ($wordset_id <= 0) {
         return new WP_Error('ll_tools_offline_app_missing_wordset', __('Select a word set to export.', 'll-tools-text-domain'));
@@ -1532,11 +1420,6 @@ function ll_tools_offline_app_parse_export_request(array $request) {
         : ll_tools_get_plugin_version_string();
     if ($version_name === '') {
         $version_name = '1.0.0';
-    }
-
-    $version_code = isset($request['ll_offline_version_code']) ? (int) wp_unslash((string) $request['ll_offline_version_code']) : 1;
-    if ($version_code < 1) {
-        $version_code = 1;
     }
 
     $app_id_suffix = isset($request['ll_offline_app_id_suffix'])
@@ -1605,6 +1488,10 @@ function ll_tools_offline_app_export_acquire_job_lock(string $token, bool $enfor
     if ($enforce_owner && (int) ($pointer['created_by'] ?? 0) !== get_current_user_id()) {
         return new WP_Error('ll_tools_offline_app_job_forbidden', __('You do not have permission to access this offline app export job.', 'll-tools-text-domain'));
     }
+    return ll_tools_offline_app_export_lock_token($token);
+}
+
+function ll_tools_offline_app_export_lock_token(string $token) {
     $storage_dir = ll_tools_offline_app_export_storage_dir();
     if (is_wp_error($storage_dir)) {
         return $storage_dir;
@@ -1737,6 +1624,10 @@ function ll_tools_offline_app_export_load_job(string $token, bool $enforce_owner
 }
 
 function ll_tools_offline_app_export_prepare_job(array $request) {
+    $version_code = ll_tools_offline_app_version_code($request['ll_offline_version_code'] ?? null);
+    if (is_wp_error($version_code)) {
+        return $version_code;
+    }
     if (!class_exists('ZipArchive')) {
         return new WP_Error('ll_tools_offline_app_zip_unavailable', __('ZipArchive is not available on this server.', 'll-tools-text-domain'));
     }
@@ -1774,7 +1665,6 @@ function ll_tools_offline_app_export_prepare_job(array $request) {
     if ($version_name === '') {
         $version_name = '1.0.0';
     }
-    $version_code = max(1, isset($request['ll_offline_version_code']) ? (int) $request['ll_offline_version_code'] : 1);
     $app_id_suffix = ll_tools_offline_app_sanitize_app_id_suffix(
         isset($request['ll_offline_app_id_suffix']) ? wp_unslash((string) $request['ll_offline_app_id_suffix']) : '',
         $wordset
@@ -1783,11 +1673,50 @@ function ll_tools_offline_app_export_prepare_job(array $request) {
         ? (int) wp_unslash((string) $request['ll_offline_app_icon_attachment_id'])
         : 0;
 
+    $options = [
+        'wordset_id' => $wordset_id,
+        'category_scope' => $category_scope,
+        'category_ids' => $requested_category_ids,
+        'app_name' => $app_name,
+        'version_name' => $version_name,
+        'version_code' => $version_code,
+        'app_id_suffix' => $app_id_suffix,
+        'app_icon_attachment_id' => $app_icon_attachment_id,
+    ];
+    $request_id = $request['ll_offline_request_id'] ?? '';
+    if ($request_id === '') {
+        return ll_tools_offline_app_export_create_job($wordset, $options, wp_generate_password(24, false, false));
+    }
+    if (!is_string($request_id) || !preg_match('/^[a-zA-Z0-9_-]{1,96}$/D', $request_id)) {
+        return new WP_Error('ll_tools_offline_app_invalid_request_id', __('Invalid request.', 'll-tools-text-domain'));
+    }
+
+    // A retry with the same owner and settings must recover the original job,
+    // even if the first response was lost after installing its checkpoint.
+    $token = wp_hash(wp_json_encode([get_current_user_id(), $request_id, $options]));
+    $handle = ll_tools_offline_app_export_lock_token($token);
+    if (is_wp_error($handle)) {
+        return $handle;
+    }
+    try {
+        $job = ll_tools_offline_app_export_load_job($token);
+        if (!is_wp_error($job)) {
+            return ll_tools_offline_app_export_build_response($job);
+        }
+        if ($job->get_error_code() !== 'll_tools_offline_app_job_not_found') {
+            return $job;
+        }
+        return ll_tools_offline_app_export_create_job($wordset, $options, $token);
+    } finally {
+        ll_tools_offline_app_export_release_job_lock($handle);
+    }
+}
+
+function ll_tools_offline_app_export_create_job(WP_Term $wordset, array $options, string $token) {
     $storage_dir = ll_tools_offline_app_export_storage_dir();
     if (is_wp_error($storage_dir)) {
         return $storage_dir;
     }
-    $token = wp_generate_password(24, false, false);
     $job_dir = trailingslashit((string) $storage_dir) . $token;
     $staging_dir = trailingslashit($job_dir) . 'staging';
     $www_dir = trailingslashit($staging_dir) . 'www';
@@ -1812,16 +1741,7 @@ function ll_tools_offline_app_export_prepare_job(array $request) {
         'status' => 'queued',
         'phase' => 'categories',
         'error' => '',
-        'options' => [
-            'wordset_id' => $wordset_id,
-            'category_scope' => $category_scope,
-            'category_ids' => $requested_category_ids,
-            'app_name' => $app_name,
-            'version_name' => $version_name,
-            'version_code' => $version_code,
-            'app_id_suffix' => $app_id_suffix,
-            'app_icon_attachment_id' => $app_icon_attachment_id,
-        ],
+        'options' => $options,
         'job_dir' => wp_normalize_path($job_dir),
         'staging_dir' => wp_normalize_path($staging_dir),
         'www_dir' => wp_normalize_path($www_dir),
@@ -1942,6 +1862,10 @@ function ll_tools_offline_app_export_progress(array $job): int {
 
 function ll_tools_offline_app_export_build_response(array $job): array {
     $status = (string) ($job['status'] ?? 'queued');
+    if ($status === 'completed' && !ll_tools_export_archive_matches_checkpoint($job)) {
+        $job['status'] = $status = 'failed';
+        $job['error'] = __('Offline app export job state is invalid. Start a new export.', 'll-tools-text-domain');
+    }
     $phase = $status === 'completed' ? 'completed' : ($status === 'failed' ? 'failed' : (string) ($job['phase'] ?? 'categories'));
     $response = [
         'token' => (string) ($job['token'] ?? ''),
@@ -1959,7 +1883,7 @@ function ll_tools_offline_app_export_build_response(array $job): array {
         'error' => (string) ($job['error'] ?? ''),
         'batch' => is_array($job['last_batch'] ?? null) ? $job['last_batch'] : [],
     ];
-    if ($status === 'completed' && !empty($job['zip_path']) && is_file((string) $job['zip_path'])) {
+    if ($status === 'completed') {
         $token = (string) $job['token'];
         $response['downloadUrl'] = wp_nonce_url(
             admin_url('admin-post.php?action=ll_tools_download_offline_app_export&token=' . rawurlencode($token)),
@@ -2014,7 +1938,7 @@ function ll_tools_offline_app_export_run_step(string $token) {
         }
         $phase = (string) ($job['phase'] ?? 'categories');
         if ($phase === 'categories') {
-            $result = ll_tools_offline_app_export_run_category_step($job);
+            $result = ll_tools_export_with_complete_source_reads(static fn() => ll_tools_offline_app_export_run_category_step($job));
         } elseif ($phase === 'words') {
             $result = ll_tools_offline_app_export_run_word_step($job);
         } elseif ($phase === 'media') {
@@ -2028,6 +1952,12 @@ function ll_tools_offline_app_export_run_step(string $token) {
         }
 
         if (is_wp_error($result)) {
+            if ($result->get_error_code() === 'll_tools_export_source_unavailable') {
+                // The source readers return this error before changing any staged file.
+                $job['step_pending'] = false;
+                $saved = ll_tools_offline_app_export_save_job($job);
+                return is_wp_error($saved) ? $saved : $result;
+            }
             return ll_tools_offline_app_export_fail_job($job, $result);
         }
         $result['step_pending'] = false;
@@ -2053,7 +1983,8 @@ function ll_tools_ajax_offline_app_export_start(): void {
     check_ajax_referer('ll_tools_offline_app_export_job', 'nonce');
     $job = ll_tools_offline_app_export_prepare_job($_POST);
     if (is_wp_error($job)) {
-        wp_send_json_error(['message' => $job->get_error_message()], 400);
+        $status = $job->get_error_code() === 'll_tools_offline_app_job_busy' ? 409 : 400;
+        wp_send_json_error(['message' => $job->get_error_message()], $status);
     }
     wp_send_json_success($job);
 }
@@ -2067,7 +1998,13 @@ function ll_tools_ajax_offline_app_export_step(): void {
     $job = ll_tools_offline_app_export_run_step($token);
     if (is_wp_error($job)) {
         $status = $job->get_error_code() === 'll_tools_offline_app_job_busy' ? 409 : 400;
-        wp_send_json_error(['message' => $job->get_error_message()], $status);
+        if ($job->get_error_code() === 'll_tools_export_source_unavailable') { $status = 503; }
+        $terminal = in_array($job->get_error_code(), [
+            'll_tools_offline_app_job_not_found', 'll_tools_offline_app_job_expired',
+            'll_tools_offline_app_job_forbidden', 'll_tools_offline_app_job_manifest_missing',
+            'll_tools_offline_app_job_manifest_invalid',
+        ], true);
+        wp_send_json_error(['message' => $job->get_error_message(), 'terminal' => $terminal], $status);
     }
     wp_send_json_success($job);
 }
@@ -2083,13 +2020,13 @@ function ll_tools_handle_offline_app_export_download(): void {
         wp_die($job->get_error_message());
     }
     $zip_path = (string) ($job['zip_path'] ?? '');
-    if ((string) ($job['status'] ?? '') !== 'completed' || $zip_path === '' || !is_file($zip_path)) {
+    if ((string) ($job['status'] ?? '') !== 'completed' || !ll_tools_export_archive_matches_checkpoint($job)) {
         wp_die(__('The offline app bundle is not ready to download.', 'll-tools-text-domain'));
     }
     ll_tools_stream_download_file($zip_path, (string) ($job['filename'] ?? 'll-tools-offline-app.zip'), 'application/zip');
 }
 
-function ll_tools_offline_app_export_category_has_word(int $wordset_id, int $category_id): bool {
+function ll_tools_offline_app_export_category_has_word(int $wordset_id, int $category_id) {
     global $wpdb;
     $sql = $wpdb->prepare(
         "SELECT p.ID
@@ -2112,10 +2049,11 @@ function ll_tools_offline_app_export_category_has_word(int $wordset_id, int $cat
         'word-category',
         $category_id
     );
-    return (int) $wpdb->get_var($sql) > 0;
+    $id = $wpdb->get_var($sql);
+    return $wpdb->last_error !== '' ? ll_tools_export_source_read_error() : (int) $id > 0;
 }
 
-function ll_tools_offline_app_export_get_category_id_page(array $job, int $limit): array {
+function ll_tools_offline_app_export_get_category_id_page(array $job, int $limit) {
     $options = (array) ($job['options'] ?? []);
     if ((string) ($options['category_scope'] ?? 'all') === 'custom') {
         $ids = ll_tools_offline_app_normalize_id_list((array) ($options['category_ids'] ?? []));
@@ -2155,7 +2093,9 @@ function ll_tools_offline_app_export_get_category_id_page(array $job, int $limit
         $cursor,
         $query_limit
     );
-    $rows = ll_tools_offline_app_normalize_id_list(array_map('intval', (array) $wpdb->get_col($sql)));
+    $rows = $wpdb->get_col($sql);
+    if ($wpdb->last_error !== '' || !is_array($rows)) { return ll_tools_export_source_read_error(); }
+    $rows = ll_tools_offline_app_normalize_id_list(array_map('intval', $rows));
     $has_more = count($rows) > $limit;
     $ids = array_slice($rows, 0, $limit);
     return [
@@ -2213,6 +2153,7 @@ function ll_tools_offline_app_export_build_category_definition(int $wordset_id, 
 function ll_tools_offline_app_export_run_category_step(array $job) {
     $batch_size = ll_tools_offline_app_export_category_batch_size();
     $page = ll_tools_offline_app_export_get_category_id_page($job, $batch_size);
+    if (is_wp_error($page)) { return $page; }
     $wordset_id = (int) (($job['options'] ?? [])['wordset_id'] ?? 0);
     $processed = 0;
     foreach ((array) ($page['ids'] ?? []) as $category_id) {
@@ -2225,7 +2166,9 @@ function ll_tools_offline_app_export_run_category_step(array $job) {
         if (function_exists('ll_tools_user_can_view_category') && !ll_tools_user_can_view_category($term)) {
             continue;
         }
-        if (!ll_tools_offline_app_export_category_has_word($wordset_id, $category_id)) {
+        $has_word = ll_tools_offline_app_export_category_has_word($wordset_id, $category_id);
+        if (is_wp_error($has_word)) { return $has_word; }
+        if (!$has_word) {
             continue;
         }
         $job['categories'][] = ll_tools_offline_app_export_build_category_definition($wordset_id, $term);
@@ -2267,7 +2210,7 @@ function ll_tools_offline_app_export_run_category_step(array $job) {
     return $job;
 }
 
-function ll_tools_offline_app_export_get_word_id_page(int $wordset_id, int $category_id, int $after_id, int $limit): array {
+function ll_tools_offline_app_export_get_word_id_page(int $wordset_id, int $category_id, int $after_id, int $limit) {
     global $wpdb;
     $query_limit = $limit + 1;
     $sql = $wpdb->prepare(
@@ -2295,7 +2238,9 @@ function ll_tools_offline_app_export_get_word_id_page(int $wordset_id, int $cate
         $category_id,
         $query_limit
     );
-    $rows = ll_tools_offline_app_normalize_id_list(array_map('intval', (array) $wpdb->get_col($sql)));
+    $rows = $wpdb->get_col($sql);
+    if ($wpdb->last_error !== '' || !is_array($rows)) { return ll_tools_export_source_read_error(); }
+    $rows = ll_tools_offline_app_normalize_id_list(array_map('intval', $rows));
     return [
         'ids' => array_slice($rows, 0, $limit),
         'has_more' => count($rows) > $limit,
@@ -2304,7 +2249,7 @@ function ll_tools_offline_app_export_get_word_id_page(int $wordset_id, int $cate
 
 function ll_tools_offline_app_export_append_line(string $path, array $row) {
     $encoded = wp_json_encode($row, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-    if (!is_string($encoded) || $encoded === '' || @file_put_contents($path, $encoded . "\n", FILE_APPEND | LOCK_EX) === false) {
+    if (!is_string($encoded) || $encoded === '' || @file_put_contents($path, $encoded . "\n", FILE_APPEND | LOCK_EX) !== strlen($encoded) + 1) {
         return new WP_Error('ll_tools_offline_app_job_append_failed', __('Could not append offline app export job data.', 'll-tools-text-domain'));
     }
     return true;
@@ -2331,6 +2276,7 @@ function ll_tools_offline_app_export_register_asset(array &$job, array $asset_en
     $written = ll_tools_offline_app_export_append_line((string) $job['asset_manifest_path'], [
         'source_path' => $source_path,
         'relative_path' => $relative_path,
+        'bytes' => ll_tools_export_file_size($source_path),
     ]);
     if (is_wp_error($written)) {
         return $written;
@@ -2387,51 +2333,125 @@ function ll_tools_offline_app_export_word_has_gender(array $word, array $gender_
     return $gender !== '' && (empty($normalized_options) || in_array(strtolower((string) $gender), $normalized_options, true));
 }
 
-function ll_tools_offline_app_export_register_static_assets(array &$job) {
-    $plugin_files = [
-        'css/language-learner-tools.css',
-        'css/wordset-pages.css',
-        'css/wordset-games.css',
-        'css/ipa-fonts.css',
-        'css/flashcard/base.css',
-        'css/self-check-shared.css',
-        'css/flashcard/mode-practice.css',
-        'css/flashcard/mode-learning.css',
-        'css/flashcard/mode-listening.css',
-        'css/flashcard/mode-gender.css',
-        'js/flashcard-widget/option-conflicts.js',
-        'js/flashcard-widget/audio.js',
-        'js/flashcard-widget/loader.js',
-        'js/flashcard-widget/options.js',
-        'js/flashcard-widget/util.js',
-        'js/locale-sort.js',
-        'js/self-check-shared.js',
-        'js/wordset-games.js',
-        'js/flashcard-widget/state.js',
-        'js/flashcard-widget/progress-tracker.js',
-        'js/flashcard-widget/dom.js',
-        'js/flashcard-widget/audio-visualizer.js',
-        'js/flashcard-widget/effects.js',
-        'js/flashcard-widget/cards.js',
-        'js/flashcard-widget/selection.js',
-        'js/flashcard-widget/results.js',
-        'js/flashcard-widget/modes/practice.js',
-        'js/flashcard-widget/modes/learning.js',
-        'js/flashcard-widget/modes/self-check.js',
-        'js/flashcard-widget/modes/listening.js',
-        'js/flashcard-widget/modes/gender.js',
-        'js/flashcard-widget/main.js',
-        'js/flashcard-widget/category-selection.js',
-        'media/right-answer.mp3',
-        'media/wrong-answer.mp3',
-        'media/space-shooter-correct-hit.mp3',
-        'media/space-shooter-correct-hit.ogg',
-        'media/space-shooter-wrong-hit.mp3',
-        'media/space-shooter-wrong-hit.ogg',
-        'media/bubble-pop.mp3',
+/**
+ * Canonical copy inventory and shell dependency order for both export paths.
+ * Copy order intentionally retains the existing archive layout; shell order
+ * places games after its state/progress dependencies and app helpers first.
+ */
+function ll_tools_offline_app_runtime_assets(): array {
+    return [
+        'plugin_files' => array_merge([
+            'css/language-learner-tools.css',
+            'css/wordset-pages.css',
+            'css/wordset-games.css',
+            'css/ipa-fonts.css',
+            'css/flashcard/base.css',
+            'css/self-check-shared.css',
+            'css/flashcard/mode-practice.css',
+            'css/flashcard/mode-learning.css',
+            'css/flashcard/mode-listening.css',
+            'css/flashcard/mode-gender.css',
+            'js/flashcard-widget/option-conflicts.js',
+            'js/flashcard-widget/audio.js',
+            'js/flashcard-widget/loader.js',
+            'js/flashcard-widget/options.js',
+            'js/flashcard-widget/util.js',
+            'js/locale-sort.js',
+            'js/self-check-shared.js',
+            'js/wordset-games.js',
+            'js/flashcard-widget/state.js',
+            'js/flashcard-widget/progress-tracker.js',
+            'js/flashcard-widget/dom.js',
+            'js/flashcard-widget/audio-visualizer.js',
+            'js/flashcard-widget/effects.js',
+            'js/flashcard-widget/cards.js',
+            'js/flashcard-widget/selection.js',
+            'js/flashcard-widget/results.js',
+            'js/flashcard-widget/modes/practice.js',
+            'js/flashcard-widget/modes/learning.js',
+            'js/flashcard-widget/modes/self-check.js',
+            'js/flashcard-widget/modes/listening.js',
+            'js/flashcard-widget/modes/gender.js',
+            'js/flashcard-widget/main.js',
+            'js/flashcard-widget/category-selection.js',
+            'media/right-answer.mp3',
+            'media/wrong-answer.mp3',
+            'media/space-shooter-correct-hit.mp3',
+            'media/space-shooter-correct-hit.ogg',
+            'media/space-shooter-wrong-hit.mp3',
+            'media/space-shooter-wrong-hit.ogg',
+            'media/bubble-pop.mp3',
+        ], array_values(ll_tools_wordset_games_preview_assets()), array_values(ll_tools_wordset_games_motion_preview_assets())),
+        'styles' => [
+            './plugin/css/language-learner-tools.css',
+            './plugin/css/wordset-pages.css',
+            './plugin/css/wordset-games.css',
+            './plugin/css/flashcard/base.css',
+            './plugin/css/self-check-shared.css',
+            './plugin/css/flashcard/mode-practice.css',
+            './plugin/css/flashcard/mode-learning.css',
+            './plugin/css/flashcard/mode-listening.css',
+            './plugin/css/flashcard/mode-gender.css',
+        ],
+        'scripts' => [
+            './vendor/jquery/jquery.min.js',
+            './data/offline-data.js',
+            './plugin/js/flashcard-widget/option-conflicts.js',
+            './plugin/js/flashcard-widget/audio.js',
+            './plugin/js/flashcard-widget/loader.js',
+            './plugin/js/flashcard-widget/options.js',
+            './plugin/js/flashcard-widget/util.js',
+            './plugin/js/locale-sort.js',
+            './plugin/js/self-check-shared.js',
+            './plugin/js/flashcard-widget/state.js',
+            './plugin/js/flashcard-widget/progress-tracker.js',
+            './plugin/js/wordset-games.js',
+            './plugin/js/flashcard-widget/dom.js',
+            './plugin/js/flashcard-widget/audio-visualizer.js',
+            './plugin/js/flashcard-widget/effects.js',
+            './plugin/js/flashcard-widget/cards.js',
+            './plugin/js/flashcard-widget/selection.js',
+            './plugin/js/flashcard-widget/results.js',
+            './plugin/js/flashcard-widget/modes/practice.js',
+            './plugin/js/flashcard-widget/modes/learning.js',
+            './plugin/js/flashcard-widget/modes/self-check.js',
+            './plugin/js/flashcard-widget/modes/listening.js',
+            './plugin/js/flashcard-widget/modes/gender.js',
+            './plugin/js/flashcard-widget/main.js',
+            './plugin/js/flashcard-widget/category-selection.js',
+            './app/speaking-score.js',
+            './app/offline-app.js',
+        ],
+        'app_scripts' => ['speaking-score.js', 'offline-app.js'],
     ];
-    $plugin_files = array_merge($plugin_files, array_values(ll_tools_wordset_games_preview_assets()), array_values(ll_tools_wordset_games_motion_preview_assets()));
-    foreach ($plugin_files as $relative_path) {
+}
+
+function ll_tools_offline_app_runtime_script_entries() {
+    $entries = [];
+    foreach (ll_tools_offline_app_runtime_assets()['app_scripts'] as $filename) {
+        $relative_source = 'offline-app/' . $filename;
+        $source_path = wp_normalize_path(LL_TOOLS_BASE_PATH . $relative_source);
+        if (!is_file($source_path)) {
+            if ($filename === 'offline-app.js') {
+                return new WP_Error('ll_tools_offline_app_bootstrap_missing', __('The offline app bootstrap script is missing from the plugin.', 'll-tools-text-domain'));
+            }
+            return new WP_Error(
+                'll_tools_offline_app_missing_asset',
+                sprintf(
+                    /* translators: %s: relative plugin path */
+                    __('The offline app bundle is missing required asset "%s".', 'll-tools-text-domain'),
+                    $relative_source
+                )
+            );
+        }
+        $entries[] = ['source_path' => $source_path, 'relative_path' => 'app/' . $filename];
+    }
+    return $entries;
+}
+
+function ll_tools_offline_app_export_register_static_assets(array &$job) {
+    $runtime_assets = ll_tools_offline_app_runtime_assets();
+    foreach ($runtime_assets['plugin_files'] as $relative_path) {
         $registered = ll_tools_offline_app_export_register_asset($job, [
             'source_path' => LL_TOOLS_BASE_PATH . $relative_path,
             'relative_path' => 'plugin/' . $relative_path,
@@ -2462,17 +2482,16 @@ function ll_tools_offline_app_export_register_static_assets(array &$job) {
     }
 
     $jquery_source = ll_tools_offline_app_find_jquery_source();
-    $bootstrap_source = wp_normalize_path(LL_TOOLS_BASE_PATH . 'offline-app/offline-app.js');
     if ($jquery_source === '' || !is_file($jquery_source)) {
         return new WP_Error('ll_tools_offline_app_missing_jquery', __('Could not find the local WordPress jQuery runtime for the offline app shell.', 'll-tools-text-domain'));
     }
-    if (!is_file($bootstrap_source)) {
-        return new WP_Error('ll_tools_offline_app_bootstrap_missing', __('The offline app bootstrap script is missing from the plugin.', 'll-tools-text-domain'));
+    $runtime_scripts = ll_tools_offline_app_runtime_script_entries();
+    if (is_wp_error($runtime_scripts)) {
+        return $runtime_scripts;
     }
-    foreach ([
+    foreach (array_merge([
         ['source_path' => $jquery_source, 'relative_path' => 'vendor/jquery/jquery.min.js'],
-        ['source_path' => $bootstrap_source, 'relative_path' => 'app/offline-app.js'],
-    ] as $entry) {
+    ], $runtime_scripts) as $entry) {
         $registered = ll_tools_offline_app_export_register_asset($job, $entry);
         if (is_wp_error($registered)) {
             return $registered;
@@ -2506,17 +2525,11 @@ function ll_tools_offline_app_export_register_static_assets(array &$job) {
     return true;
 }
 
-function ll_tools_offline_app_export_run_word_step(array $job) {
-    $categories = array_values((array) ($job['categories'] ?? []));
-    $category_index = max(0, (int) ($job['word_category_index'] ?? 0));
-    if ($category_index >= count($categories)) {
-        return new WP_Error('ll_tools_offline_app_job_word_cursor_invalid', __('Offline app export word progress is invalid.', 'll-tools-text-domain'));
-    }
-    $category = is_array($categories[$category_index] ?? null) ? $categories[$category_index] : [];
+function ll_tools_offline_app_export_read_word_batch(array $job, array $category, int $wordset_id) {
     $category_id = (int) ($category['id'] ?? 0);
-    $wordset_id = (int) (($job['options'] ?? [])['wordset_id'] ?? 0);
     $batch_size = ll_tools_offline_app_export_word_batch_size();
     $page = ll_tools_offline_app_export_get_word_id_page($wordset_id, $category_id, (int) ($job['word_cursor'] ?? 0), $batch_size);
+    if (is_wp_error($page)) { return $page; }
     $candidate_ids = array_values((array) ($page['ids'] ?? []));
     $term = $category_id > 0 ? get_term($category_id, 'word-category') : null;
     if (!($term instanceof WP_Term) || is_wp_error($term)) {
@@ -2528,7 +2541,9 @@ function ll_tools_offline_app_export_run_word_step(array $job) {
         $config = $category;
         $config['__candidate_word_ids'] = array_map('intval', $candidate_ids);
         $config['__skip_quiz_config_merge'] = true;
-        $rows = ll_get_words_by_category($term, (string) ($category['option_type'] ?? 'image'), [$wordset_id], $config);
+        $complete = true;
+        $rows = ll_get_words_by_category($term, (string) ($category['option_type'] ?? 'image'), [$wordset_id], $config, $complete);
+        if (!$complete) { return ll_tools_export_source_read_error(); }
         $rows = ll_tools_offline_app_filter_words_to_wordset((array) $rows, $wordset_id);
     }
 
@@ -2543,21 +2558,39 @@ function ll_tools_offline_app_export_run_word_step(array $job) {
         $asset_entries,
         $warnings
     );
-    foreach ($asset_entries as $asset_entry) {
+    return [
+        'ids' => $candidate_ids, 'has_more' => $page['has_more'], 'words' => $rewritten_rows,
+        'assets' => $asset_entries, 'warnings' => $warnings, 'gender' => ll_tools_offline_app_get_gender_runtime_config($wordset_id),
+    ];
+}
+
+function ll_tools_offline_app_export_run_word_step(array $job) {
+    $categories = array_values((array) ($job['categories'] ?? []));
+    $category_index = max(0, (int) ($job['word_category_index'] ?? 0));
+    if ($category_index >= count($categories)) {
+        return new WP_Error('ll_tools_offline_app_job_word_cursor_invalid', __('Offline app export word progress is invalid.', 'll-tools-text-domain'));
+    }
+    $category = is_array($categories[$category_index] ?? null) ? $categories[$category_index] : [];
+    $category_id = (int) ($category['id'] ?? 0);
+    $wordset_id = (int) (($job['options'] ?? [])['wordset_id'] ?? 0);
+    $page = ll_tools_export_with_complete_source_reads(static fn() => ll_tools_offline_app_export_read_word_batch($job, $category, $wordset_id));
+    if (is_wp_error($page)) { return $page; }
+    $candidate_ids = $page['ids'];
+    foreach ($page['assets'] as $asset_entry) {
         $registered = ll_tools_offline_app_export_register_asset($job, (array) $asset_entry);
         if (is_wp_error($registered)) {
             return $registered;
         }
     }
-    foreach ($warnings as $warning) {
+    foreach ($page['warnings'] as $warning) {
         $saved_warning = ll_tools_offline_app_export_add_warning($job, (string) $warning);
         if (is_wp_error($saved_warning)) {
             return $saved_warning;
         }
     }
 
-    $gender_runtime = ll_tools_offline_app_get_gender_runtime_config($wordset_id);
-    foreach ($rewritten_rows as $word) {
+    $gender_runtime = $page['gender'];
+    foreach ($page['words'] as $word) {
         if (!is_array($word)) {
             continue;
         }
@@ -2645,6 +2678,7 @@ function ll_tools_offline_app_export_append_zip_entry(array &$job, string $sourc
     $written = ll_tools_offline_app_export_append_line((string) $job['zip_manifest_path'], [
         'source_path' => $source_path,
         'zip_path' => $zip_path,
+        'bytes' => ll_tools_export_file_size($source_path),
     ]);
     if (is_wp_error($written)) {
         return $written;
@@ -2681,12 +2715,13 @@ function ll_tools_offline_app_export_run_media_step(array $job) {
         }
         $source_path = wp_normalize_path((string) ($entry['source_path'] ?? ''));
         $relative_path = ll_tools_offline_app_normalize_relative_bundle_path((string) ($entry['relative_path'] ?? ''));
-        if ($source_path === '' || $relative_path === '' || !is_file($source_path)) {
+        $size = ll_tools_export_file_size($source_path);
+        if ($size === false || $relative_path === '' || (isset($entry['bytes']) && $size !== $entry['bytes'])) {
             fclose($handle);
             return new WP_Error('ll_tools_offline_app_job_asset_missing', __('A required offline app asset is missing. Restore it and resume with a new export.', 'll-tools-text-domain'));
         }
         $destination = trailingslashit((string) $job['www_dir']) . $relative_path;
-        if (!wp_mkdir_p(dirname($destination)) || !copy($source_path, $destination)) {
+        if (!wp_mkdir_p(dirname($destination)) || !copy($source_path, $destination) || ll_tools_export_file_size($destination) !== $size) {
             fclose($handle);
             return new WP_Error('ll_tools_offline_app_job_asset_copy_failed', __('Could not copy a required asset into the offline app bundle.', 'll-tools-text-domain'));
         }
@@ -2697,10 +2732,14 @@ function ll_tools_offline_app_export_run_media_step(array $job) {
         }
         $processed++;
     }
-    $job['media_offset'] = max(0, (int) ftell($handle));
+    $job['media_offset'] = ftell($handle);
     $at_end = feof($handle);
     fclose($handle);
     $job['processed_assets'] = (int) ($job['processed_assets'] ?? 0) + $processed;
+    if ($job['media_offset'] === false || (!$at_end && $processed < $batch_size)
+        || ($at_end && $job['processed_assets'] !== (int) $job['total_assets'])) {
+        return new WP_Error('ll_tools_offline_app_job_asset_manifest_invalid', __('Offline app media manifest contains invalid data.', 'll-tools-text-domain'));
+    }
     $job['last_batch'] = ['phase' => 'media', 'categories' => 0, 'words' => 0, 'media' => $processed, 'data' => 0, 'zip' => 0];
     if ($at_end) {
         $job['phase'] = 'data';
@@ -2771,29 +2810,48 @@ function ll_tools_offline_app_export_rewrite_games_from_lookup(array $games, arr
     if (empty($games['catalog']) || !is_array($games['catalog'])) {
         return $games;
     }
-    $lookup = [];
-    $directory = trailingslashit((string) $job['job_dir']) . 'word-lookup/';
-    $rewrite = static function (array $words) use (&$lookup, $directory): array {
-        foreach (array_column($words, 'id') as $id) {
-            $id = (int) $id;
-            if (!isset($lookup[$id])) {
-                $lookup[$id] = array_intersect_key(ll_tools_offline_app_read_json_file($directory . $id . '.json'),
-                    ['image' => true, 'audio' => true, 'audio_files' => true]);
-            }
-        }
-        return ll_tools_offline_app_rewrite_games_entry_words($words, $lookup);
-    };
-    foreach ($games['catalog'] as $slug => $entry) {
-        $games['catalog'][$slug]['words'] = $rewrite($entry['words'] ?? []);
-        foreach ($entry['sequences'] ?? [] as $index => $sequence) {
-            $games['catalog'][$slug]['sequences'][$index]['words'] = $rewrite($sequence['words']);
-        }
-    }
+    $lookup_dir = trailingslashit((string) $job['job_dir']) . 'word-lookup/';
+    $games['catalog'] = ll_tools_offline_app_rewrite_catalog_media($games['catalog'], static fn(int $id): array =>
+        $id > 0 ? ll_tools_offline_app_read_json_file($lookup_dir . $id . '.json') : []);
     return $games;
+}
+
+function ll_tools_offline_app_get_sync_messages(): array {
+    return [
+        'localOnlyLabel' => __('Local progress only', 'll-tools-text-domain'),
+        /* translators: %s: The learner's display name. */
+        'connectedAsLabel' => __('Connected as %s', 'll-tools-text-domain'),
+        'connectButton' => __('Connect account', 'll-tools-text-domain'),
+        'disconnectButton' => __('Disconnect', 'll-tools-text-domain'),
+        'syncNowButton' => __('Sync now', 'll-tools-text-domain'),
+        /* translators: %d: Number of progress events waiting to sync. */
+        'syncPendingLabel' => __('%d pending', 'll-tools-text-domain'),
+        'syncIdleLabel' => __('All caught up', 'll-tools-text-domain'),
+        'syncFailedLabel' => __('Sync failed. Your local progress is still saved.', 'll-tools-text-domain'),
+        'syncTimeoutLabel' => __('The request timed out. Please try again.', 'll-tools-text-domain'),
+        'queueFullLabel' => __('The sync queue is full. Sync your progress before continuing.', 'll-tools-text-domain'),
+        'queueTruncatedLabel' => __('Some earlier activity could not be kept for sync.', 'll-tools-text-domain'),
+        'localStorageFailedLabel' => __('Recent progress could not be saved on this device.', 'll-tools-text-domain'),
+        'syncFormTitle' => __('Connect to Sync', 'll-tools-text-domain'),
+        'syncIdentifierLabel' => __('Username or email', 'll-tools-text-domain'),
+        'syncPasswordLabel' => __('Password', 'll-tools-text-domain'),
+        'syncSubmitButton' => __('Sign in', 'll-tools-text-domain'),
+        'syncInvalidLoginLabel' => __('Invalid login.', 'll-tools-text-domain'),
+        'syncLoginRateLimitLabel' => __('Too many login attempts. Please try again in a few minutes.', 'll-tools-text-domain'),
+        'syncCancelButton' => __('Cancel', 'll-tools-text-domain'),
+        'syncSignedOutLabel' => __('Disconnected. The app will keep storing progress locally.', 'll-tools-text-domain'),
+        'syncInProgressLabel' => __('Syncing…', 'll-tools-text-domain'),
+        'showPasswordLabel' => __('Show password', 'll-tools-text-domain'),
+        'hidePasswordLabel' => __('Hide password', 'll-tools-text-domain'),
+    ];
 }
 
 function ll_tools_offline_app_export_build_payload(array $job) {
     $options = (array) ($job['options'] ?? []);
+    $version_code = ll_tools_offline_app_version_code($options['version_code'] ?? null);
+    if (is_wp_error($version_code)) {
+        return $version_code;
+    }
     $wordset_id = (int) ($options['wordset_id'] ?? 0);
     $wordset = $wordset_id > 0 ? get_term($wordset_id, 'wordset') : null;
     if (!($wordset instanceof WP_Term) || is_wp_error($wordset)) {
@@ -2805,12 +2863,14 @@ function ll_tools_offline_app_export_build_payload(array $job) {
         return (int) ($category['id'] ?? 0);
     }, $categories)));
     $warnings = ll_tools_offline_app_export_read_warnings($job);
-    $games = ll_tools_offline_app_build_games_payload($wordset_id, $wordset, $exported_category_ids, [], $warnings);
+    $games = ll_tools_offline_app_build_games_payload($wordset_id, $wordset, $exported_category_ids, null, $warnings);
+    foreach ((array) ($games['catalog'] ?? []) as $entry) {
+        if (($entry['source_complete'] ?? true) === false) { return ll_tools_export_source_read_error(); }
+    }
     $games = ll_tools_offline_app_export_rewrite_games_from_lookup($games, $job);
     $app_name = (string) ($options['app_name'] ?? get_bloginfo('name'));
     $version_name = (string) ($options['version_name'] ?? ll_tools_get_plugin_version_string());
-    $version_code = max(1, (int) ($options['version_code'] ?? 1));
-    $app_id = 'com.lltools.offline.' . (string) ($options['app_id_suffix'] ?? 'offline.quiz');
+    $app_id = 'com.lltools.offline.' . ll_tools_offline_app_sanitize_app_id_suffix((string) ($options['app_id_suffix'] ?? 'offline.quiz'), $wordset);
     $app_icon_manifest = is_array($job['app_icon_manifest'] ?? null) ? $job['app_icon_manifest'] : [];
     $launcher_categories = ll_tools_offline_app_export_build_launcher_categories($categories_with_state);
     $first_category_name = (string) ($categories[0]['name'] ?? '');
@@ -2938,25 +2998,7 @@ function ll_tools_offline_app_export_build_payload(array $job) {
             ],
             'sync' => [
                 'enabled' => true,
-                'messages' => [
-                    'localOnlyLabel' => __('Local progress only', 'll-tools-text-domain'),
-                    'connectedAsLabel' => __('Connected as %s', 'll-tools-text-domain'),
-                    'connectButton' => __('Connect account', 'll-tools-text-domain'),
-                    'disconnectButton' => __('Disconnect', 'll-tools-text-domain'),
-                    'syncNowButton' => __('Sync now', 'll-tools-text-domain'),
-                    'syncPendingLabel' => __('%d pending', 'll-tools-text-domain'),
-                    'syncIdleLabel' => __('All caught up', 'll-tools-text-domain'),
-                    'syncFailedLabel' => __('Sync failed. Your local progress is still saved.', 'll-tools-text-domain'),
-                    'syncFormTitle' => __('Connect to Sync', 'll-tools-text-domain'),
-                    'syncIdentifierLabel' => __('Username or email', 'll-tools-text-domain'),
-                    'syncPasswordLabel' => __('Password', 'll-tools-text-domain'),
-                    'syncSubmitButton' => __('Sign in', 'll-tools-text-domain'),
-                    'syncCancelButton' => __('Cancel', 'll-tools-text-domain'),
-                    'syncSignedOutLabel' => __('Disconnected. The app will keep storing progress locally.', 'll-tools-text-domain'),
-                    'syncInProgressLabel' => __('Syncing...', 'll-tools-text-domain'),
-                    'showPasswordLabel' => __('Show password', 'll-tools-text-domain'),
-                    'hidePasswordLabel' => __('Hide password', 'll-tools-text-domain'),
-                ],
+                'messages' => ll_tools_offline_app_get_sync_messages(),
             ],
         ],
     ];
@@ -2995,45 +3037,8 @@ function ll_tools_offline_app_export_write_shell(string $www_dir, array $payload
     $html = ll_tools_capture_template('offline-app-shell-template.php', [
         'app_title' => (string) ($app_config['title'] ?? get_bloginfo('name')),
         'wordset_name' => (string) ($app_config['wordsetName'] ?? ''),
-        'styles' => [
-            './plugin/css/language-learner-tools.css',
-            './plugin/css/wordset-pages.css',
-            './plugin/css/wordset-games.css',
-            './plugin/css/flashcard/base.css',
-            './plugin/css/self-check-shared.css',
-            './plugin/css/flashcard/mode-practice.css',
-            './plugin/css/flashcard/mode-learning.css',
-            './plugin/css/flashcard/mode-listening.css',
-            './plugin/css/flashcard/mode-gender.css',
-        ],
-        'scripts' => [
-            './vendor/jquery/jquery.min.js',
-            './data/offline-data.js',
-            './plugin/js/flashcard-widget/option-conflicts.js',
-            './plugin/js/flashcard-widget/audio.js',
-            './plugin/js/flashcard-widget/loader.js',
-            './plugin/js/flashcard-widget/options.js',
-            './plugin/js/flashcard-widget/util.js',
-            './plugin/js/locale-sort.js',
-            './plugin/js/self-check-shared.js',
-            './plugin/js/flashcard-widget/state.js',
-            './plugin/js/flashcard-widget/progress-tracker.js',
-            './plugin/js/wordset-games.js',
-            './plugin/js/flashcard-widget/dom.js',
-            './plugin/js/flashcard-widget/audio-visualizer.js',
-            './plugin/js/flashcard-widget/effects.js',
-            './plugin/js/flashcard-widget/cards.js',
-            './plugin/js/flashcard-widget/selection.js',
-            './plugin/js/flashcard-widget/results.js',
-            './plugin/js/flashcard-widget/modes/practice.js',
-            './plugin/js/flashcard-widget/modes/learning.js',
-            './plugin/js/flashcard-widget/modes/self-check.js',
-            './plugin/js/flashcard-widget/modes/listening.js',
-            './plugin/js/flashcard-widget/modes/gender.js',
-            './plugin/js/flashcard-widget/main.js',
-            './plugin/js/flashcard-widget/category-selection.js',
-            './app/offline-app.js',
-        ],
+        'styles' => ll_tools_offline_app_runtime_assets()['styles'],
+        'scripts' => ll_tools_offline_app_runtime_assets()['scripts'],
         'startup_mode' => (string) ($flashcards['quiz_mode'] ?? 'practice'),
         'app_icon_url' => is_array($app_config['icon'] ?? null) ? (string) ($app_config['icon']['url'] ?? '') : '',
         'app_icon_mime' => is_array($app_config['icon'] ?? null) ? (string) ($app_config['icon']['mimeType'] ?? '') : '',
@@ -3044,12 +3049,13 @@ function ll_tools_offline_app_export_write_shell(string $www_dir, array $payload
         'games_shell_html' => $games_shell_html,
         'll_config' => [
             'wordset' => (string) ($flashcards['wordset'] ?? ''),
+            'sortLocale' => (string) ($flashcards['sortLocale'] ?? get_locale()),
             'wordsetFallback' => !empty($flashcards['wordsetFallback']),
             'genderEnabled' => !empty($flashcards['genderEnabled']),
             'genderOptions' => array_values((array) ($flashcards['genderOptions'] ?? [])),
         ],
     ]);
-    if ($html === '' || @file_put_contents(trailingslashit($www_dir) . 'index.html', $html, LOCK_EX) === false) {
+    if ($html === '' || @file_put_contents(trailingslashit($www_dir) . 'index.html', $html, LOCK_EX) !== strlen($html)) {
         return new WP_Error('ll_tools_offline_app_template_failed', __('Could not render the offline app shell template.', 'll-tools-text-domain'));
     }
     return true;
@@ -3086,14 +3092,15 @@ function ll_tools_offline_app_export_write_readme(array $job, array $payload_dat
         }
     }
     $path = trailingslashit((string) $job['staging_dir']) . 'README.txt';
-    if (@file_put_contents($path, implode("\n", $lines) . "\n", LOCK_EX) === false) {
+    $contents = implode("\n", $lines) . "\n";
+    if (@file_put_contents($path, $contents, LOCK_EX) !== strlen($contents)) {
         return new WP_Error('ll_tools_offline_app_readme_failed', __('Could not write the offline app bundle readme.', 'll-tools-text-domain'));
     }
     return $path;
 }
 
 function ll_tools_offline_app_export_initialize_data(array $job) {
-    $payload_data = ll_tools_offline_app_export_build_payload($job);
+    $payload_data = ll_tools_export_with_complete_source_reads(static fn() => ll_tools_offline_app_export_build_payload($job));
     if (is_wp_error($payload_data)) {
         return $payload_data;
     }
@@ -3125,9 +3132,9 @@ function ll_tools_offline_app_export_initialize_data(array $job) {
         $categories_position - ($first_position + strlen($first_needle))
     );
     $suffix = substr($json, $categories_position + strlen($categories_needle));
-    if (@file_put_contents($data_path, $prefix, LOCK_EX) === false
-        || @file_put_contents($middle_path, $middle, LOCK_EX) === false
-        || @file_put_contents((string) $job['data_suffix_path'], $suffix, LOCK_EX) === false) {
+    if (@file_put_contents($data_path, $prefix, LOCK_EX) !== strlen($prefix)
+        || @file_put_contents($middle_path, $middle, LOCK_EX) !== strlen($middle)
+        || @file_put_contents((string) $job['data_suffix_path'], $suffix, LOCK_EX) !== strlen($suffix)) {
         return new WP_Error('ll_tools_offline_app_payload_write_failed', __('Could not stage streaming offline app data.', 'll-tools-text-domain'));
     }
 
@@ -3163,7 +3170,10 @@ function ll_tools_offline_app_export_initialize_data(array $job) {
     $categories = array_values((array) ($job['categories'] ?? []));
     $first_category_count = (int) (($categories[0] ?? [])['usable_count'] ?? ($categories[0] ?? [])['word_count'] ?? 0);
     $job['data_path'] = wp_normalize_path($data_path);
+    $job['data_bytes'] = strlen($prefix);
     $job['data_middle_path'] = wp_normalize_path($middle_path);
+    $job['data_middle_bytes'] = strlen($middle);
+    $job['data_suffix_bytes'] = strlen($suffix);
     $job['data_stage'] = 'first_rows';
     $job['data_first_offset'] = 0;
     $job['data_first_has_rows'] = false;
@@ -3176,11 +3186,14 @@ function ll_tools_offline_app_export_initialize_data(array $job) {
     return $job;
 }
 
-function ll_tools_offline_app_export_append_data_fragment(array $job, string $fragment) {
+function ll_tools_offline_app_export_append_data_fragment(array &$job, string $fragment) {
     $path = (string) ($job['data_path'] ?? '');
-    if ($path === '' || @file_put_contents($path, $fragment, FILE_APPEND | LOCK_EX) === false) {
+    $size = ll_tools_export_file_size($path);
+    if ($size === false || (isset($job['data_bytes']) && $job['data_bytes'] !== $size)
+        || @file_put_contents($path, $fragment, FILE_APPEND | LOCK_EX) !== strlen($fragment)) {
         return new WP_Error('ll_tools_offline_app_payload_write_failed', __('Could not continue writing offline app data.', 'll-tools-text-domain'));
     }
+    $job['data_bytes'] = $size + strlen($fragment);
     return true;
 }
 
@@ -3213,10 +3226,13 @@ function ll_tools_offline_app_export_stream_rows(array &$job, string $rows_path,
         $has_rows = true;
         $processed++;
     }
-    $job[$offset_key] = max(0, (int) ftell($handle));
+    $job[$offset_key] = ftell($handle);
     $job[$has_rows_key] = $has_rows;
     $at_end = feof($handle);
     fclose($handle);
+    if ($job[$offset_key] === false || (!$at_end && $processed < $limit)) {
+        return new WP_Error('ll_tools_offline_app_job_rows_cursor_failed', __('Could not resume writing offline app data.', 'll-tools-text-domain'));
+    }
     if ($buffer !== '') {
         $written = ll_tools_offline_app_export_append_data_fragment($job, $buffer);
         if (is_wp_error($written)) {
@@ -3255,7 +3271,7 @@ function ll_tools_offline_app_export_run_data_step(array $job) {
             $middle = is_file((string) ($job['data_middle_path'] ?? ''))
                 ? file_get_contents((string) $job['data_middle_path'])
                 : false;
-            if (!is_string($middle)) {
+            if (!is_string($middle) || (isset($job['data_middle_bytes']) && strlen($middle) !== $job['data_middle_bytes'])) {
                 return new WP_Error('ll_tools_offline_app_payload_middle_missing', __('Streaming offline app data state is missing.', 'll-tools-text-domain'));
             }
             $written = ll_tools_offline_app_export_append_data_fragment($job, ']' . $middle . '{');
@@ -3312,10 +3328,13 @@ function ll_tools_offline_app_export_run_data_step(array $job) {
         }
 
         if ($stage === 'finalize') {
+            if (isset($job['data_total_rows']) && (int) ($job['processed_data_rows'] ?? 0) + $processed !== (int) $job['data_total_rows']) {
+                return new WP_Error('ll_tools_offline_app_job_rows_invalid', __('Prepared offline app word data is invalid.', 'll-tools-text-domain'));
+            }
             $suffix = is_file((string) ($job['data_suffix_path'] ?? ''))
                 ? file_get_contents((string) $job['data_suffix_path'])
                 : false;
-            if (!is_string($suffix)) {
+            if (!is_string($suffix) || (isset($job['data_suffix_bytes']) && strlen($suffix) !== $job['data_suffix_bytes'])) {
                 return new WP_Error('ll_tools_offline_app_payload_suffix_missing', __('Streaming offline app data state is missing.', 'll-tools-text-domain'));
             }
             $written = ll_tools_offline_app_export_append_data_fragment($job, '}' . $suffix . ';' . "\n");
@@ -3330,7 +3349,7 @@ function ll_tools_offline_app_export_run_data_step(array $job) {
             $job['phase'] = 'zip';
             break;
         }
-        break;
+        return new WP_Error('ll_tools_offline_app_job_rows_cursor_failed', __('Could not resume writing offline app data.', 'll-tools-text-domain'));
     }
 
     $job['processed_data_rows'] = (int) ($job['processed_data_rows'] ?? 0) + $processed;
@@ -3353,13 +3372,22 @@ function ll_tools_offline_app_export_run_zip_step(array $job) {
         return new WP_Error('ll_tools_offline_app_job_zip_cursor_failed', __('Could not resume offline app zip progress.', 'll-tools-text-domain'));
     }
     $zip = new ZipArchive();
-    $flags = ZipArchive::CREATE;
-    if (empty($job['zip_started'])) {
-        $flags |= ZipArchive::OVERWRITE;
+    $resuming = !empty($job['zip_started']);
+    $previous_count = (int) ($job['processed_zip_files'] ?? 0);
+    if ($resuming && !ll_tools_export_archive_matches_checkpoint($job)) {
+        fclose($manifest);
+        return new WP_Error('ll_tools_offline_app_job_zip_cursor_failed', __('Could not resume offline app zip progress.', 'll-tools-text-domain'));
     }
+    $flags = $resuming ? 0 : ZipArchive::CREATE | ZipArchive::OVERWRITE;
     if ($zip->open((string) $job['zip_path'], $flags) !== true) {
         fclose($manifest);
         return new WP_Error('ll_tools_offline_app_zip_open_failed', __('Could not create the offline app export zip.', 'll-tools-text-domain'));
+    }
+    if ($zip->numFiles !== $previous_count || ($previous_count > 0 && isset($job['zip_last_entry'])
+        && $zip->getNameIndex($previous_count - 1) !== $job['zip_last_entry'])) {
+        fclose($manifest);
+        $zip->close();
+        return new WP_Error('ll_tools_offline_app_job_zip_cursor_failed', __('Could not resume offline app zip progress.', 'll-tools-text-domain'));
     }
 
     $processed = 0;
@@ -3368,21 +3396,33 @@ function ll_tools_offline_app_export_run_zip_step(array $job) {
         $entry = json_decode(trim($line), true);
         $source_path = is_array($entry) ? wp_normalize_path((string) ($entry['source_path'] ?? '')) : '';
         $zip_path = is_array($entry) ? ll_tools_offline_app_normalize_relative_bundle_path((string) ($entry['zip_path'] ?? '')) : '';
-        if ($source_path === '' || $zip_path === '' || !is_file($source_path) || !$zip->addFile($source_path, $zip_path)) {
+        $size = ll_tools_export_file_size($source_path);
+        if ($size === false || $zip_path === '' || (isset($entry['bytes']) && $size !== $entry['bytes']) || !$zip->addFile($source_path, $zip_path)) {
             fclose($manifest);
             $zip->close();
             return new WP_Error('ll_tools_offline_app_zip_add_failed', __('Could not add files to the offline app export zip.', 'll-tools-text-domain'));
         }
+        $job['zip_last_entry'] = $zip_path;
         $processed++;
     }
-    $job['zip_offset'] = max(0, (int) ftell($manifest));
+    $job['zip_offset'] = ftell($manifest);
     $at_end = feof($manifest);
     fclose($manifest);
+    $job['processed_zip_files'] = $previous_count + $processed;
+    if ($job['zip_offset'] === false || (!$at_end && $processed < $batch_size) || $zip->numFiles !== $job['processed_zip_files']
+        || ($at_end && $job['processed_zip_files'] !== (int) $job['total_zip_files'])) {
+        $zip->unchangeAll();
+        $zip->close();
+        return new WP_Error('ll_tools_offline_app_job_zip_cursor_failed', __('Could not resume offline app zip progress.', 'll-tools-text-domain'));
+    }
     if (!$zip->close()) {
         return new WP_Error('ll_tools_offline_app_zip_close_failed', __('Could not finalize the offline app export zip.', 'll-tools-text-domain'));
     }
     $job['zip_started'] = true;
-    $job['processed_zip_files'] = (int) ($job['processed_zip_files'] ?? 0) + $processed;
+    $job['zip_bytes'] = ll_tools_export_file_size((string) $job['zip_path']);
+    if (!$job['zip_bytes']) {
+        return new WP_Error('ll_tools_offline_app_zip_close_failed', __('Could not finalize the offline app export zip.', 'll-tools-text-domain'));
+    }
     $job['last_batch'] = ['phase' => 'zip', 'categories' => 0, 'words' => 0, 'media' => 0, 'data' => 0, 'zip' => $processed];
     if ($at_end) {
         $job['status'] = 'completed';
@@ -3412,6 +3452,10 @@ function ll_tools_handle_export_offline_app(): void {
 }
 
 function ll_tools_build_offline_app_bundle(array $options = []) {
+    $version_code = ll_tools_offline_app_version_code($options['version_code'] ?? null);
+    if (is_wp_error($version_code)) {
+        return $version_code;
+    }
     do_action('ll_tools_offline_app_full_builder_started', $options);
     $wordset_id = isset($options['wordset_id']) ? (int) $options['wordset_id'] : 0;
     if ($wordset_id <= 0) {
@@ -3435,7 +3479,6 @@ function ll_tools_build_offline_app_bundle(array $options = []) {
     if ($version_name === '') {
         $version_name = '1.0.0';
     }
-    $version_code = max(1, (int) ($options['version_code'] ?? 1));
     $app_id_suffix = ll_tools_offline_app_sanitize_app_id_suffix((string) ($options['app_id_suffix'] ?? ''), $wordset);
     $app_id = 'com.lltools.offline.' . $app_id_suffix;
     $app_icon_payload = ll_tools_offline_app_resolve_icon_payload((int) ($options['app_icon_attachment_id'] ?? 0));
@@ -3680,25 +3723,7 @@ function ll_tools_build_offline_app_bundle(array $options = []) {
             ],
             'sync'         => [
                 'enabled' => true,
-                'messages' => [
-                    'localOnlyLabel' => __('Local progress only', 'll-tools-text-domain'),
-                    'connectedAsLabel' => __('Connected as %s', 'll-tools-text-domain'),
-                    'connectButton' => __('Connect account', 'll-tools-text-domain'),
-                    'disconnectButton' => __('Disconnect', 'll-tools-text-domain'),
-                    'syncNowButton' => __('Sync now', 'll-tools-text-domain'),
-                    'syncPendingLabel' => __('%d pending', 'll-tools-text-domain'),
-                    'syncIdleLabel' => __('All caught up', 'll-tools-text-domain'),
-                    'syncFailedLabel' => __('Sync failed. Your local progress is still saved.', 'll-tools-text-domain'),
-                    'syncFormTitle' => __('Connect to Sync', 'll-tools-text-domain'),
-                    'syncIdentifierLabel' => __('Username or email', 'll-tools-text-domain'),
-                    'syncPasswordLabel' => __('Password', 'll-tools-text-domain'),
-                    'syncSubmitButton' => __('Sign in', 'll-tools-text-domain'),
-                    'syncCancelButton' => __('Cancel', 'll-tools-text-domain'),
-                    'syncSignedOutLabel' => __('Disconnected. The app will keep storing progress locally.', 'll-tools-text-domain'),
-                    'syncInProgressLabel' => __('Syncing…', 'll-tools-text-domain'),
-                    'showPasswordLabel' => __('Show password', 'll-tools-text-domain'),
-                    'hidePasswordLabel' => __('Hide password', 'll-tools-text-domain'),
-                ],
+                'messages' => ll_tools_offline_app_get_sync_messages(),
             ],
         ],
     ];
@@ -3728,7 +3753,10 @@ function ll_tools_build_offline_app_bundle(array $options = []) {
         ll_tools_rrmdir($staging_dir);
         return new WP_Error('ll_tools_offline_app_manifest_failed', __('Could not encode the offline bundle manifest.', 'll-tools-text-domain'));
     }
-    file_put_contents($bundle_manifest_path, $manifest_json);
+    if (@file_put_contents($bundle_manifest_path, $manifest_json, LOCK_EX) !== strlen($manifest_json)) {
+        ll_tools_rrmdir($staging_dir);
+        return new WP_Error('ll_tools_offline_app_manifest_write_failed', __('Could not write the offline app bundle manifest.', 'll-tools-text-domain'));
+    }
 
     $readme_lines = [
         __('LL Tools Offline App Bundle', 'll-tools-text-domain'),
@@ -3775,7 +3803,11 @@ function ll_tools_build_offline_app_bundle(array $options = []) {
             $readme_lines[] = '- ' . $warning;
         }
     }
-    file_put_contents(trailingslashit($staging_dir) . 'README.txt', implode("\n", $readme_lines) . "\n");
+    $readme_contents = implode("\n", $readme_lines) . "\n";
+    if (@file_put_contents(trailingslashit($staging_dir) . 'README.txt', $readme_contents, LOCK_EX) !== strlen($readme_contents)) {
+        ll_tools_rrmdir($staging_dir);
+        return new WP_Error('ll_tools_offline_app_readme_failed', __('Could not write the offline app bundle readme.', 'll-tools-text-domain'));
+    }
 
     $filename = 'll-tools-offline-app-' . sanitize_title((string) $wordset->slug) . '-' . gmdate('Ymd-His') . '.zip';
     if (!empty($options['skip_zip'])) {
@@ -3801,69 +3833,7 @@ function ll_tools_build_offline_app_bundle(array $options = []) {
 }
 
 function ll_tools_offline_app_stage_web_bundle(string $www_dir, array $offline_payload, array $asset_entries, array $external_asset_entries, array $warnings, array $bundle_manifest) {
-    $style_files = [
-        'css/language-learner-tools.css',
-        'css/wordset-pages.css',
-        'css/wordset-games.css',
-        'css/ipa-fonts.css',
-        'css/flashcard/base.css',
-        'css/self-check-shared.css',
-        'css/flashcard/mode-practice.css',
-        'css/flashcard/mode-learning.css',
-        'css/flashcard/mode-listening.css',
-        'css/flashcard/mode-gender.css',
-    ];
-    $script_files = [
-        'js/flashcard-widget/option-conflicts.js',
-        'js/flashcard-widget/audio.js',
-        'js/flashcard-widget/loader.js',
-        'js/flashcard-widget/options.js',
-        'js/flashcard-widget/util.js',
-        'js/locale-sort.js',
-        'js/self-check-shared.js',
-        'js/wordset-games.js',
-        'js/flashcard-widget/state.js',
-        'js/flashcard-widget/progress-tracker.js',
-        'js/flashcard-widget/dom.js',
-        'js/flashcard-widget/audio-visualizer.js',
-        'js/flashcard-widget/effects.js',
-        'js/flashcard-widget/cards.js',
-        'js/flashcard-widget/selection.js',
-        'js/flashcard-widget/results.js',
-        'js/flashcard-widget/modes/practice.js',
-        'js/flashcard-widget/modes/learning.js',
-        'js/flashcard-widget/modes/self-check.js',
-        'js/flashcard-widget/modes/listening.js',
-        'js/flashcard-widget/modes/gender.js',
-        'js/flashcard-widget/main.js',
-        'js/flashcard-widget/category-selection.js',
-    ];
-    $media_files = [
-        'media/right-answer.mp3',
-        'media/wrong-answer.mp3',
-        'media/space-shooter-correct-hit.mp3',
-        'media/space-shooter-correct-hit.ogg',
-        'media/space-shooter-wrong-hit.mp3',
-        'media/space-shooter-wrong-hit.ogg',
-        'media/bubble-pop.mp3',
-    ];
-
-    foreach ($style_files as $relative_path) {
-        $copy = ll_tools_offline_app_copy_plugin_asset($relative_path, $www_dir);
-        if (is_wp_error($copy)) {
-            return $copy;
-        }
-    }
-
-    foreach ($script_files as $relative_path) {
-        $copy = ll_tools_offline_app_copy_plugin_asset($relative_path, $www_dir);
-        if (is_wp_error($copy)) {
-            return $copy;
-        }
-    }
-
-    $media_files = array_merge($media_files, array_values(ll_tools_wordset_games_preview_assets()), array_values(ll_tools_wordset_games_motion_preview_assets()));
-    foreach ($media_files as $relative_path) {
+    foreach (ll_tools_offline_app_runtime_assets()['plugin_files'] as $relative_path) {
         $copy = ll_tools_offline_app_copy_plugin_asset($relative_path, $www_dir);
         if (is_wp_error($copy)) {
             return $copy;
@@ -3898,14 +3868,29 @@ function ll_tools_offline_app_stage_web_bundle(string $www_dir, array $offline_p
     if (!is_string($payload_json) || $payload_json === '') {
         return new WP_Error('ll_tools_offline_app_payload_failed', __('Could not encode offline app data.', 'll-tools-text-domain'));
     }
-    file_put_contents(trailingslashit($data_dir) . 'offline-data.js', 'window.llToolsOfflineData = ' . $payload_json . ';' . "\n");
-
-    $bootstrap_source = LL_TOOLS_BASE_PATH . 'offline-app/offline-app.js';
-    if (!is_file($bootstrap_source)) {
-        return new WP_Error('ll_tools_offline_app_bootstrap_missing', __('The offline app bootstrap script is missing from the plugin.', 'll-tools-text-domain'));
+    $payload_contents = 'window.llToolsOfflineData = ' . $payload_json . ';' . "\n";
+    if (@file_put_contents(trailingslashit($data_dir) . 'offline-data.js', $payload_contents, LOCK_EX) !== strlen($payload_contents)) {
+        return new WP_Error('ll_tools_offline_app_payload_write_failed', __('Could not write offline app data.', 'll-tools-text-domain'));
     }
-    if (!copy($bootstrap_source, trailingslashit($app_dir) . 'offline-app.js')) {
-        return new WP_Error('ll_tools_offline_app_bootstrap_copy_failed', __('Could not stage the offline app bootstrap script.', 'll-tools-text-domain'));
+
+    $runtime_scripts = ll_tools_offline_app_runtime_script_entries();
+    if (is_wp_error($runtime_scripts)) {
+        return $runtime_scripts;
+    }
+    foreach ($runtime_scripts as $entry) {
+        if (!copy($entry['source_path'], trailingslashit($www_dir) . $entry['relative_path'])) {
+            if ($entry['relative_path'] === 'app/offline-app.js') {
+                return new WP_Error('ll_tools_offline_app_bootstrap_copy_failed', __('Could not stage the offline app bootstrap script.', 'll-tools-text-domain'));
+            }
+            return new WP_Error(
+                'll_tools_offline_app_copy_failed',
+                sprintf(
+                    /* translators: %s: relative plugin path */
+                    __('Could not copy required offline asset "%s".', 'll-tools-text-domain'),
+                    $entry['relative_path']
+                )
+            );
+        }
     }
 
     foreach ($asset_entries as $asset_entry) {
@@ -3935,89 +3920,7 @@ function ll_tools_offline_app_stage_web_bundle(string $www_dir, array $offline_p
         }
     }
 
-    $app_config = (array) ($offline_payload['app'] ?? []);
-    $flashcards = (array) ($offline_payload['flashcards'] ?? []);
-    $games_payload = (array) ($offline_payload['games'] ?? []);
-    $games_catalog = is_array($games_payload['catalog'] ?? null) ? (array) $games_payload['catalog'] : [];
-    $games_shell_html = '';
-    $games_wordset_id = (int) ($bundle_manifest['wordset']['id'] ?? 0);
-    if ($games_wordset_id > 0 && !empty($games_catalog) && function_exists('ll_tools_render_wordset_games_shell')) {
-        $games_wordset_term = get_term($games_wordset_id, 'wordset');
-        if ($games_wordset_term instanceof WP_Term && !is_wp_error($games_wordset_term)) {
-            $games_shell_html = ll_tools_render_wordset_games_shell([
-                'wordset_term' => $games_wordset_term,
-                'games_catalog' => $games_catalog,
-                'is_study_user' => true,
-                'back_url' => '#ll-offline-study-view',
-                'as_modal' => false,
-                'is_open' => true,
-            ]);
-        }
-    }
-    $html = ll_tools_capture_template('offline-app-shell-template.php', [
-        'app_title'        => (string) ($app_config['title'] ?? get_bloginfo('name')),
-        'wordset_name'     => (string) ($app_config['wordsetName'] ?? ''),
-        'styles'           => [
-            './plugin/css/language-learner-tools.css',
-            './plugin/css/wordset-pages.css',
-            './plugin/css/wordset-games.css',
-            './plugin/css/flashcard/base.css',
-            './plugin/css/self-check-shared.css',
-            './plugin/css/flashcard/mode-practice.css',
-            './plugin/css/flashcard/mode-learning.css',
-            './plugin/css/flashcard/mode-listening.css',
-            './plugin/css/flashcard/mode-gender.css',
-        ],
-        'scripts'          => [
-            './vendor/jquery/jquery.min.js',
-            './data/offline-data.js',
-            './plugin/js/flashcard-widget/option-conflicts.js',
-            './plugin/js/flashcard-widget/audio.js',
-            './plugin/js/flashcard-widget/loader.js',
-            './plugin/js/flashcard-widget/options.js',
-            './plugin/js/flashcard-widget/util.js',
-            './plugin/js/locale-sort.js',
-            './plugin/js/self-check-shared.js',
-            './plugin/js/flashcard-widget/state.js',
-            './plugin/js/flashcard-widget/progress-tracker.js',
-            './plugin/js/wordset-games.js',
-            './plugin/js/flashcard-widget/dom.js',
-            './plugin/js/flashcard-widget/audio-visualizer.js',
-            './plugin/js/flashcard-widget/effects.js',
-            './plugin/js/flashcard-widget/cards.js',
-            './plugin/js/flashcard-widget/selection.js',
-            './plugin/js/flashcard-widget/results.js',
-            './plugin/js/flashcard-widget/modes/practice.js',
-            './plugin/js/flashcard-widget/modes/learning.js',
-            './plugin/js/flashcard-widget/modes/self-check.js',
-            './plugin/js/flashcard-widget/modes/listening.js',
-            './plugin/js/flashcard-widget/modes/gender.js',
-            './plugin/js/flashcard-widget/main.js',
-            './plugin/js/flashcard-widget/category-selection.js',
-            './app/offline-app.js',
-        ],
-        'startup_mode'     => (string) ($flashcards['quiz_mode'] ?? 'practice'),
-        'app_icon_url'     => is_array($app_config['icon'] ?? null) ? (string) ($app_config['icon']['url'] ?? '') : '',
-        'app_icon_mime'    => is_array($app_config['icon'] ?? null) ? (string) ($app_config['icon']['mimeType'] ?? '') : '',
-        'warnings'         => $warnings,
-        'bundle_manifest'  => $bundle_manifest,
-        'mode_ui'          => is_array($flashcards['modeUi'] ?? null) ? (array) $flashcards['modeUi'] : [],
-        'games_enabled'    => !empty($games_catalog),
-        'games_shell_html' => $games_shell_html,
-        'll_config'        => [
-            'wordset'         => (string) ($flashcards['wordset'] ?? ''),
-            'wordsetFallback' => !empty($flashcards['wordsetFallback']),
-            'genderEnabled'   => !empty($flashcards['genderEnabled']),
-            'genderOptions'   => array_values((array) ($flashcards['genderOptions'] ?? [])),
-        ],
-    ]);
-
-    if ($html === '') {
-        return new WP_Error('ll_tools_offline_app_template_failed', __('Could not render the offline app shell template.', 'll-tools-text-domain'));
-    }
-    file_put_contents(trailingslashit($www_dir) . 'index.html', $html);
-
-    return true;
+    return ll_tools_offline_app_export_write_shell($www_dir, $offline_payload, $warnings, $bundle_manifest);
 }
 
 function ll_tools_offline_app_find_jquery_source(): string {
@@ -4062,7 +3965,6 @@ function ll_tools_offline_app_rewrite_category_words(array $words, string $categ
             continue;
         }
 
-        $word['audio'] = '';
         $word['has_audio'] = false;
         $word['has_image'] = false;
 
@@ -4567,7 +4469,7 @@ function ll_tools_offline_app_sanitize_app_id_suffix(string $raw_suffix, WP_Term
         if ($segment === '') {
             continue;
         }
-        if (!preg_match('/^[a-z_]/', $segment)) {
+        if (!preg_match('/^[a-z]/', $segment)) {
             $segment = 'app' . $segment;
         }
         $sanitized[] = $segment;

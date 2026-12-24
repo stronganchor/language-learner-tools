@@ -14,10 +14,10 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
-class getid3_wavpack extends getid3_handler
+class LLTools_getid3_wavpack extends LLTools_getid3_handler
 {
 	/**
 	 * Avoid scanning all frames (break after finding ID_RIFF_HEADER and ID_CONFIG_BLOCK,
@@ -56,11 +56,11 @@ class getid3_wavpack extends getid3_handler
 
 			$blockheader_offset = $this->ftell() - 32;
 			$blockheader_magic  =                              substr($wavpackheader,  0,  4);
-			$blockheader_size   = getid3_lib::LittleEndian2Int(substr($wavpackheader,  4,  4));
+			$blockheader_size   = LLTools_getid3_lib::LittleEndian2Int(substr($wavpackheader,  4,  4));
 
 			$magic = 'wvpk';
 			if ($blockheader_magic != $magic) {
-				$this->error('Expecting "'.getid3_lib::PrintHexBytes($magic).'" at offset '.$blockheader_offset.', found "'.getid3_lib::PrintHexBytes($blockheader_magic).'"');
+				$this->error('Expecting "'.LLTools_getid3_lib::PrintHexBytes($magic).'" at offset '.$blockheader_offset.', found "'.LLTools_getid3_lib::PrintHexBytes($blockheader_magic).'"');
 				switch (isset($info['audio']['dataformat']) ? $info['audio']['dataformat'] : '') {
 					case 'wavpack':
 					case 'wvc':
@@ -135,11 +135,11 @@ class getid3_wavpack extends getid3_handler
 
 				$info['wavpack']['blockheader']['track_number']  = ord($wavpackheader[10]); // unused
 				$info['wavpack']['blockheader']['index_number']  = ord($wavpackheader[11]); // unused
-				$info['wavpack']['blockheader']['total_samples'] = getid3_lib::LittleEndian2Int(substr($wavpackheader, 12,  4));
-				$info['wavpack']['blockheader']['block_index']   = getid3_lib::LittleEndian2Int(substr($wavpackheader, 16,  4));
-				$info['wavpack']['blockheader']['block_samples'] = getid3_lib::LittleEndian2Int(substr($wavpackheader, 20,  4));
-				$info['wavpack']['blockheader']['flags_raw']     = getid3_lib::LittleEndian2Int(substr($wavpackheader, 24,  4));
-				$info['wavpack']['blockheader']['crc']           = getid3_lib::LittleEndian2Int(substr($wavpackheader, 28,  4));
+				$info['wavpack']['blockheader']['total_samples'] = LLTools_getid3_lib::LittleEndian2Int(substr($wavpackheader, 12,  4));
+				$info['wavpack']['blockheader']['block_index']   = LLTools_getid3_lib::LittleEndian2Int(substr($wavpackheader, 16,  4));
+				$info['wavpack']['blockheader']['block_samples'] = LLTools_getid3_lib::LittleEndian2Int(substr($wavpackheader, 20,  4));
+				$info['wavpack']['blockheader']['flags_raw']     = LLTools_getid3_lib::LittleEndian2Int(substr($wavpackheader, 24,  4));
+				$info['wavpack']['blockheader']['crc']           = LLTools_getid3_lib::LittleEndian2Int(substr($wavpackheader, 28,  4));
 
 				$info['wavpack']['blockheader']['flags']['bytes_per_sample']     =    1 + ($info['wavpack']['blockheader']['flags_raw'] & 0x00000003);
 				$info['wavpack']['blockheader']['flags']['mono']                 = (bool) ($info['wavpack']['blockheader']['flags_raw'] & 0x00000004);
@@ -183,7 +183,7 @@ class getid3_wavpack extends getid3_handler
 				if ($metablock['large_block']) {
 					$metablockheader .= $this->fread(2);
 				}
-				$metablock['size'] = getid3_lib::LittleEndian2Int(substr($metablockheader, 1)) * 2; // size is stored in words
+				$metablock['size'] = LLTools_getid3_lib::LittleEndian2Int(substr($metablockheader, 1)) * 2; // size is stored in words
 				$metablock['data'] = null;
 				$metablock['comments'] = array();
 
@@ -230,12 +230,12 @@ class getid3_wavpack extends getid3_handler
 
 					switch ($metablock['function_id']) {
 						case 0x21: // ID_RIFF_HEADER
-							getid3_lib::IncludeDependency(GETID3_INCLUDEPATH.'module.audio-video.riff.php', __FILE__, true);
-							$original_wav_filesize = getid3_lib::LittleEndian2Int(substr($metablock['data'], 4, 4));
+							LLTools_getid3_lib::IncludeDependency(LLTools_GETID3_INCLUDEPATH.'module.audio-video.riff.php', __FILE__, true);
+							$original_wav_filesize = LLTools_getid3_lib::LittleEndian2Int(substr($metablock['data'], 4, 4));
 
-							$getid3_temp = new getID3();
+							$getid3_temp = new LLTools_getID3();
 							$getid3_temp->openfile($this->getid3->filename, $this->getid3->info['filesize'], $this->getid3->fp);
-							$getid3_riff = new getid3_riff($getid3_temp);
+							$getid3_riff = new LLTools_getid3_riff($getid3_temp);
 							$getid3_riff->ParseRIFFdata($metablock['data']);
 							$metablock['riff']            = $getid3_temp->info['riff'];
 							$info['audio']['sample_rate'] = $getid3_temp->info['riff']['raw']['fmt ']['nSamplesPerSec'];
@@ -243,7 +243,7 @@ class getid3_wavpack extends getid3_handler
 
 							$metablock['riff']['original_filesize'] = $original_wav_filesize;
 							$info['wavpack']['riff_trailer_size'] = $original_wav_filesize - $metablock['riff']['WAVE']['data'][0]['size'] - $metablock['riff']['header_size'];
-							$info['playtime_seconds'] = getid3_lib::SafeDiv($info['wavpack']['blockheader']['total_samples'], $info['audio']['sample_rate']);
+							$info['playtime_seconds'] = LLTools_getid3_lib::SafeDiv($info['wavpack']['blockheader']['total_samples'], $info['audio']['sample_rate']);
 
 							// Safe RIFF header in case there's a RIFF footer later
 							$metablockRIFFheader = $metablock['data'];
@@ -256,18 +256,18 @@ class getid3_wavpack extends getid3_handler
 
 						case 0x22: // ID_RIFF_TRAILER
 							$metablockRIFFfooter = isset($metablockRIFFheader) ? $metablockRIFFheader : ''.$metablock['data'];
-							getid3_lib::IncludeDependency(GETID3_INCLUDEPATH.'module.audio-video.riff.php', __FILE__, true);
+							LLTools_getid3_lib::IncludeDependency(LLTools_GETID3_INCLUDEPATH.'module.audio-video.riff.php', __FILE__, true);
 
 							$startoffset = $metablock['offset'] + ($metablock['large_block'] ? 4 : 2);
-							$getid3_temp = new getID3();
+							$getid3_temp = new LLTools_getID3();
 							$getid3_temp->openfile($this->getid3->filename, $this->getid3->info['filesize'], $this->getid3->fp);
 							$getid3_temp->info['avdataend']  = $info['avdataend'];
 							//$getid3_temp->info['fileformat'] = 'riff';
-							$getid3_riff = new getid3_riff($getid3_temp);
+							$getid3_riff = new LLTools_getid3_riff($getid3_temp);
 							$metablock['riff'] = $getid3_riff->ParseRIFF($startoffset, $startoffset + $metablock['size']);
 
 							if (!empty($metablock['riff']['INFO'])) {
-								getid3_riff::parseComments($metablock['riff']['INFO'], $metablock['comments']);
+								LLTools_getid3_riff::parseComments($metablock['riff']['INFO'], $metablock['comments']);
 								$info['tags']['riff'] = $metablock['comments'];
 							}
 							unset($getid3_temp, $getid3_riff);
@@ -285,7 +285,7 @@ class getid3_wavpack extends getid3_handler
 
 
 						case 0x25: // ID_CONFIG_BLOCK
-							$metablock['flags_raw'] = getid3_lib::LittleEndian2Int(substr($metablock['data'], 0, 3));
+							$metablock['flags_raw'] = LLTools_getid3_lib::LittleEndian2Int(substr($metablock['data'], 0, 3));
 
 							$metablock['flags']['adobe_mode']     = (bool) ($metablock['flags_raw'] & 0x000001); // "adobe" mode for 32-bit floats
 							$metablock['flags']['fast_flag']      = (bool) ($metablock['flags_raw'] & 0x000002); // fast mode
@@ -340,7 +340,7 @@ class getid3_wavpack extends getid3_handler
 
 						case 0x26: // ID_MD5_CHECKSUM
 							if (strlen($metablock['data']) == 16) {
-								$info['md5_data_source'] = strtolower(getid3_lib::PrintHexBytes($metablock['data'], true, false, false));
+								$info['md5_data_source'] = strtolower(LLTools_getid3_lib::PrintHexBytes($metablock['data'], true, false, false));
 							} else {
 								$this->warning('Expecting 16 bytes of WavPack "MD5 Checksum" in metablock at offset '.$metablock['offset'].', but found '.strlen($metablock['data']).' bytes');
 							}

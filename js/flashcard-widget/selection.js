@@ -2331,6 +2331,38 @@
         return optionsReadyPromise;
     }
 
+    // A sign may be the only image on a word, or both sides of a text-only
+    // prompt card. Compare attachment IDs as well as URLs for resized/proxied media.
+    function signPicture(url, attachmentId) {
+        const src = String(url || '').trim().split('#')[0];
+        return { src, id: normalizeWordId(attachmentId) || extractMaskedImageAttachmentId(src) };
+    }
+
+    function sameSignPicture(left, right) {
+        return left.src === right.src || (left.id > 0 && left.id === right.id);
+    }
+
+    function signPromptPicture(word) {
+        return signPicture(word.prompt_image || word.image, word.prompt_image_attachment_id || word.image_attachment_id);
+    }
+
+    function signAnswerPicture(word, prompt) {
+        if (!word || isPromptCardPromptImageSupport(word)) return null;
+        const explicit = String(word.answer_image || word.option_image || '').trim();
+        // A paired card's animation flag belongs to the prompt. Ordinary
+        // answer-support rows have only the base image and its own flag.
+        const animated = explicit
+            ? word.answer_image_is_animated_webp || word.option_image_is_animated_webp
+            : word.image_is_animated_webp;
+        if (parseBooleanFlag(animated)) return null;
+        const picture = explicit
+            ? signPicture(explicit, word.answer_image_attachment_id || word.option_image_attachment_id)
+            : signPicture(word.image, word.image_attachment_id);
+        if (!picture.src || sameSignPicture(picture, prompt)) return null;
+        const paired = explicit || word.prompt_image || parseBooleanFlag(word.is_prompt_card) || word.prompt_card_id;
+        return paired && sameSignPicture(picture, signPromptPicture(word)) ? null : picture;
+    }
+
     function fillQuizOptions(targetWord, options) {
         let chosen = [];
         const fillOptions = (options && typeof options === 'object') ? options : {};
@@ -2361,10 +2393,56 @@
                 return genderFill;
             }
         }
-        const mode = config.option_type || getCategoryDisplayMode(targetCategoryName);
+        // In learning mode, select from introduced words across introduced categories.
+        // In other modes, keep options scoped to the target category pool only.
+        const activeWordsByCategory = getActiveWordsByCategory();
+        const optionWordsByCategory = getOptionWordsByCategory();
+        const replayOptions = root.FlashcardLoader?.getPracticeReplayOptions?.(targetWord);
+        let availableWords = [];
+
+        // A single new target still needs a choice. Borrow other answers from
+        // its lesson's option pool without adding them to the study session.
+        const singleNewWord = State.isLearningMode && State.wordsToIntroduce?.length === 1
+            && root.llToolsFlashcardsData?.lastLaunchPlan?.details?.priority_focus === 'new';
+        if (State.isLearningMode && !singleNewWord) {
+            const introducedIds = normalizeWordIdSet(State.introducedWordIDs);
+            // Familiar daily review words are available without a second introduction.
+            (State.learningReviewWordIDs || []).forEach(id => introducedIds.add(id));
+            State.categoryNames.forEach(catName => {
+                const catWords = activeWordsByCategory[catName] || [];
+                catWords.forEach(word => {
+                    const wordId = normalizeWordId(word && word.id);
+                    if (wordId && introducedIds.has(wordId)) {
+                        availableWords.push(word);
+                    }
+                });
+            });
+        } else {
+            // Keep distractors in the same category as the target word.
+            const categoryPool = replayOptions || optionWordsByCategory[targetCategoryName] || activeWordsByCategory[targetCategoryName] || [];
+            availableWords.push(...categoryPool);
+        }
+
+        let mode = config.option_type || getCategoryDisplayMode(targetCategoryName);
+        const signPrompt = parseBooleanFlag(config.sign_language_mode) && promptTypeHasImage(config.prompt_type);
+        const sign = signPrompt && optionTypeHasImage(mode) ? signPromptPicture(targetWord) : null;
+        const answer = sign && signAnswerPicture(targetWord, sign);
+        function usableSignDistractor(word) {
+            const id = normalizeWordId(word && word.id);
+            if (!id || id === targetWordId || excludedOptionWordIds.has(id)) return false;
+            const picture = signAnswerPicture(word, sign);
+            return picture && !sameSignPicture(picture, answer);
+        }
+        // Choose one format for the entire round before rendering or preloading
+        // any choices. A lone text answer among pictures would give it away.
+        const useSignLabels = sign && (!answer || !availableWords.some(usableSignDistractor));
+        if (useSignLabels) {
+            const original = getRawCategoryConfig(targetCategoryName).option_type;
+            mode = original === 'text_translation' || original === 'image_text_translation' ? 'text_translation' : 'text_title';
+        }
         const cardsApi = root.LLFlashcards.Cards;
         const phoneImageChoices = cardsApi.usesPhoneImageChoices && cardsApi.usesPhoneImageChoices(mode);
-        const promptType = getCategoryPromptType(targetCategoryName);
+        const promptType = useSignLabels ? 'image' : getCategoryPromptType(targetCategoryName);
         State.currentOptionType = mode;
         State.currentPromptType = promptType;
         const isTextOptionMode = (mode === 'text' || mode === 'text_title' || mode === 'text_translation' || mode === 'text_audio');
@@ -2377,7 +2455,7 @@
             ? OptionConflicts.findPromptAudioEntry(targetWord, getPromptAudioUrl(targetWord), activePromptRecordingType)
             : null;
         const imageOptions = optionTypeHasImage(mode);
-        renderPrompt(targetWord, config);
+        renderPrompt(targetWord, useSignLabels ? { ...config, prompt_type: promptType, option_type: mode } : config);
 
         const isAudioLineLayout = promptTypeHasImage(promptType) && (mode === 'audio' || mode === 'text_audio');
         const $container = jQuery('#ll-tools-flashcard');
@@ -2432,36 +2510,6 @@
             optionPreloadPromises.push(promise);
             return promise;
         };
-
-        // In learning mode, select from introduced words across introduced categories.
-        // In other modes, keep options scoped to the target category pool only.
-        const activeWordsByCategory = getActiveWordsByCategory();
-        const optionWordsByCategory = getOptionWordsByCategory();
-        const replayOptions = root.FlashcardLoader?.getPracticeReplayOptions?.(targetWord);
-        let availableWords = [];
-
-        // A single new target still needs a choice. Borrow other answers from
-        // its lesson's option pool without adding them to the study session.
-        const singleNewWord = State.isLearningMode && State.wordsToIntroduce?.length === 1
-            && root.llToolsFlashcardsData?.lastLaunchPlan?.details?.priority_focus === 'new';
-        if (State.isLearningMode && !singleNewWord) {
-            const introducedIds = normalizeWordIdSet(State.introducedWordIDs);
-            // Familiar daily review words are available without a second introduction.
-            (State.learningReviewWordIDs || []).forEach(id => introducedIds.add(id));
-            State.categoryNames.forEach(catName => {
-                const catWords = activeWordsByCategory[catName] || [];
-                catWords.forEach(word => {
-                    const wordId = normalizeWordId(word && word.id);
-                    if (wordId && introducedIds.has(wordId)) {
-                        availableWords.push(word);
-                    }
-                });
-            });
-        } else {
-            // Keep distractors in the same category as the target word.
-            const categoryPool = replayOptions || optionWordsByCategory[targetCategoryName] || activeWordsByCategory[targetCategoryName] || [];
-            availableWords.push(...categoryPool);
-        }
 
         const targetGroups = new Set();
         if (targetWord && Array.isArray(targetWord.option_groups)) {
@@ -2523,15 +2571,22 @@
             }
         }
 
+        // The category-level limits were calculated for pictures, not text.
+        if (useSignLabels) targetCount = Math.min(targetCount, 4);
         const desiredCount = Math.max(MINIMUM_QUIZ_OPTIONS, parseInt(targetCount, 10) || MINIMUM_QUIZ_OPTIONS);
+        const rejectedLayoutIds = new Set();
+        // Try a few shorter replacements without rendering an entire category
+        // when every remaining caption is too tall for the available space.
+        const maxLayoutRejections = 3;
         // Authored wrong answers can exceed the adaptive count, so enforce the profile cap here too.
         const profileOptionLimit = Number(root.llToolsFlashcardsData?.profileOptionLimit) || Infinity;
-        const canAddOption = () => chosen.length < profileOptionLimit
+        const canAddOption = () => chosen.length < profileOptionLimit && rejectedLayoutIds.size < maxLayoutRejections
             && (phoneImageChoices ? chosen.length < 6 : root.FlashcardOptions.canAddMoreCards());
         const addCandidate = function (candidate, rules) {
             if (!candidate || typeof candidate !== 'object') return false;
             const candidateId = String(candidate.id || '');
             if (!candidateId) return false;
+            if (rejectedLayoutIds.has(candidateId)) return false;
             const normalizedCandidateId = normalizeWordId(candidate.id);
             if (
                 normalizedCandidateId &&
@@ -2546,6 +2601,9 @@
             const enforceConflict = !rules || rules.enforceConflict !== false;
             const enforceOwnerScope = !rules || rules.enforceOwnerScope !== false;
 
+            // Authored distractors and minimum-choice recovery must obey the same media rules.
+            if (sign && !useSignLabels && !usableSignDistractor(candidate)) return false;
+            if (signPrompt && isTextOptionMode && isPromptCardPromptImageSupport(candidate)) return false;
             if (enforceOwnerScope && !isWordAllowedAsWrongAnswerForTarget(candidate, targetWord)) return false;
 
             const isDup = chosen.some(function (word) {
@@ -2580,7 +2638,8 @@
             }
 
             const normalizedText = isTextOptionMode ? getNormalizedOptionText(candidate, mode, promptType, activePromptRecordingType) : '';
-            if (isTextOptionMode && enforceTextUniqueness && seenOptionTexts.has(normalizedText)) {
+            if (isTextOptionMode && signPrompt && !normalizedText) return false;
+            if (isTextOptionMode && (enforceTextUniqueness || signPrompt) && seenOptionTexts.has(normalizedText)) {
                 return false;
             }
 
@@ -2593,13 +2652,21 @@
                 if (hasOptionConflict) return false;
             }
 
+            prepareWordForOptionRendering(candidate, mode, promptType, activePromptRecordingType);
+            const $candidateCard = root.LLFlashcards.Cards.appendWordToContainer(candidate, mode, promptType);
+            if (!phoneImageChoices && mode === 'image_text_translation'
+                && typeof root.FlashcardOptions.canFitRenderedCards === 'function'
+                && !root.FlashcardOptions.canFitRenderedCards()) {
+                $candidateCard.remove();
+                rejectedLayoutIds.add(candidateId);
+                return false;
+            }
+
             chosen.push(candidate);
             if (isTextOptionMode) {
                 seenOptionTexts.add(normalizedText);
             }
-            prepareWordForOptionRendering(candidate, mode, promptType, activePromptRecordingType);
             if (!phoneImageChoices) queueWordPreload(candidate);
-            root.LLFlashcards.Cards.appendWordToContainer(candidate, mode, promptType);
             return true;
         };
         const fillFromAvailableWords = function (targetLength, rules) {

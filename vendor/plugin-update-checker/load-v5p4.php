@@ -1,9 +1,9 @@
 <?php
 
-namespace YahnisElsts\PluginUpdateChecker\v5p4;
+namespace LLTools\PluginUpdateChecker\v5p4;
 
-use YahnisElsts\PluginUpdateChecker\v5\PucFactory as MajorFactory;
-use YahnisElsts\PluginUpdateChecker\v5p4\PucFactory as MinorFactory;
+use LLTools\PluginUpdateChecker\v5\PucFactory as MajorFactory;
+use LLTools\PluginUpdateChecker\v5p4\PucFactory as MinorFactory;
 
 require __DIR__ . '/Puc/v5p4/Autoloader.php';
 new Autoloader();

@@ -316,6 +316,63 @@
         return fallback;
     }
 
+    function bindCategoryHiddenControls() {
+        const hiddenConfig = cfg.categoryHidden || {};
+        const i18n = hiddenConfig.i18n || {};
+        if (!ajaxUrl || !hiddenConfig.nonce || !hiddenConfig.wordsetId || !hiddenConfig.categoryId) { return; }
+
+        $('[data-ll-vocab-lesson-hidden-toggle]').on('click', function () {
+            const $button = $(this);
+            if ($button.attr('aria-disabled') === 'true') { return; }
+
+            const $status = $button.closest('[data-ll-vocab-lesson-hidden-control]').find('[data-ll-vocab-lesson-hidden-status]');
+            const wantHidden = $button.attr('data-hidden') !== '1';
+            $button.attr('aria-disabled', 'true');
+            $status.removeClass('is-error').text(i18n.saving);
+
+            const payload = {
+                action: 'll_user_study_set_category_hidden',
+                nonce: hiddenConfig.nonce,
+                wordset_id: hiddenConfig.wordsetId,
+                category_id: hiddenConfig.categoryId,
+                hidden: wantHidden ? 1 : 0
+            };
+            let attempts = 0;
+            function finish(response, requestSucceeded) {
+                $button.removeAttr('aria-disabled');
+                const savedHidden = response?.data?.hidden;
+                if (!requestSucceeded || !response?.success || typeof savedHidden !== 'boolean') {
+                    $status.addClass('is-error').text(readAjaxMessage(response, i18n.error));
+                    return;
+                }
+                $button.attr('data-hidden', savedHidden ? '1' : '0');
+                $button.find('[data-ll-vocab-lesson-hidden-label]').text(savedHidden ? i18n.unhide : i18n.hide);
+                $status.text(savedHidden ? i18n.hidden : i18n.visible);
+            }
+
+            function send() {
+                attempts += 1;
+                $.ajax({
+                    url: ajaxUrl,
+                    method: 'POST',
+                    dataType: 'json',
+                    timeout: 20000,
+                    data: payload
+                }).done(function (response) {
+                    finish(response, true);
+                }).fail(function (xhr) {
+                    const delay = window.llToolsStudyMutationRetryDelay?.(xhr, attempts);
+                    if (delay) {
+                        window.setTimeout(send, delay);
+                        return;
+                    }
+                    finish(xhr.responseJSON, false);
+                });
+            }
+            send();
+        });
+    }
+
     function resetPanelPosition($panel) {
         if (!$panel || !$panel.length) { return; }
         $panel.each(function () {
@@ -1271,6 +1328,7 @@
     }
 
     $(function () {
+        bindCategoryHiddenControls();
         $(document).on('click', '.ll-vocab-lesson-page .ll-lesson-word-link', copyLessonWordLink);
         $(document).on('lltools:word-grid-rendered', revealLinkedWord);
         $(window).on('hashchange', revealLinkedWord);

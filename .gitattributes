@@ -1,6 +1,8 @@
 /.gitignore export-ignore
 /.gitattributes export-ignore text eol=lf
 /.codex-remote-attachments export-ignore
+/.codex-attachments export-ignore
+/debug.log export-ignore
 /_codex_temp export-ignore
 /.vscode export-ignore
 /AGENTS.md export-ignore

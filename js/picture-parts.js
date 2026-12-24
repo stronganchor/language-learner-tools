@@ -11,6 +11,7 @@
     const svgNamespace = 'http://www.w3.org/2000/svg';
     const advanceDelay = 850;
     const loadingDelay = 160;
+    const imageTimeout = 15000;
     const glowFilterId = 'll-picture-parts-contour-glow';
     const glowColors = {learn: '#ffedb9', correct: '#ffdf83', incorrect: '#ff866a'};
     const audio = new Audio();
@@ -37,6 +38,7 @@
     let glowLayer;
     let glowTimer;
     let loadingTimer;
+    let imageDeadline;
     let word;
     let questions = [];
     let questionIndex = 0;
@@ -285,6 +287,7 @@
 
     function clearImageLoading() {
         window.clearTimeout(loadingTimer);
+        window.clearTimeout(imageDeadline);
         loader.hidden = true;
         scene.removeAttribute('aria-busy');
     }
@@ -385,13 +388,17 @@
             scene.dataset.imageState = 'ready';
             setFeedback('', '');
         });
-        image.addEventListener('error', () => {
-            if (!isActiveImage()) return;
+        function failImage() {
+            if (!isActiveImage() || scene.dataset.imageState !== 'loading') return;
             clearImageLoading();
+            // Detach first so a late response cannot replace the retry state.
+            image.remove();
+            image.removeAttribute('src');
             scene.dataset.imageState = 'error';
             setFeedback(i18n.imageError, 'incorrect');
             retryImage.hidden = false;
-        });
+        }
+        image.addEventListener('error', failImage);
         overlay = svgElement('svg', {
             class: 'll-picture-parts__overlay', viewBox: `0 0 ${view.width} ${view.height}`,
         });
@@ -428,6 +435,7 @@
             loader.hidden = false;
             setFeedback(i18n.loadingImage || '', '');
         }, loadingDelay);
+        imageDeadline = window.setTimeout(failImage, imageTimeout);
         image.src = view.imageUrl;
         return true;
     }

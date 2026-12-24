@@ -275,7 +275,10 @@ function buildInactiveCardMarkup(category) {
 }
 
 function buildMarkup(options = {}) {
-  const initialCardsMarkup = options.initialCardsMarkup || buildCardMarkup(allCategories[0], { extraStyle: 'margin-top: 1600px;' });
+  // Keep the first card in the configured catalog. Hiding an unknown card
+  // collapses its spacer and triggers viewport loading before search starts.
+  const firstCategory = options.categories?.[0] || allCategories[0];
+  const initialCardsMarkup = options.initialCardsMarkup || buildCardMarkup(firstCategory, { extraStyle: 'margin-top: 1600px;' });
 
   return `
     <div class="ll-wordset-page" data-ll-wordset-page data-ll-wordset-view="main" data-ll-wordset-id="77">
@@ -1067,7 +1070,7 @@ test('wordset search hydrates unloaded category matches in bounded chunks', asyn
 
   await mountWordsetPage(page, {
     categories: chunkCategories,
-    remainingCards: chunkCategories.slice(1),
+    remainingCards: chunkCategories,
     lazyCards: {
       requestIdBatchSize: 2,
       total: chunkCategories.length,
@@ -1077,9 +1080,9 @@ test('wordset search hydrates unloaded category matches in bounded chunks', asyn
     lazyAjaxDelay: 50
   });
 
-  await page.evaluate(() => {
-    window.__llLazyAjaxCalls = [];
-  });
+  await expect(page.locator('.ll-wordset-card[data-cat-id="101"]')).toBeVisible();
+  await expect(page.locator('[data-ll-wordset-lazy-shell-id="102"]')).toHaveCount(1);
+  expect(await page.evaluate(() => window.__llLazyAjaxCalls)).toEqual([]);
   await page.fill('[data-ll-wordset-page-search]', 'shared chunk');
 
   await expect.poll(async () => {
@@ -1093,11 +1096,11 @@ test('wordset search hydrates unloaded category matches in bounded chunks', asyn
     .filter(Boolean));
 
   expect(categoryCalls.every((call) => call.split(',').filter(Boolean).length <= 2)).toBe(true);
-  expect(categoryCalls.join(',')).toContain('102');
-  expect(categoryCalls.join(',')).toContain('105');
-
-  await expect(page.locator('.ll-wordset-card[data-cat-id="102"] .ll-wordset-card__title')).toHaveText('Chunk Alpha');
-  await expect(page.locator('.ll-wordset-card[data-cat-id="105"] .ll-wordset-card__title')).toHaveText('Chunk Delta');
+  expect(categoryCalls.flatMap(call => call.split(',')).sort()).toEqual(['102', '103', '104', '105']);
+  for (const category of chunkCategories.slice(1)) {
+    const hydrated = page.locator(`.ll-wordset-card[data-cat-id="${category.id}"]:not([data-ll-wordset-search-rendered="true"])`);
+    await expect(hydrated.locator('.ll-wordset-card__title')).toHaveText(category.name);
+  }
 });
 
 test('wordset search hydrates matching unloaded content lessons', async ({ page }) => {

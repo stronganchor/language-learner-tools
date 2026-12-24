@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_bonk extends getid3_handler
+class LLTools_getid3_bonk extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -33,7 +33,7 @@ class getid3_bonk extends getid3_handler
 		$thisfile_bonk['dataoffset'] = $info['avdataoffset'];
 		$thisfile_bonk['dataend']    = $info['avdataend'];
 
-		if (!getid3_lib::intValueSupported($thisfile_bonk['dataend'])) {
+		if (!LLTools_getid3_lib::intValueSupported($thisfile_bonk['dataend'])) {
 
 			$this->warning('Unable to parse BONK file from end (v0.6+ preferred method) because PHP filesystem functions only support up to '.round(PHP_INT_MAX / 1073741824).'GB');
 
@@ -43,12 +43,12 @@ class getid3_bonk extends getid3_handler
 			$this->fseek($thisfile_bonk['dataend'] - 8);
 			$PossibleBonkTag = $this->fread(8);
 			while ($this->BonkIsValidTagName(substr($PossibleBonkTag, 4, 4), true)) {
-				$BonkTagSize = getid3_lib::LittleEndian2Int(substr($PossibleBonkTag, 0, 4));
+				$BonkTagSize = LLTools_getid3_lib::LittleEndian2Int(substr($PossibleBonkTag, 0, 4));
 				$this->fseek(0 - $BonkTagSize, SEEK_CUR);
 				$BonkTagOffset = $this->ftell();
 				$TagHeaderTest = $this->fread(5);
 				if (($TagHeaderTest[0] != "\x00") || (substr($PossibleBonkTag, 4, 4) != strtolower(substr($PossibleBonkTag, 4, 4)))) {
-					$this->error('Expecting "'.getid3_lib::PrintHexBytes("\x00".strtoupper(substr($PossibleBonkTag, 4, 4))).'" at offset '.$BonkTagOffset.', found "'.getid3_lib::PrintHexBytes($TagHeaderTest).'"');
+					$this->error('Expecting "'.LLTools_getid3_lib::PrintHexBytes("\x00".strtoupper(substr($PossibleBonkTag, 4, 4))).'" at offset '.$BonkTagOffset.', found "'.LLTools_getid3_lib::PrintHexBytes($TagHeaderTest).'"');
 					return false;
 				}
 				$BonkTagName = substr($TagHeaderTest, 1, 4);
@@ -131,16 +131,16 @@ class getid3_bonk extends getid3_handler
 				$thisfile_bonk_BONK = &$info['bonk']['BONK'];
 
 				$BonkData = "\x00".'BONK'.$this->fread(17);
-				$thisfile_bonk_BONK['version']            =        getid3_lib::LittleEndian2Int(substr($BonkData,  5, 1));
-				$thisfile_bonk_BONK['number_samples']     =        getid3_lib::LittleEndian2Int(substr($BonkData,  6, 4));
-				$thisfile_bonk_BONK['sample_rate']        =        getid3_lib::LittleEndian2Int(substr($BonkData, 10, 4));
+				$thisfile_bonk_BONK['version']            =        LLTools_getid3_lib::LittleEndian2Int(substr($BonkData,  5, 1));
+				$thisfile_bonk_BONK['number_samples']     =        LLTools_getid3_lib::LittleEndian2Int(substr($BonkData,  6, 4));
+				$thisfile_bonk_BONK['sample_rate']        =        LLTools_getid3_lib::LittleEndian2Int(substr($BonkData, 10, 4));
 
-				$thisfile_bonk_BONK['channels']           =        getid3_lib::LittleEndian2Int(substr($BonkData, 14, 1));
-				$thisfile_bonk_BONK['lossless']           = (bool) getid3_lib::LittleEndian2Int(substr($BonkData, 15, 1));
-				$thisfile_bonk_BONK['joint_stereo']       = (bool) getid3_lib::LittleEndian2Int(substr($BonkData, 16, 1));
-				$thisfile_bonk_BONK['number_taps']        =        getid3_lib::LittleEndian2Int(substr($BonkData, 17, 2));
-				$thisfile_bonk_BONK['downsampling_ratio'] =        getid3_lib::LittleEndian2Int(substr($BonkData, 19, 1));
-				$thisfile_bonk_BONK['samples_per_packet'] =        getid3_lib::LittleEndian2Int(substr($BonkData, 20, 2));
+				$thisfile_bonk_BONK['channels']           =        LLTools_getid3_lib::LittleEndian2Int(substr($BonkData, 14, 1));
+				$thisfile_bonk_BONK['lossless']           = (bool) LLTools_getid3_lib::LittleEndian2Int(substr($BonkData, 15, 1));
+				$thisfile_bonk_BONK['joint_stereo']       = (bool) LLTools_getid3_lib::LittleEndian2Int(substr($BonkData, 16, 1));
+				$thisfile_bonk_BONK['number_taps']        =        LLTools_getid3_lib::LittleEndian2Int(substr($BonkData, 17, 2));
+				$thisfile_bonk_BONK['downsampling_ratio'] =        LLTools_getid3_lib::LittleEndian2Int(substr($BonkData, 19, 1));
+				$thisfile_bonk_BONK['samples_per_packet'] =        LLTools_getid3_lib::LittleEndian2Int(substr($BonkData, 20, 2));
 
 				$info['avdataoffset'] = $thisfile_bonk_BONK['offset'] + 5 + 17;
 				$info['avdataend']    = $thisfile_bonk_BONK['offset'] + $thisfile_bonk_BONK['size'];
@@ -154,7 +154,7 @@ class getid3_bonk extends getid3_handler
 				$info['audio']['lossless']        = $thisfile_bonk_BONK['lossless'];
 				$info['audio']['codec']           = 'bonk';
 
-				$info['playtime_seconds'] = getid3_lib::SafeDiv($thisfile_bonk_BONK['number_samples'], $thisfile_bonk_BONK['sample_rate'] * $thisfile_bonk_BONK['channels']);
+				$info['playtime_seconds'] = LLTools_getid3_lib::SafeDiv($thisfile_bonk_BONK['number_samples'], $thisfile_bonk_BONK['sample_rate'] * $thisfile_bonk_BONK['channels']);
 				if ($info['playtime_seconds'] > 0) {
 					$info['audio']['bitrate'] = (($info['bonk']['dataend'] - $info['bonk']['dataoffset']) * 8) / $info['playtime_seconds'];
 				}
@@ -164,7 +164,7 @@ class getid3_bonk extends getid3_handler
 				// shortcut
 				$thisfile_bonk_INFO = &$info['bonk']['INFO'];
 
-				$thisfile_bonk_INFO['version'] = getid3_lib::LittleEndian2Int($this->fread(1));
+				$thisfile_bonk_INFO['version'] = LLTools_getid3_lib::LittleEndian2Int($this->fread(1));
 				$thisfile_bonk_INFO['entries_count'] = 0;
 				$NextInfoDataPair = $this->fread(5);
 				if (!$this->BonkIsValidTagName(substr($NextInfoDataPair, 1, 4))) {
@@ -185,14 +185,14 @@ class getid3_bonk extends getid3_handler
 
 			case 'META':
 				$BonkData = "\x00".'META'.$this->fread($info['bonk']['META']['size'] - 5);
-				$info['bonk']['META']['version'] = getid3_lib::LittleEndian2Int(substr($BonkData,  5, 1));
+				$info['bonk']['META']['version'] = LLTools_getid3_lib::LittleEndian2Int(substr($BonkData,  5, 1));
 
 				$MetaTagEntries = floor(((strlen($BonkData) - 8) - 6) / 8); // BonkData - xxxxmeta - ØMETA
 				$offset = 6;
 				for ($i = 0; $i < $MetaTagEntries; $i++) {
 					$MetaEntryTagName   =                              substr($BonkData, $offset, 4);
 					$offset += 4;
-					$MetaEntryTagOffset = getid3_lib::LittleEndian2Int(substr($BonkData, $offset, 4));
+					$MetaEntryTagOffset = LLTools_getid3_lib::LittleEndian2Int(substr($BonkData, $offset, 4));
 					$offset += 4;
 					$info['bonk']['META']['tags'][$MetaEntryTagName] = $MetaEntryTagOffset;
 				}
@@ -202,10 +202,10 @@ class getid3_bonk extends getid3_handler
 				$info['audio']['encoder'] = 'Extended BONK v0.9+';
 
 				// ID3v2 checking is optional
-				if (class_exists('getid3_id3v2')) {
-					$getid3_temp = new getID3();
+				if (class_exists('LLTools_getid3_id3v2')) {
+					$getid3_temp = new LLTools_getID3();
 					$getid3_temp->openfile($this->getid3->filename, $this->getid3->info['filesize'], $this->getid3->fp);
-					$getid3_id3v2 = new getid3_id3v2($getid3_temp);
+					$getid3_id3v2 = new LLTools_getid3_id3v2($getid3_temp);
 					$getid3_id3v2->StartingOffset = $info['bonk'][' ID3']['offset'] + 2;
 					$info['bonk'][' ID3']['valid'] = $getid3_id3v2->Analyze();
 					if ($info['bonk'][' ID3']['valid']) {

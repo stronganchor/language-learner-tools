@@ -3318,7 +3318,7 @@
     function syncNewWordSaveButton() {
         const el = window.llRecorder;
         if (isNewWordPanelActive() && el?.newWordStartBtn) {
-            el.newWordStartBtn.disabled = !currentBlob || !!uploadLockState
+            el.newWordStartBtn.disabled = !currentBlob || !!uploadLockState || !!processingState?.pendingTrim
                 || newWordSubmitInFlight || newWordPreparationUncertain
                 || !!newWordTextConflict || newWordTextRecoveryBusy;
         }
@@ -5865,6 +5865,7 @@
         const session = activeRecordingSession;
         if (!session || session.finished) return;
         session.finished = true;
+        session.interrupted = interrupted;
         session.unwatch();
         try {
             if (session.recorder.state === 'recording') session.recorder.stop();
@@ -5944,7 +5945,7 @@
         if (!recordedBlob.size) {
             releaseIdleMic();
             resetRecordingState();
-            showStatus(i18n.mic_interrupted || i18n.microphone_error, 'error');
+            showStatus(session.interrupted ? (i18n.mic_interrupted || i18n.microphone_error) : (i18n.no_blob || 'No audio captured. Please record before saving.'), 'error');
             return;
         }
         currentBlob = recordedBlob;
@@ -5995,7 +5996,6 @@
                 trimStart: processed.trimStart,
                 trimEnd: processed.trimEnd,
                 options: { ...processingDefaults },
-                manualBoundaries: false,
                 reviewReady: false
             };
             showProcessingReview();
@@ -6066,7 +6066,8 @@
         syncProcessingReviewSlot();
         el.reviewContainer.querySelectorAll('audio').forEach(revokeAudioBlobUrl);
         el.reviewContainer.innerHTML = '';
-        const reviewFile = createReviewFileElement(processingState);
+        const review = processingState;
+        const reviewFile = createReviewFileElement(review);
         el.reviewContainer.appendChild(reviewFile);
         el.processingReview.style.display = 'block';
         processingState.reviewReady = true;
@@ -6090,12 +6091,11 @@
         syncOverlayScrollLock();
         syncNewWordProcessingReviewState();
 
-        const review = processingState;
         requestAnimationFrame(() => {
             if (processingState !== review || !reviewFile.isConnected) return;
-            renderWaveform(reviewFile, processingState.originalBuffer, processingState.trimStart, processingState.trimEnd);
-            setupAudioPlayback(reviewFile, processingState.processedBuffer);
-            setupBoundaryDragging(reviewFile, processingState.originalBuffer);
+            renderWaveform(reviewFile, review.originalBuffer, review.trimStart, review.trimEnd);
+            setupAudioPlayback(reviewFile, review.processedBuffer);
+            setupBoundaryDragging(reviewFile, review.originalBuffer);
             const audio = reviewFile.querySelector('audio');
             if (audio && !document.hidden) {
                 audio.play().catch(() => {});
@@ -6130,7 +6130,7 @@
         }
 
         if (options.enableLoudness) {
-            processedBuffer = await normalizeLoudness(processedBuffer);
+            processedBuffer = window.llToolsNormalizeLoudness(getProcessingContext(), processedBuffer);
         }
 
         return {
@@ -6307,7 +6307,7 @@
     }
 
     async function submitAndNext() {
-        if (uploadLockState || newWordSubmitInFlight) return;
+        if (uploadLockState || newWordSubmitInFlight || processingState?.pendingTrim) return;
         const isNewWordSubmission = newWordMode;
         if (isNewWordSubmission) {
             newWordSubmitInFlight = true;
@@ -6564,6 +6564,7 @@
             <div class="ll-waveform-container">
                 <canvas class="ll-waveform-canvas"></canvas>
             </div>
+            <div class="ll-trim-status" role="status"></div>
             <div class="ll-playback-controls">
                 <button type="button" class="ll-btn ll-btn-secondary ll-review-play" title="${playLabel}" aria-label="${playLabel}"></button>
                 <audio controls preload="auto"></audio>
@@ -6698,6 +6699,7 @@
         let containerRect = null;
 
         const startDrag = (e, boundary) => {
+            if (uploadLockState || newWordSubmitInFlight || processingState?.originalBuffer !== audioBuffer) return;
             isDragging = true;
             currentBoundary = boundary;
             containerRect = waveformContainer.getBoundingClientRect();
@@ -6739,11 +6741,8 @@
             const newTrimStart = parseInt(startBoundary.dataset.position, 10);
             const newTrimEnd = parseInt(endBoundary.dataset.position, 10);
 
-            if (processingState) {
-                processingState.trimStart = newTrimStart;
-                processingState.trimEnd = newTrimEnd;
-                processingState.manualBoundaries = true;
-                updateProcessedAudio(container);
+            if (processingState?.originalBuffer === audioBuffer && !uploadLockState && !newWordSubmitInFlight) {
+                updateProcessedAudio(container, newTrimStart, newTrimEnd);
             }
 
             currentBoundary = null;
@@ -6801,106 +6800,52 @@
         }
     }
 
-    async function updateProcessedAudio(container) {
-        if (!processingState) return;
+    async function updateProcessedAudio(container, trimStart, trimEnd) {
+        const review = processingState;
+        if (!review) return;
 
-        const audioElement = container.querySelector('audio');
-        if (!audioElement) return;
-
-        audioElement.style.opacity = '0.5';
+        const audio = container.querySelector('audio');
+        const status = container.querySelector('.ll-trim-status');
+        const submit = window.llRecorder.reviewSubmitBtn;
+        const render = { trimStart, trimEnd };
+        const isCurrent = () => processingState === review && review.pendingTrim === render && container.isConnected;
+        review.pendingTrim = render;
+        if (submit) submit.disabled = true;
+        syncNewWordSaveButton();
+        audio.style.opacity = '0.5';
+        status.textContent = i18n.processing_short || 'Processing...';
         try {
-            const enableTrimControl = container.querySelector('.ll-file-trim');
-            const enableNoiseControl = container.querySelector('.ll-file-noise');
-            const enableLoudnessControl = container.querySelector('.ll-file-loudness');
-            const enableTrim = enableTrimControl ? enableTrimControl.checked : true;
-            const enableNoise = enableNoiseControl ? enableNoiseControl.checked : true;
-            const enableLoudness = enableLoudnessControl ? enableLoudnessControl.checked : true;
-
-            let processedBuffer = processingState.originalBuffer;
-
-            if (enableTrim) {
-                processedBuffer = trimSilence(processingState.originalBuffer, processingState.trimStart, processingState.trimEnd);
+            let processed = trimSilence(review.originalBuffer, trimStart, trimEnd);
+            if (review.options.enableNoise) {
+                processed = await reduceNoise(processed);
             }
-
-            if (enableNoise) {
-                processedBuffer = await reduceNoise(processedBuffer);
+            if (!isCurrent()) return;
+            if (review.options.enableLoudness) {
+                processed = window.llToolsNormalizeLoudness(getProcessingContext(), processed);
             }
-
-            if (enableLoudness) {
-                processedBuffer = await normalizeLoudness(processedBuffer);
-            }
-
-            processingState.processedBuffer = processedBuffer;
-            processingState.options = { enableTrim, enableNoise, enableLoudness };
-
-            setupAudioPlayback(container, processedBuffer);
+            setupAudioPlayback(container, processed);
+            review.processedBuffer = processed;
+            review.trimStart = trimStart;
+            review.trimEnd = trimEnd;
+            status.textContent = '';
         } catch (error) {
-            console.error('Error updating processed audio:', error);
+            if (!isCurrent()) return;
+            // Restore the cuts that belong to the last playable buffer.
+            const waveform = container.querySelector('.ll-waveform-container');
+            const start = waveform.querySelector('.ll-trim-boundary.ll-start');
+            const end = waveform.querySelector('.ll-trim-boundary.ll-end');
+            start.dataset.position = review.trimStart;
+            end.dataset.position = review.trimEnd;
+            start.style.left = (review.trimStart / review.originalBuffer.length * 100) + '%';
+            end.style.left = (review.trimEnd / review.originalBuffer.length * 100) + '%';
+            updateTrimmedRegions(waveform, start, end);
+            status.textContent = i18n.processing_trim_failed || 'Unable to process audio.';
         } finally {
-            audioElement.style.opacity = '1';
-        }
-    }
-
-    async function reprocessCurrentRecording(container) {
-        if (!processingState) return;
-
-        const enableTrimControl = container.querySelector('.ll-file-trim');
-        const enableNoiseControl = container.querySelector('.ll-file-noise');
-        const enableLoudnessControl = container.querySelector('.ll-file-loudness');
-        const enableTrim = enableTrimControl ? enableTrimControl.checked : true;
-        const enableNoise = enableNoiseControl ? enableNoiseControl.checked : true;
-        const enableLoudness = enableLoudnessControl ? enableLoudnessControl.checked : true;
-
-        const reprocessBtn = container.querySelector('.ll-reprocess-btn');
-        const originalText = reprocessBtn ? reprocessBtn.textContent : '';
-        if (reprocessBtn) {
-            reprocessBtn.textContent = i18n.processing_short || 'Processing...';
-            reprocessBtn.disabled = true;
-        }
-
-        try {
-            let trimStart = processingState.trimStart;
-            let trimEnd = processingState.trimEnd;
-
-            if (enableTrim && !processingState.manualBoundaries) {
-                const detected = detectSilenceBoundaries(processingState.originalBuffer);
-                trimStart = detected.start;
-                trimEnd = detected.end;
-            }
-
-            let processedBuffer = processingState.originalBuffer;
-
-            if (enableTrim) {
-                processedBuffer = trimSilence(processingState.originalBuffer, trimStart, trimEnd);
-            }
-
-            if (enableNoise) {
-                processedBuffer = await reduceNoise(processedBuffer);
-            }
-
-            if (enableLoudness) {
-                processedBuffer = await normalizeLoudness(processedBuffer);
-            }
-
-            processingState.processedBuffer = processedBuffer;
-            processingState.trimStart = trimStart;
-            processingState.trimEnd = trimEnd;
-            processingState.options = { enableTrim, enableNoise, enableLoudness };
-
-            const waveformContainer = container.querySelector('.ll-waveform-container');
-            if (waveformContainer) {
-                waveformContainer.querySelectorAll('.ll-trim-boundary, .ll-trimmed-region').forEach(el => el.remove());
-            }
-            renderWaveform(container, processingState.originalBuffer, trimStart, trimEnd);
-            setupAudioPlayback(container, processedBuffer);
-            setupBoundaryDragging(container, processingState.originalBuffer);
-        } catch (error) {
-            console.error('Error reprocessing audio:', error);
-            showStatus(i18n.processing_failed || 'Audio processing failed. You can upload the raw recording instead.', 'error');
-        } finally {
-            if (reprocessBtn) {
-                reprocessBtn.textContent = originalText;
-                reprocessBtn.disabled = false;
+            if (isCurrent()) {
+                review.pendingTrim = null;
+                audio.style.opacity = '1';
+                if (submit) submit.disabled = !!uploadLockState;
+                syncNewWordSaveButton();
             }
         }
     }
@@ -6987,73 +6932,15 @@
         lowpass.connect(offlineContext.destination);
 
         source.start();
-        return await offlineContext.startRendering();
-    }
-
-    async function normalizeLoudness(audioBuffer) {
-        const currentLUFS = calculateLUFS(audioBuffer);
-        const targetGain = Math.pow(10, (-18.0 - currentLUFS) / 20);
-
-        const context = getProcessingContext();
-        const normalizedBuffer = context.createBuffer(
-            audioBuffer.numberOfChannels,
-            audioBuffer.length,
-            audioBuffer.sampleRate
-        );
-
-        for (let channel = 0; channel < audioBuffer.numberOfChannels; channel++) {
-            const sourceData = audioBuffer.getChannelData(channel);
-            const targetData = normalizedBuffer.getChannelData(channel);
-            for (let i = 0; i < sourceData.length; i++) {
-                targetData[i] = Math.max(-1, Math.min(1, sourceData[i] * targetGain));
-            }
+        let timer;
+        const deadline = new Promise((_, reject) => {
+            timer = window.setTimeout(() => reject(new Error('audio_processing_timeout')), requestTimeoutMs);
+        });
+        try {
+            return await Promise.race([offlineContext.startRendering(), deadline]);
+        } finally {
+            window.clearTimeout(timer);
         }
-
-        return normalizedBuffer;
-    }
-
-    function calculateLUFS(audioBuffer) {
-        const sampleRate = audioBuffer.sampleRate;
-        const channelData = audioBuffer.getChannelData(0);
-
-        const blockSize = Math.floor(0.4 * sampleRate);
-        const hopSize = Math.floor(0.1 * sampleRate);
-
-        const gatingThreshold = -70;
-        const relativeThreshold = -10;
-
-        let blockLoudnesses = [];
-
-        for (let i = 0; i + blockSize < channelData.length; i += hopSize) {
-            let sumSquares = 0;
-            for (let j = 0; j < blockSize; j++) {
-                const sample = channelData[i + j];
-                sumSquares += sample * sample;
-            }
-
-            const meanSquare = sumSquares / blockSize;
-            const loudness = -0.691 + 10 * Math.log10(meanSquare);
-
-            if (loudness > gatingThreshold) {
-                blockLoudnesses.push(loudness);
-            }
-        }
-
-        if (blockLoudnesses.length === 0) {
-            return -70;
-        }
-
-        const avgLoudness = blockLoudnesses.reduce((a, b) => a + b, 0) / blockLoudnesses.length;
-        const relThreshold = avgLoudness + relativeThreshold;
-
-        const gatedLoudnesses = blockLoudnesses.filter(l => l >= relThreshold);
-
-        if (gatedLoudnesses.length === 0) {
-            return avgLoudness;
-        }
-
-        const gatedAvg = gatedLoudnesses.reduce((a, b) => a + b, 0) / gatedLoudnesses.length;
-        return gatedAvg;
     }
 
     function audioBufferToWav(audioBuffer) {

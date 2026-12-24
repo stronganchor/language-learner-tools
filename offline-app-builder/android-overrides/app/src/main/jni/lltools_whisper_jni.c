@@ -123,14 +123,15 @@ Java_com_lltools_offline_offline_quiz_stt_WhisperNative_fullTranscribe(
     params.offset_ms = 0;
     params.no_context = true;
     params.single_segment = single_segment == JNI_TRUE;
-    params.detect_language = true;
+    // A null language auto-detects and then transcribes. detect_language alone
+    // asks Whisper to return as soon as it recognizes the language.
+    params.detect_language = false;
     params.language = NULL;
 
     if (language_str != NULL) {
         language_chars = (*env)->GetStringUTFChars(env, language_str, NULL);
         if (language_chars != NULL && strlen(language_chars) > 0 && strcmp(language_chars, "auto") != 0) {
             params.language = language_chars;
-            params.detect_language = false;
         }
     }
 

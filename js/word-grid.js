@@ -1930,7 +1930,6 @@
         secondaryTextModifiers: editI18n.secondaryTextModifiers || editI18n.ipaModifiers || 'Diacritics and signs',
         secondaryTextWordset: editI18n.secondaryTextWordset || editI18n.ipaWordset || 'Wordset symbols'
     };
-    const lessonEditTargetLufs = -18.0;
     let lessonEditAudioContext = null;
 
     function ensureLessonEditAudioContext() {
@@ -2409,53 +2408,6 @@
         lowpass.connect(offlineContext.destination);
         source.start();
         return await offlineContext.startRendering();
-    }
-
-    function calculateLessonEditLufs(audioBuffer) {
-        const sampleRate = audioBuffer.sampleRate;
-        const channelData = audioBuffer.getChannelData(0);
-        const blockSize = Math.max(1, Math.floor(0.4 * sampleRate));
-        const hopSize = Math.max(1, Math.floor(0.1 * sampleRate));
-        const gatingThreshold = -70;
-        const relativeThreshold = -10;
-        const blockLoudnesses = [];
-
-        for (let i = 0; i + blockSize < channelData.length; i += hopSize) {
-            let sumSquares = 0;
-            for (let j = 0; j < blockSize; j++) {
-                const sample = channelData[i + j];
-                sumSquares += sample * sample;
-            }
-            const meanSquare = sumSquares / blockSize;
-            if (meanSquare <= 0) { continue; }
-            const loudness = -0.691 + 10 * Math.log10(meanSquare);
-            if (loudness > gatingThreshold) {
-                blockLoudnesses.push(loudness);
-            }
-        }
-
-        if (!blockLoudnesses.length) { return -70; }
-        const avgLoudness = blockLoudnesses.reduce(function (a, b) { return a + b; }, 0) / blockLoudnesses.length;
-        const relThreshold = avgLoudness + relativeThreshold;
-        const gated = blockLoudnesses.filter(function (loudness) { return loudness >= relThreshold; });
-        if (!gated.length) { return avgLoudness; }
-        return gated.reduce(function (a, b) { return a + b; }, 0) / gated.length;
-    }
-
-    function normalizeLessonEditLoudness(ctx, audioBuffer) {
-        const currentLufs = calculateLessonEditLufs(audioBuffer);
-        const targetGain = Math.pow(10, (lessonEditTargetLufs - currentLufs) / 20);
-        const normalizedBuffer = ctx.createBuffer(audioBuffer.numberOfChannels, audioBuffer.length, audioBuffer.sampleRate);
-
-        for (let channel = 0; channel < audioBuffer.numberOfChannels; channel++) {
-            const sourceData = audioBuffer.getChannelData(channel);
-            const targetData = normalizedBuffer.getChannelData(channel);
-            for (let i = 0; i < sourceData.length; i++) {
-                targetData[i] = Math.max(-1, Math.min(1, sourceData[i] * targetGain));
-            }
-        }
-
-        return normalizedBuffer;
     }
 
     function lessonEditAudioBufferToWav(audioBuffer) {
@@ -4207,7 +4159,7 @@
             processedBuffer = await reduceLessonEditNoise(processedBuffer);
         }
         if (options.enableLoudness) {
-            processedBuffer = normalizeLessonEditLoudness(ctx, processedBuffer);
+            processedBuffer = window.llToolsNormalizeLoudness(ctx, processedBuffer);
         }
 
         return {
@@ -9626,25 +9578,10 @@
             const wordTranslation = ($item.find('[data-ll-word-input="translation"]').val() || '').toString();
             const wordNote = ($item.find('[data-ll-word-input="note"]').val() || '').toString();
             const partOfSpeech = ($item.find('[data-ll-word-input="part_of_speech"]').val() || '').toString();
-            const partOfSpeechLabel = partOfSpeech
-                ? (($item.find('[data-ll-word-input="part_of_speech"] option:selected').text() || '').toString().trim())
-                : '';
             const gender = ($item.find('[data-ll-word-input="gender"]').val() || '').toString();
-            const genderLabel = gender
-                ? (($item.find('[data-ll-word-input="gender"] option:selected').text() || '').toString().trim())
-                : '';
             const plurality = ($item.find('[data-ll-word-input="plurality"]').val() || '').toString();
-            const pluralityLabel = plurality
-                ? (($item.find('[data-ll-word-input="plurality"] option:selected').text() || '').toString().trim())
-                : '';
             const verbTense = ($item.find('[data-ll-word-input="verb_tense"]').val() || '').toString();
-            const verbTenseLabel = verbTense
-                ? (($item.find('[data-ll-word-input="verb_tense"] option:selected').text() || '').toString().trim())
-                : '';
             const verbMood = ($item.find('[data-ll-word-input="verb_mood"]').val() || '').toString();
-            const verbMoodLabel = verbMood
-                ? (($item.find('[data-ll-word-input="verb_mood"] option:selected').text() || '').toString().trim())
-                : '';
             const dictionaryEntryId = parseInt($item.find('[data-ll-word-input="dictionary_entry_id"]').val(), 10) || 0;
             const dictionaryEntryTitle = ($item.find('[data-ll-word-input="dictionary_entry_lookup"]').val() || '').toString();
             const $wrongAnswerTextsInput = $item.find('[data-ll-word-input="specific_wrong_answer_texts"]').first();
@@ -9683,38 +9620,6 @@
             $cancelBtn.prop('disabled', true);
             setEditStatus($item, editMessages.saving, false);
 
-            if (typeof wordText === 'string') {
-                showWordTitle($item, wordText, wordTranslation);
-            }
-            if (typeof wordTranslation === 'string') {
-                $item.find('[data-ll-word-translation]').attr('dir', 'auto').text(protectMaqafNoBreak(wordTranslation));
-            }
-            setWordNote($item, wordNote);
-            applyDictionaryEntryData($item, {
-                id: dictionaryEntryId,
-                title: dictionaryEntryTitle
-            });
-            applyPosMetaUpdate(
-                $item,
-                { slug: partOfSpeech, label: partOfSpeechLabel },
-                { value: gender, label: genderLabel },
-                { value: plurality, label: pluralityLabel },
-                { value: verbTense, label: verbTenseLabel },
-                { value: verbMood, label: verbMoodLabel }
-            );
-            if (recordings.length) {
-                applyRecordingCaptions($item, recordings.map(function (entry) {
-                    return {
-                        id: entry.id,
-                        recording_text: entry.text,
-                        recording_translation: entry.translation,
-                        recording_ipa: typeof entry.ipa === 'string' ? normalizeIpaOutput(entry.ipa) : '',
-                        recording_type: entry.recording_type,
-                        review_fields: entry.review_fields
-                    };
-                }));
-            }
-            updateGridLayouts();
             setRecordingsPanelOpen($item, true);
             setEditPanelOpen($item, false);
             setEditStatus($item, '', false);
@@ -9756,19 +9661,27 @@
                 requestData.append('existing_word_image_id', String(selectedWordImageId));
             }
 
+            function showWordSaveError(message) {
+                setWordSaveStatus($item, message, 'error');
+                setEditStatus($item, message, true);
+                // Background saves may finish after the editor has started working on a different word.
+                const focus = document.activeElement;
+                if (!wordEditDialogState && (!focus || focus === document.body || $item.get(0).contains(focus))) {
+                    setEditPanelOpen($item, true);
+                }
+            }
+
             $.ajax({
                 url: ajaxUrl,
                 type: 'POST',
                 data: requestData,
                 processData: false,
                 contentType: false,
+                timeout: imageFile ? 600000 : 60000,
                 dataType: 'json'
             }).done(function (response) {
-                if (!response || response.success !== true) {
-                    const message = readResponseErrorMessage(response, editMessages.error);
-                    setWordSaveStatus($item, message, 'error');
-                    setEditStatus($item, message, true);
-                    setEditPanelOpen($item, true);
+                if (!response || response.success !== true || Number(response.data?.word_id) !== wordId) {
+                    showWordSaveError(readResponseErrorMessage(response, editMessages.error));
                     return;
                 }
                 const data = response.data || {};
@@ -9844,10 +9757,7 @@
                 setWordSaveStatus($item, editMessages.saved, 'success');
                 scheduleWordSaveStatusClear($item, 1800);
             }).fail(function (jqXHR) {
-                const message = readAjaxErrorMessage(jqXHR, editMessages.error);
-                setWordSaveStatus($item, message, 'error');
-                setEditStatus($item, message, true);
-                setEditPanelOpen($item, true);
+                showWordSaveError(readAjaxErrorMessage(jqXHR, editMessages.error));
             }).always(function () {
                 $saveBtn.prop('disabled', false);
                 $cancelBtn.prop('disabled', false);
@@ -10146,9 +10056,11 @@
         }
 
         function processLocalTranscription($wrap, lessonId, state, next, recordingId, processNext) {
-            state.localAbortController = new window.AbortController();
-            transcribeRecordingWithLocalService(next, state.localAbortController.signal)
+            const controller = new window.AbortController();
+            state.localAbortController = controller;
+            transcribeRecordingWithLocalService(next, controller.signal)
                 .then(function (localTranscript) {
+                    if (state.localAbortController !== controller) { return; }
                     if (state.cancelled) {
                         finishTranscribe($wrap, transcribeMessages.cancelled, false);
                         return;
@@ -10198,6 +10110,7 @@
                     });
                 })
                 .catch(function (err) {
+                    if (state.localAbortController !== controller) { return; }
                     if (state.cancelled || (err && err.name === 'AbortError')) {
                         finishTranscribe($wrap, transcribeMessages.cancelled, false);
                         return;
@@ -10210,7 +10123,9 @@
                     processNext();
                 })
                 .finally(function () {
-                    state.localAbortController = null;
+                    if (state.localAbortController === controller) {
+                        state.localAbortController = null;
+                    }
                 });
         }
 

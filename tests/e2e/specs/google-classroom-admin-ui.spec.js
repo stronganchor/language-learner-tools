@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const path = require('path');
 const { runWpCliJson } = require('../helpers/wp-cli');
+const { fillWordPressLogin } = require('../helpers/admin');
 
 test.describe.configure({ timeout: 360000 });
 
@@ -26,8 +27,7 @@ async function loginAsFixtureTeacher(page, teacher) {
   await page.context().clearCookies();
   await page.goto('/wp-login.php?reauth=1', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#loginform')).toBeVisible({ timeout: 30000 });
-  await page.locator('#user_login').fill(teacher.login);
-  await page.locator('#user_pass').fill(teacher.password);
+  await fillWordPressLogin(page, teacher.login, teacher.password);
   await Promise.all([
     page.waitForURL((url) => !/\/wp-login\.php(?:$|[?\/])/.test(url.toString()), {
       timeout: 60000

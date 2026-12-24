@@ -27,8 +27,8 @@ function ll_render_bulk_translations_page() {
     $paged    = max(1, intval($_GET['paged'] ?? 1));
     $offset   = ($paged - 1) * $per_page;
 
-    $rows     = ll_bulk_translation_query_posts($per_page, $offset);
-    $total    = ll_bulk_translation_count_posts_missing();
+    $total    = 0;
+    $rows     = ll_bulk_translation_query_posts($per_page, $offset, $total);
 
     $total_pages = $total > 0 ? ceil($total / $per_page) : 1;
 
@@ -80,6 +80,9 @@ function ll_render_bulk_translations_page() {
             $migration_total = isset($_GET['migrated_total']) ? max(0, (int) $_GET['migrated_total']) : 0;
             $migration_has_more = !empty($_GET['migration_has_more']);
         ?>
+        <?php if (!empty($_GET['migration_failed'])) : ?>
+            <div class="notice notice-error inline"><p><?php esc_html_e('Save failed.', 'll-tools-text-domain'); ?></p></div>
+        <?php endif; ?>
         <form id="ll-migrate-form" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="margin:10px 0 20px">
             <input type="hidden" name="action" value="ll_bulk_translations_migrate">
             <input type="hidden" name="_wpnonce" value="<?php echo esc_attr($nonce); ?>">
@@ -217,7 +220,7 @@ function ll_render_bulk_translations_page() {
                     <tr data-id="<?php echo esc_attr($post->ID); ?>">
                         <td class="col-select"><input type="checkbox" class="ll-row-check" /></td>
                         <td class="col-id"><?php echo (int)$post->ID; ?></td>
-                        <td class="col-word"><a href="<?php echo esc_url(get_edit_post_link($post->ID)); ?>"><?php echo esc_html(get_the_title($post)); ?></a></td>
+                        <td class="col-word"><a href="<?php echo esc_url(get_edit_post_link($post->ID)); ?>"><?php echo esc_html(ll_bulk_translation_source_text($post->ID)); ?></a></td>
                         <td class="col-type"><?php echo esc_html($post->post_type === 'word_images' ? __('Image', 'll-tools-text-domain') : __('Word', 'll-tools-text-domain')); ?></td>
                         <td class="col-wordset">
                             <?php
@@ -347,6 +350,18 @@ function ll_render_bulk_translations_page() {
             $('#ll-master').prop('checked', all > 0 && sel === all);
         }
 
+        function showSavedTranslations(rows, response) {
+            var confirmed = response && response.data && response.data.saved_translations || {};
+            rows.forEach(function(row) {
+                var $tr = $('#ll-rows tr[data-id="'+row.id+'"]');
+                var saved = Object.prototype.hasOwnProperty.call(confirmed, row.id);
+                if (saved) {
+                    $tr.find('.ll-current input').val(confirmed[row.id]);
+                }
+                $tr.find('.status-badge').text(saved ? i18n.status_saved : i18n.status_error);
+            });
+        }
+
         function renderCategoryFilterOptions() {
             if (!$categoryFilter.length) {
                 return;
@@ -419,9 +434,8 @@ function ll_render_bulk_translations_page() {
                 nonce: nonce,
                 rows: [{ id: id, translation: txt }]
             }).done(function(resp){
-                if (!resp || !resp.success) { alert(i18n.save_failed); return; }
-                $tr.find('.ll-current input').val(txt);
-                $st.text(i18n.status_saved);
+                showSavedTranslations([{ id:id }], resp);
+                if (!resp || !resp.success) { alert(i18n.save_failed); }
             }).fail(function(){
                 alert(i18n.save_request_failed);
                 $st.text(i18n.status_error);
@@ -497,14 +511,10 @@ function ll_render_bulk_translations_page() {
                 nonce: nonce,
                 rows: payload
             }).done(function(resp){
-                if (!resp || !resp.success) { alert(i18n.save_failed); return; }
-                // Reflect saved values into "Current translation"
-                payload.forEach(function(row){
-                    var $tr = $('#ll-rows tr[data-id="'+row.id+'"]');
-                    $tr.find('.ll-current input').val(row.translation);
-                    $tr.find('.status-badge').text(i18n.status_saved);
-                });
+                showSavedTranslations(payload, resp);
+                if (!resp || !resp.success) { alert(i18n.save_failed); }
             }).fail(function(){
+                showSavedTranslations(payload, null);
                 alert(i18n.save_request_failed);
             });
         });
@@ -536,6 +546,18 @@ function ll_bulk_translations_build_query_args($limit = null, $offset = null) {
             [ 'key' => 'word_translation', 'value' => '', 'compare' => '=' ],
         ],
     ];
+    if (!current_user_can('edit_posts')) {
+        $args['post__in'] = [0];
+    } else {
+        // Both target types use post capabilities. WP_Query uses a synthetic
+        // edit_others_multiple_post_types capability for mixed-type queries.
+        if (!current_user_can('edit_others_posts')) {
+            $args['author'] = get_current_user_id();
+        }
+        if (!current_user_can('edit_published_posts')) {
+            $args['post_status'] = ['draft', 'pending', 'private'];
+        }
+    }
     if ($limit !== null)  $args['posts_per_page'] = $limit;
     if ($offset !== null) $args['offset']         = $offset;
 
@@ -560,10 +582,20 @@ function ll_bulk_translations_build_query_args($limit = null, $offset = null) {
     return $args;
 }
 
-function ll_bulk_translation_query_posts($limit, $offset) {
+function ll_bulk_translation_query_posts($limit, $offset, &$total = null) {
     $args = ll_bulk_translations_build_query_args($limit, $offset);
     $q = new WP_Query($args);
-    return $q->posts;
+    $total = (int) $q->found_posts;
+    return array_values(array_filter($q->posts, static function (WP_Post $post): bool {
+        return current_user_can('edit_post', $post->ID);
+    }));
+}
+
+function ll_bulk_translation_source_text(int $id): string {
+    if (get_post_type($id) === 'words' && metadata_exists('post', $id, LL_TOOLS_WORD_TARGET_TEXT_META_KEY)) {
+        return ll_tools_get_word_target_text($id);
+    }
+    return (string) get_post_field('post_title', $id, 'raw');
 }
 
 function ll_bulk_translation_count_posts_missing() {
@@ -633,7 +665,7 @@ function ll_ajax_bulk_translations_fetch() {
 
     $out = [];
     foreach ($ids as $id) {
-        $title = get_the_title($id);
+        $title = ll_bulk_translation_source_text($id);
         $suggestion = null;
         $wordset_ids = function_exists('ll_tools_get_post_wordset_ids')
             ? ll_tools_get_post_wordset_ids((int) $id)
@@ -641,6 +673,11 @@ function ll_ajax_bulk_translations_fetch() {
         $title_role = function_exists('ll_tools_get_wordset_title_language_role')
             ? ll_tools_get_wordset_title_language_role($wordset_ids)
             : 'target';
+        // Canonical word records hold the target explicitly, including in
+        // wordsets that still use translation titles for older records.
+        if (get_post_type($id) === 'words' && metadata_exists('post', $id, LL_TOOLS_WORD_TARGET_TEXT_META_KEY)) {
+            $title_role = 'target';
+        }
         $source_raw = ($title_role === 'translation')
             ? (function_exists('ll_tools_get_wordset_translation_language') ? ll_tools_get_wordset_translation_language($wordset_ids) : '')
             : (function_exists('ll_tools_get_wordset_target_language') ? ll_tools_get_wordset_target_language($wordset_ids) : '');
@@ -912,6 +949,7 @@ function ll_ajax_bulk_translations_save() {
     $rows  = isset($_POST['rows']) && is_array($_POST['rows']) ? (array) wp_unslash($_POST['rows']) : [];
     $saved = 0;
     $skipped = 0;
+    $saved_translations = [];
 
     foreach ($rows as $row) {
         $id  = intval($row['id'] ?? 0);
@@ -926,15 +964,31 @@ function ll_ajax_bulk_translations_save() {
             continue;
         }
 
-        if ($post_type === 'words' && function_exists('ll_tools_update_word_default_translation_text')) {
+        $locale = '';
+        if ($post_type === 'words') {
+            $txt = ll_tools_sanitize_word_translation_text($txt);
+            if ($txt === '') {
+                $skipped++;
+                continue;
+            }
+        }
+        if ($post_type === 'words' && ll_tools_word_translation_meta_stores_default_translation($id)) {
             ll_tools_update_word_default_translation_text($id, $txt, true);
+            $locale = ll_tools_get_default_translation_locale_for_word($id);
         } else {
-            update_post_meta($id, 'word_translation', $txt);
+            // For a legacy translation-title word, this field holds the target.
+            update_post_meta($id, 'word_translation', wp_slash($txt));
+        }
+        if (get_post_meta($id, 'word_translation', true) !== $txt
+            || ($locale !== '' && (ll_tools_get_word_translation_map($id)[$locale] ?? '') !== $txt)) {
+            $skipped++;
+            continue;
         }
         $saved++;
+        $saved_translations[$id] = $txt;
     }
 
-    wp_send_json_success(['saved' => $saved, 'skipped' => $skipped]);
+    wp_send_json_success(['saved' => $saved, 'skipped' => $skipped, 'saved_translations' => $saved_translations]);
 }
 
 /** Admin-post: migrate legacy meta */
@@ -954,9 +1008,9 @@ function ll_tools_bulk_translations_get_legacy_migration_page(int $after_id = 0,
         "SELECT p.ID
          FROM {$wpdb->posts} p
          INNER JOIN {$wpdb->postmeta} legacy
-            ON legacy.post_id = p.ID AND legacy.meta_key = 'word_english_meaning'
+            ON legacy.post_id = p.ID AND legacy.meta_key = 'word_english_meaning' AND legacy.meta_value <> ''
          LEFT JOIN {$wpdb->postmeta} canonical
-            ON canonical.post_id = p.ID AND canonical.meta_key = 'word_translation'
+            ON canonical.post_id = p.ID AND canonical.meta_key = 'word_translation' AND canonical.meta_value <> ''
          WHERE p.post_type = 'words'
            AND p.post_status = 'publish'
            AND p.ID > %d
@@ -968,6 +1022,9 @@ function ll_tools_bulk_translations_get_legacy_migration_page(int $after_id = 0,
         $query_limit
     );
     $ids = array_values(array_filter(array_map('intval', (array) $wpdb->get_col($sql))));
+    if ($wpdb->last_error !== '') {
+        return ['ids' => [], 'has_more' => true, 'next_cursor' => $after_id, 'limit' => $limit, 'failed' => true];
+    }
     $has_more = count($ids) > $limit;
     if ($has_more) {
         $ids = array_slice($ids, 0, $limit);
@@ -993,27 +1050,37 @@ function ll_handle_bulk_translations_migrate() {
     $ids = (array) ($page['ids'] ?? []);
 
     $migrated = 0;
+    $confirmed_cursor = $cursor;
+    $failed = !empty($page['failed']);
     foreach ($ids as $id) {
-        if (!current_user_can('edit_post', (int) $id)) {
-            continue;
-        }
-        $val = get_post_meta($id, 'word_english_meaning', true);
-        if ($val !== '') {
-            if (function_exists('ll_tools_update_word_default_translation_text')) {
-                ll_tools_update_word_default_translation_text((int) $id, (string) $val, true);
-            } else {
-                update_post_meta($id, 'word_translation', $val);
+        $id = (int) $id;
+        if (current_user_can('edit_post', $id) && get_post_meta($id, 'word_translation', true) === '') {
+            $locale = ll_tools_get_default_translation_locale_for_word($id);
+            $map = ll_tools_get_word_translation_map($id);
+            $mirrors_translation = ll_tools_word_translation_meta_stores_default_translation($id);
+            // The localized value may already be newer than the old English field.
+            $translation = $map[$locale] ?? ll_tools_sanitize_word_translation_text(get_post_meta($id, 'word_english_meaning', true));
+            if ($translation !== '' && ($mirrors_translation || ($locale !== '' && !isset($map[$locale])))) {
+                ll_tools_update_word_default_translation_text($id, $translation, true);
+                if (($mirrors_translation && get_post_meta($id, 'word_translation', true) !== $translation)
+                    || ($locale !== '' && (ll_tools_get_word_translation_map($id)[$locale] ?? '') !== $translation)) {
+                    $failed = true;
+                    break;
+                }
+                $migrated++;
             }
-            $migrated++;
         }
+        $confirmed_cursor = $id;
     }
 
+    $has_more = $failed || !empty($page['has_more']);
     $redirect = add_query_arg([
         'page'     => 'll-bulk-translations',
         'migrated' => $migrated,
         'migrated_total' => $migrated_total + $migrated,
-        'migration_cursor' => !empty($page['has_more']) ? (int) ($page['next_cursor'] ?? $cursor) : 0,
-        'migration_has_more' => !empty($page['has_more']) ? 1 : 0,
+        'migration_cursor' => $has_more ? $confirmed_cursor : 0,
+        'migration_has_more' => $has_more ? 1 : 0,
+        'migration_failed' => $failed ? 1 : 0,
     ], admin_url('tools.php'));
 
     wp_safe_redirect($redirect);

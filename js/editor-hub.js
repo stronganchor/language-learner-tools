@@ -35,45 +35,8 @@
     let currentIndex = 0;
     let isBusy = false;
     const categoryCache = new Map();
-
-    function cloneDataset(payload) {
-        if (!payload || typeof payload !== 'object') {
-            return null;
-        }
-
-        try {
-            return JSON.parse(JSON.stringify(payload));
-        } catch (e) {
-            return null;
-        }
-    }
-
-    function setCachedCategoryPayload(slug, payload) {
-        const normalizedSlug = (slug || '').toString();
-        const cloned = cloneDataset(payload);
-        if (!normalizedSlug || !cloned) {
-            return;
-        }
-
-        categoryCache.set(normalizedSlug, cloned);
-    }
-
-    function getCachedCategoryPayload(slug) {
-        const normalizedSlug = (slug || '').toString();
-        if (!normalizedSlug || !categoryCache.has(normalizedSlug)) {
-            return null;
-        }
-
-        return cloneDataset(categoryCache.get(normalizedSlug));
-    }
-
-    function syncCachedCatalogState() {
-        categoryCache.forEach(function (payload, slug) {
-            const nextPayload = cloneDataset(payload) || {};
-            nextPayload.categories = cloneDataset(categories) || [];
-            nextPayload.total_missing = totalMissing;
-            categoryCache.set(slug, nextPayload);
-        });
+    if (selectedCategory) {
+        categoryCache.set(selectedCategory, items);
     }
 
     function getCategoryCount(slug) {
@@ -103,7 +66,7 @@
             wordset_id: parseInt(payload && payload.wordset_id ? payload.wordset_id : wordsetId, 10) || wordsetId,
             wordset_name: payload && typeof payload.wordset_name === 'string' ? payload.wordset_name : (data.wordset_name || ''),
             ui_options: payload && payload.ui_options && typeof payload.ui_options === 'object' ? payload.ui_options : uiOptions,
-            categories: Array.isArray(payload && payload.categories) ? payload.categories.slice() : (cloneDataset(categories) || []),
+            categories: Array.isArray(payload && payload.categories) ? payload.categories.slice() : categories,
             selected_category: (payload && payload.selected_category ? payload.selected_category : fallbackSlug || selectedCategory || '').toString(),
             items: Array.isArray(payload && payload.items) ? payload.items.slice() : [],
             total_missing: hasTotalMissing ? (parseInt(payload.total_missing, 10) || 0) : totalMissing
@@ -113,7 +76,7 @@
             const previousCategoryCount = Math.max(0, parseInt(afterSaveState.previousCategoryCount, 10) || 0);
             const nextCategoryCount = merged.items.length;
             updateCategoryCount(merged.selected_category, nextCategoryCount);
-            merged.categories = cloneDataset(categories) || [];
+            merged.categories = categories;
 
             if (!hasTotalMissing) {
                 merged.total_missing = Math.max(0, totalMissing - Math.max(0, previousCategoryCount - nextCategoryCount));
@@ -121,18 +84,6 @@
         }
 
         return merged;
-    }
-
-    if (selectedCategory) {
-        setCachedCategoryPayload(selectedCategory, {
-            wordset_id: wordsetId,
-            wordset_name: data.wordset_name || '',
-            ui_options: uiOptions,
-            categories: categories,
-            selected_category: selectedCategory,
-            items: items,
-            total_missing: data.total_missing || 0
-        });
     }
 
     function normalizeHostContainers() {
@@ -187,6 +138,7 @@
 
     function setBusy(nextBusy) {
         isBusy = !!nextBusy;
+        $card.prop('inert', isBusy).attr('aria-busy', String(isBusy));
         $saveBtn.prop('disabled', isBusy);
         $skipBtn.prop('disabled', isBusy);
         $reloadBtn.prop('disabled', isBusy);
@@ -254,8 +206,9 @@
         $totalNum.text(String(total));
     }
 
-    function buildSelectOptions(rows, selectedValue) {
+    function buildSelectOptions(rows, selectedValue, currentLabel) {
         const selected = (selectedValue || '').toString();
+        let selectedFound = false;
         let html = '<option value="">' + escapeHtml(t('none', 'None')) + '</option>';
         (Array.isArray(rows) ? rows : []).forEach(function (row) {
             const value = (row && row.value ? row.value : '').toString();
@@ -263,9 +216,13 @@
                 return;
             }
             const label = (row && row.label ? row.label : value).toString();
-            const isSelected = selected === value ? ' selected' : '';
-            html += '<option value="' + escapeHtml(value) + '"' + isSelected + '>' + escapeHtml(label) + '</option>';
+            const isSelected = selected === value;
+            selectedFound = selectedFound || isSelected;
+            html += '<option value="' + escapeHtml(value) + '"' + (isSelected ? ' selected' : '') + '>' + escapeHtml(label) + '</option>';
         });
+        if (selected && !selectedFound) {
+            html += '<option value="' + escapeHtml(selected) + '" selected>' + escapeHtml(currentLabel || selected) + '</option>';
+        }
         return html;
     }
 
@@ -342,18 +299,18 @@
             html += '</div>';
 
             html += '<div class="ll-editor-hub-field' + textMissingClass + '">';
-            html += '<label>' + escapeHtml(t('recording_text', 'Text')) + '</label>';
-            html += '<input type="text" data-recording-field="text" value="' + escapeHtml(textValue) + '" />';
+            html += '<label for="ll-editor-hub-recording-' + recId + '-text">' + escapeHtml(t('recording_text', 'Text')) + '</label>';
+            html += '<input type="text" id="ll-editor-hub-recording-' + recId + '-text" data-recording-field="text" value="' + escapeHtml(textValue) + '" />';
             html += '</div>';
 
             html += '<div class="ll-editor-hub-field' + translationMissingClass + '">';
-            html += '<label>' + escapeHtml(t('recording_translation', 'Translation')) + '</label>';
-            html += '<input type="text" data-recording-field="translation" value="' + escapeHtml(translationValue) + '" />';
+            html += '<label for="ll-editor-hub-recording-' + recId + '-translation">' + escapeHtml(t('recording_translation', 'Translation')) + '</label>';
+            html += '<input type="text" id="ll-editor-hub-recording-' + recId + '-translation" data-recording-field="translation" value="' + escapeHtml(translationValue) + '" />';
             html += '</div>';
 
             html += '<div class="ll-editor-hub-field' + ipaMissingClass + '">';
-            html += '<label>' + escapeHtml(t('recording_ipa', 'Pronunciation')) + '</label>';
-            html += '<input type="text" data-recording-field="ipa" value="' + escapeHtml(ipaValue) + '" />';
+            html += '<label for="ll-editor-hub-recording-' + recId + '-ipa">' + escapeHtml(t('recording_ipa', 'Pronunciation')) + '</label>';
+            html += '<input type="text" id="ll-editor-hub-recording-' + recId + '-ipa" data-recording-field="ipa" value="' + escapeHtml(ipaValue) + '" />';
             html += '</div>';
 
             html += '</div>';
@@ -451,63 +408,63 @@
         html += '<section class="ll-editor-hub-section">';
 
         html += '<div class="ll-editor-hub-field' + wordMissing + '">';
-        html += '<label>' + escapeHtml(t('word', 'Word')) + '</label>';
-        html += '<input type="text" data-word-field="word_text" value="' + escapeHtml(wordText) + '" />';
+        html += '<label for="ll-editor-hub-word-text">' + escapeHtml(t('word', 'Word')) + '</label>';
+        html += '<input type="text" id="ll-editor-hub-word-text" data-word-field="word_text" value="' + escapeHtml(wordText) + '" />';
         html += '</div>';
 
         html += '<div class="ll-editor-hub-field' + translationMissing + '">';
-        html += '<label>' + escapeHtml(t('translation', 'Translation')) + '</label>';
-        html += '<input type="text" data-word-field="word_translation" value="' + escapeHtml(wordTranslation) + '" />';
+        html += '<label for="ll-editor-hub-word-translation">' + escapeHtml(t('translation', 'Translation')) + '</label>';
+        html += '<input type="text" id="ll-editor-hub-word-translation" data-word-field="word_translation" value="' + escapeHtml(wordTranslation) + '" />';
         html += '</div>';
 
         html += '<div class="ll-editor-hub-field' + noteMissing + '">';
-        html += '<label>' + escapeHtml(t('note', 'Note')) + '</label>';
-        html += '<textarea rows="3" data-word-field="word_note">' + escapeHtml(wordNote) + '</textarea>';
+        html += '<label for="ll-editor-hub-word-note">' + escapeHtml(t('note', 'Note')) + '</label>';
+        html += '<textarea rows="3" id="ll-editor-hub-word-note" data-word-field="word_note">' + escapeHtml(wordNote) + '</textarea>';
         html += '</div>';
 
         if (answerOptionsTextOnly) {
             html += '<div class="ll-editor-hub-field">';
-            html += '<label>' + escapeHtml(t('wrong_answer_options', 'Wrong answer options (one per line)')) + '</label>';
-            html += '<textarea rows="4" dir="auto" data-word-field="specific_wrong_answer_texts">' + escapeHtml(wrongAnswerTexts) + '</textarea>';
+            html += '<label for="ll-editor-hub-specific-wrong-answer-texts">' + escapeHtml(t('wrong_answer_options', 'Wrong answer options (one per line)')) + '</label>';
+            html += '<textarea rows="4" dir="auto" id="ll-editor-hub-specific-wrong-answer-texts" data-word-field="specific_wrong_answer_texts">' + escapeHtml(wrongAnswerTexts) + '</textarea>';
             html += '</div>';
         }
 
         html += '<div class="ll-editor-hub-field' + dictMissing + '">';
-        html += '<label>' + escapeHtml(t('dictionary_entry', 'Dictionary entry')) + '</label>';
-        html += '<input type="text" data-word-field="dictionary_entry_lookup" value="' + escapeHtml(dictTitle) + '" placeholder="' + escapeHtml(t('dictionary_placeholder', 'Type to select or create dictionary entry')) + '" autocomplete="off" />';
+        html += '<label for="ll-editor-hub-dictionary-entry-lookup">' + escapeHtml(t('dictionary_entry', 'Dictionary entry')) + '</label>';
+        html += '<input type="text" id="ll-editor-hub-dictionary-entry-lookup" data-word-field="dictionary_entry_lookup" value="' + escapeHtml(dictTitle) + '" placeholder="' + escapeHtml(t('dictionary_placeholder', 'Type to select or create dictionary entry')) + '" autocomplete="off" />';
         html += '<input type="hidden" data-word-field="dictionary_entry_id" value="' + escapeHtml(dictId) + '" />';
         html += '</div>';
 
         html += '<div class="ll-editor-hub-field' + posMissing + '">';
-        html += '<label>' + escapeHtml(t('part_of_speech', 'Part of speech')) + '</label>';
-        html += '<select data-word-field="part_of_speech">' + buildSelectOptions(uiOptions.part_of_speech || [], posSlug) + '</select>';
+        html += '<label for="ll-editor-hub-part-of-speech">' + escapeHtml(t('part_of_speech', 'Part of speech')) + '</label>';
+        html += '<select id="ll-editor-hub-part-of-speech" data-word-field="part_of_speech">' + buildSelectOptions(uiOptions.part_of_speech || [], posSlug, itemFieldValue(item, 'part_of_speech.label')) + '</select>';
         html += '</div>';
 
         if (uiOptions.flags && uiOptions.flags.gender) {
             html += '<div class="ll-editor-hub-field ll-editor-hub-field--noun' + genderMissing + '" data-field-wrap="grammatical_gender">';
-            html += '<label>' + escapeHtml(t('gender', 'Gender')) + '</label>';
-            html += '<select data-word-field="grammatical_gender">' + buildSelectOptions(uiOptions.gender || [], genderValue) + '</select>';
+            html += '<label for="ll-editor-hub-grammatical-gender">' + escapeHtml(t('gender', 'Gender')) + '</label>';
+            html += '<select id="ll-editor-hub-grammatical-gender" data-word-field="grammatical_gender">' + buildSelectOptions(uiOptions.gender || [], genderValue, itemFieldValue(item, 'grammatical_gender.label')) + '</select>';
             html += '</div>';
         }
 
         if (uiOptions.flags && uiOptions.flags.plurality) {
             html += '<div class="ll-editor-hub-field ll-editor-hub-field--noun' + pluralityMissing + '" data-field-wrap="grammatical_plurality">';
-            html += '<label>' + escapeHtml(t('plurality', 'Plurality')) + '</label>';
-            html += '<select data-word-field="grammatical_plurality">' + buildSelectOptions(uiOptions.plurality || [], pluralityValue) + '</select>';
+            html += '<label for="ll-editor-hub-grammatical-plurality">' + escapeHtml(t('plurality', 'Plurality')) + '</label>';
+            html += '<select id="ll-editor-hub-grammatical-plurality" data-word-field="grammatical_plurality">' + buildSelectOptions(uiOptions.plurality || [], pluralityValue, itemFieldValue(item, 'grammatical_plurality.label')) + '</select>';
             html += '</div>';
         }
 
         if (uiOptions.flags && uiOptions.flags.verb_tense) {
             html += '<div class="ll-editor-hub-field ll-editor-hub-field--verb' + verbTenseMissing + '" data-field-wrap="verb_tense">';
-            html += '<label>' + escapeHtml(t('verb_tense', 'Verb tense')) + '</label>';
-            html += '<select data-word-field="verb_tense">' + buildSelectOptions(uiOptions.verb_tense || [], verbTenseValue) + '</select>';
+            html += '<label for="ll-editor-hub-verb-tense">' + escapeHtml(t('verb_tense', 'Verb tense')) + '</label>';
+            html += '<select id="ll-editor-hub-verb-tense" data-word-field="verb_tense">' + buildSelectOptions(uiOptions.verb_tense || [], verbTenseValue, itemFieldValue(item, 'verb_tense.label')) + '</select>';
             html += '</div>';
         }
 
         if (uiOptions.flags && uiOptions.flags.verb_mood) {
             html += '<div class="ll-editor-hub-field ll-editor-hub-field--verb' + verbMoodMissing + '" data-field-wrap="verb_mood">';
-            html += '<label>' + escapeHtml(t('verb_mood', 'Verb mood')) + '</label>';
-            html += '<select data-word-field="verb_mood">' + buildSelectOptions(uiOptions.verb_mood || [], verbMoodValue) + '</select>';
+            html += '<label for="ll-editor-hub-verb-mood">' + escapeHtml(t('verb_mood', 'Verb mood')) + '</label>';
+            html += '<select id="ll-editor-hub-verb-mood" data-word-field="verb_mood">' + buildSelectOptions(uiOptions.verb_mood || [], verbMoodValue, itemFieldValue(item, 'verb_mood.label')) + '</select>';
             html += '</div>';
         }
 
@@ -547,7 +504,6 @@
                 $select.prop('disabled', false);
             } else {
                 $wrap.addClass('is-hidden');
-                $select.val('');
                 $select.prop('disabled', true);
             }
         });
@@ -560,7 +516,6 @@
                 $select.prop('disabled', false);
             } else {
                 $wrap.addClass('is-hidden');
-                $select.val('');
                 $select.prop('disabled', true);
             }
         });
@@ -683,10 +638,10 @@
             dictionary_entry_id: dictionaryEntryId,
             dictionary_entry_title: dictionaryEntryTitle,
             part_of_speech: ($card.find('[data-word-field="part_of_speech"]').val() || '').toString(),
-            grammatical_gender: ($card.find('[data-word-field="grammatical_gender"]').val() || '').toString(),
-            grammatical_plurality: ($card.find('[data-word-field="grammatical_plurality"]').val() || '').toString(),
-            verb_tense: ($card.find('[data-word-field="verb_tense"]').val() || '').toString(),
-            verb_mood: ($card.find('[data-word-field="verb_mood"]').val() || '').toString(),
+            grammatical_gender: ($card.find('[data-word-field="grammatical_gender"]:enabled').val() || '').toString(),
+            grammatical_plurality: ($card.find('[data-word-field="grammatical_plurality"]:enabled').val() || '').toString(),
+            verb_tense: ($card.find('[data-word-field="verb_tense"]:enabled').val() || '').toString(),
+            verb_mood: ($card.find('[data-word-field="verb_mood"]:enabled').val() || '').toString(),
             recordings: JSON.stringify(recordings)
         };
 
@@ -721,9 +676,7 @@
             return (row && row.slug ? row.slug : '').toString();
         }).filter(Boolean);
 
-        if (!selectedCategory || availableSlugs.indexOf(selectedCategory) === -1) {
-            selectedCategory = (payload && payload.selected_category ? payload.selected_category : '').toString();
-        }
+        selectedCategory = (payload && payload.selected_category ? payload.selected_category : selectedCategory).toString();
         if (!selectedCategory || availableSlugs.indexOf(selectedCategory) === -1) {
             selectedCategory = availableSlugs[0] || '';
         }
@@ -773,20 +726,18 @@
 
     function loadCategory(categorySlug, preferredIndex, afterSaveState, forceRefresh) {
         const slug = (categorySlug || '').toString();
-        const useCache = !forceRefresh;
-        const cachedPayload = useCache ? getCachedCategoryPayload(slug) : null;
-
-        if (cachedPayload) {
+        if (!forceRefresh && categoryCache.has(slug)) {
+            const cachedItems = categoryCache.get(slug);
             let resolvedPreferredIndex = preferredIndex;
             if (afterSaveState && typeof afterSaveState === 'object') {
                 resolvedPreferredIndex = resolvePreferredIndexAfterSave(
-                    cachedPayload.items,
+                    cachedItems,
                     afterSaveState.savedWordId,
                     afterSaveState.previousIndex
                 );
             }
 
-            applyDataset(cachedPayload, resolvedPreferredIndex);
+            applyDataset({ selected_category: slug, items: cachedItems }, resolvedPreferredIndex);
             if (!Array.isArray(items) || !items.length) {
                 setStatus(t('no_items', 'No missing items in this category.'), 'info');
             } else {
@@ -798,22 +749,26 @@
         setBusy(true);
         setStatus(t('loading', 'Loading…'), 'info');
 
-        $.post(ajaxUrl, {
-            action: 'll_get_editor_hub_items',
-            nonce: nonce,
-            wordset_id: wordsetId,
-            category: slug,
-            include_catalog: '0'
+        $.ajax({
+            url: ajaxUrl,
+            method: 'POST',
+            timeout: 30000,
+            data: {
+                action: 'll_get_editor_hub_items',
+                nonce: nonce,
+                wordset_id: wordsetId,
+                category: slug,
+                include_catalog: '0'
+            }
         }).done(function (res) {
-            if (!res || res.success !== true || !res.data) {
+            if (!res || res.success !== true || !res.data || !Array.isArray(res.data.items)) {
                 setStatus(t('load_error', 'Unable to load missing items.'), 'error');
                 return;
             }
 
             const responseSlug = (res.data.selected_category || slug || '').toString();
             const mergedPayload = mergeDatasetPayload(res.data, responseSlug, afterSaveState);
-            setCachedCategoryPayload(responseSlug, mergedPayload);
-            selectedCategory = (mergedPayload.selected_category || slug || '').toString();
+            categoryCache.set(responseSlug, mergedPayload.items);
             let resolvedPreferredIndex = preferredIndex;
             if (afterSaveState && typeof afterSaveState === 'object') {
                 resolvedPreferredIndex = resolvePreferredIndexAfterSave(
@@ -823,7 +778,6 @@
                 );
             }
             applyDataset(mergedPayload, resolvedPreferredIndex);
-            syncCachedCatalogState();
 
             if (!Array.isArray(items) || !items.length) {
                 setStatus(t('no_items', 'No missing items in this category.'), 'info');
@@ -833,6 +787,7 @@
         }).fail(function () {
             setStatus(t('load_error', 'Unable to load missing items.'), 'error');
         }).always(function () {
+            $categorySelect.val(selectedCategory);
             setBusy(false);
         });
     }
@@ -852,8 +807,8 @@
         setBusy(true);
         setStatus(t('saving', 'Saving…'), 'info');
 
-        $.post(ajaxUrl, payload).done(function (res) {
-            if (!res || res.success !== true) {
+        $.ajax({ url: ajaxUrl, method: 'POST', data: payload, dataType: 'json', timeout: 60000 }).done(function (res) {
+            if (!res || res.success !== true || Number(res.data?.word_id) !== savedWordId) {
                 setStatus(t('save_error', 'Unable to save changes.'), 'error');
                 setBusy(false);
                 return;
@@ -895,9 +850,8 @@
     });
 
     $categorySelect.on('change', function () {
-        selectedCategory = ($(this).val() || '').toString();
-        currentIndex = 0;
-        loadCategory(selectedCategory, currentIndex);
+        if (isBusy) return;
+        loadCategory(($(this).val() || '').toString(), 0);
     });
 
     $card.on('change', '[data-word-field="part_of_speech"]', function () {

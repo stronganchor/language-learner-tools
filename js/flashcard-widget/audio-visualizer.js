@@ -13,13 +13,15 @@
     let container = null;
     let bars = [];
     let rafId = null;
-    let audioContext = null;
+    let audioContext = namespace.pendingVisualizerContext || null;
+    delete namespace.pendingVisualizerContext;
     let meterContext = null;
     let analyser = null;
     let analyserData = null;
     let timeDomainData = null;
     let analyserConnected = false;
     let currentAudio = null;
+    let playbackGeneration = 0;
     let barLevels = [];
     let zeroEnergyFrames = 0;
     let noiseGateOpen = false;
@@ -316,6 +318,7 @@
     }
 
     function detachAudioEvents() {
+        playbackGeneration++;
         if (!currentAudio) return;
         currentAudio.removeEventListener('play', handlePlaying);
         currentAudio.removeEventListener('pause', handlePause);
@@ -326,6 +329,12 @@
     }
 
     function handlePlaying() {
+        const audio = currentAudio;
+        const generation = ++playbackGeneration;
+        const isCurrentPlayback = function () {
+            return generation === playbackGeneration && currentAudio === audio
+                && audio && !audio.paused && !audio.ended;
+        };
         revealVisualizer();
         const el = getContainer();
         if (el) {
@@ -339,6 +348,7 @@
         }
 
         const startIfRunning = function () {
+            if (!isCurrentPlayback()) return;
             if (isContextRunning()) {
                 activateJS();
                 startLoop();
@@ -349,7 +359,7 @@
 
         if (audioContext.state === 'suspended') {
             audioContext.resume().then(startIfRunning).catch(function () {
-                activateFallback();
+                if (isCurrentPlayback()) activateFallback();
             });
         } else {
             startIfRunning();
@@ -357,6 +367,7 @@
     }
 
     function handlePause() {
+        playbackGeneration++;
         if (!currentAudio) return;
         if (currentAudio.ended || (currentAudio.duration && Math.abs(currentAudio.currentTime - currentAudio.duration) < 0.05)) {
             handleEnded();

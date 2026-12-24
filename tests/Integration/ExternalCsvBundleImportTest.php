@@ -1184,10 +1184,7 @@ final class ExternalCsvBundleImportTest extends LL_Tools_TestCase
             $this->markTestSkipped('Could not encode test CSV to Windows-1255.');
         }
 
-        $decoded_probe = ll_tools_import_convert_external_csv_bytes_to_utf8($encoded_csv);
-        if ($decoded_probe === '' || strpos($decoded_probe, 'שלום') === false) {
-            $this->markTestSkipped('Runtime encoding libraries do not round-trip this non-UTF Hebrew sample reliably.');
-        }
+        $this->assertSame($utf8_csv, ll_tools_import_convert_external_csv_bytes_to_utf8($encoded_csv));
 
         $zip_path = $this->createExternalZip([
             'hebrew-text.csv' => $encoded_csv,
@@ -1225,6 +1222,22 @@ final class ExternalCsvBundleImportTest extends LL_Tools_TestCase
         } finally {
             @unlink($zip_path);
         }
+    }
+
+    public function test_csv_decoding_distinguishes_wide_headers_hebrew_and_western_text(): void
+    {
+        if (!function_exists('mb_convert_encoding') && !function_exists('iconv')) {
+            $this->markTestSkipped('CSV transcoding requires mbstring or iconv.');
+        }
+        $header = "quiz,prompt_text\n";
+        foreach (['UTF-16LE', 'UTF-16BE', 'UTF-32LE', 'UTF-32BE'] as $encoding) {
+            $csv = $header . "fruit,apple\n";
+            $wide = function_exists('mb_convert_encoding') ? mb_convert_encoding($csv, $encoding, 'UTF-8') : iconv('UTF-8', $encoding, $csv);
+            $this->assertSame($csv, ll_tools_import_convert_external_csv_bytes_to_utf8($wide), $encoding);
+        }
+        $this->assertSame($header . "café,piñata €\n", ll_tools_import_convert_external_csv_bytes_to_utf8($header . "caf\xE9,pi\xF1ata \x80\n"));
+        $long_header = $header . str_repeat("category,ascii\n", 5000);
+        $this->assertSame($long_header . "word,שלום\n", ll_tools_import_convert_external_csv_bytes_to_utf8($long_header . "word,\xF9\xEC\xE5\xED\n"));
     }
 
     public function test_preview_accepts_utf16le_hebrew_text_to_text_csv(): void

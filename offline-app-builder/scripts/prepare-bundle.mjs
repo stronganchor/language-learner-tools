@@ -3,6 +3,7 @@ import path from 'node:path';
 import process from 'node:process';
 import AdmZip from 'adm-zip';
 import { fileURLToPath } from 'node:url';
+import { normalizeInputPath } from './input-path.mjs';
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const ROOT_DIR = path.resolve(path.dirname(SCRIPT_PATH), '..');
@@ -15,47 +16,33 @@ export const DEFAULT_ARCHIVE_LIMITS = Object.freeze({
 });
 const HARD_MAX_ARCHIVE_BYTES = 4 * 1024 * 1024 * 1024;
 
-function repairOfflineShellIndexHtml(webRoot) {
+export function repairOfflineShellIndexHtml(webRoot) {
   const indexPath = path.join(webRoot, 'index.html');
   if (!fs.existsSync(indexPath)) {
     return;
   }
 
   const original = fs.readFileSync(indexPath, 'utf8');
-  const repaired = original
+  let repaired = original
     .replace(/(src=|href=)"https?:\/\/\.\//g, '$1"./')
     .replace(/(src=|href=)'https?:\/\/\.\//g, "$1'./");
+
+  // Earlier exports initialized widget globals in the launcher, after the
+  // options and audio modules had already read them during script evaluation.
+  const dataScript = /<script\s+src=["']\.\/data\/offline-data\.js["']\s*>\s*<\/script>/i.exec(repaired);
+  const widgetStart = repaired.search(/<script\s+src=["']\.\/plugin\/js\/flashcard-widget\//i);
+  if (dataScript && widgetStart > dataScript.index) {
+    const afterData = dataScript.index + dataScript[0].length;
+    if (!/\bllToolsFlashcardsData\s*=/.test(repaired.slice(afterData, widgetStart))) {
+      const initialization = '\n<script>window.llToolsFlashcardsData = window.llToolsOfflineData.flashcards || {};\n'
+        + 'window.llToolsFlashcardsMessages = window.llToolsOfflineData.messages || {};</script>';
+      repaired = repaired.slice(0, afterData) + initialization + repaired.slice(afterData);
+    }
+  }
 
   if (repaired !== original) {
     fs.writeFileSync(indexPath, repaired, 'utf8');
   }
-}
-
-function normalizeInputPath(inputPath) {
-  const raw = String(inputPath || '');
-  if (!raw) {
-    return raw;
-  }
-
-  if (process.platform === 'win32') {
-    const wslMatch = raw.match(/^\/mnt\/([a-z])\/(.*)$/i);
-    if (!wslMatch) {
-      return raw;
-    }
-
-    const driveLetter = wslMatch[1].toUpperCase();
-    const relativePath = wslMatch[2].replace(/\//g, '\\');
-    return `${driveLetter}:\\${relativePath}`;
-  }
-
-  const windowsMatch = raw.match(/^([a-z]):[\\/](.*)$/i);
-  if (!windowsMatch) {
-    return raw;
-  }
-
-  const driveLetter = windowsMatch[1].toLowerCase();
-  const relativePath = windowsMatch[2].replace(/\\/g, '/');
-  return `/mnt/${driveLetter}/${relativePath}`;
 }
 
 export function sanitizeSegment(value, fallback = 'app') {
@@ -75,9 +62,25 @@ export function sanitizeSegment(value, fallback = 'app') {
       if (!trimmed) {
         return fallback;
       }
-      return /^[a-z_]/.test(trimmed) ? trimmed : `app${trimmed}`;
+      return /^[a-z]/.test(trimmed) ? trimmed : `app${trimmed}`;
     })
     .join('.');
+}
+
+export function resolveAndroidApplicationId(manifest) {
+  const sanitized = sanitizeSegment(manifest?.android?.appId, 'com.lltools.offline.app');
+  return sanitized.includes('.') ? sanitized : `com.lltools.offline.${sanitized}`;
+}
+
+export function resolveAndroidVersionCode(manifest) {
+  const value = manifest?.app?.versionCode;
+  if (value == null || value === '') return 1;
+  const digits = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
+  const code = Number(digits);
+  if (!/^\d+$/.test(digits) || !Number.isInteger(code) || code < 1 || code > 2147483647) {
+    throw new Error('Android versionCode must be an integer from 1 to 2147483647.');
+  }
+  return code;
 }
 
 function readManifest(bundleRoot) {
@@ -89,6 +92,7 @@ function readManifest(bundleRoot) {
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
     throw new Error(`Invalid bundle-manifest.json in ${bundleRoot}`);
   }
+  resolveAndroidVersionCode(manifest);
   return manifest;
 }
 
@@ -180,7 +184,7 @@ export function validateArchiveEntries(zip, destinationRoot, limits = {}) {
 
 export function buildCapacitorConfig(manifest, options = {}) {
   const includeSigning = options.includeSigning === true;
-  const appId = sanitizeSegment(manifest?.android?.appId, 'com.lltools.offline.app');
+  const appId = resolveAndroidApplicationId(manifest);
   const appName = String(manifest?.app?.name || 'LL Tools Offline Quiz');
   const config = {
     appId,
@@ -205,6 +209,7 @@ export function buildCapacitorConfig(manifest, options = {}) {
       keystorePassword,
       keystoreAlias,
       keystoreAliasPassword,
+      signingType: 'apksigner',
       releaseType: 'APK'
     };
   }
@@ -215,29 +220,33 @@ export function buildCapacitorConfig(manifest, options = {}) {
 export function writeCapacitorConfig(manifest, options = {}) {
   const config = buildCapacitorConfig(manifest, options);
   fs.writeJsonSync(CAPACITOR_CONFIG_PATH, config, { spaces: 2 });
+  return config;
 }
 
-function pathContains(parent, candidate) {
+export function pathContains(parent, candidate) {
   const normalize = (value) => process.platform === 'win32' ? value.toLowerCase() : value;
   const base = normalize(path.resolve(parent));
   const target = normalize(path.resolve(candidate));
   return target === base || target.startsWith(`${base}${path.sep}`);
 }
 
-function canonicalPath(candidate) {
+export function canonicalPath(candidate) {
   if (fs.existsSync(candidate)) {
     return fs.realpathSync(candidate);
   }
   return path.join(canonicalPath(path.dirname(candidate)), path.basename(candidate));
 }
 
-// Publish only fully prepared replacements. Keep the previous three outputs
+// Publish only fully prepared replacements. Keep the previous outputs
 // until every rename succeeds, and restore them together if publication fails.
-function publishPreparedBundle(stageDir, replacements) {
+export function publishPreparedBundle(stageDir, replacements) {
   const moved = [];
   try {
-    for (const [index, { source, target }] of replacements.entries()) {
-      const backup = path.join(stageDir, `previous-${index}`);
+    for (const [index, replacement] of replacements.entries()) {
+      const { source, target } = replacement;
+      // An output ZIP may live on another volume. Its staged replacement and
+      // backup must stay beside that destination so publication uses renames.
+      const backup = replacement.backup || path.join(stageDir, `previous-${index}`);
       const entry = { source, target, backup, backedUp: false, installed: false };
       moved.push(entry);
       if (fs.existsSync(target)) {
@@ -264,10 +273,27 @@ function publishPreparedBundle(stageDir, replacements) {
     if (rollbackError) {
       // Retain backups if the filesystem also refuses restoration.
       error.preserveStage = true;
-      error.message += ` Previous preparation backups remain in ${stageDir}: ${rollbackError.message}`;
+      const backupPaths = moved.filter((entry) => entry.backedUp && fs.existsSync(entry.backup)).map((entry) => entry.backup);
+      error.message += ` Previous preparation backups remain in ${stageDir}: ${rollbackError.message}. Backup paths: ${backupPaths.join(', ')}`;
     }
     throw error;
   }
+}
+
+export function assertBundleInputOutsideWorkspace(resolvedInput, rootDir, sourceLabel = 'source bundle') {
+  const inputStats = fs.statSync(resolvedInput);
+  const inputReal = canonicalPath(resolvedInput);
+  const workspaceReal = canonicalPath(path.join(rootDir, 'workspace'));
+  const preparedOutputs = [
+    path.join(rootDir, 'workspace', 'bundle'),
+    path.join(rootDir, 'workspace', 'bundle-state.json'),
+    path.join(rootDir, 'capacitor.config.json'),
+  ];
+  if (preparedOutputs.some((output) => pathContains(canonicalPath(output), inputReal))
+      || (inputStats.isDirectory() && pathContains(inputReal, workspaceReal))) {
+    throw new Error(`Keep the ${sourceLabel} outside the prepared bundle, state, configuration and workspace ancestors.`);
+  }
+  return inputStats;
 }
 
 export function prepareBundle(inputPath, options = {}) {
@@ -283,20 +309,13 @@ export function prepareBundle(inputPath, options = {}) {
     throw new Error(`Bundle input not found: ${resolvedInput}`);
   }
 
-  const inputStats = fs.statSync(resolvedInput);
   // A separate root also lets callers prepare independent builder workspaces.
   const rootDir = path.resolve(options.rootDir || ROOT_DIR);
+  const inputStats = assertBundleInputOutsideWorkspace(resolvedInput, rootDir);
   const workspaceDir = path.join(rootDir, 'workspace');
   const bundleDir = path.join(workspaceDir, 'bundle');
   const statePath = path.join(workspaceDir, 'bundle-state.json');
   const configPath = path.join(rootDir, 'capacitor.config.json');
-  const inputReal = canonicalPath(resolvedInput);
-  const bundleReal = canonicalPath(bundleDir);
-  const workspaceReal = canonicalPath(workspaceDir);
-  if (pathContains(bundleReal, inputReal)
-      || (inputStats.isDirectory() && pathContains(inputReal, workspaceReal))) {
-    throw new Error('Keep the source bundle outside the prepared bundle and its workspace ancestors.');
-  }
   const archiveLimits = options?.archiveLimits && typeof options.archiveLimits === 'object'
     ? options.archiveLimits
     : {};

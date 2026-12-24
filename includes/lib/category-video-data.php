@@ -1,7 +1,6 @@
 <?php
 /** Read-only, bounded category media adapter for the browser video maker. */
 if (!defined('WPINC')) { die; }
-
 require_once __DIR__ . '/complete-source-reads.php';
 
 function ll_tools_category_video_error(string $code = 'read_failed', int $status = 503): WP_Error {
@@ -41,7 +40,16 @@ function ll_tools_category_video_validate_scope(int $wordset_id, int $category_i
     return true;
 }
 
-/** Use the same first positive metadata row, or legacy author, for every speaker read. */
+/** Fixed-size taxonomy/user-ID pages, without hydrating the vocabulary catalog. */
+function ll_tools_category_video_get_sources(int $wordset_id = 0, int $category_id = 0, int $cursor = 0) {
+    if (!ll_tools_category_video_can_access()) { return ll_tools_category_video_error('forbidden', 403); }
+    return ll_tools_with_complete_source_reads(
+        static fn() => ll_tools_category_video_read_sources($wordset_id, $category_id, $cursor),
+        static fn() => ll_tools_category_video_error()
+    );
+}
+
+/** One attribution rule for source discovery, filtering and returned media. */
 function ll_tools_category_video_speaker_sql(): string {
     global $wpdb;
     return "COALESCE((SELECT CAST(sm.meta_value AS UNSIGNED) FROM {$wpdb->postmeta} sm
@@ -50,22 +58,12 @@ function ll_tools_category_video_speaker_sql(): string {
         ORDER BY sm.meta_id ASC LIMIT 1), a.post_author)";
 }
 
-/** Fixed-size taxonomy/user-ID pages, without hydrating the vocabulary catalog. */
-function ll_tools_category_video_get_sources(int $wordset_id = 0, int $category_id = 0, int $cursor = 0) {
+function ll_tools_category_video_read_sources(int $wordset_id, int $category_id, int $cursor) {
+    global $wpdb;
     if (!ll_tools_category_video_can_access()) { return ll_tools_category_video_error('forbidden', 403); }
     if ($wordset_id < 0 || $category_id < 0 || $cursor < 0 || (!$wordset_id && $category_id)) {
         return ll_tools_category_video_error('invalid_scope', 400);
     }
-    return ll_tools_with_complete_source_reads(
-        static function () use ($wordset_id, $category_id, $cursor) {
-            return ll_tools_category_video_read_sources($wordset_id, $category_id, $cursor);
-        },
-        'll_tools_category_video_error'
-    );
-}
-
-function ll_tools_category_video_read_sources(int $wordset_id, int $category_id, int $cursor) {
-    global $wpdb;
     $limit = 100;
     if ($wordset_id) {
         $access = ll_tools_category_video_validate_scope($wordset_id, $category_id);
@@ -88,32 +86,38 @@ function ll_tools_category_video_read_sources(int $wordset_id, int $category_id,
             ORDER BY t.term_id ASC LIMIT %d", $cursor, $wordset_id, $limit + 1);
         $key = 'categories';
     } else {
+        // Group before applying the cursor so the metadata lookup runs once
+        // per matching recording. Fetch only names for this page of speakers.
         $speaker_sql = ll_tools_category_video_speaker_sql();
-        $sql = $wpdb->prepare("SELECT DISTINCT {$speaker_sql} AS id FROM {$wpdb->posts} a
-            INNER JOIN {$wpdb->posts} w ON w.ID = a.post_parent
-            WHERE a.post_type = 'word_audio' AND a.post_status = 'publish' AND w.post_type = 'words' AND w.post_status = 'publish'
-            AND w.post_password = '' AND a.post_password = ''
-            AND EXISTS (SELECT 1 FROM {$wpdb->term_relationships} tr INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
-                WHERE tr.object_id = w.ID AND tt.taxonomy = 'wordset' AND tt.term_id = %d)
-            AND EXISTS (SELECT 1 FROM {$wpdb->term_relationships} tr INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
-                WHERE tr.object_id = w.ID AND tt.taxonomy = 'word-category' AND tt.term_id = %d)
-            AND EXISTS (SELECT 1 FROM {$wpdb->term_relationships} tr INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
-                INNER JOIN {$wpdb->terms} t ON t.term_id = tt.term_id WHERE tr.object_id = a.ID AND tt.taxonomy = 'recording_type' AND t.slug = 'isolation')
-            HAVING id > %d ORDER BY id ASC LIMIT %d", $wordset_id, $category_id, $cursor, $limit + 1);
+        $sql = $wpdb->prepare("SELECT speakers.speaker_id AS id, u.display_name FROM (
+                SELECT {$speaker_sql} AS speaker_id FROM {$wpdb->posts} a
+                INNER JOIN {$wpdb->posts} w ON w.ID = a.post_parent
+                WHERE a.post_type = 'word_audio' AND a.post_status = 'publish' AND w.post_type = 'words' AND w.post_status = 'publish'
+                AND w.post_password = '' AND a.post_password = ''
+                AND EXISTS (SELECT 1 FROM {$wpdb->term_relationships} tr INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
+                    WHERE tr.object_id = w.ID AND tt.taxonomy = 'wordset' AND tt.term_id = %d)
+                AND EXISTS (SELECT 1 FROM {$wpdb->term_relationships} tr INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
+                    WHERE tr.object_id = w.ID AND tt.taxonomy = 'word-category' AND tt.term_id = %d)
+                AND EXISTS (SELECT 1 FROM {$wpdb->term_relationships} tr INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
+                    INNER JOIN {$wpdb->terms} t ON t.term_id = tt.term_id WHERE tr.object_id = a.ID AND tt.taxonomy = 'recording_type' AND t.slug = 'isolation')
+                GROUP BY speaker_id HAVING speaker_id > %d ORDER BY speaker_id ASC LIMIT %d
+            ) speakers LEFT JOIN {$wpdb->users} u ON u.ID = speakers.speaker_id
+            ORDER BY speakers.speaker_id ASC", $wordset_id, $category_id, $cursor, $limit + 1);
         $key = 'speakers';
     }
     $rows = $wpdb->get_results($sql, ARRAY_A);
     if ($wpdb->last_error !== '' || !is_array($rows)) { return ll_tools_category_video_error(); }
     $has_more = count($rows) > $limit;
     $rows = array_slice($rows, 0, $limit);
+    if ($key !== 'speakers' && $rows !== []) {
+        _prime_term_caches(array_map('intval', array_column($rows, 'id')), true);
+        if ($wpdb->last_error !== '') { return ll_tools_category_video_error(); }
+    }
     $output = [];
     foreach ($rows as $row) {
         $cursor = (int) $row['id'];
         if ($key === 'speakers') {
-            $wpdb->last_error = '';
-            $user = get_userdata($cursor);
-            if ($wpdb->last_error !== '') { return ll_tools_category_video_error(); }
-            $output[] = ['id' => $cursor, 'name' => $user instanceof WP_User ? $user->display_name : sprintf(__('Speaker %d', 'll-tools-text-domain'), $cursor)];
+            $output[] = ['id' => $cursor, 'name' => $row['display_name'] ?? sprintf(__('Speaker %d', 'll-tools-text-domain'), $cursor)];
             continue;
         }
         $access = $key === 'wordsets'

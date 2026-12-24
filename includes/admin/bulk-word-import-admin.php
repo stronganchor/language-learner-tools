@@ -76,7 +76,8 @@ function ll_tools_bulk_word_import_prepare_selectable_category_terms(array $cate
     return $categories;
 }
 
-function ll_tools_bulk_word_import_get_selectable_categories(int $wordset_id): array {
+function ll_tools_bulk_word_import_get_selectable_categories(int $wordset_id, ?bool &$complete = null): array {
+    $complete = true;
     $wordset_id = (int) $wordset_id;
     $owner_meta_key = defined('LL_TOOLS_CATEGORY_WORDSET_OWNER_META_KEY')
         ? (string) LL_TOOLS_CATEGORY_WORDSET_OWNER_META_KEY
@@ -100,7 +101,8 @@ function ll_tools_bulk_word_import_get_selectable_categories(int $wordset_id): a
             'order'      => 'ASC',
         ]);
 
-        return is_wp_error($categories)
+        $complete = !is_wp_error($categories);
+        return !$complete
             ? []
             : ll_tools_bulk_word_import_prepare_selectable_category_terms((array) $categories, $wordset_id);
     }
@@ -125,15 +127,16 @@ function ll_tools_bulk_word_import_get_selectable_categories(int $wordset_id): a
         ],
     ]);
 
-    return is_wp_error($categories)
+    $complete = !is_wp_error($categories);
+    return !$complete
         ? []
         : ll_tools_bulk_word_import_prepare_selectable_category_terms((array) $categories);
 }
 
-function ll_tools_bulk_word_import_get_selectable_category_rows(int $wordset_id): array {
+function ll_tools_bulk_word_import_get_selectable_category_rows(int $wordset_id, ?bool &$complete = null): array {
     $rows = [];
 
-    foreach (ll_tools_bulk_word_import_get_selectable_categories($wordset_id) as $term) {
+    foreach (ll_tools_bulk_word_import_get_selectable_categories($wordset_id, $complete) as $term) {
         $label = $wordset_id > 0 && function_exists('ll_tools_get_category_display_name')
             ? (string) ll_tools_get_category_display_name($term, ['wordset_ids' => [$wordset_id]])
             : (function_exists('ll_tools_get_category_admin_selection_label')
@@ -149,39 +152,86 @@ function ll_tools_bulk_word_import_get_selectable_category_rows(int $wordset_id)
     return $rows;
 }
 
+function ll_tools_import_wordset_is_selectable(int $wordset_id): bool {
+    if ($wordset_id === 0) {
+        return true;
+    }
+    $term = get_term($wordset_id, 'wordset');
+    return $term instanceof WP_Term && ll_tools_user_can_view_wordset($term);
+}
+
+function ll_tools_import_get_selectable_wordsets(): array {
+    $terms = get_terms(['taxonomy' => 'wordset', 'hide_empty' => false, 'orderby' => 'name', 'order' => 'ASC']);
+    return is_wp_error($terms) ? [] : array_values(array_filter($terms, 'll_tools_user_can_view_wordset'));
+}
+
+function ll_tools_bulk_word_import_read_category_choices(int $wordset_id) {
+    $unavailable = static function () {
+        return new WP_Error('categories_unavailable', __('Could not load categories.', 'll-tools-text-domain'), ['status' => 503]);
+    };
+    return ll_tools_with_complete_source_reads(static function () use ($wordset_id, $unavailable) {
+        if (!ll_tools_import_wordset_is_selectable($wordset_id)) {
+            return new WP_Error('invalid_wordset', __('Select a valid word set you can access.', 'll-tools-text-domain'), ['status' => 400]);
+        }
+        $complete = true;
+        $rows = ll_tools_bulk_word_import_get_selectable_category_rows($wordset_id, $complete);
+        return $complete ? $rows : $unavailable();
+    }, $unavailable);
+}
+
+function ll_tools_ajax_bulk_word_import_categories(): void {
+    $prompt_import = current_action() === 'wp_ajax_ll_tools_prompt_audio_import_categories';
+    if (!($prompt_import ? ll_tools_current_user_can_prompt_audio_import() : ll_tools_current_user_can_bulk_word_import())) {
+        wp_send_json_error(['message' => __('Permission denied.', 'll-tools-text-domain')], 403);
+    }
+    check_ajax_referer($prompt_import ? 'll_tools_prompt_audio_import_categories' : 'll_tools_bulk_word_import_categories', 'nonce');
+    $scope = $_POST['wordset_id'] ?? null;
+    if (!is_scalar($scope) || !ctype_digit((string) $scope)) {
+        wp_send_json_error(['message' => __('Select a valid word set.', 'll-tools-text-domain')], 400);
+    }
+    $wordset_id = (int) $scope;
+    $rows = ll_tools_bulk_word_import_read_category_choices($wordset_id);
+    if (is_wp_error($rows)) {
+        wp_send_json_error(['message' => $rows->get_error_message()], (int) $rows->get_error_data()['status']);
+    }
+    wp_send_json_success(['wordset_id' => $wordset_id, 'categories' => $rows]);
+}
+add_action('wp_ajax_ll_tools_bulk_word_import_categories', 'll_tools_ajax_bulk_word_import_categories');
+add_action('wp_ajax_ll_tools_prompt_audio_import_categories', 'll_tools_ajax_bulk_word_import_categories');
+
 function ll_tools_bulk_word_import_enqueue_admin_assets(string $hook_suffix): void {
     if ($hook_suffix !== 'tools_page_ll-bulk-word-import' || !ll_tools_current_user_can_bulk_word_import()) {
         return;
     }
 
-    ll_enqueue_asset_by_timestamp('/js/bulk-word-import-admin.js', 'll-tools-bulk-word-import-admin', [], true);
-
-    $category_rows_by_wordset = [
-        '0' => ll_tools_bulk_word_import_get_selectable_category_rows(0),
-    ];
-
-    $wordsets = get_terms([
-        'taxonomy'   => 'wordset',
-        'hide_empty' => false,
-        'orderby'    => 'name',
-        'order'      => 'ASC',
-    ]);
-    if (!is_wp_error($wordsets)) {
-        foreach ((array) $wordsets as $wordset) {
-            if (!($wordset instanceof WP_Term) || is_wp_error($wordset)) {
-                continue;
-            }
-
-            $category_rows_by_wordset[(string) ((int) $wordset->term_id)] = ll_tools_bulk_word_import_get_selectable_category_rows((int) $wordset->term_id);
-        }
-    }
-
-    wp_localize_script('ll-tools-bulk-word-import-admin', 'llBulkWordImportData', [
-        'categoryRowsByWordset' => $category_rows_by_wordset,
-        'uncategorizedLabel' => __('Leave uncategorized', 'll-tools-text-domain'),
-    ]);
+    ll_tools_enqueue_import_category_selector('ll_tools_bulk_word_import_categories');
 }
 add_action('admin_enqueue_scripts', 'll_tools_bulk_word_import_enqueue_admin_assets');
+
+function ll_tools_enqueue_import_category_selector(string $action): void {
+    ll_enqueue_asset_by_timestamp('/js/bulk-word-import-admin.js', 'll-tools-bulk-word-import-admin', ['jquery'], true);
+    wp_localize_script('ll-tools-bulk-word-import-admin', 'llBulkWordImportData', [
+        'ajaxUrl' => admin_url('admin-ajax.php'),
+        'action' => $action,
+        'nonce' => wp_create_nonce($action),
+        'loading' => __('Loading categories…', 'll-tools-text-domain'),
+        'error' => __('Could not load categories.', 'll-tools-text-domain'),
+    ]);
+}
+
+function ll_tools_render_import_category_selector(int $wordset_id, int $selected_category): void {
+    $rows = ll_tools_bulk_word_import_read_category_choices($wordset_id);
+    ?>
+    <select id="ll-bulk-word-import-category" name="ll_existing_category" class="regular-text" data-wordset="<?php echo $wordset_id; ?>" data-ready="<?php echo is_wp_error($rows) ? '0' : '1'; ?>">
+        <option value="0"><?php esc_html_e('Leave uncategorized', 'll-tools-text-domain'); ?></option>
+        <?php foreach (is_wp_error($rows) ? [] : $rows as $row) : ?>
+            <option value="<?php echo (int) $row['id']; ?>" <?php selected($selected_category, $row['id']); ?>><?php echo esc_html($row['label']); ?></option>
+        <?php endforeach; ?>
+    </select>
+    <span id="ll-bulk-word-import-category-status" role="status"></span>
+    <button type="button" class="button button-secondary" id="ll-bulk-word-import-category-retry" hidden><?php esc_html_e('Retry', 'll-tools-text-domain'); ?></button>
+    <?php
+}
 
 function ll_tools_register_bulk_word_import_page() {
     add_management_page(
@@ -238,63 +288,132 @@ function ll_tools_import_capitalize_word($word, int $wordset_id = 0) {
 }
 
 /**
- * Parse a pasted bulk-import row into word/translation columns.
+ * Read up to one row beyond the limit so callers can reject oversized pastes
+ * before changing any records. Empty physical rows do not consume the limit.
+ * Each row contains its first two cells and the count of any further cells.
  *
- * Supported formats:
- * - `word`
- * - `word<TAB>translation`
- * - `word,translation` (CSV-style, quoted values supported)
- *
- * @param string $raw_line Raw pasted line.
- * @return array{title:string,translation:string,extra_columns:int}
+ * @return array|WP_Error
  */
+function ll_tools_read_import_spreadsheet(string $paste, int $max_rows, int &$skipped_empty) {
+    $paste = str_replace(["\r\n", "\r"], "\n", $paste);
+    $start = str_starts_with($paste, "\xEF\xBB\xBF") ? 3 : 0;
+    $field_start = true;
+    $tabs = $commas = 0;
+    $second_tab = $second_comma = null;
+    $copy_from = $start;
+    $quoted_prefix = '';
+    $inserted_quotes = 0;
+    $length = strlen($paste);
+    $rows = [];
+
+    for ($i = $start; $i <= $length; ++$i) {
+        $char = $paste[$i] ?? "\n";
+        if ($char === '"' && $field_start) {
+            // Spreadsheet exports escape an embedded quote by doubling it.
+            $legacy_quote_open = false;
+            do {
+                $end = strpos($paste, '"', $i + 1);
+                if ($end === false) {
+                    return new WP_Error('unclosed_quote', __('A quoted field is missing its closing quotation mark.', 'll-tools-text-domain'));
+                }
+                $i = $end;
+                // Older pastes also used backslash-quoted speech. Convert an
+                // interior escaped quote to CSV's doubled form while preserving
+                // the literal backslash. A trailing path separator closes normally.
+                if ($paste[$i - 1] === '\\') {
+                    $next = $i + 1 + strspn($paste, ' ', $i + 1);
+                    $suffix = $paste[$next] ?? "\n";
+                    $boundary = ",\t\n";
+                    if (($legacy_quote_open && $suffix === ',')
+                        || ($suffix === '"' && str_contains($boundary, $paste[$next + 1] ?? "\n"))
+                        || ($suffix !== '"' && !str_contains($boundary, $suffix))) {
+                        $quoted_prefix .= substr($paste, $copy_from, $i - $copy_from + 1) . '"';
+                        $copy_from = $i + 1;
+                        $legacy_quote_open = !$legacy_quote_open;
+                        ++$inserted_quotes;
+                        continue;
+                    }
+                }
+                if (($paste[$i + 1] ?? '') !== '"') {
+                    break;
+                }
+                ++$i;
+            } while (true);
+            $field_start = false;
+        } elseif ($char === "\n") {
+            // Prefer spreadsheet tabs. Ignore remaining columns without allocating them.
+            $width = ($tabs ? $second_tab : $second_comma) ?? ($i - $start + $inserted_quotes);
+            $line = $inserted_quotes
+                ? substr($quoted_prefix . substr($paste, $copy_from, $i - $copy_from), 0, $width)
+                : substr($paste, $start, $width);
+            $cells = str_getcsv($line, $tabs ? "\t" : ',', '"', '');
+            $row = [trim((string) $cells[0]), trim((string) ($cells[1] ?? '')), max(0, ($tabs ?: $commas) - 1)];
+            if ($row === ['', '', 0]) {
+                ++$skipped_empty;
+            } else {
+                $rows[] = $row;
+                if (count($rows) > $max_rows) {
+                    break;
+                }
+            }
+            $start = $i + 1;
+            $copy_from = $start;
+            $quoted_prefix = '';
+            $inserted_quotes = 0;
+            $tabs = $commas = 0;
+            $second_tab = $second_comma = null;
+            $field_start = true;
+        } elseif ($char === "\t") {
+            if (++$tabs === 2) {
+                $second_tab = $i - $start + $inserted_quotes;
+            }
+            $field_start = true;
+        } elseif ($char === ',') {
+            if (++$commas === 2) {
+                $second_comma = $i - $start + $inserted_quotes;
+            }
+            $field_start = $tabs === 0;
+        } elseif ($char !== ' ') {
+            $field_start = false;
+        }
+    }
+    return $rows;
+}
+
 function ll_tools_bulk_word_import_parse_line($raw_line): array {
-    $line = trim((string) $raw_line);
-    if ($line === '') {
-        return [
-            'title'         => '',
-            'translation'   => '',
-            'extra_columns' => 0,
-        ];
-    }
+    $empty = 0;
+    $rows = ll_tools_read_import_spreadsheet((string) $raw_line, 1, $empty);
+    [$title, $translation, $extra] = is_wp_error($rows) ? ['', '', 0] : ($rows[0] ?? ['', '', 0]);
+    return ['title' => $title, 'translation' => $translation, 'extra_columns' => $extra];
+}
 
-    $delimiter = '';
-    if (strpos($line, "\t") !== false) {
-        $delimiter = "\t";
-    } elseif (strpos($line, ',') !== false) {
-        $delimiter = ',';
+/** An incomplete new draft must not shadow the same spreadsheet row on retry. */
+function ll_tools_import_incomplete_draft_error(int $post_id, string $label): string {
+    $draft = get_post($post_id);
+    if ($draft instanceof WP_Post && $draft->post_status === 'draft' && (int) $draft->post_author === get_current_user_id()
+        && wp_trash_post($post_id) && in_array(get_post_status($post_id), ['trash', false], true)) {
+        return sprintf(__('Could not save all fields for "%s". Retry this row.', 'll-tools-text-domain'), esc_html($label));
     }
-
-    if ($delimiter === '') {
-        return [
-            'title'         => $line,
-            'translation'   => '',
-            'extra_columns' => 0,
-        ];
-    }
-
-    if (function_exists('str_getcsv')) {
-        $columns = str_getcsv($line, $delimiter, '"', '\\');
-    } else {
-        $columns = explode($delimiter, $line);
-    }
-
-    if (!is_array($columns) || empty($columns)) {
-        $columns = [$line];
-    }
-
-    $columns = array_map(
-        static function ($value): string {
-            return trim((string) $value);
-        },
-        $columns
+    return sprintf(
+        /* translators: 1: imported title, 2: ID of the incomplete post */
+        __('Could not save all fields for "%1$s". Check post #%2$d before retrying this row.', 'll-tools-text-domain'),
+        esc_html($label), $post_id
     );
+}
 
-    return [
-        'title'         => (string) ($columns[0] ?? ''),
-        'translation'   => (string) ($columns[1] ?? ''),
-        'extra_columns' => max(0, count($columns) - 2),
-    ];
+function ll_tools_assign_import_draft_scope(int $post_id, int $category_id, int $wordset_id): bool {
+    $terms = ['word-category' => $category_id, 'wordset' => $wordset_id];
+    foreach ($terms as $taxonomy => $term_id) {
+        if ($term_id > 0 && is_wp_error(wp_set_object_terms($post_id, [$term_id], $taxonomy, false))) {
+            return false;
+        }
+    }
+    foreach ($terms as $taxonomy => $term_id) {
+        if ($term_id > 0 && !has_term($term_id, $taxonomy, $post_id)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 /**
@@ -321,13 +440,11 @@ function ll_tools_render_bulk_word_import_page() {
                 size_format(ll_tools_bulk_word_import_max_bytes())
             );
         } else {
-            $raw_lines = preg_split('/\r\n|\n|\r/', $raw_list);
-            $raw_lines = is_array($raw_lines) ? $raw_lines : [];
-            $actionable_lines = array_values(array_filter($raw_lines, static function ($line): bool {
-                return trim((string) $line) !== '';
-            }));
-            if (count($actionable_lines) > ll_tools_bulk_word_import_max_rows()) {
-                $max_rows = ll_tools_bulk_word_import_max_rows();
+            $max_rows = ll_tools_bulk_word_import_max_rows();
+            $parsed_rows = ll_tools_read_import_spreadsheet($raw_list, $max_rows, $skipped_empty);
+            if (is_wp_error($parsed_rows)) {
+                $errors[] = $parsed_rows->get_error_message();
+            } elseif (count($parsed_rows) > $max_rows) {
                 $errors[] = sprintf(
                     _n(
                         'Bulk word import is limited to %d row per request. Split the list and submit the remaining rows separately.',
@@ -337,9 +454,11 @@ function ll_tools_render_bulk_word_import_page() {
                     ),
                     $max_rows
                 );
-            } else {
-                $parsed_rows = array_map('ll_tools_bulk_word_import_parse_line', $raw_lines);
             }
+        }
+
+        if (empty($errors) && !array_filter(array_column($parsed_rows, 0), static fn(string $title): bool => ll_tools_sanitize_word_target_text($title) !== '')) {
+            $errors[] = __('Please provide at least one word to import.', 'll-tools-text-domain');
         }
 
         $selected_category = isset($_POST['ll_existing_category']) ? (int) wp_unslash($_POST['ll_existing_category']) : 0;
@@ -347,6 +466,9 @@ function ll_tools_render_bulk_word_import_page() {
         $new_category_name = isset($_POST['ll_new_category']) ? sanitize_text_field(wp_unslash($_POST['ll_new_category'])) : '';
         $category_id = 0;
 
+        if (!ll_tools_import_wordset_is_selectable($selected_wordset)) {
+            $errors[] = __('Select a valid word set you can access.', 'll-tools-text-domain');
+        }
         if (empty($errors) && $selected_wordset > 0 && $selected_category > 0 && function_exists('ll_tools_get_effective_category_id_for_wordset')) {
             $effective_category_id = (int) ll_tools_get_effective_category_id_for_wordset($selected_category, $selected_wordset, true);
             if ($effective_category_id > 0) {
@@ -388,21 +510,14 @@ function ll_tools_render_bulk_word_import_page() {
             $category_id = $selected_category;
         }
 
-        if (trim((string) $raw_list) === '') {
-            $errors[] = __('Please provide at least one word to import.', 'll-tools-text-domain');
-        }
-
         if (empty($errors)) {
-            foreach ($parsed_rows as $row) {
-                $word = (string) ($row['title'] ?? '');
-                $translation = sanitize_text_field((string) ($row['translation'] ?? ''));
-                $extra_columns = isset($row['extra_columns']) ? (int) $row['extra_columns'] : 0;
-
+            foreach ($parsed_rows as [$word, $translation, $extra_columns]) {
+                $translation = sanitize_text_field($translation);
                 if ($extra_columns > 0) {
                     $rows_with_ignored_extra_columns++;
                 }
 
-                $normalized = ll_tools_import_capitalize_word($word, $selected_wordset);
+                $normalized = ll_tools_import_capitalize_word(ll_tools_sanitize_word_target_text($word), $selected_wordset);
                 if ($normalized === '') {
                     $skipped_empty++;
                     continue;
@@ -423,7 +538,7 @@ function ll_tools_render_bulk_word_import_page() {
                     'post_author' => get_current_user_id(),
                 ];
 
-                $post_id = wp_insert_post($postarr, true);
+                $post_id = wp_insert_post(wp_slash($postarr), true);
                 if (is_wp_error($post_id)) {
                     $errors[] = sprintf(
                         __('Failed to create "%1$s": %2$s', 'll-tools-text-domain'),
@@ -433,37 +548,21 @@ function ll_tools_render_bulk_word_import_page() {
                     continue;
                 }
 
-                if ($category_id > 0) {
-                    $set_terms = wp_set_post_terms($post_id, [$category_id], 'word-category', false);
-                    if (is_wp_error($set_terms)) {
-                        $errors[] = sprintf(
-                            __('The word "%1$s" was created but could not be assigned to the category: %2$s', 'll-tools-text-domain'),
-                            esc_html($normalized),
-                            esc_html($set_terms->get_error_message())
-                        );
-                    }
+                if (!ll_tools_assign_import_draft_scope((int) $post_id, $category_id, $selected_wordset)) {
+                    $errors[] = ll_tools_import_incomplete_draft_error((int) $post_id, $normalized);
+                    continue;
                 }
 
-                if ($selected_wordset > 0) {
-                    $set_ws = wp_set_object_terms($post_id, [$selected_wordset], 'wordset', false);
-                    if (is_wp_error($set_ws)) {
-                        $errors[] = sprintf(
-                            __('The word "%1$s" was created but could not be assigned to the word set: %2$s', 'll-tools-text-domain'),
-                            esc_html($normalized),
-                            esc_html($set_ws->get_error_message())
-                        );
-                    }
-                }
-
-                if (function_exists('ll_tools_update_word_target_text')) {
-                    ll_tools_update_word_target_text((int) $post_id, $normalized, true);
+                if (is_wp_error(ll_tools_update_word_target_text((int) $post_id, $normalized, true))) {
+                    $errors[] = ll_tools_import_incomplete_draft_error((int) $post_id, $normalized);
+                    continue;
                 }
 
                 if ($translation !== '') {
-                    if (function_exists('ll_tools_update_word_default_translation_text')) {
-                        ll_tools_update_word_default_translation_text((int) $post_id, $translation, true);
-                    } else {
-                        update_post_meta($post_id, 'word_translation', $translation);
+                    ll_tools_update_word_default_translation_text((int) $post_id, $translation, true, $saved);
+                    if (!$saved) {
+                        $errors[] = ll_tools_import_incomplete_draft_error((int) $post_id, $normalized);
+                        continue;
                     }
                     $created_with_translation++;
                 }
@@ -542,15 +641,7 @@ function ll_tools_render_bulk_word_import_page() {
     }
 
     // Fetch existing word sets for assignment
-    $wordsets = get_terms([
-        'taxonomy'   => 'wordset',
-        'hide_empty' => false,
-        'orderby'    => 'name',
-        'order'      => 'ASC',
-    ]);
-    if (is_wp_error($wordsets)) {
-        $wordsets = [];
-    }
+    $wordsets = ll_tools_import_get_selectable_wordsets();
     // Try to preselect the default wordset when available
     $default_wordset_id = 0;
     if (function_exists('ll_get_default_wordset_term_id')) {
@@ -559,14 +650,16 @@ function ll_tools_render_bulk_word_import_page() {
     $has_posted_wordset = isset($_POST['ll_existing_wordset']);
     $posted_wordset = $has_posted_wordset ? (int) wp_unslash($_POST['ll_existing_wordset']) : 0;
     $selected_wordset_effective = $has_posted_wordset ? $posted_wordset : $default_wordset_id;
+    if (!in_array($selected_wordset_effective, wp_list_pluck($wordsets, 'term_id'), true)) {
+        $selected_wordset_effective = 0;
+    }
     $selected_category_effective = isset($_POST['ll_existing_category']) ? (int) wp_unslash($_POST['ll_existing_category']) : 0;
     if ($selected_wordset_effective > 0 && $selected_category_effective > 0 && function_exists('ll_tools_get_effective_category_id_for_wordset')) {
-        $effective_category_id = (int) ll_tools_get_effective_category_id_for_wordset($selected_category_effective, $selected_wordset_effective, true);
+        $effective_category_id = (int) ll_tools_get_effective_category_id_for_wordset($selected_category_effective, $selected_wordset_effective, false);
         if ($effective_category_id > 0) {
             $selected_category_effective = $effective_category_id;
         }
     }
-    $category_rows = ll_tools_bulk_word_import_get_selectable_category_rows($selected_wordset_effective);
     ?>
     <div class="wrap">
         <h1><?php esc_html_e('LL Tools — Bulk Word Import', 'll-tools-text-domain'); ?></h1>
@@ -601,7 +694,7 @@ function ll_tools_render_bulk_word_import_page() {
                         </td>
                     </tr>
                     <tr>
-                        <th scope="row"><?php esc_html_e('Assign to word set', 'll-tools-text-domain'); ?></th>
+                        <th scope="row"><label for="ll-bulk-word-import-wordset"><?php esc_html_e('Assign to word set', 'll-tools-text-domain'); ?></label></th>
                         <td>
                             <select id="ll-bulk-word-import-wordset" name="ll_existing_wordset" class="regular-text">
                                 <option value="0"><?php esc_html_e('Leave unassigned', 'll-tools-text-domain'); ?></option>
@@ -613,14 +706,9 @@ function ll_tools_render_bulk_word_import_page() {
                         </td>
                     </tr>
                     <tr>
-                        <th scope="row"><?php esc_html_e('Assign to existing category', 'll-tools-text-domain'); ?></th>
+                        <th scope="row"><label for="ll-bulk-word-import-category"><?php esc_html_e('Assign to existing category', 'll-tools-text-domain'); ?></label></th>
                         <td>
-                            <select id="ll-bulk-word-import-category" name="ll_existing_category" class="regular-text">
-                                <option value="0"><?php esc_html_e('Leave uncategorized', 'll-tools-text-domain'); ?></option>
-                                <?php foreach ($category_rows as $category_row) : ?>
-                                    <option value="<?php echo (int) ($category_row['id'] ?? 0); ?>" <?php selected($selected_category_effective, (int) ($category_row['id'] ?? 0)); ?>><?php echo esc_html((string) ($category_row['label'] ?? '')); ?></option>
-                                <?php endforeach; ?>
-                            </select>
+                            <?php ll_tools_render_import_category_selector($selected_wordset_effective, $selected_category_effective); ?>
                             <p class="description"><?php esc_html_e('Choose an existing word category for the imported words, or leave uncategorized.', 'll-tools-text-domain'); ?></p>
                         </td>
                     </tr>

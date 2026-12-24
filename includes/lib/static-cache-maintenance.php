@@ -21,7 +21,14 @@ function ll_tools_static_cache_private_dir(string $leaf): string {
     }
 
     $configured = defined('LL_TOOLS_STATIC_CACHE_PRIVATE_DIR');
-    $base = $configured ? constant('LL_TOOLS_STATIC_CACHE_PRIVATE_DIR') : sys_get_temp_dir();
+    $base = $configured ? constant('LL_TOOLS_STATIC_CACHE_PRIVATE_DIR') : apply_filters(
+        'll_tools_static_cache_base_dir',
+        defined('LL_TOOLS_STATIC_CACHE_BASE_DIR') ? LL_TOOLS_STATIC_CACHE_BASE_DIR : null
+    );
+    $configured = $configured || $base !== null;
+    if (!$configured) {
+        $base = sys_get_temp_dir();
+    }
     if (!is_string($base) || $base === '' || strpos($base, "\0") !== false) {
         return '';
     }
@@ -215,6 +222,35 @@ function ll_tools_static_cache_retire_legacy_files(string $leaf, string $prefix,
         }
     }
     return $complete;
+}
+
+/** Best effort for Apache. Existing operator rules always take precedence. */
+function ll_tools_static_cache_protect_directory(string $dir): void {
+    if ($dir === '' || !is_dir($dir) || !in_array(basename($dir), ['ll-public-static-cache', 'll-dictionary-cache'], true)) {
+        return;
+    }
+    $path = trailingslashit($dir) . '.htaccess';
+    if (file_exists($path) || is_link($path)) {
+        return;
+    }
+    $handle = @fopen($path, 'xb');
+    if ($handle) {
+        $rules = "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n"
+            . "<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n";
+        $written = @fwrite($handle, $rules);
+        @fclose($handle);
+        if ($written !== strlen($rules)) {
+            @unlink($path);
+        }
+    }
+}
+
+function ll_tools_static_cache_prepare_directory(string $dir): bool {
+    if ($dir === '' || !wp_mkdir_p($dir)) {
+        return false;
+    }
+    ll_tools_static_cache_protect_directory($dir);
+    return true;
 }
 
 /**

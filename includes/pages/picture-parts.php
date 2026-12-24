@@ -238,7 +238,9 @@ function ll_tools_enqueue_picture_parts_assets(int $wordset_id): void {
 function ll_tools_render_picture_parts_card(int $wordset_id): void {
     $activities = ll_tools_picture_parts_activities($wordset_id);
     foreach ($activities as $key => $activity) {
-        $preview = $activity['views'][0];
+        $preview = $key === 'tree'
+            ? ['imageUrl' => LL_TOOLS_BASE_URL . 'media/picture-parts-tree-thumbnail.webp', 'width' => 204, 'height' => 136]
+            : $activity['views'][0];
         ?>
         <article class="ll-wordset-game-card" data-game-slug="picture-parts" data-ll-picture-parts-card="<?php echo esc_attr($key); ?>">
             <div class="ll-wordset-game-card__preview" aria-hidden="true">

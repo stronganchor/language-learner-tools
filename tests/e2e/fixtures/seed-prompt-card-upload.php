@@ -60,7 +60,7 @@ function ll_tools_prompt_card_upload_fixture_assert_user_available(string $login
     $existing = get_user_by('login', $login);
     if ($existing instanceof WP_User) {
         $marker = (string) get_user_meta((int) $existing->ID, LL_TOOLS_PROMPT_CARD_UPLOAD_FIXTURE_META_KEY, true);
-        if ($marker !== '' && $marker !== LL_TOOLS_PROMPT_CARD_UPLOAD_FIXTURE_KEY) {
+        if ($marker !== LL_TOOLS_PROMPT_CARD_UPLOAD_FIXTURE_KEY) {
             ll_tools_prompt_card_upload_fixture_fail(sprintf(
                 'Refusing to overwrite existing user %s with a different fixture marker.',
                 $login

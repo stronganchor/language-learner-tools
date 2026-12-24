@@ -425,6 +425,40 @@ test('feedback buffering gets an audible interval before its scheduled fade stop
   expect(result.finalVolume).toBe(1);
 });
 
+test('slow audio output can finish naturally at the watchdog boundary without a spurious reload', async ({ page }) => {
+  await mountFeedbackHarness(page);
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:10Z'));
+  await page.evaluate(async () => {
+    window.delayedPrompt = await window.feedbackFixture.target('slow-output');
+    await window.FlashcardAudio.playFeedback(false);
+  });
+  // The output device can start advancing half a second after play() resolves.
+  // At the usual 600 + 500 ms deadline this clip still has 30 ms to play.
+  const reachDeadline = async () => {
+    await page.clock.runFor(1070);
+    await page.evaluate(() => { window.feedbackFixture.elements[1].currentTime = 0.57; });
+    await page.clock.runFor(40);
+  };
+  const snapshot = () => page.evaluate(() => {
+    const wrong = window.feedbackFixture.elements[1];
+    return { paused: wrong.paused, loads: wrong.model.loads, prompts: window.delayedPrompt.model.plays.length };
+  });
+  await reachDeadline();
+  expect(await snapshot()).toEqual({ paused: false, loads: 1, prompts: 0 });
+  await page.evaluate(async () => {
+    window.feedbackFixture.elements[1].model.finish();
+    await window.FlashcardAudio.playFeedback(false);
+  });
+  expect(await snapshot()).toEqual({ paused: false, loads: 1, prompts: 1 });
+  // If the second clip really does stall near its end, recovery is still bounded.
+  await reachDeadline();
+  await page.clock.runFor(500);
+  expect(await snapshot()).toEqual({ paused: true, loads: 1, prompts: 2 });
+  await page.evaluate(() => window.FlashcardAudio.playFeedback(false));
+  expect(await snapshot()).toEqual({ paused: false, loads: 2, prompts: 2 });
+});
+
 test('a missing feedback ended event still restores the prompt exactly once', async ({ page }) => {
   await mountFeedbackHarness(page);
   const result = await page.evaluate(async () => {

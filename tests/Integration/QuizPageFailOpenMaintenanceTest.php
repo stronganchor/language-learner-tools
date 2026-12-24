@@ -144,6 +144,215 @@ final class QuizPageFailOpenMaintenanceTest extends LL_Tools_TestCase
         $this->assertNotFalse(wp_next_scheduled(LL_TOOLS_QUIZ_PAGE_SYNC_EVENT));
     }
 
+    public function test_failed_orphan_delete_does_not_advance_cleanup(): void
+    {
+        $page = $this->createGeneratedQuizPage(99999999, 'Unremoved orphan');
+        $state = ll_tools_queue_quiz_page_sync(true, true);
+        $state['cursor'] = $page - 1;
+        update_option(LL_TOOLS_QUIZ_PAGE_SYNC_STATE_OPTION, $state, false);
+        $block = static fn($delete, $post) => (int) $post->ID === $page ? false : $delete;
+        add_filter('pre_delete_post', $block, 10, 2);
+        try { $result = ll_tools_run_quiz_page_sync_batch(); }
+        finally { remove_filter('pre_delete_post', $block); }
+        $this->assertSame('publish', get_post_status($page));
+        $this->assertSame('queued', $result['status']);
+        $this->assertSame($page - 1, $result['cursor']);
+        $this->assertSame(0, $result['cleanup_processed']);
+    }
+
+    public function test_failed_trash_does_not_advance_cleanup(): void
+    {
+        $category = $this->createTextCategoryWithOneWord('Trash blocked');
+        $page = $this->createGeneratedQuizPage($category, 'Untrashed ineligible page');
+        $this->prepareFreshEligibilityGeneration([$category]);
+        $state = ll_tools_queue_quiz_page_sync(false, true);
+        $state['cursor'] = $page - 1;
+        update_option(LL_TOOLS_QUIZ_PAGE_SYNC_STATE_OPTION, $state, false);
+        $block = static fn($trash, $post) => (int) $post->ID === $page ? false : $trash;
+        add_filter('pre_trash_post', $block, 10, 2);
+        try { $result = ll_tools_run_quiz_page_sync_batch(); }
+        finally { remove_filter('pre_trash_post', $block); }
+        $this->assertSame('publish', get_post_status($page));
+        $this->assertSame('queued', $result['status']);
+        $this->assertSame($page - 1, $result['cursor']);
+        $this->assertSame(0, $result['cleanup_processed']);
+    }
+
+    public function test_failed_page_metadata_read_never_becomes_a_confirmed_orphan(): void
+    {
+        global $wpdb;
+        $category = $this->createTextCategoryWithOneWord('Source unavailable');
+        $page = $this->createGeneratedQuizPage($category, 'Preserve unreadable page');
+        $state = ll_tools_queue_quiz_page_sync(true, true);
+        $state['cursor'] = $page - 1;
+        update_option(LL_TOOLS_QUIZ_PAGE_SYNC_STATE_OPTION, $state, false);
+        wp_cache_delete($page, 'post_meta');
+        $faults = 0;
+        $fault = static function (string $sql) use ($wpdb, $page, &$faults): string {
+            if ($faults === 0 && str_contains($sql, "SELECT post_id, meta_key, meta_value FROM {$wpdb->postmeta}") && str_contains($sql, "IN ({$page})")) {
+                $faults++;
+                return 'SELECT * FROM ll_tools_missing_quiz_page_metadata';
+            }
+            return $sql;
+        };
+        $suppressed = $wpdb->suppress_errors(true);
+        add_filter('query', $fault);
+        try { $result = ll_tools_run_quiz_page_sync_batch(); }
+        finally { remove_filter('query', $fault); $wpdb->suppress_errors($suppressed); }
+        $this->assertSame(1, $faults);
+        $this->assertSame('publish', get_post_status($page));
+        $this->assertSame('queued', $result['status']);
+        $this->assertSame($page - 1, $result['cursor']);
+        $this->assertSame(0, $result['orphans_deleted']);
+    }
+
+    public function test_existing_quiz_page_update_failure_is_reported_before_duplicate_cleanup(): void
+    {
+        $category = $this->createTextCategoryWithOneWord('Update blocked');
+        $first = $this->createGeneratedQuizPage($category, 'Original page title');
+        $duplicate = $this->createGeneratedQuizPage($category, 'Duplicate retained on failure');
+        $block = static fn($empty, $post) => (int) ($post['ID'] ?? 0) === $first ? true : $empty;
+        add_filter('wp_insert_post_empty_content', $block, 10, 2);
+        try { $result = ll_tools_get_or_create_quiz_page_for_category($category); }
+        finally { remove_filter('wp_insert_post_empty_content', $block); }
+        $this->assertWPError($result);
+        $this->assertSame('Original page title', get_post($first)->post_title);
+        $this->assertSame('publish', get_post_status($duplicate));
+    }
+
+    public function test_quiz_page_restore_respects_failed_untrash(): void
+    {
+        $category = $this->createTextCategoryWithOneWord('Restore blocked');
+        $page = $this->createGeneratedQuizPage($category, 'Trashed page');
+        wp_trash_post($page);
+        $block = static fn($untrash, $post) => (int) $post->ID === $page ? false : $untrash;
+        add_filter('pre_untrash_post', $block, 10, 2);
+        try { $result = ll_tools_get_or_create_quiz_page_for_category($category); }
+        finally { remove_filter('pre_untrash_post', $block); }
+        $this->assertWPError($result);
+        $this->assertSame('trash', get_post_status($page));
+    }
+
+    public function test_quiz_page_duplicate_cleanup_failure_is_reported(): void
+    {
+        $category = $this->createTextCategoryWithOneWord('Duplicate blocked');
+        $this->createGeneratedQuizPage($category, 'Primary page');
+        $duplicate = $this->createGeneratedQuizPage($category, 'Duplicate page');
+        $block = static fn($trash, $post) => (int) $post->ID === $duplicate ? false : $trash;
+        add_filter('pre_trash_post', $block, 10, 2);
+        try { $result = ll_tools_get_or_create_quiz_page_for_category($category); }
+        finally { remove_filter('pre_trash_post', $block); }
+        $this->assertWPError($result);
+        $this->assertSame('publish', get_post_status($duplicate));
+    }
+
+    public function test_failed_existing_page_lookup_does_not_create_a_duplicate(): void
+    {
+        global $wpdb;
+        $category = $this->createTextCategoryWithOneWord('Lookup blocked');
+        $page = $this->createGeneratedQuizPage($category, 'Existing page');
+        $injected = false;
+        $break_query = static function (string $sql) use ($wpdb, &$injected): string {
+            if (!$injected && str_starts_with(ltrim($sql), 'SELECT')
+                && str_contains($sql, "{$wpdb->posts}.post_type = 'll_quiz_page'")
+                && str_contains($sql, $wpdb->postmeta)) {
+                $injected = true;
+                return "SELECT ID FROM {$wpdb->posts}_quiz_lookup_missing";
+            }
+            return $sql;
+        };
+        $suppressed = $wpdb->suppress_errors(true);
+        add_filter('query', $break_query);
+        try { $result = ll_tools_get_or_create_quiz_page_for_category($category); }
+        finally {
+            remove_filter('query', $break_query);
+            $wpdb->suppress_errors($suppressed);
+            $wpdb->last_error = '';
+        }
+        $this->assertTrue($injected);
+        $this->assertWPError($result);
+        $this->assertSame([$page], $this->activeQuizPageIds($category));
+        $this->assertSame('Existing page', get_post($page)->post_title);
+    }
+
+    public function test_failed_identity_repair_preserves_duplicates_and_reports_incomplete(): void
+    {
+        $category = $this->createTextCategoryWithOneWord('Identity repair blocked');
+        $page = $this->createGeneratedQuizPage($category, 'Primary page');
+        $duplicate = $this->createGeneratedQuizPage($category, 'Duplicate page');
+        add_post_meta($page, LL_TOOLS_QUIZ_PAGE_CATEGORY_META, '99999999');
+        $block = static fn($check, $id, $key) => $id === $page && $key === LL_TOOLS_QUIZ_PAGE_CATEGORY_META ? false : $check;
+        add_filter('update_post_metadata', $block, 10, 3);
+        try { $result = ll_tools_get_or_create_quiz_page_for_category($category); }
+        finally { remove_filter('update_post_metadata', $block); }
+        $this->assertWPError($result);
+        $this->assertSame('publish', get_post_status($duplicate));
+        $this->assertNotWPError(ll_tools_get_or_create_quiz_page_for_category($category));
+        $this->assertSame([(string) $category, (string) $category], get_post_meta($page, LL_TOOLS_QUIZ_PAGE_CATEGORY_META));
+        $this->assertSame('trash', get_post_status($duplicate));
+    }
+
+    public function test_failed_new_page_identity_write_does_not_report_success(): void
+    {
+        $category = $this->createTextCategoryWithOneWord('New identity blocked');
+        $created_ids = [];
+        $block = static function ($check, $id, $key) use (&$created_ids) {
+            if ($key !== LL_TOOLS_QUIZ_PAGE_CATEGORY_META) { return $check; }
+            $created_ids[] = (int) $id;
+            return false;
+        };
+        add_filter('add_post_metadata', $block, 10, 3);
+        try {
+            $first = ll_tools_get_or_create_quiz_page_for_category($category);
+            $second = ll_tools_get_or_create_quiz_page_for_category($category);
+        }
+        finally { remove_filter('add_post_metadata', $block); }
+        $this->assertWPError($first);
+        $this->assertWPError($second);
+        $this->assertCount(2, array_unique($created_ids));
+        foreach ($created_ids as $id) { $this->assertNull(get_post($id), 'Failed identity attempts must not accumulate undiscoverable pages.'); }
+        $recovered = ll_tools_get_or_create_quiz_page_for_category($category);
+        $this->assertNotWPError($recovered);
+        $this->assertSame([(int) $recovered], $this->activeQuizPageIds($category));
+    }
+
+    public function test_failed_new_quiz_identity_cleanup_reports_the_remaining_post(): void
+    {
+        $category = $this->createTextCategoryWithOneWord('New identity cleanup blocked');
+        $created_id = 0;
+        $block_meta = static function ($check, $id, $key) use (&$created_id) {
+            if ($key !== LL_TOOLS_QUIZ_PAGE_CATEGORY_META) { return $check; }
+            $created_id = (int) $id;
+            return false;
+        };
+        $block_delete = static fn($check, $post) => $post->post_type === LL_TOOLS_QUIZ_PAGE_POST_TYPE ? false : $check;
+        add_filter('add_post_metadata', $block_meta, 10, 3);
+        add_filter('pre_delete_post', $block_delete, 10, 2);
+        try { $result = ll_tools_get_or_create_quiz_page_for_category($category); }
+        finally {
+            remove_filter('add_post_metadata', $block_meta);
+            remove_filter('pre_delete_post', $block_delete);
+        }
+        $this->assertWPError($result);
+        $this->assertSame(['cleanup_failed' => true, 'created_post_id' => $created_id], $result->get_error_data());
+        $this->assertInstanceOf(WP_Post::class, get_post($created_id));
+    }
+
+    public function test_failed_restored_quiz_identity_write_preserves_the_existing_post(): void
+    {
+        $category = $this->createTextCategoryWithOneWord('Restored identity blocked');
+        $page = $this->createGeneratedQuizPage($category, 'Restored identity page');
+        add_post_meta($page, LL_TOOLS_QUIZ_PAGE_CATEGORY_META, '99999999');
+        wp_trash_post($page);
+        $block = static fn($check, $id, $key) => (int) $id === $page && $key === LL_TOOLS_QUIZ_PAGE_CATEGORY_META ? false : $check;
+        add_filter('update_post_metadata', $block, 10, 3);
+        try { $result = ll_tools_get_or_create_quiz_page_for_category($category); }
+        finally { remove_filter('update_post_metadata', $block); }
+        $this->assertWPError($result);
+        $this->assertInstanceOf(WP_Post::class, get_post($page));
+        $this->assertContains('99999999', get_post_meta($page, LL_TOOLS_QUIZ_PAGE_CATEGORY_META));
+    }
+
     private function resetQuizMaintenance(): void
     {
         delete_option(LL_TOOLS_QUIZ_PAGE_SYNC_STATE_OPTION);

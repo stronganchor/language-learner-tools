@@ -418,8 +418,8 @@ final class PublicUiTranslationManifestTest extends LL_Tools_TestCase
             'Select a category from the left to preview crops and white-padding updates.' => 'Kırpmaları ve beyaz dolgu güncellemelerini önizlemek için soldan bir kategori seç.',
             'Split "%s" into two word posts by choosing which recordings move to the new word.' => '"%s" başlıklı kelimeyi iki kelime gönderisine bölmek için yeni kelimeye taşınacak ses kayıtlarını seç.',
             'Split Word & Return to Audio Processor' => 'Kelimeyi Böl ve Ses İşlemcisine Dön',
-            'The word "%1$s" was created but could not be assigned to the category: %2$s' => '"%1$s" kelimesi oluşturuldu ancak şu kategoriye atanamadı: %2$s',
-            'The word "%1$s" was created but could not be assigned to the word set: %2$s' => '"%1$s" kelimesi oluşturuldu ancak kelime setine atanamadı: %2$s',
+            'Could not save all fields for "%s". Retry this row.' => '"%s" için tüm alanlar kaydedilemedi. Bu satırı yeniden deneyin.',
+            'Could not save all fields for "%1$s". Check post #%2$d before retrying this row.' => '"%1$s" için tüm alanlar kaydedilemedi. Bu satırı yeniden denemeden önce %2$d numaralı yazıyı kontrol edin.',
             'Row %d: the recording does not belong to the specified word.' => 'Satır %d: kayıt belirtilen kelimeye ait değil.',
             'No match yet.' => 'Henüz eşleşme yok.',
             'Paste a Google Fonts CSS URL (or another font stylesheet URL) to make that font available to LL Tools admin previews, quizzes, and wordset font overrides.' => "Bir Google Fonts CSS URL'sini (veya başka bir yazı tipi stil sayfasının URL'sini) yapıştırarak bu yazı tipini LL Tools yönetici önizlemelerinde, quizlerde ve kelime setine özel yazı tipi ayarlarında kullanılabilir hâle getir.",
@@ -742,6 +742,10 @@ final class PublicUiTranslationManifestTest extends LL_Tools_TestCase
         $this->assertContains('Sign in', $msgids);
         $this->assertContains('Search dictionary', $msgids);
         $this->assertContains('Star word', $msgids);
+        $this->assertContains('Unhide', $msgids);
+        $this->assertContains('Visible', $msgids);
+        $this->assertContains('Hide lesson', $msgids);
+        $this->assertContains('Lesson unhidden.', $msgids);
         $this->assertContains('Loading next recommendation...', $msgids);
         $this->assertContains(
             ll_tools_public_i18n_entry_key(['context' => 'daily vocabulary action', 'msgid' => 'Review']),
@@ -754,6 +758,9 @@ final class PublicUiTranslationManifestTest extends LL_Tools_TestCase
         $this->assertContains('Word Rush', $msgids);
         $this->assertContains('Loading the game', $msgids);
         $this->assertContains('Tap the pictures you hear in any order before they leave the screen.', $msgids);
+        $this->assertContains('Connect account', $msgids);
+        $this->assertContains('Sync failed. Your local progress is still saved.', $msgids);
+        $this->assertContains('Some earlier activity could not be kept for sync.', $msgids);
 
         $this->assertNotContains('Create manager account', $msgids);
         $this->assertNotContains('A day in the village', $msgids);

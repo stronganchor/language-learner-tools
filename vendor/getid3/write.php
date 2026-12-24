@@ -20,10 +20,10 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) {
+if (!defined('LLTools_GETID3_INCLUDEPATH')) {
 	throw new Exception('getid3.php MUST be included before calling getid3_writetags');
 }
-if (!include_once(GETID3_INCLUDEPATH.'getid3.lib.php')) {
+if (!include_once(LLTools_GETID3_INCLUDEPATH.'getid3.lib.php')) {
 	throw new Exception('write.php depends on getid3.lib.php, which is missing.');
 }
 
@@ -44,7 +44,7 @@ if (!include_once(GETID3_INCLUDEPATH.'getid3.lib.php')) {
  *
  * @link http://www.personal.uni-jena.de/~pfk/mpp/sv8/apekey.html
  */
-class getid3_writetags
+class LLTools_getid3_writetags
 {
 	/**
 	 * Absolute filename of file to write tags to.
@@ -144,8 +144,8 @@ class getid3_writetags
 			return false;
 		}
 
-		if (!is_array($this->tagformats)) {
-			$this->errors[] = 'tagformats must be an array in getid3_writetags';
+		if (count($this->tagformats) === 0) {
+			$this->errors[] = 'tagformats is empty in getid3_writetags';
 			return false;
 		}
 		// prevent duplicate tag formats
@@ -174,7 +174,7 @@ class getid3_writetags
 
 		} else {
 
-			$getID3 = new getID3;
+			$getID3 = new LLTools_getID3;
 			$getID3->encoding = $this->tag_encoding;
 			$this->ThisFileInfo = $getID3->analyze($this->filename);
 
@@ -256,8 +256,8 @@ class getid3_writetags
 		foreach ($WritingFilesToInclude as $tagformat) {
 			switch ($tagformat) {
 				case 'ape':
-					$GETID3_ERRORARRAY = &$this->errors;
-					getid3_lib::IncludeDependency(GETID3_INCLUDEPATH.'write.apetag.php', __FILE__, true);
+					$LLTools_GETID3_ERRORARRAY = &$this->errors;
+					LLTools_getid3_lib::IncludeDependency(LLTools_GETID3_INCLUDEPATH.'write.apetag.php', __FILE__, true);
 					break;
 
 				case 'id3v1':
@@ -265,16 +265,16 @@ class getid3_writetags
 				case 'vorbiscomment':
 				case 'metaflac':
 				case 'real':
-					$GETID3_ERRORARRAY = &$this->errors;
-					getid3_lib::IncludeDependency(GETID3_INCLUDEPATH.'write.'.$tagformat.'.php', __FILE__, true);
+					$LLTools_GETID3_ERRORARRAY = &$this->errors;
+					LLTools_getid3_lib::IncludeDependency(LLTools_GETID3_INCLUDEPATH.'write.'.$tagformat.'.php', __FILE__, true);
 					break;
 
 				case 'id3v2.2':
 				case 'id3v2.3':
 				case 'id3v2.4':
 				case 'id3v2':
-					$GETID3_ERRORARRAY = &$this->errors;
-					getid3_lib::IncludeDependency(GETID3_INCLUDEPATH.'write.id3v2.php', __FILE__, true);
+					$LLTools_GETID3_ERRORARRAY = &$this->errors;
+					LLTools_getid3_lib::IncludeDependency(LLTools_GETID3_INCLUDEPATH.'write.id3v2.php', __FILE__, true);
 					break;
 
 				default:
@@ -285,8 +285,8 @@ class getid3_writetags
 		}
 
 		// Validation of supplied data
-		if (!is_array($this->tag_data)) {
-			$this->errors[] = '$this->tag_data is not an array in WriteTags()';
+		if (count($this->tag_data) === 0) {
+			$this->errors[] = '$this->tag_data is empty in WriteTags()';
 			return false;
 		}
 		// convert supplied data array keys to upper case, if they're not already
@@ -324,7 +324,7 @@ class getid3_writetags
 			$success = false; // overridden if tag writing is successful
 			switch ($tagformat) {
 				case 'ape':
-					$ape_writer = new getid3_write_apetag;
+					$ape_writer = new LLTools_getid3_write_apetag;
 					if ($ape_writer->tag_data = $this->FormatDataForAPE()) {
 						$ape_writer->filename = $this->filename;
 						if (($success = $ape_writer->WriteAPEtag()) === false) {
@@ -336,7 +336,7 @@ class getid3_writetags
 					break;
 
 				case 'id3v1':
-					$id3v1_writer = new getid3_write_id3v1;
+					$id3v1_writer = new LLTools_getid3_write_id3v1;
 					if ($id3v1_writer->tag_data = $this->FormatDataForID3v1()) {
 						$id3v1_writer->filename = $this->filename;
 						if (($success = $id3v1_writer->WriteID3v1()) === false) {
@@ -350,7 +350,7 @@ class getid3_writetags
 				case 'id3v2.2':
 				case 'id3v2.3':
 				case 'id3v2.4':
-					$id3v2_writer = new getid3_write_id3v2;
+					$id3v2_writer = new LLTools_getid3_write_id3v2;
 					$id3v2_writer->majorversion = intval(substr($tagformat, -1));
 					$id3v2_writer->paddedlength = $this->id3v2_paddedlength;
 					$id3v2_writer_tag_data = $this->FormatDataForID3v2($id3v2_writer->majorversion);
@@ -367,7 +367,7 @@ class getid3_writetags
 					break;
 
 				case 'vorbiscomment':
-					$vorbiscomment_writer = new getid3_write_vorbiscomment;
+					$vorbiscomment_writer = new LLTools_getid3_write_vorbiscomment;
 					if ($vorbiscomment_writer->tag_data = $this->FormatDataForVorbisComment()) {
 						$vorbiscomment_writer->filename = $this->filename;
 						if (($success = $vorbiscomment_writer->WriteVorbisComment()) === false) {
@@ -379,7 +379,7 @@ class getid3_writetags
 					break;
 
 				case 'metaflac':
-					$metaflac_writer = new getid3_write_metaflac;
+					$metaflac_writer = new LLTools_getid3_write_metaflac;
 					if ($metaflac_writer->tag_data = $this->FormatDataForMetaFLAC()) {
 						$metaflac_writer->filename = $this->filename;
 						if (($success = $metaflac_writer->WriteMetaFLAC()) === false) {
@@ -391,7 +391,7 @@ class getid3_writetags
 					break;
 
 				case 'real':
-					$real_writer = new getid3_write_real;
+					$real_writer = new LLTools_getid3_write_real;
 					if ($real_writer->tag_data = $this->FormatDataForReal()) {
 						$real_writer->filename = $this->filename;
 						if (($success = $real_writer->WriteReal()) === false) {
@@ -424,7 +424,7 @@ class getid3_writetags
 			$success = false; // overridden if tag deletion is successful
 			switch ($DeleteTagFormat) {
 				case 'id3v1':
-					$id3v1_writer = new getid3_write_id3v1;
+					$id3v1_writer = new LLTools_getid3_write_id3v1;
 					$id3v1_writer->filename = $this->filename;
 					if (($success = $id3v1_writer->RemoveID3v1()) === false) {
 						$this->errors[] = 'RemoveID3v1() failed with message(s):<PRE><UL><LI>'.trim(implode('</LI><LI>', $id3v1_writer->errors)).'</LI></UL></PRE>';
@@ -432,7 +432,7 @@ class getid3_writetags
 					break;
 
 				case 'id3v2':
-					$id3v2_writer = new getid3_write_id3v2;
+					$id3v2_writer = new LLTools_getid3_write_id3v2;
 					$id3v2_writer->filename = $this->filename;
 					if (($success = $id3v2_writer->RemoveID3v2()) === false) {
 						$this->errors[] = 'RemoveID3v2() failed with message(s):<PRE><UL><LI>'.trim(implode('</LI><LI>', $id3v2_writer->errors)).'</LI></UL></PRE>';
@@ -440,7 +440,7 @@ class getid3_writetags
 					break;
 
 				case 'ape':
-					$ape_writer = new getid3_write_apetag;
+					$ape_writer = new LLTools_getid3_write_apetag;
 					$ape_writer->filename = $this->filename;
 					if (($success = $ape_writer->DeleteAPEtag()) === false) {
 						$this->errors[] = 'DeleteAPEtag() failed with message(s):<PRE><UL><LI>'.trim(implode('</LI><LI>', $ape_writer->errors)).'</LI></UL></PRE>';
@@ -448,7 +448,7 @@ class getid3_writetags
 					break;
 
 				case 'vorbiscomment':
-					$vorbiscomment_writer = new getid3_write_vorbiscomment;
+					$vorbiscomment_writer = new LLTools_getid3_write_vorbiscomment;
 					$vorbiscomment_writer->filename = $this->filename;
 					if (($success = $vorbiscomment_writer->DeleteVorbisComment()) === false) {
 						$this->errors[] = 'DeleteVorbisComment() failed with message(s):<PRE><UL><LI>'.trim(implode('</LI><LI>', $vorbiscomment_writer->errors)).'</LI></UL></PRE>';
@@ -456,7 +456,7 @@ class getid3_writetags
 					break;
 
 				case 'metaflac':
-					$metaflac_writer = new getid3_write_metaflac;
+					$metaflac_writer = new LLTools_getid3_write_metaflac;
 					$metaflac_writer->filename = $this->filename;
 					if (($success = $metaflac_writer->DeleteMetaFLAC()) === false) {
 						$this->errors[] = 'DeleteMetaFLAC() failed with message(s):<PRE><UL><LI>'.trim(implode('</LI><LI>', $metaflac_writer->errors)).'</LI></UL></PRE>';
@@ -464,7 +464,7 @@ class getid3_writetags
 					break;
 
 				case 'lyrics3':
-					$lyrics3_writer = new getid3_write_lyrics3;
+					$lyrics3_writer = new LLTools_getid3_write_lyrics3;
 					$lyrics3_writer->filename = $this->filename;
 					if (($success = $lyrics3_writer->DeleteLyrics3()) === false) {
 						$this->errors[] = 'DeleteLyrics3() failed with message(s):<PRE><UL><LI>'.trim(implode('</LI><LI>', $lyrics3_writer->errors)).'</LI></UL></PRE>';
@@ -472,7 +472,7 @@ class getid3_writetags
 					break;
 
 				case 'real':
-					$real_writer = new getid3_write_real;
+					$real_writer = new LLTools_getid3_write_real;
 					$real_writer->filename = $this->filename;
 					if (($success = $real_writer->RemoveReal()) === false) {
 						$this->errors[] = 'RemoveReal() failed with message(s):<PRE><UL><LI>'.trim(implode('</LI><LI>', $real_writer->errors)).'</LI></UL></PRE>';
@@ -526,7 +526,7 @@ class getid3_writetags
 				default:
 					foreach ($valuearray as $key => $value) {
 						if (is_string($value) || is_numeric($value)) {
-							$ape_tag_data[$tag_key][$key] = getid3_lib::iconv_fallback($this->tag_encoding, 'UTF-8', $value);
+							$ape_tag_data[$tag_key][$key] = LLTools_getid3_lib::iconv_fallback($this->tag_encoding, 'UTF-8', $value);
 						} else {
 							$this->warnings[] = '$data['.$tag_key.']['.$key.'] is not a string value - all of $data['.$tag_key.'] NOT written to APE tag';
 							unset($ape_tag_data[$tag_key]);
@@ -548,18 +548,18 @@ class getid3_writetags
 		$tag_data_id3v1['genreid'] = 255;
 		if (!empty($this->tag_data['GENRE'])) {
 			foreach ($this->tag_data['GENRE'] as $key => $value) {
-				if (getid3_id3v1::LookupGenreID($value) !== false) {
-					$tag_data_id3v1['genreid'] = getid3_id3v1::LookupGenreID($value);
+				if (LLTools_getid3_id3v1::LookupGenreID($value) !== false) {
+					$tag_data_id3v1['genreid'] = LLTools_getid3_id3v1::LookupGenreID($value);
 					break;
 				}
 			}
 		}
-		$tag_data_id3v1['title']        =        getid3_lib::iconv_fallback($this->tag_encoding, 'ISO-8859-1', implode(' ', (isset($this->tag_data['TITLE']       ) ? $this->tag_data['TITLE']        : array())));
-		$tag_data_id3v1['artist']       =        getid3_lib::iconv_fallback($this->tag_encoding, 'ISO-8859-1', implode(' ', (isset($this->tag_data['ARTIST']      ) ? $this->tag_data['ARTIST']       : array())));
-		$tag_data_id3v1['album']        =        getid3_lib::iconv_fallback($this->tag_encoding, 'ISO-8859-1', implode(' ', (isset($this->tag_data['ALBUM']       ) ? $this->tag_data['ALBUM']        : array())));
-		$tag_data_id3v1['year']         =        getid3_lib::iconv_fallback($this->tag_encoding, 'ISO-8859-1', implode(' ', (isset($this->tag_data['YEAR']        ) ? $this->tag_data['YEAR']         : array())));
-		$tag_data_id3v1['comment']      =        getid3_lib::iconv_fallback($this->tag_encoding, 'ISO-8859-1', implode(' ', (isset($this->tag_data['COMMENT']     ) ? $this->tag_data['COMMENT']      : array())));
-		$tag_data_id3v1['track_number'] = intval(getid3_lib::iconv_fallback($this->tag_encoding, 'ISO-8859-1', implode(' ', (isset($this->tag_data['TRACK_NUMBER']) ? $this->tag_data['TRACK_NUMBER'] : array()))));
+		$tag_data_id3v1['title']        =        LLTools_getid3_lib::iconv_fallback($this->tag_encoding, 'ISO-8859-1', implode(' ', (isset($this->tag_data['TITLE']       ) ? $this->tag_data['TITLE']        : array())));
+		$tag_data_id3v1['artist']       =        LLTools_getid3_lib::iconv_fallback($this->tag_encoding, 'ISO-8859-1', implode(' ', (isset($this->tag_data['ARTIST']      ) ? $this->tag_data['ARTIST']       : array())));
+		$tag_data_id3v1['album']        =        LLTools_getid3_lib::iconv_fallback($this->tag_encoding, 'ISO-8859-1', implode(' ', (isset($this->tag_data['ALBUM']       ) ? $this->tag_data['ALBUM']        : array())));
+		$tag_data_id3v1['year']         =        LLTools_getid3_lib::iconv_fallback($this->tag_encoding, 'ISO-8859-1', implode(' ', (isset($this->tag_data['YEAR']        ) ? $this->tag_data['YEAR']         : array())));
+		$tag_data_id3v1['comment']      =        LLTools_getid3_lib::iconv_fallback($this->tag_encoding, 'ISO-8859-1', implode(' ', (isset($this->tag_data['COMMENT']     ) ? $this->tag_data['COMMENT']      : array())));
+		$tag_data_id3v1['track_number'] = intval(LLTools_getid3_lib::iconv_fallback($this->tag_encoding, 'ISO-8859-1', implode(' ', (isset($this->tag_data['TRACK_NUMBER']) ? $this->tag_data['TRACK_NUMBER'] : array()))));
 		if ($tag_data_id3v1['track_number'] <= 0) {
 			$tag_data_id3v1['track_number'] = '';
 		}
@@ -581,7 +581,7 @@ class getid3_writetags
 		$ID3v2_text_encoding_lookup[3] = array('ISO-8859-1'=>0, 'UTF-16'=>1);
 		$ID3v2_text_encoding_lookup[4] = array('ISO-8859-1'=>0, 'UTF-16'=>1, 'UTF-16BE'=>2, 'UTF-8'=>3);
 		foreach ($this->tag_data as $tag_key => $valuearray) {
-			$ID3v2_framename = getid3_write_id3v2::ID3v2ShortFrameNameLookup($id3v2_majorversion, $tag_key);
+			$ID3v2_framename = LLTools_getid3_write_id3v2::ID3v2ShortFrameNameLookup($id3v2_majorversion, $tag_key);
 			switch ($ID3v2_framename) {
 				case 'APIC':
 					foreach ($valuearray as $key => $apic_data_array) {
@@ -684,14 +684,14 @@ class getid3_writetags
 								if (!$ID3v2_tag_data_converted) {
 									$tag_data_id3v2[$ID3v2_framename][$key]['encodingid'] = 1;
 									//$tag_data_id3v2[$ID3v2_framename][$key]['data']       = getid3_lib::iconv_fallback($this->tag_encoding, 'UTF-16', $value); // output is UTF-16LE+BOM or UTF-16BE+BOM depending on system architecture
-									$tag_data_id3v2[$ID3v2_framename][$key]['data']       = "\xFF\xFE".getid3_lib::iconv_fallback($this->tag_encoding, 'UTF-16LE', $value); // force LittleEndian order version of UTF-16
+									$tag_data_id3v2[$ID3v2_framename][$key]['data']       = "\xFF\xFE".LLTools_getid3_lib::iconv_fallback($this->tag_encoding, 'UTF-16LE', $value); // force LittleEndian order version of UTF-16
 									$ID3v2_tag_data_converted = true;
 								}
 
 							} else {
 								// convert data from other encoding to UTF-8
 								$tag_data_id3v2[$ID3v2_framename][$key]['encodingid'] = 3;
-								$tag_data_id3v2[$ID3v2_framename][$key]['data']       = getid3_lib::iconv_fallback($this->tag_encoding, 'UTF-8', $value);
+								$tag_data_id3v2[$ID3v2_framename][$key]['data']       = LLTools_getid3_lib::iconv_fallback($this->tag_encoding, 'UTF-8', $value);
 							}
 						}
 
@@ -725,11 +725,11 @@ class getid3_writetags
 						$multilineexploded = explode("\n", $value);
 						foreach ($multilineexploded as $newcomment) {
 							if (strlen(trim($newcomment)) > 0) {
-								$tag_data_vorbiscomment[$tag_key][] = getid3_lib::iconv_fallback($this->tag_encoding, 'UTF-8', $newcomment);
+								$tag_data_vorbiscomment[$tag_key][] = LLTools_getid3_lib::iconv_fallback($this->tag_encoding, 'UTF-8', $newcomment);
 							}
 						}
 					} elseif (is_string($value) || is_numeric($value)) {
-						$tag_data_vorbiscomment[$tag_key][$key] = getid3_lib::iconv_fallback($this->tag_encoding, 'UTF-8', $value);
+						$tag_data_vorbiscomment[$tag_key][$key] = LLTools_getid3_lib::iconv_fallback($this->tag_encoding, 'UTF-8', $value);
 					} else {
 						$this->warnings[] = '$data['.$tag_key.']['.$key.'] is not a string value - all of $data['.$tag_key.'] NOT written to VorbisComment tag';
 						unset($tag_data_vorbiscomment[$tag_key]);
@@ -756,10 +756,10 @@ class getid3_writetags
 	 */
 	public function FormatDataForReal() {
 		$tag_data_real              = array();
-		$tag_data_real['title']     = getid3_lib::iconv_fallback($this->tag_encoding, 'ISO-8859-1', implode(' ', (isset($this->tag_data['TITLE']    ) ? $this->tag_data['TITLE']     : array())));
-		$tag_data_real['artist']    = getid3_lib::iconv_fallback($this->tag_encoding, 'ISO-8859-1', implode(' ', (isset($this->tag_data['ARTIST']   ) ? $this->tag_data['ARTIST']    : array())));
-		$tag_data_real['copyright'] = getid3_lib::iconv_fallback($this->tag_encoding, 'ISO-8859-1', implode(' ', (isset($this->tag_data['COPYRIGHT']) ? $this->tag_data['COPYRIGHT'] : array())));
-		$tag_data_real['comment']   = getid3_lib::iconv_fallback($this->tag_encoding, 'ISO-8859-1', implode(' ', (isset($this->tag_data['COMMENT']  ) ? $this->tag_data['COMMENT']   : array())));
+		$tag_data_real['title']     = LLTools_getid3_lib::iconv_fallback($this->tag_encoding, 'ISO-8859-1', implode(' ', (isset($this->tag_data['TITLE']    ) ? $this->tag_data['TITLE']     : array())));
+		$tag_data_real['artist']    = LLTools_getid3_lib::iconv_fallback($this->tag_encoding, 'ISO-8859-1', implode(' ', (isset($this->tag_data['ARTIST']   ) ? $this->tag_data['ARTIST']    : array())));
+		$tag_data_real['copyright'] = LLTools_getid3_lib::iconv_fallback($this->tag_encoding, 'ISO-8859-1', implode(' ', (isset($this->tag_data['COPYRIGHT']) ? $this->tag_data['COPYRIGHT'] : array())));
+		$tag_data_real['comment']   = LLTools_getid3_lib::iconv_fallback($this->tag_encoding, 'ISO-8859-1', implode(' ', (isset($this->tag_data['COMMENT']  ) ? $this->tag_data['COMMENT']   : array())));
 
 		$this->MergeExistingTagData('real', $tag_data_real);
 		return $tag_data_real;

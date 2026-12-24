@@ -19,11 +19,11 @@
 //                                                             //
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_gzip extends getid3_handler
+class LLTools_getid3_gzip extends LLTools_getid3_handler
 {
 	/**
 	 * Optional file list - disable for speed.
@@ -92,7 +92,7 @@ class getid3_gzip extends getid3_handler
 			$buff = "\x1F\x8B\x08". $member;
 
 			$attr = unpack($unpack_header, substr($buff, 0, $start_length));
-			$thisInfo['filemtime']      = getid3_lib::LittleEndian2Int($attr['mtime']);
+			$thisInfo['filemtime']      = LLTools_getid3_lib::LittleEndian2Int($attr['mtime']);
 			$thisInfo['raw']['id1']     = ord($attr['cmethod']);
 			$thisInfo['raw']['id2']     = ord($attr['cmethod']);
 			$thisInfo['raw']['cmethod'] = ord($attr['cmethod']);
@@ -121,7 +121,7 @@ class getid3_gzip extends getid3_handler
 			//+---+---+=================================+
 			if ($thisInfo['flags']['extra']) {
 				$w_xlen = substr($buff, $fpointer, 2);
-				$xlen = getid3_lib::LittleEndian2Int($w_xlen);
+				$xlen = LLTools_getid3_lib::LittleEndian2Int($w_xlen);
 				$fpointer += 2;
 
 				$thisInfo['raw']['xfield'] = substr($buff, $fpointer, $xlen);
@@ -138,7 +138,7 @@ class getid3_gzip extends getid3_handler
 					$si2 = ord(substr($buff, $fpointer + $idx++, 1));
 					if (($si1 == 0x41) && ($si2 == 0x70)) {
 						$w_xsublen = substr($buff, $fpointer + $idx, 2);
-						$xsublen = getid3_lib::LittleEndian2Int($w_xsublen);
+						$xsublen = LLTools_getid3_lib::LittleEndian2Int($w_xsublen);
 						$idx += 2;
 						$arr_xsubfield[] = substr($buff, $fpointer + $idx, $xsublen);
 						$idx += $xsublen;
@@ -185,7 +185,7 @@ class getid3_gzip extends getid3_handler
 			//+---+---+
 			if ($thisInfo['flags']['crc16']) {
 				$w_crc = substr($buff, $fpointer, 2);
-				$thisInfo['crc16'] = getid3_lib::LittleEndian2Int($w_crc);
+				$thisInfo['crc16'] = LLTools_getid3_lib::LittleEndian2Int($w_crc);
 				$fpointer += 2;
 			}
 			// bit 0 - FLG.FTEXT
@@ -194,10 +194,10 @@ class getid3_gzip extends getid3_handler
 			//}
 			// bits 5, 6, 7 - reserved
 
-			$thisInfo['crc32']    = getid3_lib::LittleEndian2Int(substr($buff, strlen($buff) - 8, 4));
-			$thisInfo['filesize'] = getid3_lib::LittleEndian2Int(substr($buff, strlen($buff) - 4));
+			$thisInfo['crc32']    = LLTools_getid3_lib::LittleEndian2Int(substr($buff, strlen($buff) - 8, 4));
+			$thisInfo['filesize'] = LLTools_getid3_lib::LittleEndian2Int(substr($buff, strlen($buff) - 4));
 
-			$info['gzip']['files'] = getid3_lib::array_merge_clobber($info['gzip']['files'], getid3_lib::CreateDeepArray($thisInfo['filename'], '/', $thisInfo['filesize']));
+			$info['gzip']['files'] = LLTools_getid3_lib::array_merge_clobber($info['gzip']['files'], LLTools_getid3_lib::CreateDeepArray($thisInfo['filename'], '/', $thisInfo['filesize']));
 
 			if ($this->parse_contents) {
 				// Try to inflate GZip
@@ -215,7 +215,7 @@ class getid3_gzip extends getid3_handler
 
 					// determine format
 					$formattest = substr($inflated, 0, 32774);
-					$getid3_temp = new getID3();
+					$getid3_temp = new LLTools_getID3();
 					$determined_format = $getid3_temp->GetFileFormat($formattest);
 					unset($getid3_temp);
 
@@ -224,8 +224,8 @@ class getid3_gzip extends getid3_handler
 					switch ($determined_format['module']) {
 						case 'tar':
 							// view TAR-file info
-							if (file_exists(GETID3_INCLUDEPATH.$determined_format['include']) && include_once(GETID3_INCLUDEPATH.$determined_format['include'])) {
-								if (($temp_tar_filename = tempnam(GETID3_TEMP_DIR, 'getID3')) === false) {
+							if (file_exists(LLTools_GETID3_INCLUDEPATH.$determined_format['include']) && include_once(LLTools_GETID3_INCLUDEPATH.$determined_format['include'])) {
+								if (($temp_tar_filename = tempnam(LLTools_GETID3_TEMP_DIR, 'LLTools_getID3')) === false) {
 									// can't find anywhere to create a temp file, abort
 									$this->error('Unable to create temp file to parse TAR inside GZIP file');
 									break;
@@ -233,9 +233,9 @@ class getid3_gzip extends getid3_handler
 								if ($fp_temp_tar = fopen($temp_tar_filename, 'w+b')) {
 									fwrite($fp_temp_tar, $inflated);
 									fclose($fp_temp_tar);
-									$getid3_temp = new getID3();
+									$getid3_temp = new LLTools_getID3();
 									$getid3_temp->openfile($temp_tar_filename);
-									$getid3_tar = new getid3_tar($getid3_temp);
+									$getid3_tar = new LLTools_getid3_tar($getid3_temp);
 									$getid3_tar->Analyze();
 									$info['gzip']['member_header'][$idx]['tar'] = $getid3_temp->info['tar'];
 									unset($getid3_temp, $getid3_tar);

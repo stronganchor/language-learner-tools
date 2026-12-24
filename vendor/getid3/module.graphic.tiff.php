@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_tiff extends getid3_handler
+class LLTools_getid3_tiff extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -224,9 +224,9 @@ class getid3_tiff extends getid3_handler
 	 */
 	public function TIFFendian2Int($bytestring, $byteorder) {
 		if ($byteorder == 'Intel') {
-			return getid3_lib::LittleEndian2Int($bytestring);
+			return LLTools_getid3_lib::LittleEndian2Int($bytestring);
 		} elseif ($byteorder == 'Motorola') {
-			return getid3_lib::BigEndian2Int($bytestring);
+			return LLTools_getid3_lib::BigEndian2Int($bytestring);
 		}
 		return false;
 	}

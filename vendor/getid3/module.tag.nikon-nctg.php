@@ -22,7 +22,7 @@
  * @link https://github.com/exiftool/exiftool/blob/master/lib/Image/ExifTool/Nikon.pm
  * @link https://leo-van-stee.github.io/
  */
-class getid3_tag_nikon_nctg
+class LLTools_getid3_tag_nikon_nctg
 {
 	const EXIF_TYPE_UINT8 = 0x0001;
 	const EXIF_TYPE_CHAR = 0x0002;
@@ -450,7 +450,7 @@ class getid3_tag_nikon_nctg
 	 */
 	private $getid3;
 
-	public function __construct(getID3 $getid3)
+	public function __construct(LLTools_getID3 $getid3)
 	{
 		$this->getid3 = $getid3;
 	}
@@ -562,12 +562,12 @@ class getid3_tag_nikon_nctg
 			$parsed = array();
 			$data = null;
 			while ($offset < $datalength) {
-				$record_type = getid3_lib::BigEndian2Int(substr($atomData, $offset, 4));
+				$record_type = LLTools_getid3_lib::BigEndian2Int(substr($atomData, $offset, 4));
 				$offset += 4;
-				$data_size_type = getid3_lib::BigEndian2Int(substr($atomData, $offset, 2));
+				$data_size_type = LLTools_getid3_lib::BigEndian2Int(substr($atomData, $offset, 2));
 				$data_size = static::$exifTypeSizes[$data_size_type];
 				$offset += 2;
-				$data_count = getid3_lib::BigEndian2Int(substr($atomData, $offset, 2));
+				$data_count = LLTools_getid3_lib::BigEndian2Int(substr($atomData, $offset, 2));
 				$offset += 2;
 				$data = array();
 
@@ -579,7 +579,7 @@ class getid3_tag_nikon_nctg
 				switch ($data_size_type) {
 					case self::EXIF_TYPE_UINT8: // 0x0001 = flag / unsigned byte   (size field *= 1-byte)
 						for ($i = 0; $i < $data_count; ++$i) {
-							$data[] = getid3_lib::BigEndian2Int(substr($atomData, $offset + ($i * $data_size), $data_size));
+							$data[] = LLTools_getid3_lib::BigEndian2Int(substr($atomData, $offset + ($i * $data_size), $data_size));
 						}
 						$offset += ($data_count * $data_size);
 						break;
@@ -590,21 +590,21 @@ class getid3_tag_nikon_nctg
 						break;
 					case self::EXIF_TYPE_UINT16: // 0x0003 = DWORD+ / unsigned short (size field *= 2-byte), values are stored CDAB
 						for ($i = 0; $i < $data_count; ++$i) {
-							$data[] = getid3_lib::BigEndian2Int(substr($atomData, $offset + ($i * $data_size), $data_size));
+							$data[] = LLTools_getid3_lib::BigEndian2Int(substr($atomData, $offset + ($i * $data_size), $data_size));
 						}
 						$offset += ($data_count * $data_size);
 						break;
 					case self::EXIF_TYPE_UINT32: // 0x0004 = QWORD+ / unsigned long (size field *= 4-byte), values are stored EFGHABCD
 						// нужно проверить FrameCount
 						for ($i = 0; $i < $data_count; ++$i) {
-							$data[] = getid3_lib::BigEndian2Int(substr($atomData, $offset + ($i * $data_size), $data_size));
+							$data[] = LLTools_getid3_lib::BigEndian2Int(substr($atomData, $offset + ($i * $data_size), $data_size));
 						}
 						$offset += ($data_count * $data_size);
 						break;
 					case self::EXIF_TYPE_URATIONAL: // 0x0005 = float / unsigned rational (size field *= 8-byte), values are stored aaaabbbb where value is aaaa/bbbb; possibly multiple sets of values appended together
 						for ($i = 0; $i < $data_count; ++$i) {
-							$numerator = getid3_lib::BigEndian2Int(substr($atomData, $offset + ($i * $data_size) + 0, 4));
-							$denomninator = getid3_lib::BigEndian2Int(substr($atomData, $offset + ($i * $data_size) + 4, 4));
+							$numerator = LLTools_getid3_lib::BigEndian2Int(substr($atomData, $offset + ($i * $data_size) + 0, 4));
+							$denomninator = LLTools_getid3_lib::BigEndian2Int(substr($atomData, $offset + ($i * $data_size) + 4, 4));
 							if ($denomninator == 0) {
 								$data[] = false;
 							} else {
@@ -616,7 +616,7 @@ class getid3_tag_nikon_nctg
 					case self::EXIF_TYPE_INT8: // 0x0006 = bytes / signed byte  (size field *= 1-byte)
 						// NOT TESTED
 						for ($i = 0; $i < $data_count; ++$i) {
-							$data[] = getid3_lib::BigEndian2Int(substr($atomData, $offset + ($i * $data_size), $data_size), false, true);
+							$data[] = LLTools_getid3_lib::BigEndian2Int(substr($atomData, $offset + ($i * $data_size), $data_size), false, true);
 						}
 						$offset += ($data_count * $data_size);
 						break;
@@ -626,7 +626,7 @@ class getid3_tag_nikon_nctg
 						break;
 					case self::EXIF_TYPE_INT16: // 0x0008 = signed short (size field *= 2-byte), values are stored as CDAB
 						for ($i = 0; $i < $data_count; ++$i) {
-							$value = getid3_lib::BigEndian2Int(substr($atomData, $offset + ($i * $data_size), $data_size));
+							$value = LLTools_getid3_lib::BigEndian2Int(substr($atomData, $offset + ($i * $data_size), $data_size));
 							if ($value >= 0x8000) {
 								$value -= 0x10000;
 							}
@@ -637,15 +637,15 @@ class getid3_tag_nikon_nctg
 					case self::EXIF_TYPE_INT32: // 0x0009 = signed long (size field *= 4-byte), values are stored as EFGHABCD
 						// NOT TESTED
 						for ($i = 0; $i < $data_count; ++$i) {
-							$data = getid3_lib::BigEndian2Int(substr($atomData, $offset + ($i * $data_size), $data_size), false, true);
+							$data = LLTools_getid3_lib::BigEndian2Int(substr($atomData, $offset + ($i * $data_size), $data_size), false, true);
 						}
 						$offset += ($data_count * $data_size);
 						break;
 					case self::EXIF_TYPE_RATIONAL: // 0x000A = float / signed rational (size field *= 8-byte), values are stored aaaabbbb where value is aaaa/bbbb; possibly multiple sets of values appended together
 						// NOT TESTED
 						for ($i = 0; $i < $data_count; ++$i) {
-							$numerator = getid3_lib::BigEndian2Int(substr($atomData, $offset + ($i * $data_size) + 0, 4), false, true);
-							$denomninator = getid3_lib::BigEndian2Int(substr($atomData, $offset + ($i * $data_size) + 4, 4), false, true);
+							$numerator = LLTools_getid3_lib::BigEndian2Int(substr($atomData, $offset + ($i * $data_size) + 0, 4), false, true);
+							$denomninator = LLTools_getid3_lib::BigEndian2Int(substr($atomData, $offset + ($i * $data_size) + 4, 4), false, true);
 							if ($denomninator == 0) {
 								$data[] = false;
 							} else {
@@ -829,15 +829,15 @@ class getid3_tag_nikon_nctg
 					case 0x02000024: // WorldTime
 						// https://exiftool.org/TagNames/Nikon.html#WorldTime
 						// timezone is stored as offset from GMT in minutes
-						$timezone = getid3_lib::BigEndian2Int(substr($data, 0, 2));
+						$timezone = LLTools_getid3_lib::BigEndian2Int(substr($data, 0, 2));
 						if ($timezone & 0x8000) {
 							$timezone = 0 - (0x10000 - $timezone);
 						}
 						$hours = (int)abs($timezone / 60);
 						$minutes = abs($timezone) - $hours * 60;
 
-						$dst = (bool)getid3_lib::BigEndian2Int(substr($data, 2, 1));
-						switch (getid3_lib::BigEndian2Int(substr($data, 3, 1))) {
+						$dst = (bool)LLTools_getid3_lib::BigEndian2Int(substr($data, 2, 1));
+						switch (LLTools_getid3_lib::BigEndian2Int(substr($data, 3, 1))) {
 							case 2:
 								$datedisplayformat = 'D/M/Y';
 								break;
@@ -859,9 +859,9 @@ class getid3_tag_nikon_nctg
 					case 0x02000025: // ISOInfo
 						$data = array(
 							'ISO' => (int)ceil(100 * pow(2, ord(substr($data, 0, 1)) / 12 - 5)),
-							'ISOExpansion' => static::$isoInfoExpansions[getid3_lib::BigEndian2Int(substr($data, 4, 2))],
+							'ISOExpansion' => static::$isoInfoExpansions[LLTools_getid3_lib::BigEndian2Int(substr($data, 4, 2))],
 							'ISO2' => (int)ceil(100 * pow(2, ord(substr($data, 6, 1)) / 12 - 5)),
-							'ISOExpansion2' => static::$isoInfoExpansions2[getid3_lib::BigEndian2Int(substr($data, 10, 2))]
+							'ISOExpansion2' => static::$isoInfoExpansions2[LLTools_getid3_lib::BigEndian2Int(substr($data, 10, 2))]
 						);
 						break;
 					case 0x0200002a: // VignetteControl
@@ -886,7 +886,7 @@ class getid3_tag_nikon_nctg
 							'TextEncoding' => $encoding,
 							'CountryCode' => trim(substr($data, 5, 3), "\x00"),
 							'POILevel' => ord(substr($data, 8, 1)),
-							'Location' => getid3_lib::iconv_fallback($encoding, $this->getid3->info['encoding'], substr($data, 9, 70)),
+							'Location' => LLTools_getid3_lib::iconv_fallback($encoding, $this->getid3->info['encoding'], substr($data, 9, 70)),
 						);
 						break;
 					case 0x02000083: // LensType
@@ -1040,10 +1040,10 @@ class getid3_tag_nikon_nctg
 								}
 
 								if (!preg_match('#^.\0+#s', substr($data, 47, 17))) {
-									$newData['LensID'] = static::$NikkorZLensIDS[getid3_lib::LittleEndian2Int(substr($data, 48, 2))];
-									$newData['MaxAperture'] = pow(2, (getid3_lib::LittleEndian2Int(substr($data, 54, 2)) / 384 - 1));
-									$newData['FNumber'] = pow(2, (getid3_lib::LittleEndian2Int(substr($data, 56, 2)) / 384 - 1));
-									$newData['FocalLength'] = getid3_lib::LittleEndian2Int(substr($data, 60, 2)); // mm
+									$newData['LensID'] = static::$NikkorZLensIDS[LLTools_getid3_lib::LittleEndian2Int(substr($data, 48, 2))];
+									$newData['MaxAperture'] = pow(2, (LLTools_getid3_lib::LittleEndian2Int(substr($data, 54, 2)) / 384 - 1));
+									$newData['FNumber'] = pow(2, (LLTools_getid3_lib::LittleEndian2Int(substr($data, 56, 2)) / 384 - 1));
+									$newData['FocalLength'] = LLTools_getid3_lib::LittleEndian2Int(substr($data, 60, 2)); // mm
 									$newData['FocusDistance'] = 0.01 * pow(10, ord(substr($data, 79, 1)) / 40); // m
 								}
 
@@ -1075,7 +1075,7 @@ class getid3_tag_nikon_nctg
 									'FlashCommanderMode' => (bool)(ord(substr($data, 9, 1)) & 0x80),
 									'FlashControlMode' => static::$flashInfoControlModes[ord(substr($data, 9, 1)) & 0x7F],
 									'FlashOutput' => (ord(substr($data, 9, 1)) & 0x7F) >= 0x06 ? sprintf('%.0f%%', pow(2, (-ord(substr($data, 10, 1)) / 6) * 100)) : 0,
-									'FlashCompensation' => $this->printFraction(-getid3_lib::BigEndian2Int(substr($data, 10, 1), false, true) / 6),
+									'FlashCompensation' => $this->printFraction(-LLTools_getid3_lib::BigEndian2Int(substr($data, 10, 1), false, true) / 6),
 									'FlashFocalLength' => ord(substr($data, 11, 1)), // mm
 									'RepeatingFlashRate' => ord(substr($data, 12, 1)), // Hz
 									'RepeatingFlashCount' => ord(substr($data, 13, 1)),
@@ -1083,9 +1083,9 @@ class getid3_tag_nikon_nctg
 									'FlashGroupAControlMode' => static::$flashInfoControlModes[ord(substr($data, 15, 1)) & 0x0F],
 									'FlashGroupBControlMode' => static::$flashInfoControlModes[ord(substr($data, 16, 1)) & 0x0F],
 									'FlashGroupAOutput' => (ord(substr($data, 15, 1)) & 0x0F) >= 0x06 ? sprintf('%.0f%%', pow(2, (-ord(substr($data, 17, 1)) / 6) * 100)) : 0,
-									'FlashGroupACompensation' => sprintf('%+.1f', -getid3_lib::BigEndian2Int(substr($data, 17, 1), false, true) / 6),
+									'FlashGroupACompensation' => sprintf('%+.1f', -LLTools_getid3_lib::BigEndian2Int(substr($data, 17, 1), false, true) / 6),
 									'FlashGroupBOutput' => (ord(substr($data, 16, 1)) & 0xF0) >= 0x06 ? sprintf('%.0f%%', pow(2, (-ord(substr($data, 18, 1)) / 6) * 100)) : 0,
-									'FlashGroupBCompensation' => sprintf('%+.1f', -getid3_lib::BigEndian2Int(substr($data, 18, 1), false, true) / 6),
+									'FlashGroupBCompensation' => sprintf('%+.1f', -LLTools_getid3_lib::BigEndian2Int(substr($data, 18, 1), false, true) / 6),
 								);
 								break;
 							case '0102':
@@ -1097,7 +1097,7 @@ class getid3_tag_nikon_nctg
 									'FlashCommanderMode' => (bool)(ord(substr($data, 9, 1)) & 0x80),
 									'FlashControlMode' => static::$flashInfoControlModes[ord(substr($data, 9, 1)) & 0x7F],
 									'FlashOutput' => (ord(substr($data, 9, 1)) & 0x7F) >= 0x06 ? sprintf('%.0f%%', pow(2, (-ord(substr($data, 10, 1)) / 6) * 100)) : 0,
-									'FlashCompensation' => $this->printFraction(-getid3_lib::BigEndian2Int(substr($data, 10, 1), false, true) / 6),
+									'FlashCompensation' => $this->printFraction(-LLTools_getid3_lib::BigEndian2Int(substr($data, 10, 1), false, true) / 6),
 									'FlashFocalLength' => ord(substr($data, 12, 1)), // mm
 									'RepeatingFlashRate' => ord(substr($data, 13, 1)), // Hz
 									'RepeatingFlashCount' => ord(substr($data, 14, 1)),
@@ -1106,11 +1106,11 @@ class getid3_tag_nikon_nctg
 									'FlashGroupBControlMode' => static::$flashInfoControlModes[ord(substr($data, 17, 1)) & 0xF0],
 									'FlashGroupCControlMode' => static::$flashInfoControlModes[ord(substr($data, 17, 1)) & 0x0F],
 									'FlashGroupAOutput' => (ord(substr($data, 16, 1)) & 0x0F) >= 0x06 ? sprintf('%.0f%%', pow(2, (-ord(substr($data, 18, 1)) / 6) * 100)) : 0,
-									'FlashGroupACompensation' => sprintf('%+.1f', -getid3_lib::BigEndian2Int(substr($data, 18, 1), false, true) / 6),
+									'FlashGroupACompensation' => sprintf('%+.1f', -LLTools_getid3_lib::BigEndian2Int(substr($data, 18, 1), false, true) / 6),
 									'FlashGroupBOutput' => (ord(substr($data, 17, 1)) & 0xF0) >= 0x60 ? sprintf('%.0f%%', pow(2, (-ord(substr($data, 19, 1)) / 6) * 100)) : 0,
-									'FlashGroupBCompensation' => sprintf('%+.1f', -getid3_lib::BigEndian2Int(substr($data, 19, 1), false, true) / 6),
+									'FlashGroupBCompensation' => sprintf('%+.1f', -LLTools_getid3_lib::BigEndian2Int(substr($data, 19, 1), false, true) / 6),
 									'FlashGroupCOutput' => (ord(substr($data, 17, 1)) & 0x0F) >= 0x06 ? sprintf('%.0f%%', pow(2, (-ord(substr($data, 20, 1)) / 6) * 100)) : 0,
-									'FlashGroupCCompensation' => sprintf('%+.1f', -getid3_lib::BigEndian2Int(substr($data, 20, 1), false, true) / 6),
+									'FlashGroupCCompensation' => sprintf('%+.1f', -LLTools_getid3_lib::BigEndian2Int(substr($data, 20, 1), false, true) / 6),
 								);
 								break;
 							case '0103':
@@ -1124,7 +1124,7 @@ class getid3_tag_nikon_nctg
 									'FlashCommanderMode' => (bool)(ord(substr($data, 9, 1)) & 0x80),
 									'FlashControlMode' => static::$flashInfoControlModes[ord(substr($data, 9, 1)) & 0x7F],
 									'FlashOutput' => (ord(substr($data, 9, 1)) & 0x7F) >= 0x06 ? sprintf('%.0f%%', pow(2, (-ord(substr($data, 10, 1)) / 6) * 100)) : 0,
-									'FlashCompensation' => $this->printFraction(-getid3_lib::BigEndian2Int(substr($data, 10, 1), false, true) / 6),
+									'FlashCompensation' => $this->printFraction(-LLTools_getid3_lib::BigEndian2Int(substr($data, 10, 1), false, true) / 6),
 									'FlashFocalLength' => ord(substr($data, 12, 1)), // mm
 									'RepeatingFlashRate' => ord(substr($data, 13, 1)), // Hz
 									'RepeatingFlashCount' => ord(substr($data, 14, 1)),
@@ -1134,14 +1134,14 @@ class getid3_tag_nikon_nctg
 									'FlashGroupBControlMode' => static::$flashInfoControlModes[ord(substr($data, 18, 1)) & 0xF0],
 									'FlashGroupCControlMode' => static::$flashInfoControlModes[ord(substr($data, 18, 1)) & 0x0F],
 									'FlashGroupAOutput' => (ord(substr($data, 17, 1)) & 0x0F) >= 0x06 ? sprintf('%.0f%%', pow(2, (-ord(substr($data, 19, 1)) / 6) * 100)) : 0,
-									'FlashGroupACompensation' => sprintf('%+.1f', -getid3_lib::BigEndian2Int(substr($data, 19, 1), false, true) / 6),
+									'FlashGroupACompensation' => sprintf('%+.1f', -LLTools_getid3_lib::BigEndian2Int(substr($data, 19, 1), false, true) / 6),
 									'FlashGroupBOutput' => (ord(substr($data, 18, 1)) & 0xF0) >= 0x60 ? sprintf('%.0f%%', pow(2, (-ord(substr($data, 20, 1)) / 6) * 100)) : 0,
-									'FlashGroupBCompensation' => sprintf('%+.1f', -getid3_lib::BigEndian2Int(substr($data, 20, 1), false, true) / 6),
+									'FlashGroupBCompensation' => sprintf('%+.1f', -LLTools_getid3_lib::BigEndian2Int(substr($data, 20, 1), false, true) / 6),
 									'FlashGroupCOutput' => (ord(substr($data, 18, 1)) & 0x0F) >= 0x06 ? sprintf('%.0f%%', pow(2, (-ord(substr($data, 21, 1)) / 6) * 100)) : 0,
-									'FlashGroupCCompensation' => sprintf('%+.1f', -getid3_lib::BigEndian2Int(substr($data, 21, 1), false, true) / 6),
-									'ExternalFlashCompensation' => $this->printFraction(-getid3_lib::BigEndian2Int(substr($data, 27, 1), false, true) / 6),
-									'FlashExposureComp3' => $this->printFraction(-getid3_lib::BigEndian2Int(substr($data, 29, 1), false, true) / 6),
-									'FlashExposureComp4' => $this->printFraction(-getid3_lib::BigEndian2Int(substr($data, 39, 1), false, true) / 6),
+									'FlashGroupCCompensation' => sprintf('%+.1f', -LLTools_getid3_lib::BigEndian2Int(substr($data, 21, 1), false, true) / 6),
+									'ExternalFlashCompensation' => $this->printFraction(-LLTools_getid3_lib::BigEndian2Int(substr($data, 27, 1), false, true) / 6),
+									'FlashExposureComp3' => $this->printFraction(-LLTools_getid3_lib::BigEndian2Int(substr($data, 29, 1), false, true) / 6),
+									'FlashExposureComp4' => $this->printFraction(-LLTools_getid3_lib::BigEndian2Int(substr($data, 39, 1), false, true) / 6),
 								);
 								break;
 							case '0106':
@@ -1161,13 +1161,13 @@ class getid3_tag_nikon_nctg
 									'FlashGroupBControlMode' => static::$flashInfoControlModes[ord(substr($data, 18, 1)) & 0xF0],
 									'FlashGroupCControlMode' => static::$flashInfoControlModes[ord(substr($data, 18, 1)) & 0x0F],
 									'FlashOutput' => (ord(substr($data, 9, 1)) & 0x7F) >= 0x06 ? sprintf('%.0f%%', pow(2, (-ord(substr($data, 39, 1)) / 6) * 100)) : 0,
-									'FlashCompensation' => $this->printFraction(-getid3_lib::BigEndian2Int(substr($data, 39, 1), false, true) / 6),
+									'FlashCompensation' => $this->printFraction(-LLTools_getid3_lib::BigEndian2Int(substr($data, 39, 1), false, true) / 6),
 									'FlashGroupAOutput' => (ord(substr($data, 17, 1)) & 0x0F) >= 0x06 ? sprintf('%.0f%%', pow(2, (-ord(substr($data, 40, 1)) / 6) * 100)) : 0,
-									'FlashGroupACompensation' => sprintf('%+.1f', -getid3_lib::BigEndian2Int(substr($data, 40, 1), false, true) / 6),
+									'FlashGroupACompensation' => sprintf('%+.1f', -LLTools_getid3_lib::BigEndian2Int(substr($data, 40, 1), false, true) / 6),
 									'FlashGroupBOutput' => (ord(substr($data, 18, 1)) & 0xF0) >= 0x60 ? sprintf('%.0f%%', pow(2, (-ord(substr($data, 41, 1)) / 6) * 100)) : 0,
-									'FlashGroupBCompensation' => sprintf('%+.1f', -getid3_lib::BigEndian2Int(substr($data, 41, 1), false, true) / 6),
+									'FlashGroupBCompensation' => sprintf('%+.1f', -LLTools_getid3_lib::BigEndian2Int(substr($data, 41, 1), false, true) / 6),
 									'FlashGroupCOutput' => (ord(substr($data, 18, 1)) & 0x0F) >= 0x06 ? sprintf('%.0f%%', pow(2, (-ord(substr($data, 42, 1)) / 6) * 100)) : 0,
-									'FlashGroupCCompensation' => sprintf('%+.1f', -getid3_lib::BigEndian2Int(substr($data, 42, 1), false, true) / 6),
+									'FlashGroupCCompensation' => sprintf('%+.1f', -LLTools_getid3_lib::BigEndian2Int(substr($data, 42, 1), false, true) / 6),
 								);
 								break;
 							case '0107':
@@ -1179,7 +1179,7 @@ class getid3_tag_nikon_nctg
 									'ExternalFlashZoomOverride' => (bool)(ord(substr($data, 8, 1)) & 0x80),
 									'ExternalFlashStatus' => static::$flashInfoExternalFlashStatuses[ord(substr($data, 8, 1)) & 0x01],
 									'ExternalFlashReadyState' => static::$flashInfoExternalFlashReadyStates[ord(substr($data, 9, 1)) & 0x07],
-									'FlashCompensation' => $this->printFraction(-getid3_lib::BigEndian2Int(substr($data, 10, 1), false, true) / 6),
+									'FlashCompensation' => $this->printFraction(-LLTools_getid3_lib::BigEndian2Int(substr($data, 10, 1), false, true) / 6),
 									'FlashFocalLength' => ord(substr($data, 12, 1)), // mm
 									'RepeatingFlashRate' => ord(substr($data, 13, 1)), // Hz
 									'RepeatingFlashCount' => ord(substr($data, 14, 1)),
@@ -1188,11 +1188,11 @@ class getid3_tag_nikon_nctg
 									'FlashGroupBControlMode' => static::$flashInfoControlModes[ord(substr($data, 18, 1)) & 0xF0],
 									'FlashGroupCControlMode' => static::$flashInfoControlModes[ord(substr($data, 18, 1)) & 0x0F],
 									'FlashGroupAOutput' => (ord(substr($data, 17, 1)) & 0x0F) >= 0x06 ? sprintf('%.0f%%', pow(2, (-ord(substr($data, 40, 1)) / 6) * 100)) : 0,
-									'FlashGroupACompensation' => sprintf('%+.1f', -getid3_lib::BigEndian2Int(substr($data, 40, 1), false, true) / 6),
+									'FlashGroupACompensation' => sprintf('%+.1f', -LLTools_getid3_lib::BigEndian2Int(substr($data, 40, 1), false, true) / 6),
 									'FlashGroupBOutput' => (ord(substr($data, 18, 1)) & 0xF0) >= 0x60 ? sprintf('%.0f%%', pow(2, (-ord(substr($data, 41, 1)) / 6) * 100)) : 0,
-									'FlashGroupBCompensation' => sprintf('%+.1f', -getid3_lib::BigEndian2Int(substr($data, 41, 1), false, true) / 6),
+									'FlashGroupBCompensation' => sprintf('%+.1f', -LLTools_getid3_lib::BigEndian2Int(substr($data, 41, 1), false, true) / 6),
 									'FlashGroupCOutput' => (ord(substr($data, 18, 1)) & 0x0F) >= 0x06 ? sprintf('%.0f%%', pow(2, (-ord(substr($data, 42, 1)) / 6) * 100)) : 0,
-									'FlashGroupCCompensation' => sprintf('%+.1f', -getid3_lib::BigEndian2Int(substr($data, 42, 1), false, true) / 6),
+									'FlashGroupCCompensation' => sprintf('%+.1f', -LLTools_getid3_lib::BigEndian2Int(substr($data, 42, 1), false, true) / 6),
 								);
 								break;
 							case '0300':
@@ -1200,7 +1200,7 @@ class getid3_tag_nikon_nctg
 									'FlashInfoVersion' => substr($data, 0, 4),
 									'FlashSource' => static::$flashInfoSources[ord(substr($data, 4, 1))],
 									'ExternalFlashFirmware' => $this->flashFirmwareLookup(ord(substr($data, 6, 1)), ord(substr($data, 7, 1))),
-									'FlashCompensation' => $this->printFraction(-getid3_lib::BigEndian2Int(substr($data, 27, 1), false, true) / 6),
+									'FlashCompensation' => $this->printFraction(-LLTools_getid3_lib::BigEndian2Int(substr($data, 27, 1), false, true) / 6),
 								);
 								break;
 							default:
@@ -1227,31 +1227,31 @@ class getid3_tag_nikon_nctg
 						);
 
 						if ($avInfo2Version === '0100') {
-							$rows['AFImageWidth']            = getid3_lib::BigEndian2Int(substr($data, 16, 2));
-							$rows['AFImageHeight']           = getid3_lib::BigEndian2Int(substr($data, 18, 2));
-							$rows['AFAreaXPosition']         = getid3_lib::BigEndian2Int(substr($data, 20, 2));
-							$rows['AFAreaYPosition']         = getid3_lib::BigEndian2Int(substr($data, 22, 2));
-							$rows['AFAreaWidth']             = getid3_lib::BigEndian2Int(substr($data, 24, 2));
-							$rows['AFAreaHeight']            = getid3_lib::BigEndian2Int(substr($data, 26, 2));
+							$rows['AFImageWidth']            = LLTools_getid3_lib::BigEndian2Int(substr($data, 16, 2));
+							$rows['AFImageHeight']           = LLTools_getid3_lib::BigEndian2Int(substr($data, 18, 2));
+							$rows['AFAreaXPosition']         = LLTools_getid3_lib::BigEndian2Int(substr($data, 20, 2));
+							$rows['AFAreaYPosition']         = LLTools_getid3_lib::BigEndian2Int(substr($data, 22, 2));
+							$rows['AFAreaWidth']             = LLTools_getid3_lib::BigEndian2Int(substr($data, 24, 2));
+							$rows['AFAreaHeight']            = LLTools_getid3_lib::BigEndian2Int(substr($data, 26, 2));
 							$rows['ContrastDetectAFInFocus'] = (bool)ord(substr($data, 28, 1));
 						} elseif (strpos($avInfo2Version, '03') === 0) {
-							$rows['AFImageWidth']  = getid3_lib::BigEndian2Int(substr($data, 42, 2));
-							$rows['AFImageHeight'] = getid3_lib::BigEndian2Int(substr($data, 44, 2));
+							$rows['AFImageWidth']  = LLTools_getid3_lib::BigEndian2Int(substr($data, 42, 2));
+							$rows['AFImageHeight'] = LLTools_getid3_lib::BigEndian2Int(substr($data, 44, 2));
 							if ($contrastDetectAF === 2
 								|| ($contrastDetectAF === 1 && $avInfo2Version === '0301')
 							) {
-								$rows['AFAreaXPosition'] = getid3_lib::BigEndian2Int(substr($data, 46, 2));
-								$rows['AFAreaYPosition'] = getid3_lib::BigEndian2Int(substr($data, 48, 2));
+								$rows['AFAreaXPosition'] = LLTools_getid3_lib::BigEndian2Int(substr($data, 46, 2));
+								$rows['AFAreaYPosition'] = LLTools_getid3_lib::BigEndian2Int(substr($data, 48, 2));
 							}
-							$rows['AFAreaWidth']  = getid3_lib::BigEndian2Int(substr($data, 50, 2));
-							$rows['AFAreaHeight'] = getid3_lib::BigEndian2Int(substr($data, 52, 2));
+							$rows['AFAreaWidth']  = LLTools_getid3_lib::BigEndian2Int(substr($data, 50, 2));
+							$rows['AFAreaHeight'] = LLTools_getid3_lib::BigEndian2Int(substr($data, 52, 2));
 						} elseif ($contrastDetectAF === 1 && $avInfo2Version === '0101') {
-							$rows['AFImageWidth']            = getid3_lib::BigEndian2Int(substr($data, 70, 2));
-							$rows['AFImageHeight']           = getid3_lib::BigEndian2Int(substr($data, 72, 2));
-							$rows['AFAreaXPosition']         = getid3_lib::BigEndian2Int(substr($data, 74, 2));
-							$rows['AFAreaYPosition']         = getid3_lib::BigEndian2Int(substr($data, 76, 2));
-							$rows['AFAreaWidth']             = getid3_lib::BigEndian2Int(substr($data, 78, 2));
-							$rows['AFAreaHeight']            = getid3_lib::BigEndian2Int(substr($data, 80, 2));
+							$rows['AFImageWidth']            = LLTools_getid3_lib::BigEndian2Int(substr($data, 70, 2));
+							$rows['AFImageHeight']           = LLTools_getid3_lib::BigEndian2Int(substr($data, 72, 2));
+							$rows['AFAreaXPosition']         = LLTools_getid3_lib::BigEndian2Int(substr($data, 74, 2));
+							$rows['AFAreaYPosition']         = LLTools_getid3_lib::BigEndian2Int(substr($data, 76, 2));
+							$rows['AFAreaWidth']             = LLTools_getid3_lib::BigEndian2Int(substr($data, 78, 2));
+							$rows['AFAreaHeight']            = LLTools_getid3_lib::BigEndian2Int(substr($data, 80, 2));
 							$rows['ContrastDetectAFInFocus'] = (bool) ord(substr($data, 82, 1));
 						}
 
@@ -1260,7 +1260,7 @@ class getid3_tag_nikon_nctg
 					case 0x020000c3: // BarometerInfo
 						$data = array(
 							'BarometerInfoVersion' => substr($data, 0, 4),
-							'Altitude' => getid3_lib::BigEndian2Int(substr($data, 6, 4), false, true), // m
+							'Altitude' => LLTools_getid3_lib::BigEndian2Int(substr($data, 6, 4), false, true), // m
 						);
 						break;
 				}

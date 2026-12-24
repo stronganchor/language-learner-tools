@@ -13,6 +13,15 @@
         return el;
     };
     const key = () => 'll-word-copy:' + cfg.userId + ':' + wordsetId + ':' + sourceId;
+    function createRequestId() {
+        if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+        // getRandomValues is also available on HTTP WordPress installations.
+        const bytes = crypto.getRandomValues(new Uint8Array(16));
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+        return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+    }
     function remember(value) {
         try {
             if (!value) { sessionStorage.removeItem(key()); return true; }
@@ -32,8 +41,8 @@
     }
     function showMessage(text) { message.textContent = text || ''; }
     async function send(action, values = {}) {
-        const ownedController = new AbortController(); controller = ownedController;
-        const timeout = window.setTimeout(() => ownedController.abort(), Number(cfg.timeoutMs) || 30000);
+        const ownedController = typeof AbortController === 'function' ? new AbortController() : null;
+        controller = ownedController;
         const categoryId = Number(opener?.closest('[data-ll-word-grid]')?.dataset.llCategoryId) || 0;
         const data = new URLSearchParams({ action, nonce, wordset_id: wordsetId, word_id: sourceId, request_id: requestId, category_id: categoryId });
         Object.keys(values).forEach(name => {
@@ -41,9 +50,18 @@
             if (Array.isArray(value)) value.forEach(item => data.append(name + '[]', item));
             else data.set(name, value);
         });
+        let timeout;
+        const deadline = new Promise((_, reject) => {
+            timeout = window.setTimeout(() => {
+                ownedController?.abort();
+                reject(new Error(cfg.failed));
+            }, Number(cfg.timeoutMs) || 30000);
+        });
         try {
-            const response = await fetch(cfg.ajaxUrl, { method: 'POST', body: data, credentials: 'same-origin', signal: ownedController.signal });
-            const payload = JSON.parse(await response.text());
+            const options = { method: 'POST', body: data, credentials: 'same-origin' };
+            if (ownedController) options.signal = ownedController.signal;
+            const response = await Promise.race([fetch(cfg.ajaxUrl, options), deadline]);
+            const payload = JSON.parse(await Promise.race([response.text(), deadline]));
             if (!response.ok || payload?.success !== true || !payload.data) {
                 const error = new Error(cfg.failed);
                 // Only a structured server rejection owns user-facing copy.
@@ -54,7 +72,10 @@
                 throw error;
             }
             return payload.data;
-        } finally { window.clearTimeout(timeout); }
+        } finally {
+            window.clearTimeout(timeout);
+            if (controller === ownedController) controller = null;
+        }
     }
     function build() {
         dialog = node('dialog', '', 'll-word-copy-dialog');
@@ -196,7 +217,7 @@
         wordsetId = Number(trigger.dataset.wordsetId || cfg.wordsetId) || 0;
         nonce = trigger.dataset.wordCopyNonce || cfg.nonce;
         opener = trigger; sourceId = Number(trigger.dataset.wordId); generation++; busy = false; mode = 'preview'; afterId = 0; intent = null;
-        requestId = crypto.randomUUID();
+        requestId = createRequestId();
         list.replaceChildren(); titleInput.value = ''; more.hidden = true; submit.textContent = cfg.submit; cancel.textContent = cfg.cancel;
         dialog.querySelector('.ll-word-copy-outcome')?.remove();
         let saved;

@@ -181,6 +181,7 @@
     let progressSelectionLaunchDismissClickHandler = null;
     let progressSelectionLaunchDismissKeyHandler = null;
     let flashcardLaunchRequest = null;
+    let pendingFlashcardAssetUi = null;
     let flashcardLaunchToken = 0;
     let flashcardLaunchOwner = '';
     let analyticsWordRenderTimer = null;
@@ -725,10 +726,18 @@
 
     function warmupFlashcardVisualizerContext() {
         try {
-            const ll = window.LLFlashcards || {};
+            const ll = window.LLFlashcards || (window.LLFlashcards = {});
             const viz = ll.AudioVisualizer;
-            if (!viz || typeof viz.warmup !== 'function') { return; }
-            const p = viz.warmup();
+            let p;
+            if (viz && typeof viz.warmup === 'function') {
+                p = viz.warmup();
+            } else if (document.querySelector('template[data-ll-quiz-assets]')) {
+                // Mobile browsers need the listening context resumed in the original gesture.
+                const Context = window.AudioContext || window.webkitAudioContext;
+                if (!Context) return;
+                const ctx = ll.pendingVisualizerContext || (ll.pendingVisualizerContext = new Context());
+                if (ctx.state !== 'running') p = ctx.resume();
+            }
             if (p && typeof p.catch === 'function') {
                 p.catch(function () { return false; });
             }
@@ -4092,24 +4101,6 @@
         }
         progressSelectedWordIds = [];
         clearProgressAllFilteredSelection();
-    }
-
-    function pruneProgressSelectionWordIfHidden(wordId) {
-        const wid = parseInt(wordId, 10) || 0;
-        if (!wid) { return; }
-        const selectedIds = getProgressSelectedWordIds();
-        if (selectedIds.indexOf(wid) === -1) {
-            return;
-        }
-        const stillVisible = buildProgressWordRowsForDisplay().some(function (row) {
-            return (parseInt(row && row.id, 10) || 0) === wid;
-        });
-        if (stillVisible) {
-            return;
-        }
-        progressSelectedWordIds = selectedIds.filter(function (id) {
-            return id !== wid;
-        });
     }
 
     function triggerProgressKpiFeedback($button) {
@@ -8661,19 +8652,6 @@
         return ids.length > 0;
     }
 
-    function getHardWordLookup() {
-        const lookup = {};
-        const rows = Array.isArray(analytics.words) ? analytics.words : [];
-        rows.forEach(function (row) {
-            const wordId = parseInt(row && row.id, 10) || 0;
-            if (!wordId) { return; }
-            if (analyticsWordIsDifficult(row)) {
-                lookup[wordId] = true;
-            }
-        });
-        return lookup;
-    }
-
     function buildSelectionHardWordLookup(categoryIds) {
         const ids = uniqueIntList(categoryIds || []);
         if (!ids.length) {
@@ -12178,12 +12156,9 @@
                     finish(!!(res && res.success), [res]);
                 })
                 .fail(function (xhr, status, error) {
-                    const data = xhr && xhr.responseJSON && xhr.responseJSON.data;
-                    const retryAfter = Math.max(1, Number(data && data.retry_after) || 1);
-                    if (xhr && xhr.status === 503 && data && data.retryable === true
-                        && data.code === 'user_data_mutation_lock_unavailable'
-                        && retryAfter <= 5 && job.attempts < 4) {
-                        window.setTimeout(send, retryAfter * 1000);
+                    const delay = window.llToolsStudyMutationRetryDelay?.(xhr, job.attempts);
+                    if (delay) {
+                        window.setTimeout(send, delay);
                         return;
                     }
                     finish(false, [xhr, status, error]);
@@ -12324,12 +12299,15 @@
         }
 
         const requestToken = ++goalsSaveRequestToken;
+        const settings = Object.assign({}, goals);
+        delete settings.ignored_category_ids;
         const request = postStudyMutation({
             action: 'll_user_study_save_goals',
             nonce: nonce,
             wordset_id: wordsetId,
             category_ids: getVisibleCategoryIds(),
-            goals: JSON.stringify(goals)
+            keep_hidden_categories: 1,
+            goals: JSON.stringify(settings)
         }).done(function (res) {
             if (!isLatestGoalsSaveRequest(requestToken)) {
                 return;
@@ -14941,17 +14919,6 @@
         }
     }
 
-    function getCategoryIdsFromCheckedUI() {
-        const ids = [];
-        $root.find('[data-ll-wordset-select]:checked').each(function () {
-            const id = parseInt($(this).val(), 10) || 0;
-            if (id > 0) {
-                ids.push(id);
-            }
-        });
-        return uniqueIntList(ids);
-    }
-
     function removeHiddenCategoryFromSelection(catId) {
         const id = parseInt(catId, 10) || 0;
         if (!id) { return; }
@@ -15006,6 +14973,7 @@
         flashcardLaunchToken += 1;
         flashcardLaunchRequest = null;
         flashcardLaunchOwner = '';
+        if (pendingFlashcardAssetUi) closeFlashcardLaunchLoadingState(pendingFlashcardAssetUi);
         if (shouldCancelProgressLaunch) {
             cancelProgressSelectionLaunch({ skipFlashcardLaunchCancel: true });
         }
@@ -17667,6 +17635,7 @@
     }
 
     function openFlashcardLaunchLoadingState(mode) {
+        $('#ll-wordset-quiz-reload').remove();
         pauseMainCategorySearchForFlashcardLaunch();
         const $popup = $('#ll-tools-flashcard-popup');
         const $quizPopup = $('#ll-tools-flashcard-quiz-popup');
@@ -17703,7 +17672,7 @@
             try { window.LLFlashcards.Dom.showLoading(); } catch (_) { /* no-op */ }
         }
 
-        return {
+        const ui = {
             $popup: $popup,
             $quizPopup: $quizPopup,
             $loadingStatus: $loadingStatus,
@@ -17713,10 +17682,50 @@
             previousQuizMode: previousQuizMode,
             loadingStatusWasHidden: loadingStatusWasHidden
         };
+        const assets = document.querySelector('template[data-ll-quiz-assets]');
+        if (assets) {
+            pendingFlashcardAssetUi = ui;
+            ui.trigger = document.activeElement;
+            $quizPopup.addClass('ll-wordset-quiz-assets-pending');
+            const close = $quizPopup.find('#ll-tools-close-flashcard')[0];
+            if (close) close.focus();
+            const handlePendingInput = function (event) {
+                if (event.type === 'keydown' && event.key === 'Tab' && close) {
+                    event.preventDefault();
+                    close.focus();
+                    return;
+                }
+                if (event.type === 'keydown' && event.key !== 'Escape') return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                cancelFlashcardLaunch();
+            };
+            if (close) close.addEventListener('click', handlePendingInput, true);
+            document.addEventListener('keydown', handlePendingInput, true);
+            ui.releaseAssetFeedback = function () {
+                $quizPopup.removeClass('ll-wordset-quiz-assets-pending');
+                if (close) close.removeEventListener('click', handlePendingInput, true);
+                document.removeEventListener('keydown', handlePendingInput, true);
+                pendingFlashcardAssetUi = null;
+                ui.releaseAssetFeedback = null;
+            };
+            ui.assetsReady = new Promise(function (resolve) {
+                if (typeof window.llToolsLoadFlashcardAssets !== 'function') {
+                    resolve(false);
+                    return;
+                }
+                const timeout = window.setTimeout(() => resolve('timeout'), 30000);
+                window.llToolsLoadFlashcardAssets(assets)
+                    .then(() => resolve(true), () => resolve(false))
+                    .finally(() => window.clearTimeout(timeout));
+            });
+        }
+        return ui;
     }
 
     function closeFlashcardLaunchLoadingState(launchUi) {
         const ui = (launchUi && typeof launchUi === 'object') ? launchUi : {};
+        if (ui.releaseAssetFeedback) ui.releaseAssetFeedback();
         const $popup = (ui.$popup && ui.$popup.length) ? ui.$popup : $('#ll-tools-flashcard-popup');
         const $quizPopup = (ui.$quizPopup && ui.$quizPopup.length) ? ui.$quizPopup : $('#ll-tools-flashcard-quiz-popup');
         const $loadingStatus = (ui.$loadingStatus && ui.$loadingStatus.length)
@@ -17747,6 +17756,7 @@
             $quizPopup.hide();
             $popup.hide();
             resumeMainCategorySearchAfterFlashcardClose();
+            if (ui.trigger && ui.trigger.isConnected) ui.trigger.focus();
         }
     }
 
@@ -18293,6 +18303,33 @@
             }
         };
 
+        const commitWhenAssetsReady = function (...args) {
+            if (!launchUi.assetsReady) {
+                commitFlashcardLaunch(...args);
+                return;
+            }
+            launchUi.assetsReady.then(function (ready) {
+                if (!launchIsCurrent()) {
+                    rejectStaleLaunch();
+                    return;
+                }
+                if (ready === 'timeout') {
+                    abortLaunch('');
+                    const notice = $('<div>', { id: 'll-wordset-quiz-reload', class: 'll-wordset-early-quiz-status', role: 'alert' })
+                        .text(i18n.quizAssetTimeout || i18n.selectionLaunchError || '').appendTo('body');
+                    const reload = $('<button>', { type: 'button', class: 'll-wordset-quiz-reload-button' })
+                        .text(i18n.reload || '').on('click', () => window.location.reload()).appendTo(notice);
+                    reload.trigger('focus');
+                    return;
+                }
+                if (!ready) {
+                    abortLaunch(i18n.selectionLaunchError || i18n.saveError || '');
+                    return;
+                }
+                if (launchUi.releaseAssetFeedback) launchUi.releaseAssetFeedback();
+                commitFlashcardLaunch(...args);
+            });
+        };
         const shouldFastStartListeningWithoutSession = finalMode === 'listening' && sessionIds.length === 0;
         if (shouldFastStartListeningWithoutSession || incrementalPractice) {
             let selectedCats = ids.map(getCategoryById).filter(cat => cat && categoryIdIsLaunchable(cat.id));
@@ -18306,7 +18343,7 @@
             // The flashcard widget will load categories incrementally; a parallel bulk
             // fetch can monopolize the server and delay first audio on large selections.
 
-            commitFlashcardLaunch(selectedCats, [], requestedCategoryLabelOverride, null);
+            commitWhenAssetsReady(selectedCats, [], requestedCategoryLabelOverride, null);
             return;
         }
 
@@ -18544,7 +18581,7 @@
             } else {
                 selectedCats = shuffleList(selectedCats);
             }
-            commitFlashcardLaunch(selectedCats, effectiveSessionIds, effectiveRequestedCategoryLabelOverride, effectiveLookup);
+            commitWhenAssetsReady(selectedCats, effectiveSessionIds, effectiveRequestedCategoryLabelOverride, effectiveLookup);
         }
         notifyLaunchStage('hydrate');
         hydrateLaunchBatch();
@@ -18928,6 +18965,10 @@
             return;
         }
 
+        // A cold hub may also need the recommended activity. Start its quiz download
+        // and show the dismissible loading state while that request is in flight.
+        const recommendationUi = document.querySelector('template[data-ll-quiz-assets]')
+            ? openFlashcardLaunchLoadingState() : null;
         refreshRecommendation({
             explicitActivity: true,
             preferredMode: preferredMode,
@@ -18938,6 +18979,7 @@
             }
         }).always(function () {
             if (!recommendationLaunchIsCurrent()) { return; }
+            if (recommendationUi) closeFlashcardLaunchLoadingState(recommendationUi);
             const refreshed = resolvePreferredNextActivity(preferredMode);
             if (refreshed) {
                 launchWithActivity(refreshed, 'wordset_top_start_refreshed');
@@ -18951,23 +18993,36 @@
         });
     }
 
-    function hideCategory(catId) {
-        const id = parseInt(catId, 10) || 0;
-        if (!id || !isLoggedIn) { return; }
-        const previousIgnored = uniqueIntList(goals.ignored_category_ids || []);
-        if (previousIgnored.indexOf(id) !== -1) { return; }
-        const ignored = previousIgnored.slice();
-        ignored.push(id);
-        goals.ignored_category_ids = uniqueIntList(ignored);
-        renderHiddenCount();
-
-        saveGoalsNow().done(function () {
-            categories = categories.map(function (cat) {
-                if (cat.id === id) {
-                    cat.hidden = true;
-                }
-                return cat;
+    function saveCategoryHidden(id, hidden) {
+        if (!id || !isLoggedIn || !ajaxUrl || !nonce) {
+            return $.Deferred().reject().promise();
+        }
+        return postStudyMutation({
+            action: 'll_user_study_set_category_hidden',
+            nonce: nonce,
+            wordset_id: wordsetId,
+            category_id: id,
+            hidden: hidden ? 1 : 0
+        }).then(function (res) {
+            const data = res && res.data;
+            if (!data || data.hidden !== hidden || !Array.isArray(data.ignored_category_ids)) {
+                return $.Deferred().reject().promise();
+            }
+            goals.ignored_category_ids = uniqueIntList(data.ignored_category_ids);
+            const ignored = getIgnoredLookup();
+            categories.forEach(function (category) {
+                category.hidden = !!ignored[category.id];
             });
+            renderHiddenCount();
+            return data;
+        });
+    }
+
+    function hideCategory(catId, $button) {
+        const id = parseInt(catId, 10) || 0;
+        if (!id || !isLoggedIn || isCategoryHidden(id) || $button.prop('disabled')) { return; }
+        $button.prop('disabled', true);
+        saveCategoryHidden(id, true).done(function () {
             state.category_ids = uniqueIntList((state.category_ids || []).filter(function (value) {
                 return value !== id;
             }));
@@ -18981,40 +19036,22 @@
                 renderHiddenCount({ pulse: true, scrollIntoView: false });
             }, prefersReducedMotion() ? 0 : 430);
             renderSelectionBar();
+            refreshRecommendation({ forceRefresh: true });
         }).fail(function () {
-            goals.ignored_category_ids = previousIgnored;
-            renderHiddenCount();
+            $button.prop('disabled', false);
             alert(i18n.saveError || '');
         });
     }
 
-    function unhideCategory(catId) {
-        const id = parseInt(catId, 10) || 0;
-        if (!id || !isLoggedIn) { return; }
-        const previousIgnored = uniqueIntList(goals.ignored_category_ids || []);
-        goals.ignored_category_ids = uniqueIntList(previousIgnored.filter(function (value) {
-            return value !== id;
-        }));
-        renderHiddenCount();
-
-        saveGoalsNow().done(function () {
-            categories = categories.map(function (cat) {
-                if (cat.id === id) {
-                    cat.hidden = false;
-                }
-                return cat;
-            });
-            const $row = $root.find('[data-ll-hidden-row][data-cat-id="' + id + '"]');
-            if ($row.length) {
-                $row.remove();
-            }
-            if (!$root.find('[data-ll-hidden-row]').length) {
-                $root.find('[data-ll-wordset-hidden-list]').html('<div class="ll-wordset-empty">' + escapeHtml(i18n.hiddenEmpty || '') + '</div>');
-            }
-        }).fail(function () {
-            goals.ignored_category_ids = previousIgnored;
-            renderHiddenCount();
-            alert(i18n.saveError || '');
+    function renderHiddenManagementCard($card, hidden) {
+        const $button = $card.find('[data-ll-wordset-hidden-toggle]');
+        const status = hidden ? i18n.hiddenCategoryHidden : i18n.hiddenCategoryVisible;
+        $card.attr('data-hidden', hidden ? '1' : '0');
+        $card.find('[data-ll-wordset-hidden-status]').removeClass('is-error').text(status);
+        $button.attr('aria-label', formatTemplate(hidden ? i18n.unhideCategoryAria : i18n.hideCategoryAria, [$card.attr('data-cat-name')]));
+        $button.find('[data-ll-wordset-hidden-toggle-label]').text(hidden ? i18n.hiddenCategoryUnhide : i18n.hiddenCategoryHide);
+        $button.find('[data-ll-wordset-hidden-toggle-icon]').each(function () {
+            this.hidden = this.getAttribute('data-ll-wordset-hidden-toggle-icon') !== (hidden ? 'hidden' : 'visible');
         });
     }
 
@@ -19837,7 +19874,7 @@
 
         $root.on('click', '[data-ll-wordset-hide]', function (e) {
             e.preventDefault();
-            hideCategory($(this).attr('data-cat-id'));
+            hideCategory($(this).attr('data-cat-id'), $(this));
         });
 
         $root.on('click', '[data-ll-wordset-inactive-preview-trigger]', function (e) {
@@ -20030,9 +20067,87 @@
     }
 
     function bindHiddenPageInteractions() {
-        $root.on('click', '[data-ll-wordset-unhide]', function (e) {
+        const paging = cfg.hiddenPaging || {};
+        const remaining = uniqueIntList(paging.remaining || []);
+        const $pager = $root.find('[data-ll-hidden-pager]');
+        const $grid = $root.find('.ll-wordset-hidden-list');
+        $pager.on('click', '[data-ll-hidden-load-more]', function () {
+            const $button = $(this);
+            if (!remaining.length || $button.attr('aria-disabled') === 'true') { return; }
+            const ids = remaining.slice(0, paging.batchSize);
+            const $status = $pager.find('[data-ll-hidden-load-status]');
+            const failed = function () {
+                $status.text(i18n.loadMoreCardsError);
+                $button.text(i18n.saveRetry);
+            };
+            $status.empty();
+            $button.attr('aria-disabled', 'true').text(i18n.loadingMoreCards);
+            $.ajax({
+                url: ajaxUrl, type: 'POST', dataType: 'json', timeout: 30000,
+                data: {
+                    action: 'll_tools_wordset_page_hidden_cards', nonce: nonce,
+                    wordset_id: wordsetId, category_ids: ids, preview_limit: paging.previewLimit
+                }
+            }).done(function (response) {
+                const data = response && response.success && response.data;
+                if (!data || typeof data.html !== 'string' || !Number.isInteger(data.consumed)
+                    || data.consumed < 1 || data.consumed > ids.length) {
+                    failed();
+                    return;
+                }
+                // An ID can legitimately disappear after an access or goal change.
+                // Commit the cursor only after validating the entire returned batch.
+                const $cards = $($.parseHTML(data.html)).filter(function () { return this.nodeType === 1; });
+                let previous = -1;
+                const valid = $cards.toArray().every(function (card) {
+                    const index = ids.indexOf(Number(card.getAttribute('data-cat-id')));
+                    if (!card.hasAttribute('data-ll-hidden-row') || index <= previous || index >= data.consumed) {
+                        return false;
+                    }
+                    previous = index;
+                    return true;
+                });
+                if (!valid || (data.html.trim() && !$cards.length)) {
+                    failed();
+                    return;
+                }
+                remaining.splice(0, data.consumed);
+                $grid.append($cards);
+                scheduleWordsetTextPreviewRefit(0, $grid[0]);
+                $button.text(i18n.loadMoreCards);
+                if (!remaining.length) {
+                    $pager.prop('hidden', true);
+                }
+                if ($button.is(':focus') || !remaining.length) {
+                    $cards.find('a, button').first().trigger('focus');
+                }
+            }).fail(failed).always(function () {
+                $button.removeAttr('aria-disabled');
+            });
+        });
+
+        $root.on('click', '[data-ll-wordset-hidden-toggle]', function (e) {
             e.preventDefault();
-            unhideCategory($(this).attr('data-cat-id'));
+            const $button = $(this);
+            const $card = $button.closest('[data-ll-hidden-row]');
+            const id = parseInt($card.attr('data-cat-id'), 10) || 0;
+            if (!id || $button.attr('aria-disabled') === 'true') { return; }
+            const hidden = $card.attr('data-hidden') !== '1';
+            const $status = $card.find('[data-ll-wordset-hidden-status]');
+            $button.attr('aria-disabled', 'true');
+            $status.removeClass('is-error').text(i18n.saveSaving);
+            saveCategoryHidden(id, hidden).done(function () {
+                renderHiddenManagementCard($card, hidden);
+            }).fail(function () {
+                $status.addClass('is-error').text(i18n.saveError);
+            }).always(function () {
+                $button.removeAttr('aria-disabled');
+            });
+        });
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) {
+                window.location.reload();
+            }
         });
     }
 

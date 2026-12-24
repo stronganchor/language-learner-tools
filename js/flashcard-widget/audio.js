@@ -857,8 +857,24 @@
                     if (!isActive()) return;
                     clearTimeout(feedback.timer);
                     var duration = Number(audioToPlay.duration);
-                    feedback.timer = setTimeout(fail, Number.isFinite(duration)
-                        ? Math.max(1000, Math.min(4000, duration * 1000 + 500)) : 1800);
+                    var deadline = Number.isFinite(duration)
+                        ? Math.max(1000, Math.min(4000, duration * 1000 + 500)) : 1800;
+                    feedback.timer = setTimeout(function () {
+                        if (!isActive()) return;
+                        // A cold output device can start its clock well after play()
+                        // resolves. Give a nearly finished clip one chance to emit
+                        // ended before rewinding it and forcing a reload next round.
+                        var position = audioToPlay.currentTime;
+                        var remainingMs = (duration - position) * 1000;
+                        if (audioToPlay.ended) {
+                            complete();
+                        } else if (!audioToPlay.paused && !audioToPlay.error && position > 0 &&
+                            remainingMs >= 0 && remainingMs <= 350 && deadline < 4000) {
+                            feedback.timer = setTimeout(fail, Math.min(4000 - deadline, remainingMs + 150));
+                        } else {
+                            fail();
+                        }
+                    }, deadline);
                     if (!options || !options.waitForEnd) resolve();
                 }).catch(fail);
             });

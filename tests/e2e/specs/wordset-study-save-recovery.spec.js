@@ -2,6 +2,7 @@ const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
 const jquery = fs.readFileSync(require.resolve('jquery'), 'utf8');
+const retry = fs.readFileSync(path.resolve(__dirname, '../../../js/study-mutation-retry.js'), 'utf8');
 const source = fs.readFileSync(path.resolve(__dirname, '../../../js/wordset-pages.js'), 'utf8');
 const stylesheet = fs.readFileSync(path.resolve(__dirname, '../../../css/wordset-pages.css'), 'utf8');
 
@@ -42,6 +43,7 @@ async function mount(page, options = {}) {
       } }, 'error');
     };
   }, options);
+  await page.addScriptTag({ content: retry });
   await page.addScriptTag({ content: source });
 }
 

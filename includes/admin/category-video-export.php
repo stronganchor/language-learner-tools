@@ -107,15 +107,13 @@ function ll_tools_render_category_video_page(): void {
                         <button type="button" class="button" id="ll-video-retry-sources" hidden><?php esc_html_e('Reload choices', 'll-tools-text-domain'); ?></button>
                     </div>
                     <p class="description"><?php esc_html_e('Uses published words with pictures and isolation recordings. Recordings with text awaiting review are excluded.', 'll-tools-text-domain'); ?></p>
-                    <div id="ll-video-word-section" hidden>
+                    <fieldset id="ll-video-word-section" aria-labelledby="ll-video-source-heading" hidden>
                         <div class="ll-video-selection"><strong id="ll-video-count"></strong><button type="button" class="button-link" id="ll-video-select-all"><?php esc_html_e('Select first 30', 'll-tools-text-domain'); ?></button><button type="button" class="button-link" id="ll-video-select-none"><?php esc_html_e('Clear selection', 'll-tools-text-domain'); ?></button></div>
-                        <fieldset id="ll-video-word-controls" aria-labelledby="ll-video-source-heading">
-                            <ol id="ll-video-words" class="ll-video-words"></ol>
-                        </fieldset>
+                        <ol id="ll-video-words" class="ll-video-words"></ol>
                         <p id="ll-video-page-status" class="description"></p>
                         <button type="button" class="button" id="ll-video-more" hidden><?php esc_html_e('Load more words', 'll-tools-text-domain'); ?></button>
                         <details id="ll-video-skipped" hidden><summary></summary><ul></ul></details>
-                    </div>
+                    </fieldset>
                 </section>
                 <section class="ll-video-panel" aria-labelledby="ll-video-settings-heading">
                     <h2 id="ll-video-settings-heading"><?php esc_html_e('2. Set the pace', 'll-tools-text-domain'); ?></h2>
@@ -145,7 +143,11 @@ function ll_tools_render_category_video_page(): void {
                 <p id="ll-video-status" role="status" aria-live="polite"></p>
                 <p class="description"><?php esc_html_e('Keep this tab visible during video creation. It takes about as long as the video. The file stays on your device; nothing is published.', 'll-tools-text-domain'); ?></p>
                 <p class="description"><?php esc_html_e('MP4 is used when your browser supports it; otherwise the download is WebM.', 'll-tools-text-domain'); ?></p>
-                <div id="ll-video-result" hidden><video controls playsinline preload="metadata"></video><a class="button button-primary" id="ll-video-download"></a></div>
+                <div id="ll-video-result" hidden>
+                    <p id="ll-video-result-note" class="description" hidden><?php esc_html_e('This completed video uses the earlier selection and settings. Create a new video to replace it.', 'll-tools-text-domain'); ?></p>
+                    <video controls playsinline preload="metadata"></video><a class="button button-primary" id="ll-video-download"></a>
+                    <details><summary><?php esc_html_e('Selection and settings for this video', 'll-tools-text-domain'); ?></summary><div id="ll-video-result-settings"></div></details>
+                </div>
             </section>
         </div>
         <noscript><p><?php esc_html_e('Enable JavaScript to create category videos.', 'll-tools-text-domain'); ?></p></noscript>

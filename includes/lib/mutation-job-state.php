@@ -1,6 +1,26 @@
 <?php
 if (!defined('WPINC')) { die; }
 
+/** Use the same database/site-scoped name for ownership and observation. */
+function ll_tools_mutation_job_lock_name(string $family, string $job_id): string {
+    global $wpdb;
+
+    return substr('ll_job_' . hash('sha256', DB_NAME . '|' . $wpdb->options . '|' . $family . '|' . $job_id), 0, 64);
+}
+
+/** A failed ownership read must never be treated as an idle worker. */
+function ll_tools_mutation_job_is_locked(string $family, string $job_id): bool {
+    global $wpdb;
+
+    $wpdb->last_error = '';
+    $row = $wpdb->get_row($wpdb->prepare(
+        'SELECT IS_USED_LOCK(%s) AS owner_id',
+        ll_tools_mutation_job_lock_name($family, $job_id)
+    ), ARRAY_A);
+    return $wpdb->last_error !== '' || !is_array($row)
+        || !array_key_exists('owner_id', $row) || $row['owner_id'] !== null;
+}
+
 /**
  * Serialize destructive job steps for the lifetime of their database connection.
  * An expiring option alone cannot fence a still-running worker's side effects.
@@ -8,8 +28,7 @@ if (!defined('WPINC')) { die; }
 function ll_tools_mutation_job_acquire(string $family, string $job_id) {
     global $wpdb;
 
-    $name = 'll_job_' . hash('sha256', DB_NAME . '|' . $wpdb->options . '|' . $family . '|' . $job_id);
-    $name = substr($name, 0, 64);
+    $name = ll_tools_mutation_job_lock_name($family, $job_id);
     if (isset($GLOBALS['ll_tools_mutation_job_owners'][$name])) {
         return new WP_Error('ll_tools_mutation_job_locked', __('This job is already processing. Wait and retry.', 'll-tools-text-domain'), ['status' => 429, 'retry_after_seconds' => 1]);
     }
@@ -71,8 +90,10 @@ function ll_tools_mutation_job_read_option(string $option) {
 /**
  * Compare-and-swap one exact stored checkpoint under connection ownership.
  * The fence is part of the mutation SQL, including initial marker creation.
+ * Optional expected state also protects work prepared before this function was
+ * entered; false means the option must be absent, null leaves that check off.
  */
-function ll_tools_mutation_job_write_option(string $option, array $value, array $lease = []) {
+function ll_tools_mutation_job_write_option(string $option, array $value, array $lease = [], $expected = null) {
     global $wpdb;
 
     if (!empty($lease) && !ll_tools_mutation_job_owns($lease)) {
@@ -84,6 +105,9 @@ function ll_tools_mutation_job_write_option(string $option, array $value, array 
     }
     $old_raw = is_array($old_row) ? $old_row['option_value'] : null;
     $old_value = $old_raw === null ? false : maybe_unserialize($old_raw);
+    if ($expected !== null && ($expected === false ? $old_raw !== null : $old_value !== $expected)) {
+        return ll_tools_mutation_job_recovery_error();
+    }
     $candidate = apply_filters("pre_update_option_{$option}", $value, $old_value, $option);
     $candidate = apply_filters('pre_update_option', $candidate, $option, $old_value);
     if ($candidate !== $value) {

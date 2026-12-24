@@ -682,6 +682,7 @@
             if (!hadWrongThisTurn) {
                 State.wordCorrectCounts[normalizedWordId] = (State.wordCorrectCounts[normalizedWordId] || 0) + 1;
                 removeFromWrongQueue(normalizedWordId);
+                syncProgressUI();
             }
             State.wordsAnsweredSinceLastIntro.add(normalizedWordId);
 

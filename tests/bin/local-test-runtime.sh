@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shared by the local regression wrappers; never source test credentials here.
-ll_tools_tests_need_local() {
-    local kind="$1" arg positional=0 only_filesystem=1 option_value=0
+ll_tools_tests_need_runtime() {
+    local kind="$1" arg positional=0 only_without_local=1 only_filesystem=1 option_value=0
     shift
     for arg in "$@"; do
         case "$arg" in
@@ -9,7 +9,7 @@ ll_tools_tests_need_local() {
             --list|--list-*)
                 # PHPUnit loads its WordPress/database bootstrap before listing
                 # suites or tests; only Playwright discovery is runtime-free.
-                [[ "$kind" != "http" ]] || return 1
+                [[ "$kind" == "db" ]] || return 1
                 ;;
         esac
         if [[ "$option_value" == "1" ]]; then
@@ -25,15 +25,27 @@ ll_tools_tests_need_local() {
         if [[ "$arg" != -* ]]; then
             positional=1
             case "$arg" in
-                *maintenance-doc-contracts.spec.js|*local-site-startup.spec.js) ;;
-                *) only_filesystem=0 ;;
+                *maintenance-doc-contracts.spec.js|*local-site-startup.spec.js|*test-runner-contracts.spec.js|*release-package-contracts.spec.js|*fixture-file-ownership.spec.js|*private-wordset-fixture-counts.spec.js) ;;
+                *teacher-fixture-cleanup.spec.js) only_filesystem=0 ;;
+                *) only_without_local=0; only_filesystem=0 ;;
             esac
         fi
     done
-    if [[ "$kind" == "http" && "$positional" == "1" && "$only_filesystem" == "1" ]]; then
+    if [[ "$kind" == "http" && "$positional" == "1" && "$only_without_local" == "1" ]]; then
+        return 1
+    fi
+    if [[ "$kind" == "browser" && "$positional" == "1" && "$only_filesystem" == "1" ]]; then
         return 1
     fi
     return 0
+}
+
+ll_tools_tests_need_local() {
+    ll_tools_tests_need_runtime "$@"
+}
+
+ll_tools_tests_need_browser() {
+    ll_tools_tests_need_runtime browser "$@"
 }
 
 ll_tools_ensure_local_site() {

@@ -2156,7 +2156,7 @@ test('Daily Learn appends a final new word with review prompts and reports only 
     const bars = [];
     Results.showResults = () => shown.push(learning.getDailyLearnResults());
     Dom.updateLearningProgress = (introduced, total, _counts, _intros, completedBefore) => {
-      bars.push({introduced, total, completedBefore});
+      bars.push({introduced, total, completedBefore, correct: _counts[finalId] || 0});
     };
     let keepEarlierOptions;
     window.FlashcardLoader.consumeBoundedPreloadedCategoryData = async (_names, keepOptions) => {
@@ -2205,7 +2205,10 @@ test('Daily Learn appends a final new word with review prompts and reports only 
   expect(summary).toEqual({
     firstExhausted:null, intermediateResults:[],
     appended:{success:true,categories:[lastCategory],sessionWordIds:[4201,4202,4203,4204]},
-    bars:[{introduced:0,total:6,completedBefore:5},{introduced:1,total:6,completedBefore:5}], keepEarlierOptions:false,
+    bars:[
+      {introduced:0,total:6,completedBefore:5,correct:0},
+      ...[1,2,3,3].map(correct => ({introduced:1,total:6,completedBefore:5,correct}))
+    ], keepEarlierOptions:false,
     beforeQuestions:{total:6,correct:5},
     lastIntro:[4201], lastExhausted:null, shown:[{total:6,correct:6}], cumulativeCorrect:5,
     compatibleCategories:[lastCategory],
@@ -2868,6 +2871,125 @@ test('sign-language prompt image support rows are not used as answer options', a
   expect(pickedIds).not.toContain(912);
 });
 
+test('sign-language practice keeps an unpaired sleep sign above a full set of text choices', async ({ page }) => {
+  const category = 'ASL - Actions 2';
+  const sleep = { id: 101, title: 'sleep', image: 'sleep-sign.webp', image_is_animated_webp: true };
+  const jump = {
+    id: 102, title: 'jump', image: 'jump-sign.webp', image_is_animated_webp: true,
+    is_prompt_card: true, answer_image: 'jump.webp', answer_image_is_animated_webp: false
+  };
+  await mountSelectionHarness(page, {
+    realOptionLabels: true,
+    categories: [{ name: category, prompt_type: 'image', option_type: 'image_text_translation', sign_language_mode: true }],
+    targetCategoryName: category,
+    wordsByCategory: { [category]: [sleep, jump] }
+  });
+
+  await page.evaluate(word => {
+    window.LLFlashcards.Main = { onCorrectAnswer: target => { window.correctId = target.id; } };
+    return window.LLFlashcards.Selection.fillQuizOptions(word);
+  }, sleep);
+  await expect(page.locator('#ll-tools-prompt img')).toHaveAttribute('src', sleep.image);
+  await expect(page.locator('#ll-tools-flashcard img')).toHaveCount(0);
+  await expect(page.locator('#ll-tools-flashcard .quiz-text')).toHaveText(['sleep', 'jump']);
+  await page.locator('.flashcard-container[data-word-id="101"]').dispatchEvent('click');
+  expect(await page.evaluate(() => window.correctId)).toBe(sleep.id);
+});
+
+test('sign-language learning uses labels when a sign is also its own answer or the only other introduced image', async ({ page }) => {
+  const category = 'ASL text review';
+  const words = [
+    { id: 201, title: 'sleep', image: 'sleep-sign.webp', answer_image: 'sleep-sign.webp' },
+    { id: 202, title: 'nap', image: 'nap-sign.webp', answer_image: '' },
+    { id: 203, title: 'read', image: 'read-sign.webp', answer_image: 'book.webp' }
+  ].map(word => ({ ...word, is_prompt_card: true }));
+  await mountSelectionHarness(page, {
+    realOptionLabels: true,
+    categories: [{
+      name: category, prompt_type: 'image', option_type: 'text_title',
+      learning_option_type: 'image', sign_language_mode: true
+    }],
+    targetCategoryName: category,
+    wordsByCategory: { [category]: words },
+    state: { isLearningMode: true, introducedWordIDs: words.map(word => word.id) }
+  });
+
+  for (const target of words) {
+    await page.evaluate(word => {
+      window.jQuery('#ll-tools-flashcard').empty();
+      return window.LLFlashcards.Selection.fillQuizOptions(word);
+    }, target);
+    await expect(page.locator('#ll-tools-prompt img')).toHaveAttribute('src', target.image);
+    await expect(page.locator('#ll-tools-flashcard img')).toHaveCount(0);
+    await expect(page.locator('#ll-tools-flashcard .quiz-text')).toHaveCount(3);
+    await expect(page.locator(`[data-word-id="${target.id}"] .quiz-text`)).toHaveText(target.title);
+  }
+});
+
+test('a second copy of the correct picture cannot make a sign-language picture round playable', async ({ page }) => {
+  const category = 'ASL pictures';
+  const target = {
+    id: 401, title: 'tree', prompt_label: 'tree', is_prompt_card: true, answer_word_id: 402,
+    image: 'tree-sign.webp', answer_image: 'tree.webp', answer_image_attachment_id: 33
+  };
+  const support = { id: 402, title: 'tree', image: 'tree.webp', image_attachment_id: 33, is_prompt_card_support_only: true };
+  const signs = ['sleep', 'nap', 'jump', 'read'].map((title, i) => ({
+    id: 410 + i, title, image: title + '-sign.webp', image_is_animated_webp: true
+  }));
+  await mountSelectionHarness(page, {
+    realOptionLabels: true,
+    categories: [{ name: category, prompt_type: 'image_text_title', option_type: 'image', sign_language_mode: true }],
+    targetCategoryName: category,
+    desiredCount: 6,
+    wordsByCategory: { [category]: [target, ...signs] },
+    optionWordsByCategory: { [category]: [target, support, ...signs] }
+  });
+  await page.evaluate(word => window.LLFlashcards.Selection.fillQuizOptions(word), target);
+  await expect(page.locator('#ll-tools-prompt img')).toHaveAttribute('src', target.image);
+  await expect(page.locator('#ll-tools-prompt')).not.toContainText('tree');
+  await expect(page.locator('#ll-tools-flashcard img')).toHaveCount(0);
+  await expect(page.locator('#ll-tools-flashcard .quiz-text')).toHaveText(['tree', 'sleep', 'nap', 'jump']);
+});
+
+test('sign-language picture choices reject sign media even in authored and minimum-choice fallbacks', async ({ page }) => {
+  const category = 'ASL picture choices';
+  const jump = {
+    id: 301, title: 'jump', is_prompt_card: true, image: 'jump-sign.webp', image_attachment_id: 10,
+    image_is_animated_webp: true, answer_image: 'jump.webp', answer_image_is_animated_webp: false,
+    specific_wrong_answer_ids: [302, 303, 304, 305]
+  };
+  const signOnly = [
+    { id: 302, title: 'sleep', image: 'sleep.webp', image_is_animated_webp: true },
+    { id: 303, title: 'nap', image: 'nap.webp', answer_image: 'nap-copy.webp', answer_image_is_animated_webp: true },
+    { id: 304, title: 'same attachment', image: 'other-size.webp', image_attachment_id: 10 },
+    { id: 305, title: 'sign support', image: 'sign.webp', is_prompt_card_prompt_image_support: true }
+  ];
+  const read = { id: 306, title: 'read', is_prompt_card: true, image: 'read-sign.webp', answer_image: 'book.webp' };
+  await mountSelectionHarness(page, {
+    realOptionLabels: true,
+    categories: [{ name: category, prompt_type: 'image', option_type: 'image', sign_language_mode: true }],
+    targetCategoryName: category,
+    wordsByCategory: { [category]: [jump, ...signOnly, read] }
+  });
+  await page.evaluate(word => window.LLFlashcards.Selection.fillQuizOptions(word), jump);
+  await expect(page.locator('#ll-tools-prompt img')).toHaveAttribute('src', jump.image);
+  expect(await page.locator('#ll-tools-flashcard img').evaluateAll(images => images.map(img => img.getAttribute('src')).sort()))
+    .toEqual(['book.webp', 'jump.webp']);
+
+  const errorCode = await page.evaluate(({ target, support, category }) => {
+    window.jQuery('#ll-tools-flashcard').empty();
+    window.optionWordsByCategory[category] = [target, support];
+    try {
+      window.LLFlashcards.Selection.fillQuizOptions({ ...target, specific_wrong_answer_ids: [] });
+      return '';
+    } catch (error) {
+      return error.code;
+    }
+  }, { target: jump, support: signOnly[3], category });
+  expect(errorCode).toBe('LL_MINIMUM_OPTIONS_VIOLATION');
+  await expect(page.locator('[data-word-id="305"]')).toHaveCount(0);
+});
+
 test('text-to-text mode pulls wrong answers from other text options', async ({ page }) => {
   const category = 'Text only category';
   const targetWord = { id: 601, title: 'Casa', label: 'House' };
@@ -3262,9 +3384,8 @@ test('learning introduction advances image-only sign cards without creating audi
         disableRepeatButton: function () {},
         enableRepeatButton: function () {},
         restoreHeaderUI: function () {},
-        updateLearningProgress: function (introduced, total, correct, introProgress) {
+        updateLearningProgress: function (total, correct, introProgress) {
           window.__learningProgressSnapshots.push({
-            introduced,
             total,
             introProgress: Object.assign({}, introProgress || {})
           });

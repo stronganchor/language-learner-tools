@@ -3,7 +3,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { prepareBundle, sanitizeSegment, writeCapacitorConfig } from './prepare-bundle.mjs';
+import { prepareBundle, repairOfflineShellIndexHtml, resolveAndroidApplicationId, resolveAndroidVersionCode, writeCapacitorConfig } from './prepare-bundle.mjs';
 import { applyBundledAppIcon } from './apply-app-icon.mjs';
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
@@ -58,9 +58,9 @@ function getCapacitorInvocation() {
   };
 }
 
-function runCapacitor(args) {
+function runCapacitor(args, options) {
   const { cmd, prefixArgs } = getCapacitorInvocation();
-  run(cmd, [...prefixArgs, ...args]);
+  run(cmd, [...prefixArgs, ...args], options);
 }
 
 function detectJavaHome() {
@@ -115,7 +115,20 @@ function detectAndroidSdkRoot() {
   return '';
 }
 
-function buildCommandEnv(extraEnv = {}) {
+function getAndroidSignerDirectory(sdkRoot) {
+  if (!sdkRoot) return '';
+  const buildsDir = path.join(sdkRoot, 'build-tools');
+  if (!fs.existsSync(buildsDir)) return '';
+  const signer = process.platform === 'win32' ? 'apksigner.bat' : 'apksigner';
+  const revisions = fs.readdirSync(buildsDir).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
+  for (const revision of revisions) {
+    const directory = path.join(buildsDir, revision);
+    if (fs.existsSync(path.join(directory, signer))) return directory;
+  }
+  return '';
+}
+
+function buildCommandEnv(extraEnv = {}, includeAndroidSigner = false) {
   const env = {
     ...process.env,
     ...extraEnv
@@ -136,31 +149,36 @@ function buildCommandEnv(extraEnv = {}) {
     }
   }
 
+  const pathEntries = [];
+  if (includeAndroidSigner) {
+    const signerDirectory = getAndroidSignerDirectory(androidSdkRoot);
+    if (signerDirectory) pathEntries.push(signerDirectory);
+  }
   if (process.platform === 'win32') {
-    const pathEntries = [];
     if (env.JAVA_HOME) {
       pathEntries.push(path.join(env.JAVA_HOME, 'bin'));
     }
     if (env.ANDROID_HOME) {
       pathEntries.push(path.join(env.ANDROID_HOME, 'platform-tools'));
     }
-    if (pathEntries.length) {
-      const currentPath = env.Path || env.PATH || '';
-      env.Path = `${pathEntries.join(';')};${currentPath}`;
-      env.PATH = env.Path;
-    }
+  }
+  if (pathEntries.length) {
+    const pathKey = process.platform === 'win32'
+      ? Object.keys(env).find((key) => key.toUpperCase() === 'PATH') || 'Path'
+      : 'PATH';
+    env[pathKey] = [...pathEntries, env[pathKey] || ''].join(path.delimiter);
   }
 
   return env;
 }
 
 function run(cmd, args, options = {}) {
-  const { env: extraEnv, ...rest } = options;
+  const { env: extraEnv, includeAndroidSigner, ...rest } = options;
   execFileSync(cmd, args, {
     cwd: ROOT_DIR,
     stdio: 'inherit',
     shell: process.platform === 'win32' && /\.(cmd|bat)$/i.test(cmd),
-    env: buildCommandEnv(extraEnv),
+    env: buildCommandEnv(extraEnv, includeAndroidSigner),
     ...rest
   });
 }
@@ -191,19 +209,20 @@ function applyAndroidOverrides() {
 }
 
 function escapePropertiesValue(value) {
-  return String(value).replace(/([\\:=#!])/g, '\\$1');
+  // Gradle uses Properties.load(InputStream), whose text encoding is ISO-8859-1.
+  return String(value).replace(/([\\:=#!])/g, '\\$1').replace(/[^\x20-\x7e]/g,
+    char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'));
 }
 
 export function resolveAndroidPackageConfig(manifest) {
-  const rawVersionCode = Number.parseInt(String(manifest?.app?.versionCode || ''), 10);
   return {
-    applicationId: sanitizeSegment(manifest?.android?.appId, 'com.lltools.offline.app'),
-    versionCode: Number.isSafeInteger(rawVersionCode) && rawVersionCode > 0 ? rawVersionCode : 1,
+    applicationId: resolveAndroidApplicationId(manifest),
+    versionCode: resolveAndroidVersionCode(manifest),
     versionName: String(manifest?.app?.versionName || '1.0').trim() || '1.0'
   };
 }
 
-export function writeAndroidAppProperties(preparedState) {
+export function writeAndroidAppProperties(preparedState, propertiesPath = ANDROID_APP_PROPERTIES_PATH) {
   const config = resolveAndroidPackageConfig(preparedState?.manifest || {});
   const contents = [
     `applicationId=${escapePropertiesValue(config.applicationId)}`,
@@ -211,7 +230,7 @@ export function writeAndroidAppProperties(preparedState) {
     `versionName=${escapePropertiesValue(config.versionName)}`,
     ''
   ].join('\n');
-  fs.writeFileSync(ANDROID_APP_PROPERTIES_PATH, contents, 'utf8');
+  fs.writeFileSync(propertiesPath, contents, 'ascii');
   return config;
 }
 
@@ -220,6 +239,15 @@ function ensureBundlePrepared(explicitInput) {
     return prepareBundle(explicitInput);
   }
   return loadPreparedState();
+}
+
+function writeLauncherLabel(appName) {
+  // Android string resources have their own escaping in addition to XML.
+  const label = appName.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const labelPath = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res', 'values', 'll_tools_app_label.xml');
+  fs.outputFileSync(labelPath,
+    `<resources><string name="ll_tools_app_label" formatted="false">"${label}"</string></resources>\n`);
 }
 
 function getSigningEnvReady() {
@@ -238,9 +266,7 @@ function printOutputHints(mode) {
   process.stdout.write(`APK output directory: ${outputDir}\n`);
 }
 
-async function buildDebug(preparedState) {
-  runCapacitor(['sync', 'android']);
-  await applyBundledAppIcon(preparedState);
+function buildDebug() {
   const gradle = process.platform === 'win32'
     ? 'gradlew.bat'
     : './gradlew';
@@ -249,15 +275,9 @@ async function buildDebug(preparedState) {
 }
 
 function buildRelease(preparedState) {
-  if (!getSigningEnvReady()) {
-    throw new Error(
-      'Release build requires LL_OFFLINE_KEYSTORE_PATH, LL_OFFLINE_KEYSTORE_PASSWORD, LL_OFFLINE_KEY_ALIAS, and LL_OFFLINE_KEY_ALIAS_PASSWORD.'
-    );
-  }
-
   writeCapacitorConfig(preparedState.manifest, { includeSigning: true });
   try {
-    runCapacitor(['build', 'android', '--androidreleasetype', 'APK']);
+    runCapacitor(['build', 'android', '--androidreleasetype', 'APK'], { includeAndroidSigner: true });
     printOutputHints('release');
   } finally {
     writeCapacitorConfig(preparedState.manifest);
@@ -269,16 +289,27 @@ async function main() {
   const mode = args.includes('--release') ? 'release' : 'debug';
   const explicitInput = args.find((arg) => !arg.startsWith('--')) || '';
 
+  if (mode === 'release' && !getSigningEnvReady()) {
+    throw new Error(
+      'Release build requires LL_OFFLINE_KEYSTORE_PATH, LL_OFFLINE_KEYSTORE_PASSWORD, LL_OFFLINE_KEY_ALIAS, and LL_OFFLINE_KEY_ALIAS_PASSWORD.'
+    );
+  }
   const preparedState = ensureBundlePrepared(explicitInput);
+  const config = writeCapacitorConfig(preparedState.manifest);
   ensureAndroidPlatform();
   applyAndroidOverrides();
   writeAndroidAppProperties(preparedState);
+  // Capacitor's build command uses the assets already copied into Android.
+  runCapacitor(['sync', 'android']);
+  // A previously prepared workspace can be built without an explicit input.
+  repairOfflineShellIndexHtml(path.join(ANDROID_DIR, 'app', 'src', 'main', 'assets', 'public'));
+  writeLauncherLabel(config.appName);
   await applyBundledAppIcon(preparedState);
 
   if (mode === 'release') {
     buildRelease(preparedState);
   } else {
-    await buildDebug(preparedState);
+    buildDebug();
   }
 }
 

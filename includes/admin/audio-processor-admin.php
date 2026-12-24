@@ -124,7 +124,8 @@ function ll_audio_processor_enqueue_assets(int $wordset_id = 0): void {
     }
 
     ll_enqueue_asset_by_timestamp('/css/audio-processor.css', 'll-audio-processor-css');
-    ll_enqueue_asset_by_timestamp('/js/audio-processor.js', 'll-audio-processor-js', [], true);
+    ll_enqueue_asset_by_timestamp('/js/audio-loudness.js', 'll-tools-audio-loudness', [], true);
+    ll_enqueue_asset_by_timestamp('/js/audio-processor.js', 'll-audio-processor-js', ['ll-tools-audio-loudness'], true);
 
     $settings = [
         'ajaxUrl' => admin_url('admin-ajax.php'),
@@ -213,6 +214,7 @@ function ll_audio_processor_enqueue_assets(int $wordset_id = 0): void {
             'processingTimeoutTemplate' => __('Processing %s took too long. It was skipped; select it and try again.', 'll-tools-text-domain'),
             /* translators: 1: processed recording count, 2: skipped recording count */
             'processingPartialTemplate' => __('Processed %1$d recording(s); skipped %2$d. Review the completed recordings, then retry the skipped items.', 'll-tools-text-domain'),
+            'processingUnavailable' => __('Audio processing is unavailable. Open this page in a browser that supports Web Audio and try again.', 'll-tools-text-domain'),
             'processingNoneCompleted' => __('No recordings were processed. The skipped recordings remain selected; try again.', 'll-tools-text-domain'),
             'processingComplete' => __('Processing complete! Review the results below.', 'll-tools-text-domain'),
             'queueLoading' => __('Loading recordings...', 'll-tools-text-domain'),
@@ -229,6 +231,7 @@ function ll_audio_processor_enqueue_assets(int $wordset_id = 0): void {
             'queuePageTemplate' => __('Page %d', 'll-tools-text-domain'),
             'wordsetLabel' => __('Wordset:', 'll-tools-text-domain'),
             'categoryLabel' => __('Category:', 'll-tools-text-domain'),
+            'requestTimedOut' => __('The request timed out. Please try again.', 'll-tools-text-domain'),
         ],
     ];
     if ($wordset_id > 0) {
@@ -1592,7 +1595,7 @@ function ll_render_audio_processor_recording_item($recording, $duplicate_reason 
         data-parent-word-id="<?php echo esc_attr($parent_word_id); ?>"
     >
         <div class="ll-recording-label">
-            <input type="checkbox" class="ll-recording-checkbox" value="<?php echo esc_attr($recording['id']); ?>">
+            <input type="checkbox" class="ll-recording-checkbox" id="ll-select-recording-<?php echo (int) $recording['id']; ?>" value="<?php echo esc_attr($recording['id']); ?>">
             <div class="ll-recording-info">
                 <div
                     class="ll-word-title-block"
@@ -1602,12 +1605,12 @@ function ll_render_audio_processor_recording_item($recording, $duplicate_reason 
                     data-store-in-title="<?php echo $store_in_title ? '1' : '0'; ?>"
                 >
                     <div class="ll-word-title-display-row">
-                        <span class="ll-word-title-display-text">
+                        <label for="ll-select-recording-<?php echo (int) $recording['id']; ?>" class="ll-word-title-display-text">
                             <strong class="ll-recording-title-text" dir="auto"><?php echo $display_word_text; ?></strong>
                             <span class="ll-recording-translation-text" dir="auto" <?php echo $translation_text === '' ? 'hidden' : ''; ?>>
                                 <?php echo $display_translation_text; ?>
                             </span>
-                        </span>
+                        </label>
                         <span class="ll-word-title-actions">
                             <button type="button" class="ll-edit-word-title-btn button-link">
                                 <?php echo esc_html__('Edit word', 'll-tools-text-domain'); ?>
@@ -1817,7 +1820,7 @@ function ll_render_audio_processor_page() {
                 <div class="ll-progress-bar">
                     <div class="ll-progress-fill" style="width: 0%"></div>
                 </div>
-                <p class="ll-status-text"><?php esc_html_e('Processing...', 'll-tools-text-domain'); ?></p>
+                <p class="ll-status-text" role="status"><?php esc_html_e('Processing...', 'll-tools-text-domain'); ?></p>
             </div>
             <p id="ll-delete-status" class="screen-reader-text" role="status" aria-live="polite" aria-atomic="true"></p>
 
@@ -2406,18 +2409,8 @@ function ll_audio_processor_update_word_text_handler() {
         wp_send_json_error(__('Could not update word details.', 'll-tools-text-domain'));
     }
 
-    if ($translation_text !== '') {
-        update_post_meta($word_id, 'word_english_meaning', $translation_text);
-    } else {
-        delete_post_meta($word_id, 'word_english_meaning');
-    }
-
-    if (function_exists('ll_tools_update_word_default_translation_text')) {
-        ll_tools_update_word_default_translation_text($word_id, $translation_text, true);
-    } elseif ($translation_text !== '') {
-        update_post_meta($word_id, 'word_translation', $translation_text);
-    } else {
-        delete_post_meta($word_id, 'word_translation');
+    if (!ll_tools_save_word_editor_translation($word_id, $translation_text)) {
+        wp_send_json_error(__('Could not update word details.', 'll-tools-text-domain'), 503);
     }
 
     $word_values = ll_audio_processor_get_word_editor_values($word_id);
@@ -3424,24 +3417,19 @@ function ll_tools_get_admin_maintenance_tasks(): array {
         }
     }
 
-    if (function_exists('ll_tools_webp_optimizer_get_queue') && function_exists('ll_tools_get_webp_optimizer_admin_url')) {
-        $webp_queue = [];
-        try {
-            $webp_queue = ll_tools_webp_optimizer_get_queue([
-                'ids_only' => true,
-                'include_non_flagged' => false,
-            ]);
-        } catch (Throwable $e) {
-            $webp_queue = [];
-        }
-        $webp_queued_count = (int) (($webp_queue['summary']['queued_count'] ?? 0));
-        if ($webp_queued_count > 0) {
+    if (function_exists('ll_tools_get_webp_optimizer_summary_snapshot') && function_exists('ll_tools_get_webp_optimizer_admin_url')) {
+        $webp_snapshot = ll_tools_get_webp_optimizer_summary_snapshot();
+        $webp_pending = ($webp_snapshot['status'] ?? '') === 'pending';
+        $webp_queued_count = (int) ($webp_snapshot['count'] ?? 0);
+        if ($webp_pending || $webp_queued_count > 0) {
             $tasks[] = [
                 'key' => 'image_webp_optimization',
                 'url' => ll_tools_get_webp_optimizer_admin_url(),
                 'screen_id' => 'tools_page_' . ll_tools_get_webp_optimizer_page_slug(),
                 'title' => __('WebP Image Optimizer', 'll-tools-text-domain'),
-                'message' => sprintf(
+                'message' => $webp_pending
+                    ? __('Preparing the count of images needing WebP optimization.', 'll-tools-text-domain')
+                    : sprintf(
                     /* translators: %d: number of word images */
                     _n(
                         '%d image needs WebP optimization',
@@ -3456,12 +3444,13 @@ function ll_tools_get_admin_maintenance_tasks(): array {
     }
 
     if (
-        function_exists('ll_tools_get_words_without_quizzable_categories_count')
+        function_exists('ll_tools_get_admin_quiz_count_snapshot')
         && function_exists('ll_tools_get_words_without_quizzable_categories_admin_url')
         && function_exists('ll_tools_get_words_no_quizzable_category_filter_value')
     ) {
-        $missing_quizzable_category_count = ll_tools_get_words_without_quizzable_categories_count();
-        if ($missing_quizzable_category_count > 0) {
+        $quiz_count = ll_tools_get_admin_quiz_count_snapshot();
+        $missing_quizzable_category_count = $quiz_count['count'];
+        if ($quiz_count['status'] === 'pending' || $missing_quizzable_category_count > 0) {
             $tasks[] = [
                 'key' => 'words_without_quizzable_category',
                 'url' => ll_tools_get_words_without_quizzable_categories_admin_url(),
@@ -3470,7 +3459,9 @@ function ll_tools_get_admin_maintenance_tasks(): array {
                     'll_quiz_category_status' => ll_tools_get_words_no_quizzable_category_filter_value(),
                 ],
                 'title' => __('Words', 'll-tools-text-domain'),
-                'message' => sprintf(
+                'message' => $quiz_count['status'] === 'pending'
+                    ? __('Preparing the count of words outside quizzable categories.', 'll-tools-text-domain')
+                    : sprintf(
                     /* translators: %d: number of words */
                     _n(
                         '%d word is not in any quizzable category',

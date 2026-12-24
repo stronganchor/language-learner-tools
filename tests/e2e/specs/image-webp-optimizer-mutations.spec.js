@@ -96,11 +96,15 @@ async function loadOptimizerHarness(page, responseQueues, batchSize = 2) {
         emptyQueue: 'Queue empty'
       }
     };
-    window.jQuery.post = function (_url, body) {
+    window.jQuery.post = function ({ data: body, timeout }) {
       const deferred = window.jQuery.Deferred();
       const key = body.action === 'll_tools_webp_convert' ? 'convert' : 'queue';
-      window.__webpRequests.push({ key, body: { ...body } });
+      window.__webpRequests.push({ key, body: { ...body }, timeout });
       const response = (window.__webpResponses[key] || []).shift();
+      if (response && response.hang) {
+        if (timeout > 0) window.setTimeout(() => deferred.reject({}, 'timeout'), timeout);
+        return deferred.promise();
+      }
       window.setTimeout(() => {
         if (response && response.reject) {
           deferred.reject(response.error || {
@@ -115,6 +119,31 @@ async function loadOptimizerHarness(page, responseQueues, batchSize = 2) {
   }, { queues: responseQueues, size: batchSize });
   await page.addScriptTag({ content: optimizerSource });
 }
+
+test('an unresponsive WebP queue clears its loading state and allows refresh', async ({ page }) => {
+  await page.clock.install();
+  await loadOptimizerHarness(page, {
+    queue: [{ hang: true }, { payload: queuePayload([imageItem(77)]) }]
+  });
+
+  await expect(page.locator('[data-ll-webp-status]')).toHaveText('Loading queue');
+  await page.clock.fastForward(61000);
+  await expect(page.locator('[data-ll-webp-status]')).toHaveText('Queue failed');
+  await page.locator('[data-ll-webp-refresh]').click();
+  await expect(page.locator('[data-ll-webp-card]')).toHaveCount(1);
+});
+
+test('a stalled queue checkpoint stops polling and can be resumed with Refresh', async ({ page }) => {
+  const pending = { payload: { success: true, data: { preparing: true, step: 1, scanned: 50 } } };
+  await loadOptimizerHarness(page, {
+    queue: [pending, pending, { payload: queuePayload([imageItem(88)]) }]
+  });
+  await expect(page.locator('[data-ll-webp-status]')).toHaveText('Queue failed');
+  await expect(page.locator('[data-ll-webp-convert-all]')).toBeDisabled();
+  await page.locator('[data-ll-webp-refresh]').click();
+  await expect(page.locator('[data-ll-webp-card]')).toHaveCount(1);
+  expect(await page.evaluate(() => window.__webpRequests.length)).toBe(3);
+});
 
 test('WebP optimizer restores a failed card for an explicit retry and settles success', async ({ page }) => {
   const queuedItem = imageItem(41);
@@ -171,8 +200,11 @@ test('WebP optimizer continues later chunks after a failed bulk batch and report
   const items = [imageItem(51), imageItem(52), imageItem(53)];
   await loadOptimizerHarness(page, {
     queue: [
+      { payload: { success: true, data: { preparing: true, step: 1, scanned: 100 } } },
+      { payload: { success: true, data: { preparing: true, step: 2, scanned: 200 } } },
       { payload: queuePayload(items, 3) },
-      { payload: { success: true, data: { ids: [51, 52, 53] } } },
+      { payload: { success: true, data: { ids: [51, 52], page: 1, total_items: 3, selection: 'fixed' } } },
+      { payload: { success: true, data: { ids: [53], page: 2, total_items: 3, selection: 'fixed' } } },
       { payload: queuePayload(items, 3) }
     ],
     convert: [
@@ -217,4 +249,24 @@ test('WebP optimizer continues later chunks after a failed bulk batch and report
       .map((entry) => entry.body.word_image_ids)
   ));
   expect(convertRequests).toEqual([[51, 52], [53]]);
+  const requests = await page.evaluate(() => window.__webpRequests);
+  expect(requests.map((item) => item.key)).toEqual(['queue', 'queue', 'queue', 'queue', 'convert', 'queue', 'convert', 'queue']);
+  expect(requests[5].body).toMatchObject({ ids_only: 1, page: 2, per_page: 2, selection: 'fixed' });
+});
+
+test('a lost bulk selection stops before converting a new queue and keeps completed totals', async ({ page }) => {
+  const items = [imageItem(55), imageItem(56), imageItem(57)];
+  await loadOptimizerHarness(page, {
+    queue: [
+      { payload: queuePayload(items) },
+      { payload: { success: true, data: { ids: [55, 56], page: 1, total_items: 3, selection: 'fixed' } } },
+      { reject: true },
+      { payload: queuePayload([items[2]]) }
+    ],
+    convert: [{ payload: { success: true, data: { converted_count: 2, results: [] } } }]
+  });
+  await page.locator('[data-ll-webp-convert-all]').click();
+  await expect(page.locator('[data-ll-webp-status]')).toHaveText('Optimized 2 image(s); 0 failed; saved 0 B total. Queue failed');
+  await expect(page.locator('[data-ll-webp-refresh]')).toBeEnabled();
+  expect(await page.evaluate(() => window.__webpRequests.filter((entry) => entry.key === 'convert').length)).toBe(1);
 });

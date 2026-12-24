@@ -70,7 +70,7 @@
 *   Frequent updates                    mysqli
 */
 
-class getID3_cached_mysqli extends getID3
+class LLTools_getID3_cached_mysqli extends LLTools_getID3
 {
 	/**
 	 * @var mysqli
@@ -136,12 +136,12 @@ class getID3_cached_mysqli extends getID3
 		$version = '';
 		$SQLquery  = 'SELECT `value`';
 		$SQLquery .= ' FROM `'.$this->mysqli->real_escape_string($this->table).'`';
-		$SQLquery .= ' WHERE (`filename` = \''.$this->mysqli->real_escape_string(getID3::VERSION).'\')';
+		$SQLquery .= ' WHERE (`filename` = \''.$this->mysqli->real_escape_string(LLTools_getID3::VERSION).'\')';
 		$SQLquery .= ' AND (`hash` = \'getID3::VERSION\')';
 		if ($this->cursor = $this->mysqli->query($SQLquery)) {
-			list($version) = $this->cursor->fetch_array();
+			[$version] = $this->cursor->fetch_array();
 		}
-		if ($version != getID3::VERSION) {
+		if ($version != LLTools_getID3::VERSION) {
 			$this->clear_cache();
 		}
 
@@ -154,7 +154,7 @@ class getID3_cached_mysqli extends getID3
 	 */
 	public function clear_cache() {
 		$this->mysqli->query('TRUNCATE TABLE `'.$this->mysqli->real_escape_string($this->table).'`');
-		$this->mysqli->query('INSERT INTO `'.$this->mysqli->real_escape_string($this->table).'` (`hash`, `filename`, `filesize`, `filetime`, `analyzetime`, `value`) VALUES (\'getID3::VERSION\', \''.getID3::VERSION.'\', -1, -1, -1, \''.getID3::VERSION.'\')');
+		$this->mysqli->query('INSERT INTO `'.$this->mysqli->real_escape_string($this->table).'` (`hash`, `filename`, `filesize`, `filetime`, `analyzetime`, `value`) VALUES (\'getID3::VERSION\', \''.LLTools_getID3::VERSION.'\', -1, -1, -1, \''.LLTools_getID3::VERSION.'\')');
 	}
 
 
@@ -215,7 +215,7 @@ class getID3_cached_mysqli extends getID3
 			$this->cursor = $this->mysqli->query($SQLquery);
 			if ($this->cursor->num_rows > 0) {
 				// Hit
-				list($result) = $this->cursor->fetch_array();
+				[$result] = $this->cursor->fetch_array();
 				return unserialize(base64_decode($result));
 			}
 		}

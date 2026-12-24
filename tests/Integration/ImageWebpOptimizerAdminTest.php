@@ -104,11 +104,19 @@ final class ImageWebpOptimizerAdminTest extends LL_Tools_TestCase
         add_filter('ll_tools_webp_optimizer_queue_scan_batch_size', $batchFilter, 10, 2);
         add_filter('ll_tools_webp_optimizer_queue_index_cache_ttl', $disableCache, 10, 1);
         try {
-            $queue = ll_tools_webp_optimizer_get_queue([
+            $args = [
                 'page' => 1,
                 'per_page' => 2,
                 'include_non_flagged' => true,
-            ]);
+            ];
+            foreach ([2, 4] as $step => $count) {
+                $pending = ll_tools_webp_optimizer_get_queue($args);
+                $this->assertTrue($pending['preparing']);
+                $this->assertSame($count, $pending['scanned']);
+                $this->assertCount($step + 1, $capturedQueries);
+                $this->assertArrayNotHasKey('summary', $pending);
+            }
+            $queue = ll_tools_webp_optimizer_get_queue($args);
         } finally {
             remove_action('pre_get_posts', $captureQuery);
             remove_filter('ll_tools_webp_optimizer_queue_scan_batch_size', $batchFilter, 10);
@@ -147,11 +155,14 @@ final class ImageWebpOptimizerAdminTest extends LL_Tools_TestCase
         add_filter('ll_tools_webp_optimizer_queue_scan_batch_size', $batchFilter, 10, 2);
         add_filter('ll_tools_webp_optimizer_queue_index_cache_ttl', $cacheTtl, 10, 1);
         try {
-            $firstPage = ll_tools_webp_optimizer_get_queue([
+            $args = [
                 'page' => 1,
                 'per_page' => 2,
                 'include_non_flagged' => true,
-            ]);
+            ];
+            $this->assertTrue(ll_tools_webp_optimizer_get_queue($args)['preparing']);
+            $this->assertTrue(ll_tools_webp_optimizer_get_queue($args)['preparing']);
+            $firstPage = ll_tools_webp_optimizer_get_queue($args);
             $firstPageQueries = $capturedQueries;
             $capturedQueries = [];
 
@@ -171,6 +182,110 @@ final class ImageWebpOptimizerAdminTest extends LL_Tools_TestCase
         $this->assertCount(2, (array) ($firstPage['items'] ?? []));
         $this->assertSame(2, (int) ($secondPage['page'] ?? 0));
         $this->assertCount(2, (array) ($secondPage['items'] ?? []));
+    }
+
+    public function test_bulk_ids_use_frozen_ordered_pages_and_recheck_filter_and_viewer_scope(): void
+    {
+        $images = $this->createWordImagePosts(11, 'webp-selection');
+        $sizes = [3000, 2000, 5000, 1000, 8000, 5000, 9000, 6000, 7000, 3000, 4000];
+        foreach ($images as $index => $image) {
+            $attachment = $this->createImageAttachment(get_current_user_id(), 'inherit');
+            wp_update_attachment_metadata($attachment, [
+                'file' => "selection-{$attachment}.png", 'width' => 32, 'height' => 24, 'filesize' => $sizes[$index],
+            ]);
+            update_post_meta($image, '_thumbnail_id', $attachment);
+        }
+        $expected = array_map(static fn($i) => $images[$i], [6, 4, 8, 7, 2, 5, 10, 0, 9, 1, 3]);
+        $_POST = [
+            'nonce' => wp_create_nonce(LL_TOOLS_WEBP_OPTIMIZER_NONCE_ACTION), 'ids_only' => '1',
+            'per_page' => '2', 'include_non_flagged' => '1', 'search' => 'webp-selection',
+        ];
+        $_REQUEST = $_POST;
+        $limit = static fn() => 2;
+        add_filter('ll_tools_webp_optimizer_queue_scan_batch_size', $limit);
+        try {
+            for ($step = 1; $step <= 6; $step++) {
+                $response = $this->runJsonEndpoint('ll_tools_webp_optimizer_queue_ajax');
+                $this->assertTrue($response['success']);
+                $this->assertSame($step, $response['data']['step']);
+                $this->assertArrayNotHasKey('ids', $response['data']);
+            }
+            $response = $this->runJsonEndpoint('ll_tools_webp_optimizer_queue_ajax');
+            $this->assertTrue($response['success']);
+            $this->assertSame(11, $response['data']['total_items']);
+            $this->assertSame(6, $response['data']['total_pages']);
+            $this->assertSame(array_slice($expected, 0, 2), $response['data']['ids']);
+            $_POST['selection'] = $response['data']['selection'];
+            $this->assertNotEmpty($_POST['selection']);
+            // A mutation moves earlier rows out of their original positions.
+            delete_post_meta($expected[0], '_thumbnail_id');
+            for ($page = 2; $page <= 6; $page++) {
+                $_POST['page'] = $page;
+                $response = $this->runJsonEndpoint('ll_tools_webp_optimizer_queue_ajax');
+                $this->assertTrue($response['success']);
+                $this->assertSame(array_slice($expected, 2 * ($page - 1), 2), $response['data']['ids']);
+            }
+            $_POST['search'] = 'another filter';
+            $this->assertFalse($this->runJsonEndpoint('ll_tools_webp_optimizer_queue_ajax')['success']);
+            $_POST['search'] = 'webp-selection';
+            wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+            $_REQUEST['nonce'] = $_POST['nonce'] = wp_create_nonce(LL_TOOLS_WEBP_OPTIMIZER_NONCE_ACTION);
+            $this->assertFalse($this->runJsonEndpoint('ll_tools_webp_optimizer_queue_ajax')['success']);
+        } finally {
+            remove_filter('ll_tools_webp_optimizer_queue_scan_batch_size', $limit);
+        }
+    }
+
+    public function test_filtered_index_keeps_image_number_matches_outside_the_post_title(): void
+    {
+        [$id] = $this->createWordImagePosts(1, 'webp-number');
+        $result = ll_tools_webp_optimizer_get_queue(['ids_only' => true, 'include_non_flagged' => true, 'search' => '#' . $id]);
+        $this->assertSame([$id], $result['ids']);
+    }
+
+    public function test_cold_queue_hydrates_thumbnails_only_for_the_sorted_visible_page(): void
+    {
+        $images = $this->createWordImagePosts(3, 'webp-presentation');
+        $attachments = [];
+        foreach ([1000, 3000, 2000] as $index => $filesize) {
+            $attachment = $this->createImageAttachment(get_current_user_id(), 'inherit');
+            $filename = 'webp-presentation-' . $attachment . '.png';
+            update_post_meta($attachment, '_wp_attached_file', $filename);
+            wp_update_attachment_metadata($attachment, [
+                'file' => $filename,
+                'width' => 32,
+                'height' => 24,
+                'filesize' => $filesize,
+            ]);
+            update_post_meta($images[$index], '_thumbnail_id', $attachment);
+            $attachments[] = $attachment;
+        }
+
+        $thumbnail_calls = [];
+        $thumbnail = static function ($result, int $attachment_id) use ($attachments, &$thumbnail_calls) {
+            if (!in_array($attachment_id, $attachments, true)) {
+                return $result;
+            }
+            $thumbnail_calls[] = $attachment_id;
+            return [home_url('/optimizer-fixture-' . $attachment_id . '.png'), 32, 24, false];
+        };
+        add_filter('image_downsize', $thumbnail, 10, 2);
+        try {
+            $queue = ll_tools_webp_optimizer_get_queue([
+                'search' => 'webp-presentation',
+                'per_page' => 2,
+                'include_non_flagged' => true,
+            ]);
+        } finally {
+            remove_filter('image_downsize', $thumbnail, 10);
+        }
+
+        $this->assertSame(3, $queue['total_items']);
+        $this->assertSame([$images[1], $images[2]], array_column($queue['items'], 'word_image_id'));
+        $this->assertSame([$attachments[1], $attachments[2]], $thumbnail_calls);
+        $this->assertSame([3000, 2000], array_column($queue['items'], 'file_size_bytes'));
+        $this->assertSame([32, 32], array_column($queue['items'], 'width'));
+        $this->assertSame([24, 24], array_column($queue['items'], 'height'));
     }
 
     public function test_queue_and_focus_enforce_viewer_scope_status_and_media_permissions(): void
@@ -286,6 +401,37 @@ final class ImageWebpOptimizerAdminTest extends LL_Tools_TestCase
         $html = (string) ob_get_clean();
         $this->assertStringContainsString('Optimizer Public Label', $html);
         $this->assertStringNotContainsString('Optimizer Secret Label', $html);
+    }
+
+    public function test_failed_queue_item_read_can_be_retried_without_a_partial_index(): void
+    {
+        global $wpdb;
+        [$first, $second] = $this->createWordImagePosts(2, 'webp-queue-retry');
+        $_POST = ['nonce' => wp_create_nonce(LL_TOOLS_WEBP_OPTIMIZER_NONCE_ACTION), 'include_non_flagged' => '1', 'ids_only' => '1'];
+        $_REQUEST = $_POST;
+        $interrupted = false;
+        $fail = static function ($value, $id, $key) use ($second, $wpdb, &$interrupted) {
+            if ((int) $id === $second && $key === '_thumbnail_id') {
+                $interrupted = true;
+                $wpdb->last_error = 'test image metadata unavailable';
+                return 0;
+            }
+            return $value;
+        };
+        add_filter('get_post_metadata', $fail, 10, 3);
+        try {
+            $response = $this->runJsonEndpoint('ll_tools_webp_optimizer_queue_ajax');
+            $this->assertTrue($interrupted);
+            $this->assertFalse($response['success']);
+            $this->assertArrayNotHasKey('ids', $response['data']);
+        } finally {
+            remove_filter('get_post_metadata', $fail);
+            $wpdb->last_error = '';
+        }
+        $response = $this->runJsonEndpoint('ll_tools_webp_optimizer_queue_ajax');
+        $this->assertTrue($response['success']);
+        $this->assertContains($first, $response['data']['ids']);
+        $this->assertContains($second, $response['data']['ids']);
     }
 
     public function test_visibility_change_during_index_build_discards_ids_and_summary(): void

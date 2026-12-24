@@ -115,6 +115,26 @@ final class DefaultQuizWordsetResolutionTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_default_wordset_resolution_skips_older_wordsets_without_isolated_copies(): void
+    {
+        $older_wordset = wp_insert_term('Unrelated Older Wordset', 'wordset', [
+            'slug' => 'unrelated-older-wordset',
+        ]);
+        $this->assertIsArray($older_wordset);
+        $older_wordset_id = (int) $older_wordset['term_id'];
+        $fixture = $this->createIsolatedQuizCategoryFixture();
+        $source_category_id = $fixture['source_category_id'];
+        $this->assertLessThan($fixture['wordset_id'], $older_wordset_id);
+        $this->assertSame(0, ll_tools_get_existing_isolated_category_copy_id($source_category_id, $older_wordset_id));
+        $category_epoch = ll_tools_get_category_cache_epoch();
+
+        $complete = false;
+        $this->assertSame($fixture['wordset_id'], ll_get_default_wordset_id_for_category($source_category_id, 1, $complete));
+        $this->assertTrue($complete);
+        $this->assertSame(0, ll_tools_get_existing_isolated_category_copy_id($source_category_id, $older_wordset_id));
+        $this->assertSame($category_epoch, ll_tools_get_category_cache_epoch());
+    }
+
     public function test_default_wordset_resolution_does_not_request_cache_a_failed_zero_result(): void
     {
         global $wpdb;

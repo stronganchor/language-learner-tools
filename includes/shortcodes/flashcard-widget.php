@@ -6,6 +6,7 @@
  */
 
 if (!defined('WPINC')) { die; }
+require_once __DIR__ . '/../lib/complete-source-reads.php';
 
 /** ---------------------------
  *  Helpers (small + focused)
@@ -146,7 +147,7 @@ function ll_tools_log_missing_flashcard_category_once(string $category_ref): voi
  *
  * @param string $wordset_spec Wordset slug|name|id
  * @param bool   $fallback_to_active When true, fall back to the active/default wordset if no spec is provided.
- * @param bool|null $complete Whether visibility resolution completed.
+ * @param bool|null $complete Whether wordset resolution and visibility reads completed.
  * @param int[]|null $requested_ids IDs resolved before viewer filtering.
  * @return int[] Term IDs (unique, >0)
  */
@@ -157,31 +158,44 @@ function ll_flashcards_resolve_wordset_ids(
     ?array &$requested_ids = null
 ): array {
     $complete = true;
+    $requested_ids = [];
     $wordset_spec = trim($wordset_spec);
     $ids = [];
 
-    if ($wordset_spec !== '' && function_exists('ll_raw_resolve_wordset_term_ids')) {
-        $ids = ll_raw_resolve_wordset_term_ids($wordset_spec);
-    } elseif ($fallback_to_active && $wordset_spec === '' && function_exists('ll_tools_get_active_wordset_id')) {
-        $active = (int) ll_tools_get_active_wordset_id();
+    if ($fallback_to_active && $wordset_spec === '' && function_exists('ll_tools_get_active_wordset_id')) {
+        $active = ll_tools_get_active_wordset_id(0, $complete);
+        if (!$complete) {
+            return [];
+        }
         if ($active > 0) {
             $ids = [$active];
         }
     }
 
-    $ids = array_map('intval', (array) $ids);
-    $ids = array_filter($ids, function ($id) { return $id > 0; });
-    $ids = array_values(array_unique($ids));
-    $requested_ids = $ids;
-    if (function_exists('ll_tools_filter_viewable_wordset_ids')) {
-        $ids = ll_tools_filter_viewable_wordset_ids(
-            $ids,
-            (int) get_current_user_id(),
-            $complete
-        );
+    if ($wordset_spec === '' && empty($ids)) {
+        return [];
     }
 
-    return $ids;
+    $result = ll_tools_with_complete_source_reads(
+        static function () use ($wordset_spec, $ids, &$requested_ids) {
+            $source_complete = true;
+            if ($wordset_spec !== '' && function_exists('ll_raw_resolve_wordset_term_ids')) {
+                $ids = ll_raw_resolve_wordset_term_ids($wordset_spec, $source_complete);
+            }
+            if (!$source_complete) {
+                return new WP_Error('source_incomplete');
+            }
+            $requested_ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0)));
+            if (!function_exists('ll_tools_filter_viewable_wordset_ids')) {
+                return $requested_ids;
+            }
+            $visible_ids = ll_tools_filter_viewable_wordset_ids($requested_ids, (int) get_current_user_id(), $source_complete);
+            return $source_complete ? $visible_ids : new WP_Error('source_incomplete');
+        },
+        static fn() => new WP_Error('source_incomplete')
+    );
+    $complete = !is_wp_error($result);
+    return $complete ? $result : [];
 }
 
 /**
@@ -735,7 +749,6 @@ function ll_flashcards_get_messages(): array {
     }
 
     $messages = [
-        'progressCount'           => __('%1$d of %2$d', 'll-tools-text-domain'),
         'learningComplete'        => __('Learning Complete!', 'll-tools-text-domain'),
         'learningCompleteMessage' => __('✓', 'll-tools-text-domain'),
         'learningContinuePrompt'  => __('Great work. Continue?', 'll-tools-text-domain'),
@@ -800,6 +813,9 @@ function ll_flashcards_get_messages(): array {
         'genderNextActivity'      => __('Next', 'll-tools-text-domain'),
         'genderNextChunk'         => __('Next Set', 'll-tools-text-domain'),
         'genderProgressTitle'     => __('Gender progress', 'll-tools-text-domain'),
+        'progressLabel'           => __('Progress', 'll-tools-text-domain'),
+        /* translators: 1: completed items, 2: total items. */
+        'progressCount'           => __('%1$d of %2$d', 'll-tools-text-domain'),
         'genderProgressCurrentSet'=> __('Current set', 'll-tools-text-domain'),
         'genderProgressWords'     => __('%d words', 'll-tools-text-domain'),
         'genderProgressLevel1'    => __('Level 1', 'll-tools-text-domain'),
@@ -917,7 +933,7 @@ function ll_flashcards_get_mode_ui_config(): array {
 }
 
 /** Enqueue styles/scripts and localize data. Returns the localized data array for per-instance scoping. */
-function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool $preselected, array $initial_words, string $firstCategoryName, array $catalog_page = []): array {
+function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool $preselected, array $initial_words, string $firstCategoryName, array $catalog_page = [], bool $defer_assets = false): array {
     wp_enqueue_script('jquery');
 
     // ---- Robust defaults to avoid "Undefined array key" notices ----
@@ -928,24 +944,32 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
         ? (bool) $atts['wordset_fallback']
         : ($wordset === '');
 
-    ll_enqueue_asset_by_timestamp('/css/flashcard/base.css', 'll-tools-flashcard-style');
-    ll_enqueue_asset_by_timestamp('/css/self-check-shared.css', 'll-tools-self-check-shared', ['ll-tools-flashcard-style']);
-    ll_enqueue_asset_by_timestamp(
+    $styles = [];
+    $asset = static function ($path, $handle, $deps = [], $footer = false) use ($defer_assets, &$styles) {
+        ll_enqueue_asset_by_timestamp($path, $handle, $deps, $footer, $defer_assets);
+        if ($defer_assets && str_ends_with($path, '.css')) {
+            $styles[] = $handle;
+        }
+    };
+
+    $asset('/css/flashcard/base.css', 'll-tools-flashcard-style');
+    $asset('/css/self-check-shared.css', 'll-tools-self-check-shared', ['ll-tools-flashcard-style']);
+    $asset(
         '/css/flashcard/mode-practice.css',
         'll-tools-flashcard-mode-practice',
         ['ll-tools-flashcard-style']
     );
-    ll_enqueue_asset_by_timestamp(
+    $asset(
         '/css/flashcard/mode-learning.css',
         'll-tools-flashcard-mode-learning',
         ['ll-tools-flashcard-style']
     );
-    ll_enqueue_asset_by_timestamp(
+    $asset(
         '/css/flashcard/mode-listening.css',
         'll-tools-flashcard-mode-listening',
         ['ll-tools-flashcard-style']
     );
-    ll_enqueue_asset_by_timestamp(
+    $asset(
         '/css/flashcard/mode-gender.css',
         'll-tools-flashcard-mode-gender',
         ['ll-tools-flashcard-style']
@@ -954,33 +978,33 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
     $shortcode_folder = '/js/flashcard-widget/';
 
     // Core & modules - enqueue in dependency order
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'audio.js',    'll-tools-flashcard-audio',   ['jquery'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'loader.js',   'll-tools-flashcard-loader',  ['jquery', 'll-tools-flashcard-audio'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'options.js',  'll-tools-flashcard-options', ['jquery', 'll-tools-flashcard-audio'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'option-conflicts.js', 'll-tools-option-conflicts', [], true);
+    $asset($shortcode_folder . 'audio.js',    'll-tools-flashcard-audio',   ['jquery'], true);
+    $asset($shortcode_folder . 'loader.js',   'll-tools-flashcard-loader',  ['jquery', 'll-tools-flashcard-audio'], true);
+    $asset($shortcode_folder . 'options.js',  'll-tools-flashcard-options', ['jquery', 'll-tools-flashcard-audio'], true);
+    $asset($shortcode_folder . 'option-conflicts.js', 'll-tools-option-conflicts', [], true);
 
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'util.js',       'll-flc-util',        ['jquery', 'll-tools-flashcard-audio'], true);
-    ll_enqueue_asset_by_timestamp('/js/self-check-shared.js', 'll-tools-self-check-shared-script', ['jquery'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'state.js',      'll-flc-state',       ['ll-flc-util'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'progress-tracker.js', 'll-flc-progress-tracker', ['ll-flc-state'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'dom.js',       'll-flc-dom',       ['ll-flc-state'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'audio-visualizer.js', 'll-flc-audio-visualizer', ['ll-flc-dom'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'effects.js',   'll-flc-effects',   ['ll-flc-dom'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'cards.js',     'll-flc-cards',     ['ll-flc-dom', 'll-flc-state', 'll-flc-effects'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'selection.js', 'll-flc-selection', ['ll-flc-cards', 'll-tools-option-conflicts'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'results.js',   'll-flc-results',   ['ll-flc-state', 'll-flc-dom', 'll-flc-effects'], true);
+    $asset($shortcode_folder . 'util.js',       'll-flc-util',        ['jquery', 'll-tools-flashcard-audio'], true);
+    $asset('/js/self-check-shared.js', 'll-tools-self-check-shared-script', ['jquery'], true);
+    $asset($shortcode_folder . 'state.js',      'll-flc-state',       ['ll-flc-util'], true);
+    $asset($shortcode_folder . 'progress-tracker.js', 'll-flc-progress-tracker', ['ll-flc-state'], true);
+    $asset($shortcode_folder . 'dom.js',       'll-flc-dom',       ['ll-flc-state'], true);
+    $asset($shortcode_folder . 'audio-visualizer.js', 'll-flc-audio-visualizer', ['ll-flc-dom'], true);
+    $asset($shortcode_folder . 'effects.js',   'll-flc-effects',   ['ll-flc-dom'], true);
+    $asset($shortcode_folder . 'cards.js',     'll-flc-cards',     ['ll-flc-dom', 'll-flc-state', 'll-flc-effects'], true);
+    $asset($shortcode_folder . 'selection.js', 'll-flc-selection', ['ll-flc-cards', 'll-tools-option-conflicts'], true);
+    $asset($shortcode_folder . 'results.js',   'll-flc-results',   ['ll-flc-state', 'll-flc-dom', 'll-flc-effects'], true);
 
     // New mode-specific modules (loaded after selection.js)
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'modes/learning.js',  'll-flc-mode-learning',  ['ll-flc-selection', 'll-flc-progress-tracker'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'modes/practice.js',  'll-flc-mode-practice',  ['ll-flc-selection', 'll-flc-progress-tracker'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'modes/self-check.js', 'll-flc-mode-self-check', ['ll-flc-selection', 'll-tools-self-check-shared-script', 'll-flc-progress-tracker'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'modes/listening.js', 'll-flc-mode-listening', ['ll-flc-selection', 'll-flc-audio-visualizer', 'll-flc-progress-tracker'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'modes/gender.js',    'll-flc-mode-gender',    ['ll-flc-selection', 'll-flc-progress-tracker'], true);
-    ll_enqueue_asset_by_timestamp('/js/locale-sort.js', 'll-tools-locale-sort', [], true);
+    $asset($shortcode_folder . 'modes/learning.js',  'll-flc-mode-learning',  ['ll-flc-selection', 'll-flc-progress-tracker'], true);
+    $asset($shortcode_folder . 'modes/practice.js',  'll-flc-mode-practice',  ['ll-flc-selection', 'll-flc-progress-tracker'], true);
+    $asset($shortcode_folder . 'modes/self-check.js', 'll-flc-mode-self-check', ['ll-flc-selection', 'll-tools-self-check-shared-script', 'll-flc-progress-tracker'], true);
+    $asset($shortcode_folder . 'modes/listening.js', 'll-flc-mode-listening', ['ll-flc-selection', 'll-flc-audio-visualizer', 'll-flc-progress-tracker'], true);
+    $asset($shortcode_folder . 'modes/gender.js',    'll-flc-mode-gender',    ['ll-flc-selection', 'll-flc-progress-tracker'], true);
+    $asset('/js/locale-sort.js', 'll-tools-locale-sort', [], true);
 
     // Main orchestrator depends on the mode modules as well
-    ll_enqueue_asset_by_timestamp('/js/star-save.js', 'll-tools-star-save', [], true);
-    ll_enqueue_asset_by_timestamp(
+    $asset('/js/star-save.js', 'll-tools-star-save', [], true);
+    $asset(
         $shortcode_folder . 'main.js',
         'll-flc-main',
         [
@@ -1001,7 +1025,7 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
     );
 
     // Category selector script remains the same
-    ll_enqueue_asset_by_timestamp(
+    $asset(
         $shortcode_folder . 'category-selection.js',
         'll-tools-category-selection-script',
         ['jquery', 'll-flc-main', 'll-tools-locale-sort'],
@@ -1246,12 +1270,37 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
         'preloadTuning'        => $preload_tuning,
     ];
 
-    wp_localize_script('ll-tools-flashcard-audio', 'llToolsFlashcardsData', $localized_data);
-
-    // Messages are also single-owner. The mode/state chain depends on util, so
-    // later modules do not need duplicate assignments on their own handles.
     $messages = ll_flashcards_get_messages();
-    wp_localize_script('ll-flc-util', 'llToolsFlashcardsMessages', $messages);
+    if ($defer_assets) {
+        ll_enqueue_asset_by_timestamp('/js/flashcard-asset-loader.js', 'll-tools-flashcard-asset-loader', [], true);
+        // Let regular widgets and shared dependencies print first, in either shortcode order.
+        // WordPress emits only the remaining handles, with their normal localization and filters.
+        add_action('wp_footer', static function () use ($styles, $localized_data, $messages) {
+            $scripts = wp_scripts();
+            // Launchers can extend the catalog before the learner opens a quiz.
+            $globals = [
+                'll-tools-flashcard-audio' => ['llToolsFlashcardsData', $localized_data],
+                'll-flc-util' => ['llToolsFlashcardsMessages', $messages],
+            ];
+            foreach ($globals as $handle => [$name, $data]) {
+                if (!wp_script_is($handle, 'done')) {
+                    wp_localize_script($handle, $name, $data);
+                    $scripts->print_extra_script($handle);
+                    $scripts->add_data($handle, 'data', '');
+                }
+            }
+            ob_start();
+            wp_styles()->do_items($styles);
+            $scripts->do_items(['ll-tools-category-selection-script']);
+            $markup = ob_get_clean();
+            if ($markup !== '') {
+                echo '<template data-ll-quiz-assets>' . $markup . '</template>';
+            }
+        }, 100);
+    } else {
+        wp_localize_script('ll-tools-flashcard-audio', 'llToolsFlashcardsData', $localized_data);
+        wp_localize_script('ll-flc-util', 'llToolsFlashcardsMessages', $messages);
+    }
 
     return $localized_data;
 }
@@ -1281,6 +1330,10 @@ ll_tools_flashcard_widget_reset_render_guard();
  * @return string
  */
 function ll_tools_flashcard_widget($atts) {
+    return ll_tools_render_flashcard_widget($atts);
+}
+
+function ll_tools_render_flashcard_widget($atts, bool $defer_assets = false) {
     if (ll_tools_flashcard_widget_is_rendered_once()) {
         // The widget template uses fixed IDs and must only be emitted once per request.
         // Additional launches on the page reuse the same popup container.
@@ -1352,7 +1405,7 @@ function ll_tools_flashcard_widget($atts) {
     $category_label_text = ll_flashcards_category_label($selected_category_data, $firstCategoryName, $embed, $wordset_ids);
 
     // 5) assets + localized data for JS - NOW INCLUDES WORDSET
-    $localized_data = ll_flashcards_enqueue_and_localize($atts, $categories, $preselected, $words_data, $firstCategoryName, $catalog_page);
+    $localized_data = ll_flashcards_enqueue_and_localize($atts, $categories, $preselected, $words_data, $firstCategoryName, $catalog_page, $defer_assets);
 
     // 6) render the template (single source of truth for markup)
     if (!function_exists('ll_tools_render_template')) {
@@ -1655,12 +1708,16 @@ function ll_tools_get_flashcard_category_catalog_ajax(): void {
         $wordset_resolution_complete,
         $requested_wordset_ids
     );
+    if (!$wordset_resolution_complete) {
+        ll_tools_flashcards_send_source_incomplete_error(
+            __('The category catalog is temporarily unavailable. Please try again.', 'll-tools-text-domain')
+        );
+    }
     $wordset_ids = array_values(array_unique(array_filter(array_map('intval', (array) $wordset_ids), static function (int $id): bool {
         return $id > 0;
     })));
     if (
-        !$wordset_resolution_complete
-        || (!empty($requested_wordset_ids) && empty($wordset_ids))
+        (!empty($requested_wordset_ids) && empty($wordset_ids))
         || ($wordset_spec !== '' && empty($wordset_ids))
     ) {
         wp_send_json_success([

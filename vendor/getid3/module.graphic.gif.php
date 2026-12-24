@@ -20,11 +20,11 @@
  * @link http://www.vurdalakov.net/misc/gif/netscape-looping-application-extension
  */
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_gif extends getid3_handler
+class LLTools_getid3_gif extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -46,7 +46,7 @@ class getid3_gif extends getid3_handler
 
 		$magic = 'GIF';
 		if ($info['gif']['header']['raw']['identifier'] != $magic) {
-			$this->error('Expecting "'.getid3_lib::PrintHexBytes($magic).'" at offset '.$info['avdataoffset'].', found "'.getid3_lib::PrintHexBytes($info['gif']['header']['raw']['identifier']).'"');
+			$this->error('Expecting "'.LLTools_getid3_lib::PrintHexBytes($magic).'" at offset '.$info['avdataoffset'].', found "'.LLTools_getid3_lib::PrintHexBytes($info['gif']['header']['raw']['identifier']).'"');
 			unset($info['fileformat']);
 			unset($info['gif']);
 			return false;
@@ -58,15 +58,15 @@ class getid3_gif extends getid3_handler
 
 		$info['gif']['header']['raw']['version']               =                              substr($GIFheader, $offset, 3);
 		$offset += 3;
-		$info['gif']['header']['raw']['width']                 = getid3_lib::LittleEndian2Int(substr($GIFheader, $offset, 2));
+		$info['gif']['header']['raw']['width']                 = LLTools_getid3_lib::LittleEndian2Int(substr($GIFheader, $offset, 2));
 		$offset += 2;
-		$info['gif']['header']['raw']['height']                = getid3_lib::LittleEndian2Int(substr($GIFheader, $offset, 2));
+		$info['gif']['header']['raw']['height']                = LLTools_getid3_lib::LittleEndian2Int(substr($GIFheader, $offset, 2));
 		$offset += 2;
-		$info['gif']['header']['raw']['flags']                 = getid3_lib::LittleEndian2Int(substr($GIFheader, $offset, 1));
+		$info['gif']['header']['raw']['flags']                 = LLTools_getid3_lib::LittleEndian2Int(substr($GIFheader, $offset, 1));
 		$offset += 1;
-		$info['gif']['header']['raw']['bg_color_index']        = getid3_lib::LittleEndian2Int(substr($GIFheader, $offset, 1));
+		$info['gif']['header']['raw']['bg_color_index']        = LLTools_getid3_lib::LittleEndian2Int(substr($GIFheader, $offset, 1));
 		$offset += 1;
-		$info['gif']['header']['raw']['aspect_ratio']          = getid3_lib::LittleEndian2Int(substr($GIFheader, $offset, 1));
+		$info['gif']['header']['raw']['aspect_ratio']          = LLTools_getid3_lib::LittleEndian2Int(substr($GIFheader, $offset, 1));
 		$offset += 1;
 
 		$info['video']['resolution_x']                         = $info['gif']['header']['raw']['width'];
@@ -98,9 +98,9 @@ class getid3_gif extends getid3_handler
 			if ($this->getid3->option_extra_info) {
 				$offset = 0;
 				for ($i = 0; $i < $info['gif']['header']['global_color_size']; $i++) {
-					$red   = getid3_lib::LittleEndian2Int(substr($GIFcolorTable, $offset++, 1));
-					$green = getid3_lib::LittleEndian2Int(substr($GIFcolorTable, $offset++, 1));
-					$blue  = getid3_lib::LittleEndian2Int(substr($GIFcolorTable, $offset++, 1));
+					$red   = LLTools_getid3_lib::LittleEndian2Int(substr($GIFcolorTable, $offset++, 1));
+					$green = LLTools_getid3_lib::LittleEndian2Int(substr($GIFcolorTable, $offset++, 1));
+					$blue  = LLTools_getid3_lib::LittleEndian2Int(substr($GIFcolorTable, $offset++, 1));
 					$info['gif']['global_color_table'][$i] = (($red << 16) | ($green << 8) | ($blue));
 					$info['gif']['global_color_table_rgb'][$i] = sprintf('%02X%02X%02X', $red, $green, $blue);
 				}
@@ -165,8 +165,8 @@ class getid3_gif extends getid3_handler
 					// GIF Extension Block
 					$ExtensionBlockData = $NextBlockTest.$this->fread(2);
 					$ExtensionBlock = array();
-					$ExtensionBlock['function_code']  = getid3_lib::LittleEndian2Int(substr($ExtensionBlockData, 1, 1));
-					$ExtensionBlock['byte_length']    = getid3_lib::LittleEndian2Int(substr($ExtensionBlockData, 2, 1));
+					$ExtensionBlock['function_code']  = LLTools_getid3_lib::LittleEndian2Int(substr($ExtensionBlockData, 1, 1));
+					$ExtensionBlock['byte_length']    = LLTools_getid3_lib::LittleEndian2Int(substr($ExtensionBlockData, 2, 1));
 					$ExtensionBlock['data']           = (($ExtensionBlock['byte_length'] > 0) ? $this->fread($ExtensionBlock['byte_length']) : null);
 
 					switch ($ExtensionBlock['function_code']) {
@@ -188,9 +188,9 @@ class getid3_gif extends getid3_handler
 							$ExtensionBlock['data'] .= $this->fread(4);
 							if (substr($ExtensionBlock['data'], 11, 2) == "\x03\x01") {
 								$info['gif']['animation']['animated']   = true;
-								$info['gif']['animation']['loop_count'] = getid3_lib::LittleEndian2Int(substr($ExtensionBlock['data'], 13, 2));
+								$info['gif']['animation']['loop_count'] = LLTools_getid3_lib::LittleEndian2Int(substr($ExtensionBlock['data'], 13, 2));
 							} else {
-								$this->warning('Expecting 03 01 at offset '.($this->ftell() - 4).', found "'.getid3_lib::PrintHexBytes(substr($ExtensionBlock['data'], 11, 2)).'"');
+								$this->warning('Expecting 03 01 at offset '.($this->ftell() - 4).', found "'.LLTools_getid3_lib::PrintHexBytes(substr($ExtensionBlock['data'], 11, 2)).'"');
 							}
 
 							break;

@@ -1,5 +1,6 @@
 <?php
 if (!defined('WPINC')) { die; }
+require_once __DIR__ . '/../lib/mutation-job-state.php';
 
 if (!defined('LL_TOOLS_DICTIONARY_IMPORT_ACTIVE_JOB_OPTION')) {
     define('LL_TOOLS_DICTIONARY_IMPORT_ACTIVE_JOB_OPTION', 'll_tools_dictionary_import_active_job');
@@ -169,7 +170,7 @@ function ll_tools_dictionary_import_stream_tsv_file(string $file_path, callable 
         return new WP_Error('ll_tools_dictionary_file_too_large', __('The uploaded TSV file exceeds the allowed size.', 'll-tools-text-domain'));
     }
 
-    $handle = fopen($file_path, 'r');
+    $handle = fopen($file_path, 'rb');
     if ($handle === false) {
         return new WP_Error('ll_tools_dictionary_file_open_failed', __('Could not open the uploaded TSV file.', 'll-tools-text-domain'));
     }
@@ -178,6 +179,11 @@ function ll_tools_dictionary_import_stream_tsv_file(string $file_path, callable 
     $rows_total = 0;
     $bytes_read = 0;
     $header = [];
+
+    // Consume an optional UTF-8 BOM before CSV interprets a quoted first field.
+    if (fread($handle, 3) !== "\xEF\xBB\xBF") {
+        rewind($handle);
+    }
 
     while (true) {
         $record_start = ftell($handle);
@@ -202,10 +208,6 @@ function ll_tools_dictionary_import_stream_tsv_file(string $file_path, callable 
         $line_number++;
         if (!is_array($data)) {
             continue;
-        }
-
-        if ($line_number === 1 && !empty($data[0])) {
-            $data[0] = preg_replace('/^\xEF\xBB\xBF/u', '', (string) $data[0]) ?? (string) $data[0];
         }
 
         $data = array_map(static function ($value): string {
@@ -526,14 +528,23 @@ function ll_tools_dictionary_import_set_active_job_id(string $job_id): void {
 }
 
 function ll_tools_dictionary_import_clear_active_job_id(string $job_id = ''): void {
-    $current = ll_tools_dictionary_import_get_active_job_id();
-    if ($job_id !== '' && $current !== '' && $current !== $job_id) {
+    if ($job_id === '') {
+        delete_option(LL_TOOLS_DICTIONARY_IMPORT_ACTIVE_JOB_OPTION);
         return;
     }
-    if ($current !== '') {
-        ll_tools_dictionary_import_release_job_lock($current);
+    global $wpdb;
+    $deleted = $wpdb->query($wpdb->prepare(
+        "DELETE FROM {$wpdb->options} WHERE option_name = %s AND BINARY option_value = %s",
+        LL_TOOLS_DICTIONARY_IMPORT_ACTIVE_JOB_OPTION,
+        $job_id
+    ));
+    wp_cache_delete(LL_TOOLS_DICTIONARY_IMPORT_ACTIVE_JOB_OPTION, 'options');
+    if ($deleted === 1) {
+        wp_cache_delete('alloptions', 'options');
+        wp_cache_delete('notoptions', 'options');
+        do_action('delete_option_' . LL_TOOLS_DICTIONARY_IMPORT_ACTIVE_JOB_OPTION, LL_TOOLS_DICTIONARY_IMPORT_ACTIVE_JOB_OPTION);
+        do_action('deleted_option', LL_TOOLS_DICTIONARY_IMPORT_ACTIVE_JOB_OPTION);
     }
-    delete_option(LL_TOOLS_DICTIONARY_IMPORT_ACTIVE_JOB_OPTION);
 }
 
 function ll_tools_dictionary_import_get_last_job_id(int $user_id = 0): string {
@@ -589,36 +600,55 @@ function ll_tools_dictionary_import_get_lock_option_key(string $job_id): string 
     return LL_TOOLS_DICTIONARY_IMPORT_LOCK_OPTION_PREFIX . sanitize_key(str_replace('-', '_', $job_id));
 }
 
-function ll_tools_dictionary_import_acquire_job_lock(string $job_id): bool {
+function ll_tools_dictionary_import_claim_job_lock(string $job_id) {
     $job_id = trim(sanitize_text_field($job_id));
     if ($job_id === '') {
-        return false;
+        return new WP_Error('ll_tools_dictionary_import_job_missing', __('The requested import job could not be found.', 'll-tools-text-domain'), ['status' => 404]);
     }
 
     $option_key = ll_tools_dictionary_import_get_lock_option_key($job_id);
-    $existing = get_option($option_key, null);
-    if (is_array($existing)) {
-        $acquired_at = max(0, (int) ($existing['acquired_at'] ?? 0));
-        if ($acquired_at > 0 && (time() - $acquired_at) < LL_TOOLS_DICTIONARY_IMPORT_LOCK_TTL) {
-            return false;
-        }
-
-        delete_option($option_key);
+    $lease = ll_tools_mutation_job_acquire('dictionary-import', $option_key);
+    if (is_wp_error($lease)) {
+        return $lease;
     }
-
-    return add_option($option_key, [
+    $existing = ll_tools_mutation_job_read_option($option_key);
+    // Respect a worker that started before this upgrade. New workers hold
+    // connection ownership even if one batch outlasts the old option TTL.
+    if (is_wp_error($existing) || (is_array($existing) && empty($existing['owner'])
+        && (int) ($existing['acquired_at'] ?? 0) + LL_TOOLS_DICTIONARY_IMPORT_LOCK_TTL > time())) {
+        ll_tools_mutation_job_release($lease);
+        return is_wp_error($existing) ? $existing : new WP_Error('ll_tools_mutation_job_locked', __('This job is already processing. Wait and retry.', 'll-tools-text-domain'), ['status' => 429]);
+    }
+    $lock = [
         'job_id' => $job_id,
         'acquired_at' => time(),
-    ], '', 'no');
+        'owner' => $lease['token'],
+    ];
+    $saved = ll_tools_mutation_job_write_option($option_key, $lock, $lease, $existing ?? false);
+    if (is_wp_error($saved)) {
+        ll_tools_mutation_job_release($lease);
+        return $saved;
+    }
+    $GLOBALS['ll_tools_dictionary_import_locks'][$option_key] = ['lease' => $lease, 'lock' => $lock];
+    return $lease;
 }
 
-function ll_tools_dictionary_import_release_job_lock(string $job_id): void {
-    $job_id = trim(sanitize_text_field($job_id));
-    if ($job_id === '') {
+function ll_tools_dictionary_import_acquire_job_lock(string $job_id): bool {
+    return !is_wp_error(ll_tools_dictionary_import_claim_job_lock($job_id));
+}
+
+function ll_tools_dictionary_import_release_job_lock(string $job_id, ?array $lease = null): void {
+    $option_key = ll_tools_dictionary_import_get_lock_option_key($job_id);
+    $owned = $GLOBALS['ll_tools_dictionary_import_locks'][$option_key] ?? null;
+    if (!is_array($owned) || ($lease !== null && $owned['lease'] !== $lease)) {
         return;
     }
-
-    delete_option(ll_tools_dictionary_import_get_lock_option_key($job_id));
+    unset($GLOBALS['ll_tools_dictionary_import_locks'][$option_key]);
+    try {
+        ll_tools_mutation_job_delete_option($option_key, $owned['lock'], $owned['lease']);
+    } finally {
+        ll_tools_mutation_job_release($owned['lease']);
+    }
 }
 
 /**
@@ -626,23 +656,28 @@ function ll_tools_dictionary_import_release_job_lock(string $job_id): void {
  *
  * @return array<string,mixed>|null
  */
-function ll_tools_dictionary_import_find_orphaned_running_job(): ?array {
+function ll_tools_dictionary_import_find_orphaned_running_job(?WP_Error &$read_error = null): ?array {
     global $wpdb;
 
     $like = $wpdb->esc_like(LL_TOOLS_DICTIONARY_IMPORT_JOB_OPTION_PREFIX) . '%';
-    $option_names = $wpdb->get_col($wpdb->prepare(
-        "SELECT option_name
+    $checkpoints = $wpdb->get_col($wpdb->prepare(
+        "SELECT option_value
          FROM {$wpdb->options}
-         WHERE option_name LIKE %s
+         WHERE option_name LIKE %s AND option_value LIKE %s
          ORDER BY option_id DESC",
-        $like
+        $like,
+        '%' . $wpdb->esc_like(serialize('status') . serialize('running')) . '%'
     ));
+    if ($wpdb->last_error !== '') {
+        $read_error = new WP_Error('ll_tools_mutation_job_storage_failed', __('The job state could not be read from storage.', 'll-tools-text-domain'), ['status' => 503]);
+        return null;
+    }
 
     $candidate = null;
     $candidate_updated_at = -1;
 
-    foreach ((array) $option_names as $option_name) {
-        $job = get_option((string) $option_name);
+    foreach ((array) $checkpoints as $checkpoint) {
+        $job = maybe_unserialize($checkpoint);
         if (!is_array($job) || sanitize_key((string) ($job['status'] ?? '')) !== 'running') {
             continue;
         }
@@ -678,10 +713,18 @@ function ll_tools_dictionary_import_find_orphaned_running_job(): ?array {
  *
  * @return array<string,mixed>|null
  */
-function ll_tools_dictionary_import_get_running_job(): ?array {
-    $active_job_id = ll_tools_dictionary_import_get_active_job_id();
-    if ($active_job_id !== '') {
-        $active_job = ll_tools_dictionary_import_get_job($active_job_id);
+function ll_tools_dictionary_import_get_running_job(?WP_Error &$read_error = null): ?array {
+    $active_job_id = ll_tools_mutation_job_read_option(LL_TOOLS_DICTIONARY_IMPORT_ACTIVE_JOB_OPTION);
+    if (is_wp_error($active_job_id)) {
+        $read_error = $active_job_id;
+        return null;
+    }
+    if (is_string($active_job_id) && $active_job_id !== '') {
+        $active_job = ll_tools_mutation_job_read_option(ll_tools_dictionary_import_get_job_option_key($active_job_id));
+        if (is_wp_error($active_job)) {
+            $read_error = $active_job;
+            return null;
+        }
         if (is_array($active_job) && sanitize_key((string) ($active_job['status'] ?? '')) === 'running') {
             return $active_job;
         }
@@ -691,14 +734,18 @@ function ll_tools_dictionary_import_get_running_job(): ?array {
 
     $last_job_id = ll_tools_dictionary_import_get_last_job_id();
     if ($last_job_id !== '') {
-        $last_job = ll_tools_dictionary_import_get_job($last_job_id);
+        $last_job = ll_tools_mutation_job_read_option(ll_tools_dictionary_import_get_job_option_key($last_job_id));
+        if (is_wp_error($last_job)) {
+            $read_error = $last_job;
+            return null;
+        }
         if (is_array($last_job) && sanitize_key((string) ($last_job['status'] ?? '')) === 'running') {
             ll_tools_dictionary_import_set_active_job_id($last_job_id);
             return $last_job;
         }
     }
 
-    return ll_tools_dictionary_import_find_orphaned_running_job();
+    return ll_tools_dictionary_import_find_orphaned_running_job($read_error);
 }
 
 function ll_tools_dictionary_import_get_base_dir(): string {
@@ -1287,6 +1334,35 @@ function ll_tools_dictionary_import_attach_backup_snapshot(array $job): array {
     return $job;
 }
 
+/** Publish the prepared job before exposing its ID to a polling worker. */
+function ll_tools_dictionary_import_publish_new_job(array $job) {
+    $job_id = (string) $job['id'];
+    $lease = $job['options']['start_lease'] ?? [];
+    unset($job['options']['start_lease']);
+    $job = ll_tools_dictionary_import_attach_backup_snapshot($job);
+    $saved = ll_tools_mutation_job_write_option(ll_tools_dictionary_import_get_job_option_key($job_id), $job, $lease, false);
+    if (is_wp_error($saved)) {
+        // A failed acknowledgement can follow a committed row. Only discard
+        // new preparation files after proving there is no job to resume.
+        if (ll_tools_mutation_job_read_option(ll_tools_dictionary_import_get_job_option_key($job_id)) === null) {
+            if (empty($job['preserve_job_files']) && ($job['job_dir'] ?? '') === ll_tools_dictionary_import_get_job_dir($job_id)) {
+                ll_tools_dictionary_import_delete_path($job['job_dir']);
+            }
+            if (!empty($job['backup_snapshot_dir'])) {
+                ll_tools_dictionary_import_delete_path($job['backup_snapshot_dir']);
+            }
+        }
+        return $saved;
+    }
+    ll_tools_dictionary_import_set_active_job_id($job_id);
+    if (ll_tools_mutation_job_read_option(LL_TOOLS_DICTIONARY_IMPORT_ACTIVE_JOB_OPTION) !== $job_id) {
+        // Keep this checkpoint and its chunks available to orphan recovery.
+        return new WP_Error('ll_tools_mutation_job_storage_failed', __('The job checkpoint could not be saved. Read back the job before continuing.', 'll-tools-text-domain'), ['status' => 503]);
+    }
+    ll_tools_dictionary_import_set_last_job_id($job_id, (int) ($job['user_id'] ?? 0));
+    return $saved;
+}
+
 function ll_tools_dictionary_import_get_snapshot_manifest_path(string $job_dir): string {
     return trailingslashit($job_dir) . 'snapshot-manifest.json';
 }
@@ -1693,13 +1769,7 @@ function ll_tools_dictionary_import_create_snapshot_job_from_snapshot(array $sna
         'error_message' => '',
     ];
 
-    $job = ll_tools_dictionary_import_attach_backup_snapshot($job);
-    ll_tools_dictionary_import_set_active_job_id($job_id);
-
-    ll_tools_dictionary_import_save_job($job_id, $job);
-    ll_tools_dictionary_import_set_last_job_id($job_id, $user_id);
-
-    return $job;
+    return ll_tools_dictionary_import_publish_new_job($job);
 }
 
 /**
@@ -1748,12 +1818,7 @@ function ll_tools_dictionary_import_create_snapshot_job_from_manifest_file(strin
         'error_message' => '',
     ];
 
-    $job = ll_tools_dictionary_import_attach_backup_snapshot($job);
-    ll_tools_dictionary_import_set_active_job_id($job_id);
-    ll_tools_dictionary_import_save_job($job_id, $job);
-    ll_tools_dictionary_import_set_last_job_id($job_id, $user_id);
-
-    return $job;
+    return ll_tools_dictionary_import_publish_new_job($job);
 }
 
 /**
@@ -1787,7 +1852,7 @@ function ll_tools_dictionary_import_create_snapshot_job_from_upload(array $optio
 /**
  * @return array<string,mixed>|WP_Error
  */
-function ll_tools_dictionary_import_create_undo_job(string $history_id) {
+function ll_tools_dictionary_import_create_undo_job(string $history_id, array $start_lease = []) {
     $history_entries = ll_tools_dictionary_import_read_history();
     $history_entry = null;
     $history_index = -1;
@@ -1816,6 +1881,7 @@ function ll_tools_dictionary_import_create_undo_job(string $history_id) {
         'snapshot_mode' => 'override',
         'history_mode' => 'undo',
         'undo_history_id' => sanitize_text_field($history_id),
+        'start_lease' => $start_lease,
     ], basename($backup_snapshot_path));
 }
 
@@ -1825,7 +1891,7 @@ function ll_tools_dictionary_import_create_undo_job(string $history_id) {
  * @param array<string,mixed> $chunk_result
  * @param array<string,mixed> $summary
  * @param array<string,mixed> $options
- * @return array<string,mixed>
+ * @return array<string,mixed>|WP_Error
  */
 function ll_tools_dictionary_import_create_tsv_job_from_chunks(
     string $job_id,
@@ -1833,7 +1899,7 @@ function ll_tools_dictionary_import_create_tsv_job_from_chunks(
     array $summary,
     array $options,
     string $original_filename = ''
-): array {
+) {
     $chunk_files = array_values(array_map('strval', (array) ($chunk_result['chunk_files'] ?? [])));
     $summary = ll_tools_dictionary_import_normalize_summary($summary);
     $user_id = get_current_user_id();
@@ -1861,12 +1927,7 @@ function ll_tools_dictionary_import_create_tsv_job_from_chunks(
         'error_message' => '',
     ];
 
-    $job = ll_tools_dictionary_import_attach_backup_snapshot($job);
-    ll_tools_dictionary_import_set_active_job_id($job_id);
-    ll_tools_dictionary_import_save_job($job_id, $job);
-    ll_tools_dictionary_import_set_last_job_id($job_id, $user_id);
-
-    return $job;
+    return ll_tools_dictionary_import_publish_new_job($job);
 }
 
 /**
@@ -1950,15 +2011,19 @@ function ll_tools_dictionary_import_create_tsv_job_from_upload(array $options) {
  * @param array<string,mixed> $job
  * @return array<string,mixed>
  */
-function ll_tools_dictionary_import_complete_job(array $job): array {
-    $job_id = (string) ($job['id'] ?? '');
-    $job['status'] = 'completed';
-    $job['phase'] = 'complete';
-    ll_tools_dictionary_import_clear_active_job_id($job_id);
+function ll_tools_dictionary_import_cleanup_completed_job(array $job): void {
+    ll_tools_dictionary_import_clear_active_job_id((string) $job['id']);
     if (empty($job['preserve_job_files'])) {
         ll_tools_dictionary_import_delete_path((string) ($job['job_dir'] ?? ''));
     }
+}
 
+function ll_tools_dictionary_import_complete_job(array $job): array {
+    $job['status'] = 'completed';
+    $job['phase'] = 'complete';
+    if (empty($job['pending_step'])) {
+        ll_tools_dictionary_import_cleanup_completed_job($job);
+    }
     return $job;
 }
 
@@ -2144,7 +2209,9 @@ function ll_tools_dictionary_import_process_tsv_job(array $job) {
     $job['processed_rows'] = max(0, (int) ($job['processed_rows'] ?? 0)) + $batch_row_count;
     $job['current_index'] = $current_index + 1;
 
-    @unlink($chunk_path);
+    if (empty($job['pending_step'])) {
+        @unlink($chunk_path);
+    }
 
     if ((int) $job['current_index'] >= max(0, (int) ($job['total_chunks'] ?? 0))) {
         if (!empty($job['options']['defer_lookup_sync']) && function_exists('ll_tools_schedule_dictionary_lookup_rebuild')) {
@@ -2193,7 +2260,7 @@ function ll_tools_dictionary_import_process_snapshot_job(array $job) {
     $job['processed_entries'] = max(0, (int) ($job['processed_entries'] ?? 0)) + count($chunk_entries);
     $job['current_index'] = $current_index + 1;
 
-    if (empty($job['preserve_snapshot_chunks'])) {
+    if (empty($job['preserve_snapshot_chunks']) && empty($job['pending_step'])) {
         @unlink($chunk_path);
     }
 
@@ -2689,20 +2756,39 @@ function ll_tools_dictionary_import_enqueue_admin_assets(string $hook_suffix): v
 }
 add_action('admin_enqueue_scripts', 'll_tools_dictionary_import_enqueue_admin_assets');
 
+function ll_tools_dictionary_import_start_job(string $action, array $options, string $history_id = '') {
+    $lease = ll_tools_mutation_job_acquire('dictionary-import', 'start');
+    if (is_wp_error($lease)) {
+        return $lease;
+    }
+    try {
+        $read_error = null;
+        $running = ll_tools_dictionary_import_get_running_job($read_error);
+        if ($read_error) {
+            return $read_error;
+        }
+        if ($running !== null) {
+            return new WP_Error('ll_tools_dictionary_import_running', __('Another dictionary import is already running. Resume or finish it before starting a new one.', 'll-tools-text-domain'), ['status' => 409, 'running' => $running]);
+        }
+        $options['start_lease'] = $lease;
+        if ($action === 'import_snapshot') {
+            return ll_tools_dictionary_import_create_snapshot_job_from_upload($options);
+        }
+        if ($action === 'undo_import') {
+            return ll_tools_dictionary_import_create_undo_job($history_id, $lease);
+        }
+        return ll_tools_dictionary_import_create_tsv_job_from_upload($options);
+    } finally {
+        ll_tools_mutation_job_release($lease);
+    }
+}
+
 function ll_tools_dictionary_import_ajax_start_job(): void {
     if (!ll_tools_current_user_can_dictionary_import()) {
         wp_send_json_error(['message' => __('You do not have permission to run dictionary imports.', 'll-tools-text-domain')], 403);
     }
 
     check_ajax_referer('ll_tools_dictionary_import_ajax', 'nonce');
-
-    $running_job = ll_tools_dictionary_import_get_running_job();
-    if (is_array($running_job)) {
-        wp_send_json_error([
-            'message' => __('Another dictionary import is already running. Resume or finish it before starting a new one.', 'll-tools-text-domain'),
-            'job' => ll_tools_dictionary_import_get_job_snapshot($running_job),
-        ], 409);
-    }
 
     $selected_wordset_id = isset($_POST['ll_dictionary_wordset_id']) ? max(0, (int) wp_unslash((string) $_POST['ll_dictionary_wordset_id'])) : 0;
     $entry_lang = isset($_POST['ll_dictionary_entry_lang']) ? trim(sanitize_text_field(wp_unslash((string) $_POST['ll_dictionary_entry_lang']))) : '';
@@ -2731,16 +2817,14 @@ function ll_tools_dictionary_import_ajax_start_job(): void {
         'snapshot_mode' => $snapshot_mode,
     ];
 
-    if ($action === 'import_snapshot') {
-        $job = ll_tools_dictionary_import_create_snapshot_job_from_upload($import_options);
-    } elseif ($action === 'undo_import') {
-        $job = ll_tools_dictionary_import_create_undo_job($history_id);
-    } else {
-        $job = ll_tools_dictionary_import_create_tsv_job_from_upload($import_options);
-    }
-
+    $job = ll_tools_dictionary_import_start_job($action, $import_options, $history_id);
     if (is_wp_error($job)) {
-        wp_send_json_error(['message' => $job->get_error_message()], 400);
+        $data = (array) $job->get_error_data();
+        $payload = ['message' => $job->get_error_message()];
+        if (isset($data['running'])) {
+            $payload['job'] = ll_tools_dictionary_import_get_job_snapshot($data['running']);
+        }
+        wp_send_json_error($payload, (int) ($data['status'] ?? 400));
     }
 
     if (sanitize_key((string) ($job['status'] ?? '')) !== 'running') {
@@ -2773,6 +2857,84 @@ function ll_tools_dictionary_import_ajax_status(): void {
 }
 add_action('wp_ajax_ll_tools_dictionary_import_status', 'll_tools_dictionary_import_ajax_status');
 
+/** Serialize one dictionary batch and its checkpoint across browser and CLI workers. */
+function ll_tools_dictionary_import_advance_job(string $job_id) {
+    $lease = ll_tools_dictionary_import_claim_job_lock($job_id);
+    if (is_wp_error($lease)) {
+        return $lease;
+    }
+
+    try {
+        $option = ll_tools_dictionary_import_get_job_option_key($job_id);
+        $job = ll_tools_mutation_job_read_option($option);
+        if (is_wp_error($job)) {
+            return $job;
+        }
+        if (!is_array($job) || ($job['id'] ?? null) !== $job_id) {
+            return new WP_Error('ll_tools_dictionary_import_job_missing', __('The requested import job could not be found.', 'll-tools-text-domain'), ['status' => 404]);
+        }
+        if (($job['status'] ?? '') !== 'running') {
+            return $job;
+        }
+
+        $interrupted = !empty($job['pending_step']);
+        if ($interrupted) {
+            $processed = ll_tools_mutation_job_recovery_error();
+        } else {
+            $marked = $job;
+            $marked['pending_step'] = $lease['token'];
+            $job = ll_tools_mutation_job_write_option($option, $marked, $lease, $job);
+            if (is_wp_error($job)) {
+                return $job;
+            }
+            $processed = ll_tools_dictionary_import_process_job($job);
+        }
+
+        $failure = is_wp_error($processed) ? $processed : null;
+        if ($failure) {
+            $processed = $job;
+            $processed['status'] = 'failed';
+            $processed['error_message'] = $failure->get_error_message();
+            $processed['summary'] = ll_tools_dictionary_import_merge_summary(
+                (array) ($job['summary'] ?? []),
+                ['errors' => [$failure->get_error_message()], 'error_count' => 1]
+            );
+            // An interrupted step may have already appended its history record.
+            if (!$interrupted) {
+                $processed = ll_tools_dictionary_import_finalize_job_history($processed);
+            }
+        }
+
+        unset($processed['pending_step']);
+        $processed['summary'] = ll_tools_dictionary_import_normalize_summary((array) ($processed['summary'] ?? []));
+        $processed['updated_at'] = time();
+        $saved = ll_tools_mutation_job_write_option($option, $processed, $lease, $job);
+        if (is_wp_error($saved)) {
+            return $saved;
+        }
+        if ($failure) {
+            ll_tools_dictionary_import_clear_active_job_id($job_id);
+            $failure->add_data(['status' => $interrupted ? 409 : 500, 'job' => ll_tools_dictionary_import_get_job_snapshot($saved)]);
+            return $failure;
+        }
+        // Keep the input available for inspection if a write or its
+        // acknowledgement fails. Only a persisted cursor can retire a chunk.
+        $cursor = (int) ($job['current_index'] ?? 0);
+        if ((int) ($saved['current_index'] ?? 0) === $cursor + 1 && empty($job['preserve_snapshot_chunks'])) {
+            $chunk_path = ll_tools_dictionary_import_get_snapshot_chunk_path($job, $cursor);
+            if (is_file($chunk_path)) {
+                @unlink($chunk_path);
+            }
+        }
+        if (($saved['status'] ?? '') === 'completed') {
+            ll_tools_dictionary_import_cleanup_completed_job($saved);
+        }
+        return $saved;
+    } finally {
+        ll_tools_dictionary_import_release_job_lock($job_id, $lease);
+    }
+}
+
 function ll_tools_dictionary_import_ajax_process_job(): void {
     if (!ll_tools_current_user_can_dictionary_import()) {
         wp_send_json_error(['message' => __('You do not have permission to process dictionary imports.', 'll-tools-text-domain')], 403);
@@ -2781,67 +2943,22 @@ function ll_tools_dictionary_import_ajax_process_job(): void {
     check_ajax_referer('ll_tools_dictionary_import_ajax', 'nonce');
 
     $job_id = isset($_POST['job_id']) ? sanitize_text_field(wp_unslash((string) $_POST['job_id'])) : '';
-    $job = ll_tools_dictionary_import_get_job($job_id);
-    if (!is_array($job)) {
-        wp_send_json_error(['message' => __('The requested import job could not be found.', 'll-tools-text-domain')], 404);
-    }
-    if ((string) ($job['status'] ?? '') !== 'running') {
-        wp_send_json_success(['job' => ll_tools_dictionary_import_get_job_snapshot($job)]);
-    }
-
-    if (!ll_tools_dictionary_import_acquire_job_lock($job_id)) {
-        $fresh_job = ll_tools_dictionary_import_get_job($job_id);
-        if (!is_array($fresh_job)) {
-            $fresh_job = $job;
+    $result = ll_tools_dictionary_import_advance_job($job_id);
+    if (is_wp_error($result)) {
+        if ($result->get_error_code() === 'll_tools_mutation_job_locked') {
+            $fresh = ll_tools_mutation_job_read_option(ll_tools_dictionary_import_get_job_option_key($job_id));
+            if (is_array($fresh)) {
+                wp_send_json_success(['job' => ll_tools_dictionary_import_get_job_snapshot($fresh), 'locked' => true]);
+            }
         }
-
-        wp_send_json_success([
-            'job' => ll_tools_dictionary_import_get_job_snapshot($fresh_job),
-            'locked' => true,
-        ]);
-    }
-
-    $response_success = true;
-    $response_code = 200;
-    $response_payload = [];
-
-    try {
-        $processed_job = ll_tools_dictionary_import_process_job($job);
-        if (is_wp_error($processed_job)) {
-            $job['status'] = 'failed';
-            $job['error_message'] = $processed_job->get_error_message();
-            $job['summary'] = ll_tools_dictionary_import_merge_summary(
-                is_array($job['summary'] ?? null) ? $job['summary'] : ll_tools_dictionary_import_default_summary(),
-                ['errors' => [$processed_job->get_error_message()], 'error_count' => 1]
-            );
-            ll_tools_dictionary_import_clear_active_job_id($job_id);
-            $job = ll_tools_dictionary_import_save_job($job_id, $job);
-            $job = ll_tools_dictionary_import_finalize_job_history($job);
-            $job = ll_tools_dictionary_import_save_job($job_id, $job);
-
-            $response_success = false;
-            $response_code = 500;
-            $response_payload = [
-                'message' => $processed_job->get_error_message(),
-                'job' => ll_tools_dictionary_import_get_job_snapshot($job),
-            ];
-        } else {
-            $saved_job = ll_tools_dictionary_import_save_job($job_id, $processed_job);
-            $saved_job = ll_tools_dictionary_import_finalize_job_history($saved_job);
-            $saved_job = ll_tools_dictionary_import_save_job($job_id, $saved_job);
-            $response_payload = [
-                'job' => ll_tools_dictionary_import_get_job_snapshot($saved_job),
-            ];
+        $data = (array) $result->get_error_data();
+        $payload = ['message' => $result->get_error_message()];
+        if (isset($data['job'])) {
+            $payload['job'] = $data['job'];
         }
-    } finally {
-        ll_tools_dictionary_import_release_job_lock($job_id);
+        wp_send_json_error($payload, (int) ($data['status'] ?? 500));
     }
-
-    if ($response_success) {
-        wp_send_json_success($response_payload, $response_code);
-    }
-
-    wp_send_json_error($response_payload, $response_code);
+    wp_send_json_success(['job' => ll_tools_dictionary_import_get_job_snapshot($result)]);
 }
 add_action('wp_ajax_ll_tools_dictionary_import_process_job', 'll_tools_dictionary_import_ajax_process_job');
 
@@ -2886,21 +3003,16 @@ function ll_tools_render_dictionary_import_page(): void {
         ];
 
         if ($action === 'import_tsv') {
-            $running_job = ll_tools_dictionary_import_get_running_job();
-            if (is_array($running_job)) {
-                $fallback_job = $running_job;
-                $errors[] = __('Another dictionary import is already running. Resume or finish it before starting a new one.', 'll-tools-text-domain');
-            } else {
-                $fallback_job = ll_tools_dictionary_import_create_tsv_job_from_upload($import_options);
-                if (is_wp_error($fallback_job)) {
-                    $errors[] = $fallback_job->get_error_message();
-                    $fallback_job = null;
-                } elseif (sanitize_key((string) ($fallback_job['status'] ?? '')) !== 'running') {
-                    $fallback_job = ll_tools_dictionary_import_finalize_job_history($fallback_job);
-                    $fallback_job = ll_tools_dictionary_import_save_job((string) ($fallback_job['id'] ?? ''), $fallback_job);
-                    $summary = is_array($fallback_job['summary'] ?? null) ? $fallback_job['summary'] : null;
-                    $summary_heading = ll_tools_dictionary_import_get_job_heading($fallback_job);
-                }
+            $fallback_job = ll_tools_dictionary_import_start_job($action, $import_options);
+            if (is_wp_error($fallback_job)) {
+                $errors[] = $fallback_job->get_error_message();
+                $data = (array) $fallback_job->get_error_data();
+                $fallback_job = $data['running'] ?? null;
+            } elseif (sanitize_key((string) ($fallback_job['status'] ?? '')) !== 'running') {
+                $fallback_job = ll_tools_dictionary_import_finalize_job_history($fallback_job);
+                $fallback_job = ll_tools_dictionary_import_save_job((string) ($fallback_job['id'] ?? ''), $fallback_job);
+                $summary = is_array($fallback_job['summary'] ?? null) ? $fallback_job['summary'] : null;
+                $summary_heading = ll_tools_dictionary_import_get_job_heading($fallback_job);
             }
         }
     }

@@ -2,6 +2,8 @@
 if (!defined('WPINC')) {
     die;
 }
+require_once __DIR__ . '/complete-source-reads.php';
+require_once __DIR__ . '/mutation-job-state.php';
 
 if (!defined('LL_TOOLS_ENTITY_TRANSLATIONS_META_KEY')) {
     define('LL_TOOLS_ENTITY_TRANSLATIONS_META_KEY', 'll_tools_entity_translations');
@@ -201,7 +203,7 @@ function ll_tools_save_entity_translations(string $object_type, int $object_id, 
         return delete_metadata($object_type, $object_id, LL_TOOLS_ENTITY_TRANSLATIONS_META_KEY);
     }
 
-    return update_metadata($object_type, $object_id, LL_TOOLS_ENTITY_TRANSLATIONS_META_KEY, $translations);
+    return (bool) update_metadata($object_type, $object_id, LL_TOOLS_ENTITY_TRANSLATIONS_META_KEY, wp_slash($translations));
 }
 
 /**
@@ -242,19 +244,37 @@ function ll_tools_apply_entity_translation_updates(array $current, array $update
 }
 
 function ll_tools_update_entity_translations(string $object_type, int $object_id, array $updates, bool $dry_run = false): array {
-    $before = ll_tools_get_entity_translations($object_type, $object_id);
-    $after = ll_tools_apply_entity_translation_updates($before, $updates);
-    $changed = $before !== $after;
-
-    if ($changed && !$dry_run) {
-        ll_tools_save_entity_translations($object_type, $object_id, $after);
+    $failed = ['confirmed' => false, 'changed' => false, 'before' => [], 'after' => []];
+    $object_type = ll_tools_normalize_entity_translation_object_type($object_type);
+    if ($object_type === '' || $object_id <= 0) {
+        return $failed;
     }
-
-    return [
-        'changed' => $changed,
-        'before' => $before,
-        'after' => $after,
-    ];
+    $lease = $dry_run ? null : ll_tools_mutation_job_acquire('entity_translation_' . $object_type, (string) $object_id);
+    if (is_wp_error($lease)) {
+        return $failed;
+    }
+    try {
+        // A request may have read this entity before another editor released the lock.
+        wp_cache_delete($object_id, $object_type . '_meta');
+        $read = static fn() => ll_tools_get_entity_translations($object_type, $object_id);
+        $before = ll_tools_with_complete_source_reads($read, static fn() => null);
+        if ($before === null || (!$dry_run && !ll_tools_mutation_job_owns($lease))) {
+            return $failed;
+        }
+        $after = ll_tools_apply_entity_translation_updates($before, $updates);
+        if ($before !== $after && !$dry_run) {
+            ll_tools_save_entity_translations($object_type, $object_id, $after);
+            $stored = ll_tools_with_complete_source_reads($read, static fn() => null);
+            if ($stored !== $after) {
+                return ['confirmed' => false, 'changed' => false, 'write_attempted' => true, 'before' => $before, 'after' => (array) $stored];
+            }
+        }
+        return ['confirmed' => true, 'changed' => $before !== $after, 'before' => $before, 'after' => $after];
+    } finally {
+        if (is_array($lease)) {
+            ll_tools_mutation_job_release($lease);
+        }
+    }
 }
 
 function ll_tools_get_entity_translation(string $object_type, int $object_id, string $field, array $args = []): string {

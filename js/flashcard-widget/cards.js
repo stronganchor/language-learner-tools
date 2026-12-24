@@ -938,6 +938,7 @@
         refitTextAnswerOptionCards,
         prepareTextAnswerOptionCardsForReveal,
         fitImageAnswerOptionCardsForViewport,
+        getOptionContentBounds,
         applyAnswerOptionContainerCssVars,
         applyAnswerOptionTextStyle
     };

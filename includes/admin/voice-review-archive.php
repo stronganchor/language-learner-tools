@@ -76,9 +76,7 @@ function ll_voice_review_archive(int $audio_id, int $replacement_id = 0) {
     ll_tools_bump_audio_credit_grid_cache_version();
     ll_tools_public_static_cache_purge_on_post_change($word_id);
     ll_tools_bump_dictionary_browser_cache_version();
-    if (function_exists('ll_tools_ipa_keyboard_mark_post_aggregates_stale')) {
-        ll_tools_ipa_keyboard_mark_post_aggregates_stale($word_id, $word);
-    }
+    ll_tools_ipa_inventory_post_changed($word_id, $word);
     return true;
 }
 

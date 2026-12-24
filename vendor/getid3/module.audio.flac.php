@@ -14,15 +14,15 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
-getid3_lib::IncludeDependency(GETID3_INCLUDEPATH.'module.audio.ogg.php', __FILE__, true);
+LLTools_getid3_lib::IncludeDependency(LLTools_GETID3_INCLUDEPATH.'module.audio.ogg.php', __FILE__, true);
 
 /**
 * @tutorial http://flac.sourceforge.net/format.html
 */
-class getid3_flac extends getid3_handler
+class LLTools_getid3_flac extends LLTools_getid3_handler
 {
 	const syncword = 'fLaC';
 
@@ -35,7 +35,7 @@ class getid3_flac extends getid3_handler
 		$this->fseek($info['avdataoffset']);
 		$StreamMarker = $this->fread(4);
 		if ($StreamMarker != self::syncword) {
-			return $this->error('Expecting "'.getid3_lib::PrintHexBytes(self::syncword).'" at offset '.$info['avdataoffset'].', found "'.getid3_lib::PrintHexBytes($StreamMarker).'"');
+			return $this->error('Expecting "'.LLTools_getid3_lib::PrintHexBytes(self::syncword).'" at offset '.$info['avdataoffset'].', found "'.LLTools_getid3_lib::PrintHexBytes($StreamMarker).'"');
 		}
 		$info['fileformat']            = 'flac';
 		$info['audio']['dataformat']   = 'flac';
@@ -54,10 +54,10 @@ class getid3_flac extends getid3_handler
 		do {
 			$BlockOffset   = $this->ftell();
 			$BlockHeader   = $this->fread(4);
-			$LBFBT         = getid3_lib::BigEndian2Int(substr($BlockHeader, 0, 1));  // LBFBT = LastBlockFlag + BlockType
+			$LBFBT         = LLTools_getid3_lib::BigEndian2Int(substr($BlockHeader, 0, 1));  // LBFBT = LastBlockFlag + BlockType
 			$LastBlockFlag = (bool) ($LBFBT & 0x80);
 			$BlockType     =        ($LBFBT & 0x7F);
-			$BlockLength   = getid3_lib::BigEndian2Int(substr($BlockHeader, 1, 3));
+			$BlockLength   = LLTools_getid3_lib::BigEndian2Int(substr($BlockHeader, 1, 3));
 			$BlockTypeText = self::metaBlockTypeLookup($BlockType);
 
 			if (($BlockOffset + 4 + $BlockLength) > $info['avdataend']) {
@@ -145,7 +145,7 @@ class getid3_flac extends getid3_handler
 		}
 
 		// copy attachments to 'comments' array if nesesary
-		if (isset($info['flac']['PICTURE']) && ($this->getid3->option_save_attachments !== getID3::ATTACHMENTS_NONE)) {
+		if (isset($info['flac']['PICTURE']) && ($this->getid3->option_save_attachments !== LLTools_getID3::ATTACHMENTS_NONE)) {
 			foreach ($info['flac']['PICTURE'] as $entry) {
 				if (!empty($entry['data'])) {
 					if (!isset($info['flac']['comments']['picture'])) {
@@ -168,10 +168,10 @@ class getid3_flac extends getid3_handler
 				$info['flac']['compressed_audio_bytes'] = $info['avdataend'] - $info['avdataoffset'];
 			}
 			$info['flac']['uncompressed_audio_bytes'] = $info['flac']['STREAMINFO']['samples_stream'] * $info['flac']['STREAMINFO']['channels'] * ($info['flac']['STREAMINFO']['bits_per_sample'] / 8);
-			if ($info['flac']['uncompressed_audio_bytes'] == 0) {
+			if ($info['flac']['uncompressed_audio_bytes'] == 0 && $info['flac']['STREAMINFO']['samples_stream'] > 0) {
 				return $this->error('Corrupt FLAC file: uncompressed_audio_bytes == zero');
 			}
-			if (!empty($info['flac']['compressed_audio_bytes'])) {
+			if (!empty($info['flac']['compressed_audio_bytes']) && $info['flac']['STREAMINFO']['samples_stream'] > 0) {
 				$info['flac']['compression_ratio'] = $info['flac']['compressed_audio_bytes'] / $info['flac']['uncompressed_audio_bytes'];
 			}
 		}
@@ -215,16 +215,16 @@ class getid3_flac extends getid3_handler
 	 */
 	public static function parseSTREAMINFOdata($BlockData) {
 		$streaminfo = array();
-		$streaminfo['min_block_size']  = getid3_lib::BigEndian2Int(substr($BlockData, 0, 2));
-		$streaminfo['max_block_size']  = getid3_lib::BigEndian2Int(substr($BlockData, 2, 2));
-		$streaminfo['min_frame_size']  = getid3_lib::BigEndian2Int(substr($BlockData, 4, 3));
-		$streaminfo['max_frame_size']  = getid3_lib::BigEndian2Int(substr($BlockData, 7, 3));
+		$streaminfo['min_block_size']  = LLTools_getid3_lib::BigEndian2Int(substr($BlockData, 0, 2));
+		$streaminfo['max_block_size']  = LLTools_getid3_lib::BigEndian2Int(substr($BlockData, 2, 2));
+		$streaminfo['min_frame_size']  = LLTools_getid3_lib::BigEndian2Int(substr($BlockData, 4, 3));
+		$streaminfo['max_frame_size']  = LLTools_getid3_lib::BigEndian2Int(substr($BlockData, 7, 3));
 
-		$SRCSBSS                       = getid3_lib::BigEndian2Bin(substr($BlockData, 10, 8));
-		$streaminfo['sample_rate']     = getid3_lib::Bin2Dec(substr($SRCSBSS,  0, 20));
-		$streaminfo['channels']        = getid3_lib::Bin2Dec(substr($SRCSBSS, 20,  3)) + 1;
-		$streaminfo['bits_per_sample'] = getid3_lib::Bin2Dec(substr($SRCSBSS, 23,  5)) + 1;
-		$streaminfo['samples_stream']  = getid3_lib::Bin2Dec(substr($SRCSBSS, 28, 36));
+		$SRCSBSS                       = LLTools_getid3_lib::BigEndian2Bin(substr($BlockData, 10, 8));
+		$streaminfo['sample_rate']     = LLTools_getid3_lib::Bin2Dec(substr($SRCSBSS,  0, 20));
+		$streaminfo['channels']        = LLTools_getid3_lib::Bin2Dec(substr($SRCSBSS, 20,  3)) + 1;
+		$streaminfo['bits_per_sample'] = LLTools_getid3_lib::Bin2Dec(substr($SRCSBSS, 23,  5)) + 1;
+		$streaminfo['samples_stream']  = LLTools_getid3_lib::Bin2Dec(substr($SRCSBSS, 28, 36));
 
 		$streaminfo['audio_signature'] =                           substr($BlockData, 18, 16);
 
@@ -272,7 +272,7 @@ class getid3_flac extends getid3_handler
 	private function parseAPPLICATION($BlockData) {
 		$info = &$this->getid3->info;
 
-		$ApplicationID = getid3_lib::BigEndian2Int(substr($BlockData, 0, 4));
+		$ApplicationID = LLTools_getid3_lib::BigEndian2Int(substr($BlockData, 0, 4));
 		$info['flac']['APPLICATION'][$ApplicationID]['name'] = self::applicationIDLookup($ApplicationID);
 		$info['flac']['APPLICATION'][$ApplicationID]['data'] = substr($BlockData, 4);
 
@@ -296,15 +296,15 @@ class getid3_flac extends getid3_handler
 			if ($SampleNumberString == $placeholderpattern) {
 
 				// placeholder point
-				getid3_lib::safe_inc($info['flac']['SEEKTABLE']['placeholders'], 1);
+				LLTools_getid3_lib::safe_inc($info['flac']['SEEKTABLE']['placeholders'], 1);
 				$offset += 10;
 
 			} else {
 
-				$SampleNumber                                        = getid3_lib::BigEndian2Int($SampleNumberString);
-				$info['flac']['SEEKTABLE'][$SampleNumber]['offset']  = getid3_lib::BigEndian2Int(substr($BlockData, $offset, 8));
+				$SampleNumber                                        = LLTools_getid3_lib::BigEndian2Int($SampleNumberString);
+				$info['flac']['SEEKTABLE'][$SampleNumber]['offset']  = LLTools_getid3_lib::BigEndian2Int(substr($BlockData, $offset, 8));
 				$offset += 8;
-				$info['flac']['SEEKTABLE'][$SampleNumber]['samples'] = getid3_lib::BigEndian2Int(substr($BlockData, $offset, 2));
+				$info['flac']['SEEKTABLE'][$SampleNumber]['samples'] = LLTools_getid3_lib::BigEndian2Int(substr($BlockData, $offset, 2));
 				$offset += 2;
 
 			}
@@ -321,7 +321,7 @@ class getid3_flac extends getid3_handler
 	private function parseVORBIS_COMMENT($BlockData) {
 		$info = &$this->getid3->info;
 
-		$getid3_ogg = new getid3_ogg($this->getid3);
+		$getid3_ogg = new LLTools_getid3_ogg($this->getid3);
 		if ($this->isDependencyFor('matroska')) {
 			$getid3_ogg->setStringMode($this->data_string);
 		}
@@ -347,20 +347,20 @@ class getid3_flac extends getid3_handler
 		$offset = 0;
 		$info['flac']['CUESHEET']['media_catalog_number'] =                              trim(substr($BlockData, $offset, 128), "\0");
 		$offset += 128;
-		$info['flac']['CUESHEET']['lead_in_samples']      =         getid3_lib::BigEndian2Int(substr($BlockData, $offset, 8));
+		$info['flac']['CUESHEET']['lead_in_samples']      =         LLTools_getid3_lib::BigEndian2Int(substr($BlockData, $offset, 8));
 		$offset += 8;
-		$info['flac']['CUESHEET']['flags']['is_cd']       = (bool) (getid3_lib::BigEndian2Int(substr($BlockData, $offset, 1)) & 0x80);
+		$info['flac']['CUESHEET']['flags']['is_cd']       = (bool) (LLTools_getid3_lib::BigEndian2Int(substr($BlockData, $offset, 1)) & 0x80);
 		$offset += 1;
 
 		$offset += 258; // reserved
 
-		$info['flac']['CUESHEET']['number_tracks']        =         getid3_lib::BigEndian2Int(substr($BlockData, $offset, 1));
+		$info['flac']['CUESHEET']['number_tracks']        =         LLTools_getid3_lib::BigEndian2Int(substr($BlockData, $offset, 1));
 		$offset += 1;
 
 		for ($track = 0; $track < $info['flac']['CUESHEET']['number_tracks']; $track++) {
-			$TrackSampleOffset = getid3_lib::BigEndian2Int(substr($BlockData, $offset, 8));
+			$TrackSampleOffset = LLTools_getid3_lib::BigEndian2Int(substr($BlockData, $offset, 8));
 			$offset += 8;
-			$TrackNumber       = getid3_lib::BigEndian2Int(substr($BlockData, $offset, 1));
+			$TrackNumber       = LLTools_getid3_lib::BigEndian2Int(substr($BlockData, $offset, 1));
 			$offset += 1;
 
 			$info['flac']['CUESHEET']['tracks'][$TrackNumber]['sample_offset']         = $TrackSampleOffset;
@@ -368,20 +368,20 @@ class getid3_flac extends getid3_handler
 			$info['flac']['CUESHEET']['tracks'][$TrackNumber]['isrc']                  =                           substr($BlockData, $offset, 12);
 			$offset += 12;
 
-			$TrackFlagsRaw                                                             = getid3_lib::BigEndian2Int(substr($BlockData, $offset, 1));
+			$TrackFlagsRaw                                                             = LLTools_getid3_lib::BigEndian2Int(substr($BlockData, $offset, 1));
 			$offset += 1;
 			$info['flac']['CUESHEET']['tracks'][$TrackNumber]['flags']['is_audio']     = (bool) ($TrackFlagsRaw & 0x80);
 			$info['flac']['CUESHEET']['tracks'][$TrackNumber]['flags']['pre_emphasis'] = (bool) ($TrackFlagsRaw & 0x40);
 
 			$offset += 13; // reserved
 
-			$info['flac']['CUESHEET']['tracks'][$TrackNumber]['index_points']          = getid3_lib::BigEndian2Int(substr($BlockData, $offset, 1));
+			$info['flac']['CUESHEET']['tracks'][$TrackNumber]['index_points']          = LLTools_getid3_lib::BigEndian2Int(substr($BlockData, $offset, 1));
 			$offset += 1;
 
 			for ($index = 0; $index < $info['flac']['CUESHEET']['tracks'][$TrackNumber]['index_points']; $index++) {
-				$IndexSampleOffset = getid3_lib::BigEndian2Int(substr($BlockData, $offset, 8));
+				$IndexSampleOffset = LLTools_getid3_lib::BigEndian2Int(substr($BlockData, $offset, 8));
 				$offset += 8;
-				$IndexNumber       = getid3_lib::BigEndian2Int(substr($BlockData, $offset, 1));
+				$IndexNumber       = LLTools_getid3_lib::BigEndian2Int(substr($BlockData, $offset, 1));
 				$offset += 1;
 
 				$offset += 3; // reserved
@@ -403,18 +403,18 @@ class getid3_flac extends getid3_handler
 		$info = &$this->getid3->info;
 
 		$picture = array();
-		$picture['typeid']         = getid3_lib::BigEndian2Int($this->fread(4));
+		$picture['typeid']         = LLTools_getid3_lib::BigEndian2Int($this->fread(4));
 		$picture['picturetype']    = self::pictureTypeLookup($picture['typeid']);
-		$picture['image_mime']     = $this->fread(getid3_lib::BigEndian2Int($this->fread(4)));
-		$descr_length              = getid3_lib::BigEndian2Int($this->fread(4));
+		$picture['image_mime']     = $this->fread(LLTools_getid3_lib::BigEndian2Int($this->fread(4)));
+		$descr_length              = LLTools_getid3_lib::BigEndian2Int($this->fread(4));
 		if ($descr_length) {
 			$picture['description'] = $this->fread($descr_length);
 		}
-		$picture['image_width']    = getid3_lib::BigEndian2Int($this->fread(4));
-		$picture['image_height']   = getid3_lib::BigEndian2Int($this->fread(4));
-		$picture['color_depth']    = getid3_lib::BigEndian2Int($this->fread(4));
-		$picture['colors_indexed'] = getid3_lib::BigEndian2Int($this->fread(4));
-		$picture['datalength']     = getid3_lib::BigEndian2Int($this->fread(4));
+		$picture['image_width']    = LLTools_getid3_lib::BigEndian2Int($this->fread(4));
+		$picture['image_height']   = LLTools_getid3_lib::BigEndian2Int($this->fread(4));
+		$picture['color_depth']    = LLTools_getid3_lib::BigEndian2Int($this->fread(4));
+		$picture['colors_indexed'] = LLTools_getid3_lib::BigEndian2Int($this->fread(4));
+		$picture['datalength']     = LLTools_getid3_lib::BigEndian2Int($this->fread(4));
 
 		if ($picture['image_mime'] == '-->') {
 			$picture['data'] = $this->fread($picture['datalength']);

@@ -69,10 +69,16 @@
         syncPendingLabel: String(syncConfigMessages.syncPendingLabel || '%d pending'),
         syncIdleLabel: String(syncConfigMessages.syncIdleLabel || 'All caught up'),
         syncFailedLabel: String(syncConfigMessages.syncFailedLabel || 'Sync failed. Your local progress is still saved.'),
+        syncTimeoutLabel: String(syncConfigMessages.syncTimeoutLabel || 'The request timed out. Please try again.'),
+        queueFullLabel: String(syncConfigMessages.queueFullLabel || 'The sync queue is full. Sync your progress before continuing.'),
+        queueTruncatedLabel: String(syncConfigMessages.queueTruncatedLabel || 'Some earlier activity could not be kept for sync.'),
+        localStorageFailedLabel: String(syncConfigMessages.localStorageFailedLabel || 'Recent progress could not be saved on this device.'),
         syncFormTitle: String(syncConfigMessages.syncFormTitle || 'Connect to Sync'),
         syncIdentifierLabel: String(syncConfigMessages.syncIdentifierLabel || 'Username or email'),
         syncPasswordLabel: String(syncConfigMessages.syncPasswordLabel || 'Password'),
         syncSubmitButton: String(syncConfigMessages.syncSubmitButton || 'Sign in'),
+        syncInvalidLoginLabel: String(syncConfigMessages.syncInvalidLoginLabel || launcherMessages.somethingWentWrong),
+        syncLoginRateLimitLabel: String(syncConfigMessages.syncLoginRateLimitLabel || launcherMessages.somethingWentWrong),
         syncCancelButton: String(syncConfigMessages.syncCancelButton || 'Cancel'),
         syncSignedOutLabel: String(syncConfigMessages.syncSignedOutLabel || 'Disconnected. The app will keep storing progress locally.'),
         syncInProgressLabel: String(syncConfigMessages.syncInProgressLabel || 'Syncing...'),
@@ -105,9 +111,6 @@
     }
 
     function loadOfflineAppState() {
-        if (!root.localStorage) {
-            return { selected_category_ids: [] };
-        }
         try {
             const raw = root.localStorage.getItem(getOfflineAppStateStorageKey());
             if (!raw) {
@@ -128,9 +131,6 @@
     }
 
     function saveOfflineAppState(nextState) {
-        if (!root.localStorage) {
-            return false;
-        }
         const state = (nextState && typeof nextState === 'object') ? nextState : {};
         const payload = {
             selected_category_ids: Array.isArray(state.selected_category_ids)
@@ -353,7 +353,11 @@
         );
     }
 
-    function collectOfflineWordIds() {
+    function collectOfflineWordIds(categoryRows) {
+        const tracker = root.LLFlashcards && root.LLFlashcards.ProgressTracker;
+        if (tracker && typeof tracker.collectOfflineWordIds === 'function') {
+            return tracker.collectOfflineWordIds(categoryRows);
+        }
         const flashData = (root.llToolsFlashcardsData && typeof root.llToolsFlashcardsData === 'object')
             ? root.llToolsFlashcardsData
             : {};
@@ -363,10 +367,11 @@
         const ids = [];
         const seen = {};
 
-        Object.keys(offlineCategoryData).forEach(function (categoryName) {
-            const rows = Array.isArray(offlineCategoryData[categoryName]) ? offlineCategoryData[categoryName] : [];
+        const collections = Array.isArray(categoryRows) ? [categoryRows] : Object.values(offlineCategoryData);
+        collections.forEach(function (rows) {
+            if (!Array.isArray(rows)) return;
             rows.forEach(function (word) {
-                const wordId = toInt(word && word.id);
+                const wordId = toInt(word && (word.progress_word_id ?? word.id));
                 if (!wordId || seen[wordId]) {
                     return;
                 }
@@ -692,9 +697,6 @@
     }
 
     function loadOfflineLauncherSortKey() {
-        if (!root.localStorage) {
-            return 'default';
-        }
         try {
             return normalizeLauncherSortKey(root.localStorage.getItem(getOfflineLauncherSortStorageKey()) || 'default');
         } catch (_) {
@@ -703,9 +705,6 @@
     }
 
     function saveOfflineLauncherSortKey(sortKey) {
-        if (!root.localStorage) {
-            return;
-        }
         try {
             root.localStorage.setItem(getOfflineLauncherSortStorageKey(), normalizeLauncherSortKey(sortKey));
         } catch (_) { /* no-op */ }
@@ -1142,392 +1141,6 @@
             });
     }
 
-    function normalizeSpeakingText(text, targetField) {
-        let value = String(text || '').trim();
-        if (!value) {
-            return '';
-        }
-
-        if (String(targetField || '') === 'recording_ipa') {
-            value = value
-                .replace(/[\u02C8\u02CC'’]/gu, '')
-                .replace(/\s+/gu, ' ')
-                .trim();
-            return value;
-        }
-
-        value = value
-            .replace(/<[^>]*>/g, ' ')
-            .replace(/[\r\n\t\u00A0]+/gu, ' ')
-            .replace(/\s+/gu, ' ')
-            .trim()
-            .toLowerCase();
-
-        return value;
-    }
-
-    function tokenizeSpeakingText(text, targetField) {
-        const normalized = normalizeSpeakingText(text, targetField);
-        if (!normalized) {
-            return [];
-        }
-
-        if (String(targetField || '') === 'recording_ipa') {
-            const parts = normalized.split(/\s+/u).filter(Boolean);
-            return parts.length ? parts : [normalized];
-        }
-
-        const parts = normalized.split(/\s+/u).filter(Boolean);
-        if (parts.length > 1) {
-            return parts;
-        }
-
-        return Array.from(normalized);
-    }
-
-    function levenshteinArray(left, right) {
-        const a = Array.isArray(left) ? left.slice() : [];
-        const b = Array.isArray(right) ? right.slice() : [];
-        if (!a.length) {
-            return b.length;
-        }
-        if (!b.length) {
-            return a.length;
-        }
-
-        let previous = new Array(b.length + 1);
-        for (let index = 0; index <= b.length; index += 1) {
-            previous[index] = index;
-        }
-
-        for (let i = 1; i <= a.length; i += 1) {
-            const current = [i];
-            for (let j = 1; j <= b.length; j += 1) {
-                const substitutionCost = a[i - 1] === b[j - 1] ? 0 : 1;
-                current[j] = Math.min(
-                    previous[j] + 1,
-                    current[j - 1] + 1,
-                    previous[j - 1] + substitutionCost
-                );
-            }
-            previous = current;
-        }
-
-        return previous[b.length] || 0;
-    }
-
-    function weightedLevenshteinArray(left, right, substitutionCost, insertDeleteCost) {
-        const a = Array.isArray(left) ? left.slice() : [];
-        const b = Array.isArray(right) ? right.slice() : [];
-        const stepCost = Math.max(0, Number(insertDeleteCost) || 1);
-        if (!a.length) {
-            return b.length * stepCost;
-        }
-        if (!b.length) {
-            return a.length * stepCost;
-        }
-
-        let previous = new Array(b.length + 1);
-        for (let index = 0; index <= b.length; index += 1) {
-            previous[index] = index * stepCost;
-        }
-
-        for (let i = 1; i <= a.length; i += 1) {
-            const current = [i * stepCost];
-            for (let j = 1; j <= b.length; j += 1) {
-                const substitution = Math.max(0, Math.min(1, Number(substitutionCost(a[i - 1], b[j - 1])) || 0));
-                current[j] = Math.min(
-                    previous[j] + stepCost,
-                    current[j - 1] + stepCost,
-                    previous[j - 1] + substitution
-                );
-            }
-            previous = current;
-        }
-
-        return Number(previous[b.length] || 0);
-    }
-
-    function getOfflineIpaFeatureMap() {
-        if (getOfflineIpaFeatureMap.cache) {
-            return getOfflineIpaFeatureMap.cache;
-        }
-
-        getOfflineIpaFeatureMap.cache = {
-            i: { type: 'vowel', height: 0, back: 0, round: 0 },
-            y: { type: 'vowel', height: 0, back: 0, round: 1 },
-            'ɨ': { type: 'vowel', height: 0, back: 2, round: 0 },
-            'ʉ': { type: 'vowel', height: 0, back: 2, round: 1 },
-            'ɯ': { type: 'vowel', height: 0, back: 4, round: 0 },
-            u: { type: 'vowel', height: 0, back: 4, round: 1 },
-            'ɪ': { type: 'vowel', height: 1, back: 0.5, round: 0 },
-            'ʏ': { type: 'vowel', height: 1, back: 0.5, round: 1 },
-            'ʊ': { type: 'vowel', height: 1, back: 3.5, round: 1 },
-            e: { type: 'vowel', height: 2, back: 0, round: 0 },
-            'ø': { type: 'vowel', height: 2, back: 0, round: 1 },
-            'ɘ': { type: 'vowel', height: 2, back: 2, round: 0 },
-            'ɵ': { type: 'vowel', height: 2, back: 2, round: 1 },
-            'ɤ': { type: 'vowel', height: 2, back: 4, round: 0 },
-            o: { type: 'vowel', height: 2, back: 4, round: 1 },
-            'ə': { type: 'vowel', height: 3, back: 2, round: 0 },
-            'ɛ': { type: 'vowel', height: 4, back: 0, round: 0 },
-            'œ': { type: 'vowel', height: 4, back: 0, round: 1 },
-            'ɜ': { type: 'vowel', height: 4, back: 2, round: 0 },
-            'ɞ': { type: 'vowel', height: 4, back: 2, round: 1 },
-            'ʌ': { type: 'vowel', height: 4, back: 3.5, round: 0 },
-            'ɔ': { type: 'vowel', height: 4, back: 4, round: 1 },
-            'æ': { type: 'vowel', height: 5, back: 0, round: 0 },
-            'ɐ': { type: 'vowel', height: 5, back: 2, round: 0 },
-            a: { type: 'vowel', height: 6, back: 1.5, round: 0 },
-            'ɶ': { type: 'vowel', height: 6, back: 0, round: 1 },
-            'ɑ': { type: 'vowel', height: 6, back: 4, round: 0 },
-            'ɒ': { type: 'vowel', height: 6, back: 4, round: 1 },
-            j: { type: 'glide', height: 0, back: 0, round: 0 },
-            'ɥ': { type: 'glide', height: 0, back: 0, round: 1 },
-            'ɰ': { type: 'glide', height: 0, back: 4, round: 0 },
-            w: { type: 'glide', height: 0, back: 4, round: 1 },
-            p: { type: 'consonant', place: 0, manner: 'stop', voice: 0, lateral: 0, rhotic: 0 },
-            b: { type: 'consonant', place: 0, manner: 'stop', voice: 1, lateral: 0, rhotic: 0 },
-            m: { type: 'consonant', place: 0, manner: 'nasal', voice: 1, lateral: 0, rhotic: 0 },
-            f: { type: 'consonant', place: 1, manner: 'fricative', voice: 0, lateral: 0, rhotic: 0 },
-            v: { type: 'consonant', place: 1, manner: 'fricative', voice: 1, lateral: 0, rhotic: 0 },
-            t: { type: 'consonant', place: 3, manner: 'stop', voice: 0, lateral: 0, rhotic: 0 },
-            d: { type: 'consonant', place: 3, manner: 'stop', voice: 1, lateral: 0, rhotic: 0 },
-            n: { type: 'consonant', place: 3, manner: 'nasal', voice: 1, lateral: 0, rhotic: 0 },
-            s: { type: 'consonant', place: 3, manner: 'fricative', voice: 0, lateral: 0, rhotic: 0 },
-            z: { type: 'consonant', place: 3, manner: 'fricative', voice: 1, lateral: 0, rhotic: 0 },
-            'ɾ': { type: 'consonant', place: 3, manner: 'tap', voice: 1, lateral: 0, rhotic: 1 },
-            r: { type: 'consonant', place: 3, manner: 'trill', voice: 1, lateral: 0, rhotic: 1 },
-            'ɹ': { type: 'consonant', place: 3, manner: 'approximant', voice: 1, lateral: 0, rhotic: 1 },
-            l: { type: 'consonant', place: 3, manner: 'approximant', voice: 1, lateral: 1, rhotic: 0 },
-            'ʃ': { type: 'consonant', place: 4, manner: 'fricative', voice: 0, lateral: 0, rhotic: 0 },
-            'ʒ': { type: 'consonant', place: 4, manner: 'fricative', voice: 1, lateral: 0, rhotic: 0 },
-            c: { type: 'consonant', place: 6, manner: 'stop', voice: 0, lateral: 0, rhotic: 0 },
-            'ɟ': { type: 'consonant', place: 6, manner: 'stop', voice: 1, lateral: 0, rhotic: 0 },
-            'ɲ': { type: 'consonant', place: 6, manner: 'nasal', voice: 1, lateral: 0, rhotic: 0 },
-            'ç': { type: 'consonant', place: 6, manner: 'fricative', voice: 0, lateral: 0, rhotic: 0 },
-            k: { type: 'consonant', place: 7, manner: 'stop', voice: 0, lateral: 0, rhotic: 0 },
-            g: { type: 'consonant', place: 7, manner: 'stop', voice: 1, lateral: 0, rhotic: 0 },
-            'ŋ': { type: 'consonant', place: 7, manner: 'nasal', voice: 1, lateral: 0, rhotic: 0 },
-            x: { type: 'consonant', place: 7, manner: 'fricative', voice: 0, lateral: 0, rhotic: 0 },
-            'ɣ': { type: 'consonant', place: 7, manner: 'fricative', voice: 1, lateral: 0, rhotic: 0 },
-            q: { type: 'consonant', place: 8, manner: 'stop', voice: 0, lateral: 0, rhotic: 0 },
-            'ɢ': { type: 'consonant', place: 8, manner: 'stop', voice: 1, lateral: 0, rhotic: 0 },
-            'χ': { type: 'consonant', place: 8, manner: 'fricative', voice: 0, lateral: 0, rhotic: 0 },
-            'ʁ': { type: 'consonant', place: 8, manner: 'fricative', voice: 1, lateral: 0, rhotic: 1 },
-            h: { type: 'consonant', place: 10, manner: 'fricative', voice: 0, lateral: 0, rhotic: 0 },
-            'ʔ': { type: 'consonant', place: 10, manner: 'stop', voice: 0, lateral: 0, rhotic: 0 }
-        };
-
-        return getOfflineIpaFeatureMap.cache;
-    }
-
-    function parseIpaSimilarityToken(token) {
-        const normalized = normalizeSpeakingText(token, 'recording_ipa');
-        if (!normalized) {
-            return { baseUnits: [], modifiers: [] };
-        }
-
-        const chars = Array.from(normalized);
-        const baseUnits = [];
-        const modifiers = [];
-        chars.forEach(function (char) {
-            if (/\s/u.test(char) || char === '.' || char === '·' || char === '‿' || char === '|' || char === '‖') {
-                return;
-            }
-            if (char === '͡' || char === '͜') {
-                return;
-            }
-            if (/[\u0300-\u036F]/u.test(char) || /[ʰʷʲˠˤʱːˑ]/u.test(char)) {
-                modifiers.push(char);
-                return;
-            }
-            baseUnits.push(char);
-        });
-
-        return {
-            baseUnits: baseUnits.length ? baseUnits : [normalized],
-            modifiers: Array.from(new Set(modifiers))
-        };
-    }
-
-    function ipaModifierWeight(modifier) {
-        const weights = {
-            'ʰ': 0.08,
-            'ʷ': 0.08,
-            'ʲ': 0.08,
-            'ˠ': 0.08,
-            'ˤ': 0.08,
-            'ʱ': 0.08,
-            '̪': 0.06,
-            '̥': 0.06,
-            '̬': 0.06,
-            '̟': 0.05,
-            '̠': 0.05,
-            '̃': 0.06,
-            'ː': 0.05,
-            'ˑ': 0.04
-        };
-        return Number(weights[String(modifier || '')]) || 0.06;
-    }
-
-    function ipaModifierPenalty(leftModifiers, rightModifiers) {
-        const left = Array.from(new Set(Array.isArray(leftModifiers) ? leftModifiers.map(String).filter(Boolean) : []));
-        const right = Array.from(new Set(Array.isArray(rightModifiers) ? rightModifiers.map(String).filter(Boolean) : []));
-        const difference = left.filter(function (modifier) {
-            return right.indexOf(modifier) === -1;
-        }).concat(right.filter(function (modifier) {
-            return left.indexOf(modifier) === -1;
-        }));
-
-        if (!difference.length) {
-            return 0;
-        }
-
-        return Math.min(0.32, difference.reduce(function (total, modifier) {
-            return total + ipaModifierWeight(modifier);
-        }, 0));
-    }
-
-    function ipaSymbolSimilarity(leftSymbol, rightSymbol) {
-        const left = String(leftSymbol || '').trim();
-        const right = String(rightSymbol || '').trim();
-        if (!left || !right) {
-            return 0;
-        }
-        if (left === right) {
-            return 1;
-        }
-
-        const featureMap = getOfflineIpaFeatureMap();
-        const leftFeatures = featureMap[left];
-        const rightFeatures = featureMap[right];
-        if (!leftFeatures || !rightFeatures) {
-            return 0;
-        }
-
-        const leftType = String(leftFeatures.type || '');
-        const rightType = String(rightFeatures.type || '');
-        const leftVowelLike = leftType === 'vowel' || leftType === 'glide';
-        const rightVowelLike = rightType === 'vowel' || rightType === 'glide';
-
-        if (leftVowelLike && rightVowelLike) {
-            const heightPenalty = Math.abs(Number(leftFeatures.height || 0) - Number(rightFeatures.height || 0)) / 6;
-            const backPenalty = Math.abs(Number(leftFeatures.back || 0) - Number(rightFeatures.back || 0)) / 4;
-            const roundPenalty = Math.abs(Number(leftFeatures.round || 0) - Number(rightFeatures.round || 0));
-            const typePenalty = leftType === rightType ? 0 : 0.12;
-            return Math.max(0, Math.min(1, 1 - ((heightPenalty * 0.45) + (backPenalty * 0.35) + (roundPenalty * 0.2) + typePenalty)));
-        }
-
-        if (leftType === 'consonant' && rightType === 'consonant') {
-            const leftManner = String(leftFeatures.manner || '');
-            const rightManner = String(rightFeatures.manner || '');
-            let mannerPenalty = 0.34;
-            if (leftManner === rightManner) {
-                mannerPenalty = 0;
-            } else if (['tap', 'trill', 'approximant'].indexOf(leftManner) !== -1 && ['tap', 'trill', 'approximant'].indexOf(rightManner) !== -1) {
-                mannerPenalty = 0.14;
-            } else if (['fricative', 'approximant'].indexOf(leftManner) !== -1 && ['fricative', 'approximant'].indexOf(rightManner) !== -1) {
-                mannerPenalty = 0.2;
-            } else if (['stop', 'fricative'].indexOf(leftManner) !== -1 && ['stop', 'fricative'].indexOf(rightManner) !== -1) {
-                mannerPenalty = 0.28;
-            } else if (['stop', 'nasal'].indexOf(leftManner) !== -1 && ['stop', 'nasal'].indexOf(rightManner) !== -1) {
-                mannerPenalty = 0.24;
-            }
-
-            const placePenalty = Math.min(0.36, Math.abs(Number(leftFeatures.place || 0) - Number(rightFeatures.place || 0)) * 0.075);
-            const voicePenalty = Number(leftFeatures.voice || 0) === Number(rightFeatures.voice || 0) ? 0 : 0.1;
-            const lateralPenalty = Number(leftFeatures.lateral || 0) === Number(rightFeatures.lateral || 0) ? 0 : 0.08;
-            const rhoticPenalty = Number(leftFeatures.rhotic || 0) === Number(rightFeatures.rhotic || 0) ? 0 : 0.06;
-            return Math.max(0, Math.min(1, 1 - (mannerPenalty + placePenalty + voicePenalty + lateralPenalty + rhoticPenalty)));
-        }
-
-        return 0;
-    }
-
-    function ipaTokenSimilarity(leftToken, rightToken) {
-        const left = String(leftToken || '').trim();
-        const right = String(rightToken || '').trim();
-        if (!left || !right) {
-            return 0;
-        }
-        if (left === right) {
-            return 1;
-        }
-
-        const leftParts = parseIpaSimilarityToken(left);
-        const rightParts = parseIpaSimilarityToken(right);
-        const leftUnits = leftParts.baseUnits || [];
-        const rightUnits = rightParts.baseUnits || [];
-        if (!leftUnits.length || !rightUnits.length) {
-            return 0;
-        }
-
-        const baseDistance = weightedLevenshteinArray(leftUnits, rightUnits, function (leftUnit, rightUnit) {
-            return 1 - ipaSymbolSimilarity(leftUnit, rightUnit);
-        }, 1);
-        const baseScore = Math.max(0, 1 - (baseDistance / Math.max(leftUnits.length, rightUnits.length, 1)));
-        const modifierPenalty = ipaModifierPenalty(leftParts.modifiers || [], rightParts.modifiers || []);
-
-        return Math.max(0, Math.min(1, baseScore - modifierPenalty));
-    }
-
-    function speakingSimilarityScore(expected, actual, targetField) {
-        const field = String(targetField || '');
-        const expectedTokens = tokenizeSpeakingText(expected, field);
-        const actualTokens = tokenizeSpeakingText(actual, field);
-        if (!expectedTokens.length || !actualTokens.length) {
-            return 0;
-        }
-        if (expectedTokens.join('\u0001') === actualTokens.join('\u0001')) {
-            return 100;
-        }
-
-        if (field === 'recording_ipa') {
-            const tokenDistance = weightedLevenshteinArray(expectedTokens, actualTokens, function (leftToken, rightToken) {
-                return 1 - ipaTokenSimilarity(leftToken, rightToken);
-            }, 1);
-            const maxTokens = Math.max(expectedTokens.length, actualTokens.length, 1);
-            const tokenScore = Math.max(0, (1 - (tokenDistance / maxTokens)) * 100);
-            const expectedUnits = expectedTokens.reduce(function (units, token) {
-                return units.concat(parseIpaSimilarityToken(token).baseUnits || []);
-            }, []);
-            const actualUnits = actualTokens.reduce(function (units, token) {
-                return units.concat(parseIpaSimilarityToken(token).baseUnits || []);
-            }, []);
-            if (!expectedUnits.length || !actualUnits.length) {
-                return Math.round(tokenScore * 100) / 100;
-            }
-            const unitDistance = weightedLevenshteinArray(expectedUnits, actualUnits, function (leftUnit, rightUnit) {
-                return 1 - ipaSymbolSimilarity(leftUnit, rightUnit);
-            }, 1);
-            const maxUnits = Math.max(expectedUnits.length, actualUnits.length, 1);
-            const unitScore = Math.max(0, (1 - (unitDistance / maxUnits)) * 100);
-            return Math.round((((tokenScore * 0.72) + (unitScore * 0.28)) * 100)) / 100;
-        }
-
-        const tokenDistance = levenshteinArray(expectedTokens, actualTokens);
-        const maxTokens = Math.max(expectedTokens.length, actualTokens.length, 1);
-        const tokenScore = Math.max(0, (1 - (tokenDistance / maxTokens)) * 100);
-        const expectedString = expectedTokens.join(' ');
-        const actualString = actualTokens.join(' ');
-        const charDistance = levenshteinArray(Array.from(expectedString), Array.from(actualString));
-        const maxChars = Math.max(expectedString.length, actualString.length, 1);
-        const charScore = Math.max(0, (1 - (charDistance / maxChars)) * 100);
-        return Math.round((((tokenScore + charScore) / 2) * 100)) / 100;
-    }
-
-    function speakingScoreBucket(score) {
-        const numericScore = Number(score) || 0;
-        if (numericScore >= 90) {
-            return 'right';
-        }
-        if (numericScore >= 65) {
-            return 'close';
-        }
-        return 'wrong';
-    }
-
     function getEmbeddedSttRuntime() {
         if (root.LLToolsOfflineEmbeddedStt && typeof root.LLToolsOfflineEmbeddedStt === 'object') {
             return root.LLToolsOfflineEmbeddedStt;
@@ -1653,9 +1266,10 @@
                         target_label: String(target.speaking_target_label || '')
                     };
                 const targetText = String(target.speaking_target_text || displayTexts.target_text || '');
-                const normalizedTarget = normalizeSpeakingText(targetText, targetField);
-                const normalizedTranscript = normalizeSpeakingText(transcript, targetField);
-                const score = speakingSimilarityScore(normalizedTarget, normalizedTranscript, targetField);
+                const scoring = root.LLToolsOfflineSpeakingScore;
+                const normalizedTarget = scoring.normalizeSpeakingText(targetText, targetField);
+                const normalizedTranscript = scoring.normalizeSpeakingText(transcript, targetField);
+                const score = scoring.speakingSimilarityScore(normalizedTarget, normalizedTranscript, targetField);
                 return Promise.resolve({
                     word_id: toInt(target.id),
                     target_field: targetField,
@@ -1664,7 +1278,7 @@
                     normalized_target_text: normalizedTarget,
                     normalized_transcript_text: normalizedTranscript,
                     score: score,
-                    bucket: speakingScoreBucket(score),
+                    bucket: scoring.speakingScoreBucket(score),
                     display_texts: displayTexts,
                     best_correct_audio_url: String(target.speaking_best_correct_audio_url || '')
                 });
@@ -1814,6 +1428,7 @@
         const statusEl = documentRef.getElementById('ll-offline-sync-status');
         const metaEl = documentRef.getElementById('ll-offline-sync-meta');
         const feedbackEl = documentRef.getElementById('ll-offline-sync-feedback');
+        const queueWarningEl = documentRef.getElementById('ll-offline-queue-warning');
         const connectButton = documentRef.getElementById('ll-offline-sync-connect');
         const syncNowButton = documentRef.getElementById('ll-offline-sync-now');
         const disconnectButton = documentRef.getElementById('ll-offline-sync-disconnect');
@@ -1847,6 +1462,8 @@
         passwordToggle.setAttribute('aria-label', syncMessages.showPasswordLabel);
         panel.hidden = false;
         let sheetReturnFocus = null;
+        let loginGeneration = 0;
+        let activeLoginRequest = null;
 
         function setFeedback(element, message, isError) {
             if (!element) {
@@ -1861,12 +1478,18 @@
         }
 
         function closeSheet(restoreFocus) {
+            loginGeneration += 1;
+            if (activeLoginRequest) {
+                activeLoginRequest.abort();
+                activeLoginRequest = null;
+            }
+            submitButton.disabled = false;
             sheet.hidden = true;
             setFeedback(sheetFeedbackEl, '', false);
-            if (passwordInput) {
-                passwordInput.type = 'password';
-            }
+            passwordInput.value = '';
+            passwordInput.type = 'password';
             passwordToggle.setAttribute('aria-pressed', 'false');
+            passwordToggle.setAttribute('aria-label', syncMessages.showPasswordLabel);
             if (restoreFocus !== false && sheetReturnFocus && typeof sheetReturnFocus.focus === 'function') {
                 sheetReturnFocus.focus();
             }
@@ -1894,7 +1517,9 @@
                 ? formatMessage(syncMessages.connectedAsLabel, [user.display_name || user.login || ''])
                 : syncMessages.localOnlyLabel;
 
-            if (pending > 0) {
+            if (state.reading_word_progress) {
+                metaEl.textContent = syncMessages.syncInProgressLabel;
+            } else if (pending > 0) {
                 metaEl.textContent = formatMessage(syncMessages.syncPendingLabel, [pending]);
             } else if (auth.last_sync_at) {
                 metaEl.textContent = syncMessages.syncIdleLabel;
@@ -1906,11 +1531,23 @@
             syncNowButton.hidden = !connected;
             disconnectButton.hidden = !connected;
 
-            if (auth.last_error) {
-                setFeedback(feedbackEl, auth.last_error || syncMessages.syncFailedLabel, true);
-            } else {
-                setFeedback(feedbackEl, '', false);
+            const queueWarning = [
+                state.local_storage_failed && syncMessages.localStorageFailedLabel,
+                state.queue_at_capacity && syncMessages.queueFullLabel,
+                state.queue_was_truncated && syncMessages.queueTruncatedLabel
+            ].filter(Boolean).join(' ');
+            if (queueWarningEl && queueWarningEl.textContent !== queueWarning) {
+                setFeedback(queueWarningEl, queueWarning, true);
             }
+            const syncError = auth.last_error || state.retry_error;
+            setFeedback(feedbackEl, syncError ? getSyncFailureMessage(syncError, state) : '', !!syncError);
+        }
+
+        function getSyncFailureMessage(code, state) {
+            if (code === 'request_timeout') {
+                return syncMessages.syncTimeoutLabel;
+            }
+            return state.local_storage_failed ? launcherMessages.somethingWentWrong : syncMessages.syncFailedLabel;
         }
 
         function postSyncAction(action, payload) {
@@ -1919,24 +1556,64 @@
             Object.keys(payload || {}).forEach(function (key) {
                 formData.append(key, String(payload[key] || ''));
             });
-            return fetch(String(syncConfig.ajaxUrl || ''), {
-                method: 'POST',
-                body: formData,
-                credentials: 'omit'
-            }).then(function (response) {
-                return response.text().then(function (rawText) {
-                    let parsed = null;
-                    try {
-                        parsed = rawText ? JSON.parse(rawText) : null;
-                    } catch (_) {
-                        parsed = null;
-                    }
-                    if (response.ok && parsed && parsed.success) {
-                        return parsed.data || {};
-                    }
-                    throw new Error((parsed && parsed.data && parsed.data.message) ? parsed.data.message : launcherMessages.somethingWentWrong);
+            const controller = typeof root.AbortController === 'function' ? new root.AbortController() : null;
+            const timeoutMs = Math.max(250, Math.min(120000, toInt(syncConfig.requestTimeoutMs) || 30000));
+            let abortRequest = null;
+            const request = new Promise(function (resolve, reject) {
+                let settled = false;
+                let timeoutId = 0;
+                const finish = function (error, value) {
+                    if (settled) return;
+                    settled = true;
+                    root.clearTimeout(timeoutId);
+                    if (error) reject(error);
+                    else resolve(value);
+                };
+                abortRequest = function () {
+                    const error = new Error(launcherMessages.somethingWentWrong);
+                    error.llToolsCancelled = true;
+                    finish(error);
+                    if (controller) controller.abort();
+                };
+                timeoutId = root.setTimeout(function () {
+                    // The deadline covers headers and body parsing, even when
+                    // abort is unsupported or the transport ignores its signal.
+                    finish(new Error(syncMessages.syncTimeoutLabel));
+                    if (controller) controller.abort();
+                }, timeoutMs);
+                const options = { method: 'POST', body: formData, credentials: 'omit' };
+                if (controller) options.signal = controller.signal;
+                Promise.resolve().then(function () {
+                    if (settled) return;
+                    return root.fetch(String(syncConfig.ajaxUrl || ''), options);
+                }).then(function (response) {
+                    if (settled) return;
+                    return response.text().then(function (rawText) {
+                        if (settled) return;
+                        let parsed = null;
+                        try {
+                            parsed = rawText ? JSON.parse(rawText) : null;
+                        } catch (_) {
+                            parsed = null;
+                        }
+                        if (response.ok && parsed && parsed.success) {
+                            finish(null, parsed.data || {});
+                            return;
+                        }
+                        let failureLabel = launcherMessages.somethingWentWrong;
+                        if (response.status === 401) {
+                            failureLabel = syncMessages.syncInvalidLoginLabel;
+                        } else if (response.status === 429) {
+                            failureLabel = syncMessages.syncLoginRateLimitLabel;
+                        }
+                        finish(new Error(failureLabel));
+                    });
+                }).catch(function () {
+                    finish(new Error(launcherMessages.somethingWentWrong));
                 });
             });
+            request.abort = function () { if (abortRequest) abortRequest(); };
+            return request;
         }
 
         function syncNow(options) {
@@ -1952,23 +1629,31 @@
                 if (payload && payload.state) {
                     applyOfflineStudyState(payload.state);
                 }
-                updatePanel();
+                const state = tracker.getSyncState();
+                updatePanel(state);
                 if (!silent) {
-                    if (result && result.failed) {
-                        setFeedback(feedbackEl, result.error || syncMessages.syncFailedLabel, true);
-                    } else if (Math.max(0, parseInt((tracker.getSyncState().pending || 0), 10) || 0) > 0) {
-                        setFeedback(feedbackEl, formatMessage(syncMessages.syncPendingLabel, [tracker.getSyncState().pending]), false);
-                    } else {
+                    if (result && result.local_storage_failed) {
+                        // Older exported shells have no separate queue warning.
+                        const message = queueWarningEl && state.local_storage_failed ? '' : syncMessages.localStorageFailedLabel;
+                        setFeedback(feedbackEl, message, true);
+                    } else if (result && (result.failed || result.partial_failure || result.retryable)) {
+                        setFeedback(feedbackEl, getSyncFailureMessage(result.error, state), true);
+                    } else if (result && result.in_flight) {
+                        setFeedback(feedbackEl, syncMessages.syncInProgressLabel, false);
+                    } else if (Math.max(0, parseInt(state.pending, 10) || 0) > 0) {
+                        setFeedback(feedbackEl, formatMessage(syncMessages.syncPendingLabel, [state.pending]), false);
+                    } else if (result && !result.deferred && !result.skipped && !result.stale_context) {
                         setFeedback(feedbackEl, syncMessages.syncIdleLabel, false);
                     }
                 }
                 return result;
             }).catch(function (error) {
-                updatePanel();
+                const state = tracker.getSyncState();
+                updatePanel(state);
                 if (!silent) {
-                    setFeedback(feedbackEl, error && error.message ? error.message : syncMessages.syncFailedLabel, true);
+                    setFeedback(feedbackEl, getSyncFailureMessage('', state), true);
                 }
-                return { failed: true, error: error && error.message ? error.message : syncMessages.syncFailedLabel };
+                return { failed: true, error: error && error.message ? error.message : 'request_failed' };
             });
         }
 
@@ -2019,6 +1704,7 @@
 
         form.addEventListener('submit', function (event) {
             event.preventDefault();
+            if (activeLoginRequest) return;
             setFeedback(sheetFeedbackEl, '', false);
             const identifier = String(identifierInput.value || '').trim();
             const password = String(passwordInput.value || '');
@@ -2028,12 +1714,17 @@
             }
 
             submitButton.disabled = true;
-            postSyncAction(syncConfig.loginAction || 'll_tools_offline_app_login', {
+            const generation = ++loginGeneration;
+            const request = postSyncAction(syncConfig.loginAction || 'll_tools_offline_app_login', {
                 identifier: identifier,
                 password: password,
                 device_id: tracker.getSyncState().device_id || '',
                 profile_id: tracker.getSyncState().profile_id || ''
-            }).then(function (payload) {
+            });
+            activeLoginRequest = request;
+            request.then(function (payload) {
+                if (generation !== loginGeneration) return;
+                activeLoginRequest = null;
                 tracker.setOfflineSyncSession({
                     auth_token: payload.auth_token || '',
                     expires_at: payload.expires_at || '',
@@ -2043,8 +1734,11 @@
                 updatePanel();
                 return syncNow({ silent: false });
             }).catch(function (error) {
+                if (generation !== loginGeneration || (error && error.llToolsCancelled)) return;
                 setFeedback(sheetFeedbackEl, error && error.message ? error.message : launcherMessages.somethingWentWrong, true);
             }).finally(function () {
+                if (generation !== loginGeneration) return;
+                activeLoginRequest = null;
                 submitButton.disabled = false;
             });
         });
@@ -2054,6 +1748,7 @@
         });
 
         disconnectButton.addEventListener('click', function () {
+            closeSheet(false);
             const state = tracker.getSyncState();
             const auth = state && state.auth ? state.auth : {};
             const token = String(auth.token || '');
@@ -2068,11 +1763,14 @@
                 return;
             }
 
+            // Local disconnect must not depend on the network, nor may a late
+            // response clear a subsequently established session.
+            clearLocal();
             postSyncAction(syncConfig.logoutAction || 'll_tools_offline_app_logout', {
                 auth_token: token
             }).catch(function () {
                 return null;
-            }).finally(clearLocal);
+            });
         });
 
         if ($ && typeof $.fn !== 'undefined') {
@@ -2152,9 +1850,7 @@
                         return !!(file && String(file.url || file.audio || '').trim());
                     });
                 }),
-                word_ids: uniqueIntList(rows.map(function (row) {
-                    return toInt(row && row.id);
-                })),
+                word_ids: collectOfflineWordIds(rows),
                 search_text: [
                     String(category.name || ''),
                     String(category.translation || ''),
@@ -2565,7 +2261,10 @@
 
         function applyProgressPayload(payload) {
             const source = (payload && typeof payload === 'object') ? payload : {};
-            const nextWordProgress = {};
+            const nextWordProgress = source.word_progress_partial ? wordProgressById : {};
+            if (source.word_progress_partial) {
+                (source.scope_word_ids || []).forEach(function (id) { delete nextWordProgress[id]; });
+            }
             const rawWordProgress = (source.progress_words && typeof source.progress_words === 'object') ? source.progress_words : {};
             Object.keys(rawWordProgress).forEach(function (wordId) {
                 const normalizedWordId = parseInt(wordId, 10) || 0;

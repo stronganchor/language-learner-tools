@@ -42,6 +42,7 @@ async function installFakeRecorderRuntime(page) {
 
       start() {
         this.state = 'recording';
+        window.__llActiveRecorder = this;
       }
 
       stop() {
@@ -547,6 +548,48 @@ test('new-word Escape never discards an active or completed recording', async ({
   await expect(page.locator('#ll-new-word-playback-controls')).toBeVisible();
 });
 
+test('an empty capture keeps the draft and lets the speaker record again', async ({ page }) => {
+  await installFakeRecorderRuntime(page);
+  await mountNewWordRecorderFixture(page);
+  await openNewWordPanel(page);
+  const recordButton = page.locator('#ll-new-word-record-btn');
+  const target = page.locator('#ll-new-word-text-target');
+  await target.fill('draft word');
+  await recordButton.click();
+  await page.evaluate(() => window.__llResolveRecorderMic());
+  await expect(recordButton).toHaveClass(/recording/);
+  await page.evaluate(() => { window.__llActiveRecorder.ondataavailable = null; });
+  await recordButton.click();
+
+  await expect(page.locator('#ll-new-word-status')).toContainText('No audio captured', { timeout: 3000 });
+  await expect(page.locator('#ll-new-word-playback-controls')).toBeHidden();
+  await expect(page.locator('#ll-new-word-start')).toBeDisabled();
+  await expect(target).toHaveValue('draft word');
+  await recordButton.click();
+  await page.evaluate(() => window.__llResolveRecorderMic());
+  await expect(recordButton).toHaveClass(/recording/);
+  await page.evaluate(() => window.__llActiveRecorder.stop());
+  await expect(page.locator('#ll-new-word-playback-controls')).toBeVisible();
+});
+
+test('when the browser ends a recording the timer stops and the captured audio stays playable', async ({ page }) => {
+  await installFakeRecorderRuntime(page);
+  await mountNewWordRecorderFixture(page);
+  await openNewWordPanel(page);
+  await page.clock.install();
+  const recordButton = page.locator('#ll-new-word-record-btn');
+  await recordButton.click();
+  await page.evaluate(() => window.__llResolveRecorderMic());
+  await expect(recordButton).toHaveClass(/recording/);
+  await page.evaluate(() => window.__llActiveRecorder.stop());
+  await expect(page.locator('#ll-new-word-playback-controls')).toBeVisible();
+  const timer = page.locator('#ll-new-word-recording-timer');
+  const duration = await timer.textContent();
+  await page.clock.fastForward(5000);
+  expect(await timer.textContent()).toBe(duration);
+  expect(await page.evaluate(() => window.__llTrackStopCount)).toBeGreaterThan(0);
+});
+
 test('processed-review dialog contains focus and ignores Escape until the user chooses an action', async ({ page }) => {
   await installFakeRecorderRuntime(page);
   await mountNewWordRecorderFixture(page, {
@@ -591,6 +634,81 @@ test('processed-review dialog contains focus and ignores Escape until the user c
   await expect(recordButton).toBeVisible();
   await expect(recordButton).toBeFocused();
   await expect(outsideBefore).not.toHaveAttribute('aria-hidden', 'true');
+});
+
+async function mountRecorderTrimReview(page) {
+  await installFakeRecorderRuntime(page);
+  await mountNewWordRecorderFixture(page, { mainRecorder: true, autoProcessRecordings: true });
+  await page.addStyleTag({ content: '.ll-waveform-container { width: 600px; height: 80px; }' });
+  const record = page.locator('#ll-record-btn');
+  await record.click();
+  await page.evaluate(() => window.__llResolveRecorderMic());
+  await expect(record).toHaveClass(/recording/);
+  await record.click();
+  const review = page.locator('.ll-review-file');
+  const audio = review.locator('audio');
+  const save = page.locator('#ll-review-submit');
+  await expect(audio).toHaveAttribute('src', /^blob:/);
+  const original = await audio.getAttribute('src');
+  await page.evaluate(() => {
+    window.renders = [];
+    window.renderImmediately = window.OfflineAudioContext.prototype.startRendering;
+    window.OfflineAudioContext.prototype.startRendering = function () {
+      return new Promise(resolve => window.renders.push(() => resolve(this.source.buffer)));
+    };
+    const send = window.XMLHttpRequest.prototype.send;
+    window.XMLHttpRequest.prototype.send = function (body) {
+      window.uploadWavSize = body.get('audio').size;
+      return send.call(this, body);
+    };
+  });
+  const cut = fraction => review.locator('.ll-trim-boundary.ll-start').evaluate((handle, x) => {
+    const rect = handle.parentElement.getBoundingClientRect();
+    handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: rect.left + x * rect.width }));
+    document.dispatchEvent(new MouseEvent('mouseup'));
+  }, fraction);
+  return { cut, save, review, audio, record, original };
+}
+
+test('manual trims only allow the newest completed recorder preview to be uploaded', async ({ page }) => {
+  const { cut, save, review, audio, original } = await mountRecorderTrimReview(page);
+  await cut(0.25);
+  await cut(0.50);
+  await expect(save).toBeDisabled({ timeout: 1500 });
+  await page.evaluate(() => window.renders[1]());
+  await expect(save).toBeEnabled();
+  await expect(audio).not.toHaveAttribute('src', original);
+  const newest = await audio.getAttribute('src');
+  await page.evaluate(() => window.renders[0]());
+  await expect(audio).toHaveAttribute('src', newest);
+  await page.clock.install();
+  await cut(0.75);
+  await expect(save).toBeDisabled();
+  await page.clock.fastForward(30100);
+  await expect(save).toBeEnabled({ timeout: 2000 });
+  await expect(review.locator('.ll-trim-status')).toHaveText('Unable to process audio.');
+  await expect(review.locator('.ll-trim-boundary.ll-start')).toHaveAttribute('data-position', '600');
+  await page.evaluate(() => window.renders[2]());
+  await expect(audio).toHaveAttribute('src', newest);
+  await save.click();
+  expect(await page.evaluate(() => window.uploadWavSize)).toBe(44 + 600 * 2);
+});
+
+test('a discarded trim cannot replace the audio uploaded after recording again', async ({ page }) => {
+  const { cut, save, record, audio } = await mountRecorderTrimReview(page);
+  await cut(0.50);
+  await expect(save).toBeDisabled();
+  await page.locator('#ll-review-redo').click();
+  await page.evaluate(() => { window.OfflineAudioContext.prototype.startRendering = window.renderImmediately; });
+  await record.click();
+  await page.evaluate(() => window.__llResolveRecorderMic());
+  await expect(record).toHaveClass(/recording/);
+  await record.click();
+  await expect(audio).toHaveAttribute('src', /^blob:/);
+  await page.evaluate(() => window.renders[0]());
+  await save.click();
+  expect(await page.evaluate(() => window.uploadWavSize)).toBe(44 + 1200 * 2);
 });
 
 test('new-word recorder shows startup state immediately and defers preparation until save', async ({ page }) => {

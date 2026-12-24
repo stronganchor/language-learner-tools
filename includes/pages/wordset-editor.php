@@ -3155,6 +3155,47 @@ function ll_tools_wordset_editor_restore_statuses(array $records): int {
     return $restored;
 }
 
+/** Restore only the default translation locale touched by this quick edit. */
+function ll_tools_wordset_editor_restore_quick_update(int $word_id, array $history): bool {
+    $target = array_key_exists('previous_target_meta', $history)
+        ? $history['previous_target_meta']
+        : ($history['previous_title'] ?? '');
+    $post_title = (string) ($history['previous_post_title'] ?? $history['previous_title'] ?? '');
+    $locale = (string) ($history['translation_locale'] ?? ll_tools_get_default_translation_locale_for_word($word_id));
+    $prior_locale_text = (string) ($history['previous_locale_text'] ?? $history['previous_translation'] ?? '');
+    $previous_guard = ll_tools_default_translation_legacy_mirror_guard(true);
+    try {
+        $meta = [
+            LL_TOOLS_WORD_TARGET_TEXT_META_KEY => $target,
+            'word_translation' => (string) ($history['previous_translation'] ?? ''),
+            'word_english_meaning' => (string) ($history['previous_english_meaning'] ?? ''),
+        ];
+        foreach ($meta as $key => $value) {
+            if ($value === null || $value === '') {
+                delete_post_meta($word_id, $key);
+                if (metadata_exists('post', $word_id, $key)) {
+                    return false;
+                }
+            } else {
+                update_post_meta($word_id, $key, wp_slash($value));
+                if (get_post_meta($word_id, $key, true) !== $value) {
+                    return false;
+                }
+            }
+        }
+        if ($locale !== '') {
+            ll_tools_update_word_translation_for_locale($word_id, $locale, $prior_locale_text, false, $saved);
+            if (!$saved) {
+                return false;
+            }
+        }
+        $result = wp_update_post(['ID' => $word_id, 'post_title' => wp_slash($post_title)], true);
+        return !is_wp_error($result) && get_post_field('post_title', $word_id, 'raw') === $post_title;
+    } finally {
+        ll_tools_default_translation_legacy_mirror_guard($previous_guard);
+    }
+}
+
 function ll_tools_wordset_editor_undo_action(string $action_id, int $wordset_id) {
     $entry = ll_tools_wordset_editor_get_action($action_id, $wordset_id);
     if (!$entry) {
@@ -3223,23 +3264,9 @@ function ll_tools_wordset_editor_undo_action(string $action_id, int $wordset_id)
         }
     } elseif ($type === 'quick_update') {
         $word_id = (int) ($payload['word_id'] ?? 0);
-        if ($word_id > 0 && ll_tools_wordset_editor_word_belongs_to_wordset($word_id, $wordset_id)) {
-            $previous_title = (string) ($payload['previous_title'] ?? '');
-            $updated = wp_update_post([
-                'ID'         => $word_id,
-                'post_title' => $previous_title,
-            ], true);
-            if (!is_wp_error($updated) && (int) $updated > 0) {
-                foreach (['word_translation' => 'previous_translation', 'word_english_meaning' => 'previous_english_meaning'] as $meta_key => $payload_key) {
-                    $value = (string) ($payload[$payload_key] ?? '');
-                    if ($value === '') {
-                        delete_post_meta($word_id, $meta_key);
-                    } else {
-                        update_post_meta($word_id, $meta_key, $value);
-                    }
-                }
-                $restored++;
-            }
+        if ($word_id > 0 && ll_tools_wordset_editor_word_belongs_to_wordset($word_id, $wordset_id)
+            && ll_tools_wordset_editor_restore_quick_update($word_id, $payload)) {
+            $restored++;
         }
     } elseif ($type === 'bulk_status') {
         $restored = ll_tools_wordset_editor_restore_statuses((array) ($payload['words'] ?? []));
@@ -3257,34 +3284,16 @@ function ll_tools_wordset_editor_undo_action(string $action_id, int $wordset_id)
                 $restored++;
             }
         }
-    } elseif ($type === 'bulk_missing_audio_review') {
+    } elseif (in_array($type, ['bulk_missing_audio_review', 'bulk_missing_image_review'], true)) {
         foreach ((array) ($payload['words'] ?? []) as $record) {
             $word_id = (int) ($record['word_id'] ?? 0);
             if ($word_id <= 0) {
                 continue;
             }
             $previous_note = (string) ($record['previous_note'] ?? '');
-            if (function_exists('ll_tools_set_internal_review_note')) {
-                ll_tools_set_internal_review_note($word_id, $previous_note);
-            }
-            $status = sanitize_key((string) ($record['previous_status'] ?? ''));
-            if ($status !== '') {
-                wp_update_post([
-                    'ID'          => $word_id,
-                    'post_status' => $status,
-                ]);
-            }
-            $restored++;
-        }
-    } elseif ($type === 'bulk_missing_image_review') {
-        foreach ((array) ($payload['words'] ?? []) as $record) {
-            $word_id = (int) ($record['word_id'] ?? 0);
-            if ($word_id <= 0) {
-                continue;
-            }
-            $previous_note = (string) ($record['previous_note'] ?? '');
-            if (function_exists('ll_tools_set_internal_review_note')) {
-                ll_tools_set_internal_review_note($word_id, $previous_note);
+            ll_tools_set_internal_review_note($word_id, $previous_note, $saved);
+            if (!$saved) {
+                return new WP_Error('ll_tools_editor_review_note_write_failed', __('Unable to save the review note.', 'll-tools-text-domain'));
             }
             $status = sanitize_key((string) ($record['previous_status'] ?? ''));
             if ($status !== '') {
@@ -3535,42 +3544,39 @@ function ll_tools_wordset_page_handle_manager_editor_action(): void {
         $translation = isset($_POST['ll_wordset_editor_word_translation'])
             ? trim(sanitize_text_field(wp_unslash((string) $_POST['ll_wordset_editor_word_translation'])))
             : '';
-        $previous_title = function_exists('ll_tools_get_word_target_text')
-            ? ll_tools_get_word_target_text($word_id, true)
-            : (string) get_post_field('post_title', $word_id);
+        $display = ll_tools_wordset_editor_get_display_text($word_id);
+        $previous_title = $display['word_text'];
         $previous_translation = (string) get_post_meta($word_id, 'word_translation', true);
         $previous_english_meaning = (string) get_post_meta($word_id, 'word_english_meaning', true);
-        $changed = 0;
-
-        if ($title !== $previous_title) {
-            $updated = function_exists('ll_tools_update_word_target_text')
-                ? ll_tools_update_word_target_text($word_id, $title, true)
-                : wp_update_post([
-                    'ID'         => $word_id,
-                    'post_title' => $title,
-                ], true);
-            if (is_wp_error($updated) || (int) $updated <= 0) {
+        $locale = ll_tools_get_default_translation_locale_for_word($word_id);
+        $history = [
+            'word_id' => $word_id,
+            'previous_title' => $previous_title,
+            'previous_post_title' => (string) get_post_field('post_title', $word_id, 'raw'),
+            'previous_target_meta' => metadata_exists('post', $word_id, LL_TOOLS_WORD_TARGET_TEXT_META_KEY)
+                ? get_post_meta($word_id, LL_TOOLS_WORD_TARGET_TEXT_META_KEY, true) : null,
+            'previous_translation' => $previous_translation,
+            'previous_english_meaning' => $previous_english_meaning,
+            'translation_locale' => $locale,
+            'previous_locale_text' => (string) (ll_tools_get_word_translation_map($word_id)[$locale] ?? ''),
+            'new_title' => $title,
+            'new_translation' => $translation,
+        ];
+        $title_changed = $title !== $previous_title;
+        $convert_legacy = !$display['store_in_title'] && ($title_changed || $translation !== $display['translation_text']);
+        $translation_changed = $display['store_in_title']
+            ? ($translation !== $previous_translation || $translation !== $previous_english_meaning)
+            : $convert_legacy;
+        $changed = (int) ($title_changed || $translation_changed);
+        if ($title_changed || $convert_legacy) {
+            if (is_wp_error(ll_tools_update_word_target_text($word_id, $title))) {
+                ll_tools_wordset_editor_restore_quick_update($word_id, $history);
                 $redirect_error('word');
             }
-            $changed = 1;
         }
-
-        if ($translation !== $previous_translation || $translation !== $previous_english_meaning) {
-            if (function_exists('ll_tools_update_word_default_translation_text')) {
-                ll_tools_update_word_default_translation_text($word_id, $translation, true);
-                if ($translation === '') {
-                    delete_post_meta($word_id, 'word_english_meaning');
-                } else {
-                    update_post_meta($word_id, 'word_english_meaning', $translation);
-                }
-            } elseif ($translation === '') {
-                delete_post_meta($word_id, 'word_translation');
-                delete_post_meta($word_id, 'word_english_meaning');
-            } else {
-                update_post_meta($word_id, 'word_translation', $translation);
-                update_post_meta($word_id, 'word_english_meaning', $translation);
-            }
-            $changed = 1;
+        if ($translation_changed && !ll_tools_save_word_editor_translation($word_id, $translation)) {
+            ll_tools_wordset_editor_restore_quick_update($word_id, $history);
+            $redirect_error('word');
         }
 
         if ($changed > 0) {
@@ -3578,14 +3584,7 @@ function ll_tools_wordset_page_handle_manager_editor_action(): void {
                 $wordset_id,
                 'quick_update',
                 sprintf(__('Quick edited "%s".', 'll-tools-text-domain'), $title),
-                [
-                    'word_id'                  => $word_id,
-                    'previous_title'           => $previous_title,
-                    'previous_translation'     => $previous_translation,
-                    'previous_english_meaning' => $previous_english_meaning,
-                    'new_title'                => $title,
-                    'new_translation'          => $translation,
-                ]
+                $history
             );
             ll_tools_wordset_editor_invalidate_wordset($wordset_id);
         }
@@ -3931,8 +3930,10 @@ function ll_tools_wordset_page_handle_manager_editor_action(): void {
             if (strpos($previous_note, $review_note) === false) {
                 $next_note = trim($previous_note . "\n\n" . $review_note);
             }
-            if (function_exists('ll_tools_set_internal_review_note')) {
-                ll_tools_set_internal_review_note($word_id, $next_note);
+            ll_tools_set_internal_review_note($word_id, $next_note, $saved);
+            if (!$saved) {
+                $blocked++;
+                continue;
             }
             if ($previous_status !== 'draft') {
                 wp_update_post([
@@ -3976,8 +3977,10 @@ function ll_tools_wordset_page_handle_manager_editor_action(): void {
             if (strpos($previous_note, $review_note) === false) {
                 $next_note = trim($previous_note . "\n\n" . $review_note);
             }
-            if (function_exists('ll_tools_set_internal_review_note')) {
-                ll_tools_set_internal_review_note($word_id, $next_note);
+            ll_tools_set_internal_review_note($word_id, $next_note, $saved);
+            if (!$saved) {
+                $blocked++;
+                continue;
             }
             if ($previous_status !== 'draft') {
                 wp_update_post([

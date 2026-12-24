@@ -5685,17 +5685,76 @@
         }
     }
 
+    // Leave the dismiss backdrop interactive. Only retire the inert attributes
+    // we added, including when replay replaces the run without closing it.
+    function isolateGameLayer(layer, boundary) {
+        const background = [];
+        for (let branch = layer; branch && branch !== boundary; branch = branch.parentElement) {
+            if (!branch.parentElement) {
+                break;
+            }
+            Array.from(branch.parentElement.children).forEach(function (element) {
+                if (element !== branch && !element.matches('[inert], script, style, link, template')) {
+                    element.setAttribute('inert', '');
+                    background.push(element);
+                }
+            });
+        }
+        return background;
+    }
+
+    function restoreGameLayer(background) {
+        (background || []).forEach(function (element) {
+            element.removeAttribute('inert');
+        });
+    }
+
+    function trapRunTab(ctx, event) {
+        const dialog = ctx.$runModalDialog.get(0);
+        if (!dialog || event.defaultPrevented) {
+            return;
+        }
+        const layer = ctx.$overlay.is(':visible') ? ctx.$overlay.get(0) : dialog;
+        const controls = Array.from(layer.querySelectorAll('button, a[href], [tabindex]')).filter(function (element) {
+            return element.tabIndex >= 0 && !element.disabled && !element.closest('[hidden], [inert]')
+                && element.getClientRects().length && root.getComputedStyle(element).visibility !== 'hidden';
+        });
+        const active = root.document.activeElement;
+        if (controls.indexOf(active) === -1 || active === controls[event.shiftKey ? 0 : controls.length - 1]) {
+            event.preventDefault();
+            (controls[event.shiftKey ? controls.length - 1 : 0] || dialog).focus();
+        }
+    }
+
     function setRunModalOpen(ctx, isOpen) {
         if (!ctx || !ctx.$runModal || !ctx.$runModal.length) {
             return false;
         }
 
+        const wasOpen = isRunModalVisible(ctx);
         ctx.$runModal.prop('hidden', !isOpen);
         toggleRunModalPageLock(!!isOpen);
         if (isOpen) {
+            if (!wasOpen) {
+                const card = ctx.catalogCards[ctx.activeGameSlug];
+                ctx.runOpener = card && card.$launchButton.get(0);
+                ctx.runBackground = isolateGameLayer(ctx.$runModal.get(0), root.document.body);
+            }
+            // Start on the dialog so Space can fire without activating a button.
+            const dialog = ctx.$runModalDialog.attr('tabindex', '-1').get(0);
+            if (dialog) {
+                dialog.focus({ preventScroll: true });
+            }
             root.requestAnimationFrame(function () {
                 syncCanvasSize(ctx);
             });
+        } else if (wasOpen) {
+            restoreGameLayer(ctx.runBackground);
+            ctx.runBackground = null;
+            if (ctx.runOpener && ctx.runOpener.isConnected) {
+                ctx.runOpener.focus({ preventScroll: true });
+            }
+            ctx.runOpener = null;
         }
         return true;
     }
@@ -7390,11 +7449,20 @@
             .attr('data-ll-wordset-game-overlay-mode', ctx.overlayMode || '')
             .attr('aria-busy', isLoadingMode ? 'true' : 'false')
             .prop('hidden', false);
+        if (!ctx.overlayBackground) {
+            ctx.overlayBackground = isolateGameLayer(ctx.$overlay.get(0), ctx.$stage.get(0));
+        }
+        if (!isLoadingMode && isRunModalVisible(ctx)) {
+            ctx.$overlayPrimary.trigger('focus');
+        }
     }
 
     function hideOverlay(ctx) {
         const moveFocus = ctx.directPictureGame && ctx.$overlay.get(0)?.contains(root.document.activeElement);
         ctx.$overlay.children('[data-ll-wordset-game-confetti]').remove();
+        const returnFocus = ctx.run && ctx.$runModalDialog.length && ctx.$overlay.has(root.document.activeElement).length;
+        restoreGameLayer(ctx.overlayBackground);
+        ctx.overlayBackground = null;
         ctx.overlayMode = '';
         if (ctx.$overlayCard && ctx.$overlayCard.length) {
             ctx.$overlayCard.prop('hidden', false);
@@ -7413,6 +7481,9 @@
             .removeAttr('aria-busy')
             .prop('hidden', true);
         if (moveFocus) ctx.$stage.find('.ll-wordset-game-stage__hud [data-ll-wordset-game-run-dismiss]').trigger('focus');
+        else if (returnFocus) {
+            ctx.$runModalDialog.get(0).focus({ preventScroll: true });
+        }
     }
 
     function pauseRun(ctx, options) {
@@ -9965,6 +10036,10 @@
         if (!state) {
             return;
         }
+        state.captureGeneration += 1;
+        (state.transportRequests || []).slice().forEach(function (request) {
+            request.abort();
+        });
         clearSpeakingAutoStart(ctx);
         clearSpeakingTimeout(state, 'restartTimer');
         clearSpeakingTimeout(state, 'maxStopTimer');
@@ -10324,30 +10399,81 @@
         return error;
     }
 
-    function fetchJsonForm(url, formData, options) {
-        const request = root.fetch(url, $.extend({
-            method: 'POST',
-            body: formData,
-            credentials: 'same-origin'
-        }, (options && typeof options === 'object') ? options : {})).catch(function (error) {
-            throw buildFetchJsonError(error && error.message || 'request_failed', null, null);
-        });
+    function isCurrentSpeakingAttempt(ctx, run, generation) {
+        const state = speakingState(ctx);
+        return !!(state && run && ctx.run === run && !run.ended && !run.paused && state.captureGeneration === generation);
+    }
 
-        return request.then(function (response) {
-            return response.json().catch(function () {
-                return {};
-            }).then(function (payload) {
-                if (!response.ok) {
-                    throw buildFetchJsonError(
-                        payload && payload.data && payload.data.message
-                            || payload && payload.message
-                            || response.statusText
-                            || 'request_failed',
-                        response,
-                        payload
-                    );
+    function runSpeakingRequest(ctx, run, work, maxTimeoutMs = 120000) {
+        const state = speakingState(ctx);
+        const generation = state && state.captureGeneration;
+        const controller = typeof root.AbortController === 'function' ? new root.AbortController() : null;
+        const timeoutMs = Math.min(maxTimeoutMs, clampRequestTimeoutMs(ctx.speakingRequestTimeoutMs, 120000));
+        const owner = { abort: null };
+        if (state) {
+            if (!Array.isArray(state.transportRequests)) state.transportRequests = [];
+            state.transportRequests.push(owner);
+        }
+        return new Promise(function (resolve, reject) {
+            let settled = false;
+            let timeoutId = 0;
+            const finish = function (error, payload) {
+                if (settled) return;
+                settled = true;
+                root.clearTimeout(timeoutId);
+                if (state && Array.isArray(state.transportRequests)) {
+                    const index = state.transportRequests.indexOf(owner);
+                    if (index !== -1) state.transportRequests.splice(index, 1);
                 }
-                return payload;
+                if (error) reject(error);
+                else resolve(payload);
+            };
+            owner.abort = function () {
+                if (settled) return;
+                const error = buildFetchJsonError('request_cancelled', null, null);
+                error.llToolsRequestCancelled = true;
+                finish(error);
+                if (controller) controller.abort();
+            };
+            timeoutId = root.setTimeout(function () {
+                // Bound body reads and native promises even if they ignore abort.
+                finish(buildFetchJsonError('request_timeout', null, null));
+                if (controller) controller.abort();
+            }, timeoutMs);
+            const isPending = function () {
+                return !settled && isCurrentSpeakingAttempt(ctx, run, generation);
+            };
+            Promise.resolve().then(function () {
+                if (!isPending()) { owner.abort(); return; }
+                return work(controller ? controller.signal : undefined, isPending);
+            }).then(function (result) {
+                if (!isPending()) { owner.abort(); return; }
+                finish(null, result);
+            }).catch(function (error) {
+                if (!isPending()) { owner.abort(); return; }
+                finish(error && error.llToolsRequestFailed ? error : buildFetchJsonError(error && error.message || 'request_failed', null, null));
+            });
+        });
+    }
+
+    function fetchJsonForm(ctx, run, url, formData, options) {
+        return runSpeakingRequest(ctx, run, function (signal, isPending) {
+            const requestOptions = $.extend({
+                method: 'POST', body: formData, credentials: 'same-origin'
+            }, (options && typeof options === 'object') ? options : {});
+            if (signal) requestOptions.signal = signal;
+            return root.fetch(url, requestOptions).then(function (response) {
+                if (!isPending()) return;
+                return response.json().catch(function () { return {}; }).then(function (payload) {
+                    if (!response.ok) {
+                        throw buildFetchJsonError(
+                            payload && payload.data && payload.data.message
+                                || payload && payload.message || response.statusText || 'request_failed',
+                            response, payload
+                        );
+                    }
+                    return payload;
+                });
             });
         });
     }
@@ -11065,7 +11191,7 @@
         return Math.round(calibrated * 100) / 100;
     }
 
-    function loadSourceArrayBuffer(source, options) {
+    function loadSourceArrayBuffer(source, signal, isPending) {
         if (source instanceof Blob) {
             return source.arrayBuffer();
         }
@@ -11073,11 +11199,13 @@
         if (!url) {
             return Promise.reject(new Error('missing_audio_source'));
         }
-        return root.fetch(url, $.extend({
+        return root.fetch(url, {
             method: 'GET',
             credentials: 'same-origin',
-            cache: 'force-cache'
-        }, (options && typeof options === 'object') ? options : {})).then(function (response) {
+            cache: 'force-cache',
+            signal: signal
+        }).then(function (response) {
+            if (!isPending()) return;
             if (!response || !response.ok) {
                 throw new Error('audio_fetch_failed');
             }
@@ -11085,9 +11213,7 @@
         });
     }
 
-    function getMatcherFeaturesFromSource(ctx, source, options) {
-        const opts = (options && typeof options === 'object') ? options : {};
-        const cacheKey = opts.cacheKey ? String(opts.cacheKey) : '';
+    function getMatcherFeaturesFromSource(ctx, run, source, cacheKey = '') {
         const matcher = getSpeakingMatcherState(ctx);
         if (!matcher) {
             return Promise.reject(new Error('missing_matcher_state'));
@@ -11100,20 +11226,24 @@
             return matcher.referenceFeaturePromises[cacheKey];
         }
 
-        const request = loadSourceArrayBuffer(source, opts.fetchOptions).then(function (arrayBuffer) {
-            return decodeAudioArrayBuffer(ctx, arrayBuffer);
-        }).then(function (audioBuffer) {
-            const samples = audioBufferToMonoSamples(audioBuffer);
-            const features = extractMatcherFeatures(samples, Number(audioBuffer && audioBuffer.sampleRate) || 16000);
-            if (!features) {
-                throw new Error('audio_too_short');
-            }
+        const request = runSpeakingRequest(ctx, run, function (signal, isPending) {
+            return loadSourceArrayBuffer(source, signal, isPending).then(function (arrayBuffer) {
+                if (!isPending()) return;
+                return decodeAudioArrayBuffer(ctx, arrayBuffer);
+            }).then(function (audioBuffer) {
+                if (!isPending()) return;
+                const samples = audioBufferToMonoSamples(audioBuffer);
+                const features = extractMatcherFeatures(samples, Number(audioBuffer && audioBuffer.sampleRate) || 16000);
+                if (!features) throw new Error('audio_too_short');
+                return features;
+            });
+        }, 30000).then(function (features) {
             if (cacheKey) {
                 matcher.referenceFeatureCache[cacheKey] = features;
             }
             return features;
         }).finally(function () {
-            if (cacheKey) {
+            if (cacheKey && matcher.referenceFeaturePromises[cacheKey] === request) {
                 delete matcher.referenceFeaturePromises[cacheKey];
             }
         });
@@ -11391,16 +11521,17 @@
         }
 
         const opts = (options && typeof options === 'object') ? options : {};
-        return getMatcherFeaturesFromSource(ctx, blob).then(function (attemptFeatures) {
+        const generation = speakingState(ctx).captureGeneration;
+        return getMatcherFeaturesFromSource(ctx, run, blob).then(function (attemptFeatures) {
+            if (!isCurrentSpeakingAttempt(ctx, run, generation)) throw new Error('request_cancelled');
             return Promise.all(words.map(function (word) {
                 const audioUrl = String(word && word.speaking_best_correct_audio_url || '').trim();
                 if (!audioUrl) {
                     return null;
                 }
 
-                return getMatcherFeaturesFromSource(ctx, audioUrl, {
-                    cacheKey: audioUrl
-                }).then(function (referenceFeatures) {
+                return getMatcherFeaturesFromSource(ctx, run, audioUrl, audioUrl).then(function (referenceFeatures) {
+                    if (!isCurrentSpeakingAttempt(ctx, run, generation)) return null;
                     return {
                         word: word,
                         score: matcherSimilarityScore(referenceFeatures, attemptFeatures)
@@ -11443,14 +11574,6 @@
         });
     }
 
-    function resolveSpeakingMatcherErrorMessage(ctx, error, fallbackMessage) {
-        const rawMessage = String(error && error.message || '').trim();
-        if (rawMessage !== '' && rawMessage.indexOf('_') === -1 && rawMessage.length <= 140) {
-            return rawMessage;
-        }
-        return String(fallbackMessage || gameText(ctx, 'gamesSpeakingSttError'));
-    }
-
     function resolveSpeakingMicErrorMessage(ctx, error, fallbackKey) {
         const fallback = String(gameText(ctx, fallbackKey || 'gamesSpeakingMicError'));
         const errorName = String(error && error.name || '');
@@ -11490,6 +11613,14 @@
         return rawMessage;
     }
 
+    function resolveSpeakingMatcherErrorMessage(ctx, error, fallbackMessage) {
+        const rawMessage = String(error && error.message || '').trim();
+        if (rawMessage !== '' && rawMessage.indexOf('_') === -1 && rawMessage.length <= 140) {
+            return rawMessage;
+        }
+        return String(fallbackMessage || gameText(ctx, 'gamesSpeakingSttError'));
+    }
+
     function transcribeSpeakingBlob(ctx, run, blob) {
         if (!blob || !run) {
             return Promise.reject(new Error('missing_blob'));
@@ -11500,7 +11631,9 @@
             if (!bridge || typeof bridge.transcribeSpeakingAttempt !== 'function') {
                 return Promise.reject(new Error(String(gameText(ctx, 'gamesSpeakingApiUnavailable'))));
             }
-            return Promise.resolve(bridge.transcribeSpeakingAttempt(blob, run, ctx)).then(function (payload) {
+            return runSpeakingRequest(ctx, run, function () {
+                return bridge.transcribeSpeakingAttempt(blob, run, ctx);
+            }).then(function (payload) {
                 const transcript = typeof payload === 'string'
                     ? String(payload).trim()
                     : extractTranscriptFromLocalPayload(payload);
@@ -11524,7 +11657,7 @@
                 formData.append('word_title', String(run.prompt.target.title));
             }
             formData.append('audio', blob, 'speaking-attempt.webm');
-            return fetchJsonForm(ctx.ajaxUrl, formData).then(function (payload) {
+            return fetchJsonForm(ctx, run, ctx.ajaxUrl, formData).then(function (payload) {
                 if (!payload || !payload.success || !payload.data) {
                     throw new Error(String(gameText(ctx, 'gamesSpeakingSttError')));
                 }
@@ -11541,7 +11674,7 @@
         if (run && run.prompt && run.prompt.target && run.prompt.target.title) {
             localFormData.append('word_title', String(run.prompt.target.title));
         }
-        return fetchJsonForm(String(run.localEndpoint || ''), localFormData, {
+        return fetchJsonForm(ctx, run, String(run.localEndpoint || ''), localFormData, {
             credentials: 'omit',
             mode: 'cors'
         }).then(function (payload) {
@@ -11559,7 +11692,9 @@
             if (!bridge || typeof bridge.scoreSpeakingAttempt !== 'function') {
                 return Promise.reject(new Error(String(gameText(ctx, 'gamesSpeakingSttError'))));
             }
-            return Promise.resolve(bridge.scoreSpeakingAttempt(run, transcript, ctx));
+            return runSpeakingRequest(ctx, run, function () {
+                return bridge.scoreSpeakingAttempt(run, transcript, ctx);
+            });
         }
 
         const formData = new FormData();
@@ -11569,7 +11704,7 @@
         formData.append('word_id', String(toInt(run && run.prompt && run.prompt.target && run.prompt.target.id)));
         formData.append('target_field', String(run && run.targetField || ''));
         formData.append('transcript', String(transcript || ''));
-        return fetchJsonForm(ctx.ajaxUrl, formData).then(function (payload) {
+        return fetchJsonForm(ctx, run, ctx.ajaxUrl, formData).then(function (payload) {
             if (!payload || !payload.success || !payload.data) {
                 throw new Error(String(gameText(ctx, 'gamesSpeakingSttError')));
             }
@@ -11655,30 +11790,22 @@
         if (usesSpeakingBridge(ctx, run)) {
             const bridge = getSpeakingAttemptBridge(ctx, run);
             if (bridge && typeof bridge.scoreSpeakingMatchAttempt === 'function') {
-                return Promise.resolve(bridge.scoreSpeakingMatchAttempt(run, transcript, activeWordIds, ctx));
+                return runSpeakingRequest(ctx, run, function () {
+                    return bridge.scoreSpeakingMatchAttempt(run, transcript, activeWordIds, ctx);
+                });
             }
             if (!bridge || typeof bridge.scoreSpeakingAttempt !== 'function') {
                 return Promise.reject(new Error(String(gameText(ctx, 'gamesSpeakingApiUnavailable'))));
             }
 
-            return Promise.all(Array.from(activeCards.values(), function (card) {
-                const candidateRun = $.extend({}, run, {
-                    prompt: {
-                        target: card.word
-                    }
-                });
-                return Promise.resolve(bridge.scoreSpeakingAttempt(candidateRun, transcript, ctx)).then(function (result) {
-                    if (!result || typeof result !== 'object') {
-                        return null;
-                    }
-                    return $.extend({}, result, {
-                        word_id: toInt(result.word_id) || toInt(card.word && card.word.id)
-                    });
-                }).catch(function () {
-                    return null;
-                });
-            })).then(function (results) {
-                return pickBestSpeakingStackMatch(results);
+            return runSpeakingRequest(ctx, run, function () {
+                return Promise.all(Array.from(activeCards.values(), function (card) {
+                    const candidateRun = $.extend({}, run, { prompt: { target: card.word } });
+                    return Promise.resolve(bridge.scoreSpeakingAttempt(candidateRun, transcript, ctx)).then(function (result) {
+                        if (!result || typeof result !== 'object') return null;
+                        return $.extend({}, result, { word_id: toInt(result.word_id) || toInt(card.word && card.word.id) });
+                    }).catch(function () { return null; });
+                })).then(pickBestSpeakingStackMatch);
             });
         }
 
@@ -11692,7 +11819,7 @@
             formData.append('word_ids[]', String(wordId));
         });
 
-        return fetchJsonForm(ctx.ajaxUrl, formData).then(function (payload) {
+        return fetchJsonForm(ctx, run, ctx.ajaxUrl, formData).then(function (payload) {
             if (!payload || !payload.success || !payload.data) {
                 throw new Error(String(gameText(ctx, 'gamesSpeakingSttError')));
             }
@@ -12151,7 +12278,7 @@
     function processSpeakingStackAttempt(ctx, blob, windowCapture) {
         const run = ctx.run;
         const state = speakingState(ctx);
-        if (!run || (!blob && !windowCapture) || !state) {
+        if (!run || run.paused || run.ended || (!blob && !windowCapture) || !state) {
             return;
         }
 
@@ -12302,6 +12429,7 @@
             processSpeakingStackAttempt(ctx, blob);
             return;
         }
+        if (run.paused || run.ended) return;
         resetSpeakingMeter(ctx);
         if (!state.speechDetected) {
             setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingTooQuiet')), { state: 'error' });
@@ -12716,6 +12844,10 @@
             syncCanvasSize(ctx);
         };
         ctx.onKeyDown = function (event) {
+            if (event.key === 'Tab' && isRunModalVisible(ctx)) {
+                trapRunTab(ctx, event);
+                return;
+            }
             if (matchesKey(event, ['backspace'], ['backspace']) && isGameGuardActive(ctx) && !event.defaultPrevented) {
                 if (isEditableEventTarget(event.target)) {
                     return;
@@ -12735,8 +12867,8 @@
                 showCatalog(ctx);
                 return;
             }
-            if (!ctx.run || ctx.run.paused || ctx.$stage.prop('hidden') || isBubblePopRun(ctx, ctx.run)
-                || isSpeakingStackRun(ctx, ctx.run) || isSpeakingPracticeRun(ctx, ctx.run)) {
+            if (!ctx.run || ctx.run.paused || ctx.run.ended || ctx.overlayMode || ctx.$stage.prop('hidden')
+                || !isSpaceShooterRun(ctx, ctx.run) || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) {
                 return;
             }
             if (matchesKey(event, ['arrowleft', 'a'], ['arrowleft', 'keya'])) {
@@ -12752,6 +12884,9 @@
                 }
                 setControlState(ctx, 'right', true);
             } else if (matchesKey(event, [' ', 'space', 'spacebar'], ['space'])) {
+                if (event.target.closest && event.target.closest('button, a[href]')) {
+                    return;
+                }
                 event.preventDefault();
                 if (!event.repeat) {
                     markRunActivity(ctx);
@@ -12760,8 +12895,7 @@
             }
         };
         ctx.onKeyUp = function (event) {
-            if (!ctx.run || ctx.run.paused || isBubblePopRun(ctx, ctx.run)
-                || isSpeakingStackRun(ctx, ctx.run) || isSpeakingPracticeRun(ctx, ctx.run)) {
+            if (!ctx.run || ctx.run.paused || !isSpaceShooterRun(ctx, ctx.run)) {
                 return;
             }
             if (matchesKey(event, ['arrowleft', 'a'], ['arrowleft', 'keya'])) {
@@ -13245,6 +13379,20 @@
             startUnscrambleTileDrag(ctx, event.originalEvent || event, this);
         });
 
+        ctx.$page.on('keydown' + MODULE_NS + ' keyup' + MODULE_NS + ' focusout' + MODULE_NS, '[data-ll-wordset-game-control]', function (event) {
+            if (event.type !== 'focusout' && (event.key !== ' ' && event.key !== 'Enter')) {
+                return;
+            }
+            if (event.type !== 'focusout') {
+                event.preventDefault();
+            }
+            const pressed = event.type === 'keydown';
+            if (pressed && !event.repeat) {
+                markRunActivity(ctx);
+            }
+            setControlState(ctx, this.getAttribute('data-ll-wordset-game-control'), pressed);
+        });
+
         ctx.$page.on(pointerControls, '[data-ll-wordset-game-control]', function (event) {
             event.preventDefault();
             if (shouldIgnoreSyntheticMouseFromTouch(ctx, event, 'control')) {
@@ -13643,6 +13791,7 @@
             matchAttemptAction: String(gamesCfg.matchAttemptAction || ''),
             catalogRequestTimeoutMs: clampRequestTimeoutMs(gamesCfg.catalogRequestTimeoutMs, 30000),
             launchRequestTimeoutMs: clampRequestTimeoutMs(gamesCfg.launchRequestTimeoutMs, 30000),
+            speakingRequestTimeoutMs: clampRequestTimeoutMs(gamesCfg.speakingRequestTimeoutMs, 120000),
             minimumWordCount: Math.max(1, toInt(gamesCfg.minimumWordCount) || 5),
             roundOptions: configuredRoundOptions,
             defaultRoundOption: defaultRoundOption,
@@ -13715,6 +13864,7 @@
                 captureRequest: null,
                 attemptAudioUrl: '',
                 practiceAttempt: null,
+                captureGeneration: 0,
                 recentLaunchWordIds: [],
                 transcribing: false
             }

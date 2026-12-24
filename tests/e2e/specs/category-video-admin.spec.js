@@ -136,7 +136,9 @@ test('category video admin loads category batches, exports real media, and inval
   const completedUrl = await page.locator('#ll-video-download').getAttribute('href');
   await page.fill('#ll-video-title', 'Changed lesson');
   await expect(page.locator('#ll-video-result')).toBeVisible();
+  await expect(page.locator('#ll-video-result-note')).toBeVisible();
   await expect(page.locator('#ll-video-download')).toHaveAttribute('href', completedUrl);
+  await expect(page.locator('#ll-video-result-settings')).not.toContainText('Changed lesson');
   await expect(page.locator('#ll-video-record')).toBeDisabled();
   await expect(page.locator('#ll-video-play')).toBeDisabled();
   await expect(page.locator('#ll-video-prepare')).toBeEnabled();

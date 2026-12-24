@@ -574,17 +574,9 @@ function ll_tools_validate_recording_upload_file(array $file, bool $require_uplo
         return $result;
     }
 
-    $getid3_path = LL_TOOLS_BASE_PATH . 'vendor/getid3/getid3.php';
-    if (is_readable($getid3_path)) {
-        require_once $getid3_path;
-        if (class_exists('getID3')) {
-            $analyzer = new getID3();
-            $info = $analyzer->analyze($tmp_path);
-            if (empty($info['audio'])) {
-                $result['error'] = __('Uploaded file is not a valid audio recording.', 'll-tools-text-domain');
-                return $result;
-            }
-        }
+    if (empty(ll_tools_analyze_audio_file($tmp_path)['audio'])) {
+        $result['error'] = __('Uploaded file is not a valid audio recording.', 'll-tools-text-domain');
+        return $result;
     }
 
     $result['valid'] = true;
@@ -1646,6 +1638,7 @@ function ll_audio_recording_interface_shortcode($atts) {
             'recording_starting' => __('Starting...', 'll-tools-text-domain'),
             'processing' => __('Processing audio...', 'll-tools-text-domain'),
             'processing_ready' => __('Review the processed audio below.', 'll-tools-text-domain'),
+            'processing_trim_failed' => __('Unable to process audio.', 'll-tools-text-domain'),
             'processing_failed' => __('Audio processing failed. You can upload the raw recording instead.', 'll-tools-text-domain'),
             'starting_upload' => __('Starting upload for image:', 'll-tools-text-domain'),
             'http_error' => __('HTTP %d: %s', 'll-tools-text-domain'),
@@ -5795,7 +5788,9 @@ function ll_tools_recorder_update_new_word_text_payload(int $word_id, WP_Post $w
 
     if ($write_target) {
         if (function_exists('ll_tools_update_word_target_text')) {
-            ll_tools_update_word_target_text($word_id, $target_text, true);
+            // The caller holds the recorder word lock. Repair canonical metadata
+            // without firing post-save hooks for an unchanged raw title.
+            ll_tools_update_word_target_text($word_id, $target_text, (string) get_post_field('post_title', $word_id, 'raw') !== ll_tools_sanitize_word_target_text($target_text));
         } elseif ($target_text !== $word_post->post_title) {
             wp_update_post([
                 'ID' => $word_id,
@@ -9269,7 +9264,8 @@ function ll_enqueue_recording_assets($auto_process_recordings = false) {
     }
 
     ll_enqueue_asset_by_timestamp('/js/locale-sort.js', 'll-tools-locale-sort', [], true);
-    ll_enqueue_asset_by_timestamp('/js/audio-recorder.js', 'll-audio-recorder', ['ll-tools-locale-sort'], true);
+    ll_enqueue_asset_by_timestamp('/js/audio-loudness.js', 'll-tools-audio-loudness', [], true);
+    ll_enqueue_asset_by_timestamp('/js/audio-recorder.js', 'll-audio-recorder', ['ll-tools-locale-sort', 'll-tools-audio-loudness'], true);
 }
 
 /**

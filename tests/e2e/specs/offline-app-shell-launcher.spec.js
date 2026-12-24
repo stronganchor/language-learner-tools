@@ -6,6 +6,8 @@ const offlineAppSource = fs.readFileSync(
   path.resolve(__dirname, '../../../offline-app/offline-app.js'),
   'utf8'
 );
+const jquerySource = fs.readFileSync(require.resolve('jquery/dist/jquery.min.js'), 'utf8');
+const speakingScoreSource = fs.readFileSync(path.resolve(__dirname, '../../../offline-app/speaking-score.js'), 'utf8');
 
 function buildOfflineShellMarkup() {
   return `
@@ -54,6 +56,7 @@ function buildOfflineShellMarkup() {
           <section id="ll-offline-sync-panel" hidden>
             <div id="ll-offline-sync-status"></div>
             <div id="ll-offline-sync-meta"></div>
+            <div id="ll-offline-queue-warning" hidden></div>
             <div id="ll-offline-sync-feedback" hidden></div>
             <button id="ll-offline-sync-connect" type="button"></button>
             <button id="ll-offline-sync-now" type="button" hidden></button>
@@ -100,13 +103,21 @@ function buildOfflineShellMarkup() {
 }
 
 async function mountOfflineLauncher(page, options = {}) {
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
   const errors = [];
   page.on('pageerror', (error) => {
     errors.push(error.message);
   });
-  await page.setContent(buildOfflineShellMarkup(), { waitUntil: 'domcontentloaded' });
+  // The shell uses real local assets and mocked services. Give localStorage a
+  // stable origin without inheriting WordPress scripts, timers or HTTP readiness.
+  const fixtureUrl = 'http://ll-tools-offline.test/';
+  await page.route(fixtureUrl, (route) => route.fulfill({
+    contentType: 'text/html',
+    body: buildOfflineShellMarkup()
+  }));
+  await page.goto(fixtureUrl, { waitUntil: 'domcontentloaded' });
+  await page.addScriptTag({ content: jquerySource });
   await page.evaluate((mountOptions) => {
+    if (mountOptions.legacySyncPanel) document.querySelector('#ll-offline-queue-warning').remove();
     window.__offlineLaunches = [];
     window.__offlineSyncRequests = [];
     window.__offlineSyncCalls = [];
@@ -152,6 +163,10 @@ async function mountOfflineLauncher(page, options = {}) {
           window.__offlineSyncCalls.push({
             wordIds: Array.isArray(syncOptions.wordIds) ? syncOptions.wordIds.slice() : []
           });
+          if (mountOptions.syncFailure === 'unreadable-storage') {
+            syncState.local_storage_failed = true;
+            return Promise.resolve({ queued: 0, deferred: true, local_storage_failed: true });
+          }
           if (mountOptions.syncFailure === 'failed-result') {
             syncState.pending = 2;
             syncState.auth.last_error = 'Server rejected one local progress event.';
@@ -233,6 +248,7 @@ async function mountOfflineLauncher(page, options = {}) {
       if (action === 'fixture_login' && mountOptions.loginFailure) {
         return {
           ok: false,
+          status: mountOptions.loginFailure,
           async text() {
             return JSON.stringify({
               success: false,
@@ -266,6 +282,7 @@ async function mountOfflineLauncher(page, options = {}) {
 
     window.llToolsOfflineData = {
       messages: {
+        somethingWentWrong: 'Localized request failure',
         offlineSelectionWords: '%d words',
         offlineModePractice: 'Practice',
         offlineModeLearning: 'Learn',
@@ -280,12 +297,14 @@ async function mountOfflineLauncher(page, options = {}) {
               ajaxUrl: '/wp-admin/admin-ajax.php',
               loginAction: 'fixture_login',
               logoutAction: 'fixture_logout',
-              messages: {
+              requestTimeoutMs: mountOptions.requestTimeoutMs || 30000,
+              messages: Object.assign({
                 connectedAsLabel: 'Connected as %s',
                 syncIdleLabel: 'All caught up',
                 syncInProgressLabel: 'Syncing...',
+                syncTimeoutLabel: 'Localized sync deadline',
                 syncSignedOutLabel: 'Disconnected locally'
-              }
+              }, mountOptions.syncMessages || {})
             }
           : {},
         launcher: {
@@ -341,6 +360,7 @@ async function mountOfflineLauncher(page, options = {}) {
             { id: 202, title: 'apple', label: 'apple', translation: 'elma' },
             ...Array.from({ length: 3 }, (_, index) => ({
               id: 203 + index,
+              ...(mountOptions.linkedPrompt && index === 0 ? { progress_word_id: 2203, is_prompt_card: true } : {}),
               title: `market ${index + 3}`,
               label: `market ${index + 3}`,
               translation: `market translation ${index + 3}`
@@ -359,9 +379,7 @@ async function mountOfflineLauncher(page, options = {}) {
       Object.assign(window.llToolsOfflineData.flashcards.offlineCategoryData[name][0], audioFields);
     });
   }, options);
-  if (!(await page.evaluate(() => typeof window.jQuery === 'function'))) {
-    await page.addScriptTag({ path: require.resolve('jquery') });
-  }
+  await page.addScriptTag({ content: speakingScoreSource });
   await page.addScriptTag({ content: offlineAppSource });
   const cardCount = await page.locator('#ll-offline-category-grid .ll-wordset-card').count();
   if (cardCount === 0 && errors.length) {
@@ -463,6 +481,94 @@ test('offline games use current local progress and retain authored Line Up order
   expect(await entries()).toEqual({ words: [], ready: false, ordered: [] });
 });
 
+test('offline launcher can sort, select and start a quiz when storage access is denied', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() { throw new DOMException('Storage is unavailable', 'SecurityError'); }
+    });
+  });
+  await mountOfflineLauncher(page);
+  await page.locator('[data-ll-offline-sort-toggle]').click();
+  await page.locator('[data-ll-offline-sort-option="alpha-desc"]').click();
+  await expect(page.locator('.ll-wordset-card__title')).toHaveText(['Market', 'Animals']);
+  await page.locator('#ll-offline-select-all').click();
+  await page.locator('#ll-offline-launch-practice-selected').click();
+  expect(await page.evaluate(() => window.__offlineLaunches[0].plan.category_ids)).toEqual([11, 22]);
+});
+
+test('offline speaking bridge preserves text and IPA scoring contracts', async ({ page }) => {
+  await mountOfflineLauncher(page, { enableGames: true });
+  await page.locator('#ll-offline-games-toggle').click();
+  await expect.poll(async () => page.evaluate(() => !!window.__offlineSpeakingBridge)).toBe(true);
+
+  const cases = [
+    { expected: ' <b>RED</b>\u00a0cat ', actual: 'red\tcat', field: 'title', score: 100, bucket: 'right', normalized: 'red cat' },
+    { expected: 'cat', actual: 'bat', field: 'title', score: 73.33, bucket: 'close', normalized: 'cat' },
+    { expected: 'red cat', actual: 'red bat', field: 'title', score: 67.86, bucket: 'close', normalized: 'red cat' },
+    { expected: '', actual: '', field: 'title', score: 0, bucket: 'wrong', normalized: '' },
+    { expected: 'cat', actual: '', field: 'title', score: 0, bucket: 'wrong', normalized: 'cat' },
+    { expected: '\u02c8p\u02cca', actual: 'pa', field: 'recording_ipa', score: 100, bucket: 'right', normalized: 'pa' },
+    { expected: 'p', actual: 'b', field: 'recording_ipa', score: 90, bucket: 'right', normalized: 'p' },
+    { expected: 'p', actual: 't', field: 'recording_ipa', score: 77.5, bucket: 'close', normalized: 'p' },
+    { expected: 'p', actual: 'k', field: 'recording_ipa', score: 64, bucket: 'wrong', normalized: 'p' },
+    { expected: 'p', actual: 'a', field: 'recording_ipa', score: 0, bucket: 'wrong', normalized: 'p' },
+    { expected: 'pʰ', actual: 'p', field: 'recording_ipa', score: 94.24, bucket: 'right', normalized: 'pʰ' },
+    { expected: 't͡ʃ', actual: 'tʃ', field: 'recording_ipa', score: 100, bucket: 'right', normalized: 't͡ʃ' },
+    { expected: 'p a', actual: 'p', field: 'recording_ipa', score: 50, bucket: 'wrong', normalized: 'p a' },
+    { expected: 'P', actual: 'p', field: 'recording_ipa', score: 0, bucket: 'wrong', normalized: 'P' }
+  ];
+  const results = await page.evaluate(async (fixtures) => Promise.all(fixtures.map((fixture) =>
+    window.__offlineSpeakingBridge.scoreSpeakingAttempt({
+      targetField: fixture.field,
+      prompt: { target: { speaking_target_text: fixture.expected } }
+    }, fixture.actual)
+  )), cases);
+
+  results.forEach((result, index) => {
+    const fixture = cases[index];
+    expect(result, `${fixture.field}: ${fixture.expected} / ${fixture.actual}`).toMatchObject({
+      score: fixture.score,
+      bucket: fixture.bucket,
+      target_text: fixture.expected,
+      target_field: fixture.field,
+      normalized_target_text: fixture.normalized
+    });
+  });
+  expect(results[0].normalized_transcript_text).toBe('red cat');
+});
+
+test('offline speaking score keeps target metadata and display fallbacks', async ({ page }) => {
+  await mountOfflineLauncher(page, { enableGames: true });
+  await page.locator('#ll-offline-games-toggle').click();
+  const result = await page.evaluate(() => window.__offlineSpeakingBridge.scoreSpeakingAttempt({
+    prompt: {
+      target: {
+        id: '42',
+        speaking_target_field: 'recording_ipa',
+        speaking_display_texts: {
+          title: 'Word title', ipa: 'pʰ', target_text: 'pʰ', target_label: 'Pronunciation'
+        },
+        speaking_best_correct_audio_url: './content/audio/example.mp3'
+      }
+    }
+  }, 'pʰ'));
+  expect(result).toEqual({
+    word_id: 42,
+    target_field: 'recording_ipa',
+    target_label: 'Pronunciation',
+    target_text: 'pʰ',
+    normalized_target_text: 'pʰ',
+    normalized_transcript_text: 'pʰ',
+    score: 100,
+    bucket: 'right',
+    display_texts: {
+      title: 'Word title', ipa: 'pʰ', target_text: 'pʰ',
+      target_field: 'recording_ipa', target_label: 'Pronunciation'
+    },
+    best_correct_audio_url: './content/audio/example.mp3'
+  });
+});
+
 test('offline speaking bridge caps PCM duration before native transcription', async ({ page }) => {
   await mountOfflineLauncher(page, { enableGames: true });
   await page.locator('#ll-offline-games-toggle').click();
@@ -529,6 +635,7 @@ test('offline app sync panel signs in, syncs, and disconnects through the real s
   await page.locator('#ll-offline-sync-submit').click();
 
   await expect(sheet).toBeHidden();
+  await expect(page.locator('#ll-offline-sync-password')).toHaveValue('');
   await expect(status).toHaveText('Connected as Offline Learner');
   await expect(meta).toHaveText('All caught up');
   await expect(feedback).toHaveText('All caught up');
@@ -556,39 +663,158 @@ test('offline app sync panel signs in, syncs, and disconnects through the real s
   await page.locator('#ll-offline-sync-disconnect').click();
   await expect(status).toHaveText('Local progress only');
   await expect(feedback).toHaveText('Disconnected locally');
+  await page.locator('#ll-offline-sync-connect').click();
+  await expect(page.locator('#ll-offline-sync-password-toggle')).toHaveAccessibleName('Show password');
 
   const actions = await page.evaluate(() => window.__offlineSyncRequests.map((request) => request.action));
   expect(actions).toContain('fixture_logout');
 });
 
-test('offline app sync panel keeps login failures recoverable', async ({ page }) => {
-  await mountOfflineLauncher(page, { enableSync: true, loginFailure: true });
+async function stallOfflineAction(page, action, phase, withoutAbort = false) {
+  await page.evaluate(({ action, phase, withoutAbort }) => {
+    if (withoutAbort) window.AbortController = undefined;
+    const originalFetch = window.fetch;
+    let stalled = false;
+    window.__offlineStall = { hadSignal: false, aborted: false };
+    window.fetch = (url, options = {}) => {
+      if (stalled || options.body?.get('action') !== action) return originalFetch(url, options);
+      stalled = true;
+      const state = window.__offlineStall;
+      state.hadSignal = !!options.signal;
+      options.signal?.addEventListener('abort', () => { state.aborted = true; }, { once: true });
+      const response = originalFetch(url, options);
+      if (phase === 'headers') {
+        return new Promise(resolve => { state.release = () => resolve(response); });
+      }
+      return response.then(value => ({
+        ...value,
+        text: () => new Promise(resolve => { state.release = () => value.text().then(resolve); })
+      }));
+    };
+  }, { action, phase, withoutAbort });
+}
 
+async function submitOfflineLogin(page) {
   await page.locator('#ll-offline-sync-connect').click();
-  await expect(page.locator('#ll-offline-sync-sheet')).toBeVisible();
-
   await page.locator('#ll-offline-sync-identifier').fill('learner@example.com');
-  await page.locator('#ll-offline-sync-password').fill('wrong-password');
+  await page.locator('#ll-offline-sync-password').fill('secret-password');
   await page.locator('#ll-offline-sync-submit').click();
+}
 
-  await expect(page.locator('#ll-offline-sync-sheet')).toBeVisible();
-  await expect(page.locator('#ll-offline-sync-sheet-feedback')).toHaveText('Invalid offline login.');
+for (const phase of ['headers', 'body']) {
+  test(`offline sign-in recovers from stalled ${phase} and ignores its late success`, async ({ page }) => {
+    await mountOfflineLauncher(page, { enableSync: true, requestTimeoutMs: 250 });
+    await stallOfflineAction(page, 'fixture_login', phase, phase === 'body');
+    await submitOfflineLogin(page);
+    await expect.poll(() => page.evaluate(() => typeof window.__offlineStall.release)).toBe('function');
+    await expect(page.locator('#ll-offline-sync-submit')).toBeEnabled();
+    await expect(page.locator('#ll-offline-sync-sheet-feedback')).toHaveText('Localized sync deadline');
+    expect(await page.evaluate(() => window.LLFlashcards.ProgressTracker.getSyncState().connected)).toBe(false);
+    expect(await page.evaluate(() => window.__offlineSyncRequests.length)).toBe(1);
+    if (phase === 'headers') expect(await page.evaluate(() => window.__offlineStall.aborted)).toBe(true);
+
+    // Retry is an explicit action; no failed login is automatically replayed.
+    await page.locator('#ll-offline-sync-submit').click();
+    await expect(page.locator('#ll-offline-sync-status')).toHaveText('Connected as Offline Learner');
+    await page.locator('#ll-offline-sync-disconnect').click();
+    await expect(page.locator('#ll-offline-sync-status')).toHaveText('Local progress only');
+    await page.evaluate(async () => {
+      window.__offlineStall.release();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    await expect(page.locator('#ll-offline-sync-status')).toHaveText('Local progress only');
+    expect(await page.evaluate(() => window.__offlineSyncRequests.filter(x => x.action === 'fixture_login').length)).toBe(2);
+  });
+}
+
+test('closing offline sign-in cancels its request without affecting a reopened sheet', async ({ page }) => {
+  await mountOfflineLauncher(page, { enableSync: true });
+  await stallOfflineAction(page, 'fixture_login', 'headers');
+  await submitOfflineLogin(page);
+  await expect.poll(() => page.evaluate(() => typeof window.__offlineStall.release)).toBe('function');
+  await page.locator('#ll-offline-sync-cancel').click();
+  expect(await page.evaluate(() => window.__offlineStall.aborted)).toBe(true);
+  await page.locator('#ll-offline-sync-connect').click();
   await expect(page.locator('#ll-offline-sync-submit')).toBeEnabled();
-  await expect(page.locator('#ll-offline-sync-status')).toHaveText('Local progress only');
-  await expect(page.locator('#ll-offline-sync-now')).toBeHidden();
-
-  const state = await page.evaluate(() => ({
-    requests: window.__offlineSyncRequests,
-    calls: window.__offlineSyncCalls,
-    syncState: window.LLFlashcards.ProgressTracker.getSyncState()
-  }));
-  expect(state.requests.map((request) => request.action)).toEqual(['fixture_login']);
-  expect(state.calls).toHaveLength(0);
-  expect(state.syncState.connected).toBe(false);
+  await expect(page.locator('#ll-offline-sync-password')).toHaveValue('');
+  await page.locator('#ll-offline-sync-password').fill('secret-password');
+  await page.evaluate(() => {
+    const originalFetch = window.fetch;
+    window.fetch = (url, options) => new Promise(resolve => {
+      window.__releaseReopenedLogin = () => resolve(originalFetch(url, options));
+    });
+  });
+  await page.locator('#ll-offline-sync-submit').click();
+  await expect(page.locator('#ll-offline-sync-submit')).toBeDisabled();
+  await page.evaluate(async () => {
+    window.__offlineStall.release();
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  await expect(page.locator('#ll-offline-sync-sheet')).toBeVisible();
+  await expect(page.locator('#ll-offline-sync-sheet-feedback')).toBeHidden();
+  await expect(page.locator('#ll-offline-sync-submit')).toBeDisabled();
+  expect(await page.evaluate(() => window.LLFlashcards.ProgressTracker.getSyncState().connected)).toBe(false);
+  await page.evaluate(() => { window.__releaseReopenedLogin(); });
+  await expect(page.locator('#ll-offline-sync-status')).toHaveText('Connected as Offline Learner');
 });
 
-test('offline app sync panel surfaces failed server sync without dropping local pending progress', async ({ page }) => {
-  await mountOfflineLauncher(page, { enableSync: true, syncFailure: 'failed-result' });
+test('offline disconnect clears locally while stalled logout cannot clear a new session', async ({ page }) => {
+  await mountOfflineLauncher(page, { enableSync: true, requestTimeoutMs: 250 });
+  await submitOfflineLogin(page);
+  await expect(page.locator('#ll-offline-sync-status')).toHaveText('Connected as Offline Learner');
+  await stallOfflineAction(page, 'fixture_logout', 'body');
+  await page.locator('#ll-offline-sync-disconnect').click();
+  await expect(page.locator('#ll-offline-sync-status')).toHaveText('Local progress only');
+  await expect.poll(() => page.evaluate(() => typeof window.__offlineStall.release)).toBe('function');
+  await submitOfflineLogin(page);
+  await expect(page.locator('#ll-offline-sync-status')).toHaveText('Connected as Offline Learner');
+  await expect.poll(() => page.evaluate(() => window.__offlineStall.aborted)).toBe(true);
+  await page.evaluate(async () => {
+    window.__offlineStall.release();
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  await expect(page.locator('#ll-offline-sync-status')).toHaveText('Connected as Offline Learner');
+});
+
+for (const [status, label] of [[401, 'Giriş bilgileri geçersiz.'], [429, 'Çok fazla giriş denemesi.']]) {
+  test(`offline app sync panel localizes login failure ${status} and keeps it recoverable`, async ({ page }) => {
+    await mountOfflineLauncher(page, {
+      enableSync: true,
+      loginFailure: status,
+      syncMessages: { syncInvalidLoginLabel: 'Giriş bilgileri geçersiz.', syncLoginRateLimitLabel: 'Çok fazla giriş denemesi.' }
+    });
+
+    await page.locator('#ll-offline-sync-connect').click();
+    await expect(page.locator('#ll-offline-sync-sheet')).toBeVisible();
+
+    await page.locator('#ll-offline-sync-identifier').fill('learner@example.com');
+    await page.locator('#ll-offline-sync-password').fill('wrong-password');
+    await page.locator('#ll-offline-sync-submit').click();
+
+    await expect(page.locator('#ll-offline-sync-sheet')).toBeVisible();
+    await expect(page.locator('#ll-offline-sync-sheet-feedback')).toHaveText(label);
+    await expect(page.locator('#ll-offline-sync-submit')).toBeEnabled();
+    await expect(page.locator('#ll-offline-sync-status')).toHaveText('Local progress only');
+    await expect(page.locator('#ll-offline-sync-now')).toBeHidden();
+
+    const state = await page.evaluate(() => ({
+      requests: window.__offlineSyncRequests,
+      calls: window.__offlineSyncCalls,
+      syncState: window.LLFlashcards.ProgressTracker.getSyncState()
+    }));
+    expect(state.requests.map((request) => request.action)).toEqual(['fixture_login']);
+    expect(state.calls).toHaveLength(0);
+    expect(state.syncState.connected).toBe(false);
+  });
+}
+
+test('offline app sync panel localizes failed sync without dropping local pending progress', async ({ page }) => {
+  const failureMessage = 'Eşitleme başarısız oldu. İlerlemen bu cihazda kayıtlı.';
+  await mountOfflineLauncher(page, {
+    enableSync: true,
+    syncFailure: 'failed-result',
+    syncMessages: { syncFailedLabel: failureMessage }
+  });
 
   await page.locator('#ll-offline-sync-connect').click();
   await page.locator('#ll-offline-sync-identifier').fill('learner@example.com');
@@ -598,12 +824,12 @@ test('offline app sync panel surfaces failed server sync without dropping local 
   await expect(page.locator('#ll-offline-sync-sheet')).toBeHidden();
   await expect(page.locator('#ll-offline-sync-status')).toHaveText('Connected as Offline Learner');
   await expect(page.locator('#ll-offline-sync-meta')).toHaveText('2 pending');
-  await expect(page.locator('#ll-offline-sync-feedback')).toHaveText('Server rejected one local progress event.');
+  await expect(page.locator('#ll-offline-sync-feedback')).toHaveText(failureMessage);
   await expect(page.locator('#ll-offline-sync-now')).toBeVisible();
   await expect(page.locator('#ll-offline-sync-disconnect')).toBeVisible();
 
   await page.locator('#ll-offline-sync-now').click();
-  await expect(page.locator('#ll-offline-sync-feedback')).toHaveText('Server rejected one local progress event.');
+  await expect(page.locator('#ll-offline-sync-feedback')).toHaveText(failureMessage);
 
   const state = await page.evaluate(() => ({
     calls: window.__offlineSyncCalls,
@@ -618,8 +844,48 @@ test('offline app sync panel surfaces failed server sync without dropping local 
   expect(state.categoryIds).toEqual([]);
 });
 
+test('offline sync keeps translated capacity and storage warnings separate from request feedback', async ({ page }) => {
+  const queueFullLabel = 'Eşitleme kuyruğu dolu.';
+  const queueTruncatedLabel = 'Önceki bazı etkinlikler eşitlenemeyecek.';
+  const localStorageFailedLabel = 'Son ilerlemen bu cihaza kaydedilemedi.';
+  await mountOfflineLauncher(page, {
+    enableSync: true,
+    syncMessages: { queueFullLabel, queueTruncatedLabel, localStorageFailedLabel }
+  });
+  const applySyncState = async (state) => page.evaluate((info) => {
+    window.jQuery(document).trigger('lltools:offline-sync-state-changed', [info]);
+  }, state);
+
+  const warning = page.locator('#ll-offline-queue-warning');
+  await expect(warning).toBeHidden();
+  await applySyncState({ pending: 2500, queue_at_capacity: true });
+  await expect(warning).toHaveText(queueFullLabel);
+  await applySyncState({
+    pending: 2500,
+    queue_at_capacity: true,
+    queue_was_truncated: true,
+    local_storage_failed: true,
+    auth: { last_error: 'request_timeout' }
+  });
+  await expect(warning).toHaveText(`${localStorageFailedLabel} ${queueFullLabel} ${queueTruncatedLabel}`);
+  await expect(page.locator('#ll-offline-sync-feedback')).toHaveText('Localized sync deadline');
+  await applySyncState({ pending: 0, queue_was_truncated: true });
+  await expect(warning).toHaveText(queueTruncatedLabel);
+  await expect(page.locator('#ll-offline-sync-feedback')).toBeHidden();
+});
+
+test('empty-queue sync with unreadable storage settles with localized feedback on older shells', async ({ page }) => {
+  const storageError = 'Son ilerlemen bu cihaza kaydedilemedi.';
+  await mountOfflineLauncher(page, { enableSync: true, syncFailure: 'unreadable-storage',
+    syncMessages: { localStorageFailedLabel: storageError }, legacySyncPanel: true });
+  await submitOfflineLogin(page);
+  await expect(page.locator('#ll-offline-sync-feedback')).toHaveText(storageError);
+  await page.locator('#ll-offline-sync-now').click();
+  await expect(page.locator('#ll-offline-sync-feedback')).toHaveText(storageError);
+});
+
 test('offline app applies remote sync snapshots to launcher state and next recommendation', async ({ page }) => {
-  await mountOfflineLauncher(page, { enableSync: true });
+  await mountOfflineLauncher(page, { enableSync: true, linkedPrompt: true });
 
   await page.evaluate(() => {
     window.jQuery(document).trigger('lltools:remote-sync-snapshot', [{
@@ -643,7 +909,7 @@ test('offline app applies remote sync snapshots to launcher state and next recom
           progress_status: 'mastered',
           last_seen_at: '2026-06-09T10:01:00Z'
         },
-        203: {
+        2203: {
           progress_status: 'studied',
           last_seen_at: '2026-06-09T10:02:00Z'
         }

@@ -196,10 +196,9 @@ function ll_tools_render_flashcard_repeat_button_init_script(): void {
       function initPlayIcon() {
         if (window.LLFlashcards && window.LLFlashcards.Dom && typeof window.LLFlashcards.Dom.setRepeatButton === 'function') {
           window.LLFlashcards.Dom.setRepeatButton('play');
-        } else {
-          setTimeout(initPlayIcon, 50);
         }
       }
+      document.addEventListener('lltools:flashcard-dom-ready', initPlayIcon, { once: true });
       if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', initPlayIcon);
       } else {

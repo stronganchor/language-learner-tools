@@ -9,6 +9,89 @@ function seedFixture() {
   return runWpCliJson(['eval-file', scriptPath], { timeoutMs: 120000 });
 }
 
+test('wordset hub can cancel a cold quiz and retry failed assets on the same page', async ({ page }) => {
+  let fixture;
+  try {
+    fixture = seedFixture();
+  } catch (error) {
+    test.skip(!!error?.isWpCliUnavailable, 'WordPress CLI is required for the native hub fixture.');
+    throw error;
+  }
+  const errors = [];
+  page.on('dialog', async (dialog) => {
+    errors.push(dialog.message());
+    await dialog.dismiss();
+  });
+  await page.route('**/wp-content/uploads/ll-tools-e2e/**', (route) =>
+    route.fulfill({ contentType: 'audio/wav', body: silentWavBuffer() }));
+  let releaseDashboard;
+  const dashboardReady = new Promise((resolve) => { releaseDashboard = resolve; });
+  await page.route('**/js/wordset-pages.js*', async (route) => {
+    await dashboardReady;
+    await route.continue();
+  });
+  await page.goto(fixture.wordsetPageUrl, { waitUntil: 'commit' });
+  const trigger = page.locator('[data-ll-wordset-category-mode][data-mode="practice"]').first();
+  await expect(trigger).toBeVisible();
+  const coldAssets = await page.evaluate(() => performance.getEntriesByType('resource')
+    .filter((entry) => /\/(?:js\/flashcard-widget\/|css\/flashcard\/|media\/(?:right|wrong)-answer\.mp3)/.test(entry.name))
+    .map((entry) => entry.name));
+  expect(coldAssets).toEqual([]);
+  const assets = page.locator('template[data-ll-quiz-assets]');
+  const popup = page.locator('#ll-tools-flashcard-quiz-popup');
+  const script = '**/flashcard-widget/main.js*';
+  let release;
+  const hold = new Promise((resolve) => { release = resolve; });
+  await page.route(script, async (route) => {
+    await hold;
+    await route.abort();
+  });
+  try {
+    await trigger.press('Enter');
+    await expect(page.locator('.ll-wordset-early-quiz-status')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(trigger).not.toHaveAttribute('aria-busy', 'true');
+    await trigger.press('Space');
+    releaseDashboard();
+    await expect(assets).toHaveCount(1);
+    await expect(popup.getByRole('status')).toBeVisible();
+    await expect(popup.getByRole('button', { name: 'Close' })).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(popup.getByRole('button', { name: 'Close' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(popup).toBeHidden();
+    await expect(trigger).toBeFocused();
+
+    // Listening does not wait for a category data request before committing.
+    const listening = page.locator('[data-ll-wordset-category-mode][data-mode="listening"]').first();
+    await page.clock.install();
+    await listening.press('Enter');
+    await expect(popup.getByRole('status')).toBeVisible();
+    await page.clock.fastForward(31000);
+    await expect(popup).toBeHidden();
+    const reload = page.getByRole('button', { name: 'Reload' });
+    await expect(reload).toBeFocused();
+    // The first transport is still stalled. Reload must abandon the original
+    // document before that request completes or any stale launch can run.
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), reload.click()]);
+    await expect(assets).toHaveCount(1);
+    await expect(popup).toBeHidden();
+  } finally {
+    releaseDashboard();
+    release();
+  }
+  await trigger.press('Enter');
+  await expect.poll(() => errors.length).toBe(1);
+  await expect(popup).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await page.unroute(script);
+  await trigger.press('Enter');
+  await expect(popup.locator('.flashcard-container.text-based .quiz-text').first()).toBeVisible({ timeout: 60000 });
+  await expect(assets).toHaveCount(0);
+  expect(await page.evaluate(() => window.llToolsFlashcardsData.quiz_mode)).toBe('practice');
+  expect(errors).toHaveLength(1);
+});
+
 function writeAscii(buffer, offset, value) {
   buffer.write(value, offset, value.length, 'ascii');
 }
@@ -61,6 +144,12 @@ test('quiz popup keeps text translation answer options from a paged launch card'
     });
   });
 
+  const startupAssets = [];
+  page.on('request', (request) => {
+    if (/\/(?:js\/flashcard-widget\/|css\/flashcard\/|media\/(?:right|wrong)-answer\.mp3)/.test(request.url())) {
+      startupAssets.push(request.url());
+    }
+  });
   await page.goto(fixture.pagePath, { waitUntil: 'domcontentloaded' });
 
   const trigger = page.locator('.ll-quiz-page-trigger').filter({
@@ -75,6 +164,8 @@ test('quiz popup keeps text translation answer options from a paged launch card'
     null,
     { timeout: 60000 }
   );
+  expect(startupAssets).toEqual([]);
+  await expect(page.locator('template[data-ll-quiz-assets]')).toHaveCount(1);
 
   const triggerData = await trigger.evaluate((el) => ({
     mode: el.getAttribute('data-mode') || '',
@@ -105,6 +196,14 @@ test('quiz popup keeps text translation answer options from a paged launch card'
     });
   }, fixture.categoryName);
 
+  const blockedAsset = '**/flashcard-widget/main.js*';
+  await page.route(blockedAsset, (route) => route.abort());
+  await trigger.press('Space');
+  const recovery = page.locator('.ll-quiz-grid-load-status');
+  const retry = recovery.locator('.ll-quiz-pages-catalog-retry');
+  await expect(retry).toBeVisible();
+  await expect(recovery.getByRole('link')).toHaveAttribute('href', await trigger.getAttribute('href'));
+  await page.unroute(blockedAsset);
   const wordsResponsePromise = page.waitForResponse((response) => {
     if (!response.url().includes('/wp-admin/admin-ajax.php')) {
       return false;
@@ -117,7 +216,7 @@ test('quiz popup keeps text translation answer options from a paged launch card'
       && postData.includes('option_type=text_translation');
   }, { timeout: 90000 });
 
-  await trigger.click({ force: true });
+  await retry.click();
 
   const popup = page.locator('#ll-tools-flashcard-quiz-popup');
   await expect(popup).toBeVisible({ timeout: 60000 });

@@ -11,10 +11,31 @@ import {
   validateArchiveEntries,
   validateArchiveFileSize,
   prepareBundle,
+  repairOfflineShellIndexHtml,
 } from '../scripts/prepare-bundle.mjs';
-import { resolveAndroidPackageConfig } from '../scripts/build-apk.mjs';
+import { resolveAndroidPackageConfig, writeAndroidAppProperties } from '../scripts/build-apk.mjs';
 import { applyBundledAppIcon, resolvePreparedIcon } from '../scripts/apply-app-icon.mjs';
 import { readTrainingBundleData } from '../scripts/inject-stt-bundle.mjs';
+
+test('older exported shells initialize widget settings before the first widget and keep one initializer across rebuilds', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'll-tools-old-shell-'));
+  t.after(() => fs.removeSync(dir));
+  const input = path.join(dir, 'input');
+  const dataTag = '<script src="./data/offline-data.js"></script>';
+  const widgetTag = '<script src="./plugin/js/flashcard-widget/options.js"></script>';
+  const html = dataTag + '\n' + widgetTag;
+  fs.outputJsonSync(path.join(input, 'bundle-manifest.json'), { app: { name: 'Fixture' } });
+  fs.outputFileSync(path.join(input, 'www/index.html'), html);
+  const state = prepareBundle(input, { rootDir: path.join(dir, 'builder') });
+  const staged = path.join(state.webRoot, 'index.html');
+  const repaired = fs.readFileSync(staged, 'utf8');
+  assert.equal(fs.readFileSync(path.join(input, 'www/index.html'), 'utf8'), html);
+  const initialization = repaired.slice(dataTag.length, repaired.indexOf(widgetTag));
+  assert.match(initialization, /window\.llToolsFlashcardsData = window\.llToolsOfflineData\.flashcards/);
+  assert.match(initialization, /window\.llToolsFlashcardsMessages = window\.llToolsOfflineData\.messages/);
+  repairOfflineShellIndexHtml(state.webRoot);
+  assert.equal(fs.readFileSync(staged, 'utf8'), repaired);
+});
 
 test('persistent Capacitor config excludes release signing secrets', () => {
   const previous = {
@@ -63,6 +84,50 @@ test('Android package identity and version come from the bundle manifest', () =>
     versionCode: 42,
     versionName: '6.8.1'
   });
+});
+
+test('older manifests produce the same buildable package ID in Capacitor and Gradle', () => {
+  for (const [input, expected] of [
+    ['org.example.quiz_2', 'org.example.quiz_2'],
+    ['org._test.2', 'org.app_test.app2'],
+    ['single', 'com.lltools.offline.single'],
+    ['', 'com.lltools.offline.app'],
+  ]) {
+    const manifest = { android: { appId: input } };
+    assert.equal(buildCapacitorConfig(manifest).appId, expected);
+    assert.equal(resolveAndroidPackageConfig(manifest).applicationId, expected);
+  }
+});
+
+test('an invalid archive version leaves the previous prepared bundle available', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'll-tools-version-'));
+  t.after(() => fs.removeSync(root));
+  const input = path.join(root, 'input');
+  const builder = path.join(root, 'builder');
+  const manifestPath = path.join(input, 'bundle-manifest.json');
+  fs.outputFileSync(path.join(input, 'www/index.html'), 'previous version');
+  fs.outputJsonSync(manifestPath, { app: { versionCode: '002147483647' } });
+  const previous = prepareBundle(input, { rootDir: builder });
+  assert.equal(resolveAndroidPackageConfig(previous.manifest).versionCode, 2147483647);
+  const archivePath = path.join(root, 'previously-exported.zip');
+  for (const value of [0, '12oops', '1.5', '1e3', 2147483648, [42]]) {
+    const archive = new AdmZip();
+    archive.addFile('bundle-manifest.json', Buffer.from(JSON.stringify({ app: { versionCode: value } })));
+    archive.addFile('www/index.html', Buffer.from('invalid version'));
+    archive.writeZip(archivePath);
+    assert.throws(() => prepareBundle(archivePath, { rootDir: builder }), /versionCode/);
+    assert.equal(fs.readFileSync(path.join(previous.webRoot, 'index.html'), 'utf8'), 'previous version');
+    assert.equal(fs.readJsonSync(path.join(builder, 'workspace/bundle-state.json')).manifest.app.versionCode, '002147483647');
+  }
+});
+
+test('Gradle version names round-trip through ISO-8859-1 Java property streams', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'll-tools-gradle-'));
+  t.after(() => fs.removeSync(root));
+  const destination = path.join(root, 'android.properties');
+  writeAndroidAppProperties({ manifest: { app: { versionName: 'gün 🌍\\q:2\nv' } } }, destination);
+  const properties = fs.readFileSync(destination, 'latin1');
+  assert.equal(properties.split('\n')[2], String.raw`versionName=g\u00fcn \ud83c\udf0d\\q\:2\u000av`);
 });
 
 test('prepared icon resolver rejects paths outside the bundle', () => {

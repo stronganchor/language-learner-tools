@@ -648,11 +648,12 @@ function ll_tools_handle_split_word_save() {
  * @return int|WP_Error
  */
 function ll_tools_create_split_word_clone($source_word, $new_title) {
-    $new_word_id = wp_insert_post([
+    $new_word_id = wp_insert_post(wp_slash([
         'post_type'      => 'words',
         'post_title'     => $new_title,
         'post_content'   => (string) $source_word->post_content,
         'post_excerpt'   => (string) $source_word->post_excerpt,
+        'post_password'  => (string) $source_word->post_password,
         'post_status'    => 'draft',
         'post_author'    => (int) $source_word->post_author,
         'comment_status' => (string) $source_word->comment_status,
@@ -661,7 +662,7 @@ function ll_tools_create_split_word_clone($source_word, $new_title) {
         'meta_input'     => [
             '_ll_skip_audio_requirement_once' => '1',
         ],
-    ], true);
+    ]), true);
 
     if (is_wp_error($new_word_id) || !$new_word_id) {
         return is_wp_error($new_word_id)
@@ -722,7 +723,7 @@ function ll_tools_copy_split_word_meta($source_word_id, $target_word_id) {
         }
 
         foreach ((array) $values as $value) {
-            add_post_meta((int) $target_word_id, (string) $meta_key, maybe_unserialize($value));
+            add_post_meta((int) $target_word_id, (string) $meta_key, wp_slash(maybe_unserialize($value)));
         }
     }
 }
