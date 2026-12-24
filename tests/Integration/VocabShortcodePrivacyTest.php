@@ -196,6 +196,174 @@ final class VocabShortcodePrivacyTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_scoped_grid_visibility_failures_are_incomplete_and_retry_without_caching_empty_output(): void
+    {
+        global $wpdb;
+        foreach (['wordset', 'word-category'] as $taxonomy) {
+            [$wordId, , $wordsetId, $categoryId, $title] = $this->createWordFixture();
+            $termId = $taxonomy === 'wordset' ? $wordsetId : $categoryId;
+            $metaKey = $taxonomy === 'wordset' ? LL_TOOLS_WORDSET_VISIBILITY_META_KEY : LL_TOOLS_CATEGORY_VISIBILITY_META_KEY;
+            $fault = static function ($check, int $objectId, string $key) use ($termId, $metaKey, $wpdb) {
+                if ($objectId === $termId && $key === $metaKey) {
+                    $wpdb->last_error = 'privacy-test-scoped-visibility-unavailable';
+                    return ['public'];
+                }
+                return $check;
+            };
+            $statuses = [];
+            $noCacheCalls = 0;
+            $observeStatus = static function (string $header, int $code) use (&$statuses): string {
+                $statuses[] = $code;
+                return $header;
+            };
+            $observeNoCache = static function (array $headers) use (&$noCacheCalls): array {
+                $noCacheCalls++;
+                return $headers;
+            };
+            $atts = [
+                'word_ids' => (string) $wordId,
+                'wordset' => (string) $wordsetId,
+                'category' => (string) $categoryId,
+            ];
+            add_filter('get_term_metadata', $fault, 10, 3);
+            add_filter('status_header', $observeStatus, 10, 2);
+            add_filter('nocache_headers', $observeNoCache);
+            try {
+                $context = ll_tools_word_grid_resolve_context($atts);
+                $this->assertFalse($context['access_complete'], $taxonomy);
+                $this->assertTrue($context['access_denied'], $taxonomy);
+                $complete = true;
+                $this->assertSame('', ll_tools_word_grid_shortcode($atts, null, 'word_grid', $complete));
+                $this->assertFalse($complete, $taxonomy . ' read failure is not a completed empty grid.');
+                $this->assertContains(503, $statuses);
+                $this->assertGreaterThan(0, $noCacheCalls);
+                $orderKey = 'privacy-order-' . $wordId;
+                $order = ll_tools_vocab_lesson_grid_advance_order_state(
+                    $orderKey,
+                    0,
+                    get_term($wordsetId, 'wordset'),
+                    get_term($categoryId, 'word-category')
+                );
+                $this->assertWPError($order);
+                $this->assertSame('visibility_unavailable', $order->get_error_code());
+                $this->assertNull(ll_tools_vocab_lesson_grid_order_state_get($orderKey), 'An incomplete scope must not advance or publish its order checkpoint.');
+            } finally {
+                remove_filter('get_term_metadata', $fault, 10);
+                remove_filter('status_header', $observeStatus, 10);
+                remove_filter('nocache_headers', $observeNoCache);
+                $wpdb->last_error = '';
+            }
+            $this->completeLlToolsSimulatedRequest();
+            $complete = false;
+            $this->assertStringContainsString($title, ll_tools_word_grid_shortcode($atts, null, 'word_grid', $complete));
+            $this->assertTrue($complete, $taxonomy . ' retries the same scope after its source recovers.');
+        }
+    }
+
+    public function test_incomplete_visibility_response_overrides_cacheable_or_legacy_headers(): void
+    {
+        $legacyHeaders = static function (array $headers): array {
+            $headers['Cache-Control'] = 'public, max-age=600';
+            $headers['Last-Modified'] = 'Wed, 21 Oct 2015 07:28:00 GMT';
+            return $headers;
+        };
+        add_filter('nocache_headers', $legacyHeaders);
+        try {
+            $headers = ll_tools_vocab_visibility_incomplete_response_headers();
+        } finally {
+            remove_filter('nocache_headers', $legacyHeaders);
+        }
+        $this->assertStringContainsString('no-store', $headers['Cache-Control']);
+        $this->assertStringContainsString('private', $headers['Cache-Control']);
+        $this->assertStringNotContainsString('public', $headers['Cache-Control']);
+        $this->assertArrayNotHasKey('Last-Modified', $headers);
+        $this->assertArrayHasKey('Expires', $headers);
+    }
+
+    public function test_audio_visibility_failures_are_uncacheable_for_word_and_exact_recording_selectors(): void
+    {
+        global $wpdb;
+        foreach (['wordset', 'word-category'] as $taxonomy) {
+            [$wordId, $audioId, $wordsetId, $categoryId] = $this->createWordFixture();
+            $termId = $taxonomy === 'wordset' ? $wordsetId : $categoryId;
+            $metaKey = $taxonomy === 'wordset' ? LL_TOOLS_WORDSET_VISIBILITY_META_KEY : LL_TOOLS_CATEGORY_VISIBILITY_META_KEY;
+            $fault = static function ($check, int $objectId, string $key) use ($termId, $metaKey, $wpdb) {
+                if ($objectId === $termId && $key === $metaKey) {
+                    $wpdb->last_error = 'privacy-test-audio-visibility-unavailable';
+                    return ['public'];
+                }
+                return $check;
+            };
+            foreach ([['id' => $wordId], ['word_audio_id' => $audioId]] as $atts) {
+                $statuses = [];
+                $noCacheCalls = 0;
+                $observeStatus = static function (string $header, int $code) use (&$statuses): string {
+                    $statuses[] = $code;
+                    return $header;
+                };
+                $observeNoCache = static function (array $headers) use (&$noCacheCalls): array {
+                    $noCacheCalls++;
+                    return $headers;
+                };
+                add_filter('get_term_metadata', $fault, 10, 3);
+                add_filter('status_header', $observeStatus, 10, 2);
+                add_filter('nocache_headers', $observeNoCache);
+                try {
+                    $context = ll_word_audio_extract_context($atts, 'Unmatched public label');
+                    $this->assertFalse($context['visibility_complete']);
+                    $this->assertNull($context['word_post']);
+                    $this->assertSame('Unmatched public label', ll_word_audio_shortcode($atts, 'Unmatched public label'));
+                    $this->assertContains(503, $statuses);
+                    $this->assertGreaterThan(0, $noCacheCalls);
+                } finally {
+                    remove_filter('get_term_metadata', $fault, 10);
+                    remove_filter('status_header', $observeStatus, 10);
+                    remove_filter('nocache_headers', $observeNoCache);
+                    $wpdb->last_error = '';
+                }
+                $this->completeLlToolsSimulatedRequest();
+                $context = ll_word_audio_extract_context($atts, 'Unmatched public label');
+                $this->assertTrue($context['visibility_complete']);
+                $this->assertSame($wordId, (int) $context['word_post']->ID);
+                $this->assertStringContainsString('ll-word-audio__button', ll_word_audio_shortcode($atts, 'Unmatched public label'));
+            }
+        }
+    }
+
+    public function test_known_private_denials_remain_complete_without_retryable_failure_status(): void
+    {
+        foreach (['wordset', 'word-category'] as $taxonomy) {
+            [$wordId, , $wordsetId, $categoryId] = $this->createWordFixture();
+            update_term_meta(
+                $taxonomy === 'wordset' ? $wordsetId : $categoryId,
+                $taxonomy === 'wordset' ? LL_TOOLS_WORDSET_VISIBILITY_META_KEY : LL_TOOLS_CATEGORY_VISIBILITY_META_KEY,
+                'private'
+            );
+            $this->completeLlToolsSimulatedRequest();
+            $statuses = [];
+            $observeStatus = static function (string $header, int $code) use (&$statuses): string {
+                $statuses[] = $code;
+                return $header;
+            };
+            add_filter('status_header', $observeStatus, 10, 2);
+            try {
+                $complete = false;
+                $this->assertSame('', ll_tools_word_grid_shortcode([
+                    'word_ids' => (string) $wordId,
+                    'wordset' => (string) $wordsetId,
+                    'category' => (string) $categoryId,
+                ], null, 'word_grid', $complete));
+                $this->assertTrue($complete);
+                $context = ll_word_audio_extract_context(['id' => $wordId], 'Public label');
+                $this->assertTrue($context['visibility_complete']);
+                $this->assertSame('Public label', ll_word_audio_shortcode(['id' => $wordId], 'Public label'));
+                $this->assertNotContains(503, $statuses);
+            } finally {
+                remove_filter('status_header', $observeStatus, 10);
+            }
+        }
+    }
+
     public function test_bulk_visibility_reads_one_relationship_batch_for_selected_words(): void
     {
         $posts = [];

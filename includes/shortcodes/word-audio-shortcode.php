@@ -19,7 +19,7 @@ function ll_word_audio_shortcode($atts = [], $content = null) {
     $host_post_id = ll_word_audio_get_host_post_id();
 
     // Ensure content is not empty
-    if (empty($content)) {
+    if ($content === null || $content === '') {
         return '';
     }
 
@@ -29,6 +29,10 @@ function ll_word_audio_shortcode($atts = [], $content = null) {
     ll_enqueue_word_audio_js();
 
     $context = ll_word_audio_extract_context($atts, $content);
+    if (empty($context['visibility_complete'])) {
+        ll_tools_mark_vocab_visibility_response_incomplete();
+        return do_shortcode($context['original_content']);
+    }
     $attributes = $context['attributes'];
     $original_content = $context['original_content'];
     $has_parenthesis = $context['has_parenthesis'];
@@ -95,7 +99,7 @@ function ll_word_audio_shortcode($atts = [], $content = null) {
         }
     }
     $output .= $caption;
-    if (!empty($english_meaning)) {
+    if (is_string($english_meaning) && $english_meaning !== '') {
         $output .= ' (' . esc_html($english_meaning) . ')';
     }
     $output .= '</span>';
@@ -116,6 +120,7 @@ add_shortcode('word_audio', 'll_word_audio_shortcode');
  *     @type string      $normalized_content Content normalized for lookups.
  *     @type WP_Post|false|null $word_post  Matched word post (if any).
  *     @type string      $audio_file        Audio file meta value (if any).
+ *     @type bool        $visibility_complete False after an uncertain privacy read.
  * }
  */
 function ll_word_audio_extract_context($atts, $content) {
@@ -152,12 +157,14 @@ function ll_word_audio_extract_context($atts, $content) {
         $word_post = ll_find_post_by_exact_title($normalized_content, 'words', $lookup_statuses);
     }
 
-    if (!ll_word_audio_can_render_word_post($word_post)) {
+    $visibility_complete = true;
+    if (!ll_word_audio_can_render_word_post($word_post, $visibility_complete)) {
         $word_post = null;
     }
 
     if (
-        !$word_post
+        $visibility_complete
+        && !$word_post
         && $attributes['word_audio_id'] > 0
         && function_exists('ll_get_word_audio_post')
     ) {
@@ -167,7 +174,7 @@ function ll_word_audio_extract_context($atts, $content) {
 
         if ($selected_audio_post instanceof WP_Post && (int) $selected_audio_post->post_parent > 0) {
             $parent_word_post = get_post((int) $selected_audio_post->post_parent);
-            if (ll_word_audio_can_render_word_post($parent_word_post)) {
+            if (ll_word_audio_can_render_word_post($parent_word_post, $visibility_complete)) {
                 $word_post = $parent_word_post;
             }
         }
@@ -189,6 +196,7 @@ function ll_word_audio_extract_context($atts, $content) {
         'normalized_content' => $normalized_content,
         'word_post' => $word_post,
         'audio_file' => $audio_file,
+        'visibility_complete' => $visibility_complete,
     );
 }
 
@@ -200,14 +208,15 @@ function ll_word_audio_get_lookup_statuses(): array {
     return array('publish');
 }
 
-function ll_word_audio_can_render_word_post($word_post): bool {
+function ll_word_audio_can_render_word_post($word_post, ?bool &$complete = null): bool {
+    $complete = true;
     if (!($word_post instanceof WP_Post) || $word_post->post_type !== 'words') {
         return false;
     }
 
     if ($word_post->post_status === 'publish') {
         return !function_exists('ll_tools_user_can_view_vocab_post')
-            || ll_tools_user_can_view_vocab_post($word_post);
+            || ll_tools_user_can_view_vocab_post($word_post, 0, $complete);
     }
 
     return current_user_can('edit_post', (int) $word_post->ID);

@@ -80,3 +80,28 @@ function ll_tools_with_complete_source_reads(callable $read, callable $on_failur
     if ($exception) { throw $exception; }
     return $result;
 }
+
+/** A failed WordPress lazy-load may install empty metadata for several terms at once. */
+function ll_tools_get_checked_term_meta(int $term_id, string $key, ?bool &$complete = null) {
+    $complete = true;
+    return ll_tools_with_complete_source_reads(
+        static function () use ($term_id, $key) { return get_term_meta($term_id, $key, true); },
+        static function () use (&$complete) { $complete = false; return ''; }
+    );
+}
+
+/** Resolve a display name or slug without keeping a failed term query as a negative lookup. */
+function ll_tools_find_term_by_slug_or_name(string $value, string $taxonomy, ?bool &$complete = null): ?WP_Term {
+    $complete = true;
+    return ll_tools_with_complete_source_reads(
+        static function () use ($value, $taxonomy): ?WP_Term {
+            global $wpdb;
+            $term = get_term_by('slug', sanitize_title($value), $taxonomy);
+            if (!($term instanceof WP_Term) && $wpdb->last_error === '') {
+                $term = get_term_by('name', $value, $taxonomy);
+            }
+            return ($term instanceof WP_Term) ? $term : null;
+        },
+        static function () use (&$complete) { $complete = false; return null; }
+    );
+}

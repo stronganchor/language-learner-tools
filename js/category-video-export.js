@@ -5,10 +5,10 @@
     if (!root || !config) return;
     const strings = config.strings;
     const el = (id) => document.getElementById('ll-video-' + id);
-    const maxItems = Math.min(30, Number(config.maxItems) || 30);
-    let items = [], skippedCount = 0, selected = new Set(), cursor = 0;
-    const wordRows = new Map();
+    const maxItems = Math.max(1, Math.min(30, Math.trunc(Number(config.maxItems)) || 30));
+    let items = [], skipped = [], selected = new Set(), cursor = 0, hasMore = false;
     let renderer = null, prepared = null, operation = null, outputUrl = '';
+    const wordCheckboxes = new Map();
     let sourcesFailed = false;
     const format = (text, ...values) => String(text || '').replace(/%(?:(\d+)\$)?[ds]/g, (_, index) => String(values[index ? Number(index) - 1 : 0] ?? ''));
     const durationText = (seconds) => Math.floor(Math.ceil(seconds) / 60) + ':' + String(Math.ceil(seconds) % 60).padStart(2, '0');
@@ -19,7 +19,7 @@
         el('status').classList.toggle('is-error', error);
     }
     function errorText(error) {
-        let message = strings.errors[error.code] || error.message || strings.requestError;
+        let message = strings.errors[error.code] || (error.llToolsUserMessage && error.message) || strings.requestError;
         if (error.name === 'AbortError' || error.code === 'canceled') message = strings.canceled;
         return error.itemText ? error.itemText + ': ' + message : message;
     }
@@ -29,17 +29,13 @@
         el('category').disabled = busy || !el('wordset').value || el('category').options.length < 2;
         el('speaker').disabled = busy || !el('category').value || !el('speaker').options.length;
         el('load').disabled = busy || !el('category').value;
-        el('more').disabled = busy;
         el('settings').disabled = busy;
-        el('select-all').disabled = busy;
-        el('select-none').disabled = busy;
         el('prepare').disabled = busy || !selected.size;
         el('play').disabled = busy || !prepared;
         el('record').disabled = busy || !prepared;
         el('stop').hidden = !busy;
         el('retry-sources').hidden = !sourcesFailed;
         el('retry-sources').disabled = busy;
-        el('word-controls').disabled = busy;
         el('count').textContent = format(strings.selection, selected.size, items.length);
     }
     function clearResult() {
@@ -56,29 +52,30 @@
         if (renderer) renderer.dispose();
         renderer = null;
         prepared = null;
+        if (outputUrl) el('result-note').hidden = false;
         const canvas = el('canvas');
         canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
         refreshControls();
     }
     function resetWords() {
         invalidate();
-        items = []; skippedCount = 0; selected.clear(); cursor = 0;
-        wordRows.clear();
-        el('words').replaceChildren();
-        el('skipped').querySelector('ul').replaceChildren();
+        items = []; skipped = []; selected.clear(); cursor = 0; hasMore = false;
         el('word-section').hidden = true;
-        refreshControls();
+        renderWords({ reset: true });
     }
     async function run(work) {
         if (operation) return;
         const owner = new AbortController();
         operation = owner;
+        // Native fieldset disabling also covers the next page as it is appended.
+        el('word-section').disabled = true;
         refreshControls();
         try { await work(owner.signal); }
         catch (error) { status(errorText(error), error.name !== 'AbortError' && error.code !== 'canceled'); }
         finally {
             if (operation === owner) {
                 operation = null;
+                el('word-section').disabled = false;
                 el('progress').hidden = true;
                 refreshControls();
             }
@@ -89,27 +86,25 @@
         const abort = () => timeout.abort();
         signal.addEventListener('abort', abort, { once: true });
         const timer = setTimeout(abort, 30000);
-        let response, result;
         try {
             if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
-            response = await fetch(config.ajaxUrl, {
+            const response = await fetch(config.ajaxUrl, {
                 method: 'POST', credentials: 'same-origin', signal: timeout.signal,
                 body: new URLSearchParams(Object.assign({ action, nonce: config.nonce }, fields))
             });
-            result = await response.json();
+            const result = await response.json();
+            if (!response.ok || !result || !result.success) {
+                const message = result && result.data && typeof result.data.message === 'string' && result.data.message;
+                throw Object.assign(new Error(message || strings.requestError), { llToolsUserMessage: true });
+            }
+            return result.data;
         } catch (error) {
-            if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
-            throw new Error(strings.requestError);
+            if (timeout.signal.aborted && !signal.aborted) throw new Error(strings.requestError);
+            throw error;
         } finally {
             clearTimeout(timer);
             signal.removeEventListener('abort', abort);
         }
-        if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
-        if (!response.ok || !result?.success || !result.data || typeof result.data !== 'object') {
-            const message = result?.data?.message;
-            throw new Error(typeof message === 'string' && message ? message : strings.requestError);
-        }
-        return result.data;
     }
     async function sourceRows(key, fields, signal) {
         let after = 0;
@@ -122,7 +117,7 @@
             if (!(Number(result.next_cursor) > after)) throw new Error(strings.requestError);
             after = Number(result.next_cursor);
         }
-        throw new Error(strings.sourceLimit);
+        throw Object.assign(new Error(strings.sourceLimit), { llToolsUserMessage: true });
     }
     function choices(target, rows, placeholder) {
         const select = el(target);
@@ -161,100 +156,110 @@
             status(strings.chooseWords);
         } catch (error) { sourcesFailed = true; throw error; }
     }
-    function appendWord(item, fragment) {
-        const row = document.createElement('li');
-        row.className = 'll-video-word';
-        const label = document.createElement('label');
-        const checkbox = document.createElement('input');
-        checkbox.type = 'checkbox';
-        checkbox.checked = selected.has(item.id);
-        checkbox.addEventListener('change', () => {
-            if (checkbox.checked && selected.size >= maxItems) {
-                checkbox.checked = false; status(strings.limit, true); return;
-            }
-            if (checkbox.checked) selected.add(item.id); else selected.delete(item.id);
-            invalidate(); status(strings.changed);
-        });
-        const image = document.createElement('img');
-        image.src = item.image_url; image.alt = ''; image.loading = 'lazy';
-        const text = document.createElement('span'); text.className = 'll-video-word-text';
-        const strong = document.createElement('strong'); strong.textContent = item.text;
-        text.append(strong);
-        if (item.translation && item.translation !== item.text) {
-            const translation = document.createElement('small'); translation.textContent = item.translation; text.append(translation);
+    function renderWords(options = {}) {
+        const list = el('words');
+        const skippedList = el('skipped').querySelector('ul');
+        if (options.reset) {
+            list.replaceChildren();
+            skippedList.replaceChildren();
+            wordCheckboxes.clear();
         }
-        label.append(checkbox, image, text);
-        const controls = document.createElement('div'); controls.className = 'll-video-word-controls';
-        [[-1, '↑', strings.moveUp], [1, '↓', strings.moveDown]].forEach(([direction, icon, title]) => {
-            const button = document.createElement('button');
-            button.type = 'button'; button.className = 'button'; button.textContent = icon;
-            button.title = title; button.setAttribute('aria-label', title + ': ' + item.text);
-            button.addEventListener('click', () => {
-                const index = items.indexOf(item);
-                const next = index + direction;
-                if (index < 0 || next < 0 || next >= items.length) return;
-                [items[index], items[next]] = [items[next], items[index]];
-                if (direction < 0) row.previousElementSibling.before(row);
-                else row.nextElementSibling.after(row);
-                invalidate(); status(strings.changed);
-                button.focus();
-            });
-            controls.append(button);
-        });
-        row.append(label, controls);
-        fragment.append(row);
-        wordRows.set(item.id, checkbox);
-    }
-    function changeSelection(next) {
-        for (const id of selected) {
-            if (!next.has(id)) wordRows.get(id).checked = false;
-        }
-        for (const id of next) {
-            if (!selected.has(id)) wordRows.get(id).checked = true;
-        }
-        selected = next;
-        invalidate();
-        status(strings.changed);
-    }
-    async function loadWords(signal, append) {
-        status(strings.loading);
-        const after = append ? cursor : 0;
-        const result = await request('ll_tools_category_video_items', {
-            wordset_id: el('wordset').value, category_id: el('category').value,
-            speaker_id: el('speaker').value || 0, cursor: after
-        }, signal);
-        const next = Number(result.next_cursor);
-        if (!Array.isArray(result.items) || !Array.isArray(result.skipped) || !Number.isSafeInteger(next)
-            || next < after || (result.has_more && next === after)) {
-            throw new Error(strings.requestError);
-        }
-
-        if (!append) resetWords();
-        else invalidate();
         const fragment = document.createDocumentFragment();
-        for (const item of result.items) {
-            if (wordRows.has(item.id)) continue;
-            items.push(item);
-            if (selected.size < maxItems) selected.add(item.id);
-            appendWord(item, fragment);
-        }
-        el('words').append(fragment);
+        items.slice(options.appendFrom || 0).forEach((item) => {
+            const row = document.createElement('li');
+            row.className = 'll-video-word';
+            const label = document.createElement('label');
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox'; checkbox.checked = selected.has(item.id);
+            checkbox.addEventListener('change', () => {
+                if (checkbox.checked && selected.size >= maxItems) {
+                    checkbox.checked = false; status(strings.limit, true); return;
+                }
+                if (checkbox.checked) selected.add(item.id); else selected.delete(item.id);
+                invalidate(); status(strings.changed);
+            });
+            const image = document.createElement('img');
+            image.src = item.image_url; image.alt = ''; image.loading = 'lazy';
+            const text = document.createElement('span'); text.className = 'll-video-word-text';
+            const strong = document.createElement('strong'); strong.textContent = item.text;
+            text.append(strong);
+            if (item.translation && item.translation !== item.text) {
+                const translation = document.createElement('small'); translation.textContent = item.translation; text.append(translation);
+            }
+            label.append(checkbox, image, text);
+            const controls = document.createElement('div'); controls.className = 'll-video-word-controls';
+            [[-1, '↑', strings.moveUp], [1, '↓', strings.moveDown]].forEach(([direction, icon, title]) => {
+                const button = document.createElement('button');
+                button.type = 'button'; button.className = 'button'; button.textContent = icon;
+                button.title = title; button.setAttribute('aria-label', title + ': ' + item.text);
+                button.addEventListener('click', () => {
+                    const index = items.indexOf(item);
+                    const next = index + direction;
+                    if (next < 0 || next >= items.length) return;
+                    [items[index], items[next]] = [items[next], items[index]];
+                    if (direction < 0) list.insertBefore(row, list.children[next]);
+                    else list.insertBefore(list.children[next], row);
+                    invalidate(); status(strings.changed);
+                    button.focus();
+                });
+                controls.append(button);
+            });
+            row.append(label, controls); fragment.append(row);
+            wordCheckboxes.set(item.id, checkbox);
+        });
+        list.append(fragment);
         const skipBox = el('skipped');
-        const skipped = document.createDocumentFragment();
-        for (const item of result.skipped) {
+        skipBox.hidden = !skipped.length;
+        skipBox.querySelector('summary').textContent = format(strings.skipped, skipped.length);
+        const skippedFragment = document.createDocumentFragment();
+        skipped.slice(options.skippedFrom || 0).forEach((item) => {
             const li = document.createElement('li');
             li.textContent = (item.text || String(item.id)) + ' — ' + (strings.skipReasons[item.reason] || strings.skipReasons.unavailable);
-            skipped.append(li);
-        }
-        skipBox.querySelector('ul').append(skipped);
-        skippedCount += result.skipped.length;
-        skipBox.hidden = !skippedCount;
-        skipBox.querySelector('summary').textContent = format(strings.skipped, skippedCount);
-        cursor = next;
-        el('more').hidden = !result.has_more;
-        el('page-status').textContent = result.has_more ? strings.more : strings.complete;
-        el('word-section').hidden = false;
+            skippedFragment.append(li);
+        });
+        skippedList.append(skippedFragment);
+        el('more').hidden = !hasMore;
+        el('page-status').textContent = hasMore ? strings.more : strings.complete;
         refreshControls();
+    }
+
+    function replaceSelection(next) {
+        for (const id of selected) {
+            if (!next.has(id)) wordCheckboxes.get(id).checked = false;
+        }
+        for (const id of next) {
+            if (!selected.has(id)) wordCheckboxes.get(id).checked = true;
+        }
+        selected = next;
+        invalidate(); status(strings.changed);
+    }
+
+    async function loadWords(signal, append) {
+        status(strings.loading);
+        const requestedCursor = append ? cursor : 0;
+        const result = await request('ll_tools_category_video_items', {
+            wordset_id: el('wordset').value, category_id: el('category').value,
+            speaker_id: el('speaker').value || 0, cursor: requestedCursor
+        }, signal);
+        if (!Array.isArray(result.items) || !Array.isArray(result.skipped)) throw new Error(strings.requestError);
+        const next = Number(result.next_cursor);
+        if (result.has_more && !(next > requestedCursor)) throw new Error(strings.requestError);
+        if (!append) resetWords();
+        const previousSelectedCount = selected.size;
+        const existing = new Set();
+        const appendFrom = items.length;
+        const skippedFrom = skipped.length;
+        result.items.forEach((item) => {
+            if (wordCheckboxes.has(item.id) || existing.has(item.id)) return;
+            items.push(item); existing.add(item.id);
+            if (selected.size < maxItems) selected.add(item.id);
+        });
+        skipped.push(...result.skipped);
+        cursor = next;
+        hasMore = !!result.has_more;
+        if (append && selected.size !== previousSelectedCount) invalidate();
+        el('word-section').hidden = false;
+        renderWords({ appendFrom, skippedFrom });
         status(items.length ? strings.chooseWords : strings.empty);
     }
     function options() {
@@ -285,8 +290,8 @@
     el('retry-sources').addEventListener('click', () => run(el('category').value ? loadSpeakers : el('wordset').value ? loadCategories : loadWordsets));
     el('load').addEventListener('click', () => run((signal) => loadWords(signal, false)));
     el('more').addEventListener('click', () => run((signal) => loadWords(signal, true)));
-    el('select-all').addEventListener('click', () => changeSelection(new Set(items.slice(0, maxItems).map((item) => item.id))));
-    el('select-none').addEventListener('click', () => changeSelection(new Set()));
+    el('select-all').addEventListener('click', () => replaceSelection(new Set(items.slice(0, maxItems).map((item) => item.id))));
+    el('select-none').addEventListener('click', () => replaceSelection(new Set()));
     el('settings').addEventListener('input', () => { invalidate(); status(strings.changed); });
     el('prepare').addEventListener('click', () => run(async (signal) => {
         invalidate();
@@ -296,20 +301,45 @@
     }));
     async function play(signal, record) {
         if (!renderer || !prepared) throw Object.assign(new Error(), { code: 'not_prepared' });
+        // Capture labels before the asynchronous render. Completed output keeps
+        // its own selection/settings even after the author starts another draft.
+        const snapshot = record ? captureResultSettings() : [];
+        if (record) el('result').querySelector('video').pause();
         const result = await renderer.play({ record, signal });
         if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
         if (record) {
-            const nextUrl = URL.createObjectURL(result.blob);
+            const replacementUrl = URL.createObjectURL(result.blob);
             clearResult();
-            outputUrl = nextUrl;
+            outputUrl = replacementUrl;
             el('result').querySelector('video').src = outputUrl;
             const download = el('download');
             download.href = outputUrl;
             download.download = 'category-' + el('category').value + '-video.' + result.extension;
             download.textContent = format(strings.download, result.extension.toUpperCase());
+            el('result-settings').replaceChildren(...snapshot);
+            el('result-note').hidden = true;
             el('result').hidden = false;
             status(strings.finished);
         } else status(format(strings.ready, prepared.itemCount, durationText(prepared.duration)));
+    }
+    function captureResultSettings() {
+        const paragraphs = [];
+        ['wordset', 'category', 'speaker', 'title', 'layout', 'repeats', 'gap', 'recall', 'show-text'].forEach((id) => {
+            const control = el(id);
+            const label = control.closest('label');
+            if (!label) return;
+            const caption = Array.from(label.childNodes).filter((node) => node.nodeType === Node.TEXT_NODE)
+                .map((node) => node.textContent).join('').trim();
+            const value = control.type === 'checkbox' ? (control.checked ? '✓' : '—')
+                : control.selectedOptions ? control.selectedOptions[0]?.textContent || strings.allSpeakers : control.value;
+            const paragraph = document.createElement('p');
+            paragraph.textContent = caption + ': ' + value;
+            paragraphs.push(paragraph);
+        });
+        const words = document.createElement('p');
+        words.textContent = selectedItems().map((item) => item.text).join(' · ');
+        paragraphs.push(words);
+        return paragraphs;
     }
     el('play').addEventListener('click', () => run((signal) => play(signal, false)));
     el('record').addEventListener('click', () => run((signal) => play(signal, true)));
@@ -323,7 +353,7 @@
     window.addEventListener('pagehide', () => {
         if (operation) operation.abort();
         if (renderer) renderer.dispose();
-        if (outputUrl) clearResult();
+        if (outputUrl) URL.revokeObjectURL(outputUrl);
     });
     run(loadWordsets);
 }());

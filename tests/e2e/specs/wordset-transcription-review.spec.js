@@ -130,6 +130,43 @@ test('search ignores an older response and keeps current cards disabled while lo
   await expect(page.locator('[data-recording-id="90"]')).toHaveCount(0);
 });
 
+test('reloading a conflicted row disables editing until the server copy arrives', async ({ page }) => {
+  let releaseReload;
+  await setup(page, async params => {
+    if (params.action === 'll_tools_save_wordset_transcription_review') {
+      return { status: 409, body: { success: false, data: { message: 'Changed' } } };
+    }
+    if (params.recording_id) {
+      await new Promise(resolve => { releaseReload = resolve; });
+      return { recording: row() };
+    }
+    return pageData();
+  });
+  const input = page.getByLabel('Recording text', { exact: true });
+  await input.fill('Local draft');
+  await page.getByRole('button', { name: 'Reload', exact: true }).click();
+  try {
+    await expect(input).toBeDisabled({ timeout: 1500 });
+    await expect(page.getByRole('button', { name: 'ʃ', exact: true })).toBeDisabled();
+    await expect.poll(() => typeof releaseReload).toBe('function');
+  } finally {
+    if (releaseReload) releaseReload();
+  }
+  await expect(input).toHaveValue('Original text');
+  await expect(input).toBeEnabled();
+});
+
+test('an incomplete save acknowledgement cannot overwrite the typed transcription', async ({ page }) => {
+  await setup(page, async params => params.action === 'll_tools_save_wordset_transcription_review'
+    ? { recording: { recording_id: 11, revisions: {} } }
+    : pageData());
+  const input = page.getByLabel('Recording text', { exact: true });
+  await input.fill('Unconfirmed edit');
+  await expect(page.locator('.ll-transcription-review__save-status')).toHaveText(messages.saveError);
+  await expect(input).toHaveValue('Unconfirmed edit');
+  await expect(page.getByRole('button', { name: 'Reload', exact: true })).toBeEnabled();
+});
+
 test('failed refresh removes previously visible recording media and can be retried', async ({ page }) => {
   let calls = 0;
   await setup(page, async () => {
@@ -202,6 +239,7 @@ async function failNextRequest(page, action, kind) {
       window.failedRequests = (window.failedRequests || 0) + 1;
       if (kind === 'network') throw new TypeError('Failed to fetch');
       if (kind === 'json') return new Response('Unexpected <html> gateway response', { status: 200 });
+      if (kind === 'stalled_body') return { ok: true, json: () => new Promise(() => {}) };
       if (kind === 'abort') return new Promise((resolve, reject) => {
         options.signal.addEventListener('abort', () => reject(new DOMException('signal is aborted without reason', 'AbortError')));
       });
@@ -224,7 +262,7 @@ for (const kind of ['network', 'json', 'abort', 'server', 'invalid_message']) {
   });
 }
 
-for (const kind of ['network', 'json', 'abort', 'server']) {
+for (const kind of ['network', 'json', 'abort', 'stalled_body', 'server']) {
   test(`save and reload ${kind} failures keep local drafts and use localized recovery`, async ({ page }) => {
     let saves = 0;
     await setup(page, async params => {

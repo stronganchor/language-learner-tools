@@ -807,23 +807,30 @@
             const $progress = $('#ll-tools-learning-progress');
             if (!$progress.length) return;
 
-            // Calculate granular completion based on total correct answers (capped at 3 per word)
-            const priorRepetitions = completedBefore * 3;
-            const totalCorrectAnswers = Object.values(wordCorrectCounts).reduce((sum, count) => sum + Math.min(count, 3), priorRepetitions);
-            const maxPossibleAnswers = totalCount * 3;
-            const completedPercentage = maxPossibleAnswers > 0 ? Math.round((totalCorrectAnswers / maxPossibleAnswers) * 100) : 0;
+            const required = State.MIN_CORRECT_COUNT || 3;
+            const totalCorrectAnswers = Object.values(wordCorrectCounts).reduce((sum, count) => sum + Math.min(count, required), completedBefore * required);
+            const maxPossibleAnswers = totalCount * required;
+            const completedPercentage = maxPossibleAnswers > 0 ? Math.min(100, (totalCorrectAnswers / maxPossibleAnswers) * 100) : 0;
 
-            // Calculate granular introduction progress (3 repetitions per word)
-            const totalIntroductionRepetitions = Object.values(wordIntroductionProgress || {}).reduce((sum, count) => sum + Math.min(count, 3), priorRepetitions);
-            const maxPossibleIntroductions = totalCount * 3;
-            const introducedPercentage = maxPossibleIntroductions > 0 ? Math.round((totalIntroductionRepetitions / maxPossibleIntroductions) * 100) : 0;
+            const repetitions = State.AUDIO_REPETITIONS || 3;
+            const totalIntroductionRepetitions = Object.values(wordIntroductionProgress || {}).reduce((sum, count) => sum + Math.min(count, repetitions), completedBefore * repetitions);
+            const maxPossibleIntroductions = totalCount * repetitions;
+            const introducedPercentage = maxPossibleIntroductions > 0 ? (totalIntroductionRepetitions / maxPossibleIntroductions) * 100 : 0;
 
-            $progress.html(`
-                <div class="learning-progress-bar">
-                    <div class="learning-progress-fill introduced-fill" style="width: ${introducedPercentage}%"></div>
-                    <div class="learning-progress-fill completed-fill" style="width: ${completedPercentage}%"></div>
-                </div>
-            `).show();
+            if (!$progress.find('.completed-fill').length) {
+                $progress.html(`
+                    <div class="learning-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+                        <div class="learning-progress-fill introduced-fill"></div>
+                        <div class="learning-progress-fill completed-fill"></div>
+                    </div>
+                `);
+            }
+            $progress.find('.learning-progress-bar')
+                .attr('aria-label', getMessages().learningModeShort || 'Learning')
+                .attr('aria-valuenow', String(completedPercentage));
+            $progress.find('.introduced-fill').css('width', introducedPercentage + '%');
+            $progress.find('.completed-fill').css('width', completedPercentage + '%');
+            $progress.show();
         },
         updateSimpleProgress(currentCount, totalCount, options) {
             const $progress = $('#ll-tools-learning-progress');
@@ -862,7 +869,8 @@
                 .replaceAll('%1$d', String(clampedCurrent))
                 .replaceAll('%2$d', String(total));
             $bar
-                .attr('aria-valuemax', String(total || 0))
+                .attr('aria-label', opts.ariaLabel || getMessages().progressLabel || 'Progress')
+                .attr('aria-valuemax', String(total || 1))
                 .attr('aria-valuenow', String(clampedCurrent))
                 .attr('aria-valuetext', total > 0 ? progressText : '0');
 
@@ -899,4 +907,7 @@
 
     root.LLFlashcards = root.LLFlashcards || {};
     root.LLFlashcards.Dom = Dom;
+    if (typeof document !== 'undefined' && typeof document.dispatchEvent === 'function' && typeof Event === 'function') {
+        document.dispatchEvent(new Event('lltools:flashcard-dom-ready'));
+    }
 })(window, jQuery);

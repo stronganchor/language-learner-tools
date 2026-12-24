@@ -376,6 +376,12 @@ return [
                     'end' => 'data-ll-wordset-hide data-cat-id',
                 ],
                 [
+                    'name' => 'learner-hidden-category-card-controls',
+                    'symbol' => 'll_tools_wordset_page_render_category_card',
+                    'start' => 'data-ll-wordset-hidden-status',
+                    'end' => 'data-ll-wordset-hidden-toggle-label',
+                ],
+                [
                     'name' => 'category-starred-count',
                     'symbol' => 'll_tools_wordset_page_render_category_card',
                     'start' => "_n('%1\$d starred word in %2\$s'",
@@ -463,7 +469,7 @@ return [
                     'name' => 'learner-selection-localization',
                     'symbol' => 'll_tools_render_wordset_page_content',
                     'start' => "'starredWordsLabel' =>",
-                    'end' => "'hideCategoryAria' =>",
+                    'end' => "'hiddenCategoryVisible' =>",
                 ],
                 [
                     'name' => 'learner-progress-localization',
@@ -487,7 +493,7 @@ return [
                     'name' => 'learner-hidden-categories-view',
                     'symbol' => 'll_tools_render_wordset_page_content',
                     'start' => "<?php elseif (\$view === 'hidden-categories') : ?>",
-                    'end' => "__('Unhide %s'",
+                    'end' => "<?php elseif (\$view === 'settings') : ?>",
                 ],
                 [
                     'name' => 'learner-settings-login',
@@ -653,6 +659,10 @@ return [
         ['path' => 'templates/content-lesson-template.php'],
         ['path' => 'templates/flashcard-widget-template.php'],
         ['path' => 'templates/offline-app-shell-template.php'],
+        [
+            'path' => 'includes/admin/offline-app-export.php',
+            'symbols' => ['ll_tools_offline_app_get_sync_messages'],
+        ],
         ['path' => 'templates/quiz-page-template.php'],
         ['path' => 'templates/vocab-lesson-print-template.php'],
         [
@@ -672,6 +682,16 @@ return [
                     'name' => 'learner-lazy-load-state',
                     'start' => "'loading' => __('Loading lesson words...'",
                     'end' => "'retry' => __('Retry'",
+                ],
+                [
+                    'name' => 'public-wordset-back-label',
+                    'start' => '$lesson_back_label = $wordset_name',
+                    'end' => "__('Hidden Categories'",
+                ],
+                [
+                    'name' => 'learner-lesson-visibility-localization',
+                    'start' => "'hide' => __('Hide lesson'",
+                    'end' => "'error' => __('Unable to update this lesson right now.",
                 ],
                 [
                     'name' => 'public-wordset-navigation',

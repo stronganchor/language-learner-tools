@@ -39,13 +39,14 @@ final class WordGridIpaLanguageCasingTest extends LL_Tools_TestCase
         ]);
         update_term_meta($wordset_id, 'll_wordset_ipa_letter_map_case_version', 1);
 
+        $this->assertNotWPError(ll_tools_ipa_inventory_step($wordset_id));
         $map = ll_tools_word_grid_get_wordset_ipa_letter_map($wordset_id);
 
         $this->assertSame(1, (int) ($map['ı']['ɨ'] ?? 0));
         $this->assertFalse(isset($map['i']['ɨ']));
         $this->assertSame(
             LL_TOOLS_WORD_GRID_IPA_LETTER_MAP_CASE_VERSION,
-            (int) get_term_meta($wordset_id, 'll_wordset_ipa_letter_map_case_version', true)
+            (int) ll_tools_ipa_inventory_get($wordset_id)['settings']['case_version']
         );
     }
 
@@ -101,10 +102,11 @@ final class WordGridIpaLanguageCasingTest extends LL_Tools_TestCase
         $this->assertFalse(get_option(LL_TOOLS_DOTLESS_I_IPA_MIGRATION_LOCK_OPTION, false));
 
         ll_tools_word_grid_run_wordset_ipa_rebuild($wordset_id);
-        $symbols = (array) get_term_meta($wordset_id, 'll_wordset_ipa_special_chars', true);
+        $symbols = ll_tools_word_grid_get_wordset_ipa_auto_symbols($wordset_id);
         $this->assertContains('ɪ', $symbols);
         $this->assertNotContains('ı', $symbols);
 
+        $this->assertNotWPError(ll_tools_ipa_inventory_step($wordset_id));
         $map = ll_tools_word_grid_get_wordset_ipa_letter_map($wordset_id);
         $this->assertSame(2, (int) ($map['ı']['ɪ'] ?? 0));
         $this->assertFalse(isset($map['ı']['ı']));

@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_par2 extends getid3_handler
+class LLTools_getid3_par2 extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool

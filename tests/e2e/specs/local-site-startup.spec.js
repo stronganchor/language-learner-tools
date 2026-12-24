@@ -37,6 +37,24 @@ test('a stopped matching site is started exactly once', async () => {
   expect(calls.filter(call => call[0] === 'launch')).toHaveLength(0);
 });
 
+test('a delayed start reply leaves time to observe the service without starting it again', async () => {
+  const { io, options, calls } = fixture();
+  options.timeout = 12000;
+  io.start = async timeout => {
+    calls.push(['start', timeout]);
+    await io.sleep(timeout);
+    throw new DOMException('Start reply timed out', 'TimeoutError');
+  };
+  io.ready = async () => io.now() >= 6000;
+  io.site = async () => {
+    if (io.now() > 0) throw new Error('API busy starting services');
+    return { ...site, status: 'halted' };
+  };
+  await expect(ensureReady(options, io)).resolves.toEqual({ launched: false, started: true });
+  expect(calls.filter(call => call[0] === 'start')).toEqual([['start', 3000]]);
+  expect(calls.filter(call => call[0] === 'launch')).toHaveLength(0);
+});
+
 test('Local is opened once when its API is unavailable before starting the matching site', async () => {
   let queries = 0;
   const { io, options, calls } = fixture({ site: async () => {
@@ -114,7 +132,7 @@ test('stale runtime configuration cannot probe another site even when its ID mat
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 
-test('wrapper discovery and filesystem-only selections bypass startup with split option values', () => {
+test('wrapper discovery and isolated selections bypass startup with split option values', () => {
   const root = path.resolve(__dirname, '../../..');
   const bash = process.platform === 'win32' ? path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Git', 'bin', 'bash.exe') : 'bash';
   const result = childProcess.spawnSync(bash, ['-c', [
@@ -125,8 +143,76 @@ test('wrapper discovery and filesystem-only selections bypass startup with split
     'll_tools_tests_need_local db --list-suites || exit 8',
     'if ll_tools_tests_need_local http specs/maintenance-doc-contracts.spec.js --reporter line --project chromium; then exit 3; fi',
     'if ll_tools_tests_need_local http specs/local-site-startup.spec.js specs/maintenance-doc-contracts.spec.js --workers 1; then exit 4; fi',
+    'if ll_tools_tests_need_local http specs/test-runner-contracts.spec.js specs/release-package-contracts.spec.js specs/fixture-file-ownership.spec.js --workers 1; then exit 9; fi',
+    'if ll_tools_tests_need_local http specs/teacher-fixture-cleanup.spec.js --workers 1; then exit 10; fi',
+    'll_tools_tests_need_local http specs/teacher-fixture-cleanup.spec.js specs/teacher-classes-frontend.spec.js || exit 11',
+    'if ll_tools_tests_need_browser --help; then exit 12; fi',
+    'if ll_tools_tests_need_browser specs/teacher-fixture-cleanup.spec.js --list; then exit 13; fi',
+    'if ll_tools_tests_need_browser specs/maintenance-doc-contracts.spec.js specs/local-site-startup.spec.js specs/test-runner-contracts.spec.js specs/release-package-contracts.spec.js specs/fixture-file-ownership.spec.js --workers 1; then exit 14; fi',
+    'll_tools_tests_need_browser specs/teacher-fixture-cleanup.spec.js --workers 1 || exit 15',
+    'll_tools_tests_need_browser specs/teacher-fixture-cleanup.spec.js specs/fixture-file-ownership.spec.js || exit 16',
+    'll_tools_tests_need_browser specs/page-speed-throttled-load.spec.js || exit 17',
+    'if ll_tools_tests_need_local http specs/private-wordset-fixture-counts.spec.js --workers 1; then exit 18; fi',
+    'if ll_tools_tests_need_browser specs/private-wordset-fixture-counts.spec.js --workers 1; then exit 19; fi',
     'll_tools_tests_need_local http specs/page-speed-throttled-load.spec.js || exit 5',
     'll_tools_tests_need_local db Integration/DictionaryFeatureTest.php || exit 6'
   ].join('\n')], { cwd: root, encoding: 'utf8' });
   expect({ status: result.status, stderr: result.stderr }).toEqual({ status: 0, stderr: '' });
 });
+
+function runE2eRuntimeFixture(args, browserPresent = false) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'll-tools-e2e-runtime-'));
+  try {
+    const root = path.resolve(__dirname, '../../..');
+    const scripts = path.join(directory, 'tests', 'bin');
+    const commands = path.join(directory, 'commands');
+    const cliDirectory = path.join(directory, 'tests', 'e2e', 'node_modules', '@playwright', 'test');
+    for (const target of [scripts, commands, cliDirectory]) fs.mkdirSync(target, { recursive: true });
+    for (const file of ['run-e2e.sh', 'local-test-runtime.sh']) {
+      fs.copyFileSync(path.join(root, 'tests', 'bin', file), path.join(scripts, file));
+    }
+    fs.writeFileSync(path.join(cliDirectory, 'cli.js'), '');
+    fs.writeFileSync(path.join(scripts, 'wordpress-readiness.sh'), 'll_tools_warm_wordpress() { printf "readiness\\n" >> "$RUNTIME_EVENTS"; }\n');
+    fs.writeFileSync(path.join(commands, 'npm'), '#!/usr/bin/env bash\nexit 0\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(commands, 'node'), `#!/usr/bin/env bash
+case "$1" in
+  -p) printf '%s\\n' "$RUNTIME_COMMANDS" ;;
+  -e) printf 'browser-probe\\n' >> "$RUNTIME_EVENTS"; exit "$BROWSER_PROBE_EXIT" ;;
+  */ensure-local-site.cjs) printf 'local\\n' >> "$RUNTIME_EVENTS" ;;
+  */cli.js) printf '%s\\n' "$2" >> "$RUNTIME_EVENTS" ;;
+  *) printf 'Unexpected Node invocation: %s\\n' "$1" >&2; exit 91 ;;
+esac
+`, { mode: 0o755 });
+    const eventsPath = path.join(directory, 'runtime-events');
+    const bash = process.platform === 'win32' ? path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Git', 'bin', 'bash.exe') : 'bash';
+    const result = childProcess.spawnSync(bash, ['-c', 'if command -v cygpath >/dev/null 2>&1; then RUNTIME_COMMANDS="$(cygpath -u "$RUNTIME_COMMANDS")"; fi; export PATH="$RUNTIME_COMMANDS:$PATH"; exec "$BASH" tests/bin/run-e2e.sh "$@"', 'runtime-fixture', ...args], {
+      cwd: directory, encoding: 'utf8', timeout: 10000,
+      env: {
+        ...process.env, MSYSTEM: '',
+        RUNTIME_COMMANDS: commands.replace(/\\/g, '/'), RUNTIME_EVENTS: eventsPath.replace(/\\/g, '/'),
+        BROWSER_PROBE_EXIT: browserPresent ? '0' : '1', LL_E2E_BASE_URL: 'https://fixture.invalid',
+        LL_TOOLS_LOCAL_AUTOSTART: '1', LL_TOOLS_E2E_SKIP_READINESS: '0',
+        LL_TOOLS_E2E_SKIP_BROWSER_INSTALL: '0', CODEX_SANDBOX_NETWORK_DISABLED: '0',
+        LL_E2E_PERF_CONFIG_LOCKED: '0', LL_E2E_PERF_CONFIG_CONTRACT_ONLY: '0'
+      }
+    });
+    return { ...result, events: fs.existsSync(eventsPath) ? fs.readFileSync(eventsPath, 'utf8').trim().split('\n') : [] };
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+}
+
+for (const scenario of [
+  { name: 'filesystem contracts', args: ['specs/fixture-file-ownership.spec.js', 'specs/private-wordset-fixture-counts.spec.js', '--workers', '1'], events: ['test'] },
+  { name: 'isolated teacher lifecycle', args: ['specs/teacher-fixture-cleanup.spec.js'], events: ['browser-probe', 'install', 'test'] },
+  { name: 'isolated teacher lifecycle with installed Chromium', args: ['specs/teacher-fixture-cleanup.spec.js'], browserPresent: true, events: ['browser-probe', 'test'] },
+  { name: 'ordinary browser flow', args: ['specs/teacher-classes-frontend.spec.js'], events: ['local', 'browser-probe', 'install', 'readiness', 'test'] },
+  { name: 'mixed browser flows', args: ['specs/teacher-fixture-cleanup.spec.js', 'specs/teacher-classes-frontend.spec.js'], events: ['local', 'browser-probe', 'install', 'readiness', 'test'] },
+  { name: 'help', args: ['--help'], events: ['test'] },
+  { name: 'listing', args: ['specs/teacher-classes-frontend.spec.js', '--list'], events: ['test'] }
+]) {
+  test(`E2E wrapper prepares only the required services for ${scenario.name}`, () => {
+    const result = runE2eRuntimeFixture(scenario.args, scenario.browserPresent);
+    expect(result.error, result.error?.message).toBeUndefined();
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    expect(result.events, result.stdout + result.stderr).toEqual(scenario.events);
+  });
+}

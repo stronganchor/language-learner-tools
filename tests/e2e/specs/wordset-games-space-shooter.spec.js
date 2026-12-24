@@ -16,6 +16,10 @@ const wordsetGamesStyles = fs.readFileSync(
   path.resolve(__dirname, '../../../css/wordset-games.css'),
   'utf8'
 );
+const gamesPageSource = fs.readFileSync(
+  path.resolve(__dirname, '../../../js/wordset-games-page.js'),
+  'utf8'
+);
 const wordsetPagesSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/wordset-pages.js'),
   'utf8'
@@ -2069,7 +2073,7 @@ async function mountGamesPage(page, {
   }
   await page.addScriptTag({ content: optionConflictsSource });
   await page.addScriptTag({ content: wordsetGamesSource });
-  if (!offlineShell) await page.addScriptTag({ content: wordsetPagesSource });
+  if (!offlineShell) await page.addScriptTag({ content: directPictureGame ? wordsetPagesSource : gamesPageSource });
 }
 
 async function holdZipaResponse(page, matchesUrl) {
@@ -2079,9 +2083,12 @@ async function holdZipaResponse(page, matchesUrl) {
   return async (response) => (await receivedRoute).fulfill(response);
 }
 
-for (const responseState of ['success', 'configured Line Up', 'failure']) {
-  test(`native Games cards settle after a delayed catalog ${responseState}`, async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
+for (const [responseState, width] of [
+  ['success', 1440], ['configured Line Up', 1440], ['failure', 1440],
+  ['locked', 320], ['locked', 390], ['locked', 1280]
+]) {
+  test(`native Games cards settle after a delayed catalog ${responseState} at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
     const origin = 'https://wordset-catalog.test';
     const config = buildGamesConfig(true);
     const catalog = config.games.catalog;
@@ -2090,7 +2097,7 @@ for (const responseState of ['success', 'configured Line Up', 'failure']) {
     const doc = origin + '/wordset/games/';
     const endpoint = origin + config.ajaxUrl;
     await page.route(doc, route => route.fulfill({
-      contentType: 'text/html', body: buildGamesMarkup(false, catalog)
+      contentType: 'text/html', body: '<meta name="viewport" content="width=device-width,initial-scale=1">' + buildGamesMarkup(false, catalog)
     }));
     let receiveRequest;
     const request = new Promise(resolve => { receiveRequest = resolve; });
@@ -2120,7 +2127,24 @@ for (const responseState of ['success', 'configured Line Up', 'failure']) {
       await expect(gameLaunchButton(page, slug)).toBeDisabled();
     }
 
-    if (responseState !== 'failure') {
+    if (responseState === 'locked') {
+      const card = gameCard(page, 'space-shooter');
+      const layout = () => card.evaluate(el => [el, ...el.querySelectorAll('h2, .ll-wordset-game-card__description, button')]
+        .map(node => node.getBoundingClientRect().toJSON()));
+      const before = await layout();
+      await held.fulfill({json: {success: true, data: {games: {
+        'space-shooter': {slug: 'space-shooter', available_word_count: 2, minimum_word_count: 5, launchable: false, payload_deferred: true},
+        'bubble-pop': {slug: 'bubble-pop', available_word_count: 7, minimum_word_count: 5, launchable: true, payload_deferred: true}
+      }}}});
+      await expect(gameStatus(page, 'space-shooter')).toHaveText('Need 3 more words to unlock this game.');
+      await expect(gameLaunchButton(page, 'space-shooter')).toBeDisabled();
+      await expect(gameLaunchButton(page, 'bubble-pop')).toBeEnabled();
+      const count = card.locator('[data-ll-wordset-game-count]');
+      await expect(count).toBeVisible();
+      await expect(count).toHaveText('2');
+      expect(await layout()).toEqual(before);
+      expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    } else if (responseState !== 'failure') {
       const ready = {available_word_count: 7, minimum_word_count: 5, launchable: true, payload_deferred: true};
       const optional = responseState === 'configured Line Up' ? {'line-up': {
         ...ready, slug: 'line-up', available_sequence_count: 1, minimum_sequence_count: 1, launch_sequence_count: 1,
@@ -3708,6 +3732,149 @@ test('child speaking feedback keeps the score and correct audio without showing 
   await expect(page.locator('[data-ll-wordset-speaking-play-correct]')).toBeVisible();
 });
 
+test('speaking practice releases microphone permission granted after its popup closes', async ({ page }) => {
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    words: buildSpeakingStackWords(5),
+    configOverrides: { games: {
+      catalog: { 'speaking-practice': { slug: 'speaking-practice', title: 'Speaking Practice' } },
+      speakingPractice: { slug: 'speaking-practice', provider: 'hosted_api', targetField: 'title', maxLoadedWords: 5, autoStartDelayMs: 60000 }
+    } }
+  });
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = () => new Promise(resolve => {
+      window.__grantDelayedMicrophone = () => resolve({
+        getTracks: () => [{ stop: () => window.__mediaRecorderLog.push('late-track-stop') }]
+      });
+    });
+  });
+  await expect(gameLaunchButton(page, 'speaking-practice')).toBeEnabled();
+  await page.evaluate(() => window.LLWordsetGames.__debug.launch('speaking-practice'));
+  await expect(page.locator('[data-ll-wordset-speaking-record]')).toHaveAttribute('data-speaking-state', 'idle');
+  await page.locator('[data-ll-wordset-speaking-record]').click();
+  await expect.poll(() => page.evaluate(() => typeof window.__grantDelayedMicrophone)).toBe('function');
+  await closeRunPopup(page);
+  await page.evaluate(async () => {
+    window.__grantDelayedMicrophone();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  await expect.poll(() => page.evaluate(() => window.__mediaRecorderLog)).toContain('late-track-stop');
+  expect(await page.evaluate(() => window.__mediaRecorderLog)).not.toContain('recorder-start');
+  expect(await page.evaluate(() => window.LLWordsetGames.__ctx.speaking.mediaStream)).toBeNull();
+});
+
+test('speaking practice ignores recorder events from an attempt closed before stop completes', async ({ page }) => {
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    words: buildSpeakingStackWords(5),
+    configOverrides: { games: {
+      catalog: { 'speaking-practice': { slug: 'speaking-practice', title: 'Speaking Practice' } },
+      speakingPractice: { slug: 'speaking-practice', provider: 'hosted_api', targetField: 'title', maxLoadedWords: 5, autoStartDelayMs: 60000, maxRecordingMs: 1500 }
+    } }
+  });
+  await page.evaluate(() => {
+    const Recorder = window.MediaRecorder;
+    let count = 0;
+    window.MediaRecorder = class extends Recorder {
+      constructor(...args) { super(...args); this.first = ++count === 1; }
+      stop() {
+        if (!this.first) return super.stop();
+        this.state = 'inactive';
+        window.__finishOldRecording = () => {
+          const event = new Event('dataavailable');
+          Object.defineProperty(event, 'data', { value: new Blob(['obsolete recording']) });
+          this.dispatchEvent(event);
+          this.dispatchEvent(new Event('stop'));
+        };
+      }
+    };
+  });
+  await expect(gameLaunchButton(page, 'speaking-practice')).toBeEnabled();
+  await page.evaluate(() => window.LLWordsetGames.__debug.launch('speaking-practice'));
+  await page.locator('[data-ll-wordset-speaking-record]').click();
+  await expect.poll(() => page.evaluate(() => typeof window.__finishOldRecording)).toBe('function');
+  await closeRunPopup(page);
+  await page.evaluate(() => window.LLWordsetGames.__debug.launch('speaking-practice'));
+  await page.locator('[data-ll-wordset-speaking-record]').click();
+  await expect.poll(() => page.evaluate(() => window.LLWordsetGames.__ctx.speaking.mediaRecorder?.state)).toBe('recording');
+  const afterLateStop = await page.evaluate(async () => {
+    const state = window.LLWordsetGames.__ctx.speaking;
+    const currentRecorder = state.mediaRecorder;
+    window.__finishOldRecording();
+    await Promise.resolve();
+    await Promise.resolve();
+    return {
+      preservedRecorder: state.mediaRecorder === currentRecorder,
+      chunks: state.audioChunks.length,
+      currentBlob: state.currentBlob,
+      requests: window.__speakingFetchLog.filter(entry => entry.method === 'POST').length
+    };
+  });
+  expect(afterLateStop).toEqual({ preservedRecorder: true, chunks: 0, currentBlob: null, requests: 0 });
+  await closeRunPopup(page);
+});
+
+test('speaking practice keeps one pending microphone request when manual start precedes auto start', async ({ page }) => {
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    words: buildSpeakingStackWords(5),
+    configOverrides: { games: {
+      catalog: { 'speaking-practice': { slug: 'speaking-practice', title: 'Speaking Practice' } },
+      speakingPractice: { slug: 'speaking-practice', provider: 'hosted_api', targetField: 'title', maxLoadedWords: 5, autoStartDelayMs: 1000 }
+    } }
+  });
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.evaluate(() => {
+    window.__microphoneRequests = 0;
+    navigator.mediaDevices.getUserMedia = () => {
+      window.__microphoneRequests += 1;
+      return new Promise(() => {});
+    };
+  });
+  await expect(gameLaunchButton(page, 'speaking-practice')).toBeEnabled();
+  await page.evaluate(() => window.LLWordsetGames.__debug.launch('speaking-practice'));
+  await page.locator('[data-ll-wordset-speaking-record]').click();
+  await page.clock.runFor(1100);
+  expect(await page.evaluate(() => window.__microphoneRequests)).toBe(1);
+  await closeRunPopup(page);
+});
+
+test('speaking practice revokes every retired attempt URL when retry and close happen within the cleanup delay', async ({ page }) => {
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    words: buildSpeakingStackWords(5),
+    configOverrides: { games: {
+      catalog: { 'speaking-practice': { slug: 'speaking-practice', title: 'Speaking Practice' } },
+      speakingPractice: { slug: 'speaking-practice', provider: 'hosted_api', targetField: 'title', maxLoadedWords: 5, autoStartDelayMs: 60000, minSpeechMs: 100, silenceWindowMs: 400 }
+    } }
+  });
+  await page.clock.install();
+  await expect(gameLaunchButton(page, 'speaking-practice')).toBeEnabled();
+  await page.evaluate(() => window.LLWordsetGames.__debug.launch('speaking-practice'));
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.locator('[data-ll-wordset-speaking-record]').click();
+  await page.clock.runFor(700);
+  await expect(page.locator('[data-ll-wordset-speaking-result]')).toBeVisible();
+  await page.locator('[data-ll-wordset-speaking-retry]').click();
+  await page.evaluate(() => { window.LLWordsetGames.__ctx.speaking.audioContext._meterReads = 0; });
+  await page.locator('[data-ll-wordset-speaking-record]').click();
+  await page.clock.runFor(700);
+  await expect(page.locator('[data-ll-wordset-speaking-result]')).toBeVisible();
+  await closeRunPopup(page);
+  await page.clock.runFor(801);
+  const urls = await page.evaluate(() => {
+    const log = window.__mediaRecorderLog;
+    return {
+      created: log.filter(entry => entry.startsWith('create-object-url:')).map(entry => entry.slice('create-object-url:'.length)),
+      revoked: log.filter(entry => entry.startsWith('revoke-object-url:')).map(entry => entry.slice('revoke-object-url:'.length))
+    };
+  });
+  expect(urls.created).toHaveLength(2);
+  expect(urls.revoked.sort()).toEqual(urls.created.sort());
+});
+
 test('speaking practice recovers to retry state when microphone permission is denied', async ({ page }) => {
   await openCatalogHistoryEntry(page);
   await mountGamesPage(page, {
@@ -3832,6 +3999,189 @@ test('speaking practice handles hosted transcribe failure without leaking provid
     && event.entry.payload.event_source === 'speaking_practice'
   ))).toBe(false);
 
+  await closeRunPopup(page);
+});
+
+async function mountSpeakingTransportFixture(page, timeoutMs = 250, provider = 'hosted_api') {
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    words: buildSpeakingStackWords(5),
+    configOverrides: { games: {
+      speakingRequestTimeoutMs: timeoutMs,
+      catalog: { 'speaking-practice': { slug: 'speaking-practice', title: 'Speaking Practice' } },
+      speakingPractice: {
+        slug: 'speaking-practice', provider, targetField: 'title',
+        maxLoadedWords: 5, autoStartDelayMs: 60000, maxRecordingMs: 1500,
+        silenceWindowMs: 420, minSpeechMs: 120
+      }
+    } }
+  });
+  await expect(gameLaunchButton(page, 'speaking-practice')).toBeEnabled();
+  await page.evaluate(() => window.LLWordsetGames.__debug.launch('speaking-practice'));
+  await expect(page.locator('[data-ll-wordset-speaking-record]')).toHaveAttribute('data-speaking-state', 'idle');
+}
+
+async function stallSpeakingAction(page, action, phase) {
+  await page.evaluate(({ action, phase }) => {
+    const originalFetch = window.fetch;
+    let stalled = false;
+    window.__speakingStall = { hadSignal: false, aborted: false };
+    window.fetch = (url, options = {}) => {
+      if (stalled || options.body?.get('action') !== action) return originalFetch(url, options);
+      stalled = true;
+      const state = window.__speakingStall;
+      state.hadSignal = !!options.signal;
+      options.signal?.addEventListener('abort', () => { state.aborted = true; }, { once: true });
+      const response = originalFetch(url, options);
+      if (phase === 'headers') {
+        return new Promise(resolve => { state.release = () => resolve(response); });
+      }
+      return response.then(value => ({
+        ...value,
+        json: () => new Promise(resolve => { state.release = () => value.json().then(resolve); })
+      }));
+    };
+  }, { action, phase });
+}
+
+async function stallSpeakingReferenceBody(page, targetUrl = '') {
+  await page.evaluate((target) => {
+    const originalFetch = window.fetch;
+    const samples = Float32Array.from({ length: 8000 }, (_, index) => (
+      Math.sin(index * 2 * Math.PI * 255 / 16000) * 0.4
+    ));
+    window.AudioContext.prototype.decodeAudioData = () => Promise.resolve({
+      sampleRate: 16000, numberOfChannels: 1, length: samples.length,
+      getChannelData: () => samples
+    });
+    const state = window.__speakingReferenceStall = { requested: [], aborted: false, release: null };
+    window.fetch = (url, options = {}) => {
+      if (!/\/audio\/speaking-\d+\.mp3$/.test(String(url))) return originalFetch(url, options);
+      state.requested.push(String(url));
+      const bytes = new ArrayBuffer(8);
+      if (state.release || (target && url !== target)) {
+        return Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(bytes) });
+      }
+      state.url = String(url);
+      options.signal?.addEventListener('abort', () => { state.aborted = true; }, { once: true });
+      return Promise.resolve({
+        ok: true,
+        arrayBuffer: () => new Promise(resolve => { state.release = () => resolve(bytes); })
+      });
+    };
+  }, targetUrl);
+}
+
+test('Speaking matcher retries a stalled reference body and fetches that reference again', async ({ page }) => {
+  await mountSpeakingTransportFixture(page, 500, 'audio_matcher');
+  const targetUrl = await page.evaluate(() => window.LLWordsetGames.__ctx.run.prompt.target.speaking_best_correct_audio_url);
+  await stallSpeakingReferenceBody(page, targetUrl);
+  const record = page.locator('[data-ll-wordset-speaking-record]');
+  await record.click();
+  await expect.poll(() => page.evaluate(() => typeof window.__speakingReferenceStall.release)).toBe('function');
+  await expect(record).toHaveAttribute('data-speaking-state', 'retry', { timeout: 6000 });
+  await expect(page.locator('[data-ll-wordset-speaking-status]')).toHaveText('Transcription failed. Try again.');
+  expect(await page.evaluate(() => window.__speakingReferenceStall.aborted)).toBe(true);
+  await page.evaluate(() => { window.LLWordsetGames.__ctx.speaking.audioContext._meterReads = 0; });
+  await record.click();
+  await expect(page.locator('[data-ll-wordset-speaking-result]')).toBeVisible({ timeout: 6000 });
+  await page.evaluate(async () => {
+    window.__speakingReferenceStall.release();
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(await page.evaluate(() => {
+    const { url, requested } = window.__speakingReferenceStall;
+    return requested.filter(entry => entry === url).length;
+  })).toBe(2);
+  expect(await page.evaluate(() => window.__queuedProgressEvents.filter(e => e.type === 'word_outcome').length)).toBe(1);
+  await closeRunPopup(page);
+});
+
+test('Speaking Stack pause aborts the old reference body and fences its success after resume', async ({ page }) => {
+  await mountGamesPage(page, {
+    isLoggedIn: true,
+    words: buildSpeakingStackWords(5),
+    configOverrides: { games: {
+      catalog: { 'speaking-stack': { slug: 'speaking-stack', title: 'Word Stack' } },
+      speakingStack: {
+        slug: 'speaking-stack', provider: 'audio_matcher', targetField: 'title', initialSpawnCount: 1,
+        initialSpawnDelayMs: 20000, maxLoadedWords: 5, maxRecordingMs: 1500, silenceWindowMs: 420, minSpeechMs: 120
+      }
+    } }
+  });
+  await stallSpeakingReferenceBody(page);
+  await expect(gameLaunchButton(page, 'speaking-stack')).toBeEnabled();
+  await page.evaluate(() => window.LLWordsetGames.__debug.launch('speaking-stack'));
+  await expect.poll(() => page.evaluate(() => typeof window.__speakingReferenceStall.release)).toBe('function');
+  const state = await page.evaluate(async () => {
+    const game = window.LLWordsetGames;
+    game.__debug.togglePause();
+    const paused = game.__debug.getRunState().paused;
+    game.__debug.togglePause();
+    window.__speakingReferenceStall.release();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    return {
+      paused, aborted: window.__speakingReferenceStall.aborted,
+      clearedCount: game.__ctx.run.clearedCount,
+      oldOutcomes: window.__queuedProgressEvents.filter(e => e.type === 'word_outcome').length
+    };
+  });
+  expect(state).toEqual({ paused: true, aborted: true, clearedCount: 0, oldOutcomes: 0 });
+  await expect.poll(() => page.evaluate(() => window.LLWordsetGames.__ctx.run.clearedCount), { timeout: 6000 }).toBe(1);
+  await closeRunPopup(page);
+});
+
+for (const action of ['ll_wordset_games_transcribe_speaking_attempt', 'll_wordset_games_score_speaking_attempt']) {
+  for (const phase of ['headers', 'body']) {
+    test(`speaking ${action.includes('transcribe') ? 'transcription' : 'scoring'} retries after stalled ${phase} without accepting late success`, async ({ page }) => {
+      await mountSpeakingTransportFixture(page);
+      await stallSpeakingAction(page, action, phase);
+      await page.locator('[data-ll-wordset-speaking-record]').click();
+      await expect.poll(() => page.evaluate(() => typeof window.__speakingStall.release)).toBe('function');
+      await expect(page.locator('[data-ll-wordset-speaking-record]')).toHaveAttribute('data-speaking-state', 'retry', { timeout: 6000 });
+      await expect(page.locator('[data-ll-wordset-speaking-record]')).toBeEnabled();
+      await expect(page.locator('[data-ll-wordset-speaking-status]')).toHaveText('Transcription failed. Try again.');
+      expect(await page.evaluate(() => window.__speakingStall.aborted)).toBe(true);
+      expect(await page.evaluate(() => window.__queuedProgressEvents.filter(e => e.type === 'word_outcome').length)).toBe(0);
+
+      // There is no automatic replay. A newly recorded, explicit retry succeeds.
+      const requestCount = await page.evaluate(() => window.__speakingFetchLog.filter(x => x.method === 'POST').length);
+      expect(requestCount).toBe(action.includes('transcribe') ? 1 : 2);
+      // This fixture's meter emits speech only for its first three reads.
+      // Provide a second synthetic utterance for the new recording.
+      await page.evaluate(() => { window.LLWordsetGames.__ctx.speaking.audioContext._meterReads = 0; });
+      await page.locator('[data-ll-wordset-speaking-record]').click();
+      await expect(page.locator('[data-ll-wordset-speaking-result]')).toBeVisible({ timeout: 6000 });
+      await expect(page.locator('[data-ll-wordset-speaking-bucket]')).toHaveText('Correct');
+      await page.evaluate(async () => {
+        window.__speakingStall.release();
+        await new Promise(resolve => setTimeout(resolve, 0));
+      });
+      expect(await page.evaluate(() => window.__queuedProgressEvents.filter(e => e.type === 'word_outcome').length)).toBe(1);
+      expect(await page.evaluate(() => window.__speakingFetchLog.filter(x => x.method === 'POST').length)).toBe(requestCount + 2);
+      expect(await page.evaluate(() => window.LLWordsetGames.__ctx.speaking.transportRequests.length)).toBe(0);
+      await closeRunPopup(page);
+    });
+  }
+}
+
+test('closing Speaking aborts a pending body and fences it from a reopened run', async ({ page }) => {
+  await mountSpeakingTransportFixture(page, 120000);
+  await stallSpeakingAction(page, 'll_wordset_games_transcribe_speaking_attempt', 'body');
+  await page.locator('[data-ll-wordset-speaking-record]').click();
+  await expect.poll(() => page.evaluate(() => typeof window.__speakingStall.release)).toBe('function');
+  await closeRunPopup(page);
+  expect(await page.evaluate(() => window.__speakingStall.aborted)).toBe(true);
+  await page.evaluate(() => window.LLWordsetGames.__debug.launch('speaking-practice'));
+  await expect(page.locator('[data-ll-wordset-speaking-record]')).toHaveAttribute('data-speaking-state', 'idle');
+  await page.evaluate(async () => {
+    window.__speakingStall.release();
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  await expect(page.locator('[data-ll-wordset-speaking-record]')).toHaveAttribute('data-speaking-state', 'idle');
+  expect(await page.evaluate(() => window.__queuedProgressEvents.filter(e => e.type === 'word_outcome').length)).toBe(0);
+  await page.locator('[data-ll-wordset-speaking-record]').click();
+  await expect(page.locator('[data-ll-wordset-speaking-result]')).toBeVisible({ timeout: 6000 });
   await closeRunPopup(page);
 });
 
@@ -6158,6 +6508,58 @@ test('play opens a fullscreen game popup without page chrome', async ({ page }) 
   await closeRunPopup(page);
 });
 
+test('game keyboard focus stays in the run or pause overlay and returns to Play on exit', async ({ page }) => {
+  await mountGamesPage(page, { isLoggedIn: true });
+  const launch = gameLaunchButton(page, 'space-shooter');
+  const dialog = page.locator('[data-ll-wordset-game-run-dialog]');
+  const playAudio = page.locator('[data-ll-wordset-game-replay-audio]');
+  const pause = page.locator('[data-ll-wordset-game-pause-toggle]');
+  const resume = page.locator('[data-ll-wordset-game-replay]');
+  const quit = page.locator('[data-ll-wordset-game-return]');
+  const right = page.locator('[data-ll-wordset-game-control="right"]');
+  const fire = page.locator('[data-ll-wordset-game-control="fire"]');
+  const header = page.locator('.ll-wordset-subpage-head');
+  await header.evaluate((element) => element.setAttribute('inert', ''));
+  await expect(launch).toBeEnabled();
+  await launch.press('Enter');
+  await waitForActivePrompt(page, 'space-shooter');
+  const run = await page.evaluateHandle(() => window.LLWordsetGames.__ctx.run);
+  await page.keyboard.press('Enter');
+  expect(await page.evaluate((initial) => window.LLWordsetGames.__ctx.run === initial, run)).toBe(true);
+  await launch.evaluate((button) => button.focus());
+  await expect(dialog).toBeFocused();
+
+  await page.keyboard.press('Shift+Tab');
+  await expect(right).toBeFocused();
+  await page.keyboard.down('Space');
+  await expect(right).toHaveClass(/is-active/);
+  await expect(fire).not.toHaveClass(/is-active/);
+  await page.keyboard.up('Space');
+  await expect(right).not.toHaveClass(/is-active/);
+  await page.keyboard.press('Tab');
+  await expect(playAudio).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(pause).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(resume).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(quit).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(resume).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(dialog).toBeFocused();
+  await page.keyboard.down('Space');
+  await expect(fire).toHaveClass(/is-active/);
+  await page.keyboard.up('Space');
+  await expect(fire).not.toHaveClass(/is-active/);
+
+  page.once('dialog', (confirmation) => confirmation.accept());
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(launch).toBeFocused();
+  await expect(header).toHaveAttribute('inert', '');
+});
+
 test('space shooter keeps touch controls visible on short mobile viewports', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 520 });
   await mountGamesPage(page, { isLoggedIn: true });
@@ -6320,6 +6722,12 @@ test('game length selector defaults to 50 and a selected run ends in a win overl
   await expect(page.locator('[data-ll-wordset-game-overlay-title]')).toHaveText('You win');
   await expect(page.locator('[data-ll-wordset-game-replay]')).toHaveText('New game');
   await expect(page.locator('[data-ll-wordset-game-return]')).toHaveText('Back to games');
+  await expect(page.locator('[data-ll-wordset-game-replay]')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await waitForActivePrompt(page, 'space-shooter');
+  await expect(page.locator('[data-ll-wordset-game-run-dialog]')).toBeFocused();
+  await closeRunPopup(page);
+  await expect(gameLaunchButton(page, 'space-shooter')).toBeFocused();
 });
 
 for (const staleBack of [false, true]) {
@@ -8373,11 +8781,14 @@ test('Bubble Pop uses the shared launch color for Resume on the pause overlay', 
 
   await expect(page.locator('[data-ll-wordset-game-overlay]')).toBeVisible();
   await expect(page.locator('[data-ll-wordset-game-replay]')).toHaveText('Resume');
+  const resume = page.locator('[data-ll-wordset-game-replay]');
+  await expect(resume).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('[data-ll-wordset-game-return]')).toBeFocused();
 
   const overlay = page.locator('[data-ll-wordset-game-overlay]');
   await expect(overlay).toHaveAttribute('data-ll-wordset-game-overlay-mode', 'paused');
   await expect(overlay.locator('[data-ll-wordset-game-overlay-icon] svg circle')).toBeVisible();
-  const resume = overlay.locator('[data-ll-wordset-game-replay]');
   const back = overlay.getByRole('button', { name: 'Back to games' });
   await expect(resume).toHaveCSS('background-image', 'none');
   await expect(resume).toHaveCSS('background-color', launchFill);

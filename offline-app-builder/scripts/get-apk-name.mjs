@@ -21,11 +21,13 @@ function slugifySegment(value, fallback) {
 
 export function getSuggestedApkBaseName(manifest) {
   const appName = slugifySegment(manifest?.app?.name, 'offline-app');
-  const versionName = slugifySegment(manifest?.app?.versionName, '');
-
-  return versionName !== ''
-    ? `${appName}-${versionName}`
-    : appName;
+  // Keep the version suffix when shortening the name for a 255-character component.
+  const versionName = slugifySegment(manifest?.app?.versionName, '').slice(0, 249).replace(/-$/, '');
+  const suffix = versionName ? '-' + versionName : '';
+  const name = appName.slice(0, 251 - suffix.length).replace(/-$/, '') + suffix;
+  return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(name)
+    ? 'app-' + name
+    : name;
 }
 
 function loadManifest(statePath) {
@@ -41,7 +43,30 @@ function loadManifest(statePath) {
   return state.manifest;
 }
 
+export function publishBuiltApk(source, archivePath, statePath = DEFAULT_STATE_PATH) {
+  const directory = path.dirname(path.resolve(archivePath));
+  let name = path.basename(archivePath, path.extname(archivePath));
+  if (fs.existsSync(statePath)) {
+    name = getSuggestedApkBaseName(loadManifest(statePath));
+  }
+  const destination = path.join(directory, name + '.apk');
+  const staging = fs.mkdtempSync(path.join(directory, '.ll-tools-apk-'));
+  const stagedApk = path.join(staging, 'app.apk');
+  try {
+    fs.copyFileSync(source, stagedApk);
+    fs.renameSync(stagedApk, destination);
+  } finally {
+    fs.rmSync(staging, { recursive: true, force: true });
+  }
+  return destination;
+}
+
 function main() {
+  if (process.argv[2] === '--publish') {
+    const destination = publishBuiltApk(process.argv[3], process.argv[4]);
+    process.stdout.write(`APK copied to:\n${destination}\n`);
+    return;
+  }
   const statePath = process.argv[2]
     ? path.resolve(process.cwd(), process.argv[2])
     : DEFAULT_STATE_PATH;

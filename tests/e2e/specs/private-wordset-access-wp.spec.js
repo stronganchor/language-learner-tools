@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const path = require('path');
 const { runWpCliJson } = require('../helpers/wp-cli');
+const { fillWordPressLogin } = require('../helpers/admin');
 
 test.describe.configure({ timeout: 360000 });
 
@@ -19,8 +20,7 @@ async function loginAs(page, user) {
   await page.context().clearCookies();
   await page.goto('/wp-login.php?reauth=1', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#loginform')).toBeVisible({ timeout: 30000 });
-  await page.locator('#user_login').fill(user.login);
-  await page.locator('#user_pass').fill(user.password);
+  await fillWordPressLogin(page, user.login, user.password);
   const loginResponsePromise = page.waitForResponse(
     (response) => response.request().method() === 'POST'
       && /\/wp-login\.php(?:$|[?\/])/.test(response.url()),
@@ -41,7 +41,7 @@ function isPrivateLazyCardsResponse(response, wordsetId) {
     && postData.includes(`wordset_id=${wordsetId}`);
 }
 
-test('private wordset route and lazy cards admit only the assigned manager', async ({ page }) => {
+test('private wordset route and lazy cards admit only the assigned manager', async ({ page }, testInfo) => {
   let fixture;
   let cleanupRequired = false;
 
@@ -59,7 +59,32 @@ test('private wordset route and lazy cards admit only the assigned manager', asy
     }
 
     expect(fixture.categoryCount).toBeGreaterThan(18);
+    // The seed process has exited, including its shutdown hooks. Read the
+    // prepared generation without rebuilding it before exercising browser UI.
+    const preparedCounts = runFixture(
+      'inspect-hub-counts', String(fixture.manager.id), String(fixture.wordsetId), fixture.fixtureVersion
+    );
+    expect(preparedCounts.managerId).toBe(fixture.manager.id);
+    expect(preparedCounts.wordsetId).toBe(fixture.wordsetId);
+    expect(preparedCounts.generation).toBe(fixture.hubCounts.generation);
+    expect(preparedCounts.complete).toBe(true);
+    expect(preparedCounts.lessonCount).toBe(fixture.categoryCount);
+    expect(preparedCounts.ready).toBe(true);
     await loginAs(page, fixture.manager);
+
+    for (const [legacyPath, canonicalPath] of [
+      [fixture.legacyPagePath, fixture.pagePath],
+      [fixture.legacyLessonPath, fixture.lessonPath]
+    ]) {
+      const bookmarked = new URL(legacyPath, page.url());
+      bookmarked.searchParams.set('lang', 'de');
+      const response = await page.request.get(bookmarked.href, { maxRedirects: 0 });
+      expect(response.status()).toBe(301);
+      const target = new URL(response.headers().location, page.url());
+      expect(target.origin).toBe(bookmarked.origin);
+      expect(target.pathname).toBe(new URL(canonicalPath, page.url()).pathname);
+      expect(target.searchParams.get('lang')).toBe('de');
+    }
 
     const managerHubResponse = await page.goto(fixture.hubPagePath, { waitUntil: 'domcontentloaded' });
     expect(managerHubResponse && managerHubResponse.status()).toBe(200);
@@ -70,7 +95,23 @@ test('private wordset route and lazy cards admit only the assigned manager', asy
       `.ll-wordset-buttons-shortcode__button[data-ll-wordset-id="${fixture.wordsetId}"]`
     );
     await expect(managerHubLink).toBeVisible({ timeout: 120000 });
-    await expect(managerHubLink).toHaveAttribute('data-ll-wordset-card-state', 'ready', { timeout: 120000 });
+    try {
+      await expect(managerHubLink).toHaveAttribute('data-ll-wordset-card-state', 'ready', { timeout: 120000 });
+    } catch (failure) {
+      const evidence = { beforeNavigation: preparedCounts };
+      try {
+        evidence.afterTimeout = runFixture(
+          'inspect-hub-counts', String(fixture.manager.id), String(fixture.wordsetId), fixture.fixtureVersion
+        );
+      } catch (inspectionError) {
+        evidence.inspectionError = inspectionError.message;
+      }
+      await testInfo.attach('private-wordset-hub-counts', {
+        body: JSON.stringify(evidence, null, 2),
+        contentType: 'application/json'
+      });
+      throw failure;
+    }
     await expect(managerHubCard).toContainText(fixture.wordsetName);
     await expect(managerHubCard).toContainText(`${fixture.categoryCount} lessons`);
     await expect(managerHubLink).toHaveClass(/ll-wordset-buttons-shortcode__button--private/);
@@ -119,6 +160,11 @@ test('private wordset route and lazy cards admit only the assigned manager', asy
     await expect(page.locator('.ll-wordset-page--missing')).toHaveCount(0);
 
     await loginAs(page, fixture.outsider);
+    for (const legacyPath of [fixture.legacyPagePath, fixture.legacyLessonPath]) {
+      const response = await page.request.get(legacyPath, { maxRedirects: 0 });
+      expect(response.status()).toBe(404);
+      expect(response.headers().location).toBeUndefined();
+    }
     const outsiderHubResponse = await page.goto(fixture.hubPagePath, { waitUntil: 'domcontentloaded' });
     expect(outsiderHubResponse && outsiderHubResponse.status()).toBe(200);
     const outsiderHubTarget = page.locator(
@@ -148,6 +194,11 @@ test('private wordset route and lazy cards admit only the assigned manager', asy
     page.off('request', outsiderRequestListener);
 
     await page.context().clearCookies();
+    for (const legacyPath of [fixture.legacyPagePath, fixture.legacyLessonPath]) {
+      const response = await page.request.get(legacyPath, { maxRedirects: 0 });
+      expect(response.status()).toBe(404);
+      expect(response.headers().location).toBeUndefined();
+    }
     const anonymousHubResponse = await page.goto(fixture.hubPagePath, { waitUntil: 'domcontentloaded' });
     expect(anonymousHubResponse && anonymousHubResponse.status()).toBe(200);
     const anonymousHubTarget = page.locator(

@@ -1,10 +1,10 @@
 <?php
 
-namespace YahnisElsts\PluginUpdateChecker\v5p4;
+namespace LLTools\PluginUpdateChecker\v5p4;
 
-use YahnisElsts\PluginUpdateChecker\v5p4\Plugin;
-use YahnisElsts\PluginUpdateChecker\v5p4\Theme;
-use YahnisElsts\PluginUpdateChecker\v5p4\Vcs;
+use LLTools\PluginUpdateChecker\v5p4\Plugin;
+use LLTools\PluginUpdateChecker\v5p4\Theme;
+use LLTools\PluginUpdateChecker\v5p4\Vcs;
 
 if ( !class_exists(PucFactory::class, false) ):
 

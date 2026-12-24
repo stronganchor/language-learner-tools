@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_shorten extends getid3_handler
+class LLTools_getid3_shorten extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -31,7 +31,7 @@ class getid3_shorten extends getid3_handler
 		$ShortenHeader = $this->fread(8);
 		$magic = 'ajkg';
 		if (substr($ShortenHeader, 0, 4) != $magic) {
-			$this->error('Expecting "'.getid3_lib::PrintHexBytes($magic).'" at offset '.$info['avdataoffset'].', found "'.getid3_lib::PrintHexBytes(substr($ShortenHeader, 0, 4)).'"');
+			$this->error('Expecting "'.LLTools_getid3_lib::PrintHexBytes($magic).'" at offset '.$info['avdataoffset'].', found "'.LLTools_getid3_lib::PrintHexBytes(substr($ShortenHeader, 0, 4)).'"');
 			return false;
 		}
 		$info['fileformat']            = 'shn';
@@ -39,20 +39,20 @@ class getid3_shorten extends getid3_handler
 		$info['audio']['lossless']     = true;
 		$info['audio']['bitrate_mode'] = 'vbr';
 
-		$info['shn']['version'] = getid3_lib::LittleEndian2Int(substr($ShortenHeader, 4, 1));
+		$info['shn']['version'] = LLTools_getid3_lib::LittleEndian2Int(substr($ShortenHeader, 4, 1));
 
 		$this->fseek($info['avdataend'] - 12);
 		$SeekTableSignatureTest = $this->fread(12);
 		$info['shn']['seektable']['present'] = substr($SeekTableSignatureTest, 4, 8) == 'SHNAMPSK';
 		if ($info['shn']['seektable']['present']) {
-			$info['shn']['seektable']['length'] = getid3_lib::LittleEndian2Int(substr($SeekTableSignatureTest, 0, 4));
+			$info['shn']['seektable']['length'] = LLTools_getid3_lib::LittleEndian2Int(substr($SeekTableSignatureTest, 0, 4));
 			$info['shn']['seektable']['offset'] = $info['avdataend'] - $info['shn']['seektable']['length'];
 			$this->fseek($info['shn']['seektable']['offset']);
 			$SeekTableMagic = $this->fread(4);
 			$magic = 'SEEK';
 			if ($SeekTableMagic != $magic) {
 
-				$this->error('Expecting "'.getid3_lib::PrintHexBytes($magic).'" at offset '.$info['shn']['seektable']['offset'].', found "'.getid3_lib::PrintHexBytes($SeekTableMagic).'"');
+				$this->error('Expecting "'.LLTools_getid3_lib::PrintHexBytes($magic).'" at offset '.$info['shn']['seektable']['offset'].', found "'.LLTools_getid3_lib::PrintHexBytes($SeekTableMagic).'"');
 				return false;
 
 			} else {
@@ -123,23 +123,23 @@ class getid3_shorten extends getid3_handler
 			return false;
 		}
 
-		if (GETID3_OS_ISWINDOWS) {
+		if (LLTools_GETID3_OS_ISWINDOWS) {
 
 			$RequiredFiles = array('shorten.exe', 'cygwin1.dll', 'head.exe');
 			foreach ($RequiredFiles as $required_file) {
-				if (!is_readable(GETID3_HELPERAPPSDIR.$required_file)) {
-					$this->error(GETID3_HELPERAPPSDIR.$required_file.' does not exist');
+				if (!is_readable(LLTools_GETID3_HELPERAPPSDIR.$required_file)) {
+					$this->error(LLTools_GETID3_HELPERAPPSDIR.$required_file.' does not exist');
 					return false;
 				}
 			}
-			$commandline = GETID3_HELPERAPPSDIR.'shorten.exe -x "'.$info['filenamepath'].'" - | '.GETID3_HELPERAPPSDIR.'head.exe -c 64';
-			$commandline = str_replace('/', '\\', $commandline);
+			$commandline = LLTools_GETID3_HELPERAPPSDIR.'shorten.exe -x '.escapeshellarg($info['filenamepath']).' - | '.LLTools_GETID3_HELPERAPPSDIR.'head.exe -c 64';
+			$commandline = str_replace('/', DIRECTORY_SEPARATOR, $commandline);
 
 		} else {
 
 			static $shorten_present;
 			if (!isset($shorten_present)) {
-				$shorten_present = file_exists('/usr/local/bin/shorten') || `which shorten`;
+				$shorten_present = file_exists('/usr/local/bin/shorten') || shell_exec('which shorten');
 			}
 			if (!$shorten_present) {
 				$this->error('shorten binary was not found in path or /usr/local/bin');
@@ -149,24 +149,24 @@ class getid3_shorten extends getid3_handler
 
 		}
 
-		$output = `$commandline`;
+		$output = shell_exec($commandline);
 
 		if (!empty($output) && (substr($output, 12, 4) == 'fmt ')) {
 
-			if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+			if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 				exit;
 			}
-			getid3_lib::IncludeDependency(GETID3_INCLUDEPATH.'module.audio-video.riff.php', __FILE__, true);
+			LLTools_getid3_lib::IncludeDependency(LLTools_GETID3_INCLUDEPATH.'module.audio-video.riff.php', __FILE__, true);
 
-			$fmt_size = getid3_lib::LittleEndian2Int(substr($output, 16, 4));
-			$DecodedWAVFORMATEX = getid3_riff::parseWAVEFORMATex(substr($output, 20, $fmt_size));
+			$fmt_size = LLTools_getid3_lib::LittleEndian2Int(substr($output, 16, 4));
+			$DecodedWAVFORMATEX = LLTools_getid3_riff::parseWAVEFORMATex(substr($output, 20, $fmt_size));
 			$info['audio']['channels']        = $DecodedWAVFORMATEX['channels'];
 			$info['audio']['bits_per_sample'] = $DecodedWAVFORMATEX['bits_per_sample'];
 			$info['audio']['sample_rate']     = $DecodedWAVFORMATEX['sample_rate'];
 
 			if (substr($output, 20 + $fmt_size, 4) == 'data') {
 
-				$info['playtime_seconds'] = getid3_lib::SafeDiv(getid3_lib::LittleEndian2Int(substr($output, 20 + 4 + $fmt_size, 4)), $DecodedWAVFORMATEX['raw']['nAvgBytesPerSec']);
+				$info['playtime_seconds'] = LLTools_getid3_lib::SafeDiv(LLTools_getid3_lib::LittleEndian2Int(substr($output, 20 + 4 + $fmt_size, 4)), $DecodedWAVFORMATEX['raw']['nAvgBytesPerSec']);
 
 			} else {
 
@@ -175,7 +175,7 @@ class getid3_shorten extends getid3_handler
 
 			}
 
-			$info['audio']['bitrate'] = getid3_lib::SafeDiv($info['avdataend'] - $info['avdataoffset'], $info['playtime_seconds']) * 8;
+			$info['audio']['bitrate'] = LLTools_getid3_lib::SafeDiv($info['avdataend'] - $info['avdataoffset'], $info['playtime_seconds']) * 8;
 
 		} else {
 

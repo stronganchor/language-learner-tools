@@ -373,6 +373,43 @@ Routes:
 - `POST /corpus-texts/import`
 - `GET /corpus-texts/{slug}`
 
+For a large translation catalog, request one collection at a time. For example,
+`GET /wordsets/french/translations?catalog=categories&per_page=50&after_id=0`
+returns the wordset, locale, supported fields, up to 50 categories and a
+`pagination` object. Use `catalog=lessons` for the independent lesson cursor.
+Both use the same permissions, membership rules and entity fields as a full read.
+
+In pagination version 1, rows are ordered by increasing ID. Keep the wordset,
+locale and collection fixed and pass `pagination.next_after_id` as `after_id`
+until `has_more` is false and the next cursor is null. The default page size
+is 50, with a range of 1–100. Cursors are nonnegative integers. Invalid paging
+parameters return HTTP 400. Retry the same cursor on HTTP 503. This is a live
+read, so restart from zero to pick up changes to earlier rows. Omitting all
+three paging parameters preserves the full, display-sorted catalog.
+
+Translation writes accept `"include_after": false` to return the per-item
+results and skip building the complete catalog. The default includes the
+catalog in `after`. HTTP 503 includes each item's `confirmed` flag and the
+count of confirmed changes. Retrying the same fields preserves already-saved
+values and applies outstanding changes.
+
+Translation automation should identify lessons by `id` (preferred) or by an
+explicit stable slug selector, for example:
+
+```json
+{"type":"lesson","lookup":"slug","lesson_slug":"stable-slug","fields":{"title":"Translated title"}}
+```
+
+Place these objects in the translation route's `items` array; keep requests to
+100 items or fewer. Explicit slug lookup reads at most one scoped result and
+does not match display titles. The default legacy name selector still matches a
+sanitized slug or filtered display title in stored-title order, with an ID tie
+break; its shared request budget is 1,000 lessons plus one continuation probe.
+If an unresolved name needs more than that budget, the entire write is rejected
+before mutation: resend with IDs or `lookup: "slug"`. Source-read failures return
+503, and every item resolves before any translation is applied. Existing ID
+calls, dry runs, and the full GET/after catalog response shape are unchanged.
+
 Word-option-rule updates should use `POST
 /wordsets/{wordset}/word-option-rules` instead of wp-admin form replay around
 `ll_tools_save_word_option_rules_async`.
@@ -1012,8 +1049,12 @@ Body fields:
 
 Dry runs and writes return compact `before` and `after` values. The response
 includes legacy `word_english_meaning` for inspection, but writes are applied to
-`word_translation` and dictionary links only. The write cap defaults to 10 rows
-and is capped at 25 rows unless the site customizes the REST automation filters.
+`word_translation` and dictionary links only. `changed_count` counts planned
+rows. Check `updated_count` and `errors` after a write. If a translation is
+busy or its saved value cannot be verified, the row appears in `errors`.
+Read the current fields before retrying a partial row. The write cap defaults
+to 10 rows and is capped at 25 rows unless the site customizes the REST
+automation filters.
 
 ### `POST /wordsets/{wordset}/word-category-updates`
 

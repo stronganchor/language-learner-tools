@@ -19,6 +19,22 @@ const MAX_LOAD_MS = readEnvNumber('LL_E2E_WORDSET_PAGE_SPEED_MAX_LOAD_MS', 20000
 const WARMUP_ATTEMPTS = readEnvNumber('LL_E2E_WORDSET_PAGE_SPEED_WARMUP_ATTEMPTS', 2);
 const WARMUP_RETRY_DELAY_MS = readEnvNumber('LL_E2E_WORDSET_PAGE_SPEED_WARMUP_RETRY_DELAY_MS', 1000);
 
+function readNavigationHops(responses) {
+  return responses.map((response) => {
+    const timing = response.request().timing();
+    const headers = response.headers();
+    return {
+      path: new URL(response.url()).pathname,
+      status: response.status(),
+      cache: headers['x-ll-public-static-cache'] || null,
+      redirectedBy: headers['x-redirect-by'] || null,
+      requestToHeadersMs: timing.requestStart >= 0 && timing.responseStart >= 0
+        ? Math.round(timing.responseStart - timing.requestStart)
+        : null
+    };
+  });
+}
+
 test('large wordset page stays within the throttled load budget', async ({ page, request }, testInfo) => {
   test.slow();
 
@@ -30,6 +46,16 @@ test('large wordset page stays within the throttled load budget', async ({ page,
   });
 
   const session = await createPageSpeedSession(page);
+  const responses = [];
+  const recordNavigation = (response) => {
+    const navigation = response.request();
+    if (navigation.isNavigationRequest() && navigation.frame() === page.mainFrame()) {
+      responses.push(response);
+    }
+  };
+  page.on('response', recordNavigation);
+  let metrics = null;
+  let placeholderCount = null;
 
   try {
     await page.goto(PAGE_PATH, {
@@ -42,34 +68,39 @@ test('large wordset page stays within the throttled load budget', async ({ page,
     await expect(page.locator(ACTIONABLE_SELECTOR).first()).toBeVisible();
     await page.waitForLoadState('load', { timeout: MAX_LOAD_MS });
 
-    const metrics = await collectPageSpeedMetrics(page, ACTIONABLE_SELECTOR, firstActionableMs);
-    const placeholderCount = await page.locator(PLACEHOLDER_SELECTOR).count();
-
-    await testInfo.attach('wordset-page-speed-metrics', {
-      body: JSON.stringify({
-        path: PAGE_PATH,
-        selectors: {
-          actionable: ACTIONABLE_SELECTOR,
-          placeholders: PLACEHOLDER_SELECTOR
-        },
-        budgetsMs: {
-          domContentLoaded: MAX_DOMCONTENTLOADED_MS,
-          actionable: MAX_ACTIONABLE_MS,
-          load: MAX_LOAD_MS
-        },
-        minCardCount: MIN_CARD_COUNT,
-        placeholderCount,
-        throttleProfile: session.profile,
-        metrics
-      }, null, 2),
-      contentType: 'application/json'
-    });
+    metrics = await collectPageSpeedMetrics(page, ACTIONABLE_SELECTOR, firstActionableMs);
+    placeholderCount = await page.locator(PLACEHOLDER_SELECTOR).count();
 
     expect(metrics.actionableCount).toBeGreaterThanOrEqual(MIN_CARD_COUNT);
     expect(metrics.domContentLoadedMs).toBeLessThanOrEqual(MAX_DOMCONTENTLOADED_MS);
     expect(metrics.firstActionableMs).toBeLessThanOrEqual(MAX_ACTIONABLE_MS);
     expect(metrics.loadEventMs).toBeLessThanOrEqual(MAX_LOAD_MS);
   } finally {
-    await session.dispose();
+    page.off('response', recordNavigation);
+
+    try {
+      await testInfo.attach('wordset-page-speed-metrics', {
+        body: JSON.stringify({
+          path: PAGE_PATH,
+          selectors: {
+            actionable: ACTIONABLE_SELECTOR,
+            placeholders: PLACEHOLDER_SELECTOR
+          },
+          budgetsMs: {
+            domContentLoaded: MAX_DOMCONTENTLOADED_MS,
+            actionable: MAX_ACTIONABLE_MS,
+            load: MAX_LOAD_MS
+          },
+          minCardCount: MIN_CARD_COUNT,
+          placeholderCount,
+          throttleProfile: session.profile,
+          navigationHops: readNavigationHops(responses),
+          metrics
+        }, null, 2),
+        contentType: 'application/json'
+      });
+    } finally {
+      await session.dispose();
+    }
   }
 });

@@ -1,5 +1,25 @@
 const { test, expect } = require('@playwright/test');
-const { clickAndWaitForAdminNavigation, gotoAdminPath } = require('../helpers/admin');
+const { clickAndWaitForAdminNavigation, fillWordPressLogin, gotoAdminPath } = require('../helpers/admin');
+
+test('WordPress login credentials reach the correct controls when the page redirects focus', async ({ page }) => {
+  await page.setContent(`<form id="loginform">
+    <input id="user_login" name="log" required>
+    <input id="user_pass" name="pwd" type="password" required>
+    <button>Log in</button>
+  </form>`);
+  await page.evaluate(() => {
+    document.getElementById('user_pass').addEventListener('focus', () => {
+      document.getElementById('user_login').focus();
+    });
+    document.getElementById('loginform').addEventListener('submit', (event) => {
+      event.preventDefault();
+      window.submitted = Object.fromEntries(new FormData(event.target));
+    });
+  });
+  await fillWordPressLogin(page, 'fixture-reader', 'fixture-value');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  expect(await page.evaluate(() => window.submitted)).toEqual({ log: 'fixture-reader', pwd: 'fixture-value' });
+});
 
 function fakeAdminPage(statuses) {
   const queue = statuses.slice();

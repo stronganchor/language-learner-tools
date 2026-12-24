@@ -13,6 +13,10 @@ async function loadSiteSyncHarness(page, responses) {
     <section data-ll-site-sync-local-overview></section>
     <form data-ll-site-sync-apply-form>
       <input name="ll_site_sync_remote_password" value="test-password">
+      <select name="ll_site_sync_conflict_mode">
+        <option value="flag">Flag</option>
+        <option value="skip">Skip</option>
+      </select>
       <button type="submit" name="ll_site_sync_action" value="apply_push" data-ll-site-sync-apply-button>Apply</button>
       <div class="ll-site-sync-apply-progress" data-ll-site-sync-apply-progress hidden>
         <span class="spinner"></span>
@@ -34,7 +38,7 @@ async function loadSiteSyncHarness(page, responses) {
       localOverviewNonce: 'overview-nonce',
       applyPushNonce: 'apply-nonce',
       strings: {
-        overviewLoading: 'Loading overview',
+        loadingOverview: 'Loading overview',
         overviewFailed: 'Overview failed',
         retry: 'Retry overview',
         applyFailed: 'Apply failed',
@@ -68,6 +72,7 @@ async function loadSiteSyncHarness(page, responses) {
         return Promise.reject(new Error(response.message || 'Network failure'));
       }
       return Promise.resolve({
+        ok: response ? response.ok !== false : false,
         json: async () => (response ? response.payload : null)
       });
     };
@@ -176,4 +181,62 @@ test('Site Sync keeps a stalled apply single-flight and restores retry after fai
   await expect(page.locator('[data-ll-site-sync-apply-status]')).toHaveText('Remote batch rejected');
   await expect(page.locator('[data-ll-site-sync-apply-button]')).toBeEnabled();
   await expect(page.locator('.spinner')).not.toHaveClass(/is-active/);
+});
+
+const batchProgress = {
+  sent_remote_updates: 1,
+  sent_conflict_review_updates: 0,
+  next_remote_updates: 2,
+  next_conflict_review_updates: 0,
+  done: false
+};
+
+test('Site Sync stops after malformed or stalled batch progress and allows an explicit retry', async ({ page }) => {
+  const cases = [
+    [{}],
+    [{ progress: { ...batchProgress, done: 'false' } }],
+    [{ progress: { ...batchProgress, sent_remote_updates: -1 } }],
+    [{ progress: { ...batchProgress, next_remote_updates: '2 remaining' } }],
+    [{ progress: { ...batchProgress, sent_remote_updates: 0 } }],
+    [{ progress: { ...batchProgress, total_remote_updates: 2, total_conflict_review_updates: 0 } }],
+    [{ progress: { ...batchProgress, done: true } }],
+    [{ progress: batchProgress }, { progress: batchProgress }]
+  ];
+  for (const replies of cases) {
+    await loadSiteSyncHarness(page, {
+      overview: [],
+      apply: replies.map((data) => ({ payload: { success: true, data } }))
+    });
+    await page.locator('[data-ll-site-sync-apply-button]').click();
+    await expect(page.locator('[data-ll-site-sync-apply-status]')).toHaveText('Apply failed');
+    await expect(page.locator('[data-ll-site-sync-apply-button]')).toBeEnabled();
+    await expect(page.locator('.spinner')).not.toHaveClass(/is-active/);
+    expect(await page.evaluate(() => window.__siteSyncRequests.filter((row) => row.key === 'apply').length)).toBe(replies.length);
+  }
+});
+
+test('Site Sync applies every batch with the original settings and checks the HTTP status', async ({ page }) => {
+  const done = { ...batchProgress, next_remote_updates: 0, done: true };
+  await loadSiteSyncHarness(page, {
+    overview: [],
+    apply: [
+      { pending: true },
+      { ok: false, payload: { success: true, data: { progress: done } } },
+      { payload: { success: true, data: { progress: { ...done, next_conflict_review_updates: 2 } } } }
+    ]
+  });
+  const button = page.locator('[data-ll-site-sync-apply-button]');
+  const status = page.locator('[data-ll-site-sync-apply-status]');
+  await button.click();
+  await page.waitForFunction(() => window.__siteSyncPending !== null);
+  await page.locator('[name="ll_site_sync_conflict_mode"]').selectOption('skip');
+  await page.locator('[name="ll_site_sync_remote_password"]').fill('changed-password');
+  await page.evaluate((progress) => window.__siteSyncPending.resolve({ success: true, data: { progress } }), batchProgress);
+  await expect(status).toHaveText('Apply failed');
+  await button.click();
+  await expect(status).toHaveText('Apply complete');
+  const requests = await page.evaluate(() => window.__siteSyncRequests.filter((row) => row.key === 'apply').map((row) => row.request));
+  expect(requests).toHaveLength(3);
+  expect(requests[1]).toEqual(requests[0]);
+  expect(requests[2]).toMatchObject({ ll_site_sync_conflict_mode: 'skip', ll_site_sync_remote_password: 'changed-password' });
 });

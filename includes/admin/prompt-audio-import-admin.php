@@ -45,73 +45,13 @@ function ll_tools_prompt_audio_import_enqueue_admin_assets(string $hook_suffix):
         return;
     }
 
-    ll_enqueue_asset_by_timestamp('/js/bulk-word-import-admin.js', 'll-tools-bulk-word-import-admin', [], true);
-
-    $category_rows_by_wordset = [
-        '0' => function_exists('ll_tools_bulk_word_import_get_selectable_category_rows')
-            ? ll_tools_bulk_word_import_get_selectable_category_rows(0)
-            : [],
-    ];
-    $wordsets = get_terms([
-        'taxonomy'   => 'wordset',
-        'hide_empty' => false,
-        'fields'     => 'ids',
-    ]);
-    if (!is_wp_error($wordsets)) {
-        foreach ((array) $wordsets as $wordset_id) {
-            $category_rows_by_wordset[(string) ((int) $wordset_id)] = function_exists('ll_tools_bulk_word_import_get_selectable_category_rows')
-                ? ll_tools_bulk_word_import_get_selectable_category_rows((int) $wordset_id)
-                : [];
-        }
-    }
-
-    wp_localize_script('ll-tools-bulk-word-import-admin', 'llBulkWordImportData', [
-        'categoryRowsByWordset' => $category_rows_by_wordset,
-        'uncategorizedLabel'    => __('Leave uncategorized', 'll-tools-text-domain'),
-    ]);
+    ll_tools_enqueue_import_category_selector('ll_tools_prompt_audio_import_categories');
 }
 add_action('admin_enqueue_scripts', 'll_tools_prompt_audio_import_enqueue_admin_assets');
 
 function ll_tools_prompt_audio_import_parse_line($raw_line): array {
-    $line = trim((string) $raw_line);
-    if ($line === '') {
-        return [
-            'prompt_text'   => '',
-            'title'         => '',
-            'extra_columns' => 0,
-        ];
-    }
-
-    $delimiter = '';
-    if (strpos($line, "\t") !== false) {
-        $delimiter = "\t";
-    } elseif (strpos($line, ',') !== false) {
-        $delimiter = ',';
-    }
-
-    if ($delimiter === '') {
-        return [
-            'prompt_text'   => $line,
-            'title'         => '',
-            'extra_columns' => 0,
-        ];
-    }
-
-    $columns = function_exists('str_getcsv')
-        ? str_getcsv($line, $delimiter, '"', '\\')
-        : explode($delimiter, $line);
-    if (!is_array($columns) || empty($columns)) {
-        $columns = [$line];
-    }
-    $columns = array_map(static function ($value): string {
-        return trim((string) $value);
-    }, $columns);
-
-    return [
-        'prompt_text'   => (string) ($columns[0] ?? ''),
-        'title'         => (string) ($columns[1] ?? ''),
-        'extra_columns' => max(0, count($columns) - 2),
-    ];
+    $row = ll_tools_bulk_word_import_parse_line($raw_line);
+    return ['prompt_text' => $row['title'], 'title' => $row['translation'], 'extra_columns' => $row['extra_columns']];
 }
 
 function ll_tools_prompt_audio_import_normalize_title(string $prompt_text, string $title = ''): string {
@@ -124,11 +64,7 @@ function ll_tools_prompt_audio_import_normalize_title(string $prompt_text, strin
         return __('Prompt card', 'll-tools-text-domain');
     }
 
-    if (function_exists('mb_strlen') && function_exists('mb_substr') && mb_strlen($title, 'UTF-8') > 120) {
-        return rtrim(mb_substr($title, 0, 117, 'UTF-8')) . '...';
-    }
-
-    return strlen($title) > 120 ? rtrim(substr($title, 0, 117)) . '...' : $title;
+    return mb_strlen($title, 'UTF-8') > 120 ? rtrim(mb_substr($title, 0, 117, 'UTF-8')) . '...' : $title;
 }
 
 function ll_tools_prompt_audio_import_ensure_prompt_recording_type(): void {
@@ -218,13 +154,11 @@ function ll_tools_render_prompt_audio_import_page(): void {
                 size_format(ll_tools_prompt_audio_import_max_bytes())
             );
         } else {
-            $raw_lines = preg_split('/\r\n|\n|\r/', $raw_list);
-            $raw_lines = is_array($raw_lines) ? $raw_lines : [];
-            $actionable_lines = array_values(array_filter($raw_lines, static function ($line): bool {
-                return trim((string) $line) !== '';
-            }));
-            if (count($actionable_lines) > ll_tools_prompt_audio_import_max_rows()) {
-                $max_rows = ll_tools_prompt_audio_import_max_rows();
+            $max_rows = ll_tools_prompt_audio_import_max_rows();
+            $parsed_rows = ll_tools_read_import_spreadsheet($raw_list, $max_rows, $skipped_empty);
+            if (is_wp_error($parsed_rows)) {
+                $errors[] = $parsed_rows->get_error_message();
+            } elseif (count($parsed_rows) > $max_rows) {
                 $errors[] = sprintf(
                     _n(
                         'Prompt audio import is limited to %d row per request. Split the list and submit the remaining rows separately.',
@@ -234,9 +168,14 @@ function ll_tools_render_prompt_audio_import_page(): void {
                     ),
                     $max_rows
                 );
-            } else {
-                $parsed_rows = array_map('ll_tools_prompt_audio_import_parse_line', $raw_lines);
             }
+        }
+
+        if (empty($errors) && !array_filter(array_column($parsed_rows, 0), static fn(string $text): bool => sanitize_textarea_field($text) !== '')) {
+            $errors[] = __('Please provide at least one prompt to import.', 'll-tools-text-domain');
+        }
+        if (!defined('LL_TOOLS_PROMPT_CARD_POST_TYPE')) {
+            $errors[] = __('Prompt cards are not available in this installation.', 'll-tools-text-domain');
         }
 
         $selected_category = isset($_POST['ll_existing_category']) ? (int) wp_unslash($_POST['ll_existing_category']) : 0;
@@ -244,6 +183,9 @@ function ll_tools_render_prompt_audio_import_page(): void {
         $new_category_name = isset($_POST['ll_new_category']) ? sanitize_text_field(wp_unslash($_POST['ll_new_category'])) : '';
         $category_id = 0;
 
+        if (!ll_tools_import_wordset_is_selectable($selected_wordset)) {
+            $errors[] = __('Select a valid word set you can access.', 'll-tools-text-domain');
+        }
         if (empty($errors) && $selected_wordset > 0 && $selected_category > 0 && function_exists('ll_tools_get_effective_category_id_for_wordset')) {
             $effective_category_id = (int) ll_tools_get_effective_category_id_for_wordset($selected_category, $selected_wordset, true);
             if ($effective_category_id > 0) {
@@ -285,21 +227,12 @@ function ll_tools_render_prompt_audio_import_page(): void {
             $category_id = $selected_category;
         }
 
-        if (trim((string) $raw_list) === '') {
-            $errors[] = __('Please provide at least one prompt to import.', 'll-tools-text-domain');
-        }
-        if (!defined('LL_TOOLS_PROMPT_CARD_POST_TYPE')) {
-            $errors[] = __('Prompt cards are not available in this installation.', 'll-tools-text-domain');
-        }
-
         if (empty($errors)) {
             ll_tools_prompt_audio_import_ensure_prompt_recording_type();
 
-            foreach ($parsed_rows as $row) {
-                $prompt_text = sanitize_textarea_field((string) ($row['prompt_text'] ?? ''));
-                $title = sanitize_text_field((string) ($row['title'] ?? ''));
-                $extra_columns = isset($row['extra_columns']) ? (int) $row['extra_columns'] : 0;
-
+            foreach ($parsed_rows as [$prompt_text, $title, $extra_columns]) {
+                $prompt_text = sanitize_textarea_field($prompt_text);
+                $title = sanitize_text_field($title);
                 if ($extra_columns > 0) {
                     $rows_with_ignored_extra_columns++;
                 }
@@ -315,12 +248,12 @@ function ll_tools_render_prompt_audio_import_page(): void {
                     continue;
                 }
 
-                $post_id = wp_insert_post([
+                $post_id = wp_insert_post(wp_slash([
                     'post_type'   => LL_TOOLS_PROMPT_CARD_POST_TYPE,
                     'post_status' => 'draft',
                     'post_title'  => ll_tools_prompt_audio_import_normalize_title($prompt_text, $title),
                     'post_author' => get_current_user_id(),
-                ], true);
+                ]), true);
                 if (is_wp_error($post_id)) {
                     $errors[] = sprintf(
                         /* translators: 1: prompt text, 2: error message */
@@ -331,30 +264,15 @@ function ll_tools_render_prompt_audio_import_page(): void {
                     continue;
                 }
 
-                update_post_meta((int) $post_id, LL_TOOLS_PROMPT_CARD_PROMPT_TEXT_META_KEY, $prompt_text);
-
-                if ($category_id > 0) {
-                    $set_terms = wp_set_post_terms((int) $post_id, [$category_id], 'word-category', false);
-                    if (is_wp_error($set_terms)) {
-                        $errors[] = sprintf(
-                            /* translators: 1: prompt title, 2: error message */
-                            __('The prompt "%1$s" was created but could not be assigned to the category: %2$s', 'll-tools-text-domain'),
-                            esc_html(get_the_title((int) $post_id)),
-                            esc_html($set_terms->get_error_message())
-                        );
-                    }
+                update_post_meta((int) $post_id, LL_TOOLS_PROMPT_CARD_PROMPT_TEXT_META_KEY, wp_slash($prompt_text));
+                if (get_post_meta((int) $post_id, LL_TOOLS_PROMPT_CARD_PROMPT_TEXT_META_KEY, true) !== $prompt_text) {
+                    $errors[] = ll_tools_import_incomplete_draft_error((int) $post_id, ll_tools_prompt_audio_import_normalize_title($prompt_text, $title));
+                    continue;
                 }
 
-                if ($selected_wordset > 0) {
-                    $set_ws = wp_set_object_terms((int) $post_id, [$selected_wordset], 'wordset', false);
-                    if (is_wp_error($set_ws)) {
-                        $errors[] = sprintf(
-                            /* translators: 1: prompt title, 2: error message */
-                            __('The prompt "%1$s" was created but could not be assigned to the word set: %2$s', 'll-tools-text-domain'),
-                            esc_html(get_the_title((int) $post_id)),
-                            esc_html($set_ws->get_error_message())
-                        );
-                    }
+                if (!ll_tools_assign_import_draft_scope((int) $post_id, $category_id, $selected_wordset)) {
+                    $errors[] = ll_tools_import_incomplete_draft_error((int) $post_id, ll_tools_prompt_audio_import_normalize_title($prompt_text, $title));
+                    continue;
                 }
 
                 $created++;
@@ -400,30 +318,22 @@ function ll_tools_render_prompt_audio_import_page(): void {
         }
     }
 
-    $wordsets = get_terms([
-        'taxonomy'   => 'wordset',
-        'hide_empty' => false,
-        'orderby'    => 'name',
-        'order'      => 'ASC',
-    ]);
-    if (is_wp_error($wordsets)) {
-        $wordsets = [];
-    }
+    $wordsets = ll_tools_import_get_selectable_wordsets();
 
     $default_wordset_id = function_exists('ll_get_default_wordset_term_id') ? (int) ll_get_default_wordset_term_id() : 0;
     $has_posted_wordset = isset($_POST['ll_existing_wordset']);
     $posted_wordset = $has_posted_wordset ? (int) wp_unslash($_POST['ll_existing_wordset']) : 0;
     $selected_wordset_effective = $has_posted_wordset ? $posted_wordset : $default_wordset_id;
+    if (!in_array($selected_wordset_effective, wp_list_pluck($wordsets, 'term_id'), true)) {
+        $selected_wordset_effective = 0;
+    }
     $selected_category_effective = isset($_POST['ll_existing_category']) ? (int) wp_unslash($_POST['ll_existing_category']) : 0;
     if ($selected_wordset_effective > 0 && $selected_category_effective > 0 && function_exists('ll_tools_get_effective_category_id_for_wordset')) {
-        $effective_category_id = (int) ll_tools_get_effective_category_id_for_wordset($selected_category_effective, $selected_wordset_effective, true);
+        $effective_category_id = (int) ll_tools_get_effective_category_id_for_wordset($selected_category_effective, $selected_wordset_effective, false);
         if ($effective_category_id > 0) {
             $selected_category_effective = $effective_category_id;
         }
     }
-    $category_rows = function_exists('ll_tools_bulk_word_import_get_selectable_category_rows')
-        ? ll_tools_bulk_word_import_get_selectable_category_rows($selected_wordset_effective)
-        : [];
     ?>
     <div class="wrap">
         <h1><?php esc_html_e('LL Tools - Prompt Audio Queue', 'll-tools-text-domain'); ?></h1>
@@ -456,7 +366,7 @@ function ll_tools_render_prompt_audio_import_page(): void {
                         </td>
                     </tr>
                     <tr>
-                        <th scope="row"><?php esc_html_e('Assign to word set', 'll-tools-text-domain'); ?></th>
+                        <th scope="row"><label for="ll-bulk-word-import-wordset"><?php esc_html_e('Assign to word set', 'll-tools-text-domain'); ?></label></th>
                         <td>
                             <select id="ll-bulk-word-import-wordset" name="ll_existing_wordset" class="regular-text">
                                 <option value="0"><?php esc_html_e('Leave unassigned', 'll-tools-text-domain'); ?></option>
@@ -468,14 +378,9 @@ function ll_tools_render_prompt_audio_import_page(): void {
                         </td>
                     </tr>
                     <tr>
-                        <th scope="row"><?php esc_html_e('Assign to existing category', 'll-tools-text-domain'); ?></th>
+                        <th scope="row"><label for="ll-bulk-word-import-category"><?php esc_html_e('Assign to existing category', 'll-tools-text-domain'); ?></label></th>
                         <td>
-                            <select id="ll-bulk-word-import-category" name="ll_existing_category" class="regular-text">
-                                <option value="0"><?php esc_html_e('Leave uncategorized', 'll-tools-text-domain'); ?></option>
-                                <?php foreach ($category_rows as $category_row) : ?>
-                                    <option value="<?php echo (int) ($category_row['id'] ?? 0); ?>" <?php selected($selected_category_effective, (int) ($category_row['id'] ?? 0)); ?>><?php echo esc_html((string) ($category_row['label'] ?? '')); ?></option>
-                                <?php endforeach; ?>
-                            </select>
+                            <?php ll_tools_render_import_category_selector($selected_wordset_effective, $selected_category_effective); ?>
                             <p class="description"><?php esc_html_e('Use the same category structure as the normal recorder queue.', 'll-tools-text-domain'); ?></p>
                         </td>
                     </tr>

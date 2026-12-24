@@ -1,8 +1,8 @@
 <?php
 
-namespace YahnisElsts\PluginUpdateChecker\v5p4\DebugBar;
+namespace LLTools\PluginUpdateChecker\v5p4\DebugBar;
 
-use YahnisElsts\PluginUpdateChecker\v5p4\Theme\UpdateChecker;
+use LLTools\PluginUpdateChecker\v5p4\Theme\UpdateChecker;
 
 if ( !class_exists(ThemePanel::class, false) ):
 

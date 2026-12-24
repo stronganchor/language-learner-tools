@@ -15,12 +15,11 @@
 .ll-video .description { color: #53636a; line-height: 1.6; }
 .ll-video .ll-video-checkbox { display: flex; gap: 8px; align-items: center; margin-top: 20px; }
 .ll-video .ll-video-checkbox input { margin: 0; }
+.ll-video #ll-video-word-section { min-width: 0; margin: 0; padding: 0; border: 0; }
 .ll-video .ll-video-selection { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 18px 0 10px; }
 .ll-video .ll-video-selection strong { flex-basis: 100%; }
-.ll-video #ll-video-word-controls { border: 0; margin: 0; padding: 0; min-width: 0; }
 .ll-video .ll-video-words { list-style: none; margin: 0; padding: 0; max-height: 490px; overflow-y: auto; }
 .ll-video .ll-video-word { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-bottom: 1px solid #e9eeed; }
-.ll-video .ll-video-word { content-visibility: auto; contain-intrinsic-block-size: auto 52px; }
 .ll-video .ll-video-word img { width: 52px; height: 52px; object-fit: contain; background: #f5f4f0; border-radius: 6px; }
 .ll-video .ll-video-word label { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .ll-video .ll-video-word input { flex-shrink: 0; }

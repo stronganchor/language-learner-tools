@@ -7,10 +7,6 @@ const wordsetScriptSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/wordset-pages.js'),
   'utf8'
 );
-const gamesNavigationSource = fs.readFileSync(
-  path.resolve(__dirname, '../../../js/wordset-games-navigation.js'),
-  'utf8'
-);
 const wordsetCssSource = fs.readFileSync(
   path.resolve(__dirname, '../../../css/wordset-pages.css'),
   'utf8'
@@ -83,8 +79,7 @@ function buildMarkup({
   compactMenu = false,
   legacyMenu = false,
   direction = 'ltr',
-  gamesHref = '#games',
-  gamesPreviewCatalog = '<article><h2>Space Shooter</h2></article>'
+  gamesHref = '#games'
 } = {}) {
   const titleTag = compactMenu ? 'h1' : 'div';
   const statLabels = { mastered: 'Learned', studied: 'In progress', new: 'New', starred: 'Starred', hard: 'Hard' };
@@ -171,12 +166,6 @@ function buildMarkup({
         </div></div></details></div>${progressChip}` : ''}
       </header>
 
-      ${compactMenu ? `<template data-ll-wordset-games-transition-template>
-        <div data-ll-wordset-games-transition>
-          <header><a data-ll-wordset-games-home href="/wordset/">Test Wordset</a><h1 tabindex="-1" data-ll-wordset-games-page-title>Games</h1></header>
-          <div class="ll-wordset-games-catalog" data-ll-wordset-games-catalog>${gamesPreviewCatalog}</div>
-        </div>
-      </template>` : ''}
       ${compactMenu ? '<input type="search" aria-label="Search words" data-ll-wordset-page-search>' : ''}
       <div class="ll-wordset-grid">
         <article class="ll-wordset-card" data-cat-id="11">
@@ -410,60 +399,34 @@ async function mountWordsetHeroHarness(page, options = {}) {
   await page.addScriptTag({ content: wordsetScriptSource });
 }
 
-for (const [width, cancel] of [[390, false], [1024, false], [390, true]]) {
-  const title = cancel ? 'Back restores the wordset while the Games request is still pending'
-    : `Games replaces the wordset while native navigation is pending at ${width}px`;
-  test(title, async ({ page, context, isMobile }) => {
-    const origin = 'https://wordset-navigation.test';
-    const startUrl = origin + '/wordset/';
-    const gamesUrl = origin + '/wordset/games/?ll_wordset_back=' + encodeURIComponent(startUrl);
+for (const width of [390, 1024]) {
+  test(`Games keeps the course in place until a single native navigation commits at ${width}px`, async ({ page, context, isMobile }) => {
+    const startUrl = 'https://wordset-navigation.test/wordset/';
+    const gamesUrl = startUrl + 'games/?ll_wordset_back=' + encodeURIComponent(startUrl);
     const markup = buildMarkup({ compactMenu: true, gamesHref: gamesUrl });
-    const config = buildConfig({ links: {}, isLoggedIn: false, summaryCountsDeferred: false });
+    const config = buildConfig({ links: {}, isLoggedIn: width === 390, summaryCountsDeferred: false });
     const script = `window.llWordsetPageData = ${JSON.stringify(config)};\n${wordsetScriptSource}`;
-    let releaseGames;
     const checkNewTab = width === 1024 && !isMobile;
     let holdMainNavigation = !checkNewTab;
+    let releaseGames;
+    let requests = 0;
     const heldResponse = new Promise(resolve => { releaseGames = resolve; });
-    await page.route(origin + '/jquery.js', route => route.fulfill({ contentType: 'text/javascript', body: jquerySource }));
-    await page.route(origin + '/games-navigation.js', route => route.fulfill({ contentType: 'text/javascript', body: gamesNavigationSource }));
-    await page.route(origin + '/wordset.js', route => route.fulfill({ contentType: 'text/javascript', body: script }));
+    await page.route('**/jquery.js', route => route.fulfill({ contentType: 'text/javascript', body: jquerySource }));
+    await page.route('**/wordset.js', route => route.fulfill({ contentType: 'text/javascript', body: script }));
     await page.route(startUrl, route => route.fulfill({
       contentType: 'text/html',
-      body: '<script src="/games-navigation.js"></script>' + markup + '<script src="/jquery.js"></script><script src="/wordset.js"></script>'
+      body: markup + '<script src="/jquery.js"></script><script src="/wordset.js"></script>'
     }));
     await context.route(gamesUrl, async route => {
-      if (holdMainNavigation) await heldResponse;
+      if (holdMainNavigation) {
+        requests++;
+        await heldResponse;
+      }
       await route.fulfill({ contentType: 'text/html', body: '<h1>Games</h1><p data-catalog-ready>Space Shooter</p>' });
     });
-    // Report from the source page's next frame. Browser evaluation commands can
-    // wait behind the pending navigation even while the source still paints.
-    await page.addInitScript(() => {
-      window.addEventListener('click', event => {
-        const link = event.target.closest('.ll-wordset-link-chip--games');
-        if (!link) return;
-        requestAnimationFrame(() => {
-          const shell = document.querySelector('[data-ll-wordset-games-transition]');
-          const visible = element => !!element && element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden';
-          const back = shell?.querySelector('[data-ll-wordset-games-home]');
-          const bounds = back?.getBoundingClientRect();
-          const feedback = {
-            busyLink: link.getAttribute('aria-busy'),
-            headingVisible: visible(shell?.querySelector('h1')),
-            catalogVisible: visible(shell?.querySelector('article')),
-            searchVisible: visible(document.querySelector('[data-ll-wordset-page-search]')),
-            lessonVisible: visible(document.querySelector('[data-cat-id]')),
-            backLabel: back?.textContent.trim(),
-            backPoint: bounds ? { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 } : null,
-            headingFocused: document.activeElement === shell?.querySelector('h1')
-          };
-          console.debug('Games navigation ' + JSON.stringify(feedback));
-        });
-      });
-    });
     await page.setViewportSize({ width, height: 844 });
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.emulateMedia({ reducedMotion: width === 390 ? 'reduce' : 'no-preference' });
     await page.goto(startUrl);
-    const initialHistoryLength = await page.evaluate(() => history.length);
     const link = page.getByRole('link', { name: 'Open games' });
     await expect(link).toHaveAttribute('href', gamesUrl);
     if (checkNewTab) {
@@ -474,135 +437,59 @@ for (const [width, cancel] of [[390, false], [1024, false], [390, true]]) {
       await expect(newTab.locator('[data-catalog-ready]')).toBeVisible();
       expect(newTab.url()).toBe(gamesUrl);
       await newTab.close();
-      await expect(link).toBeVisible();
-      await expect(page.locator('[data-ll-wordset-games-transition]')).toHaveCount(0);
+      await expect(link).not.toHaveAttribute('aria-busy', 'true');
       holdMainNavigation = true;
     }
-    const feedbackPrefix = 'Games navigation ';
+    // Browser evaluation can wait behind the pending navigation. Report from the
+    // original document's next frame while the destination is still held.
+    await link.evaluate(anchor => {
+      const lesson = document.querySelector('[data-cat-id]');
+      const positions = () => [window.scrollY, lesson.getBoundingClientRect().top, anchor.getBoundingClientRect().width];
+      anchor.addEventListener('click', () => {
+        const before = positions();
+        requestAnimationFrame(() => {
+          const spinner = getComputedStyle(anchor.querySelector('.ll-wordset-link-chip__icon'), '::after');
+          const again = new MouseEvent('click', { bubbles: true, cancelable: true });
+          anchor.dispatchEvent(again);
+          console.debug('Games navigation ' + JSON.stringify({
+            busy: anchor.getAttribute('aria-busy'),
+            unchanged: JSON.stringify(before) === JSON.stringify(positions()),
+            visible: lesson.getClientRects().length > 0,
+            spinner: spinner.width,
+            animation: spinner.animationName,
+            duplicateBlocked: again.defaultPrevented,
+            catalog: !!document.querySelector('[data-ll-wordset-games-catalog]')
+          }));
+        });
+      }, { once: true, capture: true });
+    });
+    const prefix = 'Games navigation ';
     const navigation = Promise.all([
       page.waitForRequest(gamesUrl, { timeout: 5000 }),
-      page.waitForEvent('console', { predicate: message => message.text().startsWith(feedbackPrefix), timeout: 5000 })
+      page.waitForEvent('console', { predicate: message => message.text().startsWith(prefix), timeout: 5000 })
     ]);
     try {
-      if (width === 390) {
-        await link.click({ noWaitAfter: true });
-      } else {
-        await link.focus();
-        await page.keyboard.press('Enter');
-      }
+      if (width === 390) await link.click({ noWaitAfter: true });
+      else await link.press('Enter', { noWaitAfter: true });
       const [, feedback] = await navigation;
-      const { backPoint, ...indicator } = JSON.parse(feedback.text().slice(feedbackPrefix.length));
-      expect(indicator).toEqual({
-        busyLink: null, headingVisible: true, catalogVisible: true,
-        searchVisible: false, lessonVisible: false, backLabel: 'Test Wordset', headingFocused: true
+      expect(JSON.parse(feedback.text().slice(prefix.length))).toEqual({
+        busy: 'true', unchanged: true, visible: true, spinner: '18px',
+        animation: width === 390 ? 'none' : 'll-wordset-progress-spin',
+        duplicateBlocked: true, catalog: false
       });
       expect(page.url()).toBe(startUrl);
-      if (cancel) {
-        // Use screen coordinates while the browser is still waiting to commit the document.
-        // Locator actions wait for navigation; an actual tap can reach the original page.
-        const backRequest = page.waitForRequest(startUrl, { timeout: 5000 });
-        if (isMobile) await page.touchscreen.tap(backPoint.x, backPoint.y);
-        else await page.mouse.click(backPoint.x, backPoint.y);
-        await backRequest;
-      }
     } finally {
       releaseGames();
     }
-    if (cancel) {
-      await expect(page).toHaveURL(startUrl);
-      expect(await page.evaluate(() => history.length)).toBe(initialHistoryLength);
-    } else {
-      await expect(page.locator('[data-catalog-ready]')).toBeVisible();
-      expect(page.url()).toBe(gamesUrl);
-      await page.goBack();
-    }
+    await expect(page.locator('[data-catalog-ready]')).toBeVisible();
+    expect(page.url()).toBe(gamesUrl);
+    expect(requests).toBe(1);
+    await page.goBack();
     await expect(link).toBeVisible();
     await expect(link).not.toHaveAttribute('aria-busy', 'true');
     await expect(page.getByRole('searchbox', { name: 'Search words' })).toBeVisible();
-    await expect(page.locator('[data-ll-wordset-games-transition]')).toHaveCount(0);
   });
 }
-
-test('the loaded Games catalogue keeps the game that was in view while loading', async ({ page }) => {
-  const startUrl = 'https://wordset-navigation.test/wordset/';
-  const gamesUrl = new URL('games/', startUrl).href;
-  const catalog = [
-    ['busy-pictures', 'Busy Pictures'],
-    ['bubble-pop', 'Bubble Pop'],
-    ['space-shooter', 'Space Shooter'],
-    ['word-stack', 'Word Stack'],
-    ['line-up', 'Line Up']
-  ];
-  const gameCards = entries => entries.map(([slug, title]) => `
-    <article data-ll-wordset-game-card data-game-slug="${slug}">
-      <h2>${title}</h2>
-    </article>`).join('');
-  const catalogStyle = `<style>
-    .ll-wordset-games-catalog { display: block }
-    [data-ll-wordset-game-card] { min-height: 300px }
-  </style>`;
-  const script = '<script src="/games-navigation.js"></script>';
-  const markup = buildMarkup({
-    compactMenu: true, gamesHref: gamesUrl, gamesPreviewCatalog: gameCards(catalog)
-  });
-  const readyMarkup = `
-    <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
-    ${script}<style>${wordsetCssSource}</style>${catalogStyle}
-    <div class="ll-wordset-page" data-ll-wordset-page data-ll-wordset-view="games" data-ll-wordset-id="77">
-      <header><h1>Games</h1></header>
-      <div class="ll-wordset-games-catalog" data-ll-wordset-games-catalog>
-        ${gameCards([['listen-for-gender', 'Listen for gender'], ...catalog])}
-      </div>
-    </div>
-    <script>window.LLToolsGamesNavigation.restoreScroll(document.querySelector('[data-ll-wordset-page]'));</script>`;
-  let releaseGames;
-  const heldResponse = new Promise(resolve => { releaseGames = resolve; });
-  await page.route('**/games-navigation.js', route => route.fulfill({
-    contentType: 'application/javascript', body: gamesNavigationSource
-  }));
-  await page.route(startUrl, route => route.fulfill({
-    contentType: 'text/html', body: script + markup + catalogStyle
-  }));
-  await page.route(gamesUrl, async route => {
-    await heldResponse;
-    await route.fulfill({ contentType: 'text/html', body: readyMarkup });
-  });
-  await page.addInitScript(() => {
-    window.addEventListener('click', event => {
-      if (!event.target.closest('.ll-wordset-link-chip--games')) return;
-      requestAnimationFrame(() => {
-        const card = document.querySelector('[data-ll-wordset-games-transition] [data-game-slug="space-shooter"]');
-        if (!card) return;
-        window.scrollTo({ top: window.scrollY + card.getBoundingClientRect().top + 24, behavior: 'instant' });
-        console.debug('Preview position ' + JSON.stringify({ top: card.getBoundingClientRect().top, y: window.scrollY }));
-      });
-    });
-  });
-
-  await page.setViewportSize({ width: 390, height: 720 });
-  await page.goto(startUrl);
-  const feedback = page.waitForEvent('console', { predicate: message => message.text().startsWith('Preview position ') });
-  let preview;
-  try {
-    await page.getByRole('link', { name: 'Open games' }).click({ noWaitAfter: true });
-    preview = JSON.parse((await feedback).text().slice('Preview position '.length));
-    expect(preview.y).toBeGreaterThan(500);
-    expect(preview.top).toBeCloseTo(-24, 0);
-  } finally {
-    releaseGames();
-  }
-
-  await expect(page).toHaveURL(gamesUrl);
-  const card = page.locator('[data-game-slug="space-shooter"]');
-  await expect.poll(() => card.evaluate(element => element.getBoundingClientRect().top)).toBeCloseTo(preview.top, 0);
-  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(preview.y + 200);
-
-  // Opening Games directly afterward should not replay the previous click's scroll.
-  await page.goto(startUrl);
-  await page.goto(gamesUrl);
-  await expect(card).toHaveText('Space Shooter');
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
-});
 
 async function measureHeroTools(page) {
   return page.evaluate(() => {

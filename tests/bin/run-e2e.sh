@@ -11,6 +11,10 @@ readiness_required=0
 if ll_tools_tests_need_local http "$@"; then
     readiness_required=1
 fi
+browser_required=0
+if ll_tools_tests_need_browser "$@"; then
+    browser_required=1
+fi
 caller_base_url_set=0
 caller_base_url=""
 if [[ -n "${LL_E2E_BASE_URL:-}" ]]; then
@@ -314,7 +318,7 @@ fi
 # Avoid invoking Playwright's installer (and its network/cache probes) when the
 # exact bundled Chromium executable is already present. This keeps focused and
 # full local gates deterministic in restricted/offline runners.
-if [[ "$readiness_required" == "1" ]] && ! node -e "const fs=require('fs'); const {chromium}=require('@playwright/test'); process.exit(fs.existsSync(chromium.executablePath()) ? 0 : 1);"; then
+if [[ "$browser_required" == "1" ]] && ! node -e "const fs=require('fs'); const {chromium}=require('@playwright/test'); process.exit(fs.existsSync(chromium.executablePath()) ? 0 : 1);"; then
     if [[ "${LL_TOOLS_E2E_SKIP_BROWSER_INSTALL:-0}" == "1" || "${CODEX_SANDBOX_NETWORK_DISABLED:-0}" == "1" ]]; then
         echo "Chromium could not be inspected; skipping browser installation in the network-restricted runner." >&2
     else

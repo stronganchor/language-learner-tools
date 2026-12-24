@@ -118,7 +118,7 @@
                 throw requestError('http');
             }
 
-            const json = await response.json();
+            const json = await Promise.race([response.json(), abortPromise]);
             if (!json || json.success !== true) {
                 throw requestError('server');
             }

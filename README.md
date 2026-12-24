@@ -78,6 +78,7 @@ when changing those requirements.
   - **Audio Processor**: Batch-process uploaded audio files and attach them to words.
   - **Audio-Image Matcher**: Match audio files to images with scoring and usage tracking.
   - **Offline App Export**: Build a single-wordset offline quiz bundle with media, optional local STT games, and local-first progress sync back to the site.
+  - **Category Video**: Select category words and a speaker, preview original recordings with pictures, and create a portrait, landscape, or square video in your browser. See [category videos](docs/CATEGORY_VIDEO.md).
   - Wordset manager workflows via the plugin’s custom wordset pages.
   - **Copy/Split Word** in the Wordset Editor, including copies without moving recordings.
   - **Transcription Review** in Word Set Tools: scoped recording search, playback, transcription/IPA edits, and autosaved review notes. See [frontend recording tools](docs/FRONTEND_RECORDING_TOOLS.md).
@@ -325,7 +326,7 @@ FREE | little boy
   - `show_title`: `1|0`; defaults to `1`.
   - `preview_limit`: number of preview items per category card; defaults to `2`.
   - `class`: extra wrapper classes.
-  - `redirect_to_canonical`: `1|0`; defaults to `0`. Use `1` on a retired page with a different slug to issue a query-preserving 301 to the dedicated `/<wordset>/` route.
+  - `redirect_to_canonical`: `1|0`; defaults to `0`. Use `1` on a retired page with a different slug to issue a query-preserving 301 to the canonical `/<wordset>/` route.
 - Word Set Tools &rarr; Study includes a default-on setting that can remove content lessons from the wordset home while keeping those lessons available through direct links and `[ll_content_lesson_index]`.
 - Word Set Tools &rarr; Categories can add one optional, compact reference link to an individual category card. Use a site-relative path for a same-site long-form resource so exports and local/live copies stay portable.
 
@@ -349,6 +350,10 @@ FREE | little boy
 - **Attributes**:
   - `lang` / `language`: language keys or locale codes, separated by commas, spaces, or pipes.
   - `hide_for_children="1"`: omit the enclosed content for signed-in child profiles at any age.
+
+### `[ll_source_glossary]`
+- Browse a public glossary by spelling, meaning or page. Supply the registered `source` slug, the `edition` slug and the published dictionary page ID as `dictionary`. Optional `lang` values are `en`, `tr` and `de`.
+- The dictionary link works without JavaScript.
 
 ### `[ll_dictionary]` / `[dictionary_search]` / `[dictionary_browser]`
 - Front-end dictionary browser/search surface.

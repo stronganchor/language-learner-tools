@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_mod extends getid3_handler
+class LLTools_getid3_mod extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -64,31 +64,31 @@ class getid3_mod extends getid3_handler
 			// + 471              song speed in beats per minute (see below)
 			// + 472              pattern step table
 			$offset = 0;
- 			$info['mod']['title'] = rtrim(substr($filedata, $offset, 20), "\x00");  $offset += 20;
+			$info['mod']['title'] = rtrim(substr($filedata, $offset, 20), "\x00");  $offset += 20;
 
- 			$info['tags']['mod']['title'] = array($info['mod']['title']);
+			$info['tags']['mod']['title'] = array($info['mod']['title']);
 
- 			for ($samplenumber = 0; $samplenumber <= 30; $samplenumber++) {
- 				$sampledata = array();
- 				$sampledata['name']          =                           substr($filedata, $offset, 22);   $offset += 22;
- 				$sampledata['length']        = getid3_lib::BigEndian2Int(substr($filedata, $offset,  2));  $offset +=  2;
- 				$sampledata['volume']        = getid3_lib::BigEndian2Int(substr($filedata, $offset,  2));  $offset +=  2;
- 				$sampledata['repeat_offset'] = getid3_lib::BigEndian2Int(substr($filedata, $offset,  2));  $offset +=  2;
- 				$sampledata['repeat_length'] = getid3_lib::BigEndian2Int(substr($filedata, $offset,  2));  $offset +=  2;
- 				$info['mod']['samples'][$samplenumber] = $sampledata;
- 			}
+			for ($samplenumber = 0; $samplenumber <= 30; $samplenumber++) {
+				$sampledata = array();
+				$sampledata['name']          =                           substr($filedata, $offset, 22);   $offset += 22;
+				$sampledata['length']        = LLTools_getid3_lib::BigEndian2Int(substr($filedata, $offset,  2));  $offset +=  2;
+				$sampledata['volume']        = LLTools_getid3_lib::BigEndian2Int(substr($filedata, $offset,  2));  $offset +=  2;
+				$sampledata['repeat_offset'] = LLTools_getid3_lib::BigEndian2Int(substr($filedata, $offset,  2));  $offset +=  2;
+				$sampledata['repeat_length'] = LLTools_getid3_lib::BigEndian2Int(substr($filedata, $offset,  2));  $offset +=  2;
+				$info['mod']['samples'][$samplenumber] = $sampledata;
+			}
 
- 			$info['mod']['song_length'] = getid3_lib::BigEndian2Int(substr($filedata, $offset++,  1));// Songlength. Range is 1-128.
- 			$info['mod']['bpm']         = getid3_lib::BigEndian2Int(substr($filedata, $offset++,  1));// This byte is set to 127, so that old trackers will search through all patterns when loading. Noisetracker uses this byte for restart, ProTracker doesn't.
+			$info['mod']['song_length'] = LLTools_getid3_lib::BigEndian2Int(substr($filedata, $offset++,  1));// Songlength. Range is 1-128.
+			$info['mod']['bpm']         = LLTools_getid3_lib::BigEndian2Int(substr($filedata, $offset++,  1));// This byte is set to 127, so that old trackers will search through all patterns when loading. Noisetracker uses this byte for restart, ProTracker doesn't.
 
- 			for ($songposition = 0; $songposition <= 127; $songposition++) {
- 				// Song positions 0-127.  Each hold a number from 0-63 (or 0-127)
- 				// that tells the tracker what pattern to play at that position.
-				$info['mod']['song_positions'][$songposition] = getid3_lib::BigEndian2Int(substr($filedata, $offset++, 1));
- 			}
+			for ($songposition = 0; $songposition <= 127; $songposition++) {
+				// Song positions 0-127.  Each hold a number from 0-63 (or 0-127)
+				// that tells the tracker what pattern to play at that position.
+				$info['mod']['song_positions'][$songposition] = LLTools_getid3_lib::BigEndian2Int(substr($filedata, $offset++, 1));
+			}
 
 		} else {
-			$this->error('unknown MOD ID at offset 1080: '.getid3_lib::PrintHexBytes(substr($filedata, 1080, 4)));
+			$this->error('unknown MOD ID at offset 1080: '.LLTools_getid3_lib::PrintHexBytes(substr($filedata, 1080, 4)));
 			return false;
 		}
 		$info['fileformat'] = 'mod';

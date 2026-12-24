@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+use PHPUnit\Framework\Attributes\DataProvider;
+
 final class VocabLessonFailOpenMaintenanceTest extends LL_Tools_TestCase
 {
     private int $previousUserId = 0;
@@ -267,26 +269,27 @@ final class VocabLessonFailOpenMaintenanceTest extends LL_Tools_TestCase
 
     public function test_sign_mode_meta_failure_keeps_destructive_vocab_eligibility_incomplete(): void
     {
-        [$wordsetId, $categoryId] = $this->createFixture(false);
+        [$wordsetId, $categoryId] = $this->createFixture(true);
+        $category = ll_tools_resolve_vocab_lesson_category_for_wordset($categoryId, $wordsetId);
+        $this->assertInstanceOf(WP_Term::class, $category);
+        $categoryId = (int) $category->term_id;
         update_term_meta($wordsetId, LL_TOOLS_WORDSET_SIGN_LANGUAGE_MODE_META_KEY, '1');
         update_term_meta($categoryId, 'll_quiz_prompt_type', 'audio');
         update_term_meta($categoryId, 'll_quiz_option_type', 'audio');
-        $category = get_term($categoryId, 'word-category');
-        $this->assertInstanceOf(WP_Term::class, $category);
-        $proven_empty_counts = [
-            'all' => [$categoryId => 0],
-            'with_images' => [$categoryId => 0],
-            'complete' => true,
-        ];
+        // The image-less word reaches the minimum only when images are optional.
+        $counts = ll_tools_get_vocab_lesson_deepest_counts_for_wordset($wordsetId, true);
+        $this->assertTrue($counts['complete']);
+        $this->assertSame(1, $counts['all'][$categoryId] ?? 0);
+        $this->assertSame(0, $counts['with_images'][$categoryId] ?? 0);
 
         $failed = $this->withFailedTermMetaQuery(
             $wordsetId,
-            static function () use ($category, $wordsetId, $proven_empty_counts): array {
+            static function () use ($category, $wordsetId, $counts): array {
                 $complete = true;
                 $eligible = ll_tools_can_generate_vocab_lesson(
                     $category,
                     $wordsetId,
-                    $proven_empty_counts,
+                    $counts,
                     $complete
                 );
                 return [$eligible, $complete];
@@ -305,7 +308,7 @@ final class VocabLessonFailOpenMaintenanceTest extends LL_Tools_TestCase
             ll_tools_can_generate_vocab_lesson(
                 $category,
                 $wordsetId,
-                $proven_empty_counts,
+                $counts,
                 $retry_complete
             )
         );
@@ -365,6 +368,219 @@ final class VocabLessonFailOpenMaintenanceTest extends LL_Tools_TestCase
             'v2:',
             (string) get_option(LL_TOOLS_SPECIFIC_WRONG_ANSWERS_OWNER_INTEGRITY_OPTION, '')
         );
+    }
+
+    public function test_lesson_update_failure_preserves_duplicates_and_remains_retryable(): void
+    {
+        [$wordsetId, $categoryId, $lessonId] = $this->createWritableLessonFixture();
+        $duplicateId = $this->createLesson($wordsetId, $categoryId, 'Unchanged duplicate');
+        $this->resetMaintenance(false);
+        ll_tools_queue_vocab_lesson_reconciliation([$wordsetId], ['manual' => true], true);
+        $block = static fn($empty, $post) => ($post['post_type'] ?? '') === 'll_vocab_lesson' ? true : $empty;
+        add_filter('wp_insert_post_empty_content', $block, 10, 2);
+        try { $result = ll_tools_run_vocab_lesson_reconciliation_batch(); }
+        finally { remove_filter('wp_insert_post_empty_content', $block); }
+        $this->assertSame('queued', $result['status']);
+        $this->assertSame(0, $result['category_cursor']);
+        $this->assertSame(0, $result['categories_processed']);
+        $this->assertSame('Original lesson title', get_post($lessonId)->post_title);
+        $this->assertSame('publish', get_post_status($lessonId));
+        $this->assertSame('publish', get_post_status($duplicateId));
+    }
+
+    public function test_lesson_restore_failure_does_not_bypass_untrash_or_remove_duplicates(): void
+    {
+        [$wordsetId, $categoryId, $lessonId] = $this->createWritableLessonFixture();
+        wp_trash_post($lessonId);
+        $block = static fn($untrash, $post) => (int) $post->ID === $lessonId ? false : $untrash;
+        add_filter('pre_untrash_post', $block, 10, 2);
+        try { $result = ll_tools_get_or_create_vocab_lesson_page($categoryId, $wordsetId); }
+        finally { remove_filter('pre_untrash_post', $block); }
+        $this->assertWPError($result);
+        $this->assertSame('trash', get_post_status($lessonId));
+    }
+
+    public function test_lesson_restore_update_failure_is_reported(): void
+    {
+        [$wordsetId, $categoryId, $lessonId] = $this->createWritableLessonFixture();
+        wp_trash_post($lessonId);
+        $block = static fn($empty, $post) => (int) ($post['ID'] ?? 0) === $lessonId && ($post['post_status'] ?? '') === 'publish' ? true : $empty;
+        add_filter('wp_insert_post_empty_content', $block, 10, 2);
+        try { $result = ll_tools_get_or_create_vocab_lesson_page($categoryId, $wordsetId); }
+        finally { remove_filter('wp_insert_post_empty_content', $block); }
+        $this->assertWPError($result);
+        $this->assertSame('Original lesson title', get_post($lessonId)->post_title);
+    }
+
+    public function test_lesson_duplicate_trash_failure_is_reported(): void
+    {
+        [$wordsetId, $categoryId, $lessonId] = $this->createWritableLessonFixture();
+        $duplicateId = $this->createLesson($wordsetId, $categoryId, 'Duplicate retained');
+        $block = static fn($trash, $post) => $post->post_type === 'll_vocab_lesson' ? false : $trash;
+        add_filter('pre_trash_post', $block, 10, 2);
+        try { $result = ll_tools_get_or_create_vocab_lesson_page($categoryId, $wordsetId); }
+        finally { remove_filter('pre_trash_post', $block); }
+        $this->assertWPError($result);
+        $this->assertSame('publish', get_post_status($lessonId));
+        $this->assertSame('publish', get_post_status($duplicateId));
+    }
+
+    public static function lessonLookupBranches(): array
+    {
+        return ['active' => [false], 'trashed' => [true]];
+    }
+
+    #[DataProvider('lessonLookupBranches')]
+    public function test_lesson_duplicate_delete_failure_is_reported(bool $restore): void
+    {
+        [$wordsetId, $categoryId, $lessonId] = $this->createWritableLessonFixture();
+        $duplicateId = $this->createLesson($wordsetId, $categoryId, 'Trashed duplicate retained');
+        wp_trash_post($duplicateId);
+        if ($restore) { wp_trash_post($lessonId); }
+        $attempted = false;
+        $block = static function ($delete, $post) use (&$attempted) {
+            if ($post->post_type === 'll_vocab_lesson') { $attempted = true; return false; }
+            return $delete;
+        };
+        add_filter('pre_delete_post', $block, 10, 2);
+        try { $result = ll_tools_get_or_create_vocab_lesson_page($categoryId, $wordsetId); }
+        finally { remove_filter('pre_delete_post', $block); }
+        $this->assertTrue($attempted);
+        $this->assertWPError($result);
+        $this->assertInstanceOf(WP_Post::class, get_post($lessonId));
+        $this->assertInstanceOf(WP_Post::class, get_post($duplicateId));
+    }
+
+    #[DataProvider('lessonLookupBranches')]
+    public function test_lesson_source_lookup_failure_never_creates_or_restores_a_duplicate(bool $trashedLookup): void
+    {
+        global $wpdb;
+        [$wordsetId, $categoryId, $lessonId] = $this->createWritableLessonFixture();
+        $injected = false;
+        $fault = static function (string $sql) use ($wpdb, $trashedLookup, &$injected): string {
+            if (!$injected && str_starts_with(ltrim($sql), 'SELECT')
+                && str_contains($sql, "{$wpdb->posts}.post_type = 'll_vocab_lesson'")
+                && str_contains($sql, $wpdb->postmeta)
+                && str_contains($sql, "post_status = 'trash'") === $trashedLookup) {
+                $injected = true;
+                return "SELECT ID FROM {$wpdb->posts}_lesson_lookup_missing";
+            }
+            return $sql;
+        };
+        $result = $this->withFailedQuery($fault, $injected, static fn() => ll_tools_get_or_create_vocab_lesson_page($categoryId, $wordsetId));
+        $this->assertWPError($result);
+        $this->assertSame([$lessonId], $this->activeLessonIds($wordsetId, $categoryId));
+        $this->assertSame('Original lesson title', get_post($lessonId)->post_title);
+        $recovered = ll_tools_get_or_create_vocab_lesson_page($categoryId, $wordsetId);
+        $this->assertIsArray($recovered);
+        $this->assertSame($lessonId, $recovered['post_id']);
+        $this->assertSame([$lessonId], $this->activeLessonIds($wordsetId, $categoryId), 'The failed inventory must not poison the recovered lookup cache.');
+    }
+
+    public function test_lesson_identity_write_failure_is_reported(): void
+    {
+        [$wordsetId, $categoryId, $lessonId] = $this->createWritableLessonFixture();
+        add_post_meta($lessonId, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, '99999999');
+        $block = static fn($check, $id, $key) => (int) $id === $lessonId && $key === LL_TOOLS_VOCAB_LESSON_CATEGORY_META ? false : $check;
+        add_filter('update_post_metadata', $block, 10, 3);
+        try { $result = ll_tools_get_or_create_vocab_lesson_page($categoryId, $wordsetId); }
+        finally { remove_filter('update_post_metadata', $block); }
+        $this->assertWPError($result);
+        $this->assertContains('99999999', get_post_meta($lessonId, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, false));
+        $this->assertIsArray(ll_tools_get_or_create_vocab_lesson_page($categoryId, $wordsetId));
+        $this->assertSame([(string) $categoryId, (string) $categoryId], get_post_meta($lessonId, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, false));
+    }
+
+    public static function identityKeys(): array
+    {
+        return [['category'], ['wordset']];
+    }
+
+    #[DataProvider('identityKeys')]
+    public function test_repeated_new_lesson_identity_failure_cleans_only_new_posts(string $identity): void
+    {
+        [$wordsetId, $categoryId, $lessonId] = $this->createWritableLessonFixture();
+        $this->assertInstanceOf(WP_Post::class, wp_delete_post($lessonId, true));
+        $key = $identity === 'category' ? LL_TOOLS_VOCAB_LESSON_CATEGORY_META : LL_TOOLS_VOCAB_LESSON_WORDSET_META;
+        $created_ids = [];
+        $block = static function ($check, $id, $meta_key) use ($key, &$created_ids) {
+            if ($meta_key !== $key) { return $check; }
+            $created_ids[] = (int) $id;
+            return false;
+        };
+        add_filter('add_post_metadata', $block, 10, 3);
+        try {
+            $first = ll_tools_get_or_create_vocab_lesson_page($categoryId, $wordsetId);
+            $second = ll_tools_get_or_create_vocab_lesson_page($categoryId, $wordsetId);
+        } finally { remove_filter('add_post_metadata', $block); }
+        $this->assertWPError($first);
+        $this->assertWPError($second);
+        $this->assertCount(2, array_unique($created_ids));
+        foreach ($created_ids as $id) { $this->assertNull(get_post($id), 'Failed identity attempts must not accumulate undiscoverable lessons.'); }
+        $recovered = ll_tools_get_or_create_vocab_lesson_page($categoryId, $wordsetId);
+        $this->assertIsArray($recovered);
+        $this->assertSame([(int) $recovered['post_id']], $this->activeLessonIds($wordsetId, $categoryId));
+    }
+
+    public function test_failed_new_lesson_identity_cleanup_reports_the_remaining_post(): void
+    {
+        [$wordsetId, $categoryId, $lessonId] = $this->createWritableLessonFixture();
+        $this->assertInstanceOf(WP_Post::class, wp_delete_post($lessonId, true));
+        $created_id = 0;
+        $block_meta = static function ($check, $id, $key) use (&$created_id) {
+            if ($key !== LL_TOOLS_VOCAB_LESSON_CATEGORY_META) { return $check; }
+            $created_id = (int) $id;
+            return false;
+        };
+        $block_delete = static fn($check, $post) => $post->post_type === 'll_vocab_lesson' ? false : $check;
+        add_filter('add_post_metadata', $block_meta, 10, 3);
+        add_filter('pre_delete_post', $block_delete, 10, 2);
+        try { $result = ll_tools_get_or_create_vocab_lesson_page($categoryId, $wordsetId); }
+        finally {
+            remove_filter('add_post_metadata', $block_meta);
+            remove_filter('pre_delete_post', $block_delete);
+        }
+        $this->assertWPError($result);
+        $this->assertSame(['cleanup_failed' => true, 'created_post_id' => $created_id], $result->get_error_data());
+        $this->assertInstanceOf(WP_Post::class, get_post($created_id));
+    }
+
+    public function test_failed_restored_lesson_identity_write_preserves_the_existing_post(): void
+    {
+        [$wordsetId, $categoryId, $lessonId] = $this->createWritableLessonFixture();
+        add_post_meta($lessonId, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, '99999999');
+        wp_trash_post($lessonId);
+        $block = static fn($check, $id, $key) => (int) $id === $lessonId && $key === LL_TOOLS_VOCAB_LESSON_CATEGORY_META ? false : $check;
+        add_filter('update_post_metadata', $block, 10, 3);
+        try { $result = ll_tools_get_or_create_vocab_lesson_page($categoryId, $wordsetId); }
+        finally { remove_filter('update_post_metadata', $block); }
+        $this->assertWPError($result);
+        $this->assertInstanceOf(WP_Post::class, get_post($lessonId));
+        $this->assertContains('99999999', get_post_meta($lessonId, LL_TOOLS_VOCAB_LESSON_CATEGORY_META));
+    }
+
+    public function test_lesson_preview_marker_delete_failure_is_reported(): void
+    {
+        [$wordsetId, $categoryId, $lessonId] = $this->createWritableLessonFixture();
+        update_post_meta($lessonId, LL_TOOLS_VOCAB_LESSON_PREVIEW_ONLY_META, '1');
+        $block = static fn($check, $id, $key) => (int) $id === $lessonId && $key === LL_TOOLS_VOCAB_LESSON_PREVIEW_ONLY_META ? false : $check;
+        add_filter('delete_post_metadata', $block, 10, 3);
+        try { $result = ll_tools_get_or_create_vocab_lesson_page($categoryId, $wordsetId); }
+        finally { remove_filter('delete_post_metadata', $block); }
+        $this->assertWPError($result);
+        $this->assertSame('1', get_post_meta($lessonId, LL_TOOLS_VOCAB_LESSON_PREVIEW_ONLY_META, true));
+    }
+
+    /** @return array{0:int,1:int,2:int} */
+    private function createWritableLessonFixture(): array
+    {
+        [$wordsetId, $categoryId] = $this->createFixture(true);
+        $created = ll_tools_get_or_create_vocab_lesson_page($categoryId, $wordsetId);
+        $this->assertIsArray($created);
+        $lessonId = (int) $created['post_id'];
+        $categoryId = (int) get_post_meta($lessonId, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, true);
+        wp_update_post(['ID' => $lessonId, 'post_title' => 'Original lesson title']);
+        return [$wordsetId, $categoryId, $lessonId];
     }
 
     /** @return array{0:int,1:int,2:int} */

@@ -250,7 +250,8 @@ function ll_tools_ai_crawler_export_cache_args(array $export): array {
 /** One fresh, bounded read; an unavailable generation is never a stable default. */
 function ll_tools_ai_crawler_export_epochs(): array {
     global $wpdb;
-    $names = [LL_TOOLS_DICTIONARY_BROWSER_CACHE_VERSION_OPTION, 'll_tools_wordset_cache_epoch',
+    $dictionary_option = LL_TOOLS_DICTIONARY_STATIC_CACHE_GENERATION_OPTION;
+    $names = [$dictionary_option, 'll_tools_wordset_cache_epoch',
         'll_tools_wc_cache_epoch', 'll_tools_structural_failsafe_epoch',
         'll_tools_quiz_content_cache_epoch', 'll_tools_quiz_content_failsafe_epoch'];
     $wpdb->last_error = '';
@@ -263,8 +264,19 @@ function ll_tools_ai_crawler_export_epochs(): array {
         return [];
     }
     $epochs = array_fill_keys($names, 1);
+    $epochs[$dictionary_option] = '';
     foreach ($rows as $row) {
-        $epochs[$row['option_name']] = max(1, (int) $row['option_value']);
+        $name = $row['option_name'];
+        $epochs[$name] = $name === $dictionary_option
+            ? (string) $row['option_value']
+            : max(1, (int) $row['option_value']);
+    }
+    if ($epochs[$dictionary_option] === '') {
+        $epochs[$dictionary_option] = ll_tools_public_static_cache_read_generation_option($dictionary_option, true);
+    }
+    if ($epochs[$dictionary_option] === '' || ll_tools_dictionary_static_cache_is_quarantined()) {
+        ll_tools_ai_crawler_mark_source_incomplete();
+        return [];
     }
     return $epochs;
 }

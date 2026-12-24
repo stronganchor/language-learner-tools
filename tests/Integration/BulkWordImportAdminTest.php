@@ -116,7 +116,7 @@ final class BulkWordImportAdminTest extends LL_Tools_TestCase
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $_POST = [
             'll_bulk_word_import_nonce' => wp_create_nonce('ll_bulk_word_import'),
-            'll_word_list' => "merhaba\thello\nsalut,\"hello, hi\"",
+            'll_word_list' => wp_slash("\xEF\xBB\xBFmerhaba\thello\r\nsalut,\"hello, hi\"\r\n\torphaned translation\r\n\"word, with comma\"\t\"first line\nsecond line\"\r\nback\\slash\tleft\\right"),
             'll_existing_wordset' => '0',
             'll_existing_category' => '0',
             'll_new_category' => '',
@@ -134,6 +134,75 @@ final class BulkWordImportAdminTest extends LL_Tools_TestCase
         $this->assertGreaterThan(0, $csv_word_id);
         $this->assertSame('hello', (string) get_post_meta($tab_word_id, 'word_translation', true));
         $this->assertSame('hello, hi', (string) get_post_meta($csv_word_id, 'word_translation', true));
+        $multiline = $this->findWordIdByTitle('Word, with comma');
+        $this->assertGreaterThan(0, $multiline);
+        $this->assertSame('first line second line', get_post_meta($multiline, 'word_translation', true));
+        $this->assertSame(0, $this->findWordIdByTitle('Orphaned translation'));
+        $this->assertSame('left\\right', get_post_meta($this->findWordIdByTitle('Back\\slash'), 'word_translation', true));
+    }
+
+    public function test_pasted_quoted_speech_preserves_legacy_backslashes_and_spreadsheet_quotes(): void
+    {
+        $empty = 0;
+        $paste = implode("\n", [
+            'word,"He said \"yes\", then left.",ignored,extra',
+            '"C:\",path',
+            '"A ""quoted"" title"' . "\t" . '"say \"hi\""' . "\t" . 'extra',
+            '"call \"hello\"","first' . "\n" . 'second ""line""",unused',
+            'next,ordinary',
+        ]);
+        $this->assertSame([
+            ['word', 'He said \"yes\", then left.', 2],
+            ['C:\\', 'path', 0],
+            ['A "quoted" title', 'say \"hi\"', 1],
+            ['call \"hello\"', "first\nsecond \"line\"", 1],
+            ['next', 'ordinary', 0],
+        ], ll_tools_read_import_spreadsheet($paste, 5, $empty));
+    }
+
+    public function test_empty_titles_and_unclosed_quotes_cannot_create_a_category_or_partial_words(): void
+    {
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        foreach (["\tmissing title", "early row\nword,\"unclosed"] as $paste) {
+            $_POST = [
+                'll_bulk_word_import_nonce' => wp_create_nonce('ll_bulk_word_import'),
+                'll_word_list' => wp_slash($paste),
+                'll_new_category' => 'Invalid Paste Category',
+            ];
+            $_REQUEST = $_POST;
+            ob_start();
+            try { ll_tools_render_bulk_word_import_page(); } finally { ob_end_clean(); }
+            $this->assertEmpty(term_exists('invalid-paste-category', 'word-category'));
+            $this->assertSame(0, $this->findWordIdByTitle('Early row'));
+            $this->assertSame(0, $this->findWordIdByTitle('Missing title'));
+        }
+    }
+
+    public function test_failed_translation_leaves_the_row_available_for_retry(): void
+    {
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = [
+            'll_bulk_word_import_nonce' => wp_create_nonce('ll_bulk_word_import'),
+            'll_word_list' => "Retry import\tConfirmed translation",
+        ];
+        $_REQUEST = $_POST;
+        $block = static fn($check, $id, $key) => $key === 'word_translation' ? false : $check;
+        add_filter('update_post_metadata', $block, 10, 3);
+        try {
+            ob_start();
+            ll_tools_render_bulk_word_import_page();
+            $this->assertStringContainsString('Retry this row.', (string) ob_get_clean());
+        } finally {
+            remove_filter('update_post_metadata', $block);
+        }
+        $this->assertSame([], ll_tools_find_existing_word_ids_by_title_in_wordset('Retry import', 0));
+        ob_start();
+        try { ll_tools_render_bulk_word_import_page(); } finally { ob_end_clean(); }
+        $ids = ll_tools_find_existing_word_ids_by_title_in_wordset('Retry import', 0);
+        $this->assertCount(1, $ids);
+        $this->assertSame('Confirmed translation', get_post_meta((int) $ids[0], 'word_translation', true));
     }
 
     public function test_bulk_word_import_rejects_over_limit_lists_before_creating_content(): void

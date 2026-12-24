@@ -85,7 +85,7 @@ test('audio review retains only failed or unconfirmed saves and retries their ex
         return Response.json({success: false, data: {message: 'Invalid audio.', definitive: true}}, {status: 400});
       }
       if (id === 3 && attempt === 1) {
-        return new Response('<html>Maintenance</html>', {status: 503});
+        return {ok: true, json: () => new Promise(resolve => { window.finishStalledSave = resolve; })};
       }
       const receiptId = id === 4 ? 3 : id;
       return Response.json({success: true, data: {
@@ -109,7 +109,10 @@ test('audio review retains only failed or unconfirmed saves and retries their ex
   const rows = page.locator('.ll-review-file');
   const save = page.locator('#ll-save-all');
   await expect(rows).toHaveCount(4);
+  await page.clock.install();
   await save.click();
+  await expect.poll(() => page.evaluate(() => typeof window.finishStalledSave)).toBe('function');
+  await page.clock.fastForward(45001);
 
   await expect(save).toHaveText('Retry remaining (3)');
   await expect(page.locator('#ll-save-status')).toHaveText('1 of 4 recordings confirmed saved. 3 need attention.');
@@ -124,6 +127,8 @@ test('audio review retains only failed or unconfirmed saves and retries their ex
   await expect(page.locator('#ll-save-status')).toHaveText('2 of 3 recordings confirmed saved. 1 need attention.');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toHaveAttribute('data-post-id', '4');
+  await page.evaluate(() => window.finishStalledSave({success: false, data: 'Late failure'}));
+  await expect(rows).toHaveCount(1);
   expect(confirmations).toEqual([
     'Save 4 processed audio file(s)?',
     'Save 3 processed audio file(s)?'

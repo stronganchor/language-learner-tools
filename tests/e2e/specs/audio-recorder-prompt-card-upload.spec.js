@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const path = require('path');
 const { runWpCliJson } = require('../helpers/wp-cli');
+const { fillWordPressLogin } = require('../helpers/admin');
 
 test.describe.configure({ timeout: 240000 });
 
@@ -142,8 +143,7 @@ async function installFakeRecorderRuntime(page) {
 async function loginAs(page, username, password, redirectPath) {
   const redirectTo = redirectPath || '/';
   await page.goto(`/wp-login.php?redirect_to=${encodeURIComponent(redirectTo)}`, { waitUntil: 'domcontentloaded' });
-  await page.locator('#user_login').fill(username);
-  await page.locator('#user_pass').fill(password);
+  await fillWordPressLogin(page, username, password);
   await Promise.all([
     page.waitForURL((url) => !url.toString().includes('wp-login.php'), { timeout: 60000 }),
     page.locator('#wp-submit').click()

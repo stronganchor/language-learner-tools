@@ -101,8 +101,17 @@ if (!function_exists('ll_tools_is_learner_self_registration_available')) {
             }
         }
 
-        if (function_exists('ll_tools_teacher_class_current_request_allows_signup_registration')) {
-            return ll_tools_teacher_class_current_request_allows_signup_registration();
+        if (function_exists('ll_tools_teacher_class_current_request_allows_signup_registration')
+            && ll_tools_teacher_class_current_request_allows_signup_registration()) {
+            return true;
+        }
+        // The form posts to admin-post.php and carries its class invitation in the return URL.
+        if (defined('LL_TOOLS_TEACHER_CLASS_INVITE_QUERY_ARG') && function_exists('ll_tools_teacher_class_parse_invite_token')) {
+            $token = $redirect_query[LL_TOOLS_TEACHER_CLASS_INVITE_QUERY_ARG] ?? '';
+            if (is_string($token) && $token !== '') {
+                $invite = ll_tools_teacher_class_parse_invite_token($token);
+                return is_array($invite) && ($invite['mode'] ?? '') === 'signup';
+            }
         }
 
         return false;

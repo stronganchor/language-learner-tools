@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_id3v1 extends getid3_handler
+class LLTools_getid3_id3v1 extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -26,8 +26,11 @@ class getid3_id3v1 extends getid3_handler
 	public function Analyze() {
 		$info = &$this->getid3->info;
 
-		if (!getid3_lib::intValueSupported($info['filesize'])) {
+		if (!LLTools_getid3_lib::intValueSupported($info['filesize'])) {
 			$this->warning('Unable to check for ID3v1 because file is larger than '.round(PHP_INT_MAX / 1073741824).'GB');
+			return false;
+		} elseif ($info['filesize'] < 128) {
+			$this->warning('Unable to check for ID3v1 because file is too small');
 			return false;
 		}
 

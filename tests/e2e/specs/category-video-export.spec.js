@@ -17,8 +17,9 @@ async function mountRenderer(page) {
       urls.push(url);
       return url;
     }
-    function audioUrl(frequency, seconds = 0.35, rate = 24000) {
-      const samples = Math.round(rate * seconds);
+    function audioUrl(frequency) {
+      const rate = 24000;
+      const samples = Math.round(rate * 0.35);
       const bytes = new ArrayBuffer(44 + samples * 2);
       const view = new DataView(bytes);
       function text(offset, value) {
@@ -58,7 +59,6 @@ async function mountRenderer(page) {
     }
     window.videoFixture = {
       urls,
-      audioUrl,
       progress: [],
       items: [
         { id: 101, text: 'Sêv — ı ş ê', translation: 'apple', image_url: await imageUrl('#d93737'), audio_url: audioUrl(440) },
@@ -255,66 +255,168 @@ test('category video hides the answer during recall time and honors pictures-onl
   expect(picturesOnly.every(frame => !frame.visible)).toBe(true);
 });
 
-
-test('category video rejects a long source before Web Audio decodes it', async ({ page }) => {
+test('category video retains fitted images and reuses text measurements during redraws', async ({ page }, testInfo) => {
   await mountRenderer(page);
-  const result = await page.evaluate(async () => {
-    const nativeDecode = AudioContext.prototype.decodeAudioData;
-    let calls = 0;
-    AudioContext.prototype.decodeAudioData = function (...args) {
-      calls++;
-      return nativeDecode.apply(this, args);
+  const layouts = await page.evaluate(async () => {
+    const output = document.querySelector('#video');
+    const context = output.getContext('2d');
+    const picture = document.createElement('canvas');
+    picture.width = picture.height = 1600;
+    const pictureContext = picture.getContext('2d');
+    pictureContext.fillStyle = '#d93737';
+    pictureContext.fillRect(0, 0, picture.width, picture.height);
+    const url = URL.createObjectURL(await new Promise(resolve => picture.toBlob(resolve, 'image/png')));
+    window.videoFixture.urls.push(url);
+    const base = window.videoFixture.items[0];
+    const items = Array.from({ length: 30 }, (_, index) => ({
+      ...base, id: index + 1, text: base.text + ' ' + (index + 1), image_url: url
+    }));
+    let measurements = 0;
+    let lastImage;
+    const measure = context.measureText.bind(context);
+    context.measureText = (...args) => { measurements++; return measure(...args); };
+    const draw = context.drawImage.bind(context);
+    context.drawImage = (image, x, y, width, height) => {
+      lastImage = { width: image.width, height: image.height, x, y, drawnWidth: width, drawnHeight: height };
+      return draw(image, x, y, width, height);
     };
-    const longAudio = window.videoFixture.audioUrl(440, 32, 8000);
-    const item = { ...window.videoFixture.items[0], audio_url: longAudio };
-    let errorCode;
-    try { await window.videoRenderer.prepare([item], window.videoFixture.options); }
-    catch (error) { errorCode = error.code; }
-    const callsBeforeRetry = calls;
-    await window.videoRenderer.prepare(window.videoFixture.items.slice(0, 1), window.videoFixture.options);
-    return { errorCode, callsBeforeRetry, calls };
+
+    const results = {};
+    for (const layout of ['portrait', 'landscape', 'square']) {
+      const prepared = await window.videoRenderer.prepare(items, { ...window.videoFixture.options, layout });
+      const footprint = [];
+      for (let index = 0; index < items.length; index++) {
+        window.videoRenderer.draw(index);
+        footprint.push(lastImage);
+      }
+      const beforeRedraws = measurements;
+      for (let frame = 0; frame < 30; frame++) window.videoRenderer.draw(0);
+      const center = context.getImageData(lastImage.x + lastImage.drawnWidth / 2,
+        lastImage.y + lastImage.drawnHeight / 2, 1, 1);
+      results[layout] = {
+        prepared,
+        footprint,
+        imagePixels: footprint.reduce((sum, image) => sum + image.width * image.height, 0),
+        repeatedMeasurements: measurements - beforeRedraws,
+        centerColor: Array.from(center.data)
+      };
+    }
+    return results;
   });
-  expect(result).toEqual({ errorCode: 'audio_too_long', callsBeforeRetry: 0, calls: 1 });
+
+  await testInfo.attach('category-video-image-pixels-and-measurements', {
+    body: Buffer.from(JSON.stringify(layouts)), contentType: 'application/json'
+  });
+
+  const expected = {
+    portrait: { width: 1080, height: 1920, edge: 872, x: 104, y: 359.5 },
+    landscape: { width: 1920, height: 1080, edge: 680, x: 262, y: 202 },
+    square: { width: 1080, height: 1080, edge: 546, x: 267, y: 174 }
+  };
+  for (const [layout, geometry] of Object.entries(expected)) {
+    const actual = layouts[layout];
+    expect(actual.prepared).toMatchObject({ width: geometry.width, height: geometry.height, itemCount: 30 });
+    expect(actual.imagePixels).toBe(30 * geometry.edge ** 2);
+    expect(actual.repeatedMeasurements).toBe(0);
+    expect(actual.centerColor).toEqual([217, 55, 55, 255]);
+    for (const image of actual.footprint) {
+      expect(image.width).toBe(geometry.edge);
+      expect(image.height).toBe(geometry.edge);
+      expect(image.x).toBeCloseTo(geometry.x, 6);
+      expect(image.y).toBeCloseTo(geometry.y, 6);
+      expect(image.drawnWidth).toBeCloseTo(geometry.edge, 6);
+      expect(image.drawnHeight).toBeCloseTo(geometry.edge, 6);
+    }
+  }
 });
 
-test('category video keeps the decode slot across cancel and renderer replacement', async ({ page }) => {
+test('category video rejects known long or oversized PCM audio before admitting a native decoder', async ({ page }) => {
+  await mountRenderer(page);
+  const results = await page.evaluate(async () => {
+    const originalDecode = AudioContext.prototype.decodeAudioData;
+    let calls = 0;
+    AudioContext.prototype.decodeAudioData = function (...args) { calls++; return originalDecode.apply(this, args); };
+    const rate = 8000;
+    const samples = 31 * rate;
+    const bytes = new ArrayBuffer(44 + samples * 2);
+    const view = new DataView(bytes);
+    const text = (offset, value) => Array.from(value).forEach((letter, index) => view.setUint8(offset + index, letter.charCodeAt(0)));
+    text(0, 'RIFF'); view.setUint32(4, bytes.byteLength - 8, true); text(8, 'WAVE'); text(12, 'fmt ');
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+    text(36, 'data'); view.setUint32(40, samples * 2, true);
+    const knownPcm = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+    window.videoFixture.urls.push(knownPcm);
+    const outcomes = [];
+    try {
+      await window.videoRenderer.prepare([{ ...window.videoFixture.items[0], audio_url: knownPcm }], window.videoFixture.options);
+    } catch (error) { outcomes.push(error.code); }
+    // 9.6 MB of encoded PCM would expand past the 96 MiB retained-PCM budget
+    // at Chromium's output rate. The decoder spy must remain untouched.
+    const multiBytes = new ArrayBuffer(44 + 30 * rate * 20 * 2);
+    new Uint8Array(multiBytes).set(new Uint8Array(bytes, 0, 44));
+    const multiView = new DataView(multiBytes);
+    multiView.setUint32(4, multiBytes.byteLength - 8, true); multiView.setUint16(22, 20, true);
+    multiView.setUint32(28, rate * 40, true); multiView.setUint16(32, 40, true); multiView.setUint32(40, multiBytes.byteLength - 44, true);
+    const largePcm = URL.createObjectURL(new Blob([multiBytes], { type: 'audio/wav' }));
+    window.videoFixture.urls.push(largePcm);
+    try {
+      await window.videoRenderer.prepare([{ ...window.videoFixture.items[0], audio_url: largePcm }], window.videoFixture.options);
+    } catch (error) { outcomes.push(error.code); }
+    const originalAudio = window.Audio;
+    window.Audio = class {
+      constructor() { this.duration = 900; }
+      set src(value) { if (value) queueMicrotask(() => this.onloadedmetadata?.()); }
+      removeAttribute() {}
+      load() {}
+    };
+    const compressed = URL.createObjectURL(new Blob(['metadata-only synthetic compressed recording'], { type: 'audio/mpeg' }));
+    window.videoFixture.urls.push(compressed);
+    try {
+      await window.videoRenderer.prepare([{ ...window.videoFixture.items[0], audio_url: compressed }], window.videoFixture.options);
+    } catch (error) { outcomes.push(error.code); }
+    finally { window.Audio = originalAudio; AudioContext.prototype.decodeAudioData = originalDecode; }
+    return { calls, outcomes };
+  });
+  expect(results.outcomes).toEqual(['audio_too_long', 'memory_limit', 'audio_too_long']);
+  expect(results.calls).toBe(0);
+});
+
+test('category video serializes native decodes across canceled preparation and renderer replacement', async ({ page }) => {
   await mountRenderer(page);
   await page.evaluate(() => {
-    const nativeDecode = AudioContext.prototype.decodeAudioData;
-    window.videoDecodeCalls = 0;
-    let releaseFirst;
-    const gate = new Promise(resolve => { releaseFirst = resolve; });
-    window.releaseVideoDecode = releaseFirst;
+    const originalDecode = AudioContext.prototype.decodeAudioData;
+    const originalArrayBuffer = Blob.prototype.arrayBuffer;
+    window.decodeProbe = { active: 0, maximum: 0, calls: 0, buffers: 0, releases: [] };
+    Blob.prototype.arrayBuffer = function () { window.decodeProbe.buffers++; return originalArrayBuffer.call(this); };
     AudioContext.prototype.decodeAudioData = function (...args) {
-      window.videoDecodeCalls++;
-      if (window.videoDecodeCalls === 1) return gate.then(() => nativeDecode.apply(this, args));
-      return nativeDecode.apply(this, args);
+      const probe = window.decodeProbe;
+      probe.calls++; probe.active++; probe.maximum = Math.max(probe.maximum, probe.active);
+      return new Promise((resolve, reject) => {
+        probe.releases.push(() => originalDecode.apply(this, args).then(
+          audio => { probe.active--; resolve(audio); }, error => { probe.active--; reject(error); }
+        ));
+      });
     };
-    const fixture = window.videoFixture;
-    window.firstVideoPrepare = window.videoRenderer.prepare(fixture.items, fixture.options)
-      .then(() => 'unexpected_success', error => error.code);
+    window.firstPreparation = window.videoRenderer.prepare(window.videoFixture.items.slice(0, 1), window.videoFixture.options).then(
+      () => 'completed', error => error.code
+    );
   });
-  await expect.poll(() => page.evaluate(() => window.videoDecodeCalls)).toBe(1);
-  const canceled = await page.evaluate(async () => {
-    const previous = window.videoRenderer;
-    previous.cancel();
-    const reason = await window.firstVideoPrepare;
-    window.videoRenderer = window.LLToolsCategoryVideoRenderer.create({ canvas: document.querySelector('#video') });
-    const fixture = window.videoFixture;
-    window.nextVideoPrepare = window.videoRenderer.prepare(fixture.items.slice(0, 1), fixture.options);
-    window.disposePreviousVideo = () => previous.dispose();
-    return reason;
+  await expect.poll(() => page.evaluate(() => window.decodeProbe.calls)).toBe(1);
+  await page.evaluate(() => {
+    window.videoRenderer.cancel();
+    const canvas = document.createElement('canvas'); document.body.append(canvas);
+    window.replacementRenderer = window.LLToolsCategoryVideoRenderer.create({ canvas });
+    window.replacementPreparation = window.replacementRenderer.prepare(window.videoFixture.items.slice(0, 1), window.videoFixture.options);
   });
-  expect(canceled).toBe('canceled');
-  await page.waitForTimeout(200);
-  expect(await page.evaluate(() => window.videoDecodeCalls)).toBe(1);
-  const result = await page.evaluate(async () => {
-    window.releaseVideoDecode();
-    try { return await window.nextVideoPrepare; }
-    finally { window.disposePreviousVideo(); }
-  });
-  expect(result.itemCount).toBe(1);
-  expect(await page.evaluate(() => window.videoDecodeCalls)).toBe(2);
+  await expect.poll(() => page.evaluate(() => window.decodeProbe.buffers)).toBeGreaterThanOrEqual(2);
+  expect(await page.evaluate(() => window.decodeProbe.calls)).toBe(1);
+  await page.evaluate(() => window.decodeProbe.releases.shift()());
+  await expect.poll(() => page.evaluate(() => window.decodeProbe.calls)).toBe(2);
+  await page.evaluate(() => window.decodeProbe.releases.shift()());
+  expect(await page.evaluate(() => window.firstPreparation)).toBe('canceled');
+  expect((await page.evaluate(() => window.replacementPreparation)).itemCount).toBe(1);
+  expect(await page.evaluate(() => window.decodeProbe.maximum)).toBe(1);
 });
 
 test('category video accepts a short browser recording without a declared duration', async ({ page }) => {

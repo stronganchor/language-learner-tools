@@ -1,9 +1,9 @@
 <?php
 
-namespace YahnisElsts\PluginUpdateChecker\v5p4\Vcs;
+namespace LLTools\PluginUpdateChecker\v5p4\Vcs;
 
-use YahnisElsts\PluginUpdateChecker\v5p4\OAuthSignature;
-use YahnisElsts\PluginUpdateChecker\v5p4\Utils;
+use LLTools\PluginUpdateChecker\v5p4\OAuthSignature;
+use LLTools\PluginUpdateChecker\v5p4\Utils;
 
 if ( !class_exists(BitBucketApi::class, false) ):
 

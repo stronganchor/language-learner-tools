@@ -474,6 +474,42 @@ final class UserProgressRecommendationTest extends LL_Tools_TestCase
         $this->assertSame(0, $word_audio_queries, 'Recommendation scope loading should not hydrate word_audio post rows.');
     }
 
+    public function test_study_metric_rows_discard_partial_progress_on_a_middle_batch_failure(): void
+    {
+        global $wpdb;
+
+        $user_id = self::factory()->user->create();
+        $word_ids = range(1, 1001);
+        $this->seedWordProgressRow($user_id, 1, 0, 0, ['correct_clean' => 1]);
+        $table = ll_tools_user_progress_table_names()['words'];
+        $batches = 0;
+        $fail_second_batch = static function (string $query) use ($table, &$batches): string {
+            if (str_contains($query, "FROM {$table}") && str_contains($query, 'AND word_id IN (')) {
+                $batches++;
+                if ($batches === 2) {
+                    return 'SELECT word_id FROM ll_tools_missing_progress_table';
+                }
+            }
+            return $query;
+        };
+
+        $previous_suppression = $wpdb->suppress_errors(true);
+        add_filter('query', $fail_second_batch);
+        try {
+            $rows = ll_tools_get_user_word_study_metric_rows($user_id, $word_ids, $complete);
+        } finally {
+            remove_filter('query', $fail_second_batch);
+            $wpdb->suppress_errors($previous_suppression);
+        }
+        $this->assertFalse($complete);
+        $this->assertSame([], $rows);
+        $this->assertSame(2, $batches);
+
+        $rows = ll_tools_get_user_word_study_metric_rows($user_id, $word_ids, $complete);
+        $this->assertTrue($complete);
+        $this->assertSame(1, (int) $rows[1]['correct_clean']);
+    }
+
     public function test_completion_map_counts_outcome_only_progress_as_studied(): void
     {
         $user_id = self::factory()->user->create(['role' => 'subscriber']);

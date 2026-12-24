@@ -3657,7 +3657,10 @@ final class VocabLessonCategorySettingsTest extends LL_Tools_TestCase
         parse_str((string) wp_parse_url($redirect_url, PHP_URL_QUERY), $query);
 
         $this->assertSame('ok', (string) ($query['ll_vocab_lesson_category_settings'] ?? ''));
-        $this->assertSame(get_permalink($replacement_lesson_id), strtok($redirect_url, '?'));
+        $this->assertSame(
+            get_permalink($replacement_lesson_id),
+            remove_query_arg('ll_vocab_lesson_category_settings', $redirect_url)
+        );
         $this->assertSame('publish', get_post_status($replacement_lesson_id));
     }
 

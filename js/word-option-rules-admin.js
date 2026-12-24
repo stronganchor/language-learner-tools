@@ -788,6 +788,7 @@
             var initialOptions = select ? select.innerHTML : '';
             var timer = 0;
             var controller = null;
+            var generation = 0;
 
             if (!input || !select) {
                 return;
@@ -855,24 +856,17 @@
                 select.dispatchEvent(new Event('change', { bubbles: true }));
             }
 
-            function runSearch() {
+            function runSearch(requestGeneration) {
                 var search = input.value.trim();
                 var formData;
 
                 timer = 0;
                 if (!search) {
-                    if (controller) {
-                        controller.abort();
-                        controller = null;
-                    }
                     setSearchState(false, false);
                     restoreInitialOptions();
                     return;
                 }
 
-                if (controller) {
-                    controller.abort();
-                }
                 controller = typeof window.AbortController === 'function' ? new window.AbortController() : null;
                 formData = new window.FormData();
                 formData.set('action', 'll_tools_word_option_rule_candidates');
@@ -895,11 +889,12 @@
                         return payload;
                     });
                 }).then(function (payload) {
+                    if (requestGeneration !== generation) return;
                     var data = payload && typeof payload.data === 'object' && payload.data ? payload.data : {};
                     replaceOptions(data.candidates || []);
                     setSearchState(false, false);
                 }).catch(function (error) {
-                    if (error && error.name === 'AbortError') {
+                    if (requestGeneration !== generation || (error && error.name === 'AbortError')) {
                         return;
                     }
                     setSearchState(false, true);
@@ -907,10 +902,19 @@
             }
 
             input.addEventListener('input', function () {
+                var requestGeneration = ++generation;
                 if (timer) {
                     window.clearTimeout(timer);
                 }
-                timer = window.setTimeout(runSearch, 250);
+                if (controller) {
+                    controller.abort();
+                    controller = null;
+                }
+                if (input.value.trim()) {
+                    timer = window.setTimeout(function () { runSearch(requestGeneration); }, 250);
+                } else {
+                    runSearch(requestGeneration);
+                }
             });
         });
     }

@@ -9,12 +9,15 @@
     const MAX_AUDIO_BYTES = 96 * 1024 * 1024;
     const MAX_AUDIO_SECONDS = 30;
     const AUDIO_METADATA_TOLERANCE = 0.05;
-    // Native audio decoding cannot be canceled, including across renderer replacement.
-    let activeAudioDecode = null;
     const MAX_SECONDS = 600;
     const FETCH_TIMEOUT = 30000;
     const DECODE_TIMEOUT = 20000;
     const SIZES = { portrait: [1080, 1920], landscape: [1920, 1080], square: [1080, 1080] };
+    const IMAGE_INSET = 32;
+    // A timed-out/canceled native decoder may keep running. Its raw promise
+    // retains this slot across renderer replacement; UI deadlines must not
+    // accidentally admit overlapping native allocations on Retry.
+    let nativeAudioDecodePending = null;
 
     function fail(code, item) {
         const error = new Error(code);
@@ -36,28 +39,44 @@
         }
     }
 
-    function bounded(promise, signal, milliseconds, code, item) {
-        return new Promise(function (resolve, reject) {
-            let settled = false;
-            const finish = function (callback, value) {
-                if (settled) { return; }
-                settled = true;
-                clearTimeout(timer);
-                if (signal) { signal.removeEventListener('abort', abort); }
-                callback(value);
-            };
-            const abort = function () { finish(reject, abortError(signal)); };
-            const timer = setTimeout(function () { finish(reject, fail(code, item)); }, milliseconds);
-            if (signal) {
-                signal.addEventListener('abort', abort, { once: true });
-                if (signal.aborted) { abort(); }
+    function pcmWaveInfo(buffer, sampleRate) {
+        const view = new DataView(buffer);
+        const tag = function (offset) {
+            return String.fromCharCode(view.getUint8(offset), view.getUint8(offset + 1), view.getUint8(offset + 2), view.getUint8(offset + 3));
+        };
+        if (view.byteLength < 12 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') { return null; }
+        const end = view.getUint32(4, true) + 8;
+        if (end < 12 || end > view.byteLength) { return null; }
+        let format = null;
+        let dataBytes = 0;
+        for (let offset = 12; offset + 8 <= end;) {
+            const size = view.getUint32(offset + 4, true);
+            const start = offset + 8;
+            if (size > end - start) { return null; }
+            const type = tag(offset);
+            if (type === 'fmt ' && size >= 16) {
+                if (format) { return null; }
+                format = {
+                    codec: view.getUint16(start, true), channels: view.getUint16(start + 2, true),
+                    rate: view.getUint32(start + 4, true), align: view.getUint16(start + 12, true),
+                    bits: view.getUint16(start + 14, true)
+                };
+            } else if (type === 'data') {
+                if (dataBytes) { return null; }
+                dataBytes = size;
             }
-            Promise.resolve(promise).then(function (value) { finish(resolve, value); }, function (error) { finish(reject, error); });
-        });
+            offset = start + size + size % 2;
+        }
+        // Compressed/extensible WAV and other browser-supported codecs retain
+        // their native path. Do not guess their frame count from a PCM formula.
+        if (!format || ![1, 3].includes(format.codec) || !format.rate || !format.channels || !format.bits
+            || format.align !== format.channels * Math.ceil(format.bits / 8) || !dataBytes) { return null; }
+        const duration = Math.floor(dataBytes / format.align) / format.rate;
+        return { duration: duration, decodedBytes: Math.ceil(duration * sampleRate) * format.channels * 4 };
     }
 
     async function readAudioDuration(blob, signal, item) {
-        const source = document.createElement('audio');
+        const source = new global.Audio();
         const url = URL.createObjectURL(blob);
         try {
             const metadata = new Promise(function (resolve, reject) {
@@ -96,45 +115,59 @@
         }
     }
 
-    async function decodeAudio(blob, audioContext, signal, item, budgets) {
-        const duration = await readAudioDuration(blob, signal, item);
-        if (duration > MAX_AUDIO_SECONDS + AUDIO_METADATA_TOLERANCE) { throw fail('audio_too_long', item); }
-        while (activeAudioDecode) {
-            await bounded(activeAudioDecode, signal, DECODE_TIMEOUT, 'audio_decode', item);
+    async function decodeAudio(context, blob, signal, item, budgets) {
+        const buffer = await blob.arrayBuffer();
+        checkAbort(signal);
+        const pcm = pcmWaveInfo(buffer, context.sampleRate);
+        const duration = pcm ? pcm.duration : await readAudioDuration(blob, signal, item);
+        if (duration > MAX_AUDIO_SECONDS + (pcm ? 0 : AUDIO_METADATA_TOLERANCE)) { throw fail('audio_too_long', item); }
+        const waitDeadline = Date.now() + DECODE_TIMEOUT;
+        while (nativeAudioDecodePending) {
+            // Wait without attaching this buffer to a global promise chain.
+            // Canceled waiters then release their input even if the native
+            // decoder itself never settles.
+            await bounded(nativeAudioDecodePending.catch(function () {}), signal,
+                Math.max(1, waitDeadline - Date.now()), 'audio_decode', item);
         }
         checkAbort(signal);
-
-        // Reject even a mono buffer if it cannot fit. Actual channels/bytes are checked before it is retained.
-        const minimumSeconds = Math.max(0, duration - AUDIO_METADATA_TOLERANCE);
-        if (budgets.audio + minimumSeconds * audioContext.sampleRate * 4 > MAX_AUDIO_BYTES) {
-            throw fail('memory_limit', item);
-        }
-        if (budgets.seconds + minimumSeconds > MAX_SECONDS) { throw fail('project_too_long', item); }
-        const decode = (async function () {
-            try {
-                const bytes = await blob.arrayBuffer();
-                checkAbort(signal);
-                return await audioContext.decodeAudioData(bytes);
-            } catch (error) {
-                if (signal.aborted) { throw abortError(signal); }
-                throw fail('audio_decode', item);
-            }
-        }()).then(function (audio) {
+        const minimumSeconds = pcm ? duration : Math.max(0, duration - AUDIO_METADATA_TOLERANCE);
+        const minimumBytes = pcm ? pcm.decodedBytes : minimumSeconds * context.sampleRate * 4;
+        if (minimumSeconds + budgets.seconds > MAX_SECONDS) { throw fail('project_too_long', item); }
+        if (minimumBytes + budgets.audio > MAX_AUDIO_BYTES) { throw fail('memory_limit', item); }
+        const pending = context.decodeAudioData(buffer).then(function (audio) {
             checkAbort(signal);
-            if (!Number.isFinite(audio.duration) || audio.duration <= 0 || audio.duration > MAX_AUDIO_SECONDS) {
-                throw fail('audio_too_long', item);
-            }
-            const audioBytes = budgets.audio + audio.length * audio.numberOfChannels * 4;
-            const seconds = budgets.seconds + audio.duration;
-            if (audioBytes > MAX_AUDIO_BYTES) { throw fail('memory_limit', item); }
-            if (seconds > MAX_SECONDS) { throw fail('project_too_long', item); }
-            budgets.audio = audioBytes;
-            budgets.seconds = seconds;
+            if (!Number.isFinite(audio.duration) || audio.duration <= 0 || audio.duration > MAX_AUDIO_SECONDS) { throw fail('audio_too_long', item); }
+            const audioBytes = audio.length * audio.numberOfChannels * 4;
+            if (budgets.audio + audioBytes > MAX_AUDIO_BYTES) { throw fail('memory_limit', item); }
+            if (budgets.seconds + audio.duration > MAX_SECONDS) { throw fail('project_too_long', item); }
+            budgets.audio += audioBytes;
+            budgets.seconds += audio.duration;
             return audio;
         });
-        const release = function () { activeAudioDecode = null; };
-        activeAudioDecode = decode.then(release, release);
-        return await bounded(decode, signal, DECODE_TIMEOUT, 'audio_decode', item);
+        nativeAudioDecodePending = pending;
+        const release = function () { if (nativeAudioDecodePending === pending) nativeAudioDecodePending = null; };
+        pending.then(release, release);
+        return bounded(pending, signal, DECODE_TIMEOUT, 'audio_decode', item);
+    }
+
+    function bounded(promise, signal, milliseconds, code, item) {
+        return new Promise(function (resolve, reject) {
+            let settled = false;
+            const finish = function (callback, value) {
+                if (settled) { return; }
+                settled = true;
+                clearTimeout(timer);
+                if (signal) { signal.removeEventListener('abort', abort); }
+                callback(value);
+            };
+            const abort = function () { finish(reject, abortError(signal)); };
+            const timer = setTimeout(function () { finish(reject, fail(code, item)); }, milliseconds);
+            if (signal) {
+                signal.addEventListener('abort', abort, { once: true });
+                if (signal.aborted) { abort(); }
+            }
+            Promise.resolve(promise).then(function (value) { finish(resolve, value); }, function (error) { finish(reject, error); });
+        });
     }
 
     function safeUrl(value, item) {
@@ -203,7 +236,7 @@
         return lines;
     }
 
-    function label(ctx, text, x, y, width, height, maxSize, weight, color) {
+    function layoutLabel(ctx, text, width, height, maxSize, weight) {
         let size = maxSize;
         let lines;
         while (true) {
@@ -212,11 +245,23 @@
             if (lines.length * size * 1.2 <= height || size <= 12) { break; }
             size = Math.max(12, size - 2);
         }
+        return { font: ctx.font, size: size, lines: lines };
+    }
+
+    function drawLabel(ctx, layout, x, y, width, height, color) {
+        const { font, size, lines } = layout;
+        ctx.font = font;
         ctx.fillStyle = color;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         const start = y + (height - lines.length * size * 1.2) / 2 + size * 0.6;
         lines.forEach(function (line, index) { ctx.fillText(line, x + width / 2, start + index * size * 1.2); });
+    }
+
+    function imageBox(layout, width) {
+        if (layout === 'landscape') { return { x: 72, y: 170, w: 1060, h: 744 }; }
+        if (layout === 'square') { return { x: 72, y: 142, w: width - 144, h: 610 }; }
+        return { x: 72, y: 208, w: width - 144, h: 1175 };
     }
 
     function create(settings) {
@@ -242,8 +287,8 @@
         function releaseMedia(media) {
             (media || []).forEach(function (entry) {
                 if (entry && entry.image) {
-                    entry.image.width = 1;
-                    entry.image.height = 1;
+                    entry.image.canvas.width = 1;
+                    entry.image.canvas.height = 1;
                     entry.image = null;
                 }
                 if (entry) { entry.audio = null; }
@@ -312,7 +357,7 @@
             }
         }
 
-        async function decodeImage(blob, signal, item) {
+        async function decodeImage(blob, signal, item, box) {
             const source = new Image();
             const url = URL.createObjectURL(blob);
             try {
@@ -326,12 +371,17 @@
                 if (!source.naturalWidth || !source.naturalHeight || source.naturalWidth * source.naturalHeight > 40000000) { throw fail('image_decode', item); }
                 const image = document.createElement('canvas');
                 const scale = Math.min(1, 1440 / Math.max(source.naturalWidth, source.naturalHeight));
-                image.width = Math.max(1, Math.round(source.naturalWidth * scale));
-                image.height = Math.max(1, Math.round(source.naturalHeight * scale));
+                const width = Math.max(1, Math.round(source.naturalWidth * scale));
+                const height = Math.max(1, Math.round(source.naturalHeight * scale));
+                const fit = Math.min((box.w - IMAGE_INSET * 2) / width, (box.h - IMAGE_INSET * 2) / height);
+                // Preserve the original frame geometry. Keep at most one
+                // backing pixel per destination pixel when the image shrinks.
+                image.width = Math.min(width, Math.ceil(width * fit));
+                image.height = Math.min(height, Math.ceil(height * fit));
                 const imageContext = image.getContext('2d');
                 if (!imageContext) { throw fail('image_decode', item); }
                 imageContext.drawImage(source, 0, 0, image.width, image.height);
-                return image;
+                return { canvas: image, width: width * fit, height: height * fit };
             } finally {
                 source.onload = null;
                 source.onerror = null;
@@ -346,6 +396,8 @@
             releaseMedia(prepared && prepared.media);
             prepared = null;
             const options = cleanOptions(inputOptions);
+            const size = SIZES[options.layout];
+            const box = imageBox(options.layout, size[0]);
             if (!Array.isArray(items) || !items.length || items.length > MAX_ITEMS) { throw fail('invalid_items'); }
             const normalized = items.map(function (item) {
                 if (!item || typeof item.text !== 'string' || !item.text.trim() || item.text.length > 500) { throw fail('invalid_items', item); }
@@ -367,11 +419,18 @@
                     const item = normalized[index];
                     const entry = Object.assign({}, item, { image: null, audio: null });
                     media[index] = entry;
-                    entry.image = await decodeImage(await download(item.image_url, signal, item, budgets), signal, item);
+                    entry.image = await decodeImage(await download(item.image_url, signal, item, budgets), signal, item, box);
                     checkAbort(signal);
                     const audioBlob = await download(item.audio_url, signal, item, budgets);
-                    entry.audio = await decodeAudio(audioBlob, audioContext, signal, item, budgets);
+                    let audio;
+                    try {
+                        audio = await decodeAudio(audioContext, audioBlob, signal, item, budgets);
+                    } catch (error) {
+                        if (signal.aborted) { throw abortError(signal); }
+                        throw error && error.code ? error : fail('audio_decode', item);
+                    }
                     checkAbort(signal);
+                    entry.audio = audio;
                     completed++;
                     progress({ phase: 'loading', completed: completed, total: items.length, progress: completed / items.length });
                 }
@@ -404,10 +463,9 @@
                 if (cursor > MAX_SECONDS) { throw fail('project_too_long'); }
                 checkAbort(signal);
                 if (active !== operation || disposed) { throw fail('canceled'); }
-                const size = SIZES[options.layout];
                 canvas.width = size[0];
                 canvas.height = size[1];
-                prepared = { media: media, options: options, timeline: timeline, duration: cursor };
+                prepared = { media: media, options: options, timeline: timeline, duration: cursor, imageBox: box };
                 paint(0, timeline[0].reveal);
                 const result = { duration: cursor, itemCount: media.length, width: size[0], height: size[1] };
                 progress(Object.assign({ phase: 'ready', completed: media.length, total: media.length, progress: 1 }, result));
@@ -436,23 +494,28 @@
             ctx.fillStyle = '#2e7269';
             roundBox(ctx, pad, 64, 56, 9, 4);
             ctx.fill();
-            if (options.title) { label(ctx, options.title, pad + 85, 34, width - pad * 2 - 200, square ? 70 : 90, 34, '600', '#42625c'); }
-            label(ctx, String(index + 1) + ' / ' + String(prepared.media.length), width - pad - 100, 34, 100, 70, 29, '500', '#42625c');
+            if (options.title) {
+                const titleWidth = width - pad * 2 - 200;
+                const titleHeight = square ? 70 : 90;
+                const title = prepared.titleLayout ??= layoutLabel(ctx, options.title, titleWidth, titleHeight, 34, '600');
+                drawLabel(ctx, title, pad + 85, 34, titleWidth, titleHeight, '#42625c');
+            }
+            const counter = entry.counterLayout ??= layoutLabel(ctx, String(index + 1) + ' / ' + String(prepared.media.length), 100, 70, 29, '500');
+            drawLabel(ctx, counter, width - pad - 100, 34, 100, 70, '#42625c');
 
-            const box = landscape ? { x: pad, y: 170, w: 1060, h: 744 } : square ? { x: pad, y: 142, w: width - pad * 2, h: 610 } : { x: pad, y: 208, w: width - pad * 2, h: 1175 };
+            const box = prepared.imageBox;
             ctx.fillStyle = '#ffffff';
             roundBox(ctx, box.x, box.y, box.w, box.h, 32);
             ctx.fill();
-            const inset = 32;
-            const scale = Math.min((box.w - inset * 2) / entry.image.width, (box.h - inset * 2) / entry.image.height);
-            const imageWidth = entry.image.width * scale;
-            const imageHeight = entry.image.height * scale;
-            ctx.drawImage(entry.image, box.x + (box.w - imageWidth) / 2, box.y + (box.h - imageHeight) / 2, imageWidth, imageHeight);
+            const image = entry.image;
+            ctx.drawImage(image.canvas, box.x + (box.w - image.width) / 2, box.y + (box.h - image.height) / 2, image.width, image.height);
 
             const textBox = landscape ? { x: 1196, y: 220, w: 652, h: 610 } : square ? { x: pad, y: 782, w: width - pad * 2, h: 188 } : { x: pad, y: 1435, w: width - pad * 2, h: 330 };
             const reveal = elapsed >= time.reveal;
             if (options.showText && reveal) {
-                label(ctx, entry.text, textBox.x, textBox.y, textBox.w, textBox.h, square ? 66 : landscape ? 92 : 96, '700', '#17352f');
+                const answer = entry.answerLayout ??= layoutLabel(ctx, entry.text, textBox.w, textBox.h,
+                    square ? 66 : landscape ? 92 : 96, '700');
+                drawLabel(ctx, answer, textBox.x, textBox.y, textBox.w, textBox.h, '#17352f');
             } else if (!reveal) {
                 // A shrinking ring gives recall time without language-specific UI copy.
                 const ratio = Math.max(0, Math.min(1, (time.reveal - elapsed) / options.recall));

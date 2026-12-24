@@ -1088,11 +1088,11 @@ function ll_tools_compare_and_set_text_document_review_note(
             if (empty($next_notes)) {
                 return ['note' => '', 'changed' => false];
             }
-            $changed = add_post_meta($lesson_id, $meta_key, $next_notes, true);
+            $changed = add_post_meta($lesson_id, $meta_key, wp_slash($next_notes), true);
         } elseif (empty($next_notes)) {
-            $changed = delete_post_meta($lesson_id, $meta_key, $raw_notes);
+            $changed = delete_post_meta($lesson_id, $meta_key, wp_slash($raw_notes));
         } else {
-            $changed = update_post_meta($lesson_id, $meta_key, $next_notes, $raw_notes);
+            $changed = update_post_meta($lesson_id, $meta_key, wp_slash($next_notes), $raw_notes);
         }
 
         if ($changed) {
@@ -1101,6 +1101,7 @@ function ll_tools_compare_and_set_text_document_review_note(
                 return ['note' => $saved_note, 'changed' => true];
             }
         }
+        wp_cache_delete($lesson_id, 'post_meta');
     }
 
     return new WP_Error(

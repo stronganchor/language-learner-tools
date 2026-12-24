@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_voc extends getid3_handler
+class LLTools_getid3_voc extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -32,7 +32,7 @@ class getid3_voc extends getid3_handler
 
 		$magic = 'Creative Voice File';
 		if (substr($VOCheader, 0, 19) != $magic) {
-			$this->error('Expecting "'.getid3_lib::PrintHexBytes($magic).'" at offset '.$info['avdataoffset'].', found "'.getid3_lib::PrintHexBytes(substr($VOCheader, 0, 19)).'"');
+			$this->error('Expecting "'.LLTools_getid3_lib::PrintHexBytes($magic).'" at offset '.$info['avdataoffset'].', found "'.LLTools_getid3_lib::PrintHexBytes(substr($VOCheader, 0, 19)).'"');
 			return false;
 		}
 
@@ -56,9 +56,9 @@ class getid3_voc extends getid3_handler
 		// 16-17      Version number (minor,major) (VOC-HDR puts 0A 01)
 		// 18-19      2's Comp of Ver. # + 1234h (VOC-HDR puts 29 11)
 
-		$thisfile_voc['header']['datablock_offset'] = getid3_lib::LittleEndian2Int(substr($VOCheader, 20, 2));
-		$thisfile_voc['header']['minor_version']    = getid3_lib::LittleEndian2Int(substr($VOCheader, 22, 1));
-		$thisfile_voc['header']['major_version']    = getid3_lib::LittleEndian2Int(substr($VOCheader, 23, 1));
+		$thisfile_voc['header']['datablock_offset'] = LLTools_getid3_lib::LittleEndian2Int(substr($VOCheader, 20, 2));
+		$thisfile_voc['header']['minor_version']    = LLTools_getid3_lib::LittleEndian2Int(substr($VOCheader, 22, 1));
+		$thisfile_voc['header']['major_version']    = LLTools_getid3_lib::LittleEndian2Int(substr($VOCheader, 23, 1));
 		$thisfile_voc['blocktypes']                 = array();
 
 		do {
@@ -66,11 +66,10 @@ class getid3_voc extends getid3_handler
 			$BlockOffset    = $this->ftell();
 			$BlockData      = $this->fread(4);
 			$BlockType      = ord($BlockData[0]);
-			$BlockSize      = getid3_lib::LittleEndian2Int(substr($BlockData, 1, 3));
+			$BlockSize      = LLTools_getid3_lib::LittleEndian2Int(substr($BlockData, 1, 3));
 			$ThisBlock      = array();
 
-			/** @phpstan-ignore-next-line */
-			getid3_lib::safe_inc($thisfile_voc['blocktypes'][$BlockType], 1);
+			LLTools_getid3_lib::safe_inc($thisfile_voc['blocktypes'][$BlockType], 1);
 			switch ($BlockType) {
 				case 0:  // Terminator
 					// do nothing, we'll break out of the loop down below
@@ -83,18 +82,18 @@ class getid3_voc extends getid3_handler
 					}
 					$this->fseek($BlockSize - 2, SEEK_CUR);
 
-					$ThisBlock['sample_rate_id']   = getid3_lib::LittleEndian2Int(substr($BlockData, 4, 1));
-					$ThisBlock['compression_type'] = getid3_lib::LittleEndian2Int(substr($BlockData, 5, 1));
+					$ThisBlock['sample_rate_id']   = LLTools_getid3_lib::LittleEndian2Int(substr($BlockData, 4, 1));
+					$ThisBlock['compression_type'] = LLTools_getid3_lib::LittleEndian2Int(substr($BlockData, 5, 1));
 
 					$ThisBlock['compression_name'] = $this->VOCcompressionTypeLookup($ThisBlock['compression_type']);
 					if ($ThisBlock['compression_type'] <= 3) {
-						$thisfile_voc['compressed_bits_per_sample'] = getid3_lib::CastAsInt(str_replace('-bit', '', $ThisBlock['compression_name']));
+						$thisfile_voc['compressed_bits_per_sample'] = LLTools_getid3_lib::CastAsInt(str_replace('-bit', '', $ThisBlock['compression_name']));
 					}
 
 					// Less accurate sample_rate calculation than the Extended block (#8) data (but better than nothing if Extended Block is not available)
 					if (empty($thisfile_audio['sample_rate'])) {
 						// SR byte = 256 - (1000000 / sample_rate)
-						$thisfile_audio['sample_rate'] = getid3_lib::trunc((1000000 / (256 - $ThisBlock['sample_rate_id'])) / $thisfile_audio['channels']);
+						$thisfile_audio['sample_rate'] = LLTools_getid3_lib::trunc((1000000 / (256 - $ThisBlock['sample_rate_id'])) / $thisfile_audio['channels']);
 					}
 					break;
 
@@ -113,12 +112,12 @@ class getid3_voc extends getid3_handler
 					//00-01  Time Constant:
 					//   Mono: 65536 - (256000000 / sample_rate)
 					// Stereo: 65536 - (256000000 / (sample_rate * 2))
-					$ThisBlock['time_constant'] =        getid3_lib::LittleEndian2Int(substr($BlockData, 4, 2));
-					$ThisBlock['pack_method']   =        getid3_lib::LittleEndian2Int(substr($BlockData, 6, 1));
-					$ThisBlock['stereo']        = (bool) getid3_lib::LittleEndian2Int(substr($BlockData, 7, 1));
+					$ThisBlock['time_constant'] =        LLTools_getid3_lib::LittleEndian2Int(substr($BlockData, 4, 2));
+					$ThisBlock['pack_method']   =        LLTools_getid3_lib::LittleEndian2Int(substr($BlockData, 6, 1));
+					$ThisBlock['stereo']        = (bool) LLTools_getid3_lib::LittleEndian2Int(substr($BlockData, 7, 1));
 
 					$thisfile_audio['channels']    = ($ThisBlock['stereo'] ? 2 : 1);
-					$thisfile_audio['sample_rate'] = getid3_lib::trunc((256000000 / (65536 - $ThisBlock['time_constant'])) / $thisfile_audio['channels']);
+					$thisfile_audio['sample_rate'] = LLTools_getid3_lib::trunc((256000000 / (65536 - $ThisBlock['time_constant'])) / $thisfile_audio['channels']);
 					break;
 
 				case 9:  // data block that supersedes blocks 1 and 8. Used for stereo, 16 bit
@@ -128,10 +127,10 @@ class getid3_voc extends getid3_handler
 					}
 					$this->fseek($BlockSize - 12, SEEK_CUR);
 
-					$ThisBlock['sample_rate']      = getid3_lib::LittleEndian2Int(substr($BlockData,  4, 4));
-					$ThisBlock['bits_per_sample']  = getid3_lib::LittleEndian2Int(substr($BlockData,  8, 1));
-					$ThisBlock['channels']         = getid3_lib::LittleEndian2Int(substr($BlockData,  9, 1));
-					$ThisBlock['wFormat']          = getid3_lib::LittleEndian2Int(substr($BlockData, 10, 2));
+					$ThisBlock['sample_rate']      = LLTools_getid3_lib::LittleEndian2Int(substr($BlockData,  4, 4));
+					$ThisBlock['bits_per_sample']  = LLTools_getid3_lib::LittleEndian2Int(substr($BlockData,  8, 1));
+					$ThisBlock['channels']         = LLTools_getid3_lib::LittleEndian2Int(substr($BlockData,  9, 1));
+					$ThisBlock['wFormat']          = LLTools_getid3_lib::LittleEndian2Int(substr($BlockData, 10, 2));
 
 					$ThisBlock['compression_name'] = $this->VOCwFormatLookup($ThisBlock['wFormat']);
 					if ($this->VOCwFormatActualBitsPerSampleLookup($ThisBlock['wFormat'])) {
@@ -164,8 +163,8 @@ class getid3_voc extends getid3_handler
 		ksort($thisfile_voc['blocktypes']);
 
 		if (!empty($thisfile_voc['compressed_bits_per_sample'])) {
-			$info['playtime_seconds'] = getid3_lib::SafeDiv(($info['avdataend'] - $info['avdataoffset']) * 8, $thisfile_voc['compressed_bits_per_sample'] * $thisfile_audio['channels'] * $thisfile_audio['sample_rate']);
-			$thisfile_audio['bitrate'] = getid3_lib::SafeDiv(($info['avdataend'] - $info['avdataoffset']) * 8, $info['playtime_seconds']);
+			$info['playtime_seconds'] = LLTools_getid3_lib::SafeDiv(($info['avdataend'] - $info['avdataoffset']) * 8, $thisfile_voc['compressed_bits_per_sample'] * $thisfile_audio['channels'] * $thisfile_audio['sample_rate']);
+			$thisfile_audio['bitrate'] = LLTools_getid3_lib::SafeDiv(($info['avdataend'] - $info['avdataoffset']) * 8, $info['playtime_seconds']);
 		}
 
 		return true;

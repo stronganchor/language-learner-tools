@@ -14,12 +14,12 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
-getid3_lib::IncludeDependency(GETID3_INCLUDEPATH.'module.audio-video.riff.php', __FILE__, true);
+LLTools_getid3_lib::IncludeDependency(LLTools_GETID3_INCLUDEPATH.'module.audio-video.riff.php', __FILE__, true);
 
-class getid3_lpac extends getid3_handler
+class LLTools_getid3_lpac extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -42,10 +42,10 @@ class getid3_lpac extends getid3_handler
 		$info['audio']['lossless']     = true;
 		$info['audio']['bitrate_mode'] = 'vbr';
 
-		$info['lpac']['file_version'] = getid3_lib::BigEndian2Int(substr($LPACheader,  4, 1));
-		$flags['audio_type']                  = getid3_lib::BigEndian2Int(substr($LPACheader,  5, 1));
-		$info['lpac']['total_samples']= getid3_lib::BigEndian2Int(substr($LPACheader,  6, 4));
-		$flags['parameters']                  = getid3_lib::BigEndian2Int(substr($LPACheader, 10, 4));
+		$info['lpac']['file_version'] = LLTools_getid3_lib::BigEndian2Int(substr($LPACheader,  4, 1));
+		$flags['audio_type']                  = LLTools_getid3_lib::BigEndian2Int(substr($LPACheader,  5, 1));
+		$info['lpac']['total_samples']= LLTools_getid3_lib::BigEndian2Int(substr($LPACheader,  6, 4));
+		$flags['parameters']                  = LLTools_getid3_lib::BigEndian2Int(substr($LPACheader, 10, 4));
 
 		$info['lpac']['flags']['is_wave'] = (bool) ($flags['audio_type'] & 0x40);
 		$info['lpac']['flags']['stereo']  = (bool) ($flags['audio_type'] & 0x04);
@@ -83,10 +83,10 @@ class getid3_lpac extends getid3_handler
 				break;
 		}
 
-		$getid3_temp = new getID3();
+		$getid3_temp = new LLTools_getID3();
 		$getid3_temp->openfile($this->getid3->filename, $this->getid3->info['filesize'], $this->getid3->fp);
 		$getid3_temp->info = $info;
-		$getid3_riff = new getid3_riff($getid3_temp);
+		$getid3_riff = new LLTools_getid3_riff($getid3_temp);
 		$getid3_riff->Analyze();
 		$info['avdataoffset']                = $getid3_temp->info['avdataoffset'];
 		$info['riff']                        = $getid3_temp->info['riff'];
@@ -126,8 +126,8 @@ class getid3_lpac extends getid3_handler
 			}
 		}
 
-		$info['playtime_seconds'] = getid3_lib::SafeDiv($info['lpac']['total_samples'], $info['audio']['sample_rate']);
-		$info['audio']['bitrate'] = getid3_lib::SafeDiv(($info['avdataend'] - $info['avdataoffset']) * 8, $info['playtime_seconds']);
+		$info['playtime_seconds'] = LLTools_getid3_lib::SafeDiv($info['lpac']['total_samples'], $info['audio']['sample_rate']);
+		$info['audio']['bitrate'] = LLTools_getid3_lib::SafeDiv(($info['avdataend'] - $info['avdataoffset']) * 8, $info['playtime_seconds']);
 
 		return true;
 	}

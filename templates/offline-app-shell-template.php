@@ -656,6 +656,7 @@ $document_direction = is_rtl() ? 'rtl' : 'ltr';
       <section id="ll-offline-sync-panel" class="ll-offline-sync" hidden>
         <p id="ll-offline-sync-status" class="ll-offline-sync__status"></p>
         <p id="ll-offline-sync-meta" class="ll-offline-sync__meta"></p>
+        <p id="ll-offline-queue-warning" class="ll-offline-sync__feedback" role="alert" aria-live="assertive" hidden></p>
         <div class="ll-offline-sync__actions">
           <button id="ll-offline-sync-connect" class="ll-offline-sync__button ll-offline-sync__button--primary" type="button"></button>
           <button id="ll-offline-sync-now" class="ll-offline-sync__button" type="button" hidden></button>
@@ -859,6 +860,12 @@ $document_direction = is_rtl() ? 'rtl' : 'ltr';
 
   <?php foreach ($scripts as $src) : ?>
     <script src="<?php echo $escape_asset_url($src); ?>"></script>
+    <?php if ($src === './data/offline-data.js') : ?>
+      <script>
+        window.llToolsFlashcardsData = window.llToolsOfflineData.flashcards || {};
+        window.llToolsFlashcardsMessages = window.llToolsOfflineData.messages || {};
+      </script>
+    <?php endif; ?>
   <?php endforeach; ?>
   <?php ll_tools_render_flashcard_repeat_button_init_script(); ?>
 </body>

@@ -64,6 +64,7 @@ final class TemplateLoaderTest extends LL_Tools_TestCase
         $this->assertSame($this->normalizePath($childTemplate), $this->normalizePath(ll_tools_locate_template($relative)));
 
         unlink($childTemplate);
+        mkdir($childTemplate);
         $this->assertSame($this->normalizePath($parentTemplate), $this->normalizePath(ll_tools_locate_template($relative)));
 
         unlink($parentTemplate);
@@ -104,6 +105,30 @@ final class TemplateLoaderTest extends LL_Tools_TestCase
         $this->assertSame('', ll_tools_locate_template(''));
         $this->assertSame('', ll_tools_locate_template('../'));
         $this->assertSame('', ll_tools_locate_template('subdir/'));
+    }
+
+    public function test_failed_capture_discards_partial_output_and_preserves_caller_buffer(): void
+    {
+        $file = $this->tmpRoot . DIRECTORY_SEPARATOR . 'throws.php';
+        $this->writeFile($file, "<?php echo 'partial'; ob_start(); echo 'nested'; throw new RuntimeException('template failed');");
+        $search = static fn() => [$file];
+        add_filter('ll_tools_template_search_paths', $search);
+        $level = ob_get_level();
+        ob_start();
+        echo 'caller';
+        try {
+            ll_tools_capture_template('throws.php');
+            $this->fail('Expected the template exception');
+        } catch (RuntimeException $error) {
+            $this->assertSame('template failed', $error->getMessage());
+            $this->assertSame($level + 1, ob_get_level());
+            $this->assertSame('caller', ob_get_contents());
+        } finally {
+            while (ob_get_level() > $level) {
+                ob_end_clean();
+            }
+            remove_filter('ll_tools_template_search_paths', $search);
+        }
     }
 
     private function mkdir(string $dir): void

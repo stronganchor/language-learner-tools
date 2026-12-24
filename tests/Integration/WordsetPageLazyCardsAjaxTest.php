@@ -1555,7 +1555,7 @@ final class WordsetPageLazyCardsAjaxTest extends LL_Tools_TestCase
 
             $this->assertSame($successor_value, get_option($option_name));
         } finally {
-            unset($GLOBALS['ll_tools_wordset_page_lazy_cards_ajax_cache_leases'][$cache_key]);
+            unset($GLOBALS['ll_tools_wordset_page_lazy_cards_ajax_cache_leases'][get_current_blog_id()][$cache_key]);
             ll_tools_public_ajax_reset_client_leases('ll_tools_wsp_lazy_lock_', $cache_key);
         }
     }

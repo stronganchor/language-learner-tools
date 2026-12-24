@@ -914,8 +914,8 @@ final class ImportHistoryUndoTest extends LL_Tools_TestCase
         $this->assertStringContainsString($category->name, $html);
         $this->assertStringContainsString('Lesson pages:', $html);
         $this->assertStringContainsString($primary_wordset->name, $html);
-        $this->assertStringContainsString(get_permalink($matching_lesson_id), $html);
-        $this->assertStringNotContainsString(get_permalink($non_matching_lesson_id), $html);
+        $this->assertStringContainsString(esc_url(get_permalink($matching_lesson_id)), $html);
+        $this->assertStringNotContainsString(esc_url(get_permalink($non_matching_lesson_id)), $html);
     }
 
     public function test_recent_imports_section_bounds_category_and_lesson_queries(): void

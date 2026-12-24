@@ -14,14 +14,14 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-define('GETID3_MIDI_MAGIC_MTHD', 'MThd'); // MIDI file header magic
-define('GETID3_MIDI_MAGIC_MTRK', 'MTrk'); // MIDI track header magic
+define('LLTools_GETID3_MIDI_MAGIC_MTHD', 'MThd'); // MIDI file header magic
+define('LLTools_GETID3_MIDI_MAGIC_MTRK', 'MTrk'); // MIDI track header magic
 
-class getid3_midi extends getid3_handler
+class LLTools_getid3_midi extends LLTools_getid3_handler
 {
 	/**
 	 * if false only parse most basic information, much faster for some files but may be inaccurate
@@ -46,21 +46,30 @@ class getid3_midi extends getid3_handler
 
 		$this->fseek($info['avdataoffset']);
 		$MIDIdata = $this->fread($this->getid3->fread_buffer_size());
+
+		$minHeaderSize = 14; // MIDI header (4+4+2+2+2)
+		$minTrackHeaderSize = 8; // Track header (4+4)
+		$minTotalSize = $minHeaderSize + $minTrackHeaderSize;
+		if ($info['filesize'] < $minTotalSize || strlen($MIDIdata) < $minTotalSize) {
+			$this->error('File too small to be a valid MIDI file.');
+			return false;
+		}
+
 		$offset = 0;
 		$MIDIheaderID = substr($MIDIdata, $offset, 4); // 'MThd'
-		if ($MIDIheaderID != GETID3_MIDI_MAGIC_MTHD) {
-			$this->error('Expecting "'.getid3_lib::PrintHexBytes(GETID3_MIDI_MAGIC_MTHD).'" at offset '.$info['avdataoffset'].', found "'.getid3_lib::PrintHexBytes($MIDIheaderID).'"');
+		if ($MIDIheaderID != LLTools_GETID3_MIDI_MAGIC_MTHD) {
+			$this->error('Expecting "'.LLTools_getid3_lib::PrintHexBytes(LLTools_GETID3_MIDI_MAGIC_MTHD).'" at offset '.$info['avdataoffset'].', found "'.LLTools_getid3_lib::PrintHexBytes($MIDIheaderID).'"');
 			unset($info['fileformat']);
 			return false;
 		}
 		$offset += 4;
-		$thisfile_midi_raw['headersize']    = getid3_lib::BigEndian2Int(substr($MIDIdata, $offset, 4));
+		$thisfile_midi_raw['headersize']    = LLTools_getid3_lib::BigEndian2Int(substr($MIDIdata, $offset, 4));
 		$offset += 4;
-		$thisfile_midi_raw['fileformat']    = getid3_lib::BigEndian2Int(substr($MIDIdata, $offset, 2));
+		$thisfile_midi_raw['fileformat']    = LLTools_getid3_lib::BigEndian2Int(substr($MIDIdata, $offset, 2));
 		$offset += 2;
-		$thisfile_midi_raw['tracks']        = getid3_lib::BigEndian2Int(substr($MIDIdata, $offset, 2));
+		$thisfile_midi_raw['tracks']        = LLTools_getid3_lib::BigEndian2Int(substr($MIDIdata, $offset, 2));
 		$offset += 2;
-		$thisfile_midi_raw['ticksperqnote'] = getid3_lib::BigEndian2Int(substr($MIDIdata, $offset, 2));
+		$thisfile_midi_raw['ticksperqnote'] = LLTools_getid3_lib::BigEndian2Int(substr($MIDIdata, $offset, 2));
 		$offset += 2;
 
 		$trackdataarray = array();
@@ -76,19 +85,19 @@ class getid3_midi extends getid3_handler
 			}
 			$trackID = substr($MIDIdata, $offset, 4);
 			$offset += 4;
-			if ($trackID == GETID3_MIDI_MAGIC_MTRK) {
-				$tracksize = getid3_lib::BigEndian2Int(substr($MIDIdata, $offset, 4));
+			if ($trackID == LLTools_GETID3_MIDI_MAGIC_MTRK) {
+				$tracksize = LLTools_getid3_lib::BigEndian2Int(substr($MIDIdata, $offset, 4));
 				$offset += 4;
 				//$thisfile_midi['tracks'][$i]['size'] = $tracksize;
 				$trackdataarray[$i] = substr($MIDIdata, $offset, $tracksize);
 				$offset += $tracksize;
 			} else {
-				$this->error('Expecting "'.getid3_lib::PrintHexBytes(GETID3_MIDI_MAGIC_MTRK).'" at '.($offset - 4).', found "'.getid3_lib::PrintHexBytes($trackID).'" instead');
+				$this->error('Expecting "'.LLTools_getid3_lib::PrintHexBytes(LLTools_GETID3_MIDI_MAGIC_MTRK).'" at '.($offset - 4).', found "'.LLTools_getid3_lib::PrintHexBytes($trackID).'" instead');
 				return false;
 			}
 		}
 
-		if (!is_array($trackdataarray) || count($trackdataarray) === 0) {
+		if (count($trackdataarray) === 0) {
 			$this->error('Cannot find MIDI track information');
 			unset($thisfile_midi);
 			unset($info['fileformat']);
@@ -115,15 +124,10 @@ class getid3_midi extends getid3_handler
 						$eventid = count($MIDIevents[$tracknumber]);
 					}
 					$deltatime = 0;
-					for ($i = 0; $i < 4; $i++) {
+					do {
 						$deltatimebyte = ord(substr($trackdata, $eventsoffset++, 1));
 						$deltatime = ($deltatime << 7) + ($deltatimebyte & 0x7F);
-						if ($deltatimebyte & 0x80) {
-							// another byte follows
-						} else {
-							break;
-						}
-					}
+					} while ($deltatimebyte & 0x80);
 					$CumulativeDeltaTime += $deltatime;
 					$TicksAtCurrentBPM   += $deltatime;
 					$MIDIevents[$tracknumber][$eventid]['deltatime'] = $deltatime;
@@ -182,12 +186,18 @@ class getid3_midi extends getid3_handler
 					} elseif (($MIDIevents[$tracknumber][$eventid]['eventid'] == 0x0F) && ($MIDIevents[$tracknumber][$eventid]['channel'] == 0x0F)) {
 
 						$METAeventCommand = ord(substr($trackdata, $eventsoffset++, 1));
-						$METAeventLength  = ord(substr($trackdata, $eventsoffset++, 1));
+						// Decode length "expressed as a variable length value" according to
+						// https://ccrma.stanford.edu/~craig/14q/midifile/MidiFileFormat.html
+						$METAeventLength = 0;
+						do {
+							$vLengthByte = ord(substr($trackdata, $eventsoffset++, 1));
+							$METAeventLength = ($METAeventLength << 7) + ($vLengthByte & 0x7F);
+						} while ($vLengthByte & 0x80);
 						$METAeventData    = substr($trackdata, $eventsoffset, $METAeventLength);
 						$eventsoffset += $METAeventLength;
 						switch ($METAeventCommand) {
 							case 0x00: // Set track sequence number
-								$track_sequence_number = getid3_lib::BigEndian2Int(substr($METAeventData, 0, $METAeventLength));
+								$track_sequence_number = LLTools_getid3_lib::BigEndian2Int(substr($METAeventData, 0, $METAeventLength));
 								//$thisfile_midi_raw['events'][$tracknumber][$eventid]['seqno'] = $track_sequence_number;
 								break;
 
@@ -237,7 +247,7 @@ class getid3_midi extends getid3_handler
 								break;
 
 							case 0x51: // Tempo: microseconds / quarter note
-								$CurrentMicroSecondsPerBeat = getid3_lib::BigEndian2Int(substr($METAeventData, 0, $METAeventLength));
+								$CurrentMicroSecondsPerBeat = LLTools_getid3_lib::BigEndian2Int(substr($METAeventData, 0, $METAeventLength));
 								if ($CurrentMicroSecondsPerBeat == 0) {
 									$this->error('Corrupt MIDI file: CurrentMicroSecondsPerBeat == zero');
 									return false;
@@ -248,9 +258,9 @@ class getid3_midi extends getid3_handler
 								break;
 
 							case 0x58: // Time signature
-								$timesig_numerator   = getid3_lib::BigEndian2Int($METAeventData[0]);
-								$timesig_denominator = pow(2, getid3_lib::BigEndian2Int($METAeventData[1])); // $02 -> x/4, $03 -> x/8, etc
-								$timesig_32inqnote   = getid3_lib::BigEndian2Int($METAeventData[2]);         // number of 32nd notes to the quarter note
+								$timesig_numerator   = LLTools_getid3_lib::BigEndian2Int($METAeventData[0]);
+								$timesig_denominator = pow(2, LLTools_getid3_lib::BigEndian2Int($METAeventData[1])); // $02 -> x/4, $03 -> x/8, etc
+								$timesig_32inqnote   = LLTools_getid3_lib::BigEndian2Int($METAeventData[2]);         // number of 32nd notes to the quarter note
 								//$thisfile_midi_raw['events'][$tracknumber][$eventid]['timesig_32inqnote']   = $timesig_32inqnote;
 								//$thisfile_midi_raw['events'][$tracknumber][$eventid]['timesig_numerator']   = $timesig_numerator;
 								//$thisfile_midi_raw['events'][$tracknumber][$eventid]['timesig_denominator'] = $timesig_denominator;
@@ -259,13 +269,13 @@ class getid3_midi extends getid3_handler
 								break;
 
 							case 0x59: // Keysignature
-								$keysig_sharpsflats = getid3_lib::BigEndian2Int($METAeventData[0]);
+								$keysig_sharpsflats = LLTools_getid3_lib::BigEndian2Int($METAeventData[0]);
 								if ($keysig_sharpsflats & 0x80) {
 									// (-7 -> 7 flats, 0 ->key of C, 7 -> 7 sharps)
 									$keysig_sharpsflats -= 256;
 								}
 
-								$keysig_majorminor  = getid3_lib::BigEndian2Int($METAeventData[1]); // 0 -> major, 1 -> minor
+								$keysig_majorminor  = LLTools_getid3_lib::BigEndian2Int($METAeventData[1]); // 0 -> major, 1 -> minor
 								$keysigs = array(-7=>'Cb', -6=>'Gb', -5=>'Db', -4=>'Ab', -3=>'Eb', -2=>'Bb', -1=>'F', 0=>'C', 1=>'G', 2=>'D', 3=>'A', 4=>'E', 5=>'B', 6=>'F#', 7=>'C#');
 								//$thisfile_midi_raw['events'][$tracknumber][$eventid]['keysig_sharps'] = (($keysig_sharpsflats > 0) ? abs($keysig_sharpsflats) : 0);
 								//$thisfile_midi_raw['events'][$tracknumber][$eventid]['keysig_flats']  = (($keysig_sharpsflats < 0) ? abs($keysig_sharpsflats) : 0);
@@ -330,6 +340,15 @@ class getid3_midi extends getid3_handler
 			}
 		}
 
+		// Fallback: If playtime_seconds is still empty/zero, estimate using default tempo
+		// 120 BPM = 0.5 per quarter note = 480 quarternote ticks
+		if (empty($info['playtime_seconds']) && !empty($thisfile_midi['totalticks'])) {
+			$ticksPerQuarterNote = isset($thisfile_midi_raw['ticksperqnote']) ? $thisfile_midi_raw['ticksperqnote'] : 480;
+			if ($ticksPerQuarterNote > 0) {
+				$totalQuarterNotes = $thisfile_midi['totalticks'] / $ticksPerQuarterNote;
+				$info['playtime_seconds'] = $totalQuarterNotes * 0.5;
+			}
+		}
 
 		if (!empty($info['playtime_seconds'])) {
 			$info['bitrate'] = (($info['avdataend'] - $info['avdataoffset']) * 8) / $info['playtime_seconds'];
@@ -484,7 +503,7 @@ class getid3_midi extends getid3_handler
 
 		*/
 
-		return getid3_lib::EmbeddedLookup($instrumentid, $begin, __LINE__, __FILE__, 'GeneralMIDIinstrument');
+		return LLTools_getid3_lib::EmbeddedLookup($instrumentid, $begin, __LINE__, __FILE__, 'GeneralMIDIinstrument');
 	}
 
 	/**
@@ -547,7 +566,7 @@ class getid3_midi extends getid3_handler
 
 		*/
 
-		return getid3_lib::EmbeddedLookup($instrumentid, $begin, __LINE__, __FILE__, 'GeneralMIDIpercussion');
+		return LLTools_getid3_lib::EmbeddedLookup($instrumentid, $begin, __LINE__, __FILE__, 'GeneralMIDIpercussion');
 	}
 
 }

@@ -87,11 +87,13 @@
         setButtonState(button, !audio.paused);
     }
 
-    document.addEventListener('DOMContentLoaded', function () {
-        var buttons = document.querySelectorAll('.ll-word-audio__button[data-audio-id]');
+    function bindWordAudioControls() {
+        document.querySelectorAll('.ll-word-audio__button[data-audio-id]').forEach(bindWordAudio);
+    }
 
-        buttons.forEach(function (button) {
-            bindWordAudio(button);
-        });
-    });
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bindWordAudioControls, { once: true });
+    } else {
+        bindWordAudioControls();
+    }
 }());

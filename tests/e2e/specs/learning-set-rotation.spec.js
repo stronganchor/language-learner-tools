@@ -5,15 +5,18 @@ const path = require('path');
 const jquerySource = fs.readFileSync(require.resolve('jquery'), 'utf8');
 const utilSource = fs.readFileSync(path.resolve(__dirname, '../../../js/flashcard-widget/util.js'), 'utf8');
 const stateSource = fs.readFileSync(path.resolve(__dirname, '../../../js/flashcard-widget/state.js'), 'utf8');
+const domSource = fs.readFileSync(path.resolve(__dirname, '../../../js/flashcard-widget/dom.js'), 'utf8');
 const learningSource = fs.readFileSync(path.resolve(__dirname, '../../../js/flashcard-widget/modes/learning.js'), 'utf8');
 
 test.use({ timezoneId: 'Pacific/Honolulu' });
 
 async function mountLearning(page, wordsByCategory, categoryNames = Object.keys(wordsByCategory)) {
   await page.goto('about:blank');
+  await page.setContent('<div id="ll-tools-learning-progress"></div>');
   await page.addScriptTag({ content: jquerySource });
   await page.addScriptTag({ content: utilSource });
   await page.addScriptTag({ content: stateSource });
+  await page.addScriptTag({ content: domSource });
   await page.evaluate(({ words, names }) => {
     window.LLFlashcards.State.categoryNames = names;
     window.LLFlashcards.State.wordsByCategory = words;
@@ -118,6 +121,48 @@ test('daily Learn resumes clean answers by progress word and a missed review add
   expect(result.pending).toEqual([]);
   expect(result.counts).toEqual({101:3});
   expect(result.next).toBeNull();
+});
+
+test('Learn advances during each mastery answer and caps progress per word', async ({ page }) => {
+  await mountLearning(page, { A: words(2) });
+
+  const result = await page.evaluate(() => {
+    const state = window.LLFlashcards.State;
+    const learning = window.LLFlashcards.Modes.Learning;
+    window.llToolsFlashcardsMessages = { learningModeShort: 'Öğrenme' };
+    state.MIN_CORRECT_COUNT = 4;
+    learning.initialize();
+    state.introducedWordIDs = state.wordsToIntroduce.slice();
+    state.wordIntroductionProgress = { 1: 3, 2: 3 };
+    learning.onFirstRoundStart();
+
+    const fill = document.querySelector('.completed-fill');
+    const ariaValues = [];
+    const width = () => {
+      ariaValues.push(document.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow'));
+      return parseFloat(fill.style.width);
+    };
+    const answer = (id, hadWrongThisTurn = false) => {
+      learning.onCorrectAnswer({ targetWord: { id }, hadWrongThisTurn });
+      return width();
+    };
+    const progress = [width(), answer(1), answer(1), answer(1), answer(1), answer(1)];
+    learning.onWrongAnswer({ targetWord: { id: 2 } });
+    progress.push(width(), answer(2, true), answer(2), answer(2), answer(2), answer(2));
+
+    return {
+      progress,
+      ariaValues,
+      introWidth: document.querySelector('.introduced-fill').style.width,
+      sameFill: fill === document.querySelector('.completed-fill')
+    };
+  });
+
+  expect(result.progress).toEqual([0, 12.5, 25, 37.5, 50, 50, 50, 50, 62.5, 75, 87.5, 100]);
+  expect(result.ariaValues).toEqual(result.progress.map(String));
+  await expect(page.getByRole('progressbar', {name: 'Öğrenme'})).toHaveAttribute('aria-valuemax', '100');
+  expect(result.introWidth).toBe('100%');
+  expect(result.sameFill).toBe(true);
 });
 
 test('a fresh Learning launch rotates an answered set behind the remaining cached words', async ({ page }) => {

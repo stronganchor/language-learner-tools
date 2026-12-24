@@ -33,10 +33,12 @@ final class WordGridIpaKeyboardSortTest extends LL_Tools_TestCase
         $word_id = $this->createWord($wordset_id, 'Keyboard Sort Word');
         $this->createRecording($word_id, 'ʒ qʰ ʃ ɹ');
 
-        $symbols = ll_tools_word_grid_rebuild_wordset_ipa_special_chars($wordset_id);
+        ll_tools_word_grid_rebuild_wordset_ipa_special_chars($wordset_id);
+        $this->assertNotWPError(ll_tools_ipa_inventory_step($wordset_id));
+        $symbols = ll_tools_word_grid_get_wordset_ipa_auto_symbols($wordset_id);
 
         $this->assertSame(['qʰ', 'ɹ', 'ʃ', 'ʒ'], $symbols);
-        $this->assertSame($symbols, get_term_meta($wordset_id, 'll_wordset_ipa_special_chars', true));
+        $this->assertSame($symbols, ll_tools_ipa_inventory_get($wordset_id)['symbols']);
     }
 
     public function test_ipa_keyboard_symbols_collapse_modifier_combinations(): void
@@ -45,13 +47,16 @@ final class WordGridIpaKeyboardSortTest extends LL_Tools_TestCase
         $word_id = $this->createWord($wordset_id, 'Keyboard Modifier Word');
         $this->createRecording($word_id, 'qʰ dʲ tʷ aː ʃ ʒ');
 
-        $stored_symbols = ll_tools_word_grid_rebuild_wordset_ipa_special_chars($wordset_id);
+        ll_tools_word_grid_rebuild_wordset_ipa_special_chars($wordset_id);
+        $this->assertNotWPError(ll_tools_ipa_inventory_step($wordset_id));
+        $stored_symbols = ll_tools_word_grid_get_wordset_ipa_auto_symbols($wordset_id);
 
         $this->assertContains('qʰ', $stored_symbols);
         $this->assertContains('dʲ', $stored_symbols);
         $this->assertContains('tʷ', $stored_symbols);
         $this->assertContains('aː', $stored_symbols);
 
+        $this->assertNotWPError(ll_tools_ipa_inventory_step($wordset_id));
         $config = ll_tools_ipa_keyboard_get_transcription_config($wordset_id);
 
         $this->assertSame(['ʰ', 'ʲ', 'ʷ', 'ː', "\u{0325}", "\u{032A}", "\u{0306}", "\u{0361}"], array_values((array) ($config['modifier_chars'] ?? [])));
@@ -71,6 +76,7 @@ final class WordGridIpaKeyboardSortTest extends LL_Tools_TestCase
         $unreviewed_recording_id = $this->createRecording($unreviewed_word_id, 'ʡ ʒ');
         ll_tools_ipa_keyboard_mark_recording_needs_auto_review($unreviewed_recording_id);
 
+        $this->assertNotWPError(ll_tools_ipa_inventory_step($wordset_id));
         $config = ll_tools_ipa_keyboard_get_transcription_config($wordset_id);
         $groups = [];
         $group_keys = [];
@@ -164,7 +170,7 @@ final class WordGridIpaKeyboardSortTest extends LL_Tools_TestCase
             remove_action('pre_get_posts', $observe);
         }
         $this->assertSame([], $posts_read);
-        $this->assertNotFalse(wp_next_scheduled(LL_TOOLS_WORD_GRID_IPA_REBUILD_HOOK, [$wordset_id]));
+        $this->assertNotFalse(wp_next_scheduled(LL_TOOLS_IPA_INVENTORY_HOOK, [$wordset_id]));
         $this->assertEqualsCanonicalizing(['ʃ', 'ɬ', 'ɛ'], $config['ipaSpecialChars']);
         $groups = array_column($config['secondaryTextKeyboardGroups'], 'symbols', 'key');
         $this->assertContains('ʃ', $groups['consonants']);
@@ -172,6 +178,12 @@ final class WordGridIpaKeyboardSortTest extends LL_Tools_TestCase
 
         $selection = ll_tools_word_grid_build_base_frontend_config($context + ['specific_word_ids' => [$word_id]]);
         $this->assertSame(['ʃ'], $selection['ipaSpecialChars']);
+
+        $other = $this->createWordset();
+        $foreign = $this->createWord($other, 'Word from another course');
+        $this->createRecording($foreign, "\u{0292}");
+        $only_foreign = ll_tools_word_grid_build_base_frontend_config($context + ['specific_word_ids' => [$foreign]]);
+        $this->assertSame([], $only_foreign['ipaSpecialChars']);
     }
 
     public function test_ipa_keyboard_groups_all_reviewed_tie_bar_tokens_before_compacting_diacritics(): void
@@ -190,6 +202,7 @@ final class WordGridIpaKeyboardSortTest extends LL_Tools_TestCase
             "t\u{0361}ʃ t\u{0361}ʙ\u{0325} d\u{032A}\u{0361}ʙ"
         );
 
+        $this->assertNotWPError(ll_tools_ipa_inventory_step($wordset_id));
         $config = ll_tools_ipa_keyboard_get_transcription_config($wordset_id);
         $groups = [];
         foreach ((array) ($config['keyboard_groups'] ?? []) as $group) {
@@ -230,6 +243,7 @@ final class WordGridIpaKeyboardSortTest extends LL_Tools_TestCase
             "d\u{032A}\u{0361}b d\u{032A}\u{0361}b\u{02B2} c\u{0361}\u{02B0}\u{025B}"
         );
 
+        $this->assertNotWPError(ll_tools_ipa_inventory_step($wordset_id));
         $config = ll_tools_ipa_keyboard_get_transcription_config($wordset_id);
         $groups = [];
         foreach ((array) ($config['keyboard_groups'] ?? []) as $group) {

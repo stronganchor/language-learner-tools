@@ -1082,15 +1082,7 @@ function ll_tools_word_grid_parse_ipa_symbol_meta($raw, string $mode = 'ipa'): a
 }
 
 function ll_tools_word_grid_get_wordset_ipa_auto_symbols(int $wordset_id): array {
-    if ($wordset_id <= 0) {
-        return [];
-    }
-
-    $raw = get_term_meta($wordset_id, 'll_wordset_ipa_special_chars', true);
-    $mode = function_exists('ll_tools_get_wordset_recording_transcription_mode')
-        ? ll_tools_get_wordset_recording_transcription_mode([$wordset_id], true)
-        : 'ipa';
-    return ll_tools_word_grid_parse_ipa_symbol_meta($raw, $mode);
+    return (array) (ll_tools_ipa_inventory_get($wordset_id)['symbols'] ?? []);
 }
 
 function ll_tools_word_grid_get_wordset_ipa_manual_symbols(int $wordset_id): array {
@@ -1128,152 +1120,63 @@ function ll_tools_word_grid_get_wordset_ipa_special_chars(int $wordset_id): arra
 }
 
 function ll_tools_word_grid_recording_ipa_is_reviewed(int $recording_id): bool {
-    $recording_id = (int) $recording_id;
-    if ($recording_id <= 0) {
-        return false;
-    }
-
-    if (function_exists('ll_tools_ipa_keyboard_recording_field_needs_review')) {
-        return !ll_tools_ipa_keyboard_recording_field_needs_review($recording_id, 'recording_ipa');
-    }
-
-    $raw_fields = get_post_meta($recording_id, 'll_auto_transcription_review_fields', true);
-    if (is_array($raw_fields)) {
-        if (!empty($raw_fields['recording_ipa']) || in_array('recording_ipa', $raw_fields, true)) {
-            return false;
-        }
-        return true;
-    }
-
-    return !((bool) get_post_meta($recording_id, 'll_auto_transcription_needs_review', true));
+    return $recording_id > 0 && !ll_tools_ipa_keyboard_recording_field_needs_review($recording_id, 'recording_ipa');
 }
 
 function ll_tools_word_grid_get_wordset_reviewed_ipa_symbol_inventory(int $wordset_id, array $candidate_word_ids = []): array {
-    $wordset_id = (int) $wordset_id;
-    if ($wordset_id <= 0) {
-        return [
-            'symbols' => [],
-            'recording_counts' => [],
-            'occurrence_counts' => [],
-        ];
-    }
+    global $wpdb;
 
-    $mode = function_exists('ll_tools_get_wordset_recording_transcription_mode')
-        ? ll_tools_get_wordset_recording_transcription_mode([$wordset_id], true)
-        : 'ipa';
-
-    $candidate_word_ids = array_values(array_unique(array_filter(array_map('intval', $candidate_word_ids), static function (int $word_id): bool {
-        return $word_id > 0;
-    })));
-    $word_ids = !empty($candidate_word_ids)
-        ? $candidate_word_ids
-        : (function_exists('ll_tools_ipa_keyboard_get_word_ids_for_wordset')
-        ? ll_tools_ipa_keyboard_get_word_ids_for_wordset($wordset_id)
-        : get_posts([
-            'post_type' => 'words',
-            'post_status' => 'publish',
-            'posts_per_page' => -1,
-            'fields' => 'ids',
-            'tax_query' => [
-                [
-                    'taxonomy' => 'wordset',
-                    'field' => 'term_id',
-                    'terms' => $wordset_id,
-                ],
-            ],
-        ]));
-
-    if (empty($word_ids)) {
-        return [
-            'symbols' => [],
-            'recording_counts' => [],
-            'occurrence_counts' => [],
-        ];
-    }
-
-    $recording_ids = get_posts([
-        'post_type' => 'word_audio',
-        'post_status' => 'publish',
-        'posts_per_page' => -1,
-        'fields' => 'ids',
-        'post_parent__in' => $word_ids,
-        'no_found_rows' => true,
-    ]);
-
-    $recording_counts = [];
-    $occurrence_counts = [];
-    foreach ((array) $recording_ids as $recording_id) {
-        $recording_id = (int) $recording_id;
-        if ($recording_id <= 0 || !ll_tools_word_grid_recording_ipa_is_reviewed($recording_id)) {
-            continue;
-        }
-
-        $recording_ipa = trim((string) get_post_meta($recording_id, 'recording_ipa', true));
-        if ($recording_ipa === '') {
-            continue;
-        }
-
-        $tokens = function_exists('ll_tools_word_grid_tokenize_ipa')
-            ? ll_tools_word_grid_tokenize_ipa($recording_ipa, $mode)
-            : preg_split('//u', $recording_ipa, -1, PREG_SPLIT_NO_EMPTY);
-        if (empty($tokens)) {
-            continue;
-        }
-
-        $seen_in_recording = [];
-        foreach ($tokens as $token) {
-            $token = ll_tools_word_grid_normalize_ipa_output((string) $token, $mode);
-            $token = ll_tools_word_grid_strip_ipa_stress_markers($token, $mode);
-            $token = trim($token);
-            if ($token === '' || !ll_tools_word_grid_is_special_ipa_token($token, $mode)) {
-                continue;
+    // Only inspect recordings for an explicit, small editor selection. Large
+    // selections use the course snapshot instead of a partial alphabet.
+    if ($wordset_id > 0 && $candidate_word_ids && count($candidate_word_ids) <= 50) {
+        $ids = array_values(array_unique(array_map('intval', $candidate_word_ids)));
+        $placeholders = implode(', ', array_fill(0, count($ids), '%d'));
+        $recordings = $wpdb->get_col($wpdb->prepare(
+            "SELECT a.ID FROM {$wpdb->posts} w
+             JOIN {$wpdb->term_relationships} r ON r.object_id = w.ID
+             JOIN {$wpdb->term_taxonomy} t ON t.term_taxonomy_id = r.term_taxonomy_id
+             JOIN {$wpdb->posts} a ON a.post_parent = w.ID
+             WHERE t.taxonomy = 'wordset' AND t.term_id = %d
+               AND w.post_type = 'words' AND w.post_status = 'publish'
+               AND a.post_type = 'word_audio' AND a.post_status = 'publish'
+               AND w.ID IN ($placeholders) LIMIT 251",
+            $wordset_id, ...$ids
+        ));
+        if (!$wpdb->last_error && count($recordings) <= 250) {
+            $mode = ll_tools_ipa_keyboard_get_transcription_mode_for_wordset($wordset_id);
+            $counts = $occurrences = [];
+            if ($recordings) {
+                update_meta_cache('post', $recordings);
             }
-
-            if (!isset($occurrence_counts[$token])) {
-                $occurrence_counts[$token] = 0;
+            foreach ($recordings as $id) {
+                if (!ll_tools_word_grid_recording_ipa_is_reviewed((int) $id)) { continue; }
+                $ipa = (string) get_post_meta($id, 'recording_ipa', true);
+                $seen = [];
+                foreach (ll_tools_ipa_keyboard_count_special_symbols($ipa, $mode) as $symbol => $count) {
+                    $token = ll_tools_ipa_keyboard_normalize_ipa_token((string) $symbol, $mode);
+                    if ($token === '') { continue; }
+                    $occurrences[$token] = ($occurrences[$token] ?? 0) + $count;
+                    if (!isset($seen[$token])) {
+                        $counts[$token] = ($counts[$token] ?? 0) + 1;
+                        $seen[$token] = true;
+                    }
+                }
             }
-            $occurrence_counts[$token]++;
-
-            if (isset($seen_in_recording[$token])) {
-                continue;
-            }
-            $seen_in_recording[$token] = true;
-            if (!isset($recording_counts[$token])) {
-                $recording_counts[$token] = 0;
-            }
-            $recording_counts[$token]++;
+            return ['symbols' => array_keys($counts), 'recording_counts' => $counts, 'occurrence_counts' => $occurrences];
         }
     }
 
-    $symbols = array_keys($recording_counts);
-    if (function_exists('ll_tools_sort_secondary_text_symbols')) {
-        $symbols = ll_tools_sort_secondary_text_symbols($symbols, $mode);
-    }
-
+    $inventory = ll_tools_ipa_inventory_get($wordset_id);
     return [
-        'symbols' => $symbols,
-        'recording_counts' => $recording_counts,
-        'occurrence_counts' => $occurrence_counts,
+        'symbols' => array_values((array) ($inventory['symbols'] ?? [])),
+        'recording_counts' => (array) ($inventory['recording_counts'] ?? []),
+        'occurrence_counts' => (array) ($inventory['occurrence_counts'] ?? []),
     ];
 }
 
 function ll_tools_word_grid_rebuild_wordset_ipa_special_chars(int $wordset_id): array {
-    $wordset_id = (int) $wordset_id;
-    if ($wordset_id <= 0) {
-        return [];
-    }
-
-    $mode = function_exists('ll_tools_get_wordset_recording_transcription_mode')
-        ? ll_tools_get_wordset_recording_transcription_mode([$wordset_id], true)
-        : 'ipa';
-
-    $inventory = ll_tools_word_grid_get_wordset_reviewed_ipa_symbol_inventory($wordset_id);
-    $symbols = array_values((array) ($inventory['symbols'] ?? []));
-    if (function_exists('ll_tools_sort_secondary_text_symbols')) {
-        $symbols = ll_tools_sort_secondary_text_symbols($symbols, $mode);
-    }
-    update_term_meta($wordset_id, 'll_wordset_ipa_special_chars', $symbols);
-    return $symbols;
+    ll_tools_ipa_inventory_invalidate($wordset_id);
+    return ll_tools_word_grid_get_wordset_ipa_auto_symbols($wordset_id);
 }
 
 function ll_tools_word_grid_update_wordset_ipa_special_chars(int $word_id, string $ipa_text): void {
@@ -1830,137 +1733,12 @@ function ll_tools_word_grid_align_text_to_ipa(array $letters, array $tokens, str
 }
 
 function ll_tools_word_grid_rebuild_wordset_ipa_letter_map(int $wordset_id): array {
-    $wordset_id = (int) $wordset_id;
-    if ($wordset_id <= 0) {
-        return [];
-    }
-
-    $wordset_language = ll_tools_word_grid_get_wordset_ipa_language($wordset_id);
-    $transcription_mode = function_exists('ll_tools_get_wordset_recording_transcription_mode')
-        ? ll_tools_get_wordset_recording_transcription_mode([$wordset_id], true)
-        : 'ipa';
-
-    $word_ids = function_exists('ll_tools_ipa_keyboard_get_word_ids_for_wordset')
-        ? ll_tools_ipa_keyboard_get_word_ids_for_wordset($wordset_id)
-        : get_posts([
-            'post_type' => 'words',
-            'post_status' => 'publish',
-            'posts_per_page' => -1,
-            'fields' => 'ids',
-            'tax_query' => [
-                [
-                    'taxonomy' => 'wordset',
-                    'field' => 'term_id',
-                    'terms' => $wordset_id,
-                ],
-            ],
-        ]);
-
-    $word_ids = array_values(array_filter(array_map('intval', (array) $word_ids), function ($id) { return $id > 0; }));
-    if (empty($word_ids)) {
-        update_term_meta($wordset_id, 'll_wordset_ipa_letter_map', []);
-        update_term_meta($wordset_id, 'll_wordset_ipa_letter_map_case_version', LL_TOOLS_WORD_GRID_IPA_LETTER_MAP_CASE_VERSION);
-        return [];
-    }
-
-    $recording_ids = get_posts([
-        'post_type' => 'word_audio',
-        'post_status' => 'publish',
-        'posts_per_page' => -1,
-        'fields' => 'ids',
-        'post_parent__in' => $word_ids,
-    ]);
-
-    $map = [];
-    foreach ((array) $recording_ids as $recording_id) {
-        $recording_id = (int) $recording_id;
-        if ($recording_id <= 0) {
-            continue;
-        }
-        $recording_text = trim((string) get_post_meta($recording_id, 'recording_text', true));
-        $recording_ipa = trim((string) get_post_meta($recording_id, 'recording_ipa', true));
-        if ($recording_text === '' || $recording_ipa === '') {
-            continue;
-        }
-
-        $letters = ll_tools_word_grid_prepare_text_letters($recording_text, $wordset_language);
-        $tokens = ll_tools_word_grid_tokenize_ipa($recording_ipa, $transcription_mode);
-        if (!empty($tokens)) {
-            $tokens = array_values(array_filter($tokens, function ($token) use ($transcription_mode) {
-                return !ll_tools_word_grid_is_ipa_stress_marker((string) $token, $transcription_mode);
-            }));
-        }
-        if (empty($letters) || empty($tokens)) {
-            continue;
-        }
-
-        $alignment = ll_tools_word_grid_align_text_to_ipa($letters, $tokens, $transcription_mode);
-        if (empty($alignment['matches'])) {
-            continue;
-        }
-        $letter_coverage = $alignment['matched_letters'] / max(1, count($letters));
-        $token_coverage = $alignment['matched_tokens'] / max(1, count($tokens));
-        if ($alignment['avg_score'] < 0.55 || $letter_coverage < 0.55 || $token_coverage < 0.45) {
-            continue;
-        }
-
-        foreach ($alignment['matches'] as $match) {
-            $text_key = ll_tools_word_grid_lowercase((string) ($match['text'] ?? ''), $wordset_language);
-            $ipa_key = ll_tools_word_grid_normalize_ipa_output((string) ($match['ipa'] ?? ''), $transcription_mode);
-            if ($text_key === '' || $ipa_key === '') {
-                continue;
-            }
-            if (!isset($map[$text_key])) {
-                $map[$text_key] = [];
-            }
-            if (!isset($map[$text_key][$ipa_key])) {
-                $map[$text_key][$ipa_key] = 0;
-            }
-            $map[$text_key][$ipa_key] += 1;
-        }
-    }
-
-    update_term_meta($wordset_id, 'll_wordset_ipa_letter_map', $map);
-    update_term_meta($wordset_id, 'll_wordset_ipa_letter_map_case_version', LL_TOOLS_WORD_GRID_IPA_LETTER_MAP_CASE_VERSION);
-    return $map;
+    ll_tools_ipa_inventory_invalidate($wordset_id);
+    return ll_tools_word_grid_get_wordset_ipa_letter_map($wordset_id);
 }
 
 function ll_tools_word_grid_get_wordset_ipa_letter_map(int $wordset_id, bool $allow_rebuild = true): array {
-    if ($wordset_id <= 0) {
-        return [];
-    }
-
-    static $cache = [];
-    if (isset($cache[$wordset_id])) {
-        return $cache[$wordset_id];
-    }
-
-    $wordset_language = ll_tools_word_grid_get_wordset_ipa_language($wordset_id);
-    $transcription_mode = function_exists('ll_tools_get_wordset_recording_transcription_mode')
-        ? ll_tools_get_wordset_recording_transcription_mode([$wordset_id], true)
-        : 'ipa';
-    $case_version = (int) get_term_meta($wordset_id, 'll_wordset_ipa_letter_map_case_version', true);
-    $outdated_case = function_exists('ll_tools_language_uses_turkish_casing')
-        && ll_tools_language_uses_turkish_casing($wordset_language)
-        && $case_version < LL_TOOLS_WORD_GRID_IPA_LETTER_MAP_CASE_VERSION;
-    $raw = get_term_meta($wordset_id, 'll_wordset_ipa_letter_map', true);
-    if ($outdated_case || !is_array($raw)) {
-        if (!$allow_rebuild) {
-            // The editor can use manual suggestions until the existing maintenance job runs.
-            if (!wp_next_scheduled(LL_TOOLS_WORD_GRID_IPA_REBUILD_HOOK, [$wordset_id])) {
-                wp_schedule_single_event(time() + 8, LL_TOOLS_WORD_GRID_IPA_REBUILD_HOOK, [$wordset_id]);
-            }
-            return [];
-        }
-        $cache[$wordset_id] = ll_tools_word_grid_rebuild_wordset_ipa_letter_map($wordset_id);
-        return $cache[$wordset_id];
-    }
-    $cleaned = ll_tools_word_grid_clean_ipa_letter_map($raw, $wordset_language, $transcription_mode);
-    if ($cleaned !== $raw) {
-        update_term_meta($wordset_id, 'll_wordset_ipa_letter_map', $cleaned);
-    }
-    $cache[$wordset_id] = $cleaned;
-    return $cache[$wordset_id];
+    return (array) (ll_tools_ipa_inventory_get($wordset_id)['letter_map'] ?? []);
 }
 
 function ll_tools_word_grid_get_wordset_ipa_letter_manual_map(int $wordset_id): array {
@@ -2072,43 +1850,20 @@ if (!defined('LL_TOOLS_WORD_GRID_IPA_REBUILD_HOOK')) {
 }
 
 function ll_tools_word_grid_schedule_wordset_ipa_rebuild(int $word_id, int $delay_seconds = 8): void {
-    $word_id = (int) $word_id;
-    if ($word_id <= 0) {
+    $wordset_ids = ll_tools_ipa_inventory_wordsets_for_post($word_id);
+    if (empty($wordset_ids)) {
         return;
     }
-
-    $wordset_ids = wp_get_post_terms($word_id, 'wordset', ['fields' => 'ids']);
-    if (is_wp_error($wordset_ids) || empty($wordset_ids)) {
-        return;
-    }
-
     $delay_seconds = (int) apply_filters('ll_tools_word_grid_ipa_rebuild_delay_seconds', $delay_seconds, $word_id);
-    $delay_seconds = max(1, (int) $delay_seconds);
     foreach ($wordset_ids as $wordset_id) {
-        $wordset_id = (int) $wordset_id;
-        if ($wordset_id <= 0) {
-            continue;
-        }
-
-        $args = [$wordset_id];
-        if (!wp_next_scheduled(LL_TOOLS_WORD_GRID_IPA_REBUILD_HOOK, $args)) {
-            $scheduled = wp_schedule_single_event(time() + $delay_seconds, LL_TOOLS_WORD_GRID_IPA_REBUILD_HOOK, $args);
-            if ($scheduled === false) {
-                ll_tools_word_grid_run_wordset_ipa_rebuild($wordset_id);
-            }
-        }
+        ll_tools_ipa_inventory_invalidate($wordset_id, max(1, $delay_seconds));
     }
 }
 
 add_action(LL_TOOLS_WORD_GRID_IPA_REBUILD_HOOK, 'll_tools_word_grid_run_wordset_ipa_rebuild', 10, 1);
 function ll_tools_word_grid_run_wordset_ipa_rebuild($wordset_id): void {
-    $wordset_id = (int) $wordset_id;
-    if ($wordset_id <= 0) {
-        return;
-    }
-
-    ll_tools_word_grid_rebuild_wordset_ipa_special_chars($wordset_id);
-    ll_tools_word_grid_rebuild_wordset_ipa_letter_map($wordset_id);
+    // Continue already scheduled events from older plugin versions.
+    ll_tools_ipa_inventory_step((int) $wordset_id);
 }
 
 function ll_tools_word_grid_prepare_ipa_letter_suggestions(array $auto_map, array $manual_map = [], int $limit = 6, array $blocklist = [], string $mode = 'ipa'): array {
@@ -3830,9 +3585,10 @@ function ll_tools_word_grid_resolve_context($atts): array {
     }
 
     $category_term = null;
+    $access_complete = true;
     $access_denied = $wordset_id > 0
         && function_exists('ll_tools_user_can_view_wordset')
-        && !ll_tools_user_can_view_wordset($wordset_id);
+        && !ll_tools_user_can_view_wordset($wordset_id, 0, $access_complete);
     $is_text_based = false;
     $has_text_only_answer_options = false;
     $hide_lesson_grid_text = false;
@@ -3853,8 +3609,12 @@ function ll_tools_word_grid_resolve_context($atts): array {
 
         if ($category_term instanceof WP_Term && !is_wp_error($category_term)) {
             $sanitized_category = (string) $category_term->slug;
-            if (function_exists('ll_tools_user_can_view_category') && !ll_tools_user_can_view_category($category_term)) {
-                $access_denied = true;
+            if (function_exists('ll_tools_user_can_view_category')) {
+                $category_access_complete = true;
+                if (!ll_tools_user_can_view_category($category_term, 0, $category_access_complete)) {
+                    $access_denied = true;
+                }
+                $access_complete = $access_complete && $category_access_complete;
             }
         } else {
             $sanitized_category = sanitize_title($sanitized_category);
@@ -3943,6 +3703,7 @@ function ll_tools_word_grid_resolve_context($atts): array {
         'deepest_only'                 => $deepest_only,
         'lesson_id'                    => $lesson_id,
         'access_denied'                => $access_denied,
+        'access_complete'              => $access_complete,
         'category_term'                => $category_term,
         'wordset_term'                 => $wordset_term,
         'wordset_id'                   => $wordset_id,
@@ -4028,17 +3789,12 @@ function ll_tools_word_grid_build_base_frontend_config(array $context): array {
     $secondary_text_keyboard_groups = [];
     $secondary_text_symbol_details = [];
     $ipa_letter_map = [];
-    $specific_word_ids = array_values(array_filter(array_map('intval', (array) ($context['specific_word_ids'] ?? [])), static function (int $word_id): bool {
-        return $word_id > 0;
-    }));
 
     if ($can_edit_words && $wordset_id > 0 && $secondary_text_enabled) {
-        // An ordinary lesson has no explicit word IDs. Scanning all its course's
-        // recordings here used to delay both the page and the deferred grid.
-        // Explicit editing selections still need their own reviewed inventory.
-        $ipa_inventory = empty($specific_word_ids)
-            ? ll_tools_ipa_keyboard_get_cached_keyboard_inventory($wordset_id, $transcription_mode)
-            : ll_tools_word_grid_get_wordset_reviewed_ipa_symbol_inventory($wordset_id, $specific_word_ids);
+        $selection = (array) ($context['specific_word_ids'] ?? []);
+        $ipa_inventory = (int) ($context['lesson_id'] ?? 0) > 0 && $selection
+            ? ll_tools_word_grid_get_wordset_reviewed_ipa_symbol_inventory($wordset_id, $selection)
+            : ll_tools_ipa_keyboard_get_cached_keyboard_inventory($wordset_id, $transcription_mode);
         $ipa_special_chars = array_values((array) ($ipa_inventory['symbols'] ?? []));
         $ipa_symbol_recording_counts = (array) ($ipa_inventory['recording_counts'] ?? []);
         if (!empty($ipa_special_chars)) {
@@ -4056,8 +3812,8 @@ function ll_tools_word_grid_build_base_frontend_config(array $context): array {
             }
         }
 
-        $letter_maps = empty($specific_word_ids) && function_exists('ll_tools_word_grid_get_wordset_ipa_letter_maps')
-            ? ll_tools_word_grid_get_wordset_ipa_letter_maps($wordset_id, false)
+        $letter_maps = function_exists('ll_tools_word_grid_get_wordset_ipa_letter_maps')
+            ? ll_tools_word_grid_get_wordset_ipa_letter_maps($wordset_id)
             : [];
         $blocklist = function_exists('ll_tools_word_grid_get_wordset_ipa_letter_blocklist')
             ? ll_tools_word_grid_get_wordset_ipa_letter_blocklist($wordset_id)
@@ -4264,6 +4020,8 @@ function ll_tools_word_grid_enqueue_frontend_assets_for_context(array $context, 
 
     $deps = ['jquery'];
     if ($can_edit_words) {
+        ll_enqueue_asset_by_timestamp('/js/audio-loudness.js', 'll-tools-audio-loudness', [], true);
+        $deps[] = 'll-tools-audio-loudness';
         $deps[] = 'jquery-ui-autocomplete';
         if (ll_tools_word_grid_is_lesson_context($context)) {
             $deps[] = 'jquery-ui-sortable';
@@ -4302,7 +4060,9 @@ function ll_tools_word_edit_modal_enqueue_assets(
         $context = ll_tools_word_grid_resolve_context($context_args);
         ll_tools_word_grid_enqueue_frontend_assets_for_context($context);
     }
-    ll_enqueue_asset_by_timestamp('/js/word-edit-modal.js', 'll-tools-word-edit-modal', ['jquery', 'll-tools-word-grid'], true);
+    // Deferred lessons enqueue the read-only grid separately from the editor.
+    ll_enqueue_asset_by_timestamp('/js/audio-loudness.js', 'll-tools-audio-loudness', [], true);
+    ll_enqueue_asset_by_timestamp('/js/word-edit-modal.js', 'll-tools-word-edit-modal', ['jquery', 'll-tools-word-grid', 'll-tools-audio-loudness'], true);
     ll_tools_word_copy_enqueue_assets($wordset_id);
     wp_localize_script('ll-tools-word-edit-modal', 'llToolsWordEditModalData', [
         'ajaxUrl' => admin_url('admin-ajax.php'),
@@ -4383,6 +4143,10 @@ function ll_tools_word_edit_modal_grid_handler() {
     }
 
     $context = ll_tools_word_edit_modal_build_grid_context($word_id, $wordset_id, $category_id);
+    if (isset($context['access_complete']) && !$context['access_complete']) {
+        ll_tools_mark_vocab_visibility_response_incomplete();
+        wp_send_json_error(__('Unable to open the word editor.', 'll-tools-text-domain'), 503);
+    }
     if (empty($context) || !empty($context['access_denied'])) {
         wp_send_json_error(__('Invalid word editor context.', 'll-tools-text-domain'), 400);
     }
@@ -5617,6 +5381,11 @@ function ll_tools_word_grid_get_shell_spec(array $context): array {
 function ll_tools_word_grid_shortcode($atts, $content = null, $tag = '', ?bool &$visibility_complete = null) {
     $visibility_complete = true;
     $context = ll_tools_word_grid_resolve_context($atts);
+    if (isset($context['access_complete']) && !$context['access_complete']) {
+        $visibility_complete = false;
+        ll_tools_mark_vocab_visibility_response_incomplete();
+        return '';
+    }
     if (!empty($context['access_denied'])) {
         return '';
     }
@@ -5771,8 +5540,7 @@ function ll_tools_word_grid_render_for_context(
         if (!$visibility_complete) {
             // The static cache already excludes non-success responses. Do not
             // persist a temporary privacy-read failure as an empty public grid.
-            status_header(503);
-            nocache_headers();
+            ll_tools_mark_vocab_visibility_response_incomplete();
             ob_end_clean();
             return '';
         }
@@ -8707,27 +8475,13 @@ function ll_tools_word_grid_update_word_handler() {
         }
     }
 
-    if (function_exists('ll_tools_update_word_target_text')) {
-        ll_tools_update_word_target_text($word_id, $word_text, true);
-    } else {
-        wp_update_post([
-            'ID' => $word_id,
-            'post_title' => $word_text,
-        ]);
+    $updated = ll_tools_update_word_target_text($word_id, $word_text, true);
+    if (is_wp_error($updated)) {
+        wp_send_json_error(['message' => $updated->get_error_message()], 503);
     }
 
-    if (function_exists('ll_tools_update_word_default_translation_text')) {
-        ll_tools_update_word_default_translation_text($word_id, $translation_text, true);
-    } elseif ($translation_text !== '') {
-        update_post_meta($word_id, 'word_translation', $translation_text);
-    } else {
-        delete_post_meta($word_id, 'word_translation');
-    }
-
-    if ($translation_text !== '') {
-        update_post_meta($word_id, 'word_english_meaning', $translation_text);
-    } else {
-        delete_post_meta($word_id, 'word_english_meaning');
+    if (!ll_tools_save_word_editor_translation($word_id, $translation_text)) {
+        wp_send_json_error(['message' => __('Could not update word details.', 'll-tools-text-domain')], 503);
     }
 
     $word_note = trim((string) get_post_meta($word_id, 'll_word_usage_note', true));

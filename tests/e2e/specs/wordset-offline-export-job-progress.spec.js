@@ -232,3 +232,65 @@ test('wordset manager export aborts a stalled continuation and resumes only afte
   await expect(page.getByRole('link', { name: 'Download Offline App Bundle' })).toHaveAttribute('href', '/download/stalled-job.zip');
   expect(await page.evaluate(() => window.offlineExportStepCalls)).toBe(2);
 });
+
+test('a stalled start resumes with the original form snapshot and ignores a late response', async ({ page }) => {
+  await page.setContent(fixtureHtml());
+  await page.evaluate(() => {
+    window.llWordsetOfflineExportData = {
+      ajaxUrl: '/ajax', startAction: 'start', stepAction: 'step', stepRequestTimeoutMs: 100,
+      strings: { requestTimedOut: 'Timed out', paused: 'Paused' }
+    };
+    window.starts = [];
+    window.fetch = async (_url, options) => {
+      const form = options.body;
+      if (form.get('action') === 'start') {
+        window.starts.push([form.get('ll_offline_request_id'), form.get('ll_offline_wordset_id')]);
+        if (window.starts.length === 1) {
+          return { ok: true, json: () => new Promise((resolve) => { window.finishOldStart = resolve; }) };
+        }
+        return Response.json({ success: true, data: { token: 'original-job', status: 'queued' } });
+      }
+      return Response.json({ success: true, data: {
+        status: 'completed', token: form.get('token'), progress: 100, downloadUrl: '/original.zip'
+      } });
+    };
+  });
+  await page.addScriptTag({ path: scriptPath });
+  const submit = page.getByRole('button', { name: 'Export Offline App' });
+  await submit.click();
+  await expect(page.locator('[data-ll-wordset-offline-export-error]')).toHaveText('Timed out');
+  await expect(submit).toBeDisabled();
+  await submit.evaluate((button) => button.dispatchEvent(new CustomEvent('ll-export-availability', { detail: true })));
+  await expect(submit).toBeDisabled();
+  await page.locator('[name=ll_offline_wordset_id]').fill('999');
+  await page.getByRole('button', { name: 'Resume export' }).click();
+  const download = page.getByRole('link', { name: 'Download Offline App Bundle' });
+  await expect(download).toHaveAttribute('href', '/original.zip');
+  const starts = await page.evaluate(() => window.starts);
+  expect(starts).toHaveLength(2);
+  expect(starts[0][0]).toBeTruthy();
+  expect(starts[0][1]).toBe('17');
+  expect(starts[1]).toEqual(starts[0]);
+  await page.evaluate(() => window.finishOldStart({ success: true, data: { token: 'late-job', status: 'failed' } }));
+  await expect(download).toBeVisible();
+  await expect(submit).toBeEnabled();
+  await submit.evaluate((button) => button.dispatchEvent(new CustomEvent('ll-export-availability', { detail: false })));
+  await expect(submit).toBeDisabled();
+});
+
+test('an expired export allows starting a fresh job', async ({ page }) => {
+  await page.setContent(fixtureHtml());
+  await page.evaluate(() => {
+    window.llWordsetOfflineExportData = {
+      ajaxUrl: '/ajax', startAction: 'start', stepAction: 'step',
+      currentJob: { token: 'expired', status: 'processing' }
+    };
+    window.fetch = async () => Response.json({ success: false, data: {
+      message: 'The export expired.', terminal: true
+    } }, { status: 400 });
+  });
+  await page.addScriptTag({ path: scriptPath });
+  await expect(page.locator('[data-ll-wordset-offline-export-error]')).toHaveText('The export expired.');
+  await expect(page.getByRole('button', { name: 'Resume export' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Export Offline App' })).toBeEnabled();
+});

@@ -15,11 +15,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_dsdiff extends getid3_handler
+class LLTools_getid3_dsdiff extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -32,7 +32,7 @@ class getid3_dsdiff extends getid3_handler
 
 		// https://dsd-guide.com/sites/default/files/white-papers/DSDIFF_1.5_Spec.pdf
 		if (substr($DSDIFFheader, 0, 4) != 'FRM8') {
-			$this->error('Expecting "FRM8" at offset '.$info['avdataoffset'].', found "'.getid3_lib::PrintHexBytes(substr($DSDIFFheader, 0, 4)).'"');
+			$this->error('Expecting "FRM8" at offset '.$info['avdataoffset'].', found "'.LLTools_getid3_lib::PrintHexBytes(substr($DSDIFFheader, 0, 4)).'"');
 			return false;
 		}
 		unset($DSDIFFheader);
@@ -57,16 +57,16 @@ class getid3_dsdiff extends getid3_handler
 			$thisChunk['name'] = substr($ChunkHeader, 0, 4);
 			if (!preg_match('#^[\\x21-\\x7E]+ *$#', $thisChunk['name'])) {
 				// "a concatenation of four printable ASCII characters in the range ' ' (space, 0x20) through '~'(0x7E). Space (0x20) cannot precede printing characters; trailing spaces are allowed."
-				$this->error('Invalid chunk name "'.$thisChunk['name'].'" ('.getid3_lib::PrintHexBytes($thisChunk['name']).') at offset '.$thisChunk['offset'].', aborting parsing');
+				$this->error('Invalid chunk name "'.$thisChunk['name'].'" ('.LLTools_getid3_lib::PrintHexBytes($thisChunk['name']).') at offset '.$thisChunk['offset'].', aborting parsing');
 			}
-			$thisChunk['size'] = getid3_lib::BigEndian2Int(substr($ChunkHeader, 4, 8));
+			$thisChunk['size'] = LLTools_getid3_lib::BigEndian2Int(substr($ChunkHeader, 4, 8));
 			$datasize = $thisChunk['size'] + ($thisChunk['size'] % 2); // "If the data is an odd number of bytes in length, a pad byte must be added at the end. The pad byte is not included in ckDataSize."
 
 			switch ($thisChunk['name']) {
 				case 'FRM8':
 					$thisChunk['form_type'] = $this->fread(4);
 					if ($thisChunk['form_type'] != 'DSD ') {
-						$this->error('Expecting "DSD " at offset '.($this->ftell() - 4).', found "'.getid3_lib::PrintHexBytes($thisChunk['form_type']).'", aborting parsing');
+						$this->error('Expecting "DSD " at offset '.($this->ftell() - 4).', found "'.LLTools_getid3_lib::PrintHexBytes($thisChunk['form_type']).'", aborting parsing');
 						break 2;
 					}
 					// do nothing further, prevent skipping subchunks
@@ -74,7 +74,7 @@ class getid3_dsdiff extends getid3_handler
 				case 'PROP': // PROPerty chunk
 					$thisChunk['prop_type'] = $this->fread(4);
 					if ($thisChunk['prop_type'] != 'SND ') {
-						$this->error('Expecting "SND " at offset '.($this->ftell() - 4).', found "'.getid3_lib::PrintHexBytes($thisChunk['prop_type']).'", aborting parsing');
+						$this->error('Expecting "SND " at offset '.($this->ftell() - 4).', found "'.LLTools_getid3_lib::PrintHexBytes($thisChunk['prop_type']).'", aborting parsing');
 						break 2;
 					}
 					// do nothing further, prevent skipping subchunks
@@ -95,7 +95,7 @@ class getid3_dsdiff extends getid3_handler
 					break;
 				case 'FS  ': // sample rate chunk
 					if ($thisChunk['size'] == 4) {
-						$info['dsdiff']['sample_rate'] = getid3_lib::BigEndian2Int($this->fread(4));
+						$info['dsdiff']['sample_rate'] = LLTools_getid3_lib::BigEndian2Int($this->fread(4));
 						$info['audio']['sample_rate'] = $info['dsdiff']['sample_rate'];
 					} else {
 						$this->warning('Expecting "FVER" chunk to be 4 bytes, found '.$thisChunk['size'].' bytes, skipping chunk');
@@ -103,7 +103,7 @@ class getid3_dsdiff extends getid3_handler
 					}
 					break;
 				case 'CHNL': // CHaNneLs chunk
-					$thisChunk['num_channels'] = getid3_lib::BigEndian2Int($this->fread(2));
+					$thisChunk['num_channels'] = LLTools_getid3_lib::BigEndian2Int($this->fread(2));
 					if ($thisChunk['num_channels'] == 0) {
 						$this->warning('channel count should be greater than zero, skipping chunk');
 						$this->fseek($datasize - 2, SEEK_CUR);
@@ -116,7 +116,7 @@ class getid3_dsdiff extends getid3_handler
 				case 'CMPR': // CoMPRession type chunk
 					$thisChunk['compression_type'] = $this->fread(4);
 					$info['audio']['dataformat'] = trim($thisChunk['compression_type']);
-					$humanReadableByteLength = getid3_lib::BigEndian2Int($this->fread(1));
+					$humanReadableByteLength = LLTools_getid3_lib::BigEndian2Int($this->fread(1));
 					$thisChunk['compression_name'] = $this->fread($humanReadableByteLength);
 					if (($humanReadableByteLength % 2) == 0) {
 						// need to seek to multiple of 2 bytes, human-readable string length is only one byte long so if the string is an even number of bytes we need to seek past a padding byte after the string
@@ -126,10 +126,10 @@ class getid3_dsdiff extends getid3_handler
 					break;
 				case 'ABSS': // ABSolute Start time chunk
 					$ABSS = $this->fread(8);
-					$info['dsdiff']['absolute_start_time']['hours']   = getid3_lib::BigEndian2Int(substr($ABSS, 0, 2));
-					$info['dsdiff']['absolute_start_time']['minutes'] = getid3_lib::BigEndian2Int(substr($ABSS, 2, 1));
-					$info['dsdiff']['absolute_start_time']['seconds'] = getid3_lib::BigEndian2Int(substr($ABSS, 3, 1));
-					$info['dsdiff']['absolute_start_time']['samples'] = getid3_lib::BigEndian2Int(substr($ABSS, 4, 4));
+					$info['dsdiff']['absolute_start_time']['hours']   = LLTools_getid3_lib::BigEndian2Int(substr($ABSS, 0, 2));
+					$info['dsdiff']['absolute_start_time']['minutes'] = LLTools_getid3_lib::BigEndian2Int(substr($ABSS, 2, 1));
+					$info['dsdiff']['absolute_start_time']['seconds'] = LLTools_getid3_lib::BigEndian2Int(substr($ABSS, 3, 1));
+					$info['dsdiff']['absolute_start_time']['samples'] = LLTools_getid3_lib::BigEndian2Int(substr($ABSS, 4, 4));
 					unset($ABSS);
 					break;
 				case 'LSCO': // LoudSpeaker COnfiguration chunk
@@ -137,21 +137,21 @@ class getid3_dsdiff extends getid3_handler
 					// 3 = 5-channel set-up according to ITU-R BS.775-1 [ITU]
 					// 4 = 6-channel set-up, 5-channel set-up according to ITU-R BS.775-1 [ITU], plus additional Low Frequency Enhancement (LFE) loudspeaker. Also known as "5.1 configuration"
 					// 65535 = Undefined channel set-up
-					$thisChunk['loundspeaker_config_id'] = getid3_lib::BigEndian2Int($this->fread(2));
+					$thisChunk['loundspeaker_config_id'] = LLTools_getid3_lib::BigEndian2Int($this->fread(2));
 					break;
 				case 'COMT': // COMmenTs chunk
-					$thisChunk['num_comments'] = getid3_lib::BigEndian2Int($this->fread(2));
+					$thisChunk['num_comments'] = LLTools_getid3_lib::BigEndian2Int($this->fread(2));
 					for ($i = 0; $i < $thisChunk['num_comments']; $i++) {
 						$thisComment = array();
 						$COMT = $this->fread(14);
-						$thisComment['creation_year']   = getid3_lib::BigEndian2Int(substr($COMT,  0, 2));
-						$thisComment['creation_month']  = getid3_lib::BigEndian2Int(substr($COMT,  2, 1));
-						$thisComment['creation_day']    = getid3_lib::BigEndian2Int(substr($COMT,  3, 1));
-						$thisComment['creation_hour']   = getid3_lib::BigEndian2Int(substr($COMT,  4, 1));
-						$thisComment['creation_minute'] = getid3_lib::BigEndian2Int(substr($COMT,  5, 1));
-						$thisComment['comment_type_id'] = getid3_lib::BigEndian2Int(substr($COMT,  6, 2));
-						$thisComment['comment_ref_id']  = getid3_lib::BigEndian2Int(substr($COMT,  8, 2));
-						$thisComment['string_length']   = getid3_lib::BigEndian2Int(substr($COMT, 10, 4));
+						$thisComment['creation_year']   = LLTools_getid3_lib::BigEndian2Int(substr($COMT,  0, 2));
+						$thisComment['creation_month']  = LLTools_getid3_lib::BigEndian2Int(substr($COMT,  2, 1));
+						$thisComment['creation_day']    = LLTools_getid3_lib::BigEndian2Int(substr($COMT,  3, 1));
+						$thisComment['creation_hour']   = LLTools_getid3_lib::BigEndian2Int(substr($COMT,  4, 1));
+						$thisComment['creation_minute'] = LLTools_getid3_lib::BigEndian2Int(substr($COMT,  5, 1));
+						$thisComment['comment_type_id'] = LLTools_getid3_lib::BigEndian2Int(substr($COMT,  6, 2));
+						$thisComment['comment_ref_id']  = LLTools_getid3_lib::BigEndian2Int(substr($COMT,  8, 2));
+						$thisComment['string_length']   = LLTools_getid3_lib::BigEndian2Int(substr($COMT, 10, 4));
 						$thisComment['comment_text'] = $this->fread($thisComment['string_length']);
 						if ($thisComment['string_length'] % 2) {
 							// commentText[] is the description of the Comment. This text must be padded with a byte at the end, if needed, to make it an even number of bytes long. This pad byte, if present, is not included in count.
@@ -169,15 +169,15 @@ class getid3_dsdiff extends getid3_handler
 					break;
 				case 'MARK': // MARKer chunk
 					$MARK = $this->fread(22);
-					$thisChunk['marker_hours']   = getid3_lib::BigEndian2Int(substr($MARK,  0, 2));
-					$thisChunk['marker_minutes'] = getid3_lib::BigEndian2Int(substr($MARK,  2, 1));
-					$thisChunk['marker_seconds'] = getid3_lib::BigEndian2Int(substr($MARK,  3, 1));
-					$thisChunk['marker_samples'] = getid3_lib::BigEndian2Int(substr($MARK,  4, 4));
-					$thisChunk['marker_offset']  = getid3_lib::BigEndian2Int(substr($MARK,  8, 4));
-					$thisChunk['marker_type_id'] = getid3_lib::BigEndian2Int(substr($MARK, 12, 2));
-					$thisChunk['marker_channel'] = getid3_lib::BigEndian2Int(substr($MARK, 14, 2));
-					$thisChunk['marker_flagraw'] = getid3_lib::BigEndian2Int(substr($MARK, 16, 2));
-					$thisChunk['string_length']  = getid3_lib::BigEndian2Int(substr($MARK, 18, 4));
+					$thisChunk['marker_hours']   = LLTools_getid3_lib::BigEndian2Int(substr($MARK,  0, 2));
+					$thisChunk['marker_minutes'] = LLTools_getid3_lib::BigEndian2Int(substr($MARK,  2, 1));
+					$thisChunk['marker_seconds'] = LLTools_getid3_lib::BigEndian2Int(substr($MARK,  3, 1));
+					$thisChunk['marker_samples'] = LLTools_getid3_lib::BigEndian2Int(substr($MARK,  4, 4));
+					$thisChunk['marker_offset']  = LLTools_getid3_lib::BigEndian2Int(substr($MARK,  8, 4));
+					$thisChunk['marker_type_id'] = LLTools_getid3_lib::BigEndian2Int(substr($MARK, 12, 2));
+					$thisChunk['marker_channel'] = LLTools_getid3_lib::BigEndian2Int(substr($MARK, 14, 2));
+					$thisChunk['marker_flagraw'] = LLTools_getid3_lib::BigEndian2Int(substr($MARK, 16, 2));
+					$thisChunk['string_length']  = LLTools_getid3_lib::BigEndian2Int(substr($MARK, 18, 4));
 					$thisChunk['description'] = ($thisChunk['string_length'] ? $this->fread($thisChunk['string_length']) : '');
 					if ($thisChunk['string_length'] % 2) {
 						// markerText[] is the description of the marker. This text must be padded with a byte at the end, if needed, to make it an even number of bytes long. This pad byte, if present, is not included in count.
@@ -188,7 +188,7 @@ class getid3_dsdiff extends getid3_handler
 					break;
 				case 'DIAR': // artist chunk
 				case 'DITI': // title chunk
-					$thisChunk['string_length']  = getid3_lib::BigEndian2Int($this->fread(4));
+					$thisChunk['string_length']  = LLTools_getid3_lib::BigEndian2Int($this->fread(4));
 					$thisChunk['description'] = ($thisChunk['string_length'] ? $this->fread($thisChunk['string_length']) : '');
 					if ($thisChunk['string_length'] % 2) {
 						// This text must be padded with a byte at the end, if needed, to make it an even number of bytes long. This pad byte, if present, is not included in count.
@@ -212,10 +212,10 @@ class getid3_dsdiff extends getid3_handler
 				case 'ID3 ':
 					$endOfID3v2 = $this->ftell() + $datasize; // we will need to reset the filepointer after parsing ID3v2
 
-					getid3_lib::IncludeDependency(GETID3_INCLUDEPATH.'module.tag.id3v2.php', __FILE__, true);
-					$getid3_temp = new getID3();
+					LLTools_getid3_lib::IncludeDependency(LLTools_GETID3_INCLUDEPATH.'module.tag.id3v2.php', __FILE__, true);
+					$getid3_temp = new LLTools_getID3();
 					$getid3_temp->openfile($this->getid3->filename, $this->getid3->info['filesize'], $this->getid3->fp);
-					$getid3_id3v2 = new getid3_id3v2($getid3_temp);
+					$getid3_id3v2 = new LLTools_getid3_id3v2($getid3_temp);
 					$getid3_id3v2->StartingOffset = $this->ftell();
 					if ($thisChunk['valid'] = $getid3_id3v2->Analyze()) {
 						$info['id3v2'] = $getid3_temp->info['id3v2'];

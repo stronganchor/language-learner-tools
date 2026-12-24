@@ -2,6 +2,7 @@ const { test, expect } = require('@playwright/test');
 const path = require('path');
 const { randomUUID } = require('crypto');
 const { runWpCliJson } = require('../helpers/wp-cli');
+const { fillWordPressLogin } = require('../helpers/admin');
 
 test.describe.configure({ timeout: 360000 });
 const fixtureScript = path.resolve(__dirname, '../fixtures/seed-frontend-recording-tools.php');
@@ -10,8 +11,7 @@ const fixture = (command, ...args) => runWpCliJson(['eval-file', fixtureScript, 
 async function login(page, user) {
   await page.context().clearCookies();
   await page.goto('/wp-login.php?reauth=1', { waitUntil: 'domcontentloaded' });
-  await page.locator('#user_login').fill(user.login);
-  await page.locator('#user_pass').fill(user.password);
+  await fillWordPressLogin(page, user.login, user.password);
   const response = page.waitForResponse(res => res.request().method() === 'POST' && res.url().includes('/wp-login.php'), { timeout: 60000 });
   await page.locator('#wp-submit').click({ noWaitAfter: true });
   expect((await response).status()).toBeGreaterThanOrEqual(300);

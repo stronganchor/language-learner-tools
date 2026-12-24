@@ -38,6 +38,87 @@
     var modalAttemptNumber = 0;
     var modalBackgroundState = [];
 
+    var gridLaunch = null;
+    window.llLoadQuizGridAssets = function (trigger, open) {
+        if (gridLaunch) gridLaunch.cancel();
+        var template = document.querySelector('template[data-ll-quiz-assets]');
+        if (!template) { open(); return; }
+        var status = document.createElement('div');
+        status.className = 'll-quiz-grid-load-status';
+        var spinner = document.createElement('span');
+        spinner.className = 'll-tools-iframe-loading';
+        spinner.setAttribute('aria-hidden', 'true');
+        var text = document.createElement('span');
+        text.setAttribute('role', 'status');
+        text.className = 'll-quiz-grid-loading-label';
+        var close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'll-quiz-frame-retry ll-quiz-grid-load-close';
+        close.setAttribute('aria-label', closeLabel);
+        close.textContent = '\u00d7';
+        status.append(spinner, text, close);
+        document.body.appendChild(status);
+        text.textContent = loadingLabel;
+        if (trigger) trigger.setAttribute('aria-busy', 'true');
+        function onEscape(event) {
+            if (event.key !== 'Escape' || event.defaultPrevented) return;
+            event.preventDefault();
+            request.cancel();
+        }
+        var request = { cancel: function () {
+            if (gridLaunch !== request) return;
+            clearTimeout(timer);
+            document.removeEventListener('keydown', onEscape);
+            if (trigger) trigger.removeAttribute('aria-busy');
+            if (trigger && trigger.isConnected && status.contains(document.activeElement)) {
+                trigger.focus({ preventScroll: true });
+            }
+            status.remove();
+            gridLaunch = null;
+        } };
+        gridLaunch = request;
+        close.onclick = request.cancel;
+        document.addEventListener('keydown', onEscape);
+        function showRecovery(message, timedOut) {
+            if (gridLaunch !== request || request.ended) return;
+            request.ended = true;
+            clearTimeout(timer);
+            if (trigger) trigger.removeAttribute('aria-busy');
+            spinner.remove();
+            text.className = '';
+            text.textContent = message;
+            var retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'll-quiz-frame-retry ll-quiz-pages-catalog-retry';
+            retry.textContent = timedOut ? (labelCfg.reloadLabel || 'Reload') : retryLabel;
+            retry.onclick = timedOut ? function () { window.location.reload(); }
+                : function () { window.llLoadQuizGridAssets(trigger, open); };
+            close.before(retry);
+            if (trigger && trigger.href) {
+                var link = document.createElement('a');
+                link.className = 'll-quiz-frame-open-direct';
+                link.href = trigger.href;
+                link.target = '_blank';
+                link.rel = 'noopener';
+                link.textContent = openDirectLabel;
+                close.before(link);
+            }
+            if (document.activeElement === trigger || status.contains(document.activeElement)) {
+                retry.focus({ preventScroll: true });
+            }
+        }
+        var timer = setTimeout(function () { showRecovery(loadTimeoutLabel, true); }, 30000);
+        if (typeof window.llToolsLoadFlashcardAssets !== 'function') {
+            showRecovery(loadErrorLabel);
+            return;
+        }
+        window.llToolsLoadFlashcardAssets(template).then(function () {
+            if (gridLaunch !== request || request.ended) return;
+            request.cancel();
+            if (!trigger || trigger.isConnected) open();
+        }, function () { showRecovery(loadErrorLabel); });
+    };
+
     function clearModalPopstateSuppression() {
         if (suppressResetTimer) {
             clearTimeout(suppressResetTimer);
@@ -670,6 +751,7 @@
     document.addEventListener('click', function (ev) {
         var trigger = ev.target.closest('.ll-quiz-page-trigger,[data-ll-open-cat],[data-category]');
         if (!trigger) return;
+        if (trigger.tagName === 'A' && (ev.button > 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey)) return;
 
         // Determine if this is meant to be a popup trigger:
         // - has class ll-quiz-page-trigger, or

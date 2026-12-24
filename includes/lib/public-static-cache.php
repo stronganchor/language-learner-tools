@@ -134,7 +134,7 @@ function ll_tools_public_static_cache_quarantine_file(): string {
  */
 function ll_tools_public_static_cache_open_quarantine_lock() {
     $dir = ll_tools_public_static_cache_dir();
-    if ($dir === '' || !wp_mkdir_p($dir)) {
+    if (!ll_tools_static_cache_prepare_directory($dir)) {
         return null;
     }
 
@@ -613,6 +613,8 @@ function ll_tools_public_static_cache_miss_reason(string $file, int $ttl): strin
 
 /**
  * Determine whether a request is a baseline cacheable anonymous HTML request.
+ * The optional bypass allowance is only for cold-work admission: authentication
+ * and recovery HTML must still never be read from or captured into this cache.
  */
 function ll_tools_public_static_cache_has_safe_request_shape(bool $allow_dynamic_bypass = false): bool {
     $method = isset($_SERVER['REQUEST_METHOD']) ? strtoupper((string) $_SERVER['REQUEST_METHOD']) : '';
@@ -848,7 +850,7 @@ function ll_tools_public_static_cache_file_path(string $key): string {
  */
 function ll_tools_public_static_cache_open_publication_lock(string $file, int $operation = LOCK_EX) {
     $dir = ll_tools_public_static_cache_dir();
-    if ($file === '' || $dir === '' || !wp_mkdir_p($dir)) {
+    if ($file === '' || !ll_tools_static_cache_prepare_directory($dir)) {
         return null;
     }
 
@@ -1430,12 +1432,26 @@ function ll_tools_public_static_cache_write_meta(string $file, string $key, ?arr
     }
 }
 
+/** Update only the localized flashcard bootstrap field, including old cache files with an empty value. */
+function ll_tools_public_static_cache_guest_activity_nonce(string $html, bool $for_storage): string {
+    if (!str_contains($html, '"guestActivityNonce"') || !function_exists('ll_tools_guest_activity_nonce')) {
+        return $html;
+    }
+
+    return preg_replace_callback(
+        '~(\bvar\s+llToolsFlashcardsData\s*=\s*\{[^\r\n]*?"guestActivityNonce"\s*:\s*)"[^"\r\n]*"~',
+        static fn(array $match): string => $match[1] . wp_json_encode($for_storage ? '' : ll_tools_guest_activity_nonce(false)),
+        $html
+    ) ?? $html;
+}
+
 /**
  * Replace request-short public AJAX nonces before storing cached HTML.
  *
  * @param array{type:string,id:int,path:string,wordset_id?:int}|null $identity
  */
 function ll_tools_public_static_cache_prepare_html_for_storage(string $html, ?array $identity = null, string $generation = ''): string {
+    $html = ll_tools_public_static_cache_guest_activity_nonce($html, true);
     if (function_exists('ll_tools_dictionary_static_cache_prepare_html_for_storage')) {
         $html = ll_tools_dictionary_static_cache_prepare_html_for_storage($html);
     }
@@ -1480,6 +1496,7 @@ function ll_tools_public_static_cache_prepare_html_for_storage(string $html, ?ar
  * @param array{type:string,id:int,path:string,wordset_id?:int}|null $identity
  */
 function ll_tools_public_static_cache_prepare_html_for_output(string $html, ?array $identity = null): string {
+    $html = ll_tools_public_static_cache_guest_activity_nonce($html, false);
     if (function_exists('ll_tools_dictionary_static_cache_prepare_html_for_output')) {
         $html = ll_tools_dictionary_static_cache_prepare_html_for_output($html);
     }
@@ -1636,27 +1653,30 @@ function ll_tools_serve_public_static_cache(): void {
         nocache_headers();
         return;
     }
-    $recovery = ll_tools_public_static_cache_has_category_search_recovery_arg();
-    if ($recovery || ll_tools_public_static_cache_has_frontend_auth_args()) {
-        if (ll_tools_public_static_cache_has_safe_request_shape(true)
-            && ll_tools_public_static_cache_request_identity() !== null) {
-            // Each bypass renders afresh and must share the ordinary cold budget.
-            // A refusal must not fall back to cached HTML for this request.
-            ll_tools_public_static_cache_admit_cold_request();
-        }
-        if ($recovery) {
-            ll_tools_public_static_cache_send_category_search_recovery_bypass_headers();
-        } else {
-            ll_tools_public_static_cache_send_auth_bypass_headers();
-        }
+    $search_recovery = ll_tools_public_static_cache_has_category_search_recovery_arg();
+    $frontend_auth = ll_tools_public_static_cache_has_frontend_auth_args();
+    if ($search_recovery) {
+        ll_tools_public_static_cache_send_category_search_recovery_bypass_headers();
+    } elseif ($frontend_auth) {
+        ll_tools_public_static_cache_send_auth_bypass_headers();
+    }
+
+    // Canonical redirects run after access enforcement at priority 2. They
+    // cannot publish HTML, and a legacy cache hit must not suppress them.
+    if (function_exists('ll_tools_content_route_get_redirect_url')
+        && ll_tools_content_route_get_redirect_url() !== '') {
         return;
     }
 
-    // The existing canonical handler will redirect these legacy query URLs
-    // before rendering. They must not spend a cold HTML render reservation.
-    if ((isset($_GET['ll_wordset_page']) || isset($_GET['ll_wordset_view']))
-        && function_exists('ll_tools_wordset_page_get_query_request_redirect_url')
-        && ll_tools_wordset_page_get_query_request_redirect_url() !== '') {
+    if ($search_recovery || $frontend_auth) {
+        // These responses deliberately need fresh dynamic HTML even when the
+        // ordinary page has a warm cache file. Query markers are not permission
+        // to bypass the existing anonymous cold-work budget. Redirects above
+        // remain cheap, and logged-in/non-HTML requests retain their own guards.
+        if (ll_tools_public_static_cache_has_safe_request_shape(true)
+            && ll_tools_public_static_cache_request_identity() !== null) {
+            ll_tools_public_static_cache_admit_cold_request();
+        }
         return;
     }
 
@@ -1878,7 +1898,8 @@ function ll_tools_store_public_static_cache(): void {
             ll_tools_public_static_cache_debug_log('skip_stale_publication');
             return;
         }
-        if (!ll_tools_public_static_cache_gc_prepare_directory($file) || !is_writable($dir)) {
+        if ($file !== ll_tools_public_static_cache_file_path((string) $context['key'])
+            || !ll_tools_public_static_cache_gc_prepare_directory($file) || !is_writable($dir)) {
             ll_tools_public_static_cache_debug_log('skip_unwritable_dir', [
                 'dir' => basename($dir),
             ]);
@@ -1886,8 +1907,11 @@ function ll_tools_store_public_static_cache(): void {
         }
 
         $index = trailingslashit($dir) . 'index.html';
-        if (!file_exists($index)) {
-            @file_put_contents($index, '');
+        if (!file_exists($index) && !is_link($index)) {
+            $handle = @fopen($index, 'xb');
+            if ($handle) {
+                @fclose($handle);
+            }
         }
 
         $tmp = $file . '.tmp-' . wp_generate_password(12, false, false);

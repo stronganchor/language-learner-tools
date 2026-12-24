@@ -1,8 +1,8 @@
 <?php
 
-namespace YahnisElsts\PluginUpdateChecker\v5p4\Vcs;
+namespace LLTools\PluginUpdateChecker\v5p4\Vcs;
 
-use YahnisElsts\PluginUpdateChecker\v5p4\Plugin;
+use LLTools\PluginUpdateChecker\v5p4\Plugin;
 
 if ( !class_exists(PluginUpdateChecker::class, false) ):
 

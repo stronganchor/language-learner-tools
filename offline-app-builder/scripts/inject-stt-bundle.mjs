@@ -3,42 +3,13 @@ import path from 'node:path';
 import process from 'node:process';
 import AdmZip from 'adm-zip';
 import { fileURLToPath } from 'node:url';
-import { prepareBundle } from './prepare-bundle.mjs';
+import { normalizeInputPath } from './input-path.mjs';
+import { assertBundleInputOutsideWorkspace, canonicalPath, pathContains, prepareBundle, publishPreparedBundle } from './prepare-bundle.mjs';
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const ROOT_DIR = path.resolve(path.dirname(SCRIPT_PATH), '..');
 const PLUGIN_ROOT_DIR = path.resolve(ROOT_DIR, '..');
-const WORKSPACE_DIR = path.join(ROOT_DIR, 'workspace');
-const BUNDLE_DIR = path.join(WORKSPACE_DIR, 'bundle');
-const STATE_PATH = path.join(WORKSPACE_DIR, 'bundle-state.json');
 const DEFAULT_TRAINING_DATA_MAX_BYTES = 128 * 1024 * 1024;
-
-function normalizeInputPath(inputPath) {
-  const raw = String(inputPath || '');
-  if (!raw) {
-    return raw;
-  }
-
-  if (process.platform === 'win32') {
-    const wslMatch = raw.match(/^\/mnt\/([a-z])\/(.*)$/i);
-    if (!wslMatch) {
-      return raw;
-    }
-
-    const driveLetter = wslMatch[1].toUpperCase();
-    const relativePath = wslMatch[2].replace(/\//g, '\\');
-    return `${driveLetter}:\\${relativePath}`;
-  }
-
-  const windowsMatch = raw.match(/^([a-z]):[\\/](.*)$/i);
-  if (!windowsMatch) {
-    return raw;
-  }
-
-  const driveLetter = windowsMatch[1].toLowerCase();
-  const relativePath = windowsMatch[2].replace(/\\/g, '/');
-  return `/mnt/${driveLetter}/${relativePath}`;
-}
 
 function resolveExistingPath(inputPath) {
   const normalizedInput = normalizeInputPath(inputPath);
@@ -337,8 +308,11 @@ function buildBundleManifest(bundleManifest, sourcePath, wordsetSlugOverride = '
   };
 }
 
-function copySttBundleIntoPreparedBundle(sourcePath, relativePath) {
-  const destination = path.join(BUNDLE_DIR, 'www', relativePath);
+function copySttBundleIntoPreparedBundle(sourcePath, relativePath, bundleDir) {
+  const destination = path.join(bundleDir, 'www', relativePath);
+  if (fs.lstatSync(sourcePath).isSymbolicLink()) {
+    throw new Error(`STT model inputs cannot contain symbolic links or junctions: ${sourcePath}`);
+  }
   fs.removeSync(destination);
   fs.ensureDirSync(path.dirname(destination));
 
@@ -346,10 +320,19 @@ function copySttBundleIntoPreparedBundle(sourcePath, relativePath) {
     fs.copySync(sourcePath, destination, {
       overwrite: true,
       errorOnExist: false,
+      filter(source) {
+        // A copied link could let manifest creation write into the input, or
+        // let ZIP traversal escape the staged model tree.
+        if (fs.lstatSync(source).isSymbolicLink()) {
+          throw new Error(`STT model inputs cannot contain symbolic links or junctions: ${source}`);
+        }
+        return true;
+      },
     });
   } else {
     fs.copyFileSync(sourcePath, destination);
   }
+  return destination;
 }
 
 export function readTrainingBundleData(zipFilePath, options = {}) {
@@ -624,9 +607,9 @@ function addDirectoryToZip(zip, sourceDir, zipRoot = '') {
   });
 }
 
-function writeBundleZip(outputZipPath) {
+function writeBundleZip(outputZipPath, bundleDir) {
   const zip = new AdmZip();
-  addDirectoryToZip(zip, BUNDLE_DIR, '');
+  addDirectoryToZip(zip, bundleDir, '');
   fs.ensureDirSync(path.dirname(outputZipPath));
   zip.writeZip(outputZipPath);
 }
@@ -636,9 +619,9 @@ function defaultOutputZip(bundleInputPath) {
   return path.join(parsed.dir, `${parsed.name}-with-stt.zip`);
 }
 
-function syncPluginAssetIntoPreparedBundle(sourceRelativePath, bundleRelativePath) {
+function syncPluginAssetIntoPreparedBundle(sourceRelativePath, bundleRelativePath, bundleDir) {
   const sourcePath = path.join(PLUGIN_ROOT_DIR, sourceRelativePath);
-  const targetPath = path.join(BUNDLE_DIR, bundleRelativePath);
+  const targetPath = path.join(bundleDir, bundleRelativePath);
   if (!fs.existsSync(sourcePath)) {
     return;
   }
@@ -647,13 +630,37 @@ function syncPluginAssetIntoPreparedBundle(sourceRelativePath, bundleRelativePat
   fs.copyFileSync(sourcePath, targetPath);
 }
 
-function syncCurrentPluginAssetsIntoPreparedBundle() {
-  syncPluginAssetIntoPreparedBundle(path.join('js', 'wordset-games.js'), path.join('www', 'plugin', 'js', 'wordset-games.js'));
-  syncPluginAssetIntoPreparedBundle(path.join('css', 'wordset-games.css'), path.join('www', 'plugin', 'css', 'wordset-games.css'));
+function syncCurrentPluginAssetsIntoPreparedBundle(bundleDir) {
+  syncPluginAssetIntoPreparedBundle(path.join('js', 'wordset-games.js'), path.join('www', 'plugin', 'js', 'wordset-games.js'), bundleDir);
+  syncPluginAssetIntoPreparedBundle(path.join('css', 'wordset-games.css'), path.join('www', 'plugin', 'css', 'wordset-games.css'), bundleDir);
 }
 
-function main() {
-  const args = parseArgs(process.argv.slice(2));
+function resolveOutputZip(args, bundleInputPath, sttSourcePath, ipaZipsDir, rootDir) {
+  const normalizedOutput = args.outputZip ? normalizeInputPath(args.outputZip) : defaultOutputZip(bundleInputPath);
+  const outputZipPath = path.resolve(normalizedOutput);
+  const outputDir = path.dirname(outputZipPath);
+  if (!fs.existsSync(outputDir) || !fs.statSync(outputDir).isDirectory()) {
+    throw new Error(`Output directory not found: ${outputDir}`);
+  }
+  const outputStats = fs.lstatSync(outputZipPath, { throwIfNoEntry: false });
+  if (outputStats && !outputStats.isFile()) {
+    throw new Error(`Output ZIP must be a regular file: ${outputZipPath}`);
+  }
+  const outputReal = canonicalPath(outputZipPath);
+  const protectedInputs = [bundleInputPath, sttSourcePath, ipaZipsDir];
+  if (protectedInputs.some((input) => pathContains(canonicalPath(input), outputReal))
+      || pathContains(canonicalPath(path.join(rootDir, 'workspace')), outputReal)
+      || pathContains(canonicalPath(path.join(rootDir, 'capacitor.config.json')), outputReal)) {
+    throw new Error('Keep the output ZIP outside input sources and the prepared workspace/configuration.');
+  }
+  return outputZipPath;
+}
+
+export function injectSttBundle(args, options = {}) {
+  const rootDir = path.resolve(options.rootDir || ROOT_DIR);
+  const workspaceDir = path.join(rootDir, 'workspace');
+  const bundleDir = path.join(workspaceDir, 'bundle');
+  const statePath = path.join(workspaceDir, 'bundle-state.json');
   const bundleInputPath = resolveExistingPath(args.bundle);
   const sttSourcePath = resolveExistingPath(args.sttSource);
   const ipaZipsDir = resolveExistingPath(args.ipaZipsDir || path.resolve(path.dirname(sttSourcePath), '..', 'zip files from zazacaogren'));
@@ -662,62 +669,75 @@ function main() {
     throw new Error(`IPA zip directory is not a directory: ${ipaZipsDir}`);
   }
 
-  prepareBundle(bundleInputPath);
-  ensureLocalBundleManifest(sttSourcePath);
-
-  const bundleManifestPath = path.join(BUNDLE_DIR, 'bundle-manifest.json');
-  const offlineDataPath = path.join(BUNDLE_DIR, 'www', 'data', 'offline-data.js');
-  const bundleManifest = readJsonFile(bundleManifestPath);
-  const offlineData = parseOfflineData(offlineDataPath);
-
-  const { manifest: embeddedModelManifest, relativePath } = buildBundleManifest(bundleManifest, sttSourcePath, args.wordsetSlug);
-  copySttBundleIntoPreparedBundle(sttSourcePath, relativePath);
-
-  const ipaLookup = buildIpaLookup(ipaZipsDir);
-  const speakingWords = buildSpeakingWords(offlineData, ipaLookup);
-  if (speakingWords.length < 5) {
-    throw new Error(`Only ${speakingWords.length} speaking words could be matched to IPA targets. Need at least 5.`);
+  // Staging must retain the original preparation's source/output boundary.
+  assertBundleInputOutsideWorkspace(bundleInputPath, rootDir);
+  assertBundleInputOutsideWorkspace(sttSourcePath, rootDir, 'STT model input');
+  assertBundleInputOutsideWorkspace(ipaZipsDir, rootDir, 'IPA input directory');
+  const outputZipPath = resolveOutputZip(args, bundleInputPath, sttSourcePath, ipaZipsDir, rootDir);
+  fs.ensureDirSync(workspaceDir);
+  const stageDir = fs.mkdtempSync(path.join(workspaceDir, '.inject-'));
+  let zipStageDir = '';
+  let preserveStage = false;
+  try {
+    const staged = prepareBundle(bundleInputPath, { rootDir: stageDir });
+    const bundleManifestPath = path.join(staged.bundleRoot, 'bundle-manifest.json');
+    const offlineDataPath = path.join(staged.webRoot, 'data', 'offline-data.js');
+    const bundleManifest = readJsonFile(bundleManifestPath);
+    const offlineData = parseOfflineData(offlineDataPath);
+    const { relativePath } = buildBundleManifest(bundleManifest, sttSourcePath, args.wordsetSlug);
+    const speakingWords = buildSpeakingWords(offlineData, buildIpaLookup(ipaZipsDir));
+    if (speakingWords.length < 5) {
+      throw new Error(`Only ${speakingWords.length} speaking words could be matched to IPA targets. Need at least 5.`);
+    }
+    const stagedModel = copySttBundleIntoPreparedBundle(sttSourcePath, relativePath, staged.bundleRoot);
+    // A missing model manifest belongs to the staged copy, never the input.
+    ensureLocalBundleManifest(stagedModel);
+    const { manifest: embeddedModelManifest } = buildBundleManifest(bundleManifest, stagedModel, args.wordsetSlug);
+    updatePreparedBundle(bundleManifest, offlineData, embeddedModelManifest, speakingWords);
+    writeJsonFile(bundleManifestPath, bundleManifest);
+    writeOfflineData(offlineDataPath, offlineData);
+    syncCurrentPluginAssetsIntoPreparedBundle(staged.bundleRoot);
+    const state = {
+      preparedAt: new Date().toISOString(),
+      bundleRoot: bundleDir,
+      webRoot: path.join(bundleDir, 'www'),
+      manifest: bundleManifest,
+    };
+    const stagedStatePath = path.join(stageDir, 'workspace', 'bundle-state.json');
+    writeJsonFile(stagedStatePath, state);
+    // Keep ZIP staging and its backup on the destination volume too.
+    zipStageDir = fs.mkdtempSync(path.join(path.dirname(outputZipPath), '.ll-tools-stt-'));
+    const stagedZipPath = path.join(zipStageDir, 'bundle.zip');
+    writeBundleZip(stagedZipPath, staged.bundleRoot);
+    publishPreparedBundle(stageDir, [
+      { source: staged.bundleRoot, target: bundleDir },
+      { source: path.join(stageDir, 'capacitor.config.json'), target: path.join(rootDir, 'capacitor.config.json') },
+      { source: stagedStatePath, target: statePath },
+      { source: stagedZipPath, target: outputZipPath, backup: path.join(zipStageDir, 'previous.zip') },
+    ]);
+    return { bundleDir, outputZipPath, speakingWordCount: speakingWords.length, state };
+  } catch (error) {
+    preserveStage = error.preserveStage === true;
+    throw error;
+  } finally {
+    if (!preserveStage) {
+      for (const directory of [stageDir, zipStageDir].filter(Boolean)) {
+        try {
+          fs.removeSync(directory);
+        } catch (_) {
+          process.stderr.write(`Could not remove temporary STT injection directory: ${directory}\n`);
+        }
+      }
+    }
   }
-
-  updatePreparedBundle(bundleManifest, offlineData, embeddedModelManifest, speakingWords);
-  writeJsonFile(bundleManifestPath, bundleManifest);
-  writeOfflineData(offlineDataPath, offlineData);
-  syncCurrentPluginAssetsIntoPreparedBundle();
-
-  const state = {
-    preparedAt: new Date().toISOString(),
-    bundleRoot: BUNDLE_DIR,
-    webRoot: path.join(BUNDLE_DIR, 'www'),
-    manifest: bundleManifest,
-  };
-  writeJsonFile(STATE_PATH, state);
-
-  const outputZipPath = (() => {
-    if (!args.outputZip) {
-      return defaultOutputZip(bundleInputPath);
-    }
-
-    const normalizedOutput = normalizeInputPath(args.outputZip);
-    const resolvedOutput = path.isAbsolute(normalizedOutput)
-      ? normalizedOutput
-      : path.resolve(process.cwd(), normalizedOutput);
-    const outputDir = path.dirname(resolvedOutput);
-    if (!fs.existsSync(outputDir)) {
-      throw new Error(`Output directory not found: ${outputDir}`);
-    }
-
-    return resolvedOutput;
-  })();
-  writeBundleZip(outputZipPath);
-
-  process.stdout.write(`Injected STT bundle into prepared app: ${BUNDLE_DIR}\n`);
-  process.stdout.write(`Speaking words matched to IPA: ${speakingWords.length}\n`);
-  process.stdout.write(`Output zip: ${outputZipPath}\n`);
 }
 
 if (path.resolve(process.argv[1] || '') === SCRIPT_PATH) {
   try {
-    main();
+    const result = injectSttBundle(parseArgs(process.argv.slice(2)));
+    process.stdout.write(`Injected STT bundle into prepared app: ${result.bundleDir}\n`);
+    process.stdout.write(`Speaking words matched to IPA: ${result.speakingWordCount}\n`);
+    process.stdout.write(`Output zip: ${result.outputZipPath}\n`);
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(1);

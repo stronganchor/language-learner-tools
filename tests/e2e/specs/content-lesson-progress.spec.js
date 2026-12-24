@@ -185,3 +185,46 @@ test('content lesson completion times out, restores retry, and fences the stale 
   await expect(button).toHaveAttribute('data-completed', '1');
   expect(attempt).toBe(2);
 });
+
+test('a stalled response body releases the completion control and cannot overwrite a retry', async ({ page }) => {
+  await page.route('https://example.test/**', (route) => route.fulfill({ body: '<!doctype html>' }));
+  await mountProgressControl(page, { requestTimeoutMs: 75 });
+  await page.evaluate(() => {
+    // Older WebViews can fetch without supporting cancellation.
+    window.AbortController = undefined;
+    let first = true;
+    window.fetch = async function () {
+      if (first) {
+        first = false;
+        return { ok: true, json: () => new Promise((resolve) => { window.finishOldSave = resolve; }) };
+      }
+      return { ok: true, json: async () => ({ success: true, data: { completed: true } }) };
+    };
+  });
+
+  const button = page.locator('[data-ll-content-lesson-progress]');
+  const status = page.locator('[data-ll-content-lesson-progress-status]');
+  await button.click();
+  await expect(status).toHaveAttribute('data-state', 'timeout', { timeout: 2000 });
+  await button.click();
+  await expect(status).toHaveAttribute('data-state', 'saved');
+  await page.evaluate(() => window.finishOldSave({ success: true, data: { completed: false } }));
+  await expect(button).toHaveAttribute('data-completed', '1');
+});
+
+test('content lesson completion requires an explicit boolean receipt', async ({ page }) => {
+  await page.route('https://example.test/**', (route) => route.fulfill({
+    contentType: route.request().method() === 'POST' ? 'application/json' : 'text/html',
+    body: route.request().method() === 'POST'
+      ? JSON.stringify({ success: true, data: {} })
+      : '<!doctype html>'
+  }));
+  await mountProgressControl(page);
+
+  const button = page.locator('[data-ll-content-lesson-progress]');
+  const status = page.locator('[data-ll-content-lesson-progress-status]');
+  await button.click();
+  await expect(status).toHaveAttribute('data-state', 'error', { timeout: 2000 });
+  await expect(button).toHaveAttribute('data-completed', '0');
+  await expect(button.locator('[data-ll-content-lesson-progress-label]')).toHaveText('Retry');
+});

@@ -102,14 +102,26 @@ async function dismissAdminEmailVerification(page) {
   }
 }
 
+async function fillWordPressLogin(page, username, password) {
+  // Core's delayed wp_attempt_focus can redirect keystrokes between fields.
+  // Set both controls in one browser task and let the caller submit normally.
+  await page.locator('#loginform').evaluate((form, values) => {
+    for (const [field, value] of [['log', values.username], ['pwd', values.password]]) {
+      const input = form.elements.namedItem(field);
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }, { username, password });
+}
+
 async function ensureLoggedIntoAdmin(page, targetPath = '/wp-admin/') {
   await gotoAdminPath(page, targetPath);
 
   const loginForm = page.locator('#loginform');
   if (/\/wp-login\.php/.test(page.url()) || (await loginForm.count()) > 0) {
     await expect(page.locator('#user_login')).toBeVisible({ timeout: 30000 });
-    await page.fill('#user_login', ADMIN_USER);
-    await page.fill('#user_pass', ADMIN_PASS);
+    await fillWordPressLogin(page, ADMIN_USER, ADMIN_PASS);
     await page.click('#wp-submit');
     await page.waitForURL((url) => !/wp-login\.php/.test(url.toString()), {
       timeout: 60000
@@ -245,6 +257,7 @@ module.exports = {
   deleteWpPage,
   dismissAdminEmailVerification,
   ensureLoggedIntoAdmin,
+  fillWordPressLogin,
   gotoAdminPath,
   hasAdminCredentials
 };

@@ -571,6 +571,41 @@
     box-shadow: 0 8px 18px rgba(15, 23, 42, 0.1) !important;
 }
 
+.ll-vocab-lesson-hidden-control {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.ll-vocab-lesson-hidden-toggle[data-hidden="1"] .ll-vocab-lesson-hidden-toggle__hide,
+.ll-vocab-lesson-hidden-toggle[data-hidden="0"] .ll-vocab-lesson-hidden-toggle__unhide {
+    display: none;
+}
+
+.ll-vocab-lesson-page .ll-vocab-lesson-hidden-toggle[aria-disabled="true"] {
+    opacity: 0.6;
+    cursor: wait;
+    transform: none;
+}
+
+.ll-vocab-lesson-page .ll-vocab-lesson-hidden-toggle:focus-visible {
+    outline: 2px solid #1d4d99 !important;
+    outline-offset: 2px;
+}
+
+.ll-vocab-lesson-hidden-status {
+    color: #475569;
+    font-size: 0.8rem;
+}
+
+.ll-vocab-lesson-hidden-status:not(:empty) {
+    margin-inline-start: 8px;
+}
+
+.ll-vocab-lesson-hidden-status.is-error {
+    color: #991b1b;
+}
+
 .ll-vocab-lesson-page .ll-group-star {
     min-width: 120px;
     justify-content: center;

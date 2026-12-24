@@ -2259,7 +2259,11 @@
         boundedRuntime.maxPassedWordCount = Math.max(boundedRuntime.maxPassedWordCount, countLogicalPassedWords());
         if (Dom && typeof Dom.updateSimpleProgress === 'function') {
             try {
-                Dom.updateSimpleProgress(boundedRuntime.maxPassedWordCount, total);
+                const messages = getMessages();
+                const levelLabel = messages['genderProgressLevel' + session.level] || ('Level ' + session.level);
+                Dom.updateSimpleProgress(boundedRuntime.maxPassedWordCount, total, {
+                    ariaLabel: (messages.genderProgressTitle || 'Gender progress') + ' · ' + levelLabel
+                });
             } catch (_) { /* no-op */ }
         }
     }

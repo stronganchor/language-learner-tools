@@ -3,6 +3,27 @@ declare(strict_types=1);
 
 final class MultisiteRegistrationAndMaintenanceTest extends LL_Tools_TestCase
 {
+    private static int $taxonomySite = 0;
+
+    public static function wpSetUpBeforeClass($factory): void
+    {
+        if (is_multisite()) {
+            // MySQL cannot self-join the temporary relationship tables that
+            // WordPress creates for sites built inside a test transaction.
+            $site = $factory->blog->create();
+            self::assertNotInstanceOf(WP_Error::class, $site);
+            self::$taxonomySite = (int) $site;
+        }
+    }
+
+    public static function wpTearDownAfterClass(): void
+    {
+        if (self::$taxonomySite > 0) {
+            self::assertNotInstanceOf(WP_Error::class, wp_delete_site(self::$taxonomySite));
+            self::$taxonomySite = 0;
+        }
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -125,6 +146,215 @@ final class MultisiteRegistrationAndMaintenanceTest extends LL_Tools_TestCase
                 restore_current_blog();
             }
             ll_tools_clear_media_proxy_cache_maintenance_schedule(true);
+        }
+    }
+
+    public function test_switching_sites_isolates_word_preview_lookups_and_overlapping_rebuild_leases(): void
+    {
+        global $wpdb;
+        $other = (int) self::factory()->blog->create();
+        $word = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'draft']);
+        // This lookup reads the posts table directly. Set the fixture's stored status
+        // independently of a wordset's publication and audio requirements.
+        $this->assertSame(1, $wpdb->update($wpdb->posts, ['post_status' => 'publish'], ['ID' => $word]));
+        $this->assertTrue(ll_tools_wordset_page_word_is_public_for_lesson_preview($word, false));
+        $key = 'overlapping-site-lease';
+        $this->assertTrue(ll_tools_wordset_page_acquire_cache_rebuild_lock($key));
+        try {
+            switch_to_blog($other);
+            try {
+                $this->assertSame($word, wp_insert_post([
+                    'import_id' => $word,
+                    'post_title' => 'Private word',
+                    'post_type' => 'words',
+                    'post_status' => 'private',
+                ]));
+                $this->assertFalse(ll_tools_wordset_page_word_is_public_for_lesson_preview($word, false));
+                $this->assertFalse(ll_tools_wordset_page_renew_cache_rebuild_lock($key));
+                $this->assertTrue(ll_tools_wordset_page_acquire_cache_rebuild_lock($key));
+                ll_tools_wordset_page_release_cache_rebuild_lock($key);
+            } finally {
+                restore_current_blog();
+            }
+            $this->assertTrue(ll_tools_wordset_page_word_is_public_for_lesson_preview($word, false));
+            $this->assertTrue(ll_tools_wordset_page_renew_cache_rebuild_lock($key));
+        } finally {
+            ll_tools_wordset_page_release_cache_rebuild_lock($key);
+        }
+    }
+
+    public static function inventoryDeactivationScopes(): array
+    {
+        return ['site' => [false], 'network' => [true]];
+    }
+
+    public function test_taxonomy_and_media_lookups_follow_the_current_blog(): void
+    {
+        global $wpdb;
+        $other = self::$taxonomySite;
+        $this->assertGreaterThan(0, $other);
+        $this->assertNotSame(get_current_blog_id(), $other);
+        $wordset = (int) self::factory()->term->create(['taxonomy' => 'wordset', 'name' => 'Main site QA wordset']);
+        $category = (int) self::factory()->term->create(['taxonomy' => 'word-category', 'name' => 'Main site QA category']);
+        update_term_meta($category, LL_TOOLS_CATEGORY_WORDSET_OWNER_META_KEY, (string) $wordset);
+        $word = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'draft']);
+        $this->assertNotWPError(wp_set_object_terms($word, [$wordset], 'wordset'));
+        $this->assertNotWPError(wp_set_object_terms($word, [$category], 'word-category'));
+        $this->assertSame([$category], wp_get_object_terms($word, 'word-category', ['fields' => 'ids']));
+        $path = '/wp-content/uploads/qa-site-recording.mp3';
+        $this->assertContains($wordset, ll_tools_get_visible_vocab_term_ids_for_request('wordset'));
+        $this->assertContains($category, ll_tools_get_word_category_ids_for_wordset_posts($wordset, ['words'], ['draft']));
+        $url = ll_tools_resolve_audio_file_url($path);
+        $this->assertSame(site_url($path), $url);
+        switch_to_blog($other);
+        try {
+            $this->assertNotContains($wordset, ll_tools_get_visible_vocab_term_ids_for_request('wordset'));
+            $this->assertSame([], ll_tools_get_word_category_ids_for_wordset_posts($wordset, ['words'], ['draft']));
+            $this->assertSame('', $wpdb->last_error, 'A failed membership query cannot prove the other site is empty.');
+            $this->assertNotSame($url, site_url($path));
+            $this->assertSame(site_url($path), ll_tools_resolve_audio_file_url($path));
+        } finally {
+            restore_current_blog();
+        }
+        $this->assertContains($wordset, ll_tools_get_visible_vocab_term_ids_for_request('wordset'));
+        $this->assertSame($url, ll_tools_resolve_audio_file_url($path));
+    }
+
+    public function test_recorder_queue_invalidates_each_modified_site_and_restores_the_calling_site(): void
+    {
+        $original = get_current_blog_id();
+        $other = (int) self::factory()->blog->create();
+        $option = ll_tools_wordset_page_get_recorder_queue_epoch_option_name('content');
+        unset($GLOBALS['ll_tools_wordset_page_recorder_queue_epoch_states']['content']);
+        $dirty = [];
+        foreach ([$original, $other] as $id) {
+            switch_to_blog($id);
+            try {
+                update_option($option, 'before');
+                ll_tools_wordset_page_mark_recorder_queue_content_dirty();
+                $dirty[$id] = get_option($option);
+                $this->assertNotSame('before', $dirty[$id]);
+                ll_tools_wordset_page_mark_recorder_queue_content_dirty();
+                $this->assertSame($dirty[$id], get_option($option));
+            } finally {
+                restore_current_blog();
+            }
+        }
+        ll_tools_wordset_page_finalize_recorder_queue_content_epoch();
+        $this->assertSame($original, get_current_blog_id());
+        foreach ([$original, $other] as $id) {
+            $this->assertNotSame($dirty[$id], get_blog_option($id, $option));
+        }
+    }
+
+    public function test_health_reports_and_option_epochs_follow_the_active_blog(): void
+    {
+        $first = get_current_blog_id();
+        $other = (int) self::factory()->blog->create();
+        $name = 'll_tools_qa_blog_epoch';
+        $report = LL_TOOLS_WORDSET_ISOLATION_HEALTH_REPORT_TRANSIENT;
+        try {
+            update_option($name, 7);
+            set_transient($report, ['site' => $first]);
+            $this->assertSame(7, ll_tools_read_option_epoch($name));
+            $this->assertSame(['site' => $first], ll_tools_get_wordset_isolation_health_report());
+            switch_to_blog($other);
+            try {
+                update_option($name, 20);
+                set_transient($report, ['site' => $other]);
+                $this->assertSame(20, ll_tools_read_option_epoch($name));
+                $this->assertSame(['site' => $other], ll_tools_get_wordset_isolation_health_report());
+            } finally {
+                delete_option($name);
+                delete_transient($report);
+                restore_current_blog();
+            }
+            $this->assertSame(7, ll_tools_read_option_epoch($name));
+            $this->assertSame(['site' => $first], ll_tools_get_wordset_isolation_health_report());
+        } finally {
+            delete_option($name);
+            delete_transient($report);
+        }
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('inventoryDeactivationScopes')]
+    public function test_registered_deactivation_clears_inventory_jobs_in_its_site_scope_and_retains_snapshots(bool $network_wide): void
+    {
+        $original_blog_id = get_current_blog_id();
+        $second_blog_id = (int) self::factory()->blog->create();
+        $other_network_id = self::factory()->network->create();
+        $this->assertIsInt($other_network_id);
+        $other_network_blog_id = self::factory()->blog->create(['network_id' => $other_network_id]);
+        $this->assertIsInt($other_network_blog_id);
+        $site_ids = [$original_blog_id, $second_blog_id, $other_network_blog_id];
+        $hooks = [LL_TOOLS_ADMIN_QUIZ_COUNT_HOOK, LL_TOOLS_IPA_INVENTORY_HOOK, LL_TOOLS_WEBP_OPTIMIZER_SUMMARY_HOOK];
+        $args = [[81001], [81002]];
+        $unrelated_hook = 'll_tools_inventory_deactivation_unrelated_test';
+        $options = [ll_tools_admin_quiz_count_option(81001), ll_tools_ipa_inventory_option(81001), ll_tools_webp_optimizer_summary_option(81001)];
+        $snapshot = ['snapshot' => ['sentinel' => true]];
+        $capabilities = [];
+
+        try {
+            foreach ($site_ids as $site_id) {
+                switch_to_blog($site_id);
+                try {
+                    $role = get_role('administrator');
+                    $capabilities[$site_id] = $role && $role->has_cap('view_ll_tools');
+                    foreach ($options as $option) { update_option($option, $snapshot, false); }
+                    foreach ($hooks as $hook) {
+                        foreach ($args as $event_args) {
+                            $this->assertTrue(wp_schedule_single_event(time() + MINUTE_IN_SECONDS, $hook, $event_args));
+                        }
+                    }
+                    $this->assertTrue(wp_schedule_single_event(time() + MINUTE_IN_SECONDS, $unrelated_hook));
+                } finally {
+                    restore_current_blog();
+                }
+            }
+
+            // The real registered callback receives WordPress's network flag,
+            // including when invoked from an already switched site context.
+            switch_to_blog($second_blog_id);
+            try {
+                $stack_before = $GLOBALS['_wp_switched_stack'];
+                do_action('deactivate_' . plugin_basename(LL_TOOLS_MAIN_FILE), $network_wide);
+                $this->assertSame($second_blog_id, get_current_blog_id());
+                $this->assertSame($stack_before, $GLOBALS['_wp_switched_stack']);
+            } finally {
+                restore_current_blog();
+            }
+
+            foreach ($site_ids as $site_id) {
+                switch_to_blog($site_id);
+                try {
+                    foreach ($hooks as $hook) {
+                        foreach ($args as $event_args) {
+                            $scheduled = wp_next_scheduled($hook, $event_args);
+                            if (($network_wide && $site_id !== $other_network_blog_id) || $site_id === $second_blog_id) {
+                                $this->assertFalse($scheduled);
+                            } else {
+                                $this->assertNotFalse($scheduled);
+                            }
+                        }
+                    }
+                    foreach ($options as $option) { $this->assertSame($snapshot, get_option($option)); }
+                    $this->assertNotFalse(wp_next_scheduled($unrelated_hook));
+                } finally {
+                    restore_current_blog();
+                }
+            }
+            $this->assertSame($original_blog_id, get_current_blog_id());
+        } finally {
+            foreach ($site_ids as $site_id) {
+                switch_to_blog($site_id);
+                try {
+                    foreach (array_merge($hooks, [$unrelated_hook]) as $hook) { wp_unschedule_hook($hook); }
+                    foreach ($options as $option) { delete_option($option); }
+                    if (!empty($capabilities[$site_id])) { get_role('administrator')->add_cap('view_ll_tools'); }
+                } finally {
+                    restore_current_blog();
+                }
+            }
         }
     }
 

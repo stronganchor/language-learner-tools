@@ -3,7 +3,7 @@
 Plugin Name: Language Learner Tools
 Plugin URI: https://github.com/stronganchor/language-learner-tools
 Description: WordPress tools for building language-learning vocabulary content with word management, audio/image uploads, and ready-to-use flashcard quizzes and embeddable practice pages.
-Version: 6.7.510
+Version: 6.7.511
 Author: Strong Anchor Tech
 Author URI: https://stronganchortech.com
 Text Domain: ll-tools-text-domain
@@ -20,7 +20,7 @@ if (!defined('WPINC')) {
 define('LL_TOOLS_BASE_URL', plugin_dir_url(__FILE__));
 define('LL_TOOLS_BASE_PATH', plugin_dir_path(__FILE__));
 define('LL_TOOLS_MAIN_FILE', __FILE__);
-define('LL_TOOLS_VERSION', '6.7.510');
+define('LL_TOOLS_VERSION', '6.7.511');
 define('LL_TOOLS_MIN_PHP_VERSION', '8.0');
 define('LL_TOOLS_MIN_WORDS_PER_QUIZ', 5);
 define('LL_TOOLS_SETTINGS_SLUG', 'language-learning-tools-settings');
@@ -98,13 +98,13 @@ function ll_tools_get_release_asset_name_regex() {
 }
 
 function ll_tools_get_release_asset_required_strategy() {
-    $constant = '\\YahnisElsts\\PluginUpdateChecker\\v5p4\\Vcs\\Api::REQUIRE_RELEASE_ASSETS';
+    $constant = '\\LLTools\\PluginUpdateChecker\\v5p4\\Vcs\\Api::REQUIRE_RELEASE_ASSETS';
 
     return defined($constant) ? constant($constant) : 2;
 }
 
 function ll_tools_get_latest_release_strategy_name() {
-    $constant = '\\YahnisElsts\\PluginUpdateChecker\\v5p4\\Vcs\\Api::STRATEGY_LATEST_RELEASE';
+    $constant = '\\LLTools\\PluginUpdateChecker\\v5p4\\Vcs\\Api::STRATEGY_LATEST_RELEASE';
 
     return defined($constant) ? constant($constant) : 'latest_release';
 }
@@ -222,7 +222,8 @@ function ll_tools_should_boot_update_checker() {
 
 require_once LL_TOOLS_BASE_PATH . 'includes/bootstrap.php';
 
-use YahnisElsts\PluginUpdateChecker\v5\PucFactory;
+// Keep PUC and its Markdown parsers private so plugin load order cannot select another copy.
+use LLTools\PluginUpdateChecker\v5\PucFactory;
 
 add_filter('puc_vcs_update_detection_strategies-language-learner-tools', 'll_tools_filter_update_detection_strategies');
 
@@ -1075,10 +1076,48 @@ add_action('admin_init', function () {
     }
 });
 
+/** Clear inventory rebuild transports while preserving their reusable snapshots. */
+function ll_tools_clear_inventory_rebuild_schedules(bool $network_wide = false): void {
+    $clear_current_site = static function (): void {
+        // These hooks have per-viewer/wordset arguments; remove every argument set.
+        if (defined('LL_TOOLS_ADMIN_QUIZ_COUNT_HOOK')) {
+            wp_unschedule_hook(LL_TOOLS_ADMIN_QUIZ_COUNT_HOOK);
+        }
+        if (defined('LL_TOOLS_IPA_INVENTORY_HOOK')) {
+            wp_unschedule_hook(LL_TOOLS_IPA_INVENTORY_HOOK);
+        }
+        if (defined('LL_TOOLS_WEBP_OPTIMIZER_SUMMARY_HOOK')) {
+            wp_unschedule_hook(LL_TOOLS_WEBP_OPTIMIZER_SUMMARY_HOOK);
+        }
+    };
+    if (!$network_wide || !is_multisite()) {
+        $clear_current_site();
+        return;
+    }
+
+    // Match the bounded site iteration used by media-cache deactivation.
+    $offset = 0;
+    do {
+        $site_ids = get_sites([
+            'network_id' => get_current_network_id(),
+            'fields' => 'ids', 'number' => 100, 'offset' => $offset,
+        ]);
+        foreach ($site_ids as $site_id) {
+            switch_to_blog((int) $site_id);
+            try {
+                $clear_current_site();
+            } finally {
+                restore_current_blog();
+            }
+        }
+        $offset += count($site_ids);
+    } while (count($site_ids) === 100);
+}
+
 /**
  * Removes 'view_ll_tools' capability on deactivation
  */
-register_deactivation_hook(__FILE__, function () {
+register_deactivation_hook(__FILE__, function ($network_wide = false) {
     $role = get_role('administrator');
     if ($role) {
         $role->remove_cap('view_ll_tools');
@@ -1095,8 +1134,7 @@ register_deactivation_hook(__FILE__, function () {
         wp_clear_scheduled_hook(LL_TOOLS_OFFLINE_APP_SESSION_CLEANUP_HOOK, ['continuation']);
     }
     if (defined('LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK')) {
-        wp_clear_scheduled_hook(LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK);
-        wp_clear_scheduled_hook(LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK, ['continuation']);
+        wp_unschedule_hook(LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK);
     }
     if (defined('LL_TOOLS_GRADE_DELIVERY_WORKER_HOOK')) {
         wp_clear_scheduled_hook(LL_TOOLS_GRADE_DELIVERY_WORKER_HOOK);
@@ -1116,6 +1154,7 @@ register_deactivation_hook(__FILE__, function () {
     if (defined('LL_TOOLS_VOCAB_LESSON_SYNC_EVENT')) {
         wp_clear_scheduled_hook(LL_TOOLS_VOCAB_LESSON_SYNC_EVENT);
     }
+    ll_tools_clear_inventory_rebuild_schedules((bool) $network_wide);
 });
 
 /**

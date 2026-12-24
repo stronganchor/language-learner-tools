@@ -14,12 +14,12 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
-getid3_lib::IncludeDependency(GETID3_INCLUDEPATH.'module.tag.apetag.php', __FILE__, true);
+LLTools_getid3_lib::IncludeDependency(LLTools_GETID3_INCLUDEPATH.'module.tag.apetag.php', __FILE__, true);
 
-class getid3_write_apetag
+class LLTools_getid3_write_apetag
 {
 	/**
 	 * @var string
@@ -27,7 +27,7 @@ class getid3_write_apetag
 	public $filename;
 
 	/**
-	 * @var array
+	 * @var array|null
 	 */
 	public $tag_data;
 
@@ -61,7 +61,7 @@ class getid3_write_apetag
 	public function WriteAPEtag() {
 		// NOTE: All data passed to this function must be UTF-8 format
 
-		$getID3 = new getID3;
+		$getID3 = new LLTools_getID3;
 		$ThisFileInfo = $getID3->analyze($this->filename);
 
 		if (isset($ThisFileInfo['ape']['tag_offset_start']) && isset($ThisFileInfo['lyrics3']['tag_offset_end'])) {
@@ -85,7 +85,7 @@ class getid3_write_apetag
 		}
 
 		if ($APEtag = $this->GenerateAPEtag()) {
-			if (getID3::is_writable($this->filename) && is_file($this->filename) && ($fp = fopen($this->filename, 'a+b'))) {
+			if (LLTools_getID3::is_writable($this->filename) && is_file($this->filename) && ($fp = fopen($this->filename, 'a+b'))) {
 				$oldignoreuserabort = ignore_user_abort(true);
 				flock($fp, LOCK_EX);
 
@@ -124,10 +124,10 @@ class getid3_write_apetag
 	 * @return bool
 	 */
 	public function DeleteAPEtag() {
-		$getID3 = new getID3;
+		$getID3 = new LLTools_getID3;
 		$ThisFileInfo = $getID3->analyze($this->filename);
 		if (isset($ThisFileInfo['ape']['tag_offset_start']) && isset($ThisFileInfo['ape']['tag_offset_end'])) {
-			if (getID3::is_writable($this->filename) && is_file($this->filename) && ($fp = fopen($this->filename, 'a+b'))) {
+			if (LLTools_getID3::is_writable($this->filename) && is_file($this->filename) && ($fp = fopen($this->filename, 'a+b'))) {
 
 				flock($fp, LOCK_EX);
 				$oldignoreuserabort = ignore_user_abort(true);
@@ -178,7 +178,7 @@ class getid3_write_apetag
 			$valuestring = rtrim($valuestring, "\x00");
 
 			// Length of the assigned value in bytes
-			$tagitem  = getid3_lib::LittleEndian2String(strlen($valuestring), 4);
+			$tagitem  = LLTools_getid3_lib::LittleEndian2String(strlen($valuestring), 4);
 
 			//$tagitem .= $this->GenerateAPEtagFlags(true, true, false, 0, false);
 			$tagitem .= "\x00\x00\x00\x00";
@@ -206,9 +206,9 @@ class getid3_write_apetag
 		}
 
 		$APEheader  = 'APETAGEX';
-		$APEheader .= getid3_lib::LittleEndian2String(2000, 4);
-		$APEheader .= getid3_lib::LittleEndian2String(32 + $tagdatalength, 4);
-		$APEheader .= getid3_lib::LittleEndian2String(count($items), 4);
+		$APEheader .= LLTools_getid3_lib::LittleEndian2String(2000, 4);
+		$APEheader .= LLTools_getid3_lib::LittleEndian2String(32 + $tagdatalength, 4);
+		$APEheader .= LLTools_getid3_lib::LittleEndian2String(count($items), 4);
 		$APEheader .= $this->GenerateAPEtagFlags(true, true, $isheader, 0, false);
 		$APEheader .= str_repeat("\x00", 8);
 

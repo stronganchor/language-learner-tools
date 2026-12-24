@@ -11,7 +11,8 @@ This folder turns an `LL Offline App Export` bundle into an Android APK.
 | Exported web shell and Study/Games launcher | `../templates/offline-app-shell-template.php`, `../offline-app/offline-app.js` |
 | Local progress queue and server synchronization | `../js/flashcard-widget/progress-tracker.js`, `../includes/offline-app-sync.php` |
 | Archive preparation and generated Capacitor configuration | `scripts/prepare-bundle.mjs` |
-| Android project, package/version properties, toolchain detection and signing | `scripts/build-apk.mjs` |
+| Shared Windows/WSL input-path conversion | `scripts/input-path.mjs`, `tests/input-path.test.mjs` |
+| Android project, bundle refresh, package/version and signing | `scripts/build-apk.mjs`, `tests/release-workspace.test.mjs` |
 | Optional STT injection and launcher icon | `scripts/inject-stt-bundle.mjs`, `scripts/apply-app-icon.mjs` |
 | First-party Android STT plugin, model resolution and PCM checks | `android-overrides/app/src/main/java/com/lltools/offline/offline/quiz/stt/` and `android-overrides/app/src/main/jni/lltools_whisper_jni.c` |
 | Vendored whisper.cpp/ggml boundary | `UPSTREAM_PROVENANCE.md` and `android-overrides/app/src/main/jni/w/` |
@@ -61,7 +62,8 @@ worker stops between appending output and publishing the next checkpoint, the
 export fails with a request to start a new export; replaying that uncertain
 append would corrupt the bundle.
 On WSL, `/mnt/c/...` and `C:\...` bundle paths are both supported.
-If the bundle includes an app icon, the build scripts use it for the Android launcher icon automatically.
+Each build syncs the current bundle into Android before packaging and refreshes its launcher name. A bundle with an app icon supplies the launcher artwork. A bundle without one restores the Capacitor icons, including in a previously branded workspace.
+Preparation and Android packaging repair older exported shells that loaded the quiz widget before exposing its configuration. Rebuilding a previously prepared bundle applies this repair to the packaged assets.
 If the bundle includes a wordset-specific offline STT bundle, it is kept under `workspace/bundle/www/content/stt-models/...` and packaged into the APK with the rest of the web assets.
 Archive preparation rejects compressed zip files larger than 2 GiB before opening them, absolute/traversal paths, symbolic links, more than 20,000 entries, entries larger than 2 GiB, and archives larger than 4 GiB uncompressed. Code-level overrides of the compressed-file limit remain hard-capped at 4 GiB. IPA training `data.json` entries are capped at 128 MiB before they are read into memory.
 
@@ -72,6 +74,19 @@ npm run inject:stt -- --bundle /absolute/path/to/ll-tools-offline-app.zip --stt-
 ```
 
 This updates the prepared bundle in `workspace/bundle/`, copies the STT model under `www/content/stt-models/...`, rebuilds the offline speaking-game catalog from the supplied IPA training zips, and writes a new `-with-stt.zip` next to the original export.
+
+Injection validates the IPA targets and builds the complete replacement in
+temporary storage before publishing the bundle, configuration, state and ZIP
+together. Validation, model-copy, rewrite, ZIP-write and publication failures
+preserve the previous outputs. ZIP staging and backups stay beside the output
+ZIP so it may be on another volume. If the filesystem also refuses rollback,
+the error lists retained backup paths for recovery. Missing STT manifests are
+generated only in the staged model copy; original model inputs stay unchanged.
+Keep the output ZIP outside the input bundle/model/IPA directories and the
+prepared workspace/configuration. Bundle, model and IPA inputs must also stay
+outside the published bundle, state, configuration and workspace ancestors.
+Model inputs must not contain symbolic links or directory junctions, including
+at the model root; injection rejects them before writing into the staged copy.
 
 ## Build a debug APK
 
@@ -87,6 +102,12 @@ npm run build:debug -- /absolute/path/to/ll-tools-offline-app.zip
 
 The script creates the Android project on first run with `npx cap add android`, syncs the web assets, and builds a debug APK.
 
+The export’s Android version code accepts whole numbers from 1 through
+2,147,483,647. Keep the application ID stable and increase the version code for
+an upgrade. The display version can contain Unicode text. The builder retains
+valid exported package IDs. For older exports with an invalid leading digit or
+underscore, it prefixes the affected component with `app`.
+
 ## Windows batch shortcut
 
 From the plugin root on Windows, you can run:
@@ -99,9 +120,9 @@ The batch script:
 
 - prompts for the offline app export zip path
 - accepts pasted paths with or without surrounding quotes
-- installs `offline-app-builder` dependencies on first run
+- installs dependencies on first run or when installed versions differ from the lockfile
 - builds a debug APK
-- copies the generated APK next to the selected zip as `<app-name>-<version>.apk`
+- stages the generated APK next to the selected zip, then replaces `<app-name>-<version>.apk` after the copy completes
 
 You can also drag a zip file onto `build-offline-app-apk.bat` or pass the zip path as the first argument.
 
@@ -122,7 +143,9 @@ Then run:
 npm run build:release -- /absolute/path/to/ll-tools-offline-app.zip
 ```
 
-The signing configuration is written to the ignored `capacitor.config.json`
+The release builder uses the Android SDK Build Tools `apksigner` to generate
+APK signatures accepted by current Android versions. The signing configuration
+is written to the ignored `capacitor.config.json`
 for the release command and rewritten without signing secrets in its `finally`
 handler. Keep that file private during the build. Successful debug and release
 commands report their respective output directories under
@@ -181,9 +204,13 @@ WordPress-side coverage lives outside the builder: `OfflineAppExportTest` and
 `OfflineAppSyncTest` under `../tests/Integration/`, plus
 `offline-app-export-job-progress.spec.js`,
 `wordset-offline-export-job-progress.spec.js`,
-`offline-app-shell-launcher.spec.js`, and `offline-app-sync-error-wp.spec.js`
-under `../tests/e2e/specs/`. Follow `../tests/AI_TESTING_PLAYBOOK.md` before
-running the WordPress or browser tests.
+`offline-app-shell-launcher.spec.js`, `offline-progress-pagination.spec.js` and
+`offline-app-sync-error-wp.spec.js` under `../tests/e2e/specs/`. The pagination
+spec checks that late requests preserve unacknowledged activity without carrying
+errors into a replacement session. It also verifies that a newer incremental
+update wins a timestamp tie with the preceding snapshot across reloads and yields
+to the next full snapshot. Follow `../tests/AI_TESTING_PLAYBOOK.md` before running
+the WordPress or browser tests.
 
 ## Notes
 

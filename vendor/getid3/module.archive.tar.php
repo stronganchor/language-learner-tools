@@ -19,11 +19,11 @@
 //                                                             //
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_tar extends getid3_handler
+class LLTools_getid3_tar extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -99,7 +99,7 @@ class getid3_tar extends getid3_handler
 			if ($name == '') {
 				break;
 			}
-			$info['tar']['file_details'][$name] = array (
+			$info['tar']['file_details'][] = array (
 				'name'     => $name,
 				'mode_raw' => $mode,
 				'mode'     => self::display_perms($mode),
@@ -117,7 +117,7 @@ class getid3_tar extends getid3_handler
 				'devmajor' => $devmaj,
 				'devminor' => $devmin
 			);
-			$info['tar']['files'] = getid3_lib::array_merge_clobber($info['tar']['files'], getid3_lib::CreateDeepArray($info['tar']['file_details'][$name]['name'], '/', $size));
+			$info['tar']['files'] = LLTools_getid3_lib::array_merge_clobber($info['tar']['files'], LLTools_getid3_lib::CreateDeepArray($name, '/', $size));
 		}
 		return true;
 	}

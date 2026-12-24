@@ -1,6 +1,7 @@
 <?php
 require_once dirname(__DIR__) . '/lib/recording-metadata.php';
 require_once __DIR__ . '/../lib/mutation-job-state.php';
+require_once __DIR__ . '/../lib/export-job-files.php';
 if (!defined('ABSPATH')) {
     exit;
 }
@@ -2059,13 +2060,18 @@ function ll_tools_export_prepare_batch_attachments(array $attachments): array {
 }
 
 function ll_tools_export_write_batch_job_manifest(string $manifest_path, array $job) {
+    $offsets = ll_tools_export_capture_append_offsets($job);
+    if (is_wp_error($offsets)) { return $offsets; }
+    $job['append_offsets'] = $offsets;
     $json = wp_json_encode($job);
     if (!is_string($json) || $json === '') {
         return new WP_Error('ll_tools_export_batch_manifest_json_failed', __('Could not encode the export batch manifest.', 'll-tools-text-domain'));
     }
 
-    $written = @file_put_contents($manifest_path, $json, LOCK_EX);
-    if ($written === false) {
+    // An interrupted rewrite must leave the previous append offsets readable.
+    $temporary_path = $manifest_path . '.' . wp_generate_uuid4() . '.tmp';
+    if (!ll_tools_export_write_staged_bytes($temporary_path, $json) || !@rename($temporary_path, $manifest_path)) {
+        @unlink($temporary_path);
         return new WP_Error('ll_tools_export_batch_manifest_write_failed', __('Could not save the export batch manifest.', 'll-tools-text-domain'));
     }
 
@@ -2073,8 +2079,11 @@ function ll_tools_export_write_batch_job_manifest(string $manifest_path, array $
 }
 
 function ll_tools_export_register_download_manifest(string $token, string $zip_path, string $filename, int $ttl_seconds): bool {
+    $size = ll_tools_export_file_size($zip_path);
+    if (!$size) { return false; }
     $download_manifest = [
         'zip_path' => $zip_path,
+        'zip_bytes' => $size,
         'filename' => $filename,
         'created_by' => get_current_user_id(),
         'created_at' => time(),
@@ -2436,7 +2445,7 @@ function ll_tools_export_append_payload_items(string $payload_path, array $items
         $buffer .= ($has_items ? ',' : '') . $encoded;
         $has_items = true;
     }
-    if ($buffer !== '' && @file_put_contents($payload_path, $buffer, FILE_APPEND | LOCK_EX) === false) {
+    if ($buffer !== '' && !ll_tools_export_write_staged_bytes($payload_path, $buffer, true)) {
         return new WP_Error('ll_tools_export_batch_payload_write_failed', __('Could not stage export data for batched processing.', 'll-tools-text-domain'));
     }
 
@@ -2465,7 +2474,7 @@ function ll_tools_export_append_attachment_manifest(array &$job, array $attachme
         $job['total_files'] = (int) ($job['total_files'] ?? 0) + 1;
         $job['total_bytes'] = (int) ($job['total_bytes'] ?? 0) + (int) ($attachment['size'] ?? 0);
     }
-    if ($buffer !== '' && @file_put_contents($manifest_path, $buffer, FILE_APPEND | LOCK_EX) === false) {
+    if ($buffer !== '' && !ll_tools_export_write_staged_bytes($manifest_path, $buffer, true)) {
         return new WP_Error('ll_tools_export_batch_attachment_manifest_write_failed', __('Could not write the export media manifest.', 'll-tools-text-domain'));
     }
     $job['attachment_seen'] = $seen;
@@ -2481,7 +2490,7 @@ function ll_tools_export_initialize_streamed_payload(array &$job, array $data) {
         return new WP_Error('ll_tools_export_batch_data_json_failed', __('Could not encode export payload.', 'll-tools-text-domain'));
     }
     $prefix = substr($encoded, 0, -1) . ',"word_images":[';
-    if (@file_put_contents($payload_path, $prefix, LOCK_EX) === false) {
+    if (!ll_tools_export_write_staged_bytes($payload_path, $prefix)) {
         return new WP_Error('ll_tools_export_batch_payload_write_failed', __('Could not stage export data for batched processing.', 'll-tools-text-domain'));
     }
     $job['payload_initialized'] = true;
@@ -2497,7 +2506,7 @@ function ll_tools_export_finalize_preparation_job(array $job) {
             'attachment_count' => (int) ($job['total_files'] ?? 0),
             'attachment_bytes' => (int) ($job['total_bytes'] ?? 0),
         ]) . '}';
-        if ($payload_path === '' || @file_put_contents($payload_path, $tail, FILE_APPEND | LOCK_EX) === false) {
+        if ($payload_path === '' || !ll_tools_export_write_staged_bytes($payload_path, $tail, true)) {
             return ll_tools_export_abort_batch_job(
                 $job,
                 'll_tools_export_batch_payload_finalize_failed',
@@ -2538,6 +2547,13 @@ function ll_tools_export_finalize_preparation_job(array $job) {
     return ll_tools_export_build_batch_response($job, false);
 }
 
+/** Build one source page without treating failed reads as empty export data. */
+function ll_tools_export_build_batch_payload($root_category_ids, array $options) {
+    return ll_tools_export_with_complete_source_reads(static function () use ($root_category_ids, $options) {
+        return ll_tools_build_export_payload($root_category_ids, $options);
+    });
+}
+
 function ll_tools_export_run_bundle_preparation_job(array $job) {
     @set_time_limit(0);
     $request = isset($job['export_request']) && is_array($job['export_request']) ? $job['export_request'] : [];
@@ -2552,11 +2568,12 @@ function ll_tools_export_run_bundle_preparation_job(array $job) {
     ];
 
     if ($phase === 'prepare_template') {
-        $export = ll_tools_build_export_payload((array) ($request['category_root_ids'] ?? []), array_merge($options, [
+        $export = ll_tools_export_build_batch_payload((array) ($request['category_root_ids'] ?? []), array_merge($options, [
             'word_image_page' => $page,
             'word_image_per_page' => $page_size,
         ]));
         if (is_wp_error($export)) {
+            if ($export->get_error_code() === 'll_tools_export_source_unavailable') { return $export; }
             return ll_tools_export_abort_batch_job($job, 'll_tools_export_batch_template_failed', $export->get_error_message());
         }
         $data = (array) ($export['data'] ?? []);
@@ -2580,20 +2597,21 @@ function ll_tools_export_run_bundle_preparation_job(array $job) {
         if (!empty($export['stats']['has_more_word_images'])) {
             $job['preparation_page'] = $page + 1;
         } else {
-            if (@file_put_contents((string) $job['payload_path'], '],"words":[', FILE_APPEND | LOCK_EX) === false) {
+            if (!ll_tools_export_write_staged_bytes((string) $job['payload_path'], '],"words":[', true)) {
                 return ll_tools_export_abort_batch_job($job, 'll_tools_export_batch_payload_write_failed', __('Could not stage export data for batched processing.', 'll-tools-text-domain'));
             }
             $job['array_has_items'] = false;
             $job['phase'] = 'prepare_finalize';
         }
     } elseif ($phase === 'prepare_images') {
-        $export = ll_tools_build_export_payload((array) ($request['category_root_ids'] ?? []), array_merge($options, [
+        $export = ll_tools_export_build_batch_payload((array) ($request['category_root_ids'] ?? []), array_merge($options, [
             'include_word_images' => true,
             'word_image_page' => $page,
             'word_image_per_page' => $page_size,
             'include_words' => false,
         ]));
         if (is_wp_error($export)) {
+            if ($export->get_error_code() === 'll_tools_export_source_unavailable') { return $export; }
             return ll_tools_export_abort_batch_job($job, 'll_tools_export_batch_prepare_failed', $export->get_error_message());
         }
         $data = (array) ($export['data'] ?? []);
@@ -2617,7 +2635,7 @@ function ll_tools_export_run_bundle_preparation_job(array $job) {
         if (!empty($export['stats']['has_more_word_images'])) {
             $job['preparation_page'] = $page + 1;
         } else {
-            if (@file_put_contents((string) $job['payload_path'], '],"words":[', FILE_APPEND | LOCK_EX) === false) {
+            if (!ll_tools_export_write_staged_bytes((string) $job['payload_path'], '],"words":[', true)) {
                 return ll_tools_export_abort_batch_job($job, 'll_tools_export_batch_payload_write_failed', __('Could not stage export data for batched processing.', 'll-tools-text-domain'));
             }
             $job['array_has_items'] = false;
@@ -2625,13 +2643,14 @@ function ll_tools_export_run_bundle_preparation_job(array $job) {
             $job['phase'] = !empty($request['include_full_bundle']) ? 'prepare_words' : 'prepare_finalize';
         }
     } elseif ($phase === 'prepare_words') {
-        $export = ll_tools_build_export_payload((array) ($request['category_root_ids'] ?? []), array_merge($options, [
+        $export = ll_tools_export_build_batch_payload((array) ($request['category_root_ids'] ?? []), array_merge($options, [
             'include_word_images' => false,
             'include_words' => true,
             'word_page' => $page,
             'word_per_page' => $page_size,
         ]));
         if (is_wp_error($export)) {
+            if ($export->get_error_code() === 'll_tools_export_source_unavailable') { return $export; }
             return ll_tools_export_abort_batch_job($job, 'll_tools_export_batch_prepare_failed', $export->get_error_message());
         }
         $data = (array) ($export['data'] ?? []);
@@ -2666,11 +2685,9 @@ function ll_tools_export_run_bundle_preparation_job(array $job) {
 
 function ll_tools_export_run_manifest_media_job(array $job) {
     $zip = new ZipArchive();
-    $open_flags = ZipArchive::CREATE;
-    if (empty($job['payload_written']) && (int) ($job['cursor'] ?? 0) === 0) {
-        $open_flags |= ZipArchive::OVERWRITE;
-    }
-    if ($zip->open((string) $job['zip_path'], $open_flags) !== true) {
+    $has_payload = !empty($job['payload_written']);
+    $committed_entries = $has_payload ? 1 + (int) ($job['processed_files'] ?? 0) : 0;
+    if (!ll_tools_export_open_batch_zip($zip, $job, $committed_entries, $has_payload)) {
         return ll_tools_export_abort_batch_job($job, 'll_tools_export_batch_zip_open_failed', __('Could not open the export zip for batched writing.', 'll-tools-text-domain'));
     }
 
@@ -2714,7 +2731,9 @@ function ll_tools_export_run_manifest_media_job(array $job) {
         $line_offset = ftell($manifest);
         $line = fgets($manifest, MB_IN_BYTES + 1);
         if ($line === false) {
-            break;
+            fclose($manifest);
+            $zip->close();
+            return ll_tools_export_abort_batch_job($job, 'll_tools_export_batch_attachment_manifest_invalid', __('The export media manifest is invalid.', 'll-tools-text-domain'));
         }
         $attachment = json_decode(trim($line), true);
         if (!is_array($attachment)) {
@@ -2734,10 +2753,7 @@ function ll_tools_export_run_manifest_media_job(array $job) {
         $batch_records++;
         $source_path = (string) ($attachment['path'] ?? '');
         $target_path = (string) ($attachment['zip_path'] ?? '');
-        if ($source_path === '' || $target_path === '' || !is_file($source_path)) {
-            continue;
-        }
-        if (!$zip->addFile($source_path, $target_path)) {
+        if ($target_path === '' || ll_tools_export_file_size($source_path) !== $size || !$zip->addFile($source_path, $target_path)) {
             fclose($manifest);
             $zip->close();
             return ll_tools_export_abort_batch_job($job, 'll_tools_export_batch_add_file_failed', __('Could not add one or more media files to the batched export zip.', 'll-tools-text-domain'));
@@ -2747,8 +2763,12 @@ function ll_tools_export_run_manifest_media_job(array $job) {
         $job['processed_files'] = (int) ($job['processed_files'] ?? 0) + 1;
         $job['processed_bytes'] = (int) ($job['processed_bytes'] ?? 0) + $size;
     }
-    $job['attachment_cursor_offset'] = max(0, (int) ftell($manifest));
+    $job['attachment_cursor_offset'] = ftell($manifest);
     fclose($manifest);
+    if ($job['attachment_cursor_offset'] === false || ($job['cursor'] >= $job['total_files'] && $zip->numFiles !== 1 + $job['processed_files'])) {
+        $zip->close();
+        return ll_tools_export_abort_batch_job($job, 'll_tools_export_batch_attachment_manifest_invalid', __('The export media manifest is invalid.', 'll-tools-text-domain'));
+    }
 
     if (!$zip->close()) {
         return ll_tools_export_abort_batch_job($job, 'll_tools_export_batch_close_failed', __('Could not finalize the current export batch.', 'll-tools-text-domain'));
@@ -2772,13 +2792,29 @@ function ll_tools_export_run_manifest_media_job(array $job) {
 }
 
 function ll_tools_export_run_batch_job(string $token) {
+    $token = preg_replace('/[^a-zA-Z0-9_-]/', '', $token);
+    if ($token === '') {
+        return new WP_Error('ll_tools_export_batch_missing_token', __('Export batch token is missing.', 'll-tools-text-domain'));
+    }
+    // Validate existence/access before creating a retained sidecar, then read
+    // the authoritative checkpoint again after obtaining file ownership.
+    $existing = ll_tools_export_load_batch_job($token);
+    if (is_wp_error($existing)) { return $existing; }
+    return ll_tools_export_with_batch_lock($token, static function () use ($token) {
+        return ll_tools_export_run_batch_job_unlocked($token);
+    });
+}
+
+function ll_tools_export_run_batch_job_unlocked(string $token) {
     $job = ll_tools_export_load_batch_job($token);
     if (is_wp_error($job)) {
         return $job;
     }
+    $restored = ll_tools_export_restore_append_checkpoint($job);
+    if (is_wp_error($restored)) { return $restored; }
 
     if ((string) ($job['job_type'] ?? '') === 'stt_training') {
-        return ll_tools_export_run_stt_training_job($job);
+        return ll_tools_export_run_stt_training_job_unlocked($job);
     }
 
     if (strpos((string) ($job['phase'] ?? ''), 'prepare_') === 0) {
@@ -2791,13 +2827,8 @@ function ll_tools_export_run_batch_job(string $token) {
     @set_time_limit(0);
 
     $zip = new ZipArchive();
-    $open_flags = ZipArchive::CREATE;
-    if (empty($job['payload_written']) && (int) ($job['cursor'] ?? 0) === 0) {
-        $open_flags |= ZipArchive::OVERWRITE;
-    }
-
-    $open_result = $zip->open((string) $job['zip_path'], $open_flags);
-    if ($open_result !== true) {
+    $has_payload = !empty($job['payload_written']);
+    if (!ll_tools_export_open_batch_zip($zip, $job, $has_payload ? 1 : 0, $has_payload)) {
         return ll_tools_export_abort_batch_job(
             $job,
             'll_tools_export_batch_zip_open_failed',
@@ -2847,11 +2878,9 @@ function ll_tools_export_run_batch_job(string $token) {
         }
 
         $job['cursor'] = $cursor + 1;
-        if ($source_path === '' || $target_path === '' || !is_file($source_path)) {
-            continue;
-        }
-
-        if (!$zip->addFile($source_path, $target_path)) {
+        $actual_size = ll_tools_export_file_size($source_path);
+        if ($actual_size === false || $target_path === ''
+            || (isset($attachment['size']) && $actual_size !== $size) || !$zip->addFile($source_path, $target_path)) {
             $zip->close();
             return ll_tools_export_abort_batch_job(
                 $job,
@@ -5184,7 +5213,7 @@ function ll_tools_handle_download_bundle() {
     }
 
     $zip_path = isset($manifest['zip_path']) ? (string) $manifest['zip_path'] : '';
-    if ($zip_path === '' || !is_file($zip_path)) {
+    if (!ll_tools_export_archive_matches_checkpoint($manifest)) {
         delete_transient(ll_tools_export_download_transient_key($token));
         wp_die(__('The export file is no longer available. Generate a new export and try again.', 'll-tools-text-domain'));
     }
@@ -6284,146 +6313,75 @@ function ll_tools_import_choose_external_audio_match(string $reference, array $c
  * @return string
  */
 function ll_tools_import_decode_external_csv_text($value): string {
-    $text = (string) $value;
-    if ($text === '') {
-        return '';
-    }
+    return ll_tools_import_convert_external_csv_bytes_to_utf8((string) $value);
+}
 
-    $text = preg_replace('/^\xEF\xBB\xBF/', '', $text);
-    if ($text === '') {
-        return '';
-    }
-
-    if ((function_exists('mb_check_encoding') && mb_check_encoding($text, 'UTF-8')) || preg_match('//u', $text) === 1) {
-        return $text;
-    }
-
-    $encodings = ['CP1255', 'Windows-1255', 'ISO-8859-8', 'Windows-1252', 'ISO-8859-1'];
-
-    if (function_exists('mb_detect_encoding')) {
-        $detect_encodings = $encodings;
-        if (function_exists('mb_list_encodings')) {
-            $available = array_map('strtoupper', (array) mb_list_encodings());
-            $detect_encodings = array_values(array_filter($detect_encodings, static function (string $encoding) use ($available): bool {
-                return in_array(strtoupper($encoding), $available, true);
-            }));
-        }
-        if (empty($detect_encodings)) {
-            $detect_encodings = ['ISO-8859-1'];
-        }
-        try {
-            $detected = mb_detect_encoding($text, array_merge(['UTF-8'], $detect_encodings), true);
-        } catch (Throwable $e) {
-            $detected = false;
-        }
-        if (is_string($detected) && $detected !== '' && strcasecmp($detected, 'UTF-8') !== 0) {
-            array_unshift($encodings, $detected);
-            $encodings = array_values(array_unique($encodings));
-        }
-    }
-
-    foreach ($encodings as $encoding) {
-        $converted = '';
-        if (function_exists('mb_convert_encoding')) {
-            try {
-                $converted = (string) mb_convert_encoding($text, 'UTF-8', (string) $encoding);
-            } catch (Throwable $e) {
-                $converted = '';
-            }
-        }
-        if ($converted === '' && function_exists('iconv')) {
-            $iconv = @iconv((string) $encoding, 'UTF-8//IGNORE', $text);
-            $converted = is_string($iconv) ? $iconv : '';
-        }
-
-        if ($converted === '') {
-            continue;
-        }
-        if (!function_exists('mb_check_encoding') || mb_check_encoding($converted, 'UTF-8')) {
+/** Convert a known source encoding without dropping unsupported bytes. */
+function ll_tools_import_transcode_csv_bytes(string $bytes, string $encoding): ?string {
+    if (function_exists('iconv')) {
+        $converted = @iconv($encoding, 'UTF-8', $bytes);
+        if (is_string($converted)) {
             return $converted;
         }
     }
-
-    return $text;
+    if (function_exists('mb_convert_encoding')) {
+        try {
+            if (mb_check_encoding($bytes, $encoding)) {
+                return mb_convert_encoding($bytes, 'UTF-8', $encoding);
+            }
+        } catch (ValueError $error) {
+            // mbstring supports different encoding names from iconv.
+        }
+    }
+    return null;
 }
 
-/**
- * Convert raw CSV bytes to UTF-8 for robust parsing (supports BOM/UTF-16 bundles).
- *
- * @param string $contents
- * @return string
- */
+/** Decode the whole CSV before splitting its rows and fields. */
 function ll_tools_import_convert_external_csv_bytes_to_utf8(string $contents): string {
     if ($contents === '') {
         return '';
     }
-
-    // UTF-8 BOM
-    if (strncmp($contents, "\xEF\xBB\xBF", 3) === 0) {
+    if (str_starts_with($contents, "\xEF\xBB\xBF")) {
         $contents = substr($contents, 3);
     }
-
-    $bom_source_encoding = '';
-    if (strncmp($contents, "\xFF\xFE\x00\x00", 4) === 0) {
-        $bom_source_encoding = 'UTF-32LE';
-    } elseif (strncmp($contents, "\x00\x00\xFE\xFF", 4) === 0) {
-        $bom_source_encoding = 'UTF-32BE';
-    } elseif (strncmp($contents, "\xFF\xFE", 2) === 0) {
-        $bom_source_encoding = 'UTF-16LE';
-    } elseif (strncmp($contents, "\xFE\xFF", 2) === 0) {
-        $bom_source_encoding = 'UTF-16BE';
-    }
-
-    if ($bom_source_encoding !== '') {
-        if (function_exists('mb_convert_encoding')) {
-            try {
-                return (string) mb_convert_encoding($contents, 'UTF-8', $bom_source_encoding);
-            } catch (Throwable $e) {
-                // fall through to additional detection/conversion paths.
-            }
-        }
-        if (function_exists('iconv')) {
-            $iconv = @iconv($bom_source_encoding, 'UTF-8//IGNORE', $contents);
-            if (is_string($iconv) && $iconv !== '') {
-                return $iconv;
-            }
+    $markers = ["\xFF\xFE\x00\x00" => 'UTF-32LE', "\x00\x00\xFE\xFF" => 'UTF-32BE',
+        "\xFF\xFE" => 'UTF-16LE', "\xFE\xFF" => 'UTF-16BE'];
+    foreach ($markers as $marker => $encoding) {
+        if (str_starts_with($contents, $marker)) {
+            return ll_tools_import_transcode_csv_bytes(substr($contents, strlen($marker)), $encoding) ?? $contents;
         }
     }
 
-    if ((function_exists('mb_check_encoding') && mb_check_encoding($contents, 'UTF-8')) || preg_match('//u', $contents) === 1) {
+    // The supported column headers are ASCII. Their NUL positions distinguish
+    // a BOM-less wide CSV from single-byte data that also converts as UTF-16.
+    $start = substr($contents, 0, 16);
+    if (str_contains($start, "\x00")) {
+        $headers = ['UTF-32LE' => '/^(?:[\x09\x20-\x7E]\x00{3}){2}/',
+            'UTF-32BE' => '/^(?:\x00{3}[\x09\x20-\x7E]){2}/',
+            'UTF-16LE' => '/^(?:[\x09\x20-\x7E]\x00){2}/',
+            'UTF-16BE' => '/^(?:\x00[\x09\x20-\x7E]){2}/'];
+        foreach ($headers as $encoding => $pattern) {
+            if (preg_match($pattern, $start)) {
+                return ll_tools_import_transcode_csv_bytes($contents, $encoding) ?? $contents;
+            }
+        }
+    }
+    if (preg_match('//u', $contents) === 1) {
         return $contents;
     }
 
-    $candidates = [
-        'UTF-16LE',
-        'UTF-16BE',
-        'UTF-32LE',
-        'UTF-32BE',
-        'CP1255',
-        'Windows-1255',
-        'ISO-8859-8',
-        'Windows-1252',
-        'ISO-8859-1',
-    ];
-
-    foreach ($candidates as $source_encoding) {
-        $converted = '';
-        if (function_exists('mb_convert_encoding')) {
-            try {
-                $converted = (string) mb_convert_encoding($contents, 'UTF-8', (string) $source_encoding);
-            } catch (Throwable $e) {
-                $converted = '';
-            }
-        }
-        if ($converted === '' && function_exists('iconv')) {
-            $iconv = @iconv($source_encoding, 'UTF-8//IGNORE', $contents);
-            $converted = is_string($iconv) ? $iconv : '';
-        }
-        if ($converted !== '' && (!function_exists('mb_check_encoding') || mb_check_encoding($converted, 'UTF-8'))) {
+    // Single-byte alphabets overlap. Hebrew words contain consecutive letter
+    // bytes, optionally with vowel points, separated from surrounding Latin text.
+    preg_match('/[\x80-\xFF]/', $contents, $first_non_ascii, PREG_OFFSET_CAPTURE);
+    $sample_start = max(0, (int) ($first_non_ascii[0][1] ?? 0) - 1);
+    $hebrew_words = preg_match('/(?<![A-Za-z\xC0-\xFA])(?:[\xE0-\xFA][\xC0-\xD8]*){2,}(?![A-Za-z\xC0-\xFA])/', substr($contents, $sample_start, 65536));
+    $encodings = $hebrew_words ? ['Windows-1255', 'CP1255', 'ISO-8859-8'] : ['Windows-1252', 'ISO-8859-1'];
+    foreach ($encodings as $encoding) {
+        $converted = ll_tools_import_transcode_csv_bytes($contents, $encoding);
+        if ($converted !== null) {
             return $converted;
         }
     }
-
     return $contents;
 }
 
@@ -15062,6 +15020,7 @@ function ll_tools_export_append_stt_metadata_files(array $job, array $metadata_r
         return new WP_Error('ll_tools_stt_export_metadata_path_missing', __('Could not prepare STT export metadata files.', 'll-tools-text-domain'));
     }
 
+    clearstatcache(true, $csv_path);
     $csv_is_empty = !is_file($csv_path) || (int) @filesize($csv_path) === 0;
     $csv_handle = @fopen($csv_path, 'ab');
     $jsonl_handle = @fopen($jsonl_path, 'ab');
@@ -15076,7 +15035,7 @@ function ll_tools_export_append_stt_metadata_files(array $job, array $metadata_r
     }
 
     $header = ll_tools_export_get_stt_csv_header();
-    if ($csv_is_empty && fputcsv($csv_handle, $header, ',', '"', '\\') === false) {
+    if ($csv_is_empty && !ll_tools_export_write_csv_record($csv_handle, $header)) {
         fclose($csv_handle);
         fclose($jsonl_handle);
         return new WP_Error('ll_tools_stt_export_csv_failed', __('Could not write STT export metadata.csv.', 'll-tools-text-domain'));
@@ -15086,15 +15045,19 @@ function ll_tools_export_append_stt_metadata_files(array $job, array $metadata_r
         $json_line = (string) ($metadata['json_line'] ?? '');
         if (empty($csv_row)
             || $json_line === ''
-            || fputcsv($csv_handle, ll_tools_export_prepare_csv_row_for_output($header, $csv_row), ',', '"', '\\') === false
-            || fwrite($jsonl_handle, $json_line . "\n") === false) {
+            || !ll_tools_export_write_csv_record($csv_handle, ll_tools_export_prepare_csv_row_for_output($header, $csv_row))
+            || !ll_tools_export_write_all($jsonl_handle, $json_line . "\n")) {
             fclose($csv_handle);
             fclose($jsonl_handle);
             return new WP_Error('ll_tools_stt_export_metadata_write_failed', __('Could not write STT export metadata files.', 'll-tools-text-domain'));
         }
     }
+    $flushed = fflush($csv_handle) && fflush($jsonl_handle);
     fclose($csv_handle);
     fclose($jsonl_handle);
+    if (!$flushed) {
+        return new WP_Error('ll_tools_stt_export_metadata_write_failed', __('Could not write STT export metadata files.', 'll-tools-text-domain'));
+    }
     return true;
 }
 
@@ -15103,22 +15066,19 @@ function ll_tools_export_run_stt_training_job(array $job) {
     if ($token === '') {
         return new WP_Error('ll_tools_stt_export_missing_token', __('Export batch token is missing.', 'll-tools-text-domain'));
     }
-    $lock_key = 'll_tools_stt_export_lock_' . $token;
-    if (get_transient($lock_key)) {
-        return new WP_Error('ll_tools_stt_export_busy', __('This STT export batch is already running.', 'll-tools-text-domain'));
-    }
-    set_transient($lock_key, 1, 5 * MINUTE_IN_SECONDS);
-    try {
-        return ll_tools_export_run_stt_training_job_unlocked($job);
-    } finally {
-        delete_transient($lock_key);
-    }
+    // Compatibility callers may hold a snapshot from before another batch.
+    // Reload under the same file lease used by the normal token entry point.
+    return ll_tools_export_run_batch_job($token);
 }
 
 function ll_tools_export_run_stt_training_job_unlocked(array $job) {
+    global $wpdb;
+
     $wordset_id = (int) ($job['wordset_id'] ?? 0);
     $text_field = (string) ($job['text_field'] ?? 'recording_text');
+    $wpdb->last_error = '';
     $wordset = $wordset_id > 0 ? get_term($wordset_id, 'wordset') : null;
+    if ($wpdb->last_error !== '' || is_wp_error($wordset)) { return ll_tools_export_source_read_error(); }
     if (!($wordset instanceof WP_Term) || is_wp_error($wordset)) {
         return ll_tools_export_abort_batch_job(
             $job,
@@ -15128,12 +15088,14 @@ function ll_tools_export_run_stt_training_job_unlocked(array $job) {
     }
 
     $batch_size = ll_tools_export_stt_job_batch_size();
+    $wpdb->last_error = '';
     $rows = ll_tools_export_get_stt_candidate_page($wordset_id, [
         'started' => !empty($job['cursor_started']),
         'title' => (string) ($job['cursor_title'] ?? ''),
         'word_id' => (int) ($job['cursor_word_id'] ?? 0),
         'recording_id' => (int) ($job['cursor_recording_id'] ?? 0),
     ], $batch_size);
+    if ($wpdb->last_error !== '') { return ll_tools_export_source_read_error(); }
     $has_more = count($rows) > $batch_size;
     $batch_rows = array_slice($rows, 0, $batch_size);
 
@@ -15143,55 +15105,60 @@ function ll_tools_export_run_stt_training_job_unlocked(array $job) {
     $recording_ids = array_values(array_unique(array_filter(array_map(static function (array $row): int {
         return (int) ($row['recording_id'] ?? 0);
     }, $batch_rows))));
-    if (!empty($word_ids) || !empty($recording_ids)) {
-        update_meta_cache('post', array_merge($word_ids, $recording_ids));
-    }
-    if (!empty($word_ids)) {
-        update_object_term_cache($word_ids, 'words');
-    }
-    if (!empty($recording_ids)) {
-        update_object_term_cache($recording_ids, 'word_audio');
-    }
+    $source = ll_tools_export_with_complete_source_reads(static function () use ($word_ids, $recording_ids, $batch_rows, $wordset_id, $text_field, $job) {
+        if (!empty($word_ids) || !empty($recording_ids)) {
+            update_meta_cache('post', array_merge($word_ids, $recording_ids));
+        }
+        if (!empty($word_ids)) {
+            update_object_term_cache($word_ids, 'words');
+        }
+        if (!empty($recording_ids)) {
+            update_object_term_cache($recording_ids, 'word_audio');
+        }
 
-    $entries = [];
-    $metadata_rows = [];
-    $batch_bytes = 0;
-    foreach ($batch_rows as $row) {
-        $entry = ll_tools_export_build_stt_training_entry(
-            $wordset_id,
-            (int) ($row['word_id'] ?? 0),
-            (int) ($row['recording_id'] ?? 0),
-            $text_field,
-            !empty($job['reviewed_only'])
-        );
-        if (!is_array($entry)) {
-            continue;
-        }
-        $metadata = ll_tools_export_format_stt_metadata_entry($entry, $text_field, $wordset_id);
-        if (is_wp_error($metadata)) {
-            return ll_tools_export_abort_batch_job($job, $metadata->get_error_code(), $metadata->get_error_message());
-        }
-        $source_path = (string) ($entry['source_path'] ?? '');
-        if ($source_path === '' || !is_file($source_path)) {
-            return ll_tools_export_abort_batch_job(
-                $job,
-                'll_tools_stt_export_audio_missing',
-                __('Could not add one or more audio files to the STT export zip.', 'll-tools-text-domain')
+        $entries = [];
+        $metadata_rows = [];
+        $batch_bytes = 0;
+        foreach ($batch_rows as $row) {
+            $entry = ll_tools_export_build_stt_training_entry(
+                $wordset_id,
+                (int) ($row['word_id'] ?? 0),
+                (int) ($row['recording_id'] ?? 0),
+                $text_field,
+                !empty($job['reviewed_only'])
             );
+            if (!is_array($entry)) {
+                continue;
+            }
+            $metadata = ll_tools_export_format_stt_metadata_entry($entry, $text_field, $wordset_id);
+            if (is_wp_error($metadata)) {
+                return $metadata;
+            }
+            $source_path = (string) ($entry['source_path'] ?? '');
+            if ($source_path === '' || !is_file($source_path)) {
+                return new WP_Error(
+                    'll_tools_stt_export_audio_missing',
+                    __('Could not add one or more audio files to the STT export zip.', 'll-tools-text-domain')
+                );
+            }
+            $file_size = @filesize($source_path);
+            $batch_bytes += $file_size !== false ? max(0, (int) $file_size) : 0;
+            $entries[] = $entry;
+            $metadata_rows[] = $metadata;
         }
-        $file_size = @filesize($source_path);
-        $batch_bytes += $file_size !== false ? max(0, (int) $file_size) : 0;
-        $entries[] = $entry;
-        $metadata_rows[] = $metadata;
+        return ['entries' => $entries, 'metadata_rows' => $metadata_rows, 'batch_bytes' => $batch_bytes];
+    });
+    if (is_wp_error($source)) {
+        if ($source->get_error_code() === 'll_tools_export_source_unavailable') { return $source; }
+        return ll_tools_export_abort_batch_job($job, $source->get_error_code(), $source->get_error_message());
     }
+    $entries = $source['entries'];
+    $metadata_rows = $source['metadata_rows'];
+    $batch_bytes = $source['batch_bytes'];
 
     if (!empty($entries)) {
         $zip = new ZipArchive();
-        $open_flags = ZipArchive::CREATE;
-        if (!is_file((string) $job['zip_path'])) {
-            $open_flags |= ZipArchive::OVERWRITE;
-        }
-        if ($zip->open((string) $job['zip_path'], $open_flags) !== true) {
+        if (!ll_tools_export_open_batch_zip($zip, $job, (int) ($job['sample_count'] ?? 0))) {
             return ll_tools_export_abort_batch_job(
                 $job,
                 'll_tools_stt_export_zip_open_failed',
@@ -15254,15 +15221,14 @@ function ll_tools_export_run_stt_training_job_unlocked(array $job) {
     $csv_path = (string) ($job['csv_path'] ?? '');
     $jsonl_path = (string) ($job['jsonl_path'] ?? '');
     $zip = new ZipArchive();
-    if ($zip->open((string) $job['zip_path'], ZipArchive::CREATE) !== true
-        || !is_file($csv_path)
-        || !is_file($jsonl_path)
-        || !$zip->addFile($csv_path, 'metadata.csv')
-        || !$zip->addFile($jsonl_path, 'metadata.jsonl')
-        || !$zip->close()) {
-        if ($zip instanceof ZipArchive) {
-            @$zip->close();
-        }
+    $finalized = false;
+    if (ll_tools_export_open_batch_zip($zip, $job, (int) $job['sample_count'])) {
+        $finalized = is_file($csv_path) && is_file($jsonl_path)
+            && $zip->addFile($csv_path, 'metadata.csv') && $zip->addFile($jsonl_path, 'metadata.jsonl')
+            && $zip->numFiles === 2 + (int) $job['sample_count'];
+        $finalized = $zip->close() && $finalized;
+    }
+    if (!$finalized) {
         return ll_tools_export_abort_batch_job(
             $job,
             'll_tools_stt_export_metadata_finalize_failed',

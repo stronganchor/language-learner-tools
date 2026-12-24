@@ -56,9 +56,10 @@ function buildMarkup() {
 }
 
 test('IPA keyboard edits stay local until the illegal-symbol refresh saves and preserves them', async ({ page }) => {
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const origin = 'https://ipa-keyboard.test';
+  await page.route(origin + '/', route => route.fulfill({ contentType: 'text/html', body: buildMarkup() }));
+  await page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
   await page.setViewportSize({ width: 1100, height: 900 });
-  await page.setContent(buildMarkup());
   await page.addScriptTag({ content: jquerySource });
   await page.addStyleTag({ content: ipaKeyboardAdminCss });
 

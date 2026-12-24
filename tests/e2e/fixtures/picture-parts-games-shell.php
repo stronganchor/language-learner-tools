@@ -14,7 +14,7 @@ class WP_Term {
 }
 
 $scenario = $argv[1] ?? 'english';
-$is_zazacaogren = $scenario !== 'english';
+$is_zazacaogren = $scenario === 'zazacaogren';
 $native_words = [
     3561 => ['Pel', 3563, '2025/11/Yaprak_isolation_3563_1762523917.mp3'],
     7317 => ['Şak', 7318, '2025/12/Dal_isolation_7318_1765894704.mp3'],
@@ -71,6 +71,8 @@ function ll_tools_get_wordset_target_language($wordset) { return $GLOBALS['is_za
 function ll_tools_resolve_language_code_from_label($label) { return $label; }
 function ll_tools_render_login_window($args) { return ''; }
 function ll_tools_gender_game_render_card($term) {}
+function ll_tools_family_tree_render_card($term) {}
+function ll_tools_game_demos_allowed($term) { return false; }
 function ll_tools_current_user_can_manage_wordset_content($wordset_id) { return $GLOBALS['scenario'] !== 'guest'; }
 function ll_tools_resolve_audio_file_url($path) { return 'https://zazacaogren.com' . $path; }
 
@@ -112,4 +114,19 @@ $html = ll_tools_render_wordset_games_shell([
 ]);
 
 ll_tools_enqueue_picture_parts_assets($wordset->term_id);
+
+// Exercise native multi-view playback against local fixture data. Retired
+// pilots on the production host must still render no cards or assets.
+if ($scenario === 'native-body' || $scenario === 'native-tree') {
+    $key = $scenario === 'native-body' ? 'body' : 'tree';
+    $views = $key === 'body' ? ll_tools_picture_parts_body_views() : [ll_tools_picture_parts_tree_view()];
+    $config['LLToolsPictureParts']['activities'] = [
+        $key => [
+            'title' => $key === 'body' ? 'Body Parts' : 'Parts of a Tree',
+            'lang' => 'zza',
+            'views' => array_values(ll_tools_picture_parts_load_zazaki_views(7970, $views)),
+        ],
+    ];
+    $html = str_replace('data-ll-picture-parts-activity="tree"', 'data-ll-picture-parts-activity="' . $key . '"', $html);
+}
 echo wp_json_encode(['html' => $html, 'assets' => $assets ?? [], 'config' => (object) ($config ?? [])]);

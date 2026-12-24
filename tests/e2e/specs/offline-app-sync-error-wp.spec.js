@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const path = require('path');
 const { runWpCliJson } = require('../helpers/wp-cli');
+const { installRequestGuard } = require('../helpers/request-guard');
 
 test.describe.configure({ timeout: 240000 });
 
@@ -76,115 +77,119 @@ async function queueLocalProgress(page, fixture) {
 }
 
 test('offline app keeps local progress and exposes retry after a WordPress sync conflict', async ({ page }) => {
-  let fixture;
+  const guard = installRequestGuard({ mode: 'offline-conflict' });
   try {
-    fixture = seedFixture();
-  } catch (error) {
-    if (error && error.isWpCliUnavailable) {
-      test.skip(true, `Unable to seed WordPress offline sync fixture through WP-CLI: ${error.message}`);
-      return;
-    }
-    throw error;
-  }
-
-  let forceConflict = true;
-  let syncRequests = 0;
-  await page.route('**/wp-admin/admin-ajax.php', async (route, request) => {
-    const postData = request.postData() || '';
-    if (!postData.includes('action=ll_tools_offline_app_sync')) {
-      await route.continue();
-      return;
+    let fixture;
+    try {
+      fixture = seedFixture();
+    } catch (error) {
+      if (error && error.isWpCliUnavailable) {
+        test.skip(true, `Unable to seed WordPress offline sync fixture through WP-CLI: ${error.message}`);
+        return;
+      }
+      throw error;
     }
 
-    syncRequests += 1;
-    if (!forceConflict) {
-      await route.continue();
-      return;
-    }
+    await guard.verify(page);
+    let forceConflict = true;
+    let syncRequests = 0;
+    await page.route('**/wp-admin/admin-ajax.php', async (route, request) => {
+      const postData = request.postData() || '';
+      if (!postData.includes('action=ll_tools_offline_app_sync')) {
+        await route.continue();
+        return;
+      }
 
-    forceConflict = false;
-    const response = await route.fetch({
-      postData: `${postData}&ll_e2e_offline_sync_failure=conflict`
+      syncRequests += 1;
+      if (!forceConflict) {
+        await route.continue();
+        return;
+      }
+
+      forceConflict = false;
+      const response = await route.fetch({
+        postData: `${postData}&ll_e2e_guard_token=${encodeURIComponent(guard.token)}`
+      });
+      await route.fulfill({ response });
     });
-    await route.fulfill({ response });
-  });
 
-  await page.goto(fixture.offlinePath, { waitUntil: 'domcontentloaded' });
-  await page.evaluate(() => window.localStorage.clear());
-  await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.goto(fixture.offlinePath, { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => window.localStorage.clear());
+    await page.reload({ waitUntil: 'domcontentloaded' });
 
-  await expect(page.locator('#ll-offline-sync-panel')).toBeVisible({ timeout: 60000 });
-  await expect(page.locator('#ll-offline-category-grid .ll-wordset-card')).toHaveCount(1, { timeout: 60000 });
-  await expect(page.locator('.ll-wordset-card__title')).toHaveText([fixture.categoryName]);
-  await expect(page.locator('#ll-offline-sync-status')).toHaveText('Local progress only');
+    await expect(page.locator('#ll-offline-sync-panel')).toBeVisible({ timeout: 60000 });
+    await expect(page.locator('#ll-offline-category-grid .ll-wordset-card')).toHaveCount(1, { timeout: 60000 });
+    await expect(page.locator('.ll-wordset-card__title')).toHaveText([fixture.categoryName]);
+    await expect(page.locator('#ll-offline-sync-status')).toHaveText('Local progress only');
 
-  const queuedState = await queueLocalProgress(page, fixture);
-  expect(queuedState.connected).toBe(false);
-  expect(queuedState.pending).toBe(1);
+    const queuedState = await queueLocalProgress(page, fixture);
+    expect(queuedState.connected).toBe(false);
+    expect(queuedState.pending).toBe(1);
 
-  const beforeLogin = await readOfflineSyncSnapshot(page, fixture.wordIds[0]);
-  expect(beforeLogin.queueLength).toBe(1);
-  expect(beforeLogin.studyState.category_ids).toEqual([fixture.categoryId]);
-  expect(beforeLogin.wordProgress).toMatchObject({
-    correct_clean: 1,
-    current_correct_streak: 1,
-    last_mode: 'practice'
-  });
+    const beforeLogin = await readOfflineSyncSnapshot(page, fixture.wordIds[0]);
+    expect(beforeLogin.queueLength).toBe(1);
+    expect(beforeLogin.studyState.category_ids).toEqual([fixture.categoryId]);
+    expect(beforeLogin.wordProgress).toMatchObject({
+      correct_clean: 1,
+      current_correct_streak: 1,
+      last_mode: 'practice'
+    });
 
-  await page.locator('#ll-offline-sync-connect').click();
-  await expect(page.locator('#ll-offline-sync-sheet')).toBeVisible();
-  await page.locator('#ll-offline-sync-identifier').fill(fixture.learner.login);
-  await page.locator('#ll-offline-sync-password').fill(fixture.learner.password);
+    await page.locator('#ll-offline-sync-connect').click();
+    await expect(page.locator('#ll-offline-sync-sheet')).toBeVisible();
+    await page.locator('#ll-offline-sync-identifier').fill(fixture.learner.login);
+    await page.locator('#ll-offline-sync-password').fill(fixture.learner.password);
 
-  const conflictResponsePromise = page.waitForResponse((response) => (
-    isOfflineSyncRequest(response) && response.status() === 409
-  ), { timeout: 90000 });
-  await page.locator('#ll-offline-sync-submit').click();
-  await conflictResponsePromise;
+    const conflictResponsePromise = page.waitForResponse((response) => (
+      isOfflineSyncRequest(response) && response.status() === 409
+    ), { timeout: 90000 });
+    await page.locator('#ll-offline-sync-submit').click();
+    await conflictResponsePromise;
 
-  await expect(page.locator('#ll-offline-sync-sheet')).toBeHidden({ timeout: 60000 });
-  await expect(page.locator('#ll-offline-sync-status')).toHaveText(`Connected as ${fixture.learner.displayName}`);
-  await expect(page.locator('#ll-offline-sync-meta')).toHaveText('1 pending');
-  await expect(page.locator('#ll-offline-sync-feedback')).toContainText(/Conflict|request_failed/);
-  await expect(page.locator('#ll-offline-sync-now')).toBeVisible();
-  await expect(page.locator('#ll-offline-sync-now')).toBeEnabled();
+    await expect(page.locator('#ll-offline-sync-sheet')).toBeHidden({ timeout: 60000 });
+    await expect(page.locator('#ll-offline-sync-status')).toHaveText(`Connected as ${fixture.learner.displayName}`);
+    await expect(page.locator('#ll-offline-sync-meta')).toHaveText('1 pending');
+    await expect(page.locator('#ll-offline-sync-feedback')).toHaveText('Sync failed. Your local progress is still saved.');
+    await expect(page.locator('#ll-offline-sync-now')).toBeVisible();
+    await expect(page.locator('#ll-offline-sync-now')).toBeEnabled();
 
-  await page.waitForTimeout(350);
-  expect(syncRequests).toBe(1);
+    await page.waitForTimeout(350);
+    expect(syncRequests).toBe(1);
 
-  const afterConflict = await readOfflineSyncSnapshot(page, fixture.wordIds[0]);
-  expect(afterConflict.state.connected).toBe(true);
-  expect(afterConflict.state.pending).toBe(1);
-  expect(afterConflict.queueLength).toBe(1);
-  expect(afterConflict.studyState.category_ids).toEqual([fixture.categoryId]);
-  expect(afterConflict.lastSyncError).toBe('request_failed');
-  expect(afterConflict.wordProgress).toMatchObject({
-    correct_clean: 1,
-    current_correct_streak: 1,
-    last_mode: 'practice'
-  });
+    const afterConflict = await readOfflineSyncSnapshot(page, fixture.wordIds[0]);
+    expect(afterConflict.state.connected).toBe(true);
+    expect(afterConflict.state.pending).toBe(1);
+    expect(afterConflict.queueLength).toBe(1);
+    expect(afterConflict.studyState.category_ids).toEqual([fixture.categoryId]);
+    expect(afterConflict.lastSyncError).toBe('request_failed');
+    expect(afterConflict.wordProgress).toMatchObject({
+      correct_clean: 1,
+      current_correct_streak: 1,
+      last_mode: 'practice'
+    });
 
-  const retryResponsePromise = page.waitForResponse((response) => (
-    isOfflineSyncRequest(response) && response.status() === 200
-  ), { timeout: 90000 });
-  await page.locator('#ll-offline-sync-now').click();
-  const retryResponse = await retryResponsePromise;
-  const retryPayload = await retryResponse.json();
-  expect(retryPayload.success).toBe(true);
+    const retryResponsePromise = page.waitForResponse((response) => (
+      isOfflineSyncRequest(response) && response.status() === 200
+    ), { timeout: 90000 });
+    await page.locator('#ll-offline-sync-now').click();
+    const retryResponse = await retryResponsePromise;
+    const retryPayload = await retryResponse.json();
+    expect(retryPayload.success).toBe(true);
 
-  await expect(page.locator('#ll-offline-sync-status')).toHaveText(`Connected as ${fixture.learner.displayName}`);
-  await expect(page.locator('#ll-offline-sync-meta')).toHaveText('All caught up', { timeout: 60000 });
-  await expect(page.locator('#ll-offline-sync-feedback')).toHaveText('All caught up');
+    await expect(page.locator('#ll-offline-sync-status')).toHaveText(`Connected as ${fixture.learner.displayName}`);
+    await expect(page.locator('#ll-offline-sync-meta')).toHaveText('All caught up', { timeout: 60000 });
+    await expect(page.locator('#ll-offline-sync-feedback')).toHaveText('All caught up');
 
-  const afterRetry = await readOfflineSyncSnapshot(page, fixture.wordIds[0]);
-  expect(afterRetry.state.connected).toBe(true);
-  expect(afterRetry.state.pending).toBe(0);
-  expect(afterRetry.queueLength).toBe(0);
-  expect(afterRetry.studyState.category_ids).toEqual([fixture.categoryId]);
-  expect(afterRetry.lastSyncError).toBe('');
-  expect(afterRetry.wordProgress).toMatchObject({
-    correct_clean: 1,
-    current_correct_streak: 1,
-    last_mode: 'practice'
-  });
+    const afterRetry = await readOfflineSyncSnapshot(page, fixture.wordIds[0]);
+    expect(afterRetry.state.connected).toBe(true);
+    expect(afterRetry.state.pending).toBe(0);
+    expect(afterRetry.queueLength).toBe(0);
+    expect(afterRetry.studyState.category_ids).toEqual([fixture.categoryId]);
+    expect(afterRetry.lastSyncError).toBe('');
+    expect(afterRetry.wordProgress).toMatchObject({
+      correct_clean: 1,
+      current_correct_streak: 1,
+      last_mode: 'practice'
+    });
+  } finally { guard.cleanup(); }
 });

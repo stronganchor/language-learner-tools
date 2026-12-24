@@ -20,6 +20,7 @@ final class GuestActivityTest extends LL_Tools_TestCase
 
         $wpdb->query('DELETE FROM ' . ll_tools_guest_activity_table());
         ll_tools_public_ajax_reset_counter('ll_guest_activity_site_', 'guest-activity');
+        wp_unschedule_hook(LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK);
         wp_set_current_user(0);
         parent::tearDown();
     }
@@ -65,7 +66,11 @@ final class GuestActivityTest extends LL_Tools_TestCase
 
         update_option(LL_TOOLS_GUEST_ACTIVITY_ENABLED_OPTION, false);
         $this->assertSame('', ll_tools_guest_activity_nonce());
-        $this->assertFalse($this->sendPing('192.0.2.14', $nonce)['success']);
+        $disabled = $this->sendPing('192.0.2.14', $nonce);
+        $this->assertFalse($disabled['success']);
+        $this->assertSame('guest_activity_disabled', $disabled['data']['code']);
+        $disallowed = $this->sendPing('192.0.2.14', $nonce, 'cross-site');
+        $this->assertArrayNotHasKey('data', $disallowed);
         $this->assertFalse(ll_tools_get_guest_activity_report(7)['enabled']);
         update_option(LL_TOOLS_GUEST_ACTIVITY_ENABLED_OPTION, true);
         $this->assertSame(0, ll_tools_get_guest_activity_report(7)['unique_addresses']);
@@ -96,6 +101,142 @@ final class GuestActivityTest extends LL_Tools_TestCase
         update_option(LL_TOOLS_GUEST_ACTIVITY_ENABLED_OPTION, false);
         ll_tools_cleanup_guest_activity();
         $this->assertSame(3, (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table}"));
+    }
+
+    public function test_duplicate_address_is_free_at_the_limit_and_a_failed_insert_is_refunded(): void
+    {
+        $limit = LL_TOOLS_GUEST_ACTIVITY_DAILY_LIMIT;
+        $budget = ll_tools_public_ajax_reserve_counter('ll_guest_activity_site_', 'guest-activity', $limit, DAY_IN_SECONDS, $limit - 1);
+        $this->assertTrue($budget['allowed']);
+        $this->assertSame($limit - 1, $budget['count']);
+
+        $table = ll_tools_guest_activity_table();
+        $fail_write = static fn(string $query): string => str_starts_with($query, "INSERT INTO {$table} ")
+            ? 'INSERT INTO ll_tools_missing_guest_activity_table VALUES (1)'
+            : $query;
+        $nonce = wp_create_nonce(LL_TOOLS_GUEST_ACTIVITY_ACTION);
+        add_filter('query', $fail_write);
+        try {
+            $rejected = $this->sendPing('192.0.2.11', $nonce);
+            $this->assertFalse($rejected['success']);
+            $this->assertArrayNotHasKey('data', $rejected);
+        } finally {
+            remove_filter('query', $fail_write);
+        }
+
+        $this->assertTrue($this->sendPing('192.0.2.12', $nonce)['success']);
+        $this->assertTrue($this->sendPing('::ffff:c000:020c', $nonce)['success']);
+        $limited = $this->sendPing('192.0.2.13', $nonce);
+        $this->assertFalse($limited['success']);
+        $this->assertSame('guest_activity_rate_limited', $limited['data']['code']);
+
+        $report = ll_tools_get_guest_activity_report(7);
+        $this->assertSame(1, $report['unique_addresses']);
+        $this->assertTrue($report['limited']);
+    }
+
+    public function test_address_day_is_rechecked_after_advisory_lock_and_starts_fresh_at_utc_rollover(): void
+    {
+        global $wpdb;
+
+        $now = strtotime('today UTC') + DAY_IN_SECONDS - 1;
+        $date = gmdate('Y-m-d', $now);
+        $address_hash = str_repeat('b', 64);
+        $table = ll_tools_guest_activity_table();
+        $before_lock = static function (string $query) use ($wpdb, $table, $date, $address_hash): string {
+            if (str_starts_with($query, "SELECT GET_LOCK('ll_guest_")) {
+                $wpdb->query($wpdb->prepare(
+                    "INSERT INTO {$table} (activity_date, address_hash) VALUES (%s, UNHEX(%s))",
+                    $date,
+                    $address_hash
+                ));
+            }
+            return $query;
+        };
+        add_filter('query', $before_lock);
+        try {
+            $this->assertSame(['status' => 200], ll_tools_guest_activity_record_address($address_hash, $now));
+        } finally {
+            remove_filter('query', $before_lock);
+        }
+
+        $today_budget = ll_tools_public_ajax_counter_status(
+            'll_guest_activity_site_', 'guest-activity', LL_TOOLS_GUEST_ACTIVITY_DAILY_LIMIT, DAY_IN_SECONDS, 1, $now
+        );
+        $this->assertSame(0, $today_budget['count']);
+        $this->assertSame(['status' => 200], ll_tools_guest_activity_record_address($address_hash, $now + 1));
+        $this->assertSame([$date, gmdate('Y-m-d', $now + 1)], $wpdb->get_col("SELECT activity_date FROM {$table} ORDER BY activity_date"));
+    }
+
+    public function test_expired_cleanup_retries_failures_with_a_bounded_backoff(): void
+    {
+        global $wpdb;
+
+        $table = ll_tools_guest_activity_table();
+        $hash = str_repeat('c', 64);
+        $this->assertSame(1, $wpdb->query($wpdb->prepare(
+            "INSERT INTO {$table} (activity_date, address_hash) VALUES (%s, UNHEX(%s))",
+            gmdate('Y-m-d', time() - LL_TOOLS_GUEST_ACTIVITY_RETENTION_DAYS * DAY_IN_SECONDS),
+            $hash
+        )));
+        $this->assertSame(1, $wpdb->query($wpdb->prepare(
+            "INSERT INTO {$table} (activity_date, address_hash) VALUES (%s, UNHEX(%s))",
+            gmdate('Y-m-d'),
+            $hash
+        )));
+        update_option(LL_TOOLS_GUEST_ACTIVITY_ENABLED_OPTION, false);
+
+        $fail_delete = static fn(string $query): string => str_starts_with($query, "DELETE FROM {$table} WHERE ")
+            ? 'DELETE FROM ll_tools_missing_guest_activity_table'
+            : $query;
+        add_filter('query', $fail_delete);
+        try {
+            ll_tools_cleanup_guest_activity();
+            foreach ([5, 15, 30] as $index => $retry_minutes) {
+                $attempt = $index + 1;
+                $args = ['retry', $attempt];
+                $scheduled = wp_next_scheduled(LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK, $args);
+                $this->assertIsInt($scheduled);
+                $this->assertEqualsWithDelta(time() + $retry_minutes * MINUTE_IN_SECONDS, $scheduled, 5);
+                wp_unschedule_event($scheduled, LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK, $args);
+                ll_tools_cleanup_guest_activity('retry', $attempt);
+            }
+            $this->assertFalse(wp_next_scheduled(LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK, ['retry', 4]));
+            $this->assertSame(2, (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table}"));
+        } finally {
+            remove_filter('query', $fail_delete);
+        }
+
+        // Start the next scheduled cycle and let its retry succeed.
+        add_filter('query', $fail_delete);
+        ll_tools_cleanup_guest_activity();
+        remove_filter('query', $fail_delete);
+        $scheduled = wp_next_scheduled(LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK, ['retry', 1]);
+        $this->assertIsInt($scheduled);
+        wp_unschedule_event($scheduled, LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK, ['retry', 1]);
+        ll_tools_cleanup_guest_activity('retry', 1);
+        $this->assertSame(1, (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table}"));
+        $this->assertFalse(wp_next_scheduled(LL_TOOLS_GUEST_ACTIVITY_CLEANUP_HOOK, ['retry', 2]));
+    }
+
+    public function test_public_cache_refreshes_guest_nonce_even_when_it_was_built_with_collection_disabled(): void
+    {
+        $legacy = '<script>var llToolsFlashcardsData = {"guestActivityNonce":"cached","categories":[]};</script>';
+        $template = str_replace('"cached"', '""', $legacy);
+        $other_script = '<script>var other = {"guestActivityNonce":"unrelated"};</script>';
+        $stored = ll_tools_public_static_cache_prepare_html_for_storage($legacy . $other_script, null, 'test-generation');
+        $this->assertStringContainsString($template . $other_script, $stored);
+
+        $nonce = wp_create_nonce(LL_TOOLS_GUEST_ACTIVITY_ACTION);
+        $enabled = str_replace('"cached"', '"' . $nonce . '"', $legacy);
+        $this->assertStringContainsString($enabled . $other_script, ll_tools_public_static_cache_prepare_html_for_output($stored));
+
+        update_option(LL_TOOLS_GUEST_ACTIVITY_ENABLED_OPTION, false);
+        $this->assertSame($template, ll_tools_public_static_cache_prepare_html_for_output($legacy));
+        $this->assertStringContainsString($template . $other_script, ll_tools_public_static_cache_prepare_html_for_output($stored));
+
+        update_option(LL_TOOLS_GUEST_ACTIVITY_ENABLED_OPTION, true);
+        $this->assertSame($enabled, ll_tools_public_static_cache_prepare_html_for_output($template));
     }
 
     private function sendPing(string $address, string $nonce, string $site = 'same-origin', string $method = 'POST'): array

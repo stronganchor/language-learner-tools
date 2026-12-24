@@ -4247,16 +4247,28 @@ function ll_tools_rest_automation_word_helper_updates(WP_REST_Request $request) 
                         break;
                     }
                 } elseif ($field === 'word_translation' && function_exists('ll_tools_update_word_default_translation_text')) {
-                    ll_tools_update_word_default_translation_text($word_id, (string) (($change['after'][$field] ?? '')), true);
+                    ll_tools_update_word_default_translation_text($word_id, (string) $change['after'][$field], true, $saved);
+                    if (!$saved) {
+                        $summary['errors'][] = [
+                            'index' => (int) $change['index'],
+                            'word_id' => $word_id,
+                            'word_slug' => (string) $change['word_slug'],
+                            'message' => __('One or more translation items could not be applied.', 'll-tools-text-domain'),
+                        ];
+                        $apply_failed = true;
+                        break;
+                    }
                 } else {
                     $value = (string) (($change['after'][$field] ?? ''));
                     if ($value === '') {
                         delete_post_meta($word_id, $field);
                     } else {
-                        update_post_meta($word_id, $field, $value);
+                        update_post_meta($word_id, $field, wp_slash($value));
                     }
                 }
             }
+            // A write may have succeeded before a later field or its readback failed.
+            $changed_word_ids[] = $word_id;
             if ($apply_failed) {
                 continue;
             }
@@ -4272,7 +4284,6 @@ function ll_tools_rest_automation_word_helper_updates(WP_REST_Request $request) 
                 'after' => (array) ($change['after'] ?? []),
             ];
             $summary['updated_count']++;
-            $changed_word_ids[] = $word_id;
         }
 
         $changed_word_ids = array_values(array_unique(array_filter(array_map('intval', $changed_word_ids))));
@@ -8129,7 +8140,9 @@ function ll_tools_rest_automation_translation_category_belongs_to_wordset(WP_Ter
         }
     }
 
-    return in_array((int) $category->term_id, ll_tools_rest_automation_translation_category_ids_for_wordset($wordset_id), true);
+    return (bool) ll_tools_get_word_category_ids_for_wordset_posts(
+        $wordset_id, ['words'], ['publish', 'future', 'draft', 'pending', 'private'], (int) $category->term_id
+    );
 }
 
 function ll_tools_rest_automation_translation_resolve_category(WP_Term $wordset_term, array $item) {
@@ -8185,7 +8198,7 @@ function ll_tools_rest_automation_translation_resolve_category(WP_Term $wordset_
     return $term;
 }
 
-function ll_tools_rest_automation_translation_lesson_posts_for_wordset(int $wordset_id): array {
+function ll_tools_rest_automation_translation_lesson_query_args(int $wordset_id): array {
     $meta_query = ['relation' => 'OR'];
     if (defined('LL_TOOLS_VOCAB_LESSON_WORDSET_META')) {
         $meta_query[] = [
@@ -8205,18 +8218,139 @@ function ll_tools_rest_automation_translation_lesson_posts_for_wordset(int $word
         return [];
     }
 
-    $posts = get_posts([
+    return [
         'post_type' => ['ll_vocab_lesson', 'll_content_lesson'],
         'post_status' => 'any',
-        'posts_per_page' => -1,
         'orderby' => 'title',
         'order' => 'ASC',
         'meta_query' => $meta_query,
-    ]);
+    ];
+}
+
+function ll_tools_rest_automation_translation_lesson_posts_for_wordset(int $wordset_id): array {
+    $args = ll_tools_rest_automation_translation_lesson_query_args($wordset_id);
+    if (empty($args)) {
+        return [];
+    }
+    $posts = get_posts($args + ['posts_per_page' => -1]);
 
     return array_values(array_filter((array) $posts, static function ($post): bool {
         return $post instanceof WP_Post;
     }));
+}
+
+/**
+ * Read one bounded lookup page without priming every lesson's metadata/media.
+ * The intentionally full GET/after catalog above has a separate response contract.
+ *
+ * @return array<int,WP_Post>|WP_Error
+ */
+function ll_tools_rest_automation_translation_lesson_lookup_page(int $wordset_id, int $limit, int $offset = 0, ?string $slug = null) {
+    global $wpdb;
+    $args = ll_tools_rest_automation_translation_lesson_query_args($wordset_id);
+    if (empty($args)) {
+        return [];
+    }
+    $args += [
+        'posts_per_page' => min(100, max(1, $limit)),
+        'offset' => max(0, $offset),
+        'no_found_rows' => true,
+        'cache_results' => false,
+        'update_post_meta_cache' => false,
+        'update_post_term_cache' => false,
+        'll_tools_translation_lesson_lookup' => true,
+    ];
+    if ($slug !== null) {
+        $args['name'] = $slug;
+    }
+    // Preserve raw-title first-match order, with a stable tie-break for pages.
+    $args['orderby'] = ['title' => 'ASC', 'ID' => 'ASC'];
+    $previous_error = (string) $wpdb->last_error;
+    $wpdb->last_error = '';
+    try {
+        $posts = get_posts($args);
+        $read_error = (string) $wpdb->last_error;
+    } finally {
+        $wpdb->last_error = $previous_error;
+    }
+    if ($read_error !== '') {
+        return ll_tools_rest_automation_error(
+            'll_tools_rest_translation_lesson_lookup_unavailable',
+            __('Unable to read lessons for translation. Try again.', 'll-tools-text-domain'),
+            503
+        );
+    }
+    return array_values(array_filter((array) $posts, static function ($post): bool {
+        return $post instanceof WP_Post;
+    }));
+}
+
+/**
+ * Compatibility names still match a sanitized slug OR a filtered display title.
+ * Memoize first positions across the entire write before any title can change.
+ * At most 1,000 rows and one continuation row may be read per wordset/request.
+ *
+ * @return WP_Post|WP_Error|null
+ */
+function ll_tools_rest_automation_translation_resolve_legacy_lesson(int $wordset_id, string $spec, array &$context) {
+    if (!isset($context['legacy'][$wordset_id])) {
+        $context['legacy'][$wordset_id] = [
+            'offset' => 0,
+            'matches' => [],
+            'complete' => false,
+            'limited' => false,
+            'error' => null,
+        ];
+    }
+    $state = &$context['legacy'][$wordset_id];
+    $keys = ['slug:' . strtolower(sanitize_title($spec)), 'title:' . strtolower($spec)];
+    while (true) {
+        $match = null;
+        foreach ($keys as $key) {
+            $candidate = $state['matches'][$key] ?? null;
+            if ($candidate !== null && ($match === null || $candidate['position'] < $match['position'])) {
+                $match = $candidate;
+            }
+        }
+        if ($match !== null) {
+            return $match['post'];
+        }
+        if ($state['error'] instanceof WP_Error) {
+            return $state['error'];
+        }
+        if ($state['complete']) {
+            return null;
+        }
+        if ($state['limited']) {
+            return ll_tools_rest_automation_error(
+                'll_tools_rest_translation_lesson_lookup_limit',
+                __('Lesson name lookup exceeded the safe limit. Use lesson IDs or lookup=slug.', 'll-tools-text-domain'),
+                400
+            );
+        }
+        $remaining = 1000 - (int) $state['offset'];
+        $page_size = min(100, max(1, $remaining));
+        $posts = ll_tools_rest_automation_translation_lesson_lookup_page($wordset_id, $page_size, (int) $state['offset']);
+        if (is_wp_error($posts)) {
+            $state['error'] = $posts;
+            continue;
+        }
+        if ($remaining === 0) {
+            $state[empty($posts) ? 'complete' : 'limited'] = true;
+            continue;
+        }
+        foreach ($posts as $post) {
+            $entry = ['position' => $state['offset']++, 'post' => $post];
+            foreach (['slug:' . strtolower((string) $post->post_name), 'title:' . strtolower((string) get_the_title($post))] as $key) {
+                if (!isset($state['matches'][$key])) {
+                    $state['matches'][$key] = $entry;
+                }
+            }
+        }
+        if (count($posts) < $page_size) {
+            $state['complete'] = true;
+        }
+    }
 }
 
 function ll_tools_rest_automation_translation_lesson_belongs_to_wordset(WP_Post $post, int $wordset_id): bool {
@@ -8231,7 +8365,10 @@ function ll_tools_rest_automation_translation_lesson_belongs_to_wordset(WP_Post 
     return $meta_key !== '' && (int) get_post_meta((int) $post->ID, $meta_key, true) === $wordset_id;
 }
 
-function ll_tools_rest_automation_translation_resolve_lesson(WP_Term $wordset_term, array $item) {
+function ll_tools_rest_automation_translation_resolve_lesson(WP_Term $wordset_term, array $item, ?array &$lookup_context = null) {
+    if ($lookup_context === null) {
+        $lookup_context = [];
+    }
     $wordset_id = (int) $wordset_term->term_id;
     $post = null;
     $post_id = absint($item['id'] ?? ($item['post_id'] ?? ($item['lesson_id'] ?? 0)));
@@ -8240,8 +8377,19 @@ function ll_tools_rest_automation_translation_resolve_lesson(WP_Term $wordset_te
     }
 
     if (!$post instanceof WP_Post) {
+        $lookup = isset($item['lookup']) && is_scalar($item['lookup']) ? sanitize_key((string) $item['lookup']) : 'legacy';
+        if (!in_array($lookup, ['', 'legacy', 'slug'], true)) {
+            return ll_tools_rest_automation_error(
+                'll_tools_rest_translation_lesson_lookup_invalid',
+                __('Lesson lookup must be legacy or slug.', 'll-tools-text-domain'),
+                400
+            );
+        }
         $spec = '';
-        foreach (['lesson', 'post_slug', 'lesson_slug', 'slug', 'title', 'name'] as $key) {
+        $selector_keys = $lookup === 'slug'
+            ? ['lesson_slug', 'post_slug', 'slug', 'lesson']
+            : ['lesson', 'post_slug', 'lesson_slug', 'slug', 'title', 'name'];
+        foreach ($selector_keys as $key) {
             if (isset($item[$key]) && is_scalar($item[$key]) && trim((string) $item[$key]) !== '') {
                 $spec = trim((string) $item[$key]);
                 break;
@@ -8249,14 +8397,21 @@ function ll_tools_rest_automation_translation_resolve_lesson(WP_Term $wordset_te
         }
 
         if ($spec !== '') {
-            foreach (ll_tools_rest_automation_translation_lesson_posts_for_wordset($wordset_id) as $candidate) {
-                if (
-                    strcasecmp((string) $candidate->post_name, sanitize_title($spec)) === 0
-                    || strcasecmp((string) get_the_title($candidate), $spec) === 0
-                ) {
-                    $post = $candidate;
-                    break;
+            if ($lookup === 'slug') {
+                $slug = sanitize_title($spec);
+                if ($slug !== '') {
+                    $cache_key = $wordset_id . ':' . $slug;
+                    if (!array_key_exists($cache_key, $lookup_context['slugs'] ?? [])) {
+                        $matches = ll_tools_rest_automation_translation_lesson_lookup_page($wordset_id, 1, 0, $slug);
+                        $lookup_context['slugs'][$cache_key] = is_wp_error($matches) ? $matches : ($matches[0] ?? null);
+                    }
+                    $post = $lookup_context['slugs'][$cache_key];
                 }
+            } else {
+                $post = ll_tools_rest_automation_translation_resolve_legacy_lesson($wordset_id, $spec, $lookup_context);
+            }
+            if (is_wp_error($post)) {
+                return $post;
             }
         }
     }
@@ -8332,13 +8487,122 @@ function ll_tools_rest_automation_translation_lesson_payload(WP_Post $post, stri
     ];
 }
 
+/** One more ID than requested establishes whether another page exists. */
+function ll_tools_rest_automation_translation_catalog_ids(string $catalog, int $wordset_id, int $after, int $limit): array {
+    global $wpdb;
+    if ($catalog === 'lessons') {
+        $args = ll_tools_rest_automation_translation_lesson_query_args($wordset_id);
+        if (!$args) {
+            return [];
+        }
+        // Reuse the full catalog's post types, status and membership rules.
+        // Restrict the cursor to this query, including during nested filters.
+        $query = new WP_Query();
+        $cursor = static function ($where, $current) use ($wpdb, $query, $after) {
+            return $current === $query ? $where . $wpdb->prepare(" AND {$wpdb->posts}.ID > %d", $after) : $where;
+        };
+        add_filter('posts_where', $cursor, 10, 2);
+        try {
+            $ids = $query->query(array_merge($args, [
+                'fields' => 'ids', 'orderby' => 'ID', 'posts_per_page' => $limit + 1,
+                'no_found_rows' => true, 'cache_results' => false, 'ignore_sticky_posts' => true,
+            ]));
+        } finally {
+            remove_filter('posts_where', $cursor, 10);
+        }
+    } else {
+        // Match translation_category_ids_for_wordset, including empty owned
+        // categories. EXISTS also deduplicates shared and multi-word categories
+        // without materializing all of the wordset's relationships in PHP.
+        $ids = $wpdb->get_col($wpdb->prepare(
+            "SELECT category.term_id FROM {$wpdb->term_taxonomy} category
+             WHERE category.taxonomy = 'word-category' AND category.term_id > %d
+               AND (EXISTS (
+                   SELECT 1 FROM {$wpdb->termmeta} owner
+                   WHERE owner.term_id = category.term_id AND owner.meta_key = %s AND owner.meta_value = %s
+               ) OR EXISTS (
+                   SELECT 1 FROM {$wpdb->term_relationships} cat_rel
+                   JOIN {$wpdb->posts} word ON word.ID = cat_rel.object_id
+                   JOIN {$wpdb->term_relationships} assigned ON assigned.object_id = word.ID
+                   JOIN {$wpdb->term_taxonomy} ws ON ws.term_taxonomy_id = assigned.term_taxonomy_id
+                   WHERE cat_rel.term_taxonomy_id = category.term_taxonomy_id
+                     AND word.post_type = 'words' AND word.post_status IN ('publish','future','draft','pending','private')
+                     AND ws.taxonomy = 'wordset' AND ws.term_id = %d
+               ))
+             ORDER BY category.term_id ASC LIMIT %d",
+            $after, LL_TOOLS_CATEGORY_WORDSET_OWNER_META_KEY, (string) $wordset_id, $wordset_id, $limit + 1
+        ));
+    }
+    return array_map('intval', $ids);
+}
+
+/** Shared metadata for the legacy full response and each independently usable page. */
+function ll_tools_rest_automation_translation_catalog_header(WP_Term $wordset_term, string $locale): array {
+    return [
+        'generated_at_gmt' => gmdate('c'),
+        'locale' => $locale,
+        'supported_fields' => ll_tools_rest_automation_translation_supported_fields(),
+        'wordset' => ll_tools_rest_automation_translation_term_payload($wordset_term, 'wordset', (int) $wordset_term->term_id, $locale),
+    ];
+}
+
+function ll_tools_rest_automation_translation_catalog_page(WP_REST_Request $request, WP_Term $wordset, string $locale) {
+    $catalog = $request->get_param('catalog');
+    $after = $request->get_param('after_id') ?? 0;
+    $limit = $request->get_param('per_page') ?? 50;
+    $valid_int = static fn($v): bool => (is_int($v) || is_string($v))
+        && preg_match('/^(0|[1-9][0-9]*)$/D', (string) $v) && (string) (int) $v === (string) $v;
+    if (!in_array($catalog, ['categories', 'lessons'], true) || !$valid_int($after)
+        || !$valid_int($limit) || (int) $limit < 1 || (int) $limit > 100) {
+        return ll_tools_rest_automation_error('ll_tools_rest_translation_invalid_page', __('Invalid request.', 'll-tools-text-domain'), 400);
+    }
+    $after = (int) $after;
+    $limit = (int) $limit;
+    $unavailable = static fn() => ll_tools_rest_automation_error('ll_tools_rest_translation_page_unavailable',
+        $catalog === 'lessons' ? __('Unable to read lessons for translation. Try again.', 'll-tools-text-domain')
+            : __('Could not load categories for this word set. Reload the page and try again.', 'll-tools-text-domain'), 503);
+    return ll_tools_with_complete_source_reads(static function () use ($catalog, $wordset, $locale, $after, $limit, $unavailable) {
+        $wordset_id = (int) $wordset->term_id;
+        $ids = ll_tools_rest_automation_translation_catalog_ids($catalog, $wordset_id, $after, $limit);
+        $more = count($ids) > $limit;
+        $ids = array_slice($ids, 0, $limit);
+        if ($ids && $catalog === 'categories') {
+            _prime_term_caches($ids, true);
+        } elseif ($ids) {
+            _prime_post_caches($ids, false, true);
+        }
+        $rows = [];
+        foreach ($ids as $id) {
+            if ($catalog === 'categories') {
+                $term = get_term($id, 'word-category');
+                if (!$term instanceof WP_Term) { return $unavailable(); }
+                $rows[] = ll_tools_rest_automation_translation_term_payload($term, 'category', $wordset_id, $locale);
+            } else {
+                $post = get_post($id);
+                if (!$post instanceof WP_Post) { return $unavailable(); }
+                $rows[] = ll_tools_rest_automation_translation_lesson_payload($post, $locale);
+            }
+        }
+        return ll_tools_rest_automation_translation_catalog_header($wordset, $locale) + [
+            $catalog => $rows,
+            'pagination' => [
+                'version' => 1, 'catalog' => $catalog, 'per_page' => $limit, 'after_id' => $after,
+                'has_more' => $more, 'next_after_id' => $more ? end($ids) : null,
+            ],
+        ];
+    }, $unavailable);
+}
+
 function ll_tools_rest_automation_wordset_translations_payload(WP_Term $wordset_term, string $locale): array {
     $wordset_id = (int) $wordset_term->term_id;
     $categories = [];
-    foreach (ll_tools_rest_automation_translation_category_ids_for_wordset($wordset_id) as $category_id) {
-        $term = get_term((int) $category_id, 'word-category');
-        if ($term instanceof WP_Term && !is_wp_error($term)) {
-            $categories[] = ll_tools_rest_automation_translation_term_payload($term, 'category', $wordset_id, $locale);
+    foreach (array_chunk(ll_tools_rest_automation_translation_category_ids_for_wordset($wordset_id), 100) as $category_ids) {
+        _prime_term_caches($category_ids, true);
+        foreach ($category_ids as $category_id) {
+            $term = get_term((int) $category_id, 'word-category');
+            if ($term instanceof WP_Term && !is_wp_error($term)) {
+                $categories[] = ll_tools_rest_automation_translation_term_payload($term, 'category', $wordset_id, $locale);
+            }
         }
     }
 
@@ -8355,11 +8619,7 @@ function ll_tools_rest_automation_wordset_translations_payload(WP_Term $wordset_
         return strnatcasecmp((string) ($left['display_title'] ?? $left['title'] ?? ''), (string) ($right['display_title'] ?? $right['title'] ?? ''));
     });
 
-    return [
-        'generated_at_gmt' => gmdate('c'),
-        'locale' => $locale,
-        'supported_fields' => ll_tools_rest_automation_translation_supported_fields(),
-        'wordset' => ll_tools_rest_automation_translation_term_payload($wordset_term, 'wordset', $wordset_id, $locale),
+    return ll_tools_rest_automation_translation_catalog_header($wordset_term, $locale) + [
         'categories' => $categories,
         'lessons' => $lessons,
     ];
@@ -8374,6 +8634,9 @@ function ll_tools_rest_automation_wordset_translations(WP_REST_Request $request)
     $locale = ll_tools_rest_automation_translation_locale_from_request($request);
     $method = strtoupper((string) $request->get_method());
     if ($method === 'GET') {
+        if ($request->has_param('catalog') || $request->has_param('after_id') || $request->has_param('per_page')) {
+            return rest_ensure_response(ll_tools_rest_automation_translation_catalog_page($request, $wordset_term, $locale));
+        }
         return rest_ensure_response(ll_tools_rest_automation_wordset_translations_payload($wordset_term, $locale));
     }
 
@@ -8394,9 +8657,19 @@ function ll_tools_rest_automation_wordset_translations(WP_REST_Request $request)
         );
     }
 
+    if (count($items) > 100) {
+        return ll_tools_rest_automation_error(
+            'll_tools_rest_translation_item_limit',
+            __('Send no more than 100 translation items per request.', 'll-tools-text-domain'),
+            400
+        );
+    }
+
     $dry_run = (bool) rest_sanitize_boolean($request->get_param('dry_run'));
     $resolved_items = [];
     $errors = [];
+    $lookup_context = [];
+    $resolution_status = 400;
     foreach ($items as $index => $item) {
         $entity_type = ll_tools_rest_automation_normalize_translation_entity_type($item['type'] ?? ($item['entity_type'] ?? ($item['object_type'] ?? '')));
         if ($entity_type === '') {
@@ -8450,8 +8723,12 @@ function ll_tools_rest_automation_wordset_translations(WP_REST_Request $request)
             continue;
         }
 
-        $post = ll_tools_rest_automation_translation_resolve_lesson($wordset_term, $item);
+        $post = ll_tools_rest_automation_translation_resolve_lesson($wordset_term, $item, $lookup_context);
         if (is_wp_error($post)) {
+            $error_data = $post->get_error_data();
+            if (is_array($error_data) && (int) ($error_data['status'] ?? 0) >= 500) {
+                $resolution_status = 503;
+            }
             $errors[] = [
                 'index' => (int) $index,
                 'type' => 'lesson',
@@ -8475,7 +8752,7 @@ function ll_tools_rest_automation_wordset_translations(WP_REST_Request $request)
             'll_tools_rest_translation_invalid_items',
             __('One or more translation items could not be applied.', 'll-tools-text-domain'),
             [
-                'status' => 400,
+                'status' => $resolution_status,
                 'errors' => $errors,
             ]
         );
@@ -8493,7 +8770,8 @@ function ll_tools_rest_automation_wordset_translations(WP_REST_Request $request)
             $dry_run
         );
         $changed = !empty($result['changed']);
-        if ($changed && !$dry_run) {
+        // A lost readback can follow a successful write. An identical retry may be a no-op.
+        if (!$dry_run && ($changed || !empty($result['write_attempted']))) {
             if ($resolved['entity_type'] === 'category') {
                 $changed_category_ids[] = (int) $resolved['object_id'];
             } elseif ($resolved['entity_type'] === 'lesson') {
@@ -8507,6 +8785,7 @@ function ll_tools_rest_automation_wordset_translations(WP_REST_Request $request)
             'object_type' => (string) $resolved['object_type'],
             'object_id' => (int) $resolved['object_id'],
             'label' => (string) $resolved['label'],
+            'confirmed' => !empty($result['confirmed']),
             'changed' => $changed,
             'updates' => (array) $resolved['updates'],
             'before' => (array) ($result['before'] ?? []),
@@ -8529,7 +8808,7 @@ function ll_tools_rest_automation_wordset_translations(WP_REST_Request $request)
         }
     }
 
-    return rest_ensure_response([
+    $summary = [
         'generated_at_gmt' => gmdate('c'),
         'dry_run' => $dry_run,
         'changed' => !empty(array_filter($results, static function (array $result): bool {
@@ -8539,8 +8818,15 @@ function ll_tools_rest_automation_wordset_translations(WP_REST_Request $request)
             return !empty($result['changed']);
         })),
         'results' => $results,
-        'after' => ll_tools_rest_automation_wordset_translations_payload($wordset_term, $locale),
-    ]);
+    ];
+    if (in_array(false, array_column($results, 'confirmed'), true)) {
+        return new WP_Error('ll_tools_rest_translation_write_unconfirmed',
+            __('One or more translation items could not be applied.', 'll-tools-text-domain'),
+            ['status' => 503] + $summary);
+    }
+    $summary['after'] = $request->has_param('include_after') && !rest_sanitize_boolean($request->get_param('include_after'))
+        ? null : ll_tools_rest_automation_wordset_translations_payload($wordset_term, $locale);
+    return rest_ensure_response($summary);
 }
 
 function ll_tools_rest_automation_wordset_profile(WP_REST_Request $request) {
@@ -9527,7 +9813,10 @@ function ll_tools_rest_automation_review_notes(WP_REST_Request $request) {
             );
         }
 
-        $saved_note = ll_tools_set_internal_review_note($object_id, (string) $note_param);
+        $saved_note = ll_tools_set_internal_review_note($object_id, (string) $note_param, $saved);
+        if (!$saved) {
+            return ll_tools_rest_automation_error('ll_tools_rest_review_note_write_failed', __('Unable to save the review note.', 'll-tools-text-domain'), 503);
+        }
         return rest_ensure_response([
             'wordset' => [
                 'id' => $wordset_id,

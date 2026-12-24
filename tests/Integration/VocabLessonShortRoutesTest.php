@@ -6,6 +6,7 @@ final class VocabLessonShortRoutesTest extends LL_Tools_TestCase
     private array $getBefore;
     private array $postBefore;
     private array $serverBefore;
+    private WP_Rewrite $rewriteBefore;
 
     protected function setUp(): void
     {
@@ -13,6 +14,10 @@ final class VocabLessonShortRoutesTest extends LL_Tools_TestCase
         $this->getBefore = $_GET;
         $this->postBefore = $_POST;
         $this->serverBefore = $_SERVER;
+        $this->rewriteBefore = clone $GLOBALS['wp_rewrite'];
+        update_option('permalink_structure', '/%postname%/');
+        $GLOBALS['wp_rewrite']->init();
+        update_option('rewrite_rules', ll_tools_content_route_rules());
     }
 
     protected function tearDown(): void
@@ -20,6 +25,7 @@ final class VocabLessonShortRoutesTest extends LL_Tools_TestCase
         $_GET = $this->getBefore;
         $_POST = $this->postBefore;
         $_SERVER = $this->serverBefore;
+        $GLOBALS['wp_rewrite'] = $this->rewriteBefore;
         unset($GLOBALS['ll_tools_vocab_lesson_request']);
         parent::tearDown();
     }
@@ -293,7 +299,7 @@ final class VocabLessonShortRoutesTest extends LL_Tools_TestCase
     private function installLessonRewrite(WP_Term $wordset): void
     {
         update_option('permalink_structure', '/%postname%/');
-        update_option('rewrite_rules', [
+        update_option('rewrite_rules', ll_tools_content_route_rules() + [
             '^' . preg_quote($wordset->slug, '/') . '/([^/]+)/?$' =>
                 'index.php?ll_vocab_lesson_wordset=' . $wordset->slug . '&ll_vocab_lesson_category=$matches[1]',
         ]);

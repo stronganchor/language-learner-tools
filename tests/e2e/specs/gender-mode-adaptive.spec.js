@@ -798,10 +798,15 @@ test('level-one requires three correct answers before a word is marked complete'
   const result = await page.evaluate(async () => {
     const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     const Gender = window.LLFlashcards.Modes.Gender;
+    window.llToolsFlashcardsMessages = {
+      genderProgressTitle: 'Cinsiyet', genderProgressLevel1: 'Seviye 1', genderProgressLevel2: 'Seviye 2'
+    };
     Gender.initialize();
 
     const intro = Gender.selectTargetWord();
     const progress = [window.readGenderProgress()];
+    const progressLabel = () => document.querySelector('#ll-tools-learning-progress [role="progressbar"]').getAttribute('aria-label');
+    const initialLabel = progressLabel();
     Gender.handlePostSelection(intro, { startQuizRound: function () {} });
     let one = null;
     for (let i = 0; i < 240; i++) {
@@ -850,7 +855,7 @@ test('level-one requires three correct answers before a word is marked complete'
     const nextProgress = window.readGenderProgress();
 
     return {
-      progress, nextDifficulty, nextId: next.id, nextProgress,
+      progress, nextDifficulty, nextId: next.id, nextProgress, initialLabel, nextLabel: progressLabel(),
       firstCompleted: !!first.completed,
       secondCompleted: !!second.completed,
       thirdCompleted: !!third.completed
@@ -864,6 +869,8 @@ test('level-one requires three correct answers before a word is marked complete'
   expect(result.firstCompleted).toBe(false);
   expect(result.secondCompleted).toBe(false);
   expect(result.thirdCompleted).toBe(true);
+  expect(result.initialLabel).toBe('Cinsiyet · Seviye 1');
+  expect(result.nextLabel).toBe('Cinsiyet · Seviye 2');
   expect(result.nextDifficulty).toBe(2);
   expect(result.nextId).toBe(791);
   expect(result.nextProgress).toEqual([0, 1, '0%']);

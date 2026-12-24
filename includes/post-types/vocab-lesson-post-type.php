@@ -31,7 +31,7 @@ function ll_tools_register_vocab_lesson_post_type() {
         'exclude_from_search' => true,
         'has_archive'         => false,
         'show_in_rest'        => false,
-        'rewrite'             => false, // Custom rewrite rules handle /{wordset}/{category}.
+        'rewrite'             => false, // Custom rewrite rules handle /wordsets/{wordset}/lessons/{category} (content-routes.php).
         'query_var'           => 'll_vocab_lesson',
         'capability_type'     => 'post',
         'map_meta_cap'        => true,

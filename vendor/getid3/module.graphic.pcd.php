@@ -14,10 +14,10 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
-class getid3_pcd extends getid3_handler
+class LLTools_getid3_pcd extends LLTools_getid3_handler
 {
 	public $ExtractData = 0;
 
@@ -62,7 +62,7 @@ class getid3_pcd extends getid3_handler
 			//$PCD_levels[5] = array(3072, 2048,    ??); // BASE*16 - encrypted with Kodak-proprietary compression/encryption
 			//$PCD_levels[6] = array(6144, 4096,    ??); // BASE*64 - encrypted with Kodak-proprietary compression/encryption; PhotoCD-Pro only
 
-			list($PCD_width, $PCD_height, $PCD_dataOffset) = $PCD_levels[3];
+			[$PCD_width, $PCD_height, $PCD_dataOffset] = $PCD_levels[3];
 
 			$this->fseek($info['avdataoffset'] + $PCD_dataOffset);
 

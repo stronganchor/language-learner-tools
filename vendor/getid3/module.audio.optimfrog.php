@@ -14,12 +14,12 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
-getid3_lib::IncludeDependency(GETID3_INCLUDEPATH.'module.audio-video.riff.php', __FILE__, true);
+LLTools_getid3_lib::IncludeDependency(LLTools_GETID3_INCLUDEPATH.'module.audio-video.riff.php', __FILE__, true);
 
-class getid3_optimfrog extends getid3_handler
+class LLTools_getid3_optimfrog extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -44,7 +44,7 @@ class getid3_optimfrog extends getid3_handler
 
 		}
 
-		$this->error('Expecting "*RIFF" or "OFR " at offset '.$info['avdataoffset'].', found "'.getid3_lib::PrintHexBytes($OFRheader).'"');
+		$this->error('Expecting "*RIFF" or "OFR " at offset '.$info['avdataoffset'].', found "'.LLTools_getid3_lib::PrintHexBytes($OFRheader).'"');
 		unset($info['fileformat']);
 		return false;
 	}
@@ -60,12 +60,12 @@ class getid3_optimfrog extends getid3_handler
 		$OptimFROGheaderData = $this->fread(45);
 		$info['avdataoffset'] = 45;
 
-		$OptimFROGencoderVersion_raw   = getid3_lib::LittleEndian2Int(substr($OptimFROGheaderData, 0, 1));
+		$OptimFROGencoderVersion_raw   = LLTools_getid3_lib::LittleEndian2Int(substr($OptimFROGheaderData, 0, 1));
 		$OptimFROGencoderVersion_major = floor($OptimFROGencoderVersion_raw / 10);
 		$OptimFROGencoderVersion_minor = $OptimFROGencoderVersion_raw - ($OptimFROGencoderVersion_major * 10);
 		$RIFFdata                = substr($OptimFROGheaderData, 1, 44);
-		$OrignalRIFFheaderSize   = getid3_lib::LittleEndian2Int(substr($RIFFdata,  4, 4)) +  8;
-		$OrignalRIFFdataSize     = getid3_lib::LittleEndian2Int(substr($RIFFdata, 40, 4)) + 44;
+		$OrignalRIFFheaderSize   = LLTools_getid3_lib::LittleEndian2Int(substr($RIFFdata,  4, 4)) +  8;
+		$OrignalRIFFdataSize     = LLTools_getid3_lib::LittleEndian2Int(substr($RIFFdata, 40, 4)) + 44;
 
 		if ($OrignalRIFFheaderSize > $OrignalRIFFdataSize) {
 			$info['avdataend'] -= ($OrignalRIFFheaderSize - $OrignalRIFFdataSize);
@@ -78,11 +78,11 @@ class getid3_optimfrog extends getid3_handler
 		// to skip over the data chunk
 		$RIFFdata = substr($RIFFdata, 0, 36).substr($RIFFdata, 44).substr($RIFFdata, 36, 8);
 
-		$getid3_temp = new getID3();
+		$getid3_temp = new LLTools_getID3();
 		$getid3_temp->openfile($this->getid3->filename, $this->getid3->info['filesize'], $this->getid3->fp);
 		$getid3_temp->info['avdataoffset'] = $info['avdataoffset'];
 		$getid3_temp->info['avdataend']    = $info['avdataend'];
-		$getid3_riff = new getid3_riff($getid3_temp);
+		$getid3_riff = new LLTools_getid3_riff($getid3_temp);
 		$getid3_riff->ParseRIFFdata($RIFFdata);
 		$info['riff'] = $getid3_temp->info['riff'];
 
@@ -112,7 +112,7 @@ class getid3_optimfrog extends getid3_handler
 			$BlockData   = $this->fread(8);
 			$offset      = 8;
 			$BlockName   =                  substr($BlockData, 0, 4);
-			$BlockSize   = getid3_lib::LittleEndian2Int(substr($BlockData, 4, 4));
+			$BlockSize   = LLTools_getid3_lib::LittleEndian2Int(substr($BlockData, 4, 4));
 
 			if ($BlockName == 'OFRX') {
 				$BlockName = 'OFR ';
@@ -142,25 +142,25 @@ class getid3_optimfrog extends getid3_handler
 					}
 					$BlockData .= $this->fread($BlockSize);
 
-					$thisfile_ofr_thisblock['total_samples']      = getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 6));
+					$thisfile_ofr_thisblock['total_samples']      = LLTools_getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 6));
 					$offset += 6;
-					$thisfile_ofr_thisblock['raw']['sample_type'] = getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 1));
+					$thisfile_ofr_thisblock['raw']['sample_type'] = LLTools_getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 1));
 					$thisfile_ofr_thisblock['sample_type']        = $this->OptimFROGsampleTypeLookup($thisfile_ofr_thisblock['raw']['sample_type']);
 					$offset += 1;
-					$thisfile_ofr_thisblock['channel_config']     = getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 1));
+					$thisfile_ofr_thisblock['channel_config']     = LLTools_getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 1));
 					$thisfile_ofr_thisblock['channels']           = $thisfile_ofr_thisblock['channel_config'];
 					$offset += 1;
-					$thisfile_ofr_thisblock['sample_rate']        = getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 4));
+					$thisfile_ofr_thisblock['sample_rate']        = LLTools_getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 4));
 					$offset += 4;
 
 					if ($BlockSize > 12) {
 
 						// OFR 4.504b or higher
 						$thisfile_ofr_thisblock['channels']           = $this->OptimFROGchannelConfigNumChannelsLookup($thisfile_ofr_thisblock['channel_config']);
-						$thisfile_ofr_thisblock['raw']['encoder_id']  = getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 2));
+						$thisfile_ofr_thisblock['raw']['encoder_id']  = LLTools_getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 2));
 						$thisfile_ofr_thisblock['encoder']            = $this->OptimFROGencoderNameLookup($thisfile_ofr_thisblock['raw']['encoder_id']);
 						$offset += 2;
-						$thisfile_ofr_thisblock['raw']['compression'] = getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 1));
+						$thisfile_ofr_thisblock['raw']['compression'] = LLTools_getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 1));
 						$thisfile_ofr_thisblock['compression']        = $this->OptimFROGcompressionLookup($thisfile_ofr_thisblock['raw']['compression']);
 						$thisfile_ofr_thisblock['speedup']            = $this->OptimFROGspeedupLookup($thisfile_ofr_thisblock['raw']['compression']);
 						$offset += 1;
@@ -169,7 +169,7 @@ class getid3_optimfrog extends getid3_handler
 						$info['audio']['encoder_options'] = '--mode '.$thisfile_ofr_thisblock['compression'];
 
 						if ((($thisfile_ofr_thisblock['raw']['encoder_id'] & 0xF0) >> 4) == 7) { // v4.507
-							if (strtolower(getid3_lib::fileextension($info['filename'])) == 'ofs') {
+							if (strtolower(LLTools_getid3_lib::fileextension($info['filename'])) == 'ofs') {
 								// OptimFROG DualStream format is lossy, but as of v4.507 there is no way to tell the difference
 								// between lossless and lossy other than the file extension.
 								$info['audio']['dataformat']   = 'ofs';
@@ -200,24 +200,24 @@ class getid3_optimfrog extends getid3_handler
 					$BlockData .= $this->fread(14);
 					$this->fseek($BlockSize - 14, SEEK_CUR);
 
-					$COMPdata['crc_32']                       = getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 4));
+					$COMPdata['crc_32']                       = LLTools_getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 4));
 					$offset += 4;
-					$COMPdata['sample_count']                 = getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 4));
+					$COMPdata['sample_count']                 = LLTools_getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 4));
 					$offset += 4;
-					$COMPdata['raw']['sample_type']           = getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 1));
+					$COMPdata['raw']['sample_type']           = LLTools_getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 1));
 					$COMPdata['sample_type']                  = $this->OptimFROGsampleTypeLookup($COMPdata['raw']['sample_type']);
 					$offset += 1;
-					$COMPdata['raw']['channel_configuration'] = getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 1));
+					$COMPdata['raw']['channel_configuration'] = LLTools_getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 1));
 					$COMPdata['channel_configuration']        = $this->OptimFROGchannelConfigurationLookup($COMPdata['raw']['channel_configuration']);
 					$offset += 1;
-					$COMPdata['raw']['algorithm_id']          = getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 2));
+					$COMPdata['raw']['algorithm_id']          = LLTools_getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 2));
 					//$COMPdata['algorithm']                    = OptimFROGalgorithmNameLookup($COMPdata['raw']['algorithm_id']);
 					$offset += 2;
 
 					if ($info['ofr']['OFR ']['size'] > 12) {
 
 						// OFR 4.504b or higher
-						$COMPdata['raw']['encoder_id']        = getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 2));
+						$COMPdata['raw']['encoder_id']        = LLTools_getid3_lib::LittleEndian2Int(substr($BlockData, $offset, 2));
 						$COMPdata['encoder']                  = $this->OptimFROGencoderNameLookup($COMPdata['raw']['encoder_id']);
 						$offset += 2;
 
@@ -277,7 +277,7 @@ class getid3_optimfrog extends getid3_handler
 					if ($BlockSize == 16) {
 
 						$thisfile_ofr_thisblock['md5_binary'] = $this->fread($BlockSize);
-						$thisfile_ofr_thisblock['md5_string'] = getid3_lib::PrintHexBytes($thisfile_ofr_thisblock['md5_binary'], true, false, false);
+						$thisfile_ofr_thisblock['md5_string'] = LLTools_getid3_lib::PrintHexBytes($thisfile_ofr_thisblock['md5_binary'], true, false, false);
 						$info['md5_data_source'] = $thisfile_ofr_thisblock['md5_string'];
 
 					} else {
@@ -310,11 +310,11 @@ class getid3_optimfrog extends getid3_handler
 		// to skip over the data chunk
 		$RIFFdata = substr($RIFFdata, 0, 36).substr($RIFFdata, 44).substr($RIFFdata, 36, 8);
 
-		$getid3_temp = new getID3();
+		$getid3_temp = new LLTools_getID3();
 		$getid3_temp->openfile($this->getid3->filename, $this->getid3->info['filesize'], $this->getid3->fp);
 		$getid3_temp->info['avdataoffset'] = $info['avdataoffset'];
 		$getid3_temp->info['avdataend']    = $info['avdataend'];
-		$getid3_riff = new getid3_riff($getid3_temp);
+		$getid3_riff = new LLTools_getid3_riff($getid3_temp);
 		$getid3_riff->ParseRIFFdata($RIFFdata);
 		$info['riff'] = $getid3_temp->info['riff'];
 

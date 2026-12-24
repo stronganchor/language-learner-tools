@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_szip extends getid3_handler
+class LLTools_getid3_szip extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -29,12 +29,12 @@ class getid3_szip extends getid3_handler
 		$this->fseek($info['avdataoffset']);
 		$SZIPHeader = $this->fread(6);
 		if (substr($SZIPHeader, 0, 4) != "SZ\x0A\x04") {
-			$this->error('Expecting "53 5A 0A 04" at offset '.$info['avdataoffset'].', found "'.getid3_lib::PrintHexBytes(substr($SZIPHeader, 0, 4)).'"');
+			$this->error('Expecting "53 5A 0A 04" at offset '.$info['avdataoffset'].', found "'.LLTools_getid3_lib::PrintHexBytes(substr($SZIPHeader, 0, 4)).'"');
 			return false;
 		}
 		$info['fileformat']            = 'szip';
-		$info['szip']['major_version'] = getid3_lib::BigEndian2Int(substr($SZIPHeader, 4, 1));
-		$info['szip']['minor_version'] = getid3_lib::BigEndian2Int(substr($SZIPHeader, 5, 1));
+		$info['szip']['major_version'] = LLTools_getid3_lib::BigEndian2Int(substr($SZIPHeader, 4, 1));
+		$info['szip']['minor_version'] = LLTools_getid3_lib::BigEndian2Int(substr($SZIPHeader, 5, 1));
 		$this->error('SZIP parsing not enabled in this version of getID3() ['.$this->getid3->version().']');
 		return false;
 
@@ -49,7 +49,7 @@ class getid3_szip extends getid3_handler
 					break;
 
 				case 'BH':
-					$BHheaderbytes  = getid3_lib::BigEndian2Int($this->fread(3));
+					$BHheaderbytes  = LLTools_getid3_lib::BigEndian2Int($this->fread(3));
 					$BHheaderdata   = $this->fread($BHheaderbytes);
 					$BHheaderoffset = 0;
 					while (strpos($BHheaderdata, "\x00", $BHheaderoffset) > 0) {
@@ -71,19 +71,19 @@ class getid3_szip extends getid3_handler
 						$BHdataArray['group'] = substr($BHheaderdata, $BHheaderoffset, strcspn($BHheaderdata, "\x00"));
 						$BHheaderoffset += (strlen($BHdataArray['group']) + 1);
 
-						$BHdataArray['filelength'] = getid3_lib::BigEndian2Int(substr($BHheaderdata, $BHheaderoffset, 3));
+						$BHdataArray['filelength'] = LLTools_getid3_lib::BigEndian2Int(substr($BHheaderdata, $BHheaderoffset, 3));
 						$BHheaderoffset += 3;
 
-						$BHdataArray['access_flags'] = getid3_lib::BigEndian2Int(substr($BHheaderdata, $BHheaderoffset, 2));
+						$BHdataArray['access_flags'] = LLTools_getid3_lib::BigEndian2Int(substr($BHheaderdata, $BHheaderoffset, 2));
 						$BHheaderoffset += 2;
 
-						$BHdataArray['creation_time'] = getid3_lib::BigEndian2Int(substr($BHheaderdata, $BHheaderoffset, 4));
+						$BHdataArray['creation_time'] = LLTools_getid3_lib::BigEndian2Int(substr($BHheaderdata, $BHheaderoffset, 4));
 						$BHheaderoffset += 4;
 
-						$BHdataArray['modification_time'] = getid3_lib::BigEndian2Int(substr($BHheaderdata, $BHheaderoffset, 4));
+						$BHdataArray['modification_time'] = LLTools_getid3_lib::BigEndian2Int(substr($BHheaderdata, $BHheaderoffset, 4));
 						$BHheaderoffset += 4;
 
-						$BHdataArray['access_time'] = getid3_lib::BigEndian2Int(substr($BHheaderdata, $BHheaderoffset, 4));
+						$BHdataArray['access_time'] = LLTools_getid3_lib::BigEndian2Int(substr($BHheaderdata, $BHheaderoffset, 4));
 						$BHheaderoffset += 4;
 
 						$info['szip']['BH'][] = $BHdataArray;

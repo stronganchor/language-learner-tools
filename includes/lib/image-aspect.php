@@ -1,6 +1,8 @@
 <?php
 if (!defined('WPINC')) { die; }
 
+require_once __DIR__ . '/complete-source-reads.php';
+
 if (!defined('LL_TOOLS_CATEGORY_CANONICAL_ASPECT_META_KEY')) {
     define('LL_TOOLS_CATEGORY_CANONICAL_ASPECT_META_KEY', 'll_category_canonical_aspect_ratio');
 }
@@ -278,10 +280,12 @@ function ll_tools_get_attachment_aspect_data($attachment_id): array {
  * @param array $args {
  *     @type string[] $post_statuses
  *     @type bool     $include_word_images
+ *     @type bool     $use_transient_cache Persist/read this derived cache. Default true.
  * }
  * @return array<int,array<string,mixed>>
  */
-function ll_tools_collect_category_attachment_usage($category_id, array $args = []): array {
+function ll_tools_collect_category_attachment_usage($category_id, array $args = [], ?bool &$complete = null): array {
+    $complete = true;
     $category_id = (int) $category_id;
     if ($category_id <= 0) {
         return [];
@@ -290,6 +294,7 @@ function ll_tools_collect_category_attachment_usage($category_id, array $args = 
     $defaults = [
         'post_statuses' => ['publish'],
         'include_word_images' => true,
+        'use_transient_cache' => true,
     ];
     $args = array_merge($defaults, $args);
 
@@ -299,7 +304,14 @@ function ll_tools_collect_category_attachment_usage($category_id, array $args = 
     }
 
     $include_word_images = !empty($args['include_word_images']);
-    $cache_version = ll_tools_get_category_aspect_cache_version($category_id);
+    $cache_version = ll_tools_with_complete_source_reads(
+        static fn() => ll_tools_get_category_aspect_cache_version($category_id),
+        'll_tools_aspect_source_read_error'
+    );
+    if (is_wp_error($cache_version)) {
+        $complete = false;
+        return [];
+    }
 
     $cache_key = 'll_tools_aspect_usage_' . $category_id . '_' . md5(wp_json_encode([
         'cache_version' => $cache_version,
@@ -313,7 +325,7 @@ function ll_tools_collect_category_attachment_usage($category_id, array $args = 
     }
 
     $cached = wp_cache_get($cache_key, 'll_tools');
-    if ($cached === false) {
+    if ($cached === false && !empty($args['use_transient_cache'])) {
         $cached = get_transient($cache_key);
     }
     if (is_array($cached)) {
@@ -321,6 +333,47 @@ function ll_tools_collect_category_attachment_usage($category_id, array $args = 
         return $cached;
     }
 
+    $usage = ll_tools_with_complete_source_reads(
+        static fn() => ll_tools_build_category_attachment_usage($category_id, $post_statuses, $include_word_images),
+        'll_tools_aspect_source_read_error'
+    );
+    if (is_wp_error($usage)) {
+        $complete = false;
+        return [];
+    }
+
+    wp_cache_set($cache_key, $usage, 'll_tools', 10 * MINUTE_IN_SECONDS);
+    if (!empty($args['use_transient_cache']) && (bool) apply_filters(
+        'll_tools_category_aspect_persist_transient',
+        true,
+        'usage',
+        $cache_key,
+        $category_id
+    )) {
+        set_transient($cache_key, $usage, 10 * MINUTE_IN_SECONDS);
+    }
+    $request_cache[$cache_key] = $usage;
+    return $usage;
+}
+
+/** Internal failure marker; callers expose no partial derived snapshot. */
+function ll_tools_aspect_source_read_error(): WP_Error {
+    global $wpdb;
+    if ($wpdb->last_error === '') {
+        $wpdb->last_error = 'Incomplete category image aspect source read.';
+    }
+    return new WP_Error('ll_tools_aspect_source_read_failed');
+}
+
+/** Preserve public getters/filters while bounding each post and metadata prime. */
+function ll_tools_aspect_prime_post_caches(array $ids): void {
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0)));
+    foreach (array_chunk($ids, 100) as $batch) {
+        _prime_post_caches($batch, false, true);
+    }
+}
+
+function ll_tools_build_category_attachment_usage(int $category_id, array $post_statuses, bool $include_word_images): array {
     $usage = [];
 
     $word_ids = get_posts([
@@ -341,6 +394,7 @@ function ll_tools_collect_category_attachment_usage($category_id, array $args = 
         ]],
     ]);
 
+    ll_tools_aspect_prime_post_caches((array) $word_ids);
     foreach ((array) $word_ids as $word_id) {
         $word_id = (int) $word_id;
         if ($word_id <= 0) {
@@ -379,6 +433,7 @@ function ll_tools_collect_category_attachment_usage($category_id, array $args = 
             ]],
         ]);
 
+        ll_tools_aspect_prime_post_caches((array) $word_image_ids);
         foreach ((array) $word_image_ids as $word_image_id) {
             $word_image_id = (int) $word_image_id;
             if ($word_image_id <= 0) {
@@ -408,17 +463,6 @@ function ll_tools_collect_category_attachment_usage($category_id, array $args = 
         })));
     }
 
-    wp_cache_set($cache_key, $usage, 'll_tools', 10 * MINUTE_IN_SECONDS);
-    if ((bool) apply_filters(
-        'll_tools_category_aspect_persist_transient',
-        true,
-        'usage',
-        $cache_key,
-        $category_id
-    )) {
-        set_transient($cache_key, $usage, 10 * MINUTE_IN_SECONDS);
-    }
-    $request_cache[$cache_key] = $usage;
     return $usage;
 }
 
@@ -430,10 +474,12 @@ function ll_tools_collect_category_attachment_usage($category_id, array $args = 
  *     @type string[] $post_statuses
  *     @type bool     $include_word_images
  *     @type string   $canonical_ratio_key Override canonical ratio for this read.
+ *     @type bool     $use_transient_cache Persist/read this derived cache. Default true.
  * }
  * @return array<string,mixed>
  */
-function ll_tools_get_category_image_aspect_stats($category_id, array $args = []): array {
+function ll_tools_get_category_image_aspect_stats($category_id, array $args = [], ?bool &$complete = null): array {
+    $complete = true;
     $category_id = (int) $category_id;
     if ($category_id <= 0) {
         return [
@@ -453,6 +499,7 @@ function ll_tools_get_category_image_aspect_stats($category_id, array $args = []
         'post_statuses' => ['publish'],
         'include_word_images' => true,
         'canonical_ratio_key' => '',
+        'use_transient_cache' => true,
     ];
     $args = array_merge($defaults, $args);
 
@@ -467,7 +514,14 @@ function ll_tools_get_category_image_aspect_stats($category_id, array $args = []
     $forced_canonical_key = ($forced_width > 0 && $forced_height > 0)
         ? ll_tools_aspect_ratio_key_from_dimensions($forced_width, $forced_height)
         : '';
-    $cache_version = ll_tools_get_category_aspect_cache_version($category_id);
+    $cache_version = ll_tools_with_complete_source_reads(
+        static fn() => ll_tools_get_category_aspect_cache_version($category_id),
+        'll_tools_aspect_source_read_error'
+    );
+    if (is_wp_error($cache_version)) {
+        $complete = false;
+        return array_merge(ll_tools_get_category_image_aspect_stats(0), ['category_id' => $category_id]);
+    }
 
     $cache_key = 'll_tools_aspect_stats_' . $category_id . '_' . md5(wp_json_encode([
         'cache_version' => $cache_version,
@@ -482,7 +536,7 @@ function ll_tools_get_category_image_aspect_stats($category_id, array $args = []
     }
 
     $cached = wp_cache_get($cache_key, 'll_tools');
-    if ($cached === false) {
+    if ($cached === false && !empty($args['use_transient_cache'])) {
         $cached = get_transient($cache_key);
     }
     if (is_array($cached)) {
@@ -490,16 +544,46 @@ function ll_tools_get_category_image_aspect_stats($category_id, array $args = []
         return $cached;
     }
 
+    $result = ll_tools_with_complete_source_reads(
+        static fn() => ll_tools_build_category_image_aspect_stats($category_id, $post_statuses, $include_word_images, $forced_canonical_key, !empty($args['use_transient_cache'])),
+        'll_tools_aspect_source_read_error'
+    );
+    if (is_wp_error($result)) {
+        $complete = false;
+        return array_merge(ll_tools_get_category_image_aspect_stats(0), ['category_id' => $category_id]);
+    }
+
+    wp_cache_set($cache_key, $result, 'll_tools', 10 * MINUTE_IN_SECONDS);
+    if (!empty($args['use_transient_cache']) && (bool) apply_filters(
+        'll_tools_category_aspect_persist_transient',
+        true,
+        'stats',
+        $cache_key,
+        $category_id
+    )) {
+        set_transient($cache_key, $result, 10 * MINUTE_IN_SECONDS);
+    }
+    $request_cache[$cache_key] = $result;
+    return $result;
+}
+
+function ll_tools_build_category_image_aspect_stats(int $category_id, array $post_statuses, bool $include_word_images, string $forced_canonical_key, bool $use_transient_cache = true) {
+    $usage_complete = true;
     $usage = ll_tools_collect_category_attachment_usage($category_id, [
         'post_statuses' => $post_statuses,
         'include_word_images' => $include_word_images,
-    ]);
+        'use_transient_cache' => $use_transient_cache,
+    ], $usage_complete);
+    if (!$usage_complete) {
+        return ll_tools_aspect_source_read_error();
+    }
 
     $attachments = [];
     $ratios = [];
     $total_words = 0;
     $total_word_images = 0;
 
+    ll_tools_aspect_prime_post_caches(array_keys($usage));
     foreach ($usage as $attachment_id => $row) {
         $attachment_id = (int) $attachment_id;
         if ($attachment_id <= 0) {
@@ -646,17 +730,6 @@ function ll_tools_get_category_image_aspect_stats($category_id, array $args = []
         'total_word_images' => $total_word_images,
     ];
 
-    wp_cache_set($cache_key, $result, 'll_tools', 10 * MINUTE_IN_SECONDS);
-    if ((bool) apply_filters(
-        'll_tools_category_aspect_persist_transient',
-        true,
-        'stats',
-        $cache_key,
-        $category_id
-    )) {
-        set_transient($cache_key, $result, 10 * MINUTE_IN_SECONDS);
-    }
-    $request_cache[$cache_key] = $result;
     return $result;
 }
 
@@ -664,7 +737,8 @@ function ll_tools_get_category_image_aspect_stats($category_id, array $args = []
  * Aspect normalization only matters when images appear as answer options.
  * Prompt-only image categories can safely mix ratios without crop enforcement.
  */
-function ll_tools_category_requires_image_answer_aspect_normalization($category_id): bool {
+function ll_tools_category_requires_image_answer_aspect_normalization($category_id, ?bool &$complete = null): bool {
+    $complete = true;
     $category_id = (int) $category_id;
     if ($category_id <= 0) {
         return false;
@@ -672,7 +746,7 @@ function ll_tools_category_requires_image_answer_aspect_normalization($category_
 
     $option_type = '';
     if (function_exists('ll_tools_get_category_quiz_config')) {
-        $config = ll_tools_get_category_quiz_config($category_id);
+        $config = ll_tools_get_category_quiz_config($category_id, $complete);
         if (is_array($config)) {
             $option_type = sanitize_key((string) ($config['option_type'] ?? ''));
         }
@@ -709,19 +783,59 @@ function ll_tools_category_needs_aspect_normalization($category_id, array $args 
     return ($ratio_count > 1) && ($offending_count > 0);
 }
 
-/**
- * Category bucket used for safe cross-category mixing.
- */
-function ll_tools_get_category_aspect_bucket_key($category_id, array $args = []): string {
+/** Live configuration takes precedence over every detected-ratio snapshot. */
+function ll_tools_get_category_configured_aspect_bucket($category_id, array $args = [], ?bool &$complete = null): ?string {
+    global $wpdb;
+
+    $complete = true;
     $category_id = (int) $category_id;
     if ($category_id <= 0) {
         return '';
     }
-    if (!ll_tools_category_requires_image_answer_aspect_normalization($category_id)) {
+    $requires_images = ll_tools_category_requires_image_answer_aspect_normalization($category_id, $complete);
+    if (!$complete) {
+        ll_tools_aspect_source_read_error();
+        return '';
+    }
+    if (!$requires_images) {
         return 'no-image';
     }
 
-    $stats = ll_tools_get_category_image_aspect_stats($category_id, $args);
+    // Full statistics always prefer an explicit or saved canonical ratio,
+    // regardless of image usage. Bucket-only reads need no media scan for it.
+    [$width, $height] = ll_tools_aspect_ratio_dimensions_from_key((string) ($args['canonical_ratio_key'] ?? ''));
+    if ($width > 0 && $height > 0) {
+        return 'ratio:' . ll_tools_aspect_ratio_key_from_dimensions($width, $height);
+    }
+
+    $wpdb->last_error = '';
+    $stored_canonical = get_term_meta($category_id, LL_TOOLS_CATEGORY_CANONICAL_ASPECT_META_KEY, true);
+    if ($wpdb->last_error !== '') {
+        // Core may cache an empty metadata array after a failed SELECT. Do not
+        // turn that into a detected-ratio fallback or cache incomplete stats.
+        wp_cache_delete($category_id, 'term_meta');
+        $complete = false;
+        return '';
+    }
+    [$width, $height] = ll_tools_aspect_ratio_dimensions_from_key((string) $stored_canonical);
+    if ($width > 0 && $height > 0) {
+        return 'ratio:' . ll_tools_aspect_ratio_key_from_dimensions($width, $height);
+    }
+
+    return null;
+}
+
+/** Category bucket used for safe cross-category mixing. */
+function ll_tools_get_category_aspect_bucket_key($category_id, array $args = [], ?bool &$complete = null): string {
+    $configured = ll_tools_get_category_configured_aspect_bucket($category_id, $args, $complete);
+    if ($configured !== null) {
+        return $configured;
+    }
+
+    $stats = ll_tools_get_category_image_aspect_stats($category_id, $args, $complete);
+    if (!$complete) {
+        return '';
+    }
     $canonical_key = (string) (($stats['canonical']['key'] ?? '') ?: '');
 
     if ($canonical_key !== '') {
@@ -729,6 +843,115 @@ function ll_tools_get_category_aspect_bucket_key($category_id, array $args = [])
     }
 
     return 'no-image';
+}
+
+/** Authoritative version fence; never reuse the request-local epoch cache here. */
+function ll_tools_read_category_aspect_snapshot_versions(array $category_ids) {
+    global $wpdb;
+    $versions = [];
+    foreach (array_chunk($category_ids, 100) as $batch) {
+        $slots = implode(',', array_fill(0, count($batch), '%d'));
+        $wpdb->last_error = '';
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT term_id, MAX(CAST(meta_value AS UNSIGNED)) AS version FROM {$wpdb->termmeta}
+             WHERE meta_key = %s AND term_id IN ({$slots}) GROUP BY term_id",
+            array_merge([LL_TOOLS_CATEGORY_ASPECT_CACHE_VERSION_META_KEY], $batch)
+        ), ARRAY_A);
+        if ($wpdb->last_error !== '' || !is_array($rows)) { return ll_tools_aspect_source_read_error(); }
+        foreach ($batch as $id) { $versions[$id] = 1; }
+        foreach ($rows as $row) {
+            $id = (int) ($row['term_id'] ?? 0);
+            if (!array_key_exists($id, $versions) || !isset($row['version']) || !is_numeric($row['version'])) {
+                return ll_tools_aspect_source_read_error();
+            }
+            $versions[$id] = max(1, (int) $row['version']);
+        }
+    }
+    return $versions;
+}
+
+/**
+ * Share only detected ratio keys across equal catalog category sets/users.
+ * Visibility remains the caller's responsibility; no viewer rows or media IDs
+ * enter this compact ten-minute snapshot. Single-category/admin callers retain
+ * their original full-statistics cache behavior.
+ */
+function ll_tools_get_category_aspect_bucket_keys(array $category_ids, array $args = [], ?bool &$complete = null): array {
+    $complete = true;
+    $category_ids = array_values(array_unique(array_filter(array_map('intval', $category_ids), static fn($id) => $id > 0)));
+    sort($category_ids, SORT_NUMERIC);
+    $versions = ll_tools_read_category_aspect_snapshot_versions($category_ids);
+    if (is_wp_error($versions)) { $complete = false; return []; }
+    // A different request can advance durable versions after this request has
+    // cached term metadata. Never publish an old per-category stats cache under
+    // the new bulk signature. Refresh only mismatched metadata in bounded pages.
+    $synced = ll_tools_with_complete_source_reads(static function () use ($versions) {
+        $refresh = [];
+        foreach ($versions as $id => $version) {
+            if (ll_tools_get_category_aspect_cache_version($id) !== $version) {
+                wp_cache_delete($id, 'term_meta');
+                $refresh[] = $id;
+            }
+        }
+        foreach (array_chunk($refresh, 100) as $batch) { update_meta_cache('term', $batch); }
+        foreach ($versions as $id => $version) {
+            if (ll_tools_get_category_aspect_cache_version($id) !== $version) { return ll_tools_aspect_source_read_error(); }
+        }
+        return true;
+    }, 'll_tools_aspect_source_read_error');
+    if (is_wp_error($synced)) { $complete = false; return []; }
+    $buckets = [];
+    $detected_ids = [];
+    foreach ($category_ids as $id) {
+        $configured = ll_tools_get_category_configured_aspect_bucket($id, $args, $configured_complete);
+        if (!$configured_complete) { $complete = false; return []; }
+        if ($configured === null) { $detected_ids[] = $id; }
+        else { $buckets[$id] = $configured; }
+    }
+    if ($detected_ids === []) { return $buckets; }
+
+    $statuses = array_values(array_filter(array_map('sanitize_key', (array) ($args['post_statuses'] ?? ['publish']))));
+    $stats_args = [
+        'post_statuses' => $statuses ?: ['publish'],
+        'include_word_images' => !array_key_exists('include_word_images', $args) || !empty($args['include_word_images']),
+        'use_transient_cache' => false,
+    ];
+    $key = 'll_tools_aspect_detected_' . md5(wp_json_encode(['schema' => 1, 'versions' => $versions, 'args' => $stats_args]));
+    $ratios = ll_tools_with_complete_source_reads(static function () use ($key) {
+        $cached = wp_cache_get($key, 'll_tools');
+        return $cached === false ? get_transient($key) : $cached;
+    }, 'll_tools_aspect_source_read_error');
+    if (is_wp_error($ratios)) { $complete = false; return []; }
+    $valid = is_array($ratios);
+    foreach ($detected_ids as $id) {
+        $ratio = is_array($ratios) ? ($ratios[$id] ?? null) : null;
+        [$width, $height] = ll_tools_aspect_ratio_dimensions_from_key(is_string($ratio) ? $ratio : '');
+        $valid = $valid && is_string($ratio) && ($ratio === '' || ($width > 0 && $height > 0
+            && $ratio === ll_tools_aspect_ratio_key_from_dimensions($width, $height)));
+    }
+    if (!$valid) {
+        $ratios = [];
+        foreach ($detected_ids as $id) {
+            $stats = ll_tools_get_category_image_aspect_stats($id, $stats_args, $stats_complete);
+            if (!$stats_complete || !in_array($stats['canonical']['source'] ?? '', ['detected', 'none'], true)) {
+                $complete = false;
+                return [];
+            }
+            $ratios[$id] = (string) ($stats['canonical']['key'] ?? '');
+        }
+        if (ll_tools_read_category_aspect_snapshot_versions($category_ids) !== $versions) {
+            $complete = false;
+            return [];
+        }
+        wp_cache_set($key, $ratios, 'll_tools', 10 * MINUTE_IN_SECONDS);
+        // New aggregate context (category_id=0); blanket persistence vetoes
+        // continue to apply without changing existing stats/usage contexts.
+        if ((bool) apply_filters('ll_tools_category_aspect_persist_transient', true, 'detected_ratios', $key, 0)) {
+            set_transient($key, $ratios, 10 * MINUTE_IN_SECONDS);
+        }
+    }
+    foreach ($detected_ids as $id) { $buckets[$id] = $ratios[$id] !== '' ? 'ratio:' . $ratios[$id] : 'no-image'; }
+    return $buckets;
 }
 
 /**

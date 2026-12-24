@@ -16,6 +16,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
 
     /** @var array<string,mixed> */
     private $serverBackup = [];
+    private array $speakingFiles = [];
 
     protected function setUp(): void
     {
@@ -29,6 +30,9 @@ final class WordsetGamesTest extends LL_Tools_TestCase
 
     protected function tearDown(): void
     {
+        foreach ($this->speakingFiles as $file) {
+            wp_delete_file($file);
+        }
         $_GET = $this->getBackup;
         $_SERVER = $this->serverBackup;
         set_query_var('ll_wordset_view', null);
@@ -1515,12 +1519,9 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame('', trim($gamesLink->textContent));
         $this->assertSame(1, $mainXpath->query('.//*[local-name()="svg" and @aria-hidden="true"]', $gamesLink)->length);
         $this->assertSame(1, $mainXpath->query('following-sibling::*[1][self::details]', $gamesLink)->length);
-        $transition = $mainXpath->query('//template[@data-ll-wordset-games-transition-template]/*[@data-ll-wordset-games-transition]');
-        $this->assertSame(1, $transition->length);
-        $preview = $transition->item(0);
-        $this->assertSame('Games', trim($mainXpath->evaluate('string(.//h1)', $preview)));
-        $this->assertSame($expectedBack, $mainXpath->evaluate('string(.//a[@data-ll-wordset-games-home]/@href)', $preview));
-        $this->assertSame(0, $mainXpath->query('.//*[@data-ll-wordset-game-run-modal]', $preview)->length);
+        $this->assertStringNotContainsString('data-ll-wordset-games-transition-template', $mainHtml);
+        $this->assertStringNotContainsString('data-ll-wordset-games-catalog', $mainHtml);
+        $this->assertStringEndsWith('/js/wordset-pages.js', wp_scripts()->registered['ll-wordset-pages-js']->src);
         $this->assertStringContainsString(
             'href="' . esc_url(ll_tools_get_wordset_page_view_url($wordset, 'settings')),
             $mainHtml
@@ -1530,17 +1531,35 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             $mainHtml
         );
 
+        // A new document has a fresh script registry.
+        wp_deregister_script('ll-wordset-pages-js');
         set_query_var('ll_wordset_view', 'games');
-        $gamesHtml = ll_tools_render_wordset_page_content((int) $fixture['wordset_id']);
+        $dashboardReads = [];
+        $trackReads = static function ($value, $uid, $key) use (&$dashboardReads) {
+            if (in_array($key, [LL_TOOLS_USER_CATEGORY_META, LL_TOOLS_USER_RECOMMENDATION_QUEUE_META], true)) {
+                $dashboardReads[] = $key;
+            }
+            return $value;
+        };
+        add_filter('get_user_metadata', $trackReads, 10, 3);
+        try {
+            $gamesHtml = ll_tools_render_wordset_page_content((int) $fixture['wordset_id']);
+        } finally {
+            remove_filter('get_user_metadata', $trackReads, 10);
+        }
+        $this->assertSame([], $dashboardReads);
         $this->assertMatchesRegularExpression('~<dialog\b(?![^>]*\bopen\b)[^>]*data-ll-level-game-loading[^>]*>.*?'
             . '<a href="' . preg_quote(esc_url($expectedBack), '~') . '" data-ll-level-game-cancel>.*?</dialog>\s*'
             . '<script\b[^>]*data-ll-level-game-slugs="' . implode(',', ll_tools_wordset_level_game_slugs()) . '"[^>]*>.*?</script>'
             . '.*?data-ll-wordset-games-catalog~s', $gamesHtml);
         $this->assertStringContainsString('data-ajax-url="' . esc_url(admin_url('admin-ajax.php')) . '"', $gamesHtml);
         $this->assertStringNotContainsString('data-ll-level-game-slugs=', $mainHtml);
-        $this->assertStringNotContainsString('LLToolsGamesNavigation?.restoreScroll(root)', $mainHtml);
-        $this->assertStringContainsString('LLToolsGamesNavigation?.restoreScroll(root)', $gamesHtml);
-        $this->assertTrue(wp_script_is('ll-wordset-games-navigation', 'enqueued'));
+        $boot = wp_scripts()->registered['ll-wordset-pages-js'];
+        $this->assertStringEndsWith('/js/wordset-games-page.js', $boot->src);
+        $this->assertContains('ll-wordset-games-js', $boot->deps);
+        $this->assertNotContains('ll-tools-locale-sort', $boot->deps);
+        $this->assertNotContains('ll-tools-star-save', $boot->deps);
+        $this->assertFalse(wp_script_is('ll-wordset-games-navigation', 'enqueued'));
         $this->assertStringContainsString('data-ll-wordset-games-root', $gamesHtml);
         $this->assertStringContainsString('data-ll-wordset-game-run-modal', $gamesHtml);
         $this->assertStringContainsString('data-ll-wordset-games-back', $gamesHtml);
@@ -1557,14 +1576,10 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame($expectedBack, $gamesXpath->evaluate('string(//a[@data-ll-wordset-games-back]/@href)'));
         foreach (['space-shooter', 'bubble-pop', 'frog-pond', 'unscramble', 'line-up'] as $slug) {
             $pending = './/*[@data-game-slug="' . $slug . '" and @data-ll-wordset-game-pending and @aria-busy="true"]';
-            $this->assertSame(1, $mainXpath->query($pending, $preview)->length, $slug);
             $this->assertSame(1, $gamesXpath->query($pending . '//button[@disabled]')->length, $slug);
             $is_optional = in_array($slug, ['unscramble', 'line-up'], true);
-            $this->assertSame($is_optional, $mainXpath->evaluate('boolean(' . $pending . '/@hidden)', $preview), $slug);
             $this->assertSame($is_optional, $gamesXpath->evaluate('boolean(' . $pending . '/@hidden)'), $slug);
-            $previewTitle = trim($mainXpath->evaluate('string(' . $pending . '//h2)', $preview));
-            $this->assertNotSame('', $previewTitle, $slug);
-            $this->assertSame($previewTitle, trim($gamesXpath->evaluate('string(' . $pending . '//h2)')), $slug);
+            $this->assertNotSame('', trim($gamesXpath->evaluate('string(' . $pending . '//h2)')), $slug);
         }
 
         $localized = (string) wp_scripts()->get_data('ll-wordset-pages-js', 'data');
@@ -1577,6 +1592,10 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertTrue($gamesData['games']['frogPond']['showWords']);
         $this->assertSame(1, $gamesData['games']['frogPond']['mistakeLimit']);
         $this->assertSame('Game over', $gamesData['games']['frogPond']['text']['gameOver']);
+        $this->assertNotEmpty($gamesData['i18n']['gamesPlay']);
+        $this->assertArrayNotHasKey('nextNone', $gamesData['i18n']);
+        $this->assertNull($gamesData['nextActivity']);
+        $this->assertSame([], $gamesData['recommendationQueue']);
         $this->assertSame([], $gamesData['visibleCategoryIds']);
         $this->assertSame([], $gamesData['categories']);
         $progressScope = (string) ($gamesData['progressStorageScope'] ?? '');
@@ -1791,7 +1810,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertStringContainsString(esc_url(ll_tools_get_wordset_page_view_url($wordset, 'games')), $home);
         $this->assertStringContainsString('data-ll-young-game-run="text"', $home);
         $this->assertStringContainsString('data-ll-wordset-game-return aria-label="Close">Close</button>', $home);
-        $this->assertStringContainsString('data-ll-wordset-games-transition-template', $home);
+        $this->assertStringNotContainsString('data-ll-wordset-games-catalog', $home);
         $this->assertTrue(wp_style_is('ll-wordset-games-css', 'enqueued'));
         $zipa = wp_scripts()->get_inline_script_data('ll-zipa-games', 'before');
         $this->assertStringContainsString('"busyPicturesOnly":true', $zipa);
@@ -3306,14 +3325,11 @@ final class WordsetGamesTest extends LL_Tools_TestCase
     private function setValidWordsetRewriteRules(string $slug): void
     {
         update_option('permalink_structure', '/%postname%/');
-        update_option('rewrite_rules', [
-            '^' . preg_quote($slug, '/') . '/?$' => 'index.php?ll_wordset_page=' . $slug,
-            '^' . preg_quote($slug, '/') . '/progress/?$' => 'index.php?ll_wordset_page=' . $slug . '&ll_wordset_view=progress',
-            '^' . preg_quote($slug, '/') . '/hidden-categories/?$' => 'index.php?ll_wordset_page=' . $slug . '&ll_wordset_view=hidden-categories',
-            '^' . preg_quote($slug, '/') . '/settings/?$' => 'index.php?ll_wordset_page=' . $slug . '&ll_wordset_view=settings',
-            '^' . preg_quote($slug, '/') . '/games/?$' => 'index.php?ll_wordset_page=' . $slug . '&ll_wordset_view=games',
-            '^' . preg_quote($slug, '/') . '/classes/?$' => 'index.php?ll_wordset_page=' . $slug . '&ll_wordset_view=classes',
-        ]);
+        update_option('ll_vocab_lesson_wordsets', array_values(array_unique(array_merge(
+            ll_tools_normalize_vocab_lesson_wordset_ids(get_option('ll_vocab_lesson_wordsets', [])),
+            [(int) get_term_by('slug', $slug, 'wordset')->term_id]
+        ))));
+        update_option('rewrite_rules', ll_tools_content_route_rules());
     }
 
     private function getQueryArgFromUrl(string $url, string $key): string
@@ -3664,6 +3680,37 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame([], $capturedUnboundedProgressScans, 'Practice deferred count should stream progress word ids in bounded batches.');
         $this->assertNotEmpty($hydrationInListSizes);
         $this->assertLessThanOrEqual(50, max($hydrationInListSizes));
+    }
+
+    public function test_offline_game_catalog_hydrates_selected_lessons_in_bounded_batches(): void
+    {
+        $fixture = $this->createGamesFixture(12);
+        wp_set_current_user($fixture['user_id']);
+        $wordset = get_term($fixture['wordset_id'], 'wordset');
+        $categoryId = $this->resolveEffectiveCategoryId($fixture['category_id'], $fixture['wordset_id']);
+        $captured = [];
+        $capture = $this->captureUnboundedWordIdQueries($captured);
+        $cap = static function (): int { return 5; };
+        add_filter('ll_tools_wordset_games_space_shooter_launch_word_cap', $cap);
+        add_filter('ll_tools_wordset_games_bubble_pop_launch_word_cap', $cap);
+        add_action('pre_get_posts', $capture);
+        try {
+            $games = ll_tools_offline_app_build_games_payload($fixture['wordset_id'], $wordset, [$categoryId]);
+        } finally {
+            remove_action('pre_get_posts', $capture);
+            remove_filter('ll_tools_wordset_games_bubble_pop_launch_word_cap', $cap);
+            remove_filter('ll_tools_wordset_games_space_shooter_launch_word_cap', $cap);
+        }
+        $this->assertCount(0, $captured, 'The offline games phase must hydrate full lessons in bounded batches.');
+        foreach (['space-shooter', 'bubble-pop'] as $slug) {
+            $entry = $games['catalog'][$slug];
+            $this->assertTrue($entry['launchable'], $slug . ' ' . $entry['reason_code']);
+            // Local progress is established on-device, independently of the exporter.
+            $this->assertEqualsCanonicalizing(
+                array_merge($fixture['eligible_word_ids'], [$fixture['mastered_word_id'], $fixture['new_word_id']]),
+                array_column($entry['words'], 'id')
+            );
+        }
     }
 
     public function test_practice_deferred_count_pool_counts_entire_starter_category_for_capped_launch_candidates(): void
@@ -5143,6 +5190,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->setCategoryEnabledGames($baseCategoryId, ['line-up']);
         update_term_meta($baseCategoryId, 'll_category_lineup_word_order', $fixture['word_ids']);
 
+        $categoryWords = [$baseCategoryId => $fixture['word_ids']];
         for ($categoryIndex = 2; $categoryIndex <= 6; $categoryIndex++) {
             $term = wp_insert_term(
                 'Lineup Bounded Category ' . $categoryIndex . ' ' . wp_generate_password(5, false),
@@ -5169,6 +5217,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
                 $this->seedWordProgressRow($userId, $id, $effectiveCategoryId, $wordsetId, ['total_coverage' => 1]);
             }
             update_term_meta($effectiveCategoryId, 'll_category_lineup_word_order', $wordIds);
+            $categoryWords[$effectiveCategoryId] = $wordIds;
         }
 
         $sequenceCapFilter = static function (): int {
@@ -5227,6 +5276,22 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
         $this->assertGreaterThan(0, $candidateQueries);
         $this->assertLessThanOrEqual(8, $candidateQueries);
+        $omitted = array_values(array_diff(array_keys($categoryWords), array_column($launch['sequences'], 'category_id')));
+        $selected = $omitted[0];
+        add_filter('ll_tools_wordset_games_lineup_launch_sequence_cap', $sequenceCapFilter);
+        add_filter('ll_tools_wordset_games_lineup_launch_word_cap', $wordCapFilter);
+        try {
+            $offline = ll_tools_offline_app_build_games_payload($wordsetId, get_term($wordsetId, 'wordset'), [$selected], []);
+        } finally {
+            remove_filter('ll_tools_wordset_games_lineup_launch_sequence_cap', $sequenceCapFilter);
+            remove_filter('ll_tools_wordset_games_lineup_launch_word_cap', $wordCapFilter);
+        }
+        $lineup = $offline['catalog']['line-up'];
+        $this->assertTrue($lineup['launchable']);
+        $this->assertSame(1, $lineup['available_sequence_count']);
+        $this->assertSame(1, $lineup['launch_word_count']);
+        $this->assertSame([$selected], array_column($lineup['sequences'], 'category_id'));
+        $this->assertSame(array_slice($categoryWords[$selected], 0, 5), array_column($lineup['sequences'][0]['words'], 'id'));
     }
 
     public function test_unscramble_launch_uses_text_clues_when_available(): void
@@ -6962,15 +7027,11 @@ final class WordsetGamesTest extends LL_Tools_TestCase
 
         set_query_var('ll_wordset_view', '');
         $_SERVER['REQUEST_URI'] = $this->requestUriFromUrl(ll_tools_get_wordset_page_view_url($wordsetTerm));
-        foreach ([$learnerId => false, $managerId => true] as $userId => $canPlay) {
+        foreach ([$learnerId, $managerId] as $userId) {
             wp_set_current_user($userId);
             $html = ll_tools_render_wordset_page_content($wordsetId);
-            $document = new DOMDocument();
-            $this->assertTrue($document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING));
-            $xpath = new DOMXPath($document);
-            $preview = $xpath->query('//template[@data-ll-wordset-games-transition-template]')->item(0);
-            $this->assertInstanceOf(DOMElement::class, $preview);
-            $this->assertSame($canPlay, $xpath->evaluate('boolean(.//*[@data-game-slug="speaking-stack"])', $preview));
+            $this->assertStringNotContainsString('data-ll-wordset-games-catalog', $html);
+            $this->assertStringNotContainsString('data-game-slug="speaking-stack"', $html);
         }
     }
 
@@ -7028,6 +7089,181 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame('right', (string) ($response['data']['bucket'] ?? ''));
     }
 
+    public function test_speaking_score_and_match_recheck_each_words_current_visible_game_categories(): void
+    {
+        $userId = self::factory()->user->create(['role' => 'subscriber']);
+        $wordsetId = $this->createServerSideSpeakingRateLimitWordset('Speaking visibility');
+        $privateId = self::factory()->term->create(['taxonomy' => 'word-category']);
+        $publicId = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($privateId, $wordsetId, $privateId);
+        ll_tools_set_category_wordset_owner($publicId, $wordsetId, $publicId);
+        $this->setCategoryEnabledGames($privateId);
+        $this->setCategoryEnabledGames($publicId);
+        $cat = $this->createWordWithGameMedia('Cat', 'Cat', $privateId, $wordsetId, true, ['isolation' => 'cat']);
+        $dog = $this->createWordWithGameMedia('Dog', 'Dog', $publicId, $wordsetId, true, ['isolation' => 'dog']);
+        wp_set_current_user($userId);
+        $request = function (array $fields, callable $callback) use ($wordsetId): array {
+            $_REQUEST = $_POST = $fields + [
+                'nonce' => wp_create_nonce('ll_user_study'),
+                'wordset_id' => $wordsetId,
+                'transcript' => 'cat',
+                'target_field' => 'recording_text',
+            ];
+            try {
+                return $this->runJsonEndpoint($callback);
+            } finally {
+                $_REQUEST = $_POST = [];
+            }
+        };
+        $score = static fn() => $request(['word_id' => $cat], 'll_tools_wordset_games_score_attempt_ajax');
+        $match = static fn(array $ids) => $request(['word_ids' => $ids], 'll_tools_wordset_games_match_attempt_ajax');
+
+        $this->assertTrue($score()['success']);
+        update_term_meta($privateId, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'private');
+        $this->assertFalse(ll_tools_user_can_view_category($privateId, $userId));
+        $this->assertSame('invalid_word', $score()['data']['code']);
+        $this->assertSame('no_candidates', $match([$cat])['data']['code']);
+        $mixed = $match([$cat, $dog]);
+        $this->assertSame($dog, $mixed['data']['word_id']);
+        $this->assertSame([$dog], $mixed['data']['candidate_word_ids']);
+        $this->assertSame(1, $mixed['data']['candidate_count']);
+
+        update_term_meta($privateId, LL_TOOLS_CATEGORY_ACCESS_USER_IDS_META_KEY, [$userId]);
+        $this->assertTrue($score()['success']);
+        update_term_meta($privateId, LL_TOOLS_CATEGORY_ACCESS_USER_IDS_META_KEY, []);
+        wp_set_post_terms($cat, [$privateId, $publicId], 'word-category');
+        $this->setCategoryEnabledGames($publicId, ['space-shooter']);
+        $this->assertSame('invalid_word', $score()['data']['code']);
+        $this->assertSame('no_candidates', $match([$cat])['data']['code']);
+
+        // Spoken Self Check shares the scoring endpoint with Stack. A legacy
+        // preview setting still allows scoring, but cannot enable Stack.
+        $this->setCategoryEnabledGames($publicId, ['speaking-stack']);
+        $this->assertTrue($score()['success']);
+        $this->assertSame($cat, $match([$cat])['data']['word_id']);
+        update_term_meta($publicId, LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY, ['speaking-practice']);
+        $this->assertTrue($score()['success']);
+        $this->assertSame('no_candidates', $match([$cat])['data']['code']);
+    }
+
+    private function attachSpeakingReference(int $wordId): int
+    {
+        $audioId = (int) ll_tools_wordset_games_get_audio_details($wordId, 'isolation')['audio_post_id'];
+        $this->assertGreaterThan(0, $audioId);
+        $upload = wp_upload_bits('speaking-' . wp_generate_uuid4() . '.mp3', null, file_get_contents(LL_TOOLS_BASE_PATH . 'media/right-answer.mp3'));
+        $this->assertEmpty($upload['error']);
+        $this->speakingFiles[] = $upload['file'];
+        $path = str_replace(wp_normalize_path(ABSPATH), '', wp_normalize_path($upload['file']));
+        update_post_meta($audioId, 'audio_file_path', '/' . ltrim($path, '/'));
+        return $audioId;
+    }
+
+    public function test_speaking_match_charges_each_uncached_reference_and_propagates_exhaustion(): void
+    {
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        $wordsetId = $this->createServerSideSpeakingRateLimitWordset('Speaking reference charges');
+        update_term_meta($wordsetId, LL_TOOLS_WORDSET_SPEAKING_GAME_TARGET_META_KEY, 'reference_stt');
+        $categoryId = self::factory()->term->create(['taxonomy' => 'word-category']);
+        $this->setCategoryEnabledGames($categoryId);
+        $ids = [];
+        foreach (['cat', 'dog'] as $word) {
+            $id = $this->createWordWithGameMedia($word, $word, $categoryId, $wordsetId, true, ['isolation' => $word]);
+            $this->attachSpeakingReference($id);
+            $ids[] = $id;
+        }
+        $calls = 0;
+        $http = static function () use (&$calls) {
+            ++$calls;
+            return ['response' => ['code' => 200], 'headers' => [], 'body' => '{"transcript":"cat"}'];
+        };
+        $limit = static fn() => 1;
+        $resolve = static fn() => ['93.184.216.34'];
+        wp_set_current_user($uid);
+        add_filter('ll_tools_wordset_games_speaking_transcription_user_limit', $limit);
+        add_filter('ll_tools_hosted_stt_endpoint_resolved_ips', $resolve);
+        add_filter('pre_http_request', $http);
+        try {
+            $_REQUEST = $_POST = [
+                'nonce' => wp_create_nonce('ll_user_study'),
+                'wordset_id' => $wordsetId,
+                'word_ids' => $ids,
+                'target_field' => 'reference_stt',
+                'transcript' => 'cat',
+            ];
+            $response = $this->runJsonEndpoint('ll_tools_wordset_games_match_attempt_ajax');
+            $this->assertSame(1, $calls);
+            $this->assertFalse($response['success']);
+            $this->assertSame('rate_limited', $response['data']['code']);
+            $this->assertSame('user', $response['data']['scope']);
+            $this->assertGreaterThan(0, $response['data']['retry_after']);
+            $_REQUEST['word_ids'] = $_POST['word_ids'] = [$ids[0]];
+            $cached = $this->runJsonEndpoint('ll_tools_wordset_games_match_attempt_ajax');
+            $this->assertTrue($cached['success']);
+            $this->assertSame($ids[0], $cached['data']['word_id']);
+            $this->assertSame(1, $calls);
+        } finally {
+            $_REQUEST = $_POST = [];
+            remove_filter('pre_http_request', $http);
+            remove_filter('ll_tools_hosted_stt_endpoint_resolved_ips', $resolve);
+            remove_filter('ll_tools_wordset_games_speaking_transcription_user_limit', $limit);
+            ll_tools_wordset_games_reset_speaking_transcription_rate_limit($uid);
+        }
+    }
+
+    public function test_speaking_reservation_respects_shared_ip_lock_and_preserves_window_end(): void
+    {
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($uid);
+        $ip = $_SERVER['REMOTE_ADDR'] = '198.51.100.77';
+        $key = ll_tools_wordset_games_speaking_transcription_rate_limit_key('user', 'daily', (string) $uid);
+        $end = time() + 120;
+        set_transient($key, ['attempts' => 3, 'expires_at' => $end], 120);
+        $lease = ll_tools_mutation_job_acquire('speaking_quota', 'ip:' . $ip);
+        $this->assertIsArray($lease);
+        try {
+            $busy = ll_tools_wordset_games_reserve_transcription_attempt();
+            $this->assertWPError($busy);
+            $this->assertSame('rate_limited', $busy->get_error_code());
+            $this->assertSame(3, get_transient($key)['attempts']);
+            $this->assertFalse(ll_tools_mutation_job_is_locked('speaking_quota', 'user:' . $uid));
+        } finally {
+            ll_tools_mutation_job_release($lease);
+        }
+        $this->assertNull(ll_tools_wordset_games_reserve_transcription_attempt());
+        $this->assertSame(['attempts' => 4, 'expires_at' => $end], get_transient($key));
+        $this->assertFalse(ll_tools_mutation_job_is_locked('speaking_quota', 'ip:' . $ip));
+        ll_tools_wordset_games_reset_speaking_transcription_rate_limit($uid, $ip);
+    }
+
+    public function test_speaking_reference_busy_does_not_start_a_second_request_or_consume_quota(): void
+    {
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($uid);
+        $audioId = self::factory()->post->create(['post_type' => 'word_audio']);
+        $metaKey = ll_tools_wordset_games_get_assemblyai_reference_cache_meta_key();
+        $calls = 0;
+        $generate = static function () use (&$calls): array {
+            ++$calls;
+            return ['signature' => 'sig', 'text' => 'a\\b'];
+        };
+        $lookup = static fn() => ll_tools_wordset_games_cached_reference($audioId, $metaKey, 'profile', 'sig', $generate);
+        $lease = ll_tools_mutation_job_acquire('speaking_reference', $audioId . ':' . $metaKey);
+        $this->assertIsArray($lease);
+        try {
+            $busy = $lookup();
+            $this->assertWPError($busy);
+            $this->assertSame('rate_limited', $busy->get_error_code());
+            $this->assertSame(0, $calls);
+        } finally {
+            ll_tools_mutation_job_release($lease);
+        }
+        $this->assertSame('a\\b', $lookup()['text']);
+        $this->assertSame('a\\b', $lookup()['text']);
+        $this->assertSame(1, $calls);
+        $this->assertSame(1, ll_tools_wordset_games_speaking_transcription_rate_limit_bucket('user', 'short', (string) $uid)['attempts']);
+        ll_tools_wordset_games_reset_speaking_transcription_rate_limit($uid);
+    }
+
     public function test_speaking_score_endpoint_returns_429_for_reference_stt_when_rate_limited(): void
     {
         $userId = self::factory()->user->create(['role' => 'subscriber']);
@@ -7047,6 +7283,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             true,
             ['isolation' => 'cat']
         );
+        $this->attachSpeakingReference($wordId);
         $ip = '198.51.100.61';
         $oldRemoteAddr = $_SERVER['REMOTE_ADDR'] ?? null;
 
@@ -7603,8 +7840,14 @@ final class WordsetGamesTest extends LL_Tools_TestCase
 
         wp_set_current_user($userId);
 
-        $match = ll_tools_wordset_games_score_best_speaking_match($wordsetId, [$targetWordId, $distractorWordId], 'aka', 'recording_ipa');
+        $unpublishedId = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'draft']);
+        $unavailable = ll_tools_wordset_games_score_speaking_transcript($wordsetId, $unpublishedId, 'aka', 'recording_ipa');
+        $this->assertWPError($unavailable);
+        $this->assertSame('invalid_word', $unavailable->get_error_code());
+
+        $match = ll_tools_wordset_games_score_best_speaking_match($wordsetId, [$unpublishedId, $targetWordId, $distractorWordId], 'aka', 'recording_ipa');
         $this->assertIsArray($match);
+        $this->assertSame(2, $match['candidate_count']);
         $this->assertTrue((bool) ($match['matched'] ?? false));
         $this->assertSame($targetWordId, (int) ($match['word_id'] ?? 0));
         $this->assertSame('right', (string) ($match['bucket'] ?? ''));

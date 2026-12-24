@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_mpc extends getid3_handler
+class LLTools_getid3_mpc extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -55,7 +55,7 @@ class getid3_mpc extends getid3_handler
 
 		} else {
 
-			$this->error('Expecting "MP+" or "MPCK" at offset '.$info['avdataoffset'].', found "'.getid3_lib::PrintHexBytes(substr($MPCheaderData, 0, 4)).'"');
+			$this->error('Expecting "MP+" or "MPCK" at offset '.$info['avdataoffset'].', found "'.LLTools_getid3_lib::PrintHexBytes(substr($MPCheaderData, 0, 4)).'"');
 			unset($info['fileformat']);
 			unset($info['mpc']);
 			return false;
@@ -107,9 +107,9 @@ class getid3_mpc extends getid3_handler
 					if ($moreBytesToRead > 0) {
 						$MPCheaderData .= $this->fread($moreBytesToRead);
 					}
-					$thisPacket['crc']               =       getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 4));
+					$thisPacket['crc']               =       LLTools_getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 4));
 					$packet_offset += 4;
-					$thisPacket['stream_version']    =       getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 1));
+					$thisPacket['stream_version']    =       LLTools_getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 1));
 					$packet_offset += 1;
 
 					$packetLength = 0;
@@ -120,7 +120,7 @@ class getid3_mpc extends getid3_handler
 					$thisPacket['beginning_silence'] = $this->SV8variableLengthInteger(substr($MPCheaderData, $packet_offset, $maxHandledPacketLength), $packetLength);
 					$packet_offset += $packetLength;
 
-					$otherUsefulData                 =       getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 2));
+					$otherUsefulData                 =       LLTools_getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 2));
 					$packet_offset += 2;
 					$thisPacket['sample_frequency_raw'] =        (($otherUsefulData & 0xE000) >> 13);
 					$thisPacket['max_bands_used']       =        (($otherUsefulData & 0x1F00) >>  8);
@@ -137,7 +137,7 @@ class getid3_mpc extends getid3_handler
 					$info['audio']['channels']    = $thisPacket['channels'];
 					$info['audio']['sample_rate'] = $thisPacket['sample_frequency'];
 					$info['playtime_seconds'] = $thisPacket['sample_count'] / $thisPacket['sample_frequency'];
-					$info['audio']['bitrate'] = getid3_lib::SafeDiv(($info['avdataend'] - $info['avdataoffset']) * 8, $info['playtime_seconds']);
+					$info['audio']['bitrate'] = LLTools_getid3_lib::SafeDiv(($info['avdataend'] - $info['avdataoffset']) * 8, $info['playtime_seconds']);
 					break;
 
 				case 'RG': // Replay Gain
@@ -145,15 +145,15 @@ class getid3_mpc extends getid3_handler
 					if ($moreBytesToRead > 0) {
 						$MPCheaderData .= $this->fread($moreBytesToRead);
 					}
-					$thisPacket['replaygain_version']     =       getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 1));
+					$thisPacket['replaygain_version']     =       LLTools_getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 1));
 					$packet_offset += 1;
-					$thisPacket['replaygain_title_gain']  =       getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 2));
+					$thisPacket['replaygain_title_gain']  =       LLTools_getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 2));
 					$packet_offset += 2;
-					$thisPacket['replaygain_title_peak']  =       getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 2));
+					$thisPacket['replaygain_title_peak']  =       LLTools_getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 2));
 					$packet_offset += 2;
-					$thisPacket['replaygain_album_gain']  =       getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 2));
+					$thisPacket['replaygain_album_gain']  =       LLTools_getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 2));
 					$packet_offset += 2;
-					$thisPacket['replaygain_album_peak']  =       getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 2));
+					$thisPacket['replaygain_album_peak']  =       LLTools_getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 2));
 					$packet_offset += 2;
 
 					if ($thisPacket['replaygain_title_gain']) { $info['replay_gain']['title']['gain'] = $thisPacket['replaygain_title_gain']; }
@@ -167,17 +167,17 @@ class getid3_mpc extends getid3_handler
 					if ($moreBytesToRead > 0) {
 						$MPCheaderData .= $this->fread($moreBytesToRead);
 					}
-					$profile_pns                 = getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 1));
+					$profile_pns                 = LLTools_getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 1));
 					$packet_offset += 1;
 					$quality_int =                   (($profile_pns & 0xF0) >> 4);
 					$quality_dec =                   (($profile_pns & 0x0E) >> 3);
 					$thisPacket['quality'] = (float) $quality_int + ($quality_dec / 8);
 					$thisPacket['pns_tool'] = (bool) (($profile_pns & 0x01) >> 0);
-					$thisPacket['version_major'] = getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 1));
+					$thisPacket['version_major'] = LLTools_getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 1));
 					$packet_offset += 1;
-					$thisPacket['version_minor'] = getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 1));
+					$thisPacket['version_minor'] = LLTools_getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 1));
 					$packet_offset += 1;
-					$thisPacket['version_build'] = getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 1));
+					$thisPacket['version_build'] = LLTools_getid3_lib::BigEndian2Int(substr($MPCheaderData, $packet_offset, 1));
 					$packet_offset += 1;
 					$thisPacket['version'] = $thisPacket['version_major'].'.'.$thisPacket['version_minor'].'.'.$thisPacket['version_build'];
 
@@ -229,11 +229,11 @@ class getid3_mpc extends getid3_handler
 		$MPCheaderData .= $this->fread($thisfile_mpc_header['size'] - strlen($info['mpc']['header']['preamble']));
 		$offset = strlen('MP+');
 
-		$StreamVersionByte                           = getid3_lib::LittleEndian2Int(substr($MPCheaderData, $offset, 1));
+		$StreamVersionByte                           = LLTools_getid3_lib::LittleEndian2Int(substr($MPCheaderData, $offset, 1));
 		$offset += 1;
 		$thisfile_mpc_header['stream_version_major'] = ($StreamVersionByte & 0x0F) >> 0;
 		$thisfile_mpc_header['stream_version_minor'] = ($StreamVersionByte & 0xF0) >> 4; // should always be 0, subversions no longer exist in SV8
-		$thisfile_mpc_header['frame_count']          = getid3_lib::LittleEndian2Int(substr($MPCheaderData, $offset, 4));
+		$thisfile_mpc_header['frame_count']          = LLTools_getid3_lib::LittleEndian2Int(substr($MPCheaderData, $offset, 4));
 		$offset += 4;
 
 		if ($thisfile_mpc_header['stream_version_major'] != 7) {
@@ -241,7 +241,7 @@ class getid3_mpc extends getid3_handler
 			return false;
 		}
 
-		$FlagsDWORD1                                   = getid3_lib::LittleEndian2Int(substr($MPCheaderData, $offset, 4));
+		$FlagsDWORD1                                   = LLTools_getid3_lib::LittleEndian2Int(substr($MPCheaderData, $offset, 4));
 		$offset += 4;
 		$thisfile_mpc_header['intensity_stereo']       = (bool) (($FlagsDWORD1 & 0x80000000) >> 31);
 		$thisfile_mpc_header['mid_side_stereo']        = (bool) (($FlagsDWORD1 & 0x40000000) >> 30);
@@ -252,25 +252,25 @@ class getid3_mpc extends getid3_handler
 		$thisfile_mpc_header['raw']['sample_rate']     =         ($FlagsDWORD1 & 0x00030000) >> 16;
 		$thisfile_mpc_header['max_level']              =         ($FlagsDWORD1 & 0x0000FFFF);
 
-		$thisfile_mpc_header['raw']['title_peak']      = getid3_lib::LittleEndian2Int(substr($MPCheaderData, $offset, 2));
+		$thisfile_mpc_header['raw']['title_peak']      = LLTools_getid3_lib::LittleEndian2Int(substr($MPCheaderData, $offset, 2));
 		$offset += 2;
-		$thisfile_mpc_header['raw']['title_gain']      = getid3_lib::LittleEndian2Int(substr($MPCheaderData, $offset, 2), true);
-		$offset += 2;
-
-		$thisfile_mpc_header['raw']['album_peak']      = getid3_lib::LittleEndian2Int(substr($MPCheaderData, $offset, 2));
-		$offset += 2;
-		$thisfile_mpc_header['raw']['album_gain']      = getid3_lib::LittleEndian2Int(substr($MPCheaderData, $offset, 2), true);
+		$thisfile_mpc_header['raw']['title_gain']      = LLTools_getid3_lib::LittleEndian2Int(substr($MPCheaderData, $offset, 2), true);
 		$offset += 2;
 
-		$FlagsDWORD2                                   = getid3_lib::LittleEndian2Int(substr($MPCheaderData, $offset, 4));
+		$thisfile_mpc_header['raw']['album_peak']      = LLTools_getid3_lib::LittleEndian2Int(substr($MPCheaderData, $offset, 2));
+		$offset += 2;
+		$thisfile_mpc_header['raw']['album_gain']      = LLTools_getid3_lib::LittleEndian2Int(substr($MPCheaderData, $offset, 2), true);
+		$offset += 2;
+
+		$FlagsDWORD2                                   = LLTools_getid3_lib::LittleEndian2Int(substr($MPCheaderData, $offset, 4));
 		$offset += 4;
 		$thisfile_mpc_header['true_gapless']           = (bool) (($FlagsDWORD2 & 0x80000000) >> 31);
 		$thisfile_mpc_header['last_frame_length']      =         ($FlagsDWORD2 & 0x7FF00000) >> 20;
 
 
-		$thisfile_mpc_header['raw']['not_sure_what']   = getid3_lib::LittleEndian2Int(substr($MPCheaderData, $offset, 3));
+		$thisfile_mpc_header['raw']['not_sure_what']   = LLTools_getid3_lib::LittleEndian2Int(substr($MPCheaderData, $offset, 3));
 		$offset += 3;
-		$thisfile_mpc_header['raw']['encoder_version'] = getid3_lib::LittleEndian2Int(substr($MPCheaderData, $offset, 1));
+		$thisfile_mpc_header['raw']['encoder_version'] = LLTools_getid3_lib::LittleEndian2Int(substr($MPCheaderData, $offset, 1));
 		$offset += 1;
 
 		$thisfile_mpc_header['profile']     = $this->MPCprofileNameLookup($thisfile_mpc_header['raw']['profile']);
@@ -282,7 +282,7 @@ class getid3_mpc extends getid3_handler
 		$info['audio']['sample_rate'] = $thisfile_mpc_header['sample_rate'];
 		$thisfile_mpc_header['samples']       = ((($thisfile_mpc_header['frame_count'] - 1) * 1152) + $thisfile_mpc_header['last_frame_length']) * $info['audio']['channels'];
 
-		$info['playtime_seconds']     = getid3_lib::SafeDiv($thisfile_mpc_header['samples'], $info['audio']['channels'] * $info['audio']['sample_rate']);
+		$info['playtime_seconds']     = LLTools_getid3_lib::SafeDiv($thisfile_mpc_header['samples'], $info['audio']['channels'] * $info['audio']['sample_rate']);
 		if ($info['playtime_seconds'] == 0) {
 			$this->error('Corrupt MPC file: playtime_seconds == zero');
 			return false;
@@ -316,7 +316,7 @@ class getid3_mpc extends getid3_handler
 		if ($thisfile_mpc_header['title_peak'] > 0) {
 			$info['replay_gain']['track']['peak'] = $thisfile_mpc_header['title_peak'];
 		} elseif (round($thisfile_mpc_header['max_level'] * 1.18) > 0) {
-			$info['replay_gain']['track']['peak'] = getid3_lib::CastAsInt(round($thisfile_mpc_header['max_level'] * 1.18)); // why? I don't know - see mppdec.c
+			$info['replay_gain']['track']['peak'] = LLTools_getid3_lib::CastAsInt(round($thisfile_mpc_header['max_level'] * 1.18)); // why? I don't know - see mppdec.c
 		}
 		if ($thisfile_mpc_header['album_peak'] > 0) {
 			$info['replay_gain']['album']['peak'] = $thisfile_mpc_header['album_peak'];
@@ -349,8 +349,8 @@ class getid3_mpc extends getid3_handler
 
 		// Most of this code adapted from Jurgen Faul's MPEGplus source code - thanks Jurgen! :)
 		$HeaderDWORD = array();
-		$HeaderDWORD[0] = getid3_lib::LittleEndian2Int(substr($MPCheaderData, 0, 4));
-		$HeaderDWORD[1] = getid3_lib::LittleEndian2Int(substr($MPCheaderData, 4, 4));
+		$HeaderDWORD[0] = LLTools_getid3_lib::LittleEndian2Int(substr($MPCheaderData, 0, 4));
+		$HeaderDWORD[1] = LLTools_getid3_lib::LittleEndian2Int(substr($MPCheaderData, 4, 4));
 
 
 		// DDDD DDDD  CCCC CCCC  BBBB BBBB  AAAA AAAA

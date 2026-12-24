@@ -1,5 +1,5 @@
 <?php
-namespace YahnisElsts\PluginUpdateChecker\v5p4;
+namespace LLTools\PluginUpdateChecker\v5p4;
 
 use stdClass;
 

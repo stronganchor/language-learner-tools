@@ -9,7 +9,7 @@ function ll_tools_get_locked_viewport_content(): string {
     return ll_tools_get_viewport_content();
 }
 
-function ll_enqueue_asset_by_timestamp($relative_path, $handle, $deps = [], $in_footer = false) {
+function ll_enqueue_asset_by_timestamp($relative_path, $handle, $deps = [], $in_footer = false, $register_only = false) {
     static $version_cache = [];
 
     $file = LL_TOOLS_BASE_PATH . ltrim($relative_path, '/');
@@ -20,6 +20,11 @@ function ll_enqueue_asset_by_timestamp($relative_path, $handle, $deps = [], $in_
     $ver  = $version_cache[$file];
     $url  = plugins_url(ltrim($relative_path, '/'), LL_TOOLS_MAIN_FILE);
     $ext  = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+    if ($register_only) {
+        if ($ext === 'js') wp_register_script($handle, $url, $deps, $ver, $in_footer);
+        if ($ext === 'css') wp_register_style($handle, $url, $deps, $ver);
+        return;
+    }
     if ($ext === 'js')  wp_enqueue_script($handle, $url, $deps, $ver, $in_footer);
     if ($ext === 'css') wp_enqueue_style($handle, $url, $deps, $ver);
 }

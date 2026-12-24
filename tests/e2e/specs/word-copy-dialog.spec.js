@@ -3,9 +3,9 @@ const path = require('path');
 const script = path.resolve(__dirname, '../../../js/word-copy-dialog.js');
 const style = path.resolve(__dirname, '../../../css/word-copy-dialog.css');
 
-async function mount(page, scenario = 'success') {
-  await page.route('https://ll-copy.test/**', route => route.fulfill({ contentType: 'text/html', body: '<main><div data-ll-wordset-editor-row><button data-ll-word-copy data-word-id="11">Copy / Split</button><div data-recording-id="31">Recording 31</div><div data-recording-id="32">Recording 32</div></div></main>' }));
-  await page.goto('https://ll-copy.test/editor');
+async function mount(page, scenario = 'success', origin = 'https://ll-copy.test') {
+  await page.route(origin + '/**', route => route.fulfill({ contentType: 'text/html', body: '<main><div data-ll-wordset-editor-row><button data-ll-word-copy data-word-id="11">Copy / Split</button><div data-recording-id="31">Recording 31</div><div data-recording-id="32">Recording 32</div></div></main>' }));
+  await page.goto(origin + '/editor');
   await page.evaluate(({ scenario }) => {
     window.llWordCopy = {
       ajaxUrl: '/ajax', wordsetId: 7, userId: 5, nonce: 'nonce', timeoutMs: scenario === 'slow' ? 5000 : 80,
@@ -58,6 +58,19 @@ async function expectCompleted(page) {
   await expect.poll(() => page.evaluate(() => window.completed.length)).toBe(1);
   await expect(page.getByRole('button', { name: 'Copy / Split', exact: true })).toBeFocused();
 }
+
+test('word copies on an HTTP site use a unique recoverable request ID', async ({ page }) => {
+  await mount(page, 'success', 'http://ll-copy.test');
+  expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe('undefined');
+  await page.getByRole('button', {name: 'Create copy', exact: true}).click();
+  await expectCompleted(page);
+  await page.getByRole('button', {name: 'Copy / Split', exact: true}).click();
+  await expect(page.getByRole('textbox')).toHaveValue('Same title');
+  const ids = await page.evaluate(() => window.calls.map(call => call.request_id));
+  expect(ids[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  expect(ids[1]).toBe(ids[0]);
+  expect(ids[2]).not.toBe(ids[0]);
+});
 
 test('copy keeps the same title and retains every recording by default without navigating', async ({ page }) => {
   await mount(page);
@@ -170,6 +183,7 @@ async function failNextRequest(page, action, kind) {
       window.calls.push(params);
       if (kind === 'network') throw new TypeError('Failed to fetch');
       if (kind === 'json') return new Response('Unexpected <html> gateway response', { status: 200 });
+      if (kind === 'stalled_body') return { ok: true, text: () => new Promise(() => {}) };
       if (kind === 'abort') return new Promise((resolve, reject) => {
         options.signal.addEventListener('abort', () => reject(new DOMException('signal is aborted without reason', 'AbortError')));
       });
@@ -179,7 +193,7 @@ async function failNextRequest(page, action, kind) {
   }, { action, kind, failed: turkishFailed, uncertain: turkishUncertain, serverMessage: turkishServer });
 }
 
-for (const kind of ['network', 'json', 'abort', 'server', 'invalid_message']) {
+for (const kind of ['network', 'json', 'abort', 'stalled_body', 'server', 'invalid_message']) {
   test(`preview ${kind} failure uses localized recovery and retains structured server messages`, async ({ page }) => {
     await mount(page);
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -193,7 +207,7 @@ for (const kind of ['network', 'json', 'abort', 'server', 'invalid_message']) {
   });
 }
 
-for (const kind of ['network', 'json', 'abort', 'server']) {
+for (const kind of ['network', 'json', 'abort', 'stalled_body', 'server']) {
   test(`copy ${kind} failure stays localized and checks the same request before any new mutation`, async ({ page }) => {
     await mount(page);
     await failNextRequest(page, 'll_tools_word_copy_apply', kind);

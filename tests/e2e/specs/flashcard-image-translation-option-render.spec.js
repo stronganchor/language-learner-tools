@@ -328,6 +328,57 @@ test('pre-reader choices keep pictures and avoid indistinguishable answers', asy
   expect(await page.evaluate(() => window.receivedAnswers)).toEqual([['correct', 101]]);
 });
 
+async function mountImageCaptionCapacityHarness(page, { contentHeight = 400, promptHeight = 0, withSelection = false } = {}) {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto('about:blank');
+  await page.setContent(`
+    <style>html, body { margin: 0; font-family: Arial, sans-serif; }</style>
+    <div id="ll-tools-flashcard-container">
+      <div id="ll-tools-flashcard-content" style="height:${contentHeight}px;">
+        <div id="ll-tools-prompt" class="ll-tools-prompt" style="display:${promptHeight ? 'block' : 'none'};height:${promptHeight}px;"></div>
+        <div id="ll-tools-flashcard" class="ll-options-preparing"></div>
+      </div>
+    </div>
+  `);
+  await page.addScriptTag({ content: jquerySource });
+  await page.addStyleTag({ content: baseCssSource });
+  await page.evaluate(() => {
+    window.llToolsFlashcardsData = {
+      imageSize: 'small',
+      maxOptionsOverride: 9,
+      categories: [{ name: 'Captioned', slug: 'captioned', prompt_type: 'audio', option_type: 'image_text_translation' }],
+      answerOptionTextStyle: { fontSizePx: 42, minFontSizePx: 10 }
+    };
+    window.LLFlashcards = {
+      State: {
+        DEFAULT_DISPLAY_MODE: 'image_text_translation',
+        currentCategoryName: 'Captioned',
+        categoryNames: ['Captioned'],
+        isLearningMode: false,
+        isGenderMode: false,
+        wordsByCategory: {},
+        usedWordIDs: []
+      },
+      Dom: { updateCategoryNameDisplay: function () {} },
+      Selection: { getCurrentDisplayMode: () => 'image_text_translation' }
+    };
+    window.getCurrentDisplayMode = () => 'image_text_translation';
+    window.__preloadedOptionIds = [];
+    window.FlashcardLoader = {
+      loadResourcesForWord: (word) => {
+        window.__preloadedOptionIds.push(word.id);
+        return Promise.resolve({ ready: true });
+      }
+    };
+  });
+  await page.addScriptTag({ content: utilSource });
+  await page.addScriptTag({ content: optionsSource });
+  await page.addScriptTag({ content: cardsSource });
+  if (withSelection) {
+    await page.addScriptTag({ content: selectionSource });
+  }
+}
+
 test('image + translation answer options keep image-sized tiles with adaptive captions', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('about:blank');
@@ -549,6 +600,154 @@ test('prompt-card image answer options render the answer image instead of the pr
   });
 
   expect(src).toBe('https://media.test/tree-concept.webp');
+});
+
+test('image caption capacity measures hidden wrapped cards within the padded content area', async ({ page }) => {
+  await mountImageCaptionCapacityHarness(page, { contentHeight: 410 });
+
+  const measured = await page.evaluate(() => {
+    const cards = [1, 2].map((id) => window.LLFlashcards.Cards.appendWordToContainer({
+      id,
+      title: `Option ${id}`,
+      translation: 'A caption that takes two lines',
+      image: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="150" height="150"/%3E'
+    }, 'image_text_translation', 'audio', true));
+    const before = cards.map(($card) => $card.attr('style'));
+    const canAdd = window.FlashcardOptions.canAddMoreCards();
+    const after = cards.map(($card) => $card.attr('style'));
+    cards.forEach(($card) => $card.css('display', 'flex'));
+    const caption = cards[0][0].querySelector('.ll-answer-option-image-caption');
+    const style = window.getComputedStyle(caption);
+    return {
+      canAdd,
+      before,
+      after,
+      captionRows: (caption.getBoundingClientRect().height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / parseFloat(style.lineHeight),
+      cardWidth: cards[0][0].getBoundingClientRect().width
+    };
+  });
+
+  expect(measured.captionRows).toBeGreaterThan(1.8);
+  expect(measured.captionRows).toBeLessThan(2.2);
+  expect(measured.cardWidth).toBeCloseTo(150, 0);
+  expect(measured.canAdd).toBe(false);
+  expect(measured.after).toEqual(measured.before);
+});
+
+test('image caption capacity includes the incoming tallest option before accepting it', async ({ page }) => {
+  await mountImageCaptionCapacityHarness(page);
+
+  const measured = await page.evaluate(() => {
+    const append = (id, caption) => window.LLFlashcards.Cards.appendWordToContainer({
+      id,
+      title: `Option ${id}`,
+      translation: caption,
+      image: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="150" height="150"/%3E'
+    }, 'image_text_translation', 'audio', true);
+    [1, 2, 3].forEach((id) => append(id, 'Short'));
+    const shortNextFits = window.FlashcardOptions.canAddMoreCards();
+    const $candidate = append(4, 'A very long answer caption that wraps onto four separate lines when shown under this image');
+    const before = window.jQuery('#ll-tools-flashcard .flashcard-container').toArray().map((card) => card.getAttribute('style'));
+    const tallCandidateFits = window.FlashcardOptions.canFitRenderedCards();
+    const after = window.jQuery('#ll-tools-flashcard .flashcard-container').toArray().map((card) => card.getAttribute('style'));
+    $candidate.remove();
+    append(5, 'Short');
+    const shortCandidateFits = window.FlashcardOptions.canFitRenderedCards();
+    return { shortNextFits, tallCandidateFits, shortCandidateFits, before, after };
+  });
+
+  expect(measured.shortNextFits).toBe(true);
+  expect(measured.tallCandidateFits).toBe(false);
+  expect(measured.shortCandidateFits).toBe(true);
+  expect(measured.after).toEqual(measured.before);
+});
+
+test('image caption capacity reserves the visible prompt and its bottom margin', async ({ page }) => {
+  await mountImageCaptionCapacityHarness(page, { contentHeight: 440, promptHeight: 50 });
+
+  const measured = await page.evaluate(() => {
+    [1, 2].forEach((id) => window.LLFlashcards.Cards.appendWordToContainer({
+      id,
+      title: `Option ${id}`,
+      translation: 'Short',
+      image: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="150" height="150"/%3E'
+    }, 'image_text_translation', 'audio', true));
+    const withPrompt = window.FlashcardOptions.canAddMoreCards();
+    window.jQuery('#ll-tools-prompt').hide();
+    const withoutPrompt = window.FlashcardOptions.canAddMoreCards();
+    return { withPrompt, withoutPrompt };
+  });
+
+  expect(measured.withPrompt).toBe(false);
+  expect(measured.withoutPrompt).toBe(true);
+});
+
+test('practice skips a caption that would overflow and continues to a fitting option', async ({ page }) => {
+  await mountImageCaptionCapacityHarness(page, { withSelection: true });
+
+  const measured = await page.evaluate(async () => {
+    const words = Array.from({ length: 5 }, (_, index) => ({
+      id: index + 1,
+      title: `Option ${index + 1}`,
+      translation: index === 3
+        ? 'A very long answer caption that wraps onto four separate lines when shown under this image'
+        : `Short ${index + 1}`,
+      image: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"><rect width="150" height="150" fill="rgb(${index * 30},100,180)"/></svg>`)}`
+    }));
+    window.wordsByCategory = { Captioned: words };
+    window.optionWordsByCategory = { Captioned: words };
+    window.LLFlashcards.State.wordsByCategory = window.wordsByCategory;
+    window.LLFlashcards.State.currentCategory = words;
+    window.LLFlashcards.Util.randomlySort = (items) => items.slice();
+    Math.random = () => 0.999;
+    window.FlashcardOptions.categoryOptionsCount.Captioned = 4;
+    await window.LLFlashcards.Selection.fillQuizOptions(words[0]);
+    return {
+      ids: window.jQuery('#ll-tools-flashcard .flashcard-container').toArray().map((card) => Number(card.getAttribute('data-word-id'))),
+      preloadedIds: window.__preloadedOptionIds
+    };
+  });
+
+  expect(measured.ids).toEqual([1, 2, 3, 5]);
+  expect(measured.preloadedIds).toEqual([1, 2, 3, 5]);
+});
+
+test('practice bounds image caption measurement when a large option pool cannot fit', async ({ page }) => {
+  await mountImageCaptionCapacityHarness(page, { withSelection: true });
+
+  const measured = await page.evaluate(async () => {
+    const words = Array.from({ length: 250 }, (_, index) => ({
+      id: index + 1,
+      title: `Option ${index + 1}`,
+      translation: index < 3
+        ? `Short ${index + 1}`
+        : `A very long answer caption that wraps onto four separate lines when shown under image ${index + 1}`,
+      image: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"><title>Image ${index + 1}</title></svg>`)}`
+    }));
+    window.wordsByCategory = { Captioned: words };
+    window.optionWordsByCategory = { Captioned: words };
+    window.LLFlashcards.State.wordsByCategory = window.wordsByCategory;
+    window.LLFlashcards.State.currentCategory = words;
+    window.LLFlashcards.Util.randomlySort = (items) => items.slice();
+    Math.random = () => 0.999;
+    window.FlashcardOptions.categoryOptionsCount.Captioned = 4;
+    const originalAppend = window.LLFlashcards.Cards.appendWordToContainer;
+    let renderCount = 0;
+    window.LLFlashcards.Cards.appendWordToContainer = (...args) => {
+      renderCount += 1;
+      return originalAppend(...args);
+    };
+    await window.LLFlashcards.Selection.fillQuizOptions(words[0]);
+    return {
+      renderCount,
+      ids: window.jQuery('#ll-tools-flashcard .flashcard-container').toArray().map((card) => Number(card.getAttribute('data-word-id'))),
+      preloadedIds: window.__preloadedOptionIds
+    };
+  });
+
+  expect(measured.ids).toEqual([1, 2, 3]);
+  expect(measured.renderCount).toBeLessThanOrEqual(4 + 3);
+  expect(measured.preloadedIds).toEqual([1, 2, 3]);
 });
 
 test.describe('full-screen phone Practice', () => {

@@ -45,7 +45,8 @@ async function visitGames(page, scenario = 'english') {
   const images = Object.values(pictureParts?.activities || {}).flatMap(activity => activity.views.map(view => new URL(view.imageUrl).pathname));
   const gamesPath = scenario === 'english' ? '/starter/games/' : '/bingol-merkez/games/';
   const files = new Set([
-    '/css/wordset-pages.css', '/css/wordset-games.css', ...Object.values(assets), ...images
+    '/css/wordset-pages.css', '/css/wordset-games.css', ...Object.values(assets), ...images,
+    '/media/picture-parts-tree-thumbnail.webp'
   ]);
   if (pictureParts?.incorrectAudioUrl) files.add(new URL(pictureParts.incorrectAudioUrl).pathname);
   await page.route(`${origin}/**`, route => {
@@ -125,6 +126,36 @@ async function startPracticeWith(page, activity, ...openingRegions) {
   await page.locator(launch('practice', 'body')).click();
 }
 
+test('gallery uses a thumbnail and a stalled practice scene can be retried inside the dialog', async ({ page }) => {
+  const requests = [];
+  page.on('request', request => requests.push(request.url()));
+  const { activities, i18n } = await visitGames(page);
+  const scene = activities.tree.views[0];
+  await expect(page.locator('.ll-wordset-game-card__thumbnail')).toHaveJSProperty('naturalWidth', 204);
+  expect(requests).not.toContain(scene.imageUrl);
+  await page.clock.install();
+  const resumeImage = await holdFixtureImage(page, scene.imageUrl);
+  try {
+    await page.locator(launch('practice')).click();
+    const dialog = page.getByRole('dialog', { name: activities.tree.title });
+    const stage = dialog.locator('.ll-picture-parts__scene');
+    await expect(stage).toHaveAttribute('aria-busy', 'true');
+    await page.clock.fastForward(15000);
+    await expect(dialog.locator('.ll-picture-parts__status')).toHaveText(i18n.imageError);
+    await expect(stage).not.toHaveAttribute('aria-busy', 'true');
+    const retry = dialog.getByRole('button', { name: i18n.retryImage });
+    await retry.focus();
+    await page.keyboard.press('Enter');
+    resumeImage();
+    await expect(stage).toHaveAttribute('data-image-state', 'ready');
+    await expect(dialog.locator('.ll-picture-parts__prompt')).not.toBeEmpty();
+    await expect(retry).toBeHidden();
+    await expect(dialog.getByRole('button', { name: i18n.close })).toBeFocused();
+  } finally {
+    resumeImage();
+  }
+});
+
 test('Games offers both modes and Learn highlights each selected part', async ({ page }) => {
   await page.addInitScript(() => {
     // CSS fullscreen must work on browsers that cannot enter the native Fullscreen API.
@@ -192,7 +223,7 @@ test('Games offers both modes and Learn highlights each selected part', async ({
 
 test('staff can switch all body views in Learn and Practice advances to the matching image', async ({ page }) => {
   await mockNativePlayback(page);
-  const { activities, i18n } = await visitGames(page, 'zazacaogren');
+  const { activities, i18n } = await visitGames(page, 'native-body');
   const { title, views } = activities.body;
   const dialog = page.getByRole('dialog', { name: title });
   const prompt = dialog.locator('.ll-picture-parts__prompt');
@@ -258,7 +289,7 @@ test('a slow next Practice picture shows delayed motion and clears on load or cl
       }
     }).observe(document, {subtree: true, attributes: true, attributeFilter: ['aria-busy', 'hidden']});
   });
-  const { activities, i18n } = await visitGames(page, 'zazacaogren');
+  const { activities, i18n } = await visitGames(page, 'native-body');
   const body = activities.body.views.find(view => view.id === 'body');
   const hand = activities.body.views.find(view => view.id === 'hand');
   const face = activities.body.views.find(view => view.id === 'face');
@@ -320,7 +351,7 @@ test('a slow next Practice picture shows delayed motion and clears on load or cl
 
 test('bone practice accepts different visible bones and a skeleton miss stays quiet', async ({ page }) => {
   await mockNativePlayback(page);
-  const { activities, i18n } = await visitGames(page, 'zazacaogren');
+  const { activities, i18n } = await visitGames(page, 'native-body');
   const dialog = page.getByRole('dialog', { name: activities.body.title });
   const prompt = dialog.locator('.ll-picture-parts__prompt');
   const progress = dialog.locator('.ll-picture-parts__progress');
@@ -348,7 +379,7 @@ test('bone practice accepts different visible bones and a skeleton miss stays qu
 
 test('underarm and chest prompts both accept a point in their shared boundary', async ({ page }) => {
   await mockNativePlayback(page);
-  const { activities, i18n } = await visitGames(page, 'zazacaogren');
+  const { activities, i18n } = await visitGames(page, 'native-body');
   const dialog = page.getByRole('dialog', { name: activities.body.title });
   const body = activities.body.views.find(view => view.id === 'body');
   const prompt = dialog.locator('.ll-picture-parts__prompt');
@@ -378,6 +409,12 @@ test('underarm and chest prompts both accept a point in their shared boundary', 
   await expect(status).toHaveText(i18n.correct);
 });
 
+test('retired pilot stays unavailable to staff on the original host', async ({ page }) => {
+  expect(await visitGames(page, 'zazacaogren')).toBeUndefined();
+  await expect(page.locator('[data-ll-picture-parts-card]')).toHaveCount(0);
+  await expect(page.locator('script[src*="picture-parts.js"], link[href*="picture-parts.css"]')).toHaveCount(0);
+});
+
 test('guests receive neither staff preview cards nor Picture Parts assets', async ({ page }) => {
   expect(await visitGames(page, 'guest')).toBeUndefined();
   await expect(page.locator('[data-ll-picture-parts-card]')).toHaveCount(0);
@@ -391,7 +428,7 @@ test.describe('mobile Picture Parts', () => {
 
   test('the index-finger prompt accepts taps on both pictured hands', async ({ page }) => {
     await mockNativePlayback(page);
-    const { activities, i18n } = await visitGames(page, 'zazacaogren');
+    const { activities, i18n } = await visitGames(page, 'native-body');
     const hand = activities.body.views.find(view => view.id === 'hand');
     const dialog = page.getByRole('dialog', { name: activities.body.title });
     const prompt = dialog.locator('.ll-picture-parts__prompt');
@@ -420,7 +457,7 @@ test.describe('mobile Picture Parts', () => {
 
   test('taps follow the scaled picture, misses stay on the prompt, and replay resets the round', async ({ page }) => {
     await mockNativePlayback(page);
-    const { activities, i18n, incorrectAudioUrl } = await visitGames(page, 'zazacaogren');
+    const { activities, i18n, incorrectAudioUrl } = await visitGames(page, 'native-tree');
     const { title, views: [scene], speechLang } = activities.tree;
     expect(speechLang).toBeUndefined();
     expect(scene.regions.map(({id, label}) => [id, label])).toEqual([

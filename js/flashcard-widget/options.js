@@ -240,50 +240,51 @@
             return cardWidth;
         }
 
-        function measureCardOuterHeight($card, fallbackHeight) {
-            if (!$card || !$card.length || !$card[0]) {
-                return fallbackHeight;
-            }
-
-            const visibleHeight = Math.ceil($card.outerHeight(true) || 0);
-            if (visibleHeight > 0) {
-                return visibleHeight;
-            }
-
-            const card = $card[0];
-            const previous = {
-                position: card.style.position,
-                visibility: card.style.visibility,
-                display: card.style.display,
-                left: card.style.left,
-                top: card.style.top
-            };
-
-            $card.css({
-                position: 'absolute',
-                visibility: 'hidden',
-                display: 'flex',
-                left: '-9999px',
-                top: '-9999px'
+        function withMeasuredCards($cards, measure) {
+            // Measure the whole hidden round in its real flex layout. Moving one card
+            // offscreen changes its available width and can hide caption wrapping.
+            const previous = $cards.toArray().map(function (card) {
+                const saved = { card: card, display: card.style.display, visibility: card.style.visibility };
+                card.style.display = 'flex';
+                card.style.visibility = 'hidden';
+                return saved;
             });
-
-            const measuredHeight = Math.ceil($card.outerHeight(true) || 0);
-
-            card.style.position = previous.position;
-            card.style.visibility = previous.visibility;
-            card.style.display = previous.display;
-            card.style.left = previous.left;
-            card.style.top = previous.top;
-
-            return measuredHeight > 0 ? measuredHeight : fallbackHeight;
+            try {
+                return measure();
+            } finally {
+                previous.forEach(function (saved) {
+                    saved.card.style.display = saved.display;
+                    saved.card.style.visibility = saved.visibility;
+                });
+            }
         }
 
-        function getMaxRenderedCardHeight($cards, fallbackHeight) {
-            let maxHeight = 0;
-            $cards.each(function () {
-                maxHeight = Math.max(maxHeight, measureCardOuterHeight($(this), fallbackHeight));
+        function getOptionContentBounds() {
+            const cards = window.LLFlashcards && window.LLFlashcards.Cards;
+            return cards && typeof cards.getOptionContentBounds === 'function'
+                ? cards.getOptionContentBounds()
+                : null;
+        }
+
+        function canFitRenderedCards() {
+            const $container = $('#ll-tools-flashcard');
+            const $cards = $container.find('.flashcard-container');
+            // A playable round always needs two choices; the viewport fitter handles
+            // unusually small screens after those minimum choices are revealed.
+            if ($cards.length <= MINIMUM_NUMBER_OF_OPTIONS) return true;
+
+            return withMeasuredCards($cards, function () {
+                const bounds = getOptionContentBounds();
+                if (!bounds) return true;
+                const rows = new Set();
+                const fits = $cards.toArray().every(function (card) {
+                    const rect = card.getBoundingClientRect();
+                    rows.add(Math.round(rect.top));
+                    return rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom
+                        && rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+                });
+                return fits && rows.size <= ($container.hasClass('audio-line-layout') ? 4 : MAX_ROWS);
             });
-            return maxHeight > 0 ? maxHeight : fallbackHeight;
         }
 
         function getCategoryOptionPool(categoryName) {
@@ -415,39 +416,34 @@
 
             let cardWidth = (mode === 'text' || mode === 'text_audio' || mode === 'text_title' || mode === 'text_translation') ? MAX_TEXT_CARD_WIDTH : size;
 
-            // Read the flex gap (fallback to 0)
-            let gapValue = 0;
-            if ($container.length && $container[0]) {
+            return withMeasuredCards($cards, function () {
                 const cs = window.getComputedStyle($container[0]);
-                gapValue = parseInt(cs.getPropertyValue('gap'), 10);
-                if (isNaN(gapValue)) gapValue = 0;
-            }
-
-            const containerWidth = Math.max(1, $container.innerWidth()); // avoid divide-by-zero
-            const perRow = Math.max(1, Math.floor((containerWidth + gapValue) / (cardWidth + gapValue)));
-
-            // Use the visible content area if present; otherwise fall back to the container
-            const $contentArea = $('#ll-tools-flashcard-content');
-            const $heightScope = $contentArea.length ? $contentArea : $container;
-
-            // Estimate by the tallest current card so image + text options reduce rows on short screens.
-            const fallbackCardHeight = getOptionCardHeightFallback(cardWidth, mode, $cards);
-            const cardHeight = getMaxRenderedCardHeight($cards, fallbackCardHeight);
-
-            // How many rows actually fit vertically in the available space?
-            const availableHeight = Math.max(1, $heightScope.innerHeight());
-            const maxRowsByHeight = Math.max(1, Math.floor((availableHeight + gapValue) / (cardHeight + gapValue)));
-
-            // Respect the tighter of the original MAX_ROWS and the height-based limit
-            const isAudioLineLayout = $container.hasClass('audio-line-layout');
-            const layoutMaxRows = isAudioLineLayout ? 4 : MAX_ROWS;
-            const effectiveMaxRows = Math.min(layoutMaxRows, maxRowsByHeight);
-
-            // If we were to add one more card, how many rows would we need?
-            const rowsIfAdd = Math.ceil(($cards.length + 1) / perRow);
-
-            // Only allow if we would still be within the effective max rows
-            return rowsIfAdd <= effectiveMaxRows;
+                const rowGap = parseFloat(cs.rowGap) || 0;
+                const columnGap = parseFloat(cs.columnGap) || 0;
+                const fallbackCardHeight = getOptionCardHeightFallback(cardWidth, mode, $cards);
+                let cardHeight = 0;
+                let measuredWidth = 0;
+                $cards.each(function () {
+                    measuredWidth = Math.max(measuredWidth, $(this).outerWidth(true) || 0);
+                    cardHeight = Math.max(cardHeight, $(this).outerHeight(true) || 0);
+                });
+                cardWidth = measuredWidth || cardWidth;
+                cardHeight = cardHeight || fallbackCardHeight;
+                const containerWidth = Math.max(1, $container.width());
+                const isAudioLineLayout = $container.hasClass('audio-line-layout');
+                const perRow = isAudioLineLayout ? 1
+                    : Math.max(1, Math.floor((containerWidth + columnGap) / (cardWidth + columnGap)));
+                const $contentArea = $('#ll-tools-flashcard-content');
+                const $heightScope = $contentArea.length ? $contentArea : $container;
+                const bounds = getOptionContentBounds();
+                const gridTop = $container[0].getBoundingClientRect().top;
+                const availableHeight = bounds
+                    ? Math.max(0, bounds.bottom - Math.max(bounds.top, gridTop))
+                    : Math.max(1, $heightScope.height());
+                const maxRowsByHeight = Math.floor((availableHeight + rowGap) / (cardHeight + rowGap));
+                const effectiveMaxRows = Math.min(isAudioLineLayout ? 4 : MAX_ROWS, maxRowsByHeight);
+                return Math.ceil(($cards.length + 1) / perRow) <= effectiveMaxRows;
+            });
         }
 
         // Expose functionality
@@ -456,6 +452,7 @@
             initializeOptionsCount,
             calculateNumberOfOptions,
             canAddMoreCards,
+            canFitRenderedCards,
             categoryOptionsCount,
         };
     })();

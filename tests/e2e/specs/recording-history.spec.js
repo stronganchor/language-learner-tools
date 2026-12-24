@@ -112,9 +112,10 @@ test('failure clears private rows and Retry repeats the failed page without losi
   expect(await page.evaluate(() => window.historyCalls.map(call => call.cursor))).toEqual(['', 'signed-older', 'signed-older']);
 });
 
-test('a stalled response body times out and allows retry', async ({ page }) => {
+test('a stalled response body times out and allows retry without AbortController', async ({ page }) => {
   await setup(page, [], 100);
   await page.evaluate(() => {
+    window.AbortController = undefined;
     window.fetch = async () => ({ ok: true, json: () => new Promise(() => {}) });
   });
   await page.getByText('My recordings', { exact: true }).click();

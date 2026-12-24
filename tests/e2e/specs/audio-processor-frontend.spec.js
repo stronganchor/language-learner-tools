@@ -197,7 +197,7 @@ async function mountProcessor(page, {
         const wordText = params.get('word_text');
         const translationText = params.get('translation_text');
         window.processorCalls.edit.push({ wordText, translationText, wordset, wordId: params.get('word_id') });
-        return Response.json({ success: true, data: { wordText, translationText, storeInTitle: true } });
+        return Response.json({ success: true, data: { word_id: Number(params.get('word_id')), wordText, translationText, storeInTitle: true } });
       }
       if (params.get('action') === 'll_audio_processor_load_queue_counts') {
         window.processorCalls.counts.push(wordset);
@@ -273,6 +273,7 @@ async function mountProcessor(page, {
       } });
     };
   }, { workTab, queueSize, withDuplicate, interruptFirstCount, interruptFirstDefer, blockFirstPlay, interruptFirstSave, holdFirstSave, holdInitialEffects, holdNextRecording, reviewTrim, sampleRate, withSplitWord, i18n });
+  await page.addScriptTag({ path: path.join(assets, 'js/audio-loudness.js') });
   await page.addScriptTag({ path: path.join(assets, 'js/audio-processor.js') });
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true })));
 }

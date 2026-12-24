@@ -267,53 +267,6 @@ function ll_tools_offline_sync_error_fixture_set_current_admin(): void {
     wp_set_current_user($admin_id);
 }
 
-function ll_tools_offline_sync_error_fixture_ensure_mu_plugin(): void {
-    $mu_dir = WP_CONTENT_DIR . '/mu-plugins';
-    if (!wp_mkdir_p($mu_dir)) {
-        ll_tools_offline_sync_error_fixture_fail('Unable to create mu-plugins directory for the offline sync error fixture.');
-    }
-
-    $plugin_path = trailingslashit($mu_dir) . 'll-tools-e2e-offline-sync-error.php';
-    $plugin_source = <<<'PHP'
-<?php
-/**
- * LL Tools E2E offline sync error fixture.
- */
-if (!defined('ABSPATH')) {
-    return;
-}
-
-function ll_tools_e2e_offline_sync_error_fixture(): void {
-    $mode = isset($_POST['ll_e2e_offline_sync_failure'])
-        ? sanitize_key((string) wp_unslash($_POST['ll_e2e_offline_sync_failure']))
-        : '';
-    if ($mode === '') {
-        return;
-    }
-
-    if ($mode === 'conflict') {
-        wp_send_json_error([
-            'code' => 'll_tools_e2e_offline_sync_conflict',
-            'message' => 'Offline sync conflict from the E2E fixture. Retry is available.',
-        ], 409);
-    }
-
-    if ($mode === 'server_error') {
-        wp_send_json_error([
-            'code' => 'll_tools_e2e_offline_sync_server_error',
-            'message' => 'Offline sync server error from the E2E fixture. Retry is available.',
-        ], 500);
-    }
-}
-add_action('wp_ajax_nopriv_ll_tools_offline_app_sync', 'll_tools_e2e_offline_sync_error_fixture', 0);
-add_action('wp_ajax_ll_tools_offline_app_sync', 'll_tools_e2e_offline_sync_error_fixture', 0);
-PHP;
-
-    if (file_put_contents($plugin_path, $plugin_source) === false) {
-        ll_tools_offline_sync_error_fixture_fail('Unable to write offline sync error mu-plugin fixture.');
-    }
-}
-
 function ll_tools_offline_sync_error_fixture_rewrite_sync_url(string $staging_dir): void {
     $data_path = trailingslashit($staging_dir) . 'www/data/offline-data.js';
     if (!is_file($data_path)) {
@@ -344,7 +297,6 @@ function ll_tools_offline_sync_error_fixture_run(): array {
         ['title' => 'ember', 'slug' => 'll-e2e-offline-sync-ember', 'translation' => 'glowing coal'],
     ];
 
-    ll_tools_offline_sync_error_fixture_ensure_mu_plugin();
     $learner = ll_tools_offline_sync_error_fixture_ensure_user($fixture_version);
     ll_tools_offline_sync_error_fixture_assert_term_slug_available($wordset_slug, 'wordset');
     ll_tools_offline_sync_error_fixture_assert_term_slug_available($category_slug, 'word-category');
