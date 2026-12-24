@@ -939,6 +939,12 @@ wordset can opt into it.
   the same active round. Keep the original choices, prompt and score.
   A pending download does not qualify for this extra attempt. If audio
   remains unavailable with ready images, Retry explains the audio failure.
+  A cross-origin prompt previously played by the vocabulary grid can be cached
+  without CORS headers. If the anonymous media request fails with code 4,
+  `retryWithNativePlayback` retries the identical URL in the grid's native
+  playback mode. The repeat button uses its CSS animation without capturing
+  samples. Keep the two-origin cache test in `quiz-results-repeat-restart.spec.js`
+  free of request interception so Chromium can reuse the cached response.
 - `state.js` - shared state container and constants.
 - `selection.js` - category/word selection, prompt rendering, and star-weighted
   selection. Option preloads request only media used by the option type; an

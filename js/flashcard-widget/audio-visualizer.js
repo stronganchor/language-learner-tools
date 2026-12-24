@@ -674,6 +674,9 @@
             miniLevels = miniBars.map(() => 0);
             if (!miniBars.length) { return; }
 
+            // A cross-origin prompt retried as plain media is playable but does
+            // not expose samples. Keep the button's CSS animation in that case.
+            if (audio.__options?.type === 'target' && audio.crossOrigin === null) return;
             const capture = audio.captureStream || audio.mozCaptureStream;
             if (typeof capture !== 'function') return; // The button already has a CSS animation.
 

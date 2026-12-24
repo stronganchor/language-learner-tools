@@ -4457,7 +4457,7 @@
             return Promise.resolve(true);
         }
 
-        const audioOptions = { autoplay: false };
+        const audioOptions = { autoplay: false, retryPrompt: true };
         if (explicitPromptAudioUrl) {
             audioOptions.audioUrl = explicitPromptAudioUrl;
         }

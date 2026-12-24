@@ -696,6 +696,21 @@
             return pendingCleanup;
         }
 
+        function retryWithNativePlayback(audio, src) {
+            // A CDN can cache the vocabulary grid's plain media response without
+            // Vary: Origin. Chromium then rejects that same entry on every CORS
+            // mount as MEDIA_ERR_SRC_NOT_SUPPORTED. Retry it like the grid player.
+            if (!audio || audio.crossOrigin !== 'anonymous' || !audio.error ||
+                audio.error.code !== 4 || audio.src !== src) return false;
+            try {
+                var url = new URL(src);
+                return (url.protocol === 'https:' || url.protocol === 'http:') &&
+                    url.origin !== window.location.origin;
+            } catch (_) {
+                return false;
+            }
+        }
+
         /**
          * Set target word audio (for quiz questions)
          */
@@ -710,6 +725,8 @@
                     ? util.getPromptAudioUrl(targetWord)
                     : ((targetWord && targetWord.audio) || ''))
             ).trim();
+            var audioSrc = normalizeUrlToPageOrigin(promptAudioUrl);
+            var nativeRetry = options.retryPrompt === true && retryWithNativePlayback(currentTargetAudio, audioSrc);
             // Always clear any previous target audio to avoid stale playback
             try {
                 if (currentTargetAudio) {
@@ -735,13 +752,13 @@
                 return Promise.resolve();
             }
 
-            var audioSrc = normalizeUrlToPageOrigin(promptAudioUrl);
-
-            // Build with crossOrigin set before src so analyser access is reliable.
+            // Keep analyser access on normal loads. Native retries use the CSS meter.
             var mount = document.getElementById('ll-tools-flashcard');
             var audioElement = document.createElement('audio');
             try { audioElement.controls = true; } catch (_) { /* no-op */ }
-            try { audioElement.crossOrigin = 'anonymous'; } catch (_) { /* no-op */ }
+            if (!nativeRetry) {
+                try { audioElement.crossOrigin = 'anonymous'; } catch (_) { /* no-op */ }
+            }
             try { audioElement.preload = 'auto'; } catch (_) { /* no-op */ }
             audioElement.__options = { type: 'target', minReadyState: 3, readyTimeoutMs: 2200 };
             audioElement.src = audioSrc;

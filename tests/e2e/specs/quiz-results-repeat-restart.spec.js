@@ -2431,6 +2431,87 @@ test('practice round trusts playable mounted prompt audio when the preload probe
   expect(result.remainingWordIds).toEqual([701]);
 });
 
+test('Practice recovers a cross-origin prompt cached by the vocabulary grid without replacing the question', async ({ page, browserName }) => {
+  // Routing through page.route() disables the browser cache. Separate loopback
+  // ports let Chromium reuse a real non-CORS response for a CORS media load.
+  const audio = fs.readFileSync(path.resolve(__dirname, '../../../media/right-answer.mp3'));
+  const resource = '/table.mp3?recording=table%2Bchairs&v=2';
+  const site = http.createServer((_, response) => response.writeHead(200, { 'content-type': 'text/html' }).end('<body></body>'));
+  const media = http.createServer((request, response) => {
+    if (request.url !== resource) return response.writeHead(404).end();
+    const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range || '');
+    const start = range ? Number(range[1]) : 0;
+    const end = range && range[2] ? Math.min(Number(range[2]), audio.length - 1) : audio.length - 1;
+    response.writeHead(range ? 206 : 200, {
+      'content-type': 'audio/mpeg', 'accept-ranges': 'bytes', 'content-length': end - start + 1,
+      'cache-control': 'public, max-age=3600', etag: '"table"', 'last-modified': 'Fri, 11 Jul 2025 13:10:00 GMT',
+      ...(range ? { 'content-range': `bytes ${start}-${end}/${audio.length}` } : {}),
+      // A grid request omits Origin. Its cached response lacks both CORS headers.
+      ...(request.headers.origin ? { 'access-control-allow-origin': request.headers.origin, vary: 'Origin' } : {})
+    });
+    response.end(audio.subarray(start, end + 1));
+  });
+  const servers = [site, media];
+  await Promise.all(servers.map(server => new Promise(resolve => server.listen(0, '127.0.0.1', resolve))));
+  try {
+    const url = `http://127.0.0.1:${media.address().port}${resource}`;
+    await mountRenderedImageReadinessHarness(page, `http://127.0.0.1:${site.address().port}/`);
+    await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/flashcard-widget/audio.js') });
+    await page.evaluate(async ({ url, image }) => {
+      const grid = new Audio(url);
+      grid.preload = 'auto';
+      grid.load();
+      if (!await window.FlashcardAudio.waitForAudioPlayable(grid)) throw new Error('Grid audio did not load');
+      grid.removeAttribute('src');
+      grid.load();
+
+      const { State, Selection, Util, Main } = window.LLFlashcards;
+      window.__targets = [{ id: 712, audio: url, __categoryName: 'Kitchen' }];
+      window.__mediaErrors = [];
+      window.__resultsVisits = 0;
+      State.onStateChange(next => { if (next === State.STATES.SHOWING_RESULTS) window.__resultsVisits++; });
+      const container = document.querySelector('#ll-tools-flashcard');
+      container.addEventListener('error', ({ target }) => {
+        if (target.tagName === 'AUDIO') window.__mediaErrors.push([target.crossOrigin, target.error?.code]);
+      }, true);
+      Util.getPromptAudioUrl = word => word.audio;
+      Selection.getCategoryConfig = () => ({ option_type: 'image', prompt_type: 'audio' });
+      Selection.fillQuizOptions = () => {
+        window.__choices = [712, 900].map(id => {
+          const card = document.createElement('button');
+          card.className = 'flashcard-container';
+          card.dataset.wordId = id;
+          card.appendChild(new Image()).src = image;
+          container.appendChild(card);
+          return card;
+        });
+        return Promise.resolve({ ready: true });
+      };
+      const start = document.createElement('button');
+      start.textContent = 'Start quiz';
+      start.onclick = Main.runQuizRound;
+      document.body.append(start);
+    }, { url, image: fixtureImage('#dcfce7', 'Table') });
+    await page.getByRole('button', { name: 'Start quiz' }).click();
+    await page.waitForFunction(() => window.__resultsVisits || window.FlashcardAudio.getCurrentTargetAudio()?.ended);
+    const played = await page.evaluate(() => {
+      const mounted = window.FlashcardAudio.getCurrentTargetAudio();
+      return {
+        errors: window.__mediaErrors, src: mounted.src, ended: mounted.ended, shown: window.__shownWordIds,
+        selections: window.__targetSelectionCalls, interruptions: window.__resultsVisits,
+        retained: window.__choices.every((el, i) => el === document.querySelectorAll('#ll-tools-flashcard button')[i])
+      };
+    });
+    if (browserName === 'chromium') expect(played.errors[0]).toEqual(['anonymous', 4]);
+    expect(played).toMatchObject({ src: url, ended: true, shown: [712], selections: 1, interruptions: 0, retained: true });
+  } finally {
+    await Promise.all(servers.map(server => new Promise(resolve => {
+      server.closeAllConnections();
+      server.close(resolve);
+    })));
+  }
+});
+
 test('an interrupted native prompt waits for its replacement to select and decode the source', async ({ page }) => {
   // WebKit's native media process can bypass Playwright's page routes.
   const audio = fs.readFileSync(path.resolve(__dirname, '../../../media/right-answer.mp3'));
