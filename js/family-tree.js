@@ -311,11 +311,80 @@
         function origins(c) {
             return c.alsoFrom ? [c.from, c.alsoFrom] : [c.from];
         }
-        function centerOn(c, smooth = true) {
-            const box = bounds(
-                origins(c).flatMap((from) => [people[from], ...c.to.flatMap((t) => [people[t], ...route(from, t)])])
+        const tourViews = new Map();
+        function planTour() {
+            // Choose examples before sorting. Keep the selected speaker's version
+            // of a word even when another speaker has a shorter route.
+            const seen = new Set();
+            const stops = [...cues.filter((c) => c.from === speaker), ...cues.filter((c) => c.from !== speaker)]
+                .filter((c) => {
+                    if (seen.has(c.word)) return false;
+                    seen.add(c.word);
+                    return true;
+                });
+            const core = data.families.find((f) =>
+                f.parents.length === 2 && f.parents.every((id) => speakers.includes(id)) &&
+                f.children.some((id) => speakers.includes(id))
             );
-            move(fitBox(box, Math.min(1.36, W / 315, H / 316)), smooth);
+            const child = core?.children.find((id) => speakers.includes(id));
+            const middle = core ? (people[core.parents[0]].x + people[core.parents[1]].x) / 2 : 0;
+            const locations = new Map();
+            for (const p of all) {
+                if (!main.has(p.id)) {
+                    // Each detached example has its own family and its own view.
+                    const first = all.findIndex((v) => !main.has(v.id) && route(p.id, v.id).length);
+                    locations.set(p.id, { branch: 4 + first, distance: 0 });
+                } else if (core && !speakers.includes(p.id)) {
+                    // The path from a child identifies the parent's branch even
+                    // when a spouse or cousin is drawn on the other side.
+                    const path = route(child, p.id);
+                    const side = core.parents.findIndex((id) => path.includes(people[id]));
+                    const family = data.families.find((f) => f.parents.includes(p.id)) ||
+                        data.families.find((f) => f.children.includes(p.id));
+                    const household = family?.parents.map((id) => people[id]) || [p];
+                    locations.set(p.id, { branch: side === 1 ? 3 : 1, distance: Math.abs(bounds(household).x - middle) });
+                }
+            }
+            const rows = stops.map((cue) => {
+                const places = [...origins(cue), ...cue.to].map((id) => locations.get(id)).filter(Boolean);
+                const sides = new Set(places.map((v) => v.branch));
+                // Examples spanning both branches make a natural bridge between them.
+                const branch = sides.size > 1 ? 2 : places[0]?.branch || 0;
+                const distance = Math.max(0, ...places.map((v) => v.distance));
+                const points = origins(cue).flatMap((from) =>
+                    [people[from], ...cue.to.flatMap((to) => [people[to], ...route(from, to)])]
+                );
+                return { cue, branch, distance, points };
+            });
+            rows.sort((a, b) => a.branch - b.branch || a.distance - b.distance);
+            playlist = rows.map((row) => row.cue);
+            return rows;
+        }
+        let tourRows = [];
+        function frameTour() {
+            // Hold a shared frame across consecutive examples. On narrow screens
+            // separate the outer households so closer faces stay readable.
+            tourViews.clear();
+            const limit = Math.min(1.36, W / 315, H / 316);
+            let branch, view, points, outer;
+            for (const row of tourRows) {
+                const next = row.branch === branch ? fitBox(bounds([...points, ...row.points]), limit) : null;
+                // At 48px per face, start one wider view for the rest of the
+                // branch. Never bounce back in for a shorter arrow in that view.
+                if (!next || (!outer && next.z < 0.48)) {
+                    outer = !!next || fitBox(bounds(row.points), limit).z < 0.48;
+                    branch = row.branch;
+                    view = {};
+                    points = new Set();
+                }
+                for (const p of row.points) points.add(p);
+                Object.assign(view, fitBox(bounds([...points]), limit));
+                tourViews.set(row.cue, view);
+            }
+        }
+        function centerOn(c, smooth = true) {
+            const view = tourViews.get(c);
+            move(view, smooth && (cam.x !== view.x || cam.y !== view.y || cam.z !== view.z));
         }
         function resize() {
             const initial = !W;
@@ -323,7 +392,10 @@
             H = stage.clientHeight;
             if (!W || !H) return;
             if (initial) move(startView(), false);
-            else if (mode === 'listen' && current) centerOn(current, false);
+            else if (mode === 'listen' && current) {
+                frameTour();
+                centerOn(current, false);
+            }
             else {
                 move(cam, false);
                 reconsider();
@@ -717,16 +789,8 @@
             root.classList.remove('ft-empty');
             for (const p of all) p.el.classList.remove('ft-unavailable');
             if (mode === 'listen') {
-                // One stop per card, beginning with the selected member's relationships.
-                const seen = new Set();
-                playlist = [
-                    ...cues.filter((c) => c.from === speaker),
-                    ...cues.filter((c) => c.from !== speaker),
-                ].filter((c) => {
-                    if (seen.has(c.word)) return false;
-                    seen.add(c.word);
-                    return true;
-                });
+                tourRows = planTour();
+                frameTour();
                 listen(0, false);
             } else if (mode === 'practice') {
                 question();

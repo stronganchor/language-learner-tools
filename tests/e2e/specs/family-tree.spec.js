@@ -22,6 +22,18 @@ async function mount(page, state = 'ready') {
                 cue(3, 'parent', 'mother'), cue(4, 'child', 'son', 'parent')],
         };
         const text = new Proxy({person: 'Member %d'}, {get: (obj, key) => obj[key] || key});
+        if (initial === 'branches') {
+            data.speakers = ['child', 'dad', 'mom'];
+            data.people = {child: photo(0), dad: photo(-0.74, -2), mom: photo(0.74, -2),
+                a: photo(-3, -4), b: photo(3, -4), c: photo(-2.5, -2), d: photo(2.5, -2)};
+            data.families = [
+                {parents: ['dad', 'mom'], children: ['child']},
+                {parents: ['a'], children: ['dad', 'c']},
+                {parents: ['b'], children: ['mom', 'd']},
+            ];
+            data.cues = [cue(1, 'mom', 'mother'), cue(2, 'b', 'grandma'), cue(3, 'a', 'grandpa'),
+                cue(4, 'dad', 'father'), cue(5, 'd', 'aunt'), cue(6, 'c', 'uncle'), cue(7, 'child', 'son', 'dad')];
+        }
         Math.random = () => 0; // First eligible prompt. The far brother is outside the initial viewport.
         window.heard = [];
         window.audioState = initial;
@@ -216,6 +228,24 @@ test('failed or stalled correct audio cannot block practice or replay after a mo
     await page.evaluate(() => window.fail(new Error('late rejection')));
     await page.clock.runFor(2000);
     expect(await page.evaluate(() => window.heard.slice(-2))).toEqual(['right-answer.mp3', '1.wav']);
+});
+
+test('listening keeps a steady view across the core and each parent’s branch', async ({page}) => {
+    await mount(page, 'branches');
+    await page.locator('[data-action="listen"]').click();
+    const frames = [];
+    for (let i = 0; i < 7; i++) {
+        if (i) await page.locator('[data-action="next"]').click();
+        frames.push(await page.locator('.ft-world').evaluate(world => world.style.transform));
+    }
+    expect(await page.evaluate(() => window.heard.slice(1))).toEqual(
+        ['1.wav', '4.wav', '7.wav', '3.wav', '6.wav', '2.wav', '5.wav']);
+    expect(new Set(frames).size).toBe(3);
+    expect(frames).toEqual([frames[0], frames[0], frames[0], frames[3], frames[3], frames[5], frames[5]]);
+    await page.locator('[data-action="next"]').click();
+    await expect(page.locator('.ft-destination')).toHaveAttribute('data-id', 'mom');
+    await page.locator('[data-action="previous"]').click();
+    await expect(page.locator('.ft-destination')).toHaveAttribute('data-id', 'd');
 });
 
 test('listening pauses, replays the interrupted word and advances once per card', async ({page}) => {

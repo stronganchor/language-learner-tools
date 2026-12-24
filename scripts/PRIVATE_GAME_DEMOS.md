@@ -35,7 +35,10 @@ The server resolves visible course media on each authorized load.
   accepts every valid answer to that sound from the selected speaker.
   Set `tourOnly` for examples unsuitable for a single-answer question.
   Multiple targets are always excluded from practice. Listening visits one
-  example per distinct word ID, starting with the selected speaker.
+  example per distinct word ID, preferring the selected speaker's version.
+  List the father before the mother in the core family. The tour starts with
+  the immediate family, covers each parent's branch in that order, then visits
+  separate examples. Adjacent examples share a camera view where space permits.
 
 Practice plays the shared answer sound before repeating the word. A miss keeps
 the same recording. After two misses on that prompt, one valid portrait pulses
