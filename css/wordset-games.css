@@ -553,7 +553,7 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     height: 100%;
     max-height: none;
     cursor: pointer;
-    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
 }
 
 .ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__controls {

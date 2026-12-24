@@ -6820,11 +6820,8 @@
         }
 
         const originalEvent = event && event.originalEvent ? event.originalEvent : event;
-        const touch = originalEvent && originalEvent.touches && originalEvent.touches.length
-            ? originalEvent.touches[0]
-            : (originalEvent && originalEvent.changedTouches && originalEvent.changedTouches.length
-                ? originalEvent.changedTouches[0]
-                : originalEvent);
+        // A finger already resting on the tablet can be first in touches.
+        const touch = originalEvent?.changedTouches?.[0] || originalEvent?.touches?.[0] || originalEvent;
         if (!touch) {
             return null;
         }
@@ -6881,25 +6878,40 @@
 
     function handleCanvasPress(ctx, event) {
         const run = ctx.run;
-        if (!run || run.paused || !isBubblePopRun(ctx, run)) {
-            return false;
+        if (!run || run.paused || run.ended || !isBubblePopRun(ctx, run)) {
+            return;
         }
 
+        event.preventDefault();
+        if (shouldIgnoreSyntheticMouseFromTouch(ctx, event, 'canvas')) {
+            return;
+        }
         const point = getCanvasPoint(ctx, event);
         if (!point) {
-            return false;
+            return;
         }
 
+        // A tablet can deliver pointerdown, touchstart and click for one tap.
+        // Match only follow-up events so two fast presses still count separately.
+        const last = run.lastCanvasPress;
+        const now = currentTimestamp();
+        const followUp = last && ((event.type === 'touchstart' && last.type === 'pointerdown')
+            || (event.type === 'click' && last.type !== 'click'));
+        if (followUp && now - last.time < 750 && Math.hypot(point.x - last.x, point.y - last.y) < 12) {
+            last.type = event.type;
+            return;
+        }
+        run.lastCanvasPress = { type: event.type, time: now, x: point.x, y: point.y };
+        markRunActivity(ctx);
         if (run.prompt && !run.prompt.resolved) {
             const card = findBubbleCardAtPoint(run, point);
             if (card) {
-                markRunActivity(ctx);
                 if (card.isTarget) {
                     handleCorrectHit(ctx, card);
                 } else {
                     handleWrongHit(ctx, card);
                 }
-                return true;
+                return;
             }
         }
 
@@ -6907,11 +6919,7 @@
         if (decorativeBubble) {
             popDecorativeBubble(run, decorativeBubble);
             playDecorativeBubblePopSound(ctx);
-            markRunActivity(ctx);
-            return true;
         }
-
-        return false;
     }
 
     function shouldKeepSpeakingStackScreenAwake(ctx) {
@@ -13258,18 +13266,11 @@
             setControlState(ctx, control, false);
         });
 
-        ctx.$page.on(pointerControls, '[data-ll-wordset-game-canvas]', function (event) {
-            if (shouldIgnoreSyntheticMouseFromTouch(ctx, event, 'canvas')) {
-                event.preventDefault();
-                return;
-            }
-            if (!ctx.run || ctx.run.paused || !isBubblePopRun(ctx, ctx.run)) {
-                return;
-            }
-            markRunActivity(ctx);
-            if (handleCanvasPress(ctx, event)) {
-                event.preventDefault();
-            }
+        // Listen on the board itself. Some touch browsers expose PointerEvent
+        // but only deliver touchstart or a click to the game.
+        const canvasPress = pointerControls + (root.PointerEvent ? ' touchstart' + MODULE_NS : '') + ' click' + MODULE_NS;
+        ctx.$canvas.off(MODULE_NS).on(canvasPress, function (event) {
+            handleCanvasPress(ctx, event);
         });
 
         $(root.document).off(documentPointerRelease).on(

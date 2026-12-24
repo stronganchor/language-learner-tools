@@ -8189,6 +8189,60 @@ test('bubble pop uses a white matte behind wide images inside the bubble', async
   expect(matteSample.pixel[3]).toBeGreaterThanOrEqual(245);
 });
 
+test.describe('Bubble Pop tablet taps', () => {
+  test.use({ viewport: { width: 800, height: 1280 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+
+  for (const [input, blocked] of [
+    ['normal', []],
+    ['touchstart only', ['pointerdown', 'mousedown', 'click']],
+    ['click only', ['pointerdown', 'touchstart', 'mousedown']]
+  ]) {
+    test(`one tap on a moving picture earns one coin (${input})`, async ({ page }) => {
+      await mountGamesPage(page, { isLoggedIn: true, directPictureGame: true });
+      await page.locator('[data-ll-young-bubble-pop]').tap();
+      await waitForActivePrompt(page, 'bubble-pop');
+      const canvas = page.locator('[data-ll-wordset-game-canvas]');
+      await page.waitForFunction(() => window.LLWordsetGames.__ctx.run.cards.some(c => c.isTarget && !c.entryRevealMs));
+      const point = await canvas.evaluate((board, types) => {
+        // Keep native hit testing while simulating an interrupted event sequence.
+        for (const type of types) {
+          window.addEventListener(type, event => event.stopPropagation(), { capture: true, once: true });
+        }
+        const run = window.LLWordsetGames.__ctx.run;
+        const card = run.cards.find(c => c.isTarget && c.promptId === run.prompt.promptId);
+        const rect = board.getBoundingClientRect();
+        return { x: rect.left + card.x * rect.width / run.width, y: rect.top + card.y * rect.height / run.height };
+      }, blocked);
+      await page.touchscreen.tap(point.x, point.y);
+      expect(await page.evaluate(() => window.LLWordsetGames.__debug.getRunState().coins)).toBe(1);
+      await expect(canvas).toHaveCSS('touch-action', 'none');
+      await expect(canvas).toHaveCSS('-webkit-tap-highlight-color', 'rgba(0, 0, 0, 0)');
+    });
+  }
+});
+
+test('Bubble Pop uses the new touch when a thumb is already resting on the tablet', async ({ page }) => {
+  await mountGamesPage(page, { isLoggedIn: true, directPictureGame: true, promptAudioDurationSeconds: 0.2 });
+  await page.locator('[data-ll-young-bubble-pop]').click();
+  await waitForActivePrompt(page, 'bubble-pop');
+  const coins = await page.evaluate(() => {
+    const { canvas, run } = window.LLWordsetGames.__ctx;
+    const card = run.cards.find(c => c.isTarget);
+    const rect = canvas.getBoundingClientRect();
+    const thumb = { identifier: 1, clientX: 0, clientY: 0 };
+    const tap = {
+      identifier: 2,
+      clientX: rect.left + card.x * rect.width / run.width,
+      clientY: rect.top + card.y * rect.height / run.height
+    };
+    canvas.dispatchEvent(Object.assign(new Event('touchstart', { bubbles: true, cancelable: true }), {
+      touches: [thumb, tap], changedTouches: [tap]
+    }));
+    return run.coins;
+  });
+  expect(coins).toBe(1);
+});
+
 test('bubble pop treats one touch press as one pop even when a synthetic mouse event follows', async ({ page }) => {
   await mountGamesPage(page, {
     isLoggedIn: true,
@@ -8263,6 +8317,10 @@ test('bubble pop treats one touch press as one pop even when a synthetic mouse e
       clientX,
       clientY
     }));
+    const touch = { identifier: 1, target: canvas, clientX, clientY };
+    canvas.dispatchEvent(Object.assign(new Event('touchstart', { bubbles: true, cancelable: true }), {
+      touches: [touch], changedTouches: [touch]
+    }));
     canvas.dispatchEvent(new MouseEvent('mousedown', {
       bubbles: true,
       cancelable: true,
@@ -8270,6 +8328,7 @@ test('bubble pop treats one touch press as one pop even when a synthetic mouse e
       clientY,
       view: window
     }));
+    canvas.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX, clientY }));
 
     return true;
   });
