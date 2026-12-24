@@ -2224,9 +2224,8 @@ function ll_tools_dictionary_render_result_detail_action(string $detail_url, int
 }
 
 /**
- * Only the two known Jacobson-based imports can be respelled. An entry can
- * have several sources, and a quotation or another dictionary may already
- * use î. Leave those readings, their citations and all editable values alone.
+ * Only known Jacobson-based forms can be respelled. Lerch has a modern
+ * practical title, but the printed headword bypasses this helper entirely.
  */
 function ll_tools_dictionary_display_spelling(string $text, array $sources): string {
     $escaped = esc_html($text);
@@ -2234,8 +2233,8 @@ function ll_tools_dictionary_display_spelling(string $text, array $sources): str
         return $escaped;
     }
     foreach ($sources as $source) {
-        if (!in_array($source['id'] ?? '', ['dezd', 'harun', 'harun-turgut'], true)
-            && !in_array($source['label'] ?? '', ['DEZD - Kirmancki Dictionary', 'Palu - Bingöl Harun Turgut'], true)) {
+        if (!in_array($source['id'] ?? '', ['dezd', 'harun', 'harun-turgut', 'palu-bingol-harun-turgut', 'lerch-1858'], true)
+            && !in_array($source['label'] ?? '', ['DEZD - Kirmancki Dictionary', 'Palu - Bingöl Harun Turgut', 'Peter Lerch (1858)'], true)) {
             return $escaped;
         }
     }
@@ -2474,6 +2473,63 @@ function ll_tools_dictionary_render_source_incomplete_state(): string {
 }
 
 /**
+ * Pair a facsimile with its own printed spelling, citation and preferred gloss.
+ * Keep the original outside all alphabet-switching and inline editor markup.
+ */
+function ll_tools_dictionary_render_source_scan(array $sense, int $sense_index, array $preferred_languages): string {
+    $path = ll_tools_dictionary_sanitize_source_scan($sense['source_scan'] ?? '');
+    if ($path === '') {
+        return '';
+    }
+
+    $base_url = (string) (wp_get_upload_dir()['baseurl'] ?? '');
+    if ($base_url === '') {
+        return '';
+    }
+    $url = esc_url(trailingslashit($base_url) . $path, ['http', 'https']);
+    if ($url === '') {
+        return '';
+    }
+
+    $source = trim((string) ($sense['source_dictionary'] ?? ''));
+    $citation = $source !== '' ? $source : __('Source', 'll-tools-text-domain');
+    $page = trim((string) ($sense['page_number'] ?? ''));
+    if ($page !== '') {
+        /* translators: %s: printed page number. */
+        $citation .= ' · ' . sprintf(__('Page %s', 'll-tools-text-domain'), $page);
+    }
+    $headword = (string) ($sense['raw_headword'] ?? '');
+    $meaning = ll_tools_dictionary_get_preferred_translation_text($sense, $preferred_languages, true);
+    $label = $headword !== '' ? $citation . ' · ' . $headword : $citation;
+    $open = __('Open in a new tab', 'll-tools-text-domain');
+
+    $html = '<figure class="ll-dictionary__detail-section ll-dictionary__source-scan">';
+    $html .= '<figcaption><span class="ll-dictionary__scan-citation">' . esc_html($citation) . '</span>';
+    if ($headword !== '') {
+        $language = ll_tools_dictionary_normalize_language_key((string) ($sense['entry_lang'] ?? ''));
+        $html .= '<span class="ll-dictionary__scan-headword" dir="auto"'
+            . ($language !== '' ? ' lang="' . esc_attr(str_replace('_', '-', $language)) . '"' : '')
+            . '>' . esc_html($headword) . '</span>';
+    }
+    if (($sense['source_id'] ?? '') === 'lerch-1858' && !empty($sense['source_entry'])) {
+        $html .= '<span lang="zza">' . ll_tools_dictionary_display_spelling(
+            (string) $sense['source_entry'], [['id' => 'lerch-1858']]
+        ) . '</span>';
+    }
+    if ($meaning !== '') {
+        $language = ll_tools_dictionary_get_editable_sense_language($sense, $preferred_languages);
+        $html .= '<span data-ll-dictionary-scan-meaning data-sense-index="' . (int) $sense_index . '" data-language="' . esc_attr($language) . '" dir="auto"'
+            . ($language !== '' ? ' lang="' . esc_attr(str_replace('_', '-', $language)) . '"' : '')
+            . '>' . esc_html($meaning) . '</span>';
+    }
+    $html .= '</figcaption>';
+    $html .= '<a href="' . $url . '" target="_blank" rel="noopener noreferrer" aria-label="' . esc_attr($open . ' · ' . $label) . '">';
+    $html .= '<img loading="lazy" decoding="async" src="' . $url . '" alt="' . esc_attr($label) . '">';
+    $html .= '<span>' . esc_html($open) . ' <span aria-hidden="true">↗</span></span></a></figure>';
+    return $html;
+}
+
+/**
  * Render one dictionary entry detail view.
  */
 function ll_tools_dictionary_render_detail_view(int $entry_id, string $base_url, array $preferred_languages = [], array $source_ids = []): string {
@@ -2654,6 +2710,13 @@ function ll_tools_dictionary_render_detail_view(int $entry_id, string $base_url,
             $html .= '</div>';
         }
         $html .= '</section>';
+    }
+
+    // Single-sense entries often have definitions but no separate sense list.
+    foreach ($senses as $sense_index => $sense) {
+        if (isset($sense['source_scan'])) {
+            $html .= ll_tools_dictionary_render_source_scan($sense, $sense_index, $preferred_languages);
+        }
     }
 
     if ($should_render_sense_breakdown) {

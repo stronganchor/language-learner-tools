@@ -1865,6 +1865,18 @@ function ll_tools_dictionary_apply_import_source_registry_updates(array $updates
 }
 
 /**
+ * Only accept a plain image path inside the uploads tree. Validate the raw
+ * input before text sanitization can strip an encoded separator or dot.
+ */
+function ll_tools_dictionary_sanitize_source_scan($path): string {
+    if (!is_string($path) || $path === '' || strlen($path) > 512) {
+        return '';
+    }
+
+    return preg_match('~\A(?:[a-z0-9_-]+/)*[a-z0-9_-]+\.(?:png|jpe?g|webp)\z~i', $path) ? $path : '';
+}
+
+/**
  * Sanitize one imported dictionary sense row.
  *
  * @param array<string,mixed> $sense Raw sense payload.
@@ -1923,6 +1935,10 @@ function ll_tools_dictionary_sanitize_sense(array $sense): array {
     );
     $clean['source_id'] = ll_tools_dictionary_resolve_source_id((string) $clean['source_id'], (string) $clean['source_dictionary']);
     $clean['source_dictionary'] = ll_tools_dictionary_resolve_source_label((string) $clean['source_id'], (string) $clean['source_dictionary']);
+    $scan = ll_tools_dictionary_sanitize_source_scan($sense['source_scan'] ?? '');
+    if ($scan !== '') {
+        $clean['source_scan'] = $scan;
+    }
     $clean['dialects'] = ll_tools_dictionary_sanitize_dialect_list($sense['dialects'] ?? []);
     $clean['translations'] = ll_tools_dictionary_sanitize_translations_map($sense['translations'] ?? [], $source_aliases);
     $clean['headword_forms'] = ll_tools_dictionary_sanitize_text_list($sense['headword_forms'] ?? []);
@@ -2774,9 +2790,13 @@ function ll_tools_dictionary_merge_senses(array $existing, array $incoming): arr
         $clean = ll_tools_dictionary_sanitize_sense($sense);
         $hash = ll_tools_dictionary_sense_hash($clean);
         if (isset($seen[$hash])) {
+            // A new clipping updates the same row without becoming part of its identity.
+            if (isset($clean['source_scan'])) {
+                $merged[$seen[$hash]]['source_scan'] = $clean['source_scan'];
+            }
             continue;
         }
-        $seen[$hash] = true;
+        $seen[$hash] = count($merged);
         $merged[] = $clean;
     }
 
@@ -3594,6 +3614,7 @@ function ll_tools_dictionary_prepare_import_row(array $row, array $defaults = []
     $prepared['search_terms'] = ll_tools_dictionary_normalize_import_gloss_text((string) ($row['search_terms'] ?? ''), $source_aliases);
     $prepared['source_id'] = trim(sanitize_text_field((string) ($row['source_id'] ?? '')));
     $prepared['source_dictionary'] = trim(sanitize_text_field((string) ($row['source_dictionary'] ?? '')));
+    $prepared['source_scan'] = ll_tools_dictionary_sanitize_source_scan($row['source_scan'] ?? '');
     $prepared['source_row_idx'] = ll_tools_dictionary_get_import_row_value($row, ['source_row_idx', 'sense_guid']);
     if ($prepared['source_row_idx'] === '') {
         $entry_guid = ll_tools_dictionary_get_import_row_value($row, ['entry_guid']);
@@ -3994,6 +4015,7 @@ function ll_tools_dictionary_upsert_entry_from_rows(array $rows, array $options 
             'search_terms' => (string) ($row['search_terms'] ?? ''),
             'source_id' => (string) ($row['source_id'] ?? ''),
             'source_dictionary' => (string) ($row['source_dictionary'] ?? ''),
+            'source_scan' => $row['source_scan'] ?? '',
             'source_row_idx' => (string) ($row['source_row_idx'] ?? ''),
             'raw_headword' => (string) ($row['raw_headword'] ?? ''),
             'title_keys' => (string) ($row['title_keys'] ?? ''),

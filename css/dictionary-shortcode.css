@@ -1416,6 +1416,64 @@
     gap: 8px;
 }
 
+.ll-dictionary .ll-dictionary__source-scan {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    margin: 0;
+    min-width: 0;
+}
+
+.ll-dictionary__source-scan figcaption {
+    flex: 1 1 200px;
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    overflow-wrap: anywhere;
+    color: var(--ll-dictionary-ink);
+    font-size: 1rem;
+    line-height: 1.5;
+}
+
+.ll-dictionary__scan-citation {
+    font-size: 0.9rem;
+    color: var(--ll-dictionary-muted);
+}
+
+.ll-dictionary__scan-headword {
+    font: 1.6rem/1.6 "Times New Roman", serif;
+    text-transform: none;
+}
+
+.ll-dictionary__source-scan a {
+    flex: 2 1 380px;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 6px;
+    color: var(--ll-dictionary-accent);
+    font-size: 0.9rem;
+    text-decoration: underline;
+    cursor: zoom-in;
+}
+
+.ll-dictionary__source-scan a:focus-visible {
+    outline: 3px solid var(--ll-dictionary-accent);
+    outline-offset: 4px;
+}
+
+.ll-dictionary__source-scan img {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    max-height: 420px;
+    object-fit: contain;
+    border-radius: 6px;
+}
+
 .ll-dictionary__detail-notes {
     display: grid;
     gap: 6px;

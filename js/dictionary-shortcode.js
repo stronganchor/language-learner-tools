@@ -269,6 +269,12 @@
                         text.textContent = nextValue;
                     } else {
                         text.innerHTML = formatInlineText(nextValue);
+                        // Keep the matching scan caption current after an inline gloss edit.
+                        root.querySelectorAll('[data-ll-dictionary-scan-meaning]').forEach((meaning) => {
+                            if (meaning.dataset.senseIndex === String(data.sense_index) && meaning.dataset.language === data.language) {
+                                meaning.textContent = nextValue;
+                            }
+                        });
                     }
                     input.value = nextValue;
                     input.dataset.committedValue = normalizeInlineValue(nextValue);

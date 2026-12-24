@@ -5759,6 +5759,103 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         $this->assertStringContainsString('Raa haqi', $html);
     }
 
+    public function test_dictionary_scan_glossary_is_bound_to_a_registered_source_and_public_page(): void
+    {
+        $page = self::factory()->post->create(['post_type' => 'page', 'post_status' => 'publish']);
+        $args = ['source' => 'test-glossary', 'edition' => 'v1', 'dictionary' => $page, 'lang' => 'tr'];
+        $before = ll_tools_get_dictionary_source_registry();
+        $this->assertSame('', ll_tools_source_glossary_shortcode($args));
+        try {
+            ll_tools_update_dictionary_source_registry($before + ['test-glossary' => ['label' => 'A glossary']]);
+            $html = do_shortcode('[ll_source_glossary source="test-glossary" edition="v1" dictionary="' . $page . '" lang="tr"]');
+            $this->assertStringContainsString('ll-source-glossaries/test-glossary/v1/', $html);
+            $this->assertStringContainsString('ll_dictionary_source=test-glossary', $html);
+            $this->assertStringContainsString('data-lang="tr"', $html);
+            $this->assertSame('', ll_tools_source_glossary_shortcode(['edition' => '../x'] + $args));
+            wp_update_post(['ID' => $page, 'post_status' => 'draft']);
+            $this->assertSame('', ll_tools_source_glossary_shortcode($args));
+        } finally {
+            ll_tools_update_dictionary_source_registry($before);
+        }
+    }
+
+    public function test_dictionary_scan_paths_are_optional_and_uploads_relative(): void
+    {
+        foreach (['30.png', 'scans/abc-123.JPG', 'scans/v1/A_1.jpeg', 'scans/v1/B199-01.webp'] as $valid) {
+            $this->assertSame($valid, ll_tools_dictionary_sanitize_sense(['source_scan' => $valid])['source_scan']);
+        }
+        foreach (['', [], '/30.png', '//example.org/1.png', 'https://example.org/1.png', 'a/../1.jpg',
+            'a\\1.png', 'a/%2e%2e/1.png', 'a%2fb.png', 'a.svg', 'a.png?x', "a.png\n", 'x"y.png'] as $invalid) {
+            $this->assertArrayNotHasKey('source_scan', ll_tools_dictionary_sanitize_sense(['source_scan' => $invalid]));
+            $this->assertSame('', ll_tools_dictionary_render_source_scan(['source_scan' => $invalid], 0, []));
+        }
+
+        $row = ['source_id' => 'lerch-1858', 'source_row_idx' => '317', 'raw_headword' => 'doγán'];
+        $merged = ll_tools_dictionary_merge_senses([$row], [$row + ['source_scan' => 'v1/317.png']]);
+        $merged = ll_tools_dictionary_merge_senses($merged, [$row + ['source_scan' => 'v2/317.png'], $row]);
+        $this->assertCount(1, $merged);
+        $this->assertSame('v2/317.png', $merged[0]['source_scan']);
+    }
+
+    public function test_dictionary_scan_follows_its_sense_through_search_filters_and_edits(): void
+    {
+        $path = 'll-source-glossaries/lerch-1858/v1/317.png';
+        $row = ll_tools_dictionary_prepare_import_row([
+            'entry' => 'doğan', 'entry_lang' => 'zza', 'raw_headword' => 'doγán',
+            'source_id' => 'lerch-1858', 'source_dictionary' => 'Peter Lerch (1858)',
+            'source_row_idx' => '317', 'source_scan' => $path, 'page_number' => '202',
+            'def_lang' => 'tr', 'definition_tr' => 'doğan', 'definition_en' => 'falcon',
+        ]);
+        $result = ll_tools_dictionary_upsert_entry_from_rows([$row], ['skip_entry_lookup' => true]);
+        $this->assertIsArray($result);
+        $entry_id = (int) $result['entry_id'];
+        $senses = ll_tools_get_dictionary_entry_senses($entry_id);
+        $this->assertSame($path, $senses[0]['source_scan']);
+        $this->assertSame('317', $senses[0]['source_row_idx']);
+        $this->assertSame('doğan', get_the_title($entry_id));
+        $rows = ll_tools_dictionary_build_lookup_rows_for_entry($entry_id);
+        $headwords = array_filter($rows, static fn($item) => $item['lookup_kind'] === 'headword');
+        $this->assertContains('doγán', array_column($headwords, 'lookup_value'));
+        $this->assertContains('doğan', array_column($headwords, 'lookup_value'));
+        $this->assertStringNotContainsString($path, wp_json_encode($rows, JSON_UNESCAPED_SLASHES));
+
+        $base = 'https://example.org/sozluk/';
+        $html = ll_tools_dictionary_render_detail_view($entry_id, $base, ['en']);
+        $this->assertSame(1, substr_count($html, '<figure '));
+        $this->assertStringContainsString('Peter Lerch (1858) · Page 202', $html);
+        $this->assertStringContainsString('lang="zza">doγán</span>', $html);
+        $this->assertStringContainsString('lang="en">falcon</span>', $html);
+        $this->assertStringContainsString('href="' . trailingslashit(wp_get_upload_dir()['baseurl']) . $path . '"', $html);
+
+        $senses[0]['translations']['en'] = 'a falcon';
+        $senses[] = array_merge($senses[0], [
+            'source_row_idx' => 'B202-01', 'source_scan' => 'scans/B202-01.webp',
+            'raw_headword' => 'doγā́n', 'translations' => ['en' => 'a second sense'],
+        ]);
+        $senses[] = ['source_id' => 'dezd', 'source_dictionary' => 'DEZD', 'definition' => 'modern gloss'];
+        $this->assertTrue(ll_tools_dictionary_persist_entry_senses($entry_id, $senses, ['en']));
+        add_filter('ll_tools_zza_alphabet_enabled', '__return_true');
+        try {
+            $mixed = ll_tools_dictionary_render_detail_view($entry_id, $base, ['en']);
+            $this->assertStringContainsString('data-ll-zza>doğan</span>', $mixed);
+            $this->assertSame(2, substr_count($mixed, '<figure '));
+            $this->assertStringContainsString('lang="en">a falcon</span>', $mixed);
+            $this->assertStringContainsString('lang="zza">doγā́n</span>', $mixed);
+            $this->assertStringContainsString('scans/B202-01.webp', $mixed);
+            $this->assertStringNotContainsString('data-ll-zza>doγ', $mixed);
+            $modern = ll_tools_dictionary_render_detail_view($entry_id, $base, ['en'], ['dezd']);
+            $this->assertStringContainsString('modern gloss', $modern);
+            $this->assertStringNotContainsString('<figure ', $modern);
+            $this->assertStringNotContainsString('doγán', $modern);
+            $historic = ll_tools_dictionary_render_detail_view($entry_id, $base, ['tr'], ['lerch-1858']);
+            $this->assertSame(2, substr_count($historic, '<figure '));
+            $this->assertStringContainsString('lang="tr">doğan</span>', $historic);
+            $this->assertStringNotContainsString('modern gloss', $historic);
+        } finally {
+            remove_filter('ll_tools_zza_alphabet_enabled', '__return_true');
+        }
+    }
+
     public function test_dictionary_sources_apply_defaults_and_render_attribution_filters(): void
     {
         $admin_id = self::factory()->user->create(['role' => 'administrator']);

@@ -1,6 +1,6 @@
 # AI Context Task Router
 
-For the Zazaki alphabet switch on Zazaca Öğren, start with `includes/lib/zazaki-alphabet.php`, `js/zazaki-alphabet.js` and `includes/shortcodes/language-switcher-shortcode.php`. Jacobson is the storage format. The header and Transcription Manager share a per-account preference, with local storage for guests. Keep shared HTML and API responses in source spelling. Mark eligible text once with `data-ll-zza` or render it with `LLZazaki.display`. Use the resolved Zazaki target and a distinct translation for word labels, since unpaired titles can be Turkish. Recording text has its own language role. Leave IPA, Turkish prompts, historical sources, analysis keys, URLs and IDs alone. Keep DEZD and Harun display handling in the dictionary and modern Atlas labels in `js/zazaki-extras.js`. Dictionary aliases apply to headword exact and prefix queries.
+For the Zazaki alphabet switch on Zazaca Öğren, start with `includes/lib/zazaki-alphabet.php`, `js/zazaki-alphabet.js` and `includes/shortcodes/language-switcher-shortcode.php`. Jacobson is the storage format. The header and Transcription Manager share a per-account preference, with local storage for guests. Keep shared HTML and API responses in source spelling. Mark eligible text once with `data-ll-zza` or render it with `LLZazaki.display`. Use the resolved Zazaki target and a distinct translation for word labels, since unpaired titles can be Turkish. Recording text has its own language role. Leave IPA, Turkish prompts, historical sources, analysis keys, URLs and IDs alone. Keep DEZD, Harun and practical Lerch display handling in the dictionary and modern Atlas labels in `js/zazaki-extras.js`. Dictionary aliases apply to headword exact and prefix queries.
 
 The compact header and Transcription Manager mount the same alphabet disclosure in `[data-ll-zza-slot]`. Keep the `[data-ll-zza-switch]` summary and the two pressed-state options in `js/zazaki-alphabet.js` and `css/zazaki-alphabet.css` aligned with the language menu. The language switcher uses its own selectors.
 
@@ -61,6 +61,8 @@ complete repository inventory. Review procedure and local findings storage are
 documented in [AGENT_WORKFLOW.md](AGENT_WORKFLOW.md).
 
 Static-cache quarantine/purge overlap and legacy-schema cleanup belong to
+Historical dictionary scans use the optional uploads-relative `source_scan` field on each sense. Preserve `raw_headword`, `source_row_idx` and `page_number`. The public edition browser `[ll_source_glossary source="lerch-1858" edition="v1" dictionary="2907" lang="tr"]` uses `includes/shortcodes/source-glossary.php` and `js/source-glossary.js`. When revising an edition, refresh the matching public `ll-source-glossaries/{source}/{edition}/entries.json` and row PNGs from approved data only. Keep historic text out of alphabet conversion.
+
 `dictionary-i18n-cache`: start with `static-cache-maintenance.php`,
 `ll_tools_public_static_cache_begin_purge`, `ll_tools_public_static_cache_finish_purge`,
 and `PublicStaticCacheTest`. Public initialization only schedules cleanup;

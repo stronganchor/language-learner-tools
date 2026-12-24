@@ -248,6 +248,7 @@ require_once(__DIR__ . '/shortcodes/language-switcher-shortcode.php');
 require_once(__DIR__ . '/shortcodes/wordset-page-shortcode.php');
 require_once(__DIR__ . '/shortcodes/wordset-buttons-shortcode.php');
 require_once(__DIR__ . '/shortcodes/dictionary-shortcode.php');
+require_once(__DIR__ . '/shortcodes/source-glossary.php');
 require_once(__DIR__ . '/shortcodes/site-tools-shortcode.php');
 
 // Include the plugin update checker only on admin/cron/CLI requests.
