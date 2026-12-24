@@ -266,6 +266,10 @@
     animation: ft-miss 0.35s;
     box-shadow: 0 0 0 4px #c66043;
 }
+#ll-family-tree .ft-person.ft-hint {
+    box-shadow: 0 0 0 5px var(--accent), 0 0 0 6px #22619a24;
+    animation: ft-hint 1.2s ease-in-out infinite;
+}
 #ll-family-tree .ft-unavailable .ft-photo {
     opacity: 0.46;
 }
@@ -499,6 +503,12 @@
     }
     50% {
         transform: translateX(6px);
+    }
+}
+@keyframes ft-hint {
+    50% {
+        transform: scale(1.075);
+        box-shadow: 0 0 0 5px var(--accent), 0 0 0 13px #22619a42;
     }
 }
 @keyframes ft-breathe {

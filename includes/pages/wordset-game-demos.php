@@ -569,6 +569,7 @@ function ll_tools_enqueue_game_demos(WP_Term $term): void {
             'text' => ll_tools_family_tree_text(),
             'practiceIcon' => ll_flashcards_get_mode_ui_config()['practice']['svg'] ?? '',
             'correctSoundUrl' => LL_TOOLS_BASE_URL . 'media/right-answer.mp3?ver=2',
+            'wrongSoundUrl' => LL_TOOLS_BASE_URL . 'media/wrong-answer.mp3?ver=2',
         ];
     }
     ll_enqueue_asset_by_timestamp('/js/wordset-game-demos.js', 'll-wordset-game-demos', $dependencies, true);

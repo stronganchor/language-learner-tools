@@ -38,6 +38,7 @@ async function mount(page, state = 'ready') {
             return Promise.resolve();
         };
         window.LLFamilyTree.open({data, text, practiceIcon, correctSoundUrl: 'right-answer.mp3',
+            wrongSoundUrl: 'wrong-answer.mp3',
             onClose() { window.exits = (window.exits || 0) + 1; }});
     }, {initial: state, practiceIcon});
 }
@@ -78,9 +79,6 @@ test('practice hides the answer, asks about visible people and accepts either si
         expect(await page.evaluate(() => window.heard.at(-1))).toBe('2.wav');
         await expect(page.locator('.ft-destination, .ft-trail, .ft-arrowhead, .ft-to')).toHaveCount(0);
         await expect(page.getByRole('status')).toHaveText('practice');
-        await page.locator('[data-id="parent"]').click();
-        await expect(page.locator('.ft-earned, .ft-destination')).toHaveCount(0);
-        expect(await page.evaluate(() => window.heard.at(-1))).toBe('2.wav');
         await page.locator('[data-id="' + id + '"]').click();
         await expect(page.locator('.ft-hit')).toHaveAttribute('data-id', id);
         await expect(page.locator('.ft-trail')).toHaveCount(0);
@@ -93,6 +91,69 @@ test('practice hides the answer, asks about visible people and accepts either si
         await expect(page.locator('.ft-earned')).toHaveCount(1);
         await page.locator('[data-action="explore"]').click();
     }
+});
+
+test('practice replays the prompt after each miss and hints only after two separate tries', async ({page}) => {
+    await mount(page);
+    await page.locator('[data-action="practice"]').click();
+    const audio = page.locator('audio');
+    const wrong = page.locator('[data-id="parent"]');
+    const hint = page.locator('.ft-person.ft-hint');
+    for (const attempt of [1, 2]) {
+        await wrong.click();
+        // A second tap during feedback is still part of the same attempt.
+        await wrong.click();
+        expect(await page.evaluate(() => window.heard.slice(-2))).toEqual(['2.wav', 'wrong-answer.mp3']);
+        await audio.dispatchEvent('ended');
+        await page.clock.runFor(210);
+        expect(await page.evaluate(() => window.heard.slice(-2))).toEqual(['wrong-answer.mp3', '2.wav']);
+        await expect(page.locator('.ft-earned, .ft-destination, .ft-trail')).toHaveCount(0);
+        await expect(hint).toHaveCount(attempt - 1);
+    }
+    await expect(hint).toHaveAttribute('data-id', 'left');
+    const isPulsing = () => hint.evaluate(el => el.getAnimations({subtree: true})
+        .some(anim => anim.effect.getTiming().iterations === Infinity));
+    expect(await isPulsing()).toBe(false);
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    await expect.poll(isPulsing).toBe(true);
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.locator('[data-action="replay"]').click();
+    expect(await page.evaluate(() => window.heard.slice(-2))).toEqual(['2.wav', '2.wav']);
+    await expect(hint).toHaveAttribute('data-id', 'left');
+
+    // The other sister remains a valid choice even with a hint.
+    await page.locator('[data-id="right"]').click();
+    await expect(hint).toHaveCount(0);
+    await expect(page.locator('.ft-earned')).toHaveCount(1);
+    await audio.dispatchEvent('ended');
+    await page.clock.runFor(210);
+    await audio.dispatchEvent('ended');
+    await page.clock.runFor(600);
+    expect(await page.evaluate(() => window.heard.at(-1))).toBe('3.wav');
+    await page.locator('[data-id="left"]').click();
+    await audio.dispatchEvent('ended');
+    await page.clock.runFor(210);
+    expect(await page.evaluate(() => window.heard.slice(-2))).toEqual(['wrong-answer.mp3', '3.wav']);
+    await expect(hint).toHaveCount(0);
+});
+
+test('unavailable wrong-answer audio allows retries and switching modes cancels the pending retry', async ({page}) => {
+    await mount(page);
+    await page.locator('[data-action="practice"]').click();
+    const wrong = page.locator('[data-id="parent"]');
+    await wrong.click();
+    await page.locator('audio').dispatchEvent('error');
+    await page.clock.runFor(30);
+    expect(await page.evaluate(() => window.heard.slice(-2))).toEqual(['wrong-answer.mp3', '2.wav']);
+    await wrong.click();
+    await page.clock.runFor(1900);
+    await expect(page.locator('.ft-hint')).toHaveAttribute('data-id', 'left');
+    expect(await page.evaluate(() => window.heard.slice(-3))).toEqual(['2.wav', 'wrong-answer.mp3', '2.wav']);
+    await wrong.click();
+    await page.locator('[data-action="listen"]').click();
+    await page.clock.runFor(2000);
+    await expect(page.locator('.ft-hint')).toHaveCount(0);
+    expect(await page.evaluate(() => window.heard.slice(-2))).toEqual(['wrong-answer.mp3', '1.wav']);
 });
 
 test('failed or stalled correct audio cannot block practice or replay after a mode change', async ({page}) => {

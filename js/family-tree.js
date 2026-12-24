@@ -120,7 +120,7 @@
         img.src = p.image;
         return img;
     }
-    function open({ data, text, practiceIcon, correctSoundUrl, onClose }) {
+    function open({ data, text, practiceIcon, correctSoundUrl, wrongSoundUrl, onClose }) {
         if (document.querySelector('#ll-family-tree')) return;
         const root = document.createElement('dialog');
         root.id = 'll-family-tree';
@@ -190,6 +190,7 @@
             loadTimeout,
             locked = false,
             pressed = null,
+            misses = 0,
             correct = 0;
         let lastTarget = '',
             attempts = [],
@@ -435,6 +436,8 @@
         function play(c, show = true, done = null) {
             stop();
             current = c;
+            // A second tap before the prompt starts is not another guess.
+            waiting = !show;
             controls();
             const token = turn;
             const button = buttons.sound;
@@ -560,8 +563,13 @@
                 )
             );
         }
+        function resetHint() {
+            misses = 0;
+            $('.ft-hint')?.classList.remove('ft-hint');
+        }
         function question() {
             stop();
+            resetHint();
             locked = false;
             current = null;
             const pool = practicePool();
@@ -589,9 +597,9 @@
             if (correct === 5) correct = 0;
             play(pick, false);
         }
-        // Reuse the unlocked player. The arrow belongs to the word that follows the chime.
-        function playSuccess(reveal) {
-            if (!correctSoundUrl) return reveal();
+        // Reuse the unlocked player. Only a correct answer traces the spoken word.
+        function playFeedback(url, replay) {
+            if (!url) return replay();
             const token = turn;
             let finished = false;
             function finish(delay) {
@@ -600,14 +608,14 @@
                 clearTimeout(timer);
                 audio.onended = audio.onerror = null;
                 audio.pause();
-                timer = setTimeout(reveal, delay);
+                timer = setTimeout(replay, delay);
             }
             delete audio.dataset.recording;
             audio.onended = () => finish(180);
             audio.onerror = () => finish(0);
             // A missing or stalled effect must never hold up a practice round.
             timer = setTimeout(() => finish(0), 1800);
-            audio.src = correctSoundUrl;
+            audio.src = url;
             audio.play().catch(() => finish(0));
         }
         function answer(id) {
@@ -625,23 +633,27 @@
             )
                 return;
             const b = people[id].el;
+            stop();
             if (!eligible(current, id)) {
-                play(current, false);
+                waiting = true;
+                misses++;
                 b.classList.add('ft-miss');
                 status.textContent = text.again;
-                timer = setTimeout(() => b.classList.remove('ft-miss'), 560);
+                // Hint at one visible example. Other people in the same group still count.
+                if (misses >= 2) people[current.to[0]].el.classList.add('ft-hint');
+                playFeedback(wrongSoundUrl, () => play(current, false));
                 return;
             }
+            resetHint();
             locked = true;
             correct++;
             lastTarget = id;
-            stop();
             progress();
             b.classList.add('ft-hit');
             status.textContent = text.correct;
             // If the same word describes two cousins, trace the one the learner chose.
             const chosen = { ...current, to: [id] };
-            playSuccess(() => {
+            playFeedback(correctSoundUrl, () => {
                 play(chosen, true, () => {
                     timer = setTimeout(question, correct === 5 ? 1250 : 500);
                 });
@@ -682,6 +694,7 @@
         }
         function setMode(next) {
             stop();
+            resetHint();
             menu(false);
             cancelAnimationFrame(camFrame);
             mode = next;
@@ -777,7 +790,7 @@
                     break;
                 case 'replay':
                     if (mode === 'listen') listen(index, false);
-                    else if (current && !locked) play(current, mode === 'explore');
+                    else if (current && !locked && !waiting) play(current, mode === 'explore');
                     break;
                 case 'more':
                     if (current) {

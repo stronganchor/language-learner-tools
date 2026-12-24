@@ -35,6 +35,11 @@ The server resolves visible course media on each authorized load.
   Multiple targets are always excluded from practice. Listening visits one
   example per distinct word ID, starting with the selected speaker.
 
+Practice plays the shared answer sound before repeating the word. A miss keeps
+the same recording. After two misses on that prompt, one valid portrait pulses
+until success or a new question. Reduced motion keeps the outline still.
+Manual replay keeps the hint. Taps during feedback do not count as guesses.
+
 Keep disconnected households as separate examples. Every cue's targets
 must be reachable from its reference people through the supplied families.
 Check these paths in both orientations. Rerun `WordsetGamesTest` and the
