@@ -1,9 +1,16 @@
 <?php
 defined('ABSPATH') || exit;
 
-/** A private preview uses an authored graph, never a scan of the course. */
+/** Publishing a tree is a separate decision from saving its course definition. */
+function ll_tools_family_tree_enabled(WP_Term $term): bool {
+    return $term->taxonomy === 'wordset'
+        && get_term_meta($term->term_id, 'll_tools_family_tree_live', true) === '1'
+        && ll_tools_user_can_view_wordset($term);
+}
+
+/** Resolve only the authored IDs, with the current viewer's lesson permissions. */
 function ll_tools_family_tree_config(WP_Term $term): array {
-    if (!ll_tools_game_demos_allowed($term)) {
+    if (!ll_tools_family_tree_enabled($term)) {
         return [];
     }
     $ws = (int) $term->term_id;
@@ -151,7 +158,12 @@ function ll_tools_family_tree_recordings(array $cues, array $words): array {
         if ($url === '' || !isset($words[$post->post_parent])) {
             continue;
         }
-        $text = trim((string) get_post_meta($post->ID, 'recording_text', true));
+        // Do not send review drafts to the browser, even as assistive labels.
+        $review = ll_tools_recording_review_fields_from_meta(
+            get_post_meta($post->ID, 'll_auto_transcription_review_fields', true),
+            (string) get_post_meta($post->ID, 'll_auto_transcription_needs_review', true)
+        );
+        $text = empty($review['recording_text']) ? trim((string) get_post_meta($post->ID, 'recording_text', true)) : '';
         $clip = [
             'label' => wp_strip_all_tags($text !== '' ? $text : $words[$post->post_parent]->post_title),
             'audio' => $url, 'recording' => (int) $post->ID,
@@ -206,4 +218,52 @@ function ll_tools_family_tree_text(): array {
     return $terms + array_intersect_key(ll_tools_gender_game_text(), array_flip([
         'listen', 'replay', 'next', 'close', 'loading', 'correct',
     ]));
+}
+
+/** The tree spans several lessons. Resolve its authorized deck once on the full Games page. */
+function ll_tools_family_tree_enqueue(WP_Term $term): bool {
+    if (ll_tools_wordset_games_requested_category($_GET) !== null) {
+        return false;
+    }
+    $tree = ll_tools_family_tree_config($term);
+    if (!$tree) {
+        return false;
+    }
+    ll_enqueue_asset_by_timestamp('/css/family-tree.css', 'll-family-tree-css', ['ll-wordset-games-css']);
+    ll_enqueue_asset_by_timestamp('/js/family-tree.js', 'll-family-tree', [], true);
+    ll_enqueue_asset_by_timestamp('/js/family-tree-launch.js', 'll-family-tree-launch', ['ll-family-tree'], true);
+    wp_script_add_data('ll-family-tree-launch', 'll_family_tree_context', [(int) $term->term_id, get_current_user_id()]);
+    return wp_localize_script('ll-family-tree-launch', 'LLToolsFamilyTree', [
+        'data' => $tree,
+        'text' => ll_tools_family_tree_text(),
+        'practiceIcon' => ll_flashcards_get_mode_ui_config()['practice']['svg'] ?? '',
+        'correctSoundUrl' => LL_TOOLS_BASE_URL . 'media/right-answer.mp3?ver=2',
+        'wrongSoundUrl' => LL_TOOLS_BASE_URL . 'media/wrong-answer.mp3?ver=2',
+    ]);
+}
+
+function ll_tools_family_tree_render_card(WP_Term $term): void {
+    if (!wp_script_is('ll-family-tree-launch', 'enqueued')
+        || wp_scripts()->get_data('ll-family-tree-launch', 'll_family_tree_context') !== [(int) $term->term_id, get_current_user_id()]) {
+        return;
+    }
+    $title = ll_tools_family_tree_text()['title'];
+    $play = ll_tools_gender_game_text()['start'];
+    ?>
+    <article class="ll-wordset-game-card is-launchable" data-ll-family-tree-card data-game-slug="family-tree">
+        <div class="ll-wordset-game-card__preview">
+            <img src="<?php echo esc_url(LL_TOOLS_BASE_URL . 'media/family-tree/card.svg?ver=' . LL_TOOLS_VERSION); ?>" alt="" loading="lazy" decoding="async">
+        </div>
+        <div class="ll-wordset-game-card__body">
+            <h2 class="ll-wordset-game-card__title"><?php echo esc_html($title); ?></h2>
+        </div>
+        <div class="ll-wordset-game-card__actions">
+            <button type="button" class="ll-wordset-game-card__launch" data-ll-family-tree-play aria-haspopup="dialog"
+                aria-label="<?php echo esc_attr($play . ' ' . $title); ?>">
+                <svg width="12" height="14" viewBox="0 0 12 14" fill="currentColor" aria-hidden="true"><path d="M1 0 12 7 1 14Z"/></svg>
+                <?php echo esc_html($play); ?>
+            </button>
+        </div>
+    </article>
+    <?php
 }

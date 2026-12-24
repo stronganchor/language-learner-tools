@@ -8,10 +8,12 @@ admin links. Keep its access check separate from the public games.
 
 ## Family Tree
 
-The owner preview on the full Games page uses `?ll_demo=family-tree`. It is
-available only with a valid course configuration and the existing private demo
-permission. There are no learner scores, coins, study events or public game
-entries. The card is omitted when a lesson filter is active.
+The full Games page offers Family Tree at `?ll_game=family-tree`. The old
+`?ll_demo=family-tree` link still opens it. Set the wordset term meta
+`ll_tools_family_tree_live` to `1` after reviewing the definition and checking
+course and lesson visibility. Unset it to withdraw the game without losing
+the definition. The card stays out of the private demo list and lesson-filtered
+views. The game does not submit scores, coins or study events.
 
 Use a site-specific associative array in wordset term meta
 `ll_tools_family_tree` or the filter of the same name. The filter receives

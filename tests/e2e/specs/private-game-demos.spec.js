@@ -78,19 +78,12 @@ test('the command game consumes only its owner shortcut', async ({page}) => {
     expect(await page.evaluate(() => window.launches.length)).toBe(3);
 });
 
-test('the family tree opens only from its own private card and returns focus there', async ({page}) => {
+test('stale private cards can no longer launch the family tree', async ({page}) => {
     await page.route(origin + '**', route => route.fulfill({body: '', contentType: 'text/html'}));
     await page.goto(origin + '?ll_demo=family-tree&keep=1');
     const section = await renderPrivateSection(page, {say: true, tree: true});
-    await expect(page).toHaveURL(origin + '?keep=1');
-    expect(await page.evaluate(() => window.launches.map(o => [o.text.title, o.data.speakers])))
-        .toEqual([['Aile ağacı', ['child']]]);
-    await page.evaluate(() => window.launches[0].onClose());
-    await expect(section.locator('[data-ll-demo-card="family-tree"] button')).toBeFocused();
-    await page.keyboard.press('Enter');
-    expect(await page.evaluate(() => window.launches.length)).toBe(2);
-    await page.goto(origin + '?ll_demo=family-tree&ll_game=frog-pond');
-    await renderPrivateSection(page, {tree: true});
+    await expect(page).toHaveURL(origin + '?ll_demo=family-tree&keep=1');
+    await section.locator('[data-ll-demo-card="family-tree"] button').click();
     expect(await page.evaluate(() => window.launches)).toEqual([]);
 });
 

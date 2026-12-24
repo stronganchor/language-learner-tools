@@ -26286,6 +26286,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         || !function_exists('ll_tools_wordset_games_has_enabled_categories')
         || ll_tools_wordset_games_has_enabled_categories($wordset_id)
         || ll_tools_busy_pictures_has_authored_scenes($wordset_id)
+        || ll_tools_family_tree_enabled($wordset_term)
     );
     $games_url = ll_tools_wordset_page_with_back_url(
         ll_tools_get_wordset_page_view_url($wordset_term, 'games'),
@@ -30164,8 +30165,11 @@ function ll_tools_wordset_page_enqueue_assets() {
         if ($gender_game_requested) {
             return;
         }
-        if ($wordset_term instanceof WP_Term && ll_tools_game_demos_allowed($wordset_term)) {
-            ll_tools_enqueue_game_demos($wordset_term);
+        if ($wordset_term instanceof WP_Term) {
+            ll_tools_family_tree_enqueue($wordset_term);
+            if (ll_tools_game_demos_allowed($wordset_term)) {
+                ll_tools_enqueue_game_demos($wordset_term);
+            }
         }
     } elseif ($wordset_term instanceof WP_Term && ll_tools_gender_game_daily_home($wordset_term)
         && ll_tools_user_can_view_wordset($wordset_term)) {
@@ -30393,6 +30397,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                 <?php $private_demos = $game_lesson === null && !$preview_only && !$young_direct && !$as_modal && ll_tools_game_demos_allowed($wordset_term); ?>
                 <?php if ($show_picture_parts && !$private_demos) { ll_tools_render_picture_parts_card((int) $wordset_term->term_id); } ?>
                 <?php if ($game_lesson === null && !$preview_only) { ll_tools_gender_game_render_card($wordset_term); } ?>
+                <?php if ($game_lesson === null && !$preview_only && !$as_modal) { ll_tools_family_tree_render_card($wordset_term); } ?>
                 <?php foreach ($games_catalog as $game_slug => $game_row) : ?>
                     <?php if (!is_array($game_row)) { continue; } ?>
                     <?php

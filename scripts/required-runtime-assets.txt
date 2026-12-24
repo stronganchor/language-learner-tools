@@ -159,6 +159,7 @@ includes/pages/wordset-game-demos.php
 includes/pages/family-tree.php
 css/family-tree.css
 js/family-tree.js
+js/family-tree-launch.js
 media/family-tree/card.svg
 css/wordset-games.css
 css/wordset-game-demos.css

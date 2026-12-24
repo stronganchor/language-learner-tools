@@ -1,4 +1,7 @@
 /* Keep the game independent of theme styles, including on small phone screens. */
+.ll-wordset-games-page [data-ll-family-tree-card] {
+    cursor: pointer;
+}
 #ll-family-tree {
     --teal: #116553;
     --accent: var(--teal);

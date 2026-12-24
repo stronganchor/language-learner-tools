@@ -294,7 +294,15 @@
             return { ...box, z: Math.min((W - 28) / box.w, (H - 32) / box.h, limit) };
         }
         function startView() {
-            const box = bounds(speakers.map((s) => people[s]));
+            const home = new Set(speakers);
+            // A small vocabulary may have only one playable answer in the core
+            // family for a parent. Include that speaker's nearest relatives too.
+            const answers = [...new Set(cues.filter((c) => c.from === speaker && !c.tourOnly).map((c) => c.to[0]))];
+            if (answers.filter((id) => home.has(id)).length < 2) {
+                const distance = (id) => Math.hypot(people[id].x - people[speaker].x, people[id].y - people[speaker].y);
+                answers.sort((a, b) => distance(a) - distance(b)).slice(0, 3).forEach((id) => home.add(id));
+            }
+            const box = bounds([...home].map((s) => people[s]));
             return fitBox(box, Math.min(1.56, Math.max(1.22, W / 720)));
         }
         const fits = (p) =>

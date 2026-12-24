@@ -144,7 +144,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         return [$ws, $user, $cid, $ids];
     }
 
-    public function test_family_tree_uses_only_mapped_public_wordset_media_in_the_owner_preview(): void
+    public function test_family_tree_uses_only_visible_media_on_published_courses(): void
     {
         $fixture = static fn(array $data): array => ['ID' => 2] + $data;
         add_filter('wp_pre_insert_user_data', $fixture);
@@ -153,7 +153,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         } finally {
             remove_filter('wp_pre_insert_user_data', $fixture);
         }
-        [$ws, $student, , $ids] = $this->createBingolPictureFixture();
+        [$ws, $student, $category, $ids] = $this->createBingolPictureFixture();
         $other = self::factory()->term->create(['taxonomy' => 'wordset']);
         $otherCategory = self::factory()->term->create(['taxonomy' => 'word-category']);
         $foreign = $this->createWordWithGameMedia('Foreign', 'Foreign', $otherCategory, $other, true, ['isolation' => 'Foreign']);
@@ -193,6 +193,8 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             wp_set_current_user($owner);
             $this->assertSame([], ll_tools_family_tree_config($term));
             update_term_meta($ws, 'll_tools_family_tree', $graph);
+            $this->assertSame([], ll_tools_family_tree_config($term));
+            update_term_meta($ws, 'll_tools_family_tree_live', '1');
             $data = ll_tools_family_tree_config($term);
             $this->assertSame(['child'], $data['speakers']);
             $this->assertSame($graph['families'], $data['families']);
@@ -208,11 +210,12 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             unset($GLOBALS['wp_scripts'], $GLOBALS['wp_styles']);
             try {
                 ll_tools_enqueue_game_demos($term);
-                $this->assertContains('ll-family-tree', wp_scripts()->registered['ll-wordset-game-demos']->deps);
+                $this->assertNotContains('ll-family-tree', wp_scripts()->registered['ll-wordset-game-demos']->deps);
+                $this->assertTrue(ll_tools_family_tree_enqueue($term));
                 $this->assertTrue(wp_style_is('ll-family-tree-css', 'enqueued'));
-                $localized = (string) wp_scripts()->get_data('ll-wordset-game-demos', 'data');
-                preg_match('/var LLToolsGameDemos = (\{.*\});/s', $localized, $matches);
-                $demo = json_decode($matches[1], true, 512, JSON_THROW_ON_ERROR)['tree'];
+                $localized = (string) wp_scripts()->get_data('ll-family-tree-launch', 'data');
+                preg_match('/var LLToolsFamilyTree = (\{.*\});/s', $localized, $matches);
+                $demo = json_decode($matches[1], true, 512, JSON_THROW_ON_ERROR);
                 $this->assertSame($data['cues'], $demo['data']['cues']);
                 $this->assertSame(trim(file_get_contents(LL_TOOLS_BASE_PATH . 'media/practice-symbol.svg')), $demo['practiceIcon']);
                 $this->assertSame(LL_TOOLS_BASE_URL . 'media/right-answer.mp3?ver=2', $demo['correctSoundUrl']);
@@ -220,15 +223,32 @@ final class WordsetGamesTest extends LL_Tools_TestCase
                 $this->assertStringContainsString('%d', $demo['text']['person']);
                 ob_start();
                 ll_tools_render_game_demos($term, false);
-                $this->assertStringContainsString('data-ll-demo-card="family-tree"', ob_get_clean());
+                $this->assertStringNotContainsString('data-ll-demo-card="family-tree"', ob_get_clean());
+                $shell = ll_tools_render_wordset_games_shell(['wordset_term' => $term, 'is_study_user' => true]);
+                $this->assertSame(1, substr_count($shell, 'data-ll-family-tree-card'));
+                ob_start();
+                ll_tools_family_tree_render_card(get_term($other, 'wordset'));
+                $this->assertSame('', ob_get_clean());
             } finally {
                 $GLOBALS['wp_scripts'] = $scripts;
                 $GLOBALS['wp_styles'] = $styles;
             }
             foreach ([0, $student] as $uid) {
                 wp_set_current_user($uid);
-                $this->assertSame([], ll_tools_family_tree_config($term));
+                $this->assertSame($data['cues'], ll_tools_family_tree_config($term)['cues']);
             }
+            update_post_meta($takes['isolation'], 'recording_text', 'Unreviewed text');
+            update_post_meta($takes['isolation'], 'll_auto_transcription_review_fields', ['recording_text' => true]);
+            $this->assertSame(get_post_field('post_title', $ids[0]), ll_tools_family_tree_config($term)['cues'][0]['label']);
+            update_term_meta($ws, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
+            $this->completeLlToolsSimulatedRequest();
+            $this->assertSame([], ll_tools_family_tree_config($term));
+            delete_term_meta($ws, LL_TOOLS_WORDSET_VISIBILITY_META_KEY);
+            update_term_meta($category, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'private');
+            $this->completeLlToolsSimulatedRequest();
+            $this->assertSame([], ll_tools_family_tree_config($term));
+            delete_term_meta($category, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY);
+            $this->completeLlToolsSimulatedRequest();
             wp_set_current_user($owner);
             $graph['cues'] = [$graph['cues'][0]];
             update_term_meta($ws, 'll_tools_family_tree', $graph);

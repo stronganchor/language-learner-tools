@@ -559,19 +559,6 @@ function ll_tools_enqueue_game_demos(WP_Term $term): void {
             'assets' => ['base' => LL_TOOLS_BASE_URL, 'version' => LL_TOOLS_VERSION],
         ],
     ];
-    $tree = ll_tools_wordset_games_requested_category($_GET) === null ? ll_tools_family_tree_config($term) : [];
-    if ($tree) {
-        ll_enqueue_asset_by_timestamp('/css/family-tree.css', 'll-family-tree-css', ['ll-wordset-game-demos-css']);
-        ll_enqueue_asset_by_timestamp('/js/family-tree.js', 'll-family-tree', [], true);
-        $dependencies[] = 'll-family-tree';
-        $demos['tree'] = [
-            'data' => $tree,
-            'text' => ll_tools_family_tree_text(),
-            'practiceIcon' => ll_flashcards_get_mode_ui_config()['practice']['svg'] ?? '',
-            'correctSoundUrl' => LL_TOOLS_BASE_URL . 'media/right-answer.mp3?ver=2',
-            'wrongSoundUrl' => LL_TOOLS_BASE_URL . 'media/wrong-answer.mp3?ver=2',
-        ];
-    }
     ll_enqueue_asset_by_timestamp('/js/wordset-game-demos.js', 'll-wordset-game-demos', $dependencies, true);
     wp_localize_script('ll-wordset-game-demos', 'LLToolsGameDemos', $demos);
 }
@@ -609,9 +596,6 @@ function ll_tools_render_game_demos(WP_Term $term, bool $picture_parts): void {
     $cards = [
         'do-what-i-say' => [ll_tools_do_what_i_say_text()['title'], 'media/do-what-i-say/card.webp'],
     ];
-    if (wp_script_is('ll-family-tree', 'enqueued')) {
-        $cards['family-tree'] = [ll_tools_family_tree_text()['title'], 'media/family-tree/card.svg'];
-    }
     ?>
     <section class="ll-game-demos" data-ll-game-demos aria-labelledby="ll-game-demos-title">
         <h2 id="ll-game-demos-title">

@@ -43,6 +43,40 @@ async function mount(page, state = 'ready') {
     }, {initial: state, practiceIcon});
 }
 
+test('the Games page launches Family Tree without a demo section and restores keyboard focus', async ({page}) => {
+    const origin = 'https://tree.test/course/games/';
+    await page.route(origin + '**', route => route.fulfill({
+        contentType: 'text/html',
+        body: '<article data-ll-family-tree-card><h2>Family tree</h2><button data-ll-family-tree-play>Play</button></article>'
+    }));
+    async function visit(query) {
+        await page.goto(origin + query);
+        await page.evaluate(() => {
+            window.LLToolsFamilyTree = {data: {speakers: ['child']}, text: {title: 'Aile ağacı'}};
+            window.launches = [];
+            window.LLFamilyTree = {open(options) { window.launches.push(options); }};
+        });
+        await page.addScriptTag({path: path.join(root, 'js/family-tree-launch.js')});
+    }
+    for (const key of ['ll_game', 'll_demo']) {
+        await visit('?' + key + '=family-tree&keep=1');
+        await expect(page).toHaveURL(origin + '?keep=1');
+        expect(await page.evaluate(() => window.launches.map(o => [o.text.title, o.data.speakers])))
+            .toEqual([['Aile ağacı', ['child']]]);
+        await page.evaluate(() => window.launches[0].onClose());
+        await expect(page.locator('[data-ll-family-tree-play]')).toBeFocused();
+        await page.keyboard.press('Enter');
+        await page.getByRole('heading').click();
+        expect(await page.evaluate(() => window.launches.length)).toBe(3);
+    }
+    for (const query of ['', '?ll_demo=family-tree&ll_game=frog-pond', '?ll_demo=family-tree#ll_game=bubble-pop',
+        '?ll_game=family-tree#ll_level_game=space-shooter']) {
+        await visit(query);
+        expect(await page.evaluate(() => window.launches)).toEqual([]);
+        await expect(page).toHaveURL(origin + query);
+    }
+});
+
 test('portrait taps trace the spoken path without switching the speaker', async ({page}) => {
     await mount(page);
     await page.locator('[data-id="parent"]').click();
