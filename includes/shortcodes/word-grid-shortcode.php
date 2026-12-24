@@ -3752,6 +3752,7 @@ function ll_tools_word_grid_resolve_context($atts): array {
         'wordset'  => '',
         'deepest_only' => '',
         'word_ids' => '',
+        'dictionary_links' => '',
         'lesson_id' => '',
         'editor_context' => '',
         'category_editor_scope' => '',
@@ -5673,6 +5674,11 @@ function ll_tools_word_grid_render_for_context(
     // Start output buffering
     ob_start();
 
+    // Linked dictionary cards can have a recording and text without a lesson picture.
+    // Only relax the image requirement after the visibility and wrong-answer filters.
+    $dictionary_links = !empty($specific_word_ids) && ($atts['dictionary_links'] ?? '') === '1'
+        && $sanitized_category === '' && $sanitized_wordset === '' && empty($context['lesson_id']);
+
     // WP_Query arguments
     $args = array(
         'post_type' => 'words',
@@ -5683,6 +5689,10 @@ function ll_tools_word_grid_render_for_context(
         'order' => 'ASC', // Ascending order
     );
     if (!empty($specific_word_ids)) {
+        if ($dictionary_links) {
+            $args['post_status'] = 'publish';
+            $args['has_password'] = false;
+        }
         $args['post__in'] = $specific_word_ids;
         $args['posts_per_page'] = count($specific_word_ids);
         $args['orderby'] = 'post__in';
@@ -5756,7 +5766,7 @@ function ll_tools_word_grid_render_for_context(
             $query->current_post = -1;
         }
     }
-    if (empty($context['editor_context']) && !$is_text_based && !empty($query->posts) && function_exists('ll_tools_filter_word_ids_with_effective_images')) {
+    if (!$dictionary_links && empty($context['editor_context']) && !$is_text_based && !empty($query->posts) && function_exists('ll_tools_filter_word_ids_with_effective_images')) {
         $image_filter_word_ids = array_values(array_filter(array_map(static function ($post_obj): int {
             return isset($post_obj->ID) ? (int) $post_obj->ID : 0;
         }, (array) $query->posts), static function (int $post_id): bool {

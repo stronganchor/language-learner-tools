@@ -4288,6 +4288,121 @@ function ll_tools_dictionary_import_rows(array $rows, array $options = []): arra
 }
 
 /**
+ * Dictionary result cards are cached across users. Unlike the editor's link
+ * queries, they must only describe public words. Resolve taxonomy visibility
+ * once per distinct term on this page, before counting or limiting previews.
+ *
+ * @return array<int,array{count:int,ids:int[],wordsets:int[]}>
+ */
+function ll_tools_dictionary_public_linked_word_page(array $entry_ids, int $limit): array {
+    global $wpdb;
+    $entry_ids = array_values(array_unique(array_filter(array_map('absint', $entry_ids))));
+    $page = array_fill_keys($entry_ids, ['count' => 0, 'ids' => [], 'wordsets' => []]);
+    foreach (array_chunk($entry_ids, 250) as $batch) {
+        $marks = implode(',', array_fill(0, count($batch), '%s'));
+        $from = " FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id";
+        $where = $wpdb->prepare(
+            " WHERE pm.meta_key = %s AND pm.meta_value IN ($marks)
+              AND p.post_type = 'words' AND p.post_status = 'publish' AND p.post_password = ''",
+            array_merge([LL_TOOLS_WORD_DICTIONARY_ENTRY_META_KEY], $batch)
+        );
+        $terms_join = " INNER JOIN {$wpdb->term_relationships} tr ON tr.object_id = p.ID
+                        INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id";
+        ll_tools_dictionary_browser_prepare_source_read();
+        $terms = $wpdb->get_results(
+            "SELECT DISTINCT tt.taxonomy, tt.term_id $from $terms_join $where
+             AND tt.taxonomy IN ('wordset','word-category')"
+        );
+        if (ll_tools_dictionary_browser_capture_query_error('linked_word_memberships') instanceof WP_Error) {
+            return [];
+        }
+        $public = ['wordset' => [], 'word-category' => []];
+        foreach ($terms as $term) {
+            $id = (int) $term->term_id;
+            $complete = true;
+            $private = $term->taxonomy === 'wordset'
+                ? ll_tools_is_wordset_private($id, $complete)
+                : ll_tools_is_category_private($id, $complete);
+            if (!$complete) {
+                ll_tools_dictionary_browser_mark_query_error('linked_word_visibility');
+                return [];
+            }
+            if (!$private) {
+                $public[$term->taxonomy][] = $id;
+            }
+        }
+        // Match the grid: an unassigned word is visible, and a shared word
+        // must have at least one public membership in each attached taxonomy.
+        foreach ($public as $taxonomy => $term_ids) {
+            $ids = implode(',', $term_ids) ?: '0';
+            $where .= " AND NOT EXISTS (
+                SELECT 1 FROM {$wpdb->term_relationships} r
+                INNER JOIN {$wpdb->term_taxonomy} t ON t.term_taxonomy_id = r.term_taxonomy_id
+                WHERE r.object_id = p.ID AND t.taxonomy = '$taxonomy'
+                GROUP BY r.object_id HAVING MAX(t.term_id IN ($ids)) = 0
+            )";
+        }
+        ll_tools_dictionary_browser_prepare_source_read();
+        $counts = $wpdb->get_results(
+            "SELECT pm.meta_value AS entry_id, COUNT(DISTINCT p.ID) AS linked_word_count
+             $from $where GROUP BY pm.meta_value"
+        );
+        if (ll_tools_dictionary_browser_capture_query_error('entry_linked_word_counts') instanceof WP_Error) {
+            return [];
+        }
+        foreach ($counts as $row) {
+            $id = (int) $row->entry_id;
+            $page[$id]['count'] = (int) $row->linked_word_count;
+            if ($limit > 0) {
+                ll_tools_dictionary_browser_prepare_source_read();
+                $ids = $wpdb->get_col(
+                    "SELECT DISTINCT p.ID, p.post_title $from $where AND pm.meta_value = '$id'
+                     ORDER BY p.post_title, p.ID LIMIT $limit"
+                );
+                if (ll_tools_dictionary_browser_capture_query_error('entry_linked_word_ids') instanceof WP_Error) {
+                    return [];
+                }
+                $page[$id]['ids'] = array_map('intval', $ids);
+            }
+        }
+        if ($counts && $public['wordset']) {
+            $ids = implode(',', $public['wordset']);
+            ll_tools_dictionary_browser_prepare_source_read();
+            $sets = $wpdb->get_results(
+                "SELECT DISTINCT pm.meta_value AS entry_id, tt.term_id $from $terms_join $where
+                 AND tt.taxonomy = 'wordset' AND tt.term_id IN ($ids)"
+            );
+            if (ll_tools_dictionary_browser_capture_query_error('linked_word_sets') instanceof WP_Error) {
+                return [];
+            }
+            foreach ($sets as $set) {
+                $page[(int) $set->entry_id]['wordsets'][] = (int) $set->term_id;
+            }
+        }
+    }
+    return $page;
+}
+
+// Refresh cached previews when a category changes membership or a visibility
+// setting changes, including the source and override of an isolated category.
+add_action('set_object_terms', static function ($post_id, $terms, $tt_ids, $taxonomy): void {
+    if ($taxonomy === 'word-category' && get_post_type($post_id) === 'words'
+        && get_post_meta($post_id, LL_TOOLS_WORD_DICTIONARY_ENTRY_META_KEY, true)) {
+        ll_tools_bump_dictionary_browser_cache_version();
+    }
+}, 20, 4);
+foreach (['added_term_meta', 'updated_term_meta', 'deleted_term_meta'] as $hook) {
+    add_action($hook, static function ($meta_id, $term_id, $key): void {
+        if (in_array($key, [
+            LL_TOOLS_WORDSET_VISIBILITY_META_KEY, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY,
+            LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY, LL_TOOLS_CATEGORY_ISOLATION_SOURCE_META_KEY,
+        ], true)) {
+            ll_tools_bump_dictionary_browser_cache_version();
+        }
+    }, 20, 3);
+}
+
+/**
  * Build front-end preview data for words linked to a dictionary entry.
  *
  * @return array<int,array{word_text:string,translation_text:string,wordset_id:int,wordset_name:string}>
@@ -4300,7 +4415,11 @@ function ll_tools_dictionary_get_linked_word_previews(int $entry_id, int $limit 
     }
 
     ll_tools_dictionary_browser_prepare_source_read();
-    $word_ids = $word_ids ?? ll_tools_get_dictionary_entry_word_ids($entry_id, $limit);
+    if ($word_ids === null) {
+        $word_ids = ll_tools_child_profile_content_signature() !== ''
+            ? ll_tools_dictionary_child_linked_words($entry_id, $limit)['ids']
+            : (ll_tools_dictionary_public_linked_word_page([$entry_id], $limit)[$entry_id]['ids'] ?? []);
+    }
     if (ll_tools_dictionary_browser_capture_query_error('entry_linked_word_ids') instanceof WP_Error) {
         return [];
     }
@@ -4355,6 +4474,14 @@ function ll_tools_dictionary_get_linked_word_previews(int $entry_id, int $limit 
             return [];
         }
         $wordset_name = '';
+        $complete = true;
+        if ($wordset_id > 0 && ll_tools_is_wordset_private($wordset_id, $complete)) {
+            $wordset_id = 0;
+        }
+        if (!$complete) {
+            ll_tools_dictionary_browser_mark_query_error('entry_linked_word_set_visibility');
+            return [];
+        }
         if ($wordset_id > 0) {
             ll_tools_dictionary_browser_prepare_source_read();
             $wordset = get_term($wordset_id, 'wordset');
@@ -4437,6 +4564,7 @@ function ll_tools_dictionary_entry_data_cache_args(int $entry_id, int $sense_lim
         'preferred_languages' => $normalized_preferred_languages,
         'display_source_filter_ids' => $display_source_filter_ids,
         'locale' => ll_tools_dictionary_get_ui_locale_cache_key(),
+        'public_linked_word_contract' => 1,
         'source_completeness_contract' => 2,
     ];
     $child_scope = ll_tools_child_profile_content_signature();
@@ -4510,10 +4638,10 @@ function ll_tools_dictionary_prime_entry_data_dependencies(array $entry_ids): bo
 /**
  * Build a structured display payload for one dictionary entry.
  *
- * @param int|null $linked_word_count_override Optional count from a page-level aggregate query.
+ * @param int|array|null $linked_word_count_override Public linked data. Legacy integer counts are recomputed for visibility.
  * @return array<string,mixed>
  */
-function ll_tools_dictionary_get_entry_data(int $entry_id, int $sense_limit = 3, int $linked_word_limit = 4, array $preferred_languages = [], $source_filter = [], ?int $linked_word_count_override = null): array {
+function ll_tools_dictionary_get_entry_data(int $entry_id, int $sense_limit = 3, int $linked_word_limit = 4, array $preferred_languages = [], $source_filter = [], int|array|null $linked_word_count_override = null): array {
     $request_cache =& ll_tools_dictionary_entry_data_request_cache();
 
     $entry_id = (int) $entry_id;
@@ -4606,6 +4734,22 @@ function ll_tools_dictionary_get_entry_data(int $entry_id, int $sense_limit = 3,
     if (ll_tools_dictionary_browser_capture_query_error('entry_data_wordset') instanceof WP_Error) {
         return [];
     }
+    $linked_page = is_array($linked_word_count_override) ? $linked_word_count_override : null;
+    $linked_page = $linked_page ?? (ll_tools_dictionary_public_linked_word_page([$entry_id], $linked_word_limit)[$entry_id] ?? null);
+    if (!$linked_page || ll_tools_dictionary_browser_get_query_error() instanceof WP_Error) {
+        return [];
+    }
+    $linked_word_count = $linked_page['count'];
+    $visible_word_ids = $linked_page['ids'];
+    if (isset($cache_args['child_linked_word_scope'])) {
+        ['ids' => $visible_word_ids, 'count' => $linked_word_count] = ll_tools_dictionary_child_linked_words(
+            $entry_id, $linked_word_limit, true
+        );
+        if (ll_tools_dictionary_browser_get_query_error() instanceof WP_Error) {
+            return [];
+        }
+    }
+
     $wordset_name = '';
     if ($wordset_id > 0) {
         ll_tools_dictionary_browser_prepare_source_read();
@@ -4623,6 +4767,13 @@ function ll_tools_dictionary_get_entry_data(int $entry_id, int $sense_limit = 3,
         : [];
     if (ll_tools_dictionary_browser_capture_query_error('entry_data_scope_wordsets') instanceof WP_Error) {
         return [];
+    }
+    $linked_wordsets = array_values(array_filter($linked_wordsets, static function (array $item) use ($linked_page): bool {
+        return !empty($item['explicit']) || in_array((int) $item['id'], $linked_page['wordsets'], true);
+    }));
+    if ($wordset_id && !in_array($wordset_id, array_column($linked_wordsets, 'id'), true)) {
+        $wordset_id = 0;
+        $wordset_name = '';
     }
     $wordset_names = array_values(array_filter(array_map(static function (array $item): string {
         return trim((string) ($item['name'] ?? ''));
@@ -4675,24 +4826,6 @@ function ll_tools_dictionary_get_entry_data(int $entry_id, int $sense_limit = 3,
         $page_number = ll_tools_dictionary_get_primary_sense_value($senses, 'page_number');
     }
 
-    $linked_word_count = $linked_word_count_override;
-    $visible_word_ids = null;
-    if (isset($cache_args['child_linked_word_scope'])) {
-        ['ids' => $visible_word_ids, 'count' => $linked_word_count] = ll_tools_dictionary_child_linked_words(
-            $entry_id, $linked_word_limit, true
-        );
-        if (ll_tools_dictionary_browser_get_query_error() instanceof WP_Error) {
-            return [];
-        }
-    } elseif ($linked_word_count === null) {
-        ll_tools_dictionary_browser_prepare_source_read();
-        $linked_word_count = function_exists('ll_tools_count_dictionary_entry_words')
-            ? (int) ll_tools_count_dictionary_entry_words($entry_id)
-            : 0;
-        if (ll_tools_dictionary_browser_capture_query_error('entry_data_linked_word_count') instanceof WP_Error) {
-            return [];
-        }
-    }
     $sources = ll_tools_dictionary_collect_sources($senses);
     $dialects = ll_tools_dictionary_collect_dialects($senses);
     ll_tools_dictionary_browser_prepare_source_read();
@@ -5443,25 +5576,20 @@ function ll_tools_dictionary_query_entries_hydrate_cached_payload(
         return null;
     }
     ll_tools_dictionary_browser_prepare_source_read();
-    $linked_word_counts = !empty($missing_entry_ids) && function_exists('ll_tools_count_dictionary_entry_words_batch')
-        ? ll_tools_count_dictionary_entry_words_batch($missing_entry_ids)
-        : [];
+    $linked_pages = ll_tools_dictionary_public_linked_word_page($missing_entry_ids, $linked_word_limit);
     if (ll_tools_dictionary_browser_capture_query_error('cached_entry_linked_word_counts') instanceof WP_Error) {
         return null;
     }
 
     $items = [];
     foreach ($entry_ids as $entry_id) {
-        $linked_word_count = array_key_exists($entry_id, $linked_word_counts)
-            ? (int) $linked_word_counts[$entry_id]
-            : null;
         $item = ll_tools_dictionary_get_entry_data(
             $entry_id,
             $sense_limit,
             $linked_word_limit,
             $preferred_languages,
             $source_ids,
-            $linked_word_count
+            $linked_pages[$entry_id] ?? null
         );
         if (ll_tools_dictionary_browser_get_query_error() instanceof WP_Error) {
             return null;
@@ -5610,6 +5738,7 @@ function ll_tools_dictionary_query_entries(array $args = []): array {
         'statuses' => $statuses,
         'viewer' => ll_tools_dictionary_viewer_cache_key(),
         'query_schema' => function_exists('ll_tools_zza_enabled') && ll_tools_zza_enabled() ? 9 : 8,
+        'public_linked_word_contract' => 1,
         'source_completeness_contract' => 2,
     ];
     $child_scope = ll_tools_child_profile_content_signature();
@@ -5959,9 +6088,7 @@ function ll_tools_dictionary_query_entries(array $args = []): array {
     }
 
     ll_tools_dictionary_browser_prepare_source_read();
-    $linked_word_counts = function_exists('ll_tools_count_dictionary_entry_words_batch')
-        ? ll_tools_count_dictionary_entry_words_batch($ids)
-        : [];
+    $linked_pages = ll_tools_dictionary_public_linked_word_page($ids, $linked_word_limit);
     $source_error = ll_tools_dictionary_browser_capture_query_error('entry_linked_word_counts');
     if ($source_error instanceof WP_Error) {
         return ll_tools_dictionary_query_entries_retryable_result($source_error, [
@@ -5980,16 +6107,13 @@ function ll_tools_dictionary_query_entries(array $args = []): array {
 
     $items = [];
     foreach ($ids as $entry_id) {
-        $linked_word_count = array_key_exists((int) $entry_id, $linked_word_counts)
-            ? (int) $linked_word_counts[(int) $entry_id]
-            : null;
         $item = ll_tools_dictionary_get_entry_data(
             $entry_id,
             $sense_limit,
             $linked_word_limit,
             $preferred_languages,
             $source_ids,
-            $linked_word_count
+            $linked_pages[$entry_id] ?? null
         );
         $source_error = ll_tools_dictionary_browser_get_query_error();
         if ($source_error instanceof WP_Error) {
