@@ -5318,7 +5318,8 @@ test('word stack immediately refills with two cards after the first full clear a
   const firstWave = initial.queuedIds.slice(0, 2);
   const scheduledCard = initial.queuedIds[2];
 
-  await speakMockWordStackAttempt(page, 'right');
+  // Three Close matches clear the opening cards without earning an automatic blast on the last refill.
+  await speakMockWordStackAttempt(page, 'close');
   expect(await stackState()).toMatchObject({
     activeIds: [second, incoming], visibleIds: [second, incoming], cleared: 1,
     nextSpawnAt: initial.nextSpawnAt, spawned: 3, queuedIds: initial.queuedIds
@@ -5329,7 +5330,7 @@ test('word stack immediately refills with two cards after the first full clear a
     card.y = card.entryStartY = -2000;
   }, incoming);
   expect((await stackState()).visibleIds).toEqual([second]);
-  await speakMockWordStackAttempt(page, 'right');
+  await speakMockWordStackAttempt(page, 'close');
   expect(await stackState()).toMatchObject({
     activeIds: [incoming], visibleIds: [incoming], cleared: 2,
     nextSpawnAt: initial.nextSpawnAt, spawned: 3, queuedIds: initial.queuedIds
@@ -5338,7 +5339,7 @@ test('word stack immediately refills with two cards after the first full clear a
 
   await page.evaluate(() => { window.LLWordsetGames.__ctx.run.spawnHoldUntil = performance.now() + 8000; });
   expect((await stackState()).timingRemaining).toBeGreaterThan(7000);
-  await speakMockWordStackAttempt(page, 'right');
+  await speakMockWordStackAttempt(page, 'close');
   const afterSingle = await stackState();
   expect(afterSingle).toMatchObject({
     activeIds: firstWave, visibleIds: firstWave, overlapping: false, cleared: 3,
