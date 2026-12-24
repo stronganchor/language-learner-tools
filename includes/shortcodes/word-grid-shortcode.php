@@ -122,11 +122,12 @@ function ll_tools_word_grid_collect_audio_files(
             $recording_text = get_post_meta($audio_post->ID, 'recording_text', true);
             $recording_translation = get_post_meta($audio_post->ID, 'recording_translation', true);
             $recording_ipa = get_post_meta($audio_post->ID, 'recording_ipa', true);
-            if (function_exists('ll_tools_ipa_keyboard_get_recording_review_fields')) {
-                $recording_review_fields = ll_tools_ipa_keyboard_get_recording_review_fields((int) $audio_post->ID);
-            } elseif (function_exists('ll_tools_ipa_keyboard_recording_needs_auto_review') && ll_tools_ipa_keyboard_recording_needs_auto_review((int) $audio_post->ID)) {
-                $recording_review_fields['recording_ipa'] = true;
-            }
+            // Ordinary front-end requests do not load the IPA admin screen. Apply
+            // the same per-field policy here before building any captions or inputs.
+            $recording_review_fields = ll_tools_recording_review_fields_from_meta(
+                get_post_meta($audio_post->ID, 'll_auto_transcription_review_fields', true),
+                (string) get_post_meta($audio_post->ID, 'll_auto_transcription_needs_review', true)
+            );
             if (!$can_view_review_transcriptions) {
                 if (!empty($recording_review_fields['recording_text'])) {
                     $recording_text = '';
@@ -2400,6 +2401,38 @@ function ll_tools_word_grid_get_category_display_text_map(array $word_ids, array
     }
 
     return $map;
+}
+
+/** A shared word can be visible even when some of its wordsets are private. */
+function ll_tools_word_grid_dictionary_wordset_names(array $word_ids): array {
+    if (!$word_ids) {
+        return [];
+    }
+    ll_tools_dictionary_browser_prepare_source_read();
+    $terms = wp_get_object_terms($word_ids, 'wordset', [
+        'fields' => 'all_with_object_id',
+        'orderby' => 'name',
+        'suppress_filter' => true,
+    ]);
+    if (ll_tools_dictionary_browser_capture_query_error('detail_wordsets', $terms) instanceof WP_Error) {
+        return [];
+    }
+    $visible = [];
+    $names = [];
+    foreach ($terms as $term) {
+        $id = (int) $term->term_id;
+        if (!isset($visible[$id])) {
+            $visible[$id] = !ll_tools_is_wordset_private($id, $complete);
+            if (!$complete) {
+                ll_tools_dictionary_browser_mark_query_error('detail_wordset_visibility');
+                return [];
+            }
+        }
+        if ($visible[$id] && trim((string) $term->name) !== '') {
+            $names[(int) $term->object_id][$id] = (string) $term->name;
+        }
+    }
+    return $names;
 }
 
 function ll_tools_word_grid_collect_part_of_speech_terms(array $word_ids): array {
@@ -5890,6 +5923,7 @@ function ll_tools_word_grid_render_for_context(
     $query->post_count = count($query->posts);
     $query->current_post = -1;
     $word_ids = wp_list_pluck($query->posts, 'ID');
+    $dictionary_wordsets = $dictionary_links ? ll_tools_word_grid_dictionary_wordset_names($word_ids) : [];
     $part_of_speech_by_word = ll_tools_word_grid_collect_part_of_speech_terms($word_ids);
     $recording_launch_items_by_word = ll_tools_word_grid_get_recording_launch_items_by_word($word_ids, $wordset_id, $category_term);
     $audio_by_word = ll_tools_word_grid_collect_audio_files($word_ids, true);
@@ -6272,6 +6306,13 @@ function ll_tools_word_grid_render_for_context(
                 $presentation_hidden_attr .= ' data-ll-word-presentation-hidden-reason="' . esc_attr($presentation_hidden_reason) . '"';
             }
             echo '<div class="' . esc_attr($word_item_classes) . '" data-word-id="' . esc_attr($word_id) . '" data-ll-word-status="' . esc_attr($word_status) . '"' . $presentation_hidden_attr . '>';
+            if (!empty($dictionary_wordsets[$word_id])) {
+                echo '<div class="ll-dictionary__word-sets" role="group" aria-label="' . esc_attr__('Wordsets', 'll-tools-text-domain') . '">';
+                foreach ($dictionary_wordsets[$word_id] as $name) {
+                    echo ll_tools_dictionary_render_badge($name, 'wordset');
+                }
+                echo '</div>';
+            }
             // Featured image with container
             if ($should_render_word_image) {
                 $image_container_classes = 'word-image-container';

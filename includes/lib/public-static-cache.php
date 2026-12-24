@@ -2294,6 +2294,33 @@ function ll_tools_public_static_cache_purge_on_post_change($post_id = 0): void {
 add_action('save_post', 'll_tools_public_static_cache_purge_on_post_change', 30, 1);
 add_action('before_delete_post', 'll_tools_public_static_cache_purge_on_post_change', 30, 1);
 
+/** Review toggles can change public captions without saving either parent post. */
+function ll_tools_invalidate_recording_review_caches($meta_id, $object_id, $key): void {
+    if (!in_array($key, ['ll_auto_transcription_review_fields', 'll_auto_transcription_needs_review'], true)) {
+        return;
+    }
+    $recording = get_post((int) $object_id);
+    if (!$recording || $recording->post_type !== 'word_audio' || $recording->post_status !== 'publish') {
+        return;
+    }
+    $word_id = (int) $recording->post_parent;
+    if (!$word_id || get_post_status($word_id) !== 'publish') {
+        return;
+    }
+    if (get_post_meta($word_id, LL_TOOLS_WORD_DICTIONARY_ENTRY_META_KEY, true)) {
+        ll_tools_bump_dictionary_browser_cache_version();
+    }
+    // Fence existing lesson pages and in-flight renders without scanning all
+    // cached files for each recording in a bulk transcription review.
+    $wordsets = ll_tools_public_static_cache_wordset_ids_for_post($word_id);
+    if ($wordsets && ll_tools_public_static_cache_rotate_generation(['wordset_ids' => $wordsets]) === '') {
+        ll_tools_purge_public_static_cache(['wordset_ids' => $wordsets]);
+    }
+}
+add_action('added_post_meta', 'll_tools_invalidate_recording_review_caches', 30, 3);
+add_action('updated_post_meta', 'll_tools_invalidate_recording_review_caches', 30, 3);
+add_action('deleted_post_meta', 'll_tools_invalidate_recording_review_caches', 30, 3);
+
 function ll_tools_public_static_cache_purge_on_status_transition(string $new_status, string $old_status, $post): void {
     if (!($post instanceof WP_Post) || !ll_tools_public_static_cache_relevant_post_type((string) $post->post_type)) {
         return;

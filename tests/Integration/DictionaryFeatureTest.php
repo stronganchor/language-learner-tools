@@ -1842,6 +1842,80 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         $this->assertStringContainsString('permission', (string) ($toolbar['data']['message'] ?? ''));
     }
 
+    public function test_dictionary_entry_detail_hides_pending_captions_in_page_and_ajax_cache(): void
+    {
+        $entry = $this->createDictionaryLanguageEntry('Linked audio', 'zza', 'zza');
+        $set = self::factory()->term->create(['taxonomy' => 'wordset', 'name' => 'Hani']);
+        $word = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish', 'post_title' => 'Card']);
+        wp_set_object_terms($word, [$set], 'wordset');
+        update_post_meta($word, LL_TOOLS_WORD_DICTIONARY_ENTRY_META_KEY, (string) $entry);
+        foreach (['isolation', 'question', 'introduction'] as $type) {
+            $term = term_exists($type, 'recording_type') ?: wp_insert_term($type, 'recording_type', ['slug' => $type]);
+            $audio = self::factory()->post->create([
+                'post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $word,
+            ]);
+            wp_set_post_terms($audio, [(int) $term['term_id']], 'recording_type');
+            update_post_meta($audio, 'audio_file_path', 'https://example.org/' . $type . '.mp3');
+            update_post_meta($audio, 'recording_text', 'caption-' . $type);
+            update_post_meta($audio, 'recording_ipa', 'ipa-' . $type);
+            $ids[$type] = $audio;
+        }
+        ll_tools_dictionary_refresh_entry_search_meta($entry);
+        $detail = function () use ($entry): string {
+            $old_post = $_POST;
+            $old_request = $_REQUEST;
+            $_REQUEST = $_POST = [
+                'action' => 'll_tools_dictionary_entry_detail',
+                'nonce' => wp_create_nonce('ll_tools_dictionary_live_search'),
+                'entry_id' => (string) $entry,
+                'base_url' => 'https://example.org/sozluk/',
+            ];
+            try {
+                $response = $this->run_json_endpoint('ll_tools_dictionary_handle_entry_detail');
+                $this->assertTrue($response['success']);
+                return $response['data']['html'];
+            } finally {
+                $_POST = $old_post;
+                $_REQUEST = $old_request;
+            }
+        };
+        wp_set_current_user(0);
+        $this->assertStringContainsString('caption-question', $detail());
+        $identity = ['wordset_id' => $set, 'type' => 'vocab_lesson'];
+        $before = ll_tools_public_static_cache_generation($identity);
+        $dictionary_before = ll_tools_dictionary_static_cache_generation();
+        update_post_meta($ids['question'], 'll_auto_transcription_review_fields', ['recording_text' => true]);
+        $this->assertNotSame($before, ll_tools_public_static_cache_generation($identity));
+        $this->assertNotSame($dictionary_before, ll_tools_dictionary_static_cache_generation());
+        $this->assertStringNotContainsString('caption-question', $detail());
+        update_post_meta($ids['introduction'], 'll_auto_transcription_review_fields', 'recording_text,recording_ipa');
+        update_post_meta($ids['introduction'], 'll_auto_transcription_review_note', 'Internal note');
+        update_post_meta($ids['isolation'], 'll_auto_transcription_needs_review', '1');
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $this->assertStringContainsString('caption-introduction', $detail());
+        foreach ([0, self::factory()->user->create(['role' => 'subscriber'])] as $user) {
+            wp_set_current_user($user);
+            // Dictionary grids without a fixed wordset may skip the IPA row.
+            // Confirm the shared data itself drops only the flagged fields.
+            $recordings = array_column(ll_tools_word_grid_collect_audio_files([$word], true)[$word], null, 'recording_type');
+            $this->assertSame('ipa-question', $recordings['question']['recording_ipa']);
+            $this->assertSame('', $recordings['introduction']['recording_ipa']);
+            $this->assertSame('', $recordings['isolation']['recording_ipa']);
+            $this->assertSame('', $recordings['question']['recording_text']);
+            foreach ([ll_tools_dictionary_render_detail_view($entry, 'https://example.org/sozluk/'), $detail(), $detail()] as $html) {
+                foreach (['caption-introduction', 'caption-question', 'ipa-introduction', 'ipa-isolation', 'Internal note', '--needs-review'] as $hidden) {
+                    $this->assertStringNotContainsString($hidden, $html);
+                }
+                foreach (['question.mp3', 'introduction.mp3', 'caption-isolation', 'll-dictionary__word-sets'] as $visible) {
+                    $this->assertStringContainsString($visible, $html);
+                }
+            }
+        }
+        wp_set_current_user(0);
+        delete_post_meta($ids['question'], 'll_auto_transcription_review_fields');
+        $this->assertStringContainsString('caption-question', $detail());
+    }
+
     public function test_dictionary_entry_detail_ajax_returns_in_place_detail_payload(): void
     {
         wp_set_current_user(0);

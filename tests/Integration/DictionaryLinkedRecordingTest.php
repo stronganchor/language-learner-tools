@@ -3,6 +3,35 @@ declare(strict_types=1);
 
 final class DictionaryLinkedRecordingTest extends LL_Tools_TestCase
 {
+    public function test_each_linked_card_lists_only_its_own_public_wordsets(): void
+    {
+        $entry = self::factory()->post->create([
+            'post_type' => 'll_dictionary_entry', 'post_status' => 'publish', 'post_title' => 'Cards',
+        ]);
+        $north = self::factory()->term->create(['taxonomy' => 'wordset', 'name' => 'North Set']);
+        $south = self::factory()->term->create(['taxonomy' => 'wordset', 'name' => 'South Set']);
+        $private = self::factory()->term->create(['taxonomy' => 'wordset', 'name' => 'Hidden Set']);
+        update_term_meta($private, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
+        $words = [];
+        foreach ([[$private, $north], [$south], [$north, $south], [$private]] as $i => $sets) {
+            $word = self::factory()->post->create([
+                'post_type' => 'words', 'post_status' => 'publish', 'post_title' => 'Card ' . $i,
+            ]);
+            wp_set_object_terms($word, $sets, 'wordset');
+            update_post_meta($word, LL_TOOLS_WORD_DICTIONARY_ENTRY_META_KEY, (string) $entry);
+            $words[] = $word;
+        }
+        ll_tools_dictionary_refresh_entry_search_meta($entry);
+        wp_set_current_user(0);
+        $html = ll_tools_dictionary_render_detail_view($entry, 'https://example.org/sozluk/', ['tr']);
+        $this->assertStringNotContainsString('Hidden Set', $html);
+        $this->assertStringNotContainsString('data-word-id="' . $words[3] . '"', $html);
+        preg_match_all('/data-word-id="(\d+)"[^>]*><div class="ll-dictionary__word-sets"[^>]*>(.*?)<\/div>/s', $html, $cards);
+        $this->assertSame([
+            $words[0] => 'North Set', $words[1] => 'South Set', $words[2] => 'North SetSouth Set',
+        ], array_combine($cards[1], array_map('wp_strip_all_tags', $cards[2])));
+    }
+
     public function test_dictionary_detail_keeps_audio_without_an_image_and_hides_drafts(): void
     {
         $entry = self::factory()->post->create([

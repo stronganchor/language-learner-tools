@@ -816,6 +816,15 @@
     justify-content: flex-end;
 }
 
+.ll-dictionary__word-sets {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    margin-bottom: 8px;
+    overflow-wrap: anywhere;
+}
+
 .ll-dictionary__badge {
     display: inline-flex;
     align-items: center;
