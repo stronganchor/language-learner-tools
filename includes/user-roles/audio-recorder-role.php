@@ -75,7 +75,12 @@ function ll_set_user_recording_config($user_id, $config) {
         }
     }
 
-    return update_user_meta($user_id, 'll_recording_config', $filtered_config);
+    $updated = update_user_meta($user_id, 'll_recording_config', $filtered_config);
+    if ($updated !== false) {
+        do_action('ll_tools_recorder_config_saved', (int) $user_id, $filtered_config);
+    }
+
+    return $updated;
 }
 
 /**
@@ -206,6 +211,18 @@ function ll_audio_recorder_profile_fields($user) {
                     <input type="checkbox" name="ll_recording_config[allow_new_words]" id="ll_allow_new_words" value="1"
                         <?php checked(isset($config['allow_new_words']) ? $config['allow_new_words'] : '', '1'); ?> />
                     <?php _e('Allow this user to record brand new words without existing posts or images.', 'll-tools-text-domain'); ?>
+                </label>
+            </td>
+        </tr>
+        <tr>
+            <th><label for="ll_voice_review_allow_text"><?php esc_html_e('Review text editing', 'll-tools-text-domain'); ?></label></th>
+            <td>
+                <?php wp_nonce_field('ll_voice_review_settings_' . $user->ID, 'll_voice_review_settings_nonce', false); ?>
+                <input type="hidden" name="ll_voice_review_allow_text" value="0" />
+                <label>
+                    <input type="checkbox" name="ll_voice_review_allow_text" id="ll_voice_review_allow_text" value="1"
+                        <?php checked(ll_voice_review_can_edit_text($user->ID)); ?> />
+                    <?php esc_html_e('Allow this user to edit words, recording text and translations during review.', 'll-tools-text-domain'); ?>
                 </label>
             </td>
         </tr>
@@ -380,6 +397,18 @@ function ll_save_audio_recorder_profile_fields($user_id) {
         return false;
     }
 
+    // Separate from recording assignments, which can be replaced by other recorder tools.
+    $allow_text = $_POST['ll_voice_review_allow_text'] ?? null;
+    $review_nonce = $_POST['ll_voice_review_settings_nonce'] ?? null;
+    if (current_user_can('manage_options') && in_array($allow_text, ['0', '1'], true)
+        && is_string($review_nonce) && wp_verify_nonce(wp_unslash($review_nonce), 'll_voice_review_settings_' . $user_id)) {
+        if ($allow_text === '1') {
+            delete_user_meta($user_id, '_ll_voice_review_text_disabled');
+        } else {
+            update_user_meta($user_id, '_ll_voice_review_text_disabled', '1');
+        }
+    }
+
     // Save recording config
     if (isset($_POST['ll_recording_config']) && is_array($_POST['ll_recording_config'])) {
         $config = $_POST['ll_recording_config'];
@@ -505,6 +534,12 @@ function ll_tools_limited_role_admin_post_action_is_allowed($user = null): bool 
         return false;
     }
 
+    // These two handlers authenticate their learner, require a nonce and do not expose staff controls.
+    if (in_array($action, ['ll_tools_lti_confirm_account', 'll_tools_lti_unlink_account'], true)) {
+        return function_exists('ll_tools_lti_account_is_learner')
+            && ll_tools_lti_account_is_learner((int) $user->ID);
+    }
+
     return function_exists('ll_tools_user_can_manage_classes')
         && ll_tools_user_can_manage_classes((int) $user->ID);
 }
@@ -566,7 +601,7 @@ function ll_tools_get_limited_role_admin_redirect_target($user = null, $is_admin
     if ($is_recorder && function_exists('ll_get_recording_redirect_url')) {
         $target = ll_get_recording_redirect_url((int) $user->ID);
     } elseif ($is_learner && function_exists('ll_tools_get_learner_redirect_url')) {
-        $target = ll_tools_get_learner_redirect_url();
+        $target = ll_tools_get_learner_redirect_url((int) $user->ID);
     }
 
     return (string) wp_validate_redirect($target, home_url('/'));

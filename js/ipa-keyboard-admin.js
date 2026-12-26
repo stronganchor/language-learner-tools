@@ -2,6 +2,34 @@
     'use strict';
 
     const cfg = window.llIpaKeyboardAdmin || {};
+    const alphabet = window.LLZazaki;
+
+    function displayedWordTitle(recording) {
+        const title = recording?.word_text || '';
+        return alphabet?.isTargetPair(currentWordsetId, title, recording?.word_translation)
+            ? alphabet.display(title) : title;
+    }
+
+    function displayRecordingText(value) {
+        return alphabet ? alphabet.display(value) : value;
+    }
+
+    // Compare and restore drafts in the displayed alphabet. Only the request
+    // and cached recording payloads use the canonical recording text.
+    function sourceRecordingText($row, values) {
+        if (!alphabet || !alphabet.isBedirxan()) return values.recordingText;
+        const input = getSearchRowInputForField($row, 'recording_text').get(0);
+        // A suggestion already supplies a canonical spelling, including
+        // distinctions that collapse to the same x in the selected alphabet.
+        if (values.suggestedSource !== undefined && values.recordingText === displayRecordingText(values.suggestedSource)) {
+            return values.suggestedSource;
+        }
+        const source = input.dataset.llZzaOriginal;
+        if (source !== undefined && values.recordingText === displayRecordingText(source)) return source;
+        const reviewedIpa = $row.attr('data-review-ipa') === '0' && values.recordingIpa === values.savedIpa
+            ? values.recordingIpa : '';
+        return alphabet.toSource(values.recordingText, source || '', reviewedIpa);
+    }
     const ajaxUrl = cfg.ajaxUrl || '';
     const nonce = cfg.nonce || '';
     const i18n = cfg.i18n || {};
@@ -17,6 +45,7 @@
     const wordsetStorageKey = 'llTranscriptionManagerLastWordsetId';
     const tabStorageKey = 'llTranscriptionManagerLastTab';
     const searchPageSize = Math.max(1, Math.min(500, parseInt(cfg.searchInitialPerPage, 10) || 20));
+    const searchReadTimeoutMs = Math.max(50, Math.min(120000, parseInt(cfg.searchReadTimeoutMs, 10) || 60000));
 
     const $admin = $('.ll-ipa-admin').first();
     if (!$admin.length) {
@@ -90,6 +119,95 @@
     let suppressSearchWordReviewNoteBlurSave = false;
     const searchWordReviewNoteSaves = {};
     let searchWordEditorRefreshTimer = null;
+    let pendingSearchTransition = null;
+    let searchTransitionTimer = null;
+    let activeSearchRead = null;
+    let searchReadGeneration = 0;
+    let viewGeneration = 0;
+
+    function searchHasPendingDrafts() {
+        let pending = false;
+        // Search may be hidden behind another tab. Its drafts still own their
+        // rows and must settle before any view or wordset replaces them.
+        $searchResults.find('tr[data-recording-id]').each(function () {
+            const $row = $(this);
+            const id = parseInt($row.attr('data-recording-id'), 10) || 0;
+            pending = pending || !!$row.data('llSearchRowSaving') || searchReviewStateIsSaving($row)
+                || hasPendingSearchReviewState(id) || searchRowHasUnsavedChanges($row);
+        });
+        $searchResults.find('[data-ll-search-word-review-note]').each(function () {
+            const $input = $(this).find('[data-ll-internal-review-note-input]').first();
+            pending = pending || ($input.val() || '').toString() !== getSearchWordReviewNoteOriginalValue($input);
+        });
+        return pending || Object.keys(searchWordReviewNoteSaves).some(function (key) {
+            const state = searchWordReviewNoteSaves[key];
+            return state.wordsetId === currentWordsetId && (state.inFlight || state.desiredNote !== state.savedNote);
+        });
+    }
+
+    function cancelPendingSearchTransition() {
+        pendingSearchTransition = null;
+        window.clearTimeout(searchTransitionTimer);
+        searchTransitionTimer = null;
+    }
+
+    function resumePendingSearchTransition() {
+        window.clearTimeout(searchTransitionTimer);
+        searchTransitionTimer = window.setTimeout(function () {
+            searchTransitionTimer = null;
+            const pending = pendingSearchTransition;
+            if (!pending || pending.wordsetId !== currentWordsetId || searchHasPendingDrafts()) {
+                return;
+            }
+            pendingSearchTransition = null;
+            pending.run();
+        }, 0);
+    }
+
+    function deferSearchTransition(run) {
+        if (!searchHasPendingDrafts()) {
+            cancelPendingSearchTransition();
+            return false;
+        }
+        // Keep only the latest destination; closures capture immutable search,
+        // page, tab and wordset values before the user can change the controls.
+        pendingSearchTransition = { wordsetId: currentWordsetId, run: run };
+        cancelSearchRead();
+        setStatus(t('saving', 'Saving...'), false);
+        $searchResults.find('tr[data-recording-id]').each(function () {
+            const $row = $(this);
+            if (searchRowHasUnsavedChanges($row) && !$row.data('llSearchRowSaving') && !searchReviewStateIsSaving($row)) {
+                autosaveSearchRow($row);
+            }
+        });
+        $searchResults.find('[data-ll-search-word-review-note]').each(function () {
+            saveSearchWordReviewNote($(this));
+        });
+        resumePendingSearchTransition();
+        return true;
+    }
+
+    function cancelSearchRead() {
+        searchReadGeneration += 1;
+        const active = activeSearchRead;
+        activeSearchRead = null;
+        if (active) {
+            window.clearTimeout(active.timer);
+            if (active.request && typeof active.request.abort === 'function') {
+                active.request.abort();
+            }
+        }
+        setSearchLoadMoreState(false);
+    }
+
+    function changeReadView() {
+        viewGeneration += 1;
+        cancelSearchRead();
+        if (searchWordEditorRefreshTimer) {
+            window.clearTimeout(searchWordEditorRefreshTimer);
+            searchWordEditorRefreshTimer = null;
+        }
+    }
 
     function t(key, fallback) {
         if (Object.prototype.hasOwnProperty.call(i18n, key) && typeof i18n[key] === 'string' && i18n[key] !== '') {
@@ -1066,8 +1184,12 @@
     }
 
     function setTab(tabName) {
-        hideIpaKeyboard();
         const nextTab = normalizeTabName(tabName);
+        if (deferSearchTransition(function () { setTab(nextTab); })) {
+            return;
+        }
+        changeReadView();
+        hideIpaKeyboard();
         currentTab = nextTab;
         rememberTab(nextTab);
 
@@ -1232,6 +1354,12 @@
 
     function loadActiveTab(force) {
         const wordsetId = currentWordsetId;
+        if (wordsetId && !force && !tabDirty[currentTab]) {
+            return;
+        }
+        if (deferSearchTransition(function () {
+            if (wordsetId === currentWordsetId) { loadActiveTab(force); }
+        })) { return; }
         clearCurrentTab();
 
         if (!wordsetId) {
@@ -1260,6 +1388,11 @@
     function selectWordset(wordsetId, options) {
         const settings = $.extend({ forceLoad: false }, options || {});
         const safeWordsetId = parseInt(wordsetId, 10) || 0;
+        if (deferSearchTransition(function () { selectWordset(safeWordsetId, settings); })) {
+            $wordset.val(String(currentWordsetId));
+            return;
+        }
+        changeReadView();
         aggregateRebuildRequestId += 1;
         if (aggregateRebuildTimer) {
             window.clearTimeout(aggregateRebuildTimer);
@@ -1283,12 +1416,14 @@
             return;
         }
 
+        const token = viewGeneration;
         setStatus(t('loading', 'Loading transcription data...'), false);
         $.post(ajaxUrl, {
             action: 'll_tools_get_ipa_keyboard_letter_map',
             nonce: nonce,
             wordset_id: wordsetId
         }).done(function (response) {
+            if (token !== viewGeneration || wordsetId !== currentWordsetId) { return; }
             if (!response || response.success !== true) {
                 setStatus(t('error', 'Something went wrong. Please try again.'), true);
                 return;
@@ -1298,6 +1433,7 @@
             tabDirty.map = false;
             setStatus('');
         }).fail(function () {
+            if (token !== viewGeneration || wordsetId !== currentWordsetId) { return; }
             setStatus(t('error', 'Something went wrong. Please try again.'), true);
         });
     }
@@ -1307,12 +1443,14 @@
             return;
         }
 
+        const token = viewGeneration;
         setStatus(t('loading', 'Loading transcription data...'), false);
         $.post(ajaxUrl, {
             action: 'll_tools_get_ipa_keyboard_symbols',
             nonce: nonce,
             wordset_id: wordsetId
         }).done(function (response) {
+            if (token !== viewGeneration || wordsetId !== currentWordsetId) { return; }
             if (!response || response.success !== true) {
                 setStatus(t('error', 'Something went wrong. Please try again.'), true);
                 return;
@@ -1322,6 +1460,7 @@
             tabDirty.symbols = false;
             setStatus('');
         }).fail(function () {
+            if (token !== viewGeneration || wordsetId !== currentWordsetId) { return; }
             setStatus(t('error', 'Something went wrong. Please try again.'), true);
         });
     }
@@ -1338,13 +1477,45 @@
 
     function loadSearch(wordsetId, shouldLoad, options) {
         const settings = $.extend({ quietStatus: false, showLoading: null, successStatus: null, append: false }, options || {});
-        if (!shouldLoad) {
+        if (!shouldLoad || wordsetId !== currentWordsetId) {
+            return;
+        }
+        const searchState = $.extend({}, settings.searchState || getSearchState());
+        const requestedPage = normalizeSearchPage(settings.page || currentSearchPage);
+        settings.searchState = searchState;
+        settings.page = requestedPage;
+        if (!settings.append && deferSearchTransition(function () { loadSearch(wordsetId, true, settings); })) {
             return;
         }
 
+        cancelSearchRead();
+        const token = searchReadGeneration;
+        const readView = viewGeneration;
+        const active = { request: null, timer: null };
+        activeSearchRead = active;
+        const isCurrent = function () {
+            return activeSearchRead === active && token === searchReadGeneration
+                && readView === viewGeneration && wordsetId === currentWordsetId;
+        };
+        const failRead = function () {
+            if (!isCurrent()) { return; }
+            if (settings.showLoading) {
+                $searchResults.empty();
+                setSearchSummary('');
+                currentSearchPayload = null;
+            }
+            setSearchLoadMoreState(false);
+            setStatus(t('error', 'Something went wrong. Please try again.'), true);
+            $('<button>', {
+                type: 'button', class: 'button button-secondary ll-ipa-search-retry',
+                text: t('searchRetry', 'Retry')
+            }).on('click', function () {
+                if (token === searchReadGeneration && readView === viewGeneration && wordsetId === currentWordsetId) {
+                    loadSearch(wordsetId, true, settings);
+                }
+            }).appendTo($status);
+        };
         hideIpaKeyboard();
-        const searchState = getSearchState();
-        const requestedPage = normalizeSearchPage(settings.page || currentSearchPage);
         currentSearchPage = requestedPage;
         if (settings.showLoading === null) {
             settings.showLoading = !settings.quietStatus && !settings.append;
@@ -1357,7 +1528,7 @@
         if (!settings.quietStatus) {
             setStatus(settings.append ? t('searchLoadingMore', 'Loading more...') : t('searchLoading', 'Searching recordings...'), false);
         }
-        return $.post(ajaxUrl, {
+        const request = $.post(ajaxUrl, {
             action: 'll_tools_search_ipa_keyboard_recordings',
             nonce: nonce,
             wordset_id: wordsetId,
@@ -1368,12 +1539,23 @@
             exact_transcription: searchState.exactTranscription ? 1 : 0,
             search_page: requestedPage,
             per_page: searchPageSize
-        }).done(function (response) {
+        });
+        active.request = request;
+        active.timer = window.setTimeout(function () {
+            if (!isCurrent()) { return; }
+            failRead();
+            activeSearchRead = null;
+            if (typeof request.abort === 'function') { request.abort('timeout'); }
+        }, searchReadTimeoutMs);
+        return request.done(function (response) {
+            if (!isCurrent()) { return; }
             if (!response || response.success !== true) {
-                if (settings.append) {
-                    setSearchLoadMoreState(false);
-                }
-                setStatus(t('error', 'Something went wrong. Please try again.'), true);
+                failRead();
+                return;
+            }
+            // Quiet refreshes keep rows editable. A draft created during the
+            // read must finish before a fresh replacement can be requested.
+            if (!settings.append && deferSearchTransition(function () { loadSearch(wordsetId, true, settings); })) {
                 return;
             }
             handleWordsetResponse(response);
@@ -1389,18 +1571,14 @@
             } else if (!settings.quietStatus) {
                 setStatus('');
             }
-        }).fail(function (xhr) {
-            if (settings.showLoading) {
-                $searchResults.empty();
-                setSearchSummary('');
-                currentSearchPayload = null;
-            } else if (settings.append) {
+        }).fail(function () {
+            failRead();
+        }).always(function () {
+            window.clearTimeout(active.timer);
+            if (isCurrent()) {
+                activeSearchRead = null;
                 setSearchLoadMoreState(false);
             }
-            const responseMessage = xhr && xhr.responseJSON && typeof xhr.responseJSON.data === 'string'
-                ? xhr.responseJSON.data
-                : '';
-            setStatus(responseMessage || t('error', 'Something went wrong. Please try again.'), true);
         });
     }
 
@@ -1443,105 +1621,6 @@
             : (reviewOnly && !issuesOnly
                 ? formatCount(totalMatches, 'searchReviewSummary', 'searchReviewSummaryPlural', 'Showing %1$d transcription needing review', 'Showing %1$d transcriptions needing review')
                 : formatCount(totalMatches, 'searchSummary', 'searchSummaryPlural', '%1$d result', '%1$d results'));
-    }
-
-    function getSearchPaginationItems(currentPage, totalPages) {
-        const pages = [1, totalPages, currentPage - 1, currentPage, currentPage + 1];
-
-        if (currentPage <= 4) {
-            pages.push(2, 3, 4);
-        }
-        if (currentPage >= (totalPages - 3)) {
-            pages.push(totalPages - 1, totalPages - 2, totalPages - 3);
-        }
-
-        const numbers = pages
-            .filter(function (page) {
-                return page >= 1 && page <= totalPages;
-            })
-            .sort(function (left, right) {
-                return left - right;
-            })
-            .filter(function (page, index, list) {
-                return index === 0 || list[index - 1] !== page;
-            });
-
-        const items = [];
-        numbers.forEach(function (page, index) {
-            if (index > 0 && (page - numbers[index - 1]) > 1) {
-                items.push('ellipsis');
-            }
-            items.push(page);
-        });
-
-        return items;
-    }
-
-    function buildSearchPagination(payload) {
-        const totalPages = normalizeSearchPage(payload && payload.total_pages ? payload.total_pages : 1);
-        const currentPage = normalizeSearchPage(payload && payload.current_page ? payload.current_page : currentSearchPage);
-        if (totalPages <= 1) {
-            return null;
-        }
-
-        const $nav = $('<nav>', {
-            class: 'll-ipa-search-pagination',
-            'aria-label': t('searchPaginationLabel', 'Search result pages')
-        });
-        $nav.append($('<div>', {
-            class: 'll-ipa-search-pagination-status',
-            text: formatText(t('searchPaginationPage', 'Page %1$d of %2$d'), [currentPage, totalPages])
-        }));
-
-        const $controls = $('<div>', { class: 'll-ipa-search-pagination-controls' });
-        $controls.append($('<button>', {
-            type: 'button',
-            class: 'button ll-ipa-search-page-button ll-ipa-search-page-button--nav',
-            text: t('searchPaginationPrevious', 'Previous'),
-            disabled: currentPage <= 1,
-            'data-page': currentPage > 1 ? String(currentPage - 1) : '',
-            'aria-label': t('searchPaginationPrevious', 'Previous')
-        }));
-
-        getSearchPaginationItems(currentPage, totalPages).forEach(function (item) {
-            if (item === 'ellipsis') {
-                $controls.append($('<span>', {
-                    class: 'll-ipa-search-page-gap',
-                    text: '...'
-                }));
-                return;
-            }
-
-            if (item === currentPage) {
-                $controls.append($('<span>', {
-                    class: 'll-ipa-search-page-current',
-                    text: String(item),
-                    'aria-current': 'page',
-                    'aria-label': formatText(t('searchPaginationCurrentPage', 'Current page %1$d'), [item])
-                }));
-                return;
-            }
-
-            $controls.append($('<button>', {
-                type: 'button',
-                class: 'button ll-ipa-search-page-button',
-                text: String(item),
-                'data-page': String(item),
-                'aria-label': formatText(t('searchPaginationGoToPage', 'Go to page %1$d'), [item])
-            }));
-        });
-
-        $controls.append($('<button>', {
-            type: 'button',
-            class: 'button ll-ipa-search-page-button ll-ipa-search-page-button--nav',
-            text: t('searchPaginationNext', 'Next'),
-            disabled: currentPage >= totalPages,
-            'data-page': currentPage < totalPages ? String(currentPage + 1) : '',
-            'aria-label': t('searchPaginationNext', 'Next')
-        }));
-
-        $nav.append($controls);
-        return $nav;
     }
 
     function buildSearchLazyControl(payload, loading) {
@@ -1618,7 +1697,7 @@
 
     function buildRecordingRow(rec) {
         const recordingId = parseInt(rec && rec.recording_id, 10) || 0;
-        const wordText = rec && rec.word_text ? rec.word_text : '';
+        const wordText = displayedWordTitle(rec);
         const wordTranslation = rec && rec.word_translation ? rec.word_translation : '';
         const recordingText = rec && rec.recording_text ? rec.recording_text : '';
         const recordingTranslation = rec && rec.recording_translation ? rec.recording_translation : '';
@@ -1641,7 +1720,7 @@
 
         const $textCell = $('<td>');
         if (recordingText) {
-            $textCell.text(recordingText);
+            $textCell.text(displayRecordingText(recordingText));
             if (recordingTranslation) {
                 $textCell.append(
                     $('<span>', { class: 'll-ipa-translation', text: ' (' + recordingTranslation + ')' })
@@ -1736,7 +1815,7 @@
         const $list = $('<div>', { class: 'll-ipa-summary-samples-list' });
         list.forEach(function (sample) {
             const $item = $('<div>', { class: 'll-ipa-summary-sample' });
-            const label = sample && sample.word_text ? sample.word_text : t('untitled', '(Untitled)');
+            const label = displayedWordTitle(sample) || t('untitled', '(Untitled)');
             if (sample && sample.word_edit_link) {
                 $item.append($('<a>', {
                     href: sample.word_edit_link,
@@ -1748,7 +1827,7 @@
                 $item.append($('<span>', { class: 'll-ipa-summary-sample-link', text: label }));
             }
             if (sample && sample.recording_text) {
-                $item.append($('<span>', { class: 'll-ipa-summary-sample-text', text: sample.recording_text }));
+                $item.append($('<span>', { class: 'll-ipa-summary-sample-text', text: displayRecordingText(sample.recording_text) }));
             }
             if (sample && sample.recording_ipa) {
                 $item.append($('<span>', {
@@ -2288,12 +2367,12 @@
         const rows = [
             {
                 label: t('orthographyIssueActual', 'Saved text'),
-                text: detail.actual_text || '',
+                text: displayRecordingText(detail.actual_text || ''),
                 spans: detail.actual_spans || []
             },
             {
                 label: t('orthographyIssuePredicted', 'Suggested text'),
-                text: detail.suggested_text || '',
+                text: displayRecordingText(detail.suggested_text || ''),
                 spans: detail.suggested_spans || []
             },
             {
@@ -2663,7 +2742,7 @@
         return (typeof value === 'string' && value) ? value : fallback;
     }
 
-    function readInternalNoteResponseMessage(response, fallback) {
+    function readSaveResponseMessage(response, fallback) {
         if (!response || typeof response !== 'object') {
             return fallback;
         }
@@ -2679,9 +2758,9 @@
         return fallback;
     }
 
-    function readInternalNoteAjaxMessage(jqXHR, fallback) {
+    function readSaveAjaxMessage(jqXHR, fallback) {
         const response = jqXHR && jqXHR.responseJSON ? jqXHR.responseJSON : null;
-        return readInternalNoteResponseMessage(response, fallback);
+        return readSaveResponseMessage(response, fallback);
     }
 
     function getRecordInternalReviewNote(rec) {
@@ -2944,7 +3023,7 @@
             if (!response || response.success !== true) {
                 setSearchWordReviewNoteSavingUi(
                     state,
-                    readInternalNoteResponseMessage(response, getInternalNoteMessage('error', 'Unable to save the review note.')),
+                    readSaveResponseMessage(response, getInternalNoteMessage('error', 'Unable to save the review note.')),
                     'error'
                 );
                 return;
@@ -2971,13 +3050,14 @@
             shouldContinue = state.revision !== requestRevision || state.desiredNote !== requestNote;
             setSearchWordReviewNoteSavingUi(
                 state,
-                readInternalNoteAjaxMessage(jqXHR, getInternalNoteMessage('error', 'Unable to save the review note.')),
+                readSaveAjaxMessage(jqXHR, getInternalNoteMessage('error', 'Unable to save the review note.')),
                 'error'
             );
         }).always(function () {
             state.inFlight = false;
             getSearchWordReviewNoteWrapsForWord(state.objectId).removeClass('is-saving');
-            if (shouldContinue && state.desiredNote !== state.savedNote) {
+            if (!requestSucceeded) { cancelPendingSearchTransition(); }
+            if (requestSucceeded && shouldContinue && state.desiredNote !== state.savedNote) {
                 dispatchSearchWordReviewNoteSave(state);
                 return;
             }
@@ -2986,6 +3066,7 @@
                     $(this).data('llSearchWordReviewNoteDirty', true);
                 });
             }
+            resumePendingSearchTransition();
         });
     }
 
@@ -3232,7 +3313,7 @@
 
         const value = ($input.val() || '').toString();
         const referenceText = field === 'recording_text'
-            ? (detail.actual_text || '')
+            ? displayRecordingText(detail.actual_text || '')
             : (detail.ipa_text || '');
         const spans = field === 'recording_text'
             ? (detail.actual_spans || [])
@@ -3277,7 +3358,7 @@
                 'data-suggestion-value': detail.suggested_text
             }).append(buildSuggestionChipLabel(
                 labelTemplate,
-                detail.suggested_text,
+                displayRecordingText(detail.suggested_text),
                 suggestedSpans
             )));
         }
@@ -3458,12 +3539,12 @@
                 class: 'll-ipa-search-word-link',
                 href: rec.word_edit_link,
                 target: '_blank',
-                text: rec.word_text || t('untitled', '(Untitled)')
+                text: displayedWordTitle(rec) || t('untitled', '(Untitled)')
             }));
         } else {
             $wordTitleRow.append($('<span>', {
                 class: 'll-ipa-search-word-link',
-                text: rec.word_text || t('untitled', '(Untitled)')
+                text: displayedWordTitle(rec) || t('untitled', '(Untitled)')
             }));
         }
         if (currentCanEdit) {
@@ -3507,7 +3588,9 @@
             rows: 2,
             disabled: !currentCanEdit,
             'aria-label': t('searchReviewTextLabel', 'Orthography')
-        }).val(textValue).attr('data-saved-value', textValue);
+        }).val(textValue);
+        if (alphabet) alphabet.bindInput($textInput[0], textValue);
+        $textInput.attr('data-saved-value', $textInput.val());
         const $ipaInput = $('<textarea>', {
             class: 'll-ipa-search-input-field ll-ipa-search-ipa-input',
             rows: 2,
@@ -3814,12 +3897,14 @@
             return;
         }
 
+        const token = viewGeneration;
         setStatus(t('orthographyLoading', 'Loading orthography conversion data...'), false);
         $.post(ajaxUrl, {
             action: 'll_tools_get_ipa_keyboard_orthography',
             nonce: nonce,
             wordset_id: wordsetId
         }).done(function (response) {
+            if (token !== viewGeneration || wordsetId !== currentWordsetId) { return; }
             if (!response || response.success !== true) {
                 setStatus(t('error', 'Something went wrong. Please try again.'), true);
                 return;
@@ -3829,13 +3914,14 @@
             tabDirty.orthography = false;
             setStatus('');
         }).fail(function () {
+            if (token !== viewGeneration || wordsetId !== currentWordsetId) { return; }
             setStatus(t('error', 'Something went wrong. Please try again.'), true);
         });
     }
 
     function buildOrthographyWordMeta(item) {
         const $wrap = $('<div>', { class: 'll-ipa-orthography-word-meta' });
-        const title = item && item.word_text ? item.word_text : t('untitled', '(Untitled)');
+        const title = displayedWordTitle(item) || t('untitled', '(Untitled)');
         if (item && item.word_edit_link) {
             $wrap.append($('<a>', {
                 class: 'll-ipa-orthography-word-link',
@@ -3869,7 +3955,7 @@
         const $list = $('<div>', { class: 'll-ipa-orthography-examples-list' });
         list.forEach(function (sample) {
             const $item = $('<div>', { class: 'll-ipa-orthography-example' });
-            const title = sample && sample.word_text ? sample.word_text : t('untitled', '(Untitled)');
+            const title = displayedWordTitle(sample) || t('untitled', '(Untitled)');
             if (sample && sample.word_edit_link) {
                 $item.append($('<a>', {
                     class: 'll-ipa-orthography-example-link',
@@ -3889,7 +3975,7 @@
             if (sample && sample.recording_text) {
                 $item.append($('<div>', {
                     class: 'll-ipa-orthography-example-line',
-                    text: t('orthographyIssueActual', 'Saved text') + ': ' + sample.recording_text
+                    text: t('orthographyIssueActual', 'Saved text') + ': ' + displayRecordingText(sample.recording_text)
                 }));
             }
             if (sample && sample.recording_ipa) {
@@ -4205,14 +4291,14 @@
             )));
             $tr.append($('<td>').append(row && row.recording_text
                 ? buildHighlightedText(
-                    row.recording_text,
+                    displayRecordingText(row.recording_text),
                     mismatch && Array.isArray(mismatch.actual_spans) ? mismatch.actual_spans : [],
                     'll-ipa-orthography-mismatch-text'
                 )
                 : document.createTextNode('—')
             ));
             const $predictedCell = $('<td>');
-            const predictedText = row && row.predicted_text ? row.predicted_text : '';
+            const predictedText = row && row.predicted_text ? displayRecordingText(row.predicted_text) : '';
             $predictedCell.append($('<div>').append(predictedText
                 ? buildHighlightedText(
                     predictedText,
@@ -4345,7 +4431,7 @@
                 text: row && row.recording_ipa ? row.recording_ipa : ''
             }));
             $tr.append($('<td>', {
-                text: row && row.predicted_text ? row.predicted_text : '—'
+                text: row && row.predicted_text ? displayRecordingText(row.predicted_text) : '—'
             }));
             $tr.append($('<td>', {
                 text: canConvert ? '' : t('orthographyConvertCannot', 'Needs more rules')
@@ -4616,7 +4702,7 @@
         const $newRow = replaceSearchRow($row, rec);
         const currentValues = getSearchRowValues($newRow);
         replaceCurrentSearchPayloadRecording($.extend({}, rec, {
-            recording_text: currentValues.recordingText,
+            recording_text: sourceRecordingText($newRow, currentValues),
             recording_ipa: currentValues.recordingIpa
         }));
         return $newRow;
@@ -5021,12 +5107,20 @@
         }
 
         const scrollState = getWindowScrollState();
+        const requestWordsetId = currentWordsetId;
+        const requestView = viewGeneration;
+        const readGeneration = searchReadGeneration;
+        const isCurrent = function () {
+            return requestWordsetId === currentWordsetId && requestView === viewGeneration
+                && readGeneration === searchReadGeneration;
+        };
         $.post(ajaxUrl, {
             action: 'll_tools_get_ipa_keyboard_recordings',
             nonce: nonce,
-            wordset_id: currentWordsetId,
+            wordset_id: requestWordsetId,
             recording_ids: ids
         }).done(function (response) {
+            if (!isCurrent()) { return; }
             if (!response || response.success !== true) {
                 setStatus(t('error', 'Something went wrong. Please try again.'), true);
                 return;
@@ -5069,9 +5163,10 @@
             markTabsDirty(['map', 'symbols', 'orthography']);
             setStatus(t('searchRowsSynced', 'Transcription rows updated.'), false);
         }).fail(function () {
+            if (!isCurrent()) { return; }
             setStatus(t('error', 'Something went wrong. Please try again.'), true);
         }).always(function () {
-            restoreWindowScrollState(scrollState);
+            if (isCurrent()) { restoreWindowScrollState(scrollState); }
         });
     }
 
@@ -5114,6 +5209,7 @@
         return {
             recordingId: parseInt($row.attr('data-recording-id'), 10) || 0,
             recordingText: ($textInput.val() || '').toString(),
+            suggestedSource: $textInput.data('llZzaSuggestion'),
             recordingIpa: ($ipaInput.val() || '').toString(),
             savedText: ($textInput.attr('data-saved-value') || '').toString(),
             savedIpa: ($ipaInput.attr('data-saved-value') || '').toString()
@@ -5122,7 +5218,8 @@
 
     function searchRowHasUnsavedChanges($row) {
         const values = getSearchRowValues($row);
-        return values.recordingText !== values.savedText || values.recordingIpa !== values.savedIpa;
+        return values.recordingText !== values.savedText || values.recordingIpa !== values.savedIpa
+            || (values.suggestedSource !== undefined && values.recordingText === displayRecordingText(values.suggestedSource));
     }
 
     function getWindowScrollState() {
@@ -5301,7 +5398,10 @@
         }
 
         lockSearchRowLayout($row);
-        $input.val(nextValue);
+        if (normalizedField === 'recording_text' && alphabet?.isBedirxan()) {
+            $input.data('llZzaSuggestion', nextValue);
+        }
+        $input.val(normalizedField === 'recording_text' ? displayRecordingText(nextValue) : nextValue);
         const $fieldBlock = $row.find(getSearchReviewFieldSelector(normalizedField)).first();
         $fieldBlock.find('.ll-ipa-search-field-suggestions').remove();
 
@@ -5370,6 +5470,15 @@
         }
     }
 
+    // Queued buttons also show Saving, but they must not block the edits
+    // that need to finish before their review requests can start.
+    function searchReviewRequestInFlight($row) {
+        const pending = getPendingSearchReviewStates($row.attr('data-recording-id'));
+        return searchReviewFields.some(function (field) {
+            return !pending[field] && searchReviewFieldIsSaving($row, field);
+        });
+    }
+
     function flushPendingSearchReviewState(recordingId) {
         const key = String(recordingId || '');
         if (!key || !hasPendingSearchReviewState(recordingId)) {
@@ -5377,7 +5486,7 @@
         }
 
         const $row = getSearchRowByRecordingId(recordingId);
-        if ($row.length && searchReviewStateIsSaving($row)) {
+        if ($row.length && searchReviewRequestInFlight($row)) {
             return;
         }
 
@@ -5403,6 +5512,7 @@
             return $.Deferred().reject().promise();
         }
         const field = normalizeSearchReviewField(reviewField);
+        const requestWordsetId = currentWordsetId;
         let requestSucceeded = false;
 
         lockSearchRowLayout(getSearchRowByRecordingId(recordingId));
@@ -5411,11 +5521,12 @@
         return $.post(ajaxUrl, {
             action: 'll_tools_set_ipa_keyboard_transcription_review_state',
             nonce: nonce,
-            wordset_id: currentWordsetId,
+            wordset_id: requestWordsetId,
             recording_id: recordingId,
             review_field: field,
             needs_review: needsReview ? 1 : 0
         }).done(function (response) {
+            if (requestWordsetId !== currentWordsetId) { return; }
             if (!response || response.success !== true) {
                 clearPendingSearchReviewState(recordingId);
                 clearPendingSearchEditorOpen(recordingId);
@@ -5439,10 +5550,13 @@
                 false
             );
         }).fail(function () {
+            if (requestWordsetId !== currentWordsetId) { return; }
             clearPendingSearchReviewState(recordingId);
             clearPendingSearchEditorOpen(recordingId);
             setStatus(t('error', 'Something went wrong. Please try again.'), true);
         }).always(function () {
+            if (!requestSucceeded) { cancelPendingSearchTransition(); }
+            if (requestWordsetId !== currentWordsetId) { return; }
             setSearchReviewSavingStateByRecordingId(recordingId, field, false);
             const $currentRow = getSearchRowByRecordingId(recordingId);
             if ($currentRow.length && searchRowHasUnsavedChanges($currentRow)) {
@@ -5459,6 +5573,7 @@
                     flushPendingSearchEditorOpen(recordingId);
                 }
             }
+            resumePendingSearchTransition();
         });
     }
 
@@ -5467,7 +5582,7 @@
             return;
         }
 
-        if (searchReviewStateIsSaving($row) && !(options && options.afterReviewState)) {
+        if (searchReviewRequestInFlight($row) && !(options && options.afterReviewState)) {
             $row.data('llSearchRowPending', true);
             setSearchRowDirtyState($row, searchRowHasUnsavedChanges($row));
             return;
@@ -5489,34 +5604,51 @@
         }
 
         const preserveScroll = !!(options && options.preserveScroll);
+        const requestWordsetId = currentWordsetId;
+        let requestSucceeded = false;
         const focusState = captureSearchRowFocusState($row, options && options.restoreFocusField);
+        $row.data('llSearchRowSaveGeneration', (parseInt($row.data('llSearchRowSaveGeneration'), 10) || 0) + 1);
         $row.data('llSearchRowSaving', true);
         $row.data('llSearchRowPending', false);
         setSearchRowSaveState($row, 'saving', t('saving', 'Saving...'));
 
+        const sourceText = sourceRecordingText($row, values);
         $.post(ajaxUrl, {
             action: 'll_tools_update_ipa_keyboard_recording',
             nonce: nonce,
-            wordset_id: currentWordsetId,
+            wordset_id: requestWordsetId,
             recording_id: values.recordingId,
-            recording_text: values.recordingText,
+            recording_text: sourceText,
             recording_ipa: values.recordingIpa
         }).done(function (response) {
+            if (requestWordsetId !== currentWordsetId) { return; }
             if (!response || response.success !== true) {
                 clearPendingSearchReviewState(values.recordingId);
                 clearPendingSearchEditorOpen(values.recordingId);
-                setSearchRowSaveState($row, 'error', t('searchSaveFailed', 'Save failed'));
-                setStatus(t('error', 'Something went wrong. Please try again.'), true);
+                const message = readSaveResponseMessage(response, t('searchSaveFailed', 'Save failed'));
+                setSearchRowSaveState($row, 'error', message);
+                setStatus(message, true);
                 return;
             }
 
+            requestSucceeded = true;
             const data = response.data || {};
             const latestValues = getSearchRowValues($row);
             const rowChangedAfterSubmit = latestValues.recordingText !== values.recordingText
-                || latestValues.recordingIpa !== values.recordingIpa;
+                || latestValues.recordingIpa !== values.recordingIpa
+                || latestValues.suggestedSource !== values.suggestedSource;
+            if (values.suggestedSource !== undefined && latestValues.suggestedSource === values.suggestedSource) {
+                const $text = getSearchRowInputForField($row, 'recording_text').removeData('llZzaSuggestion');
+                if (latestValues.recordingText === values.recordingText) $text[0].dataset.llZzaOriginal = sourceText;
+            }
             markTabsDirty(['map', 'symbols', 'orthography']);
 
             if (rowChangedAfterSubmit) {
+                // Advance the saved values, but keep the source the user saw
+                // until their latest draft is saved. Reverting x must restore
+                // the original ğ even if the intermediate edit removed it.
+                getSearchRowInputForField($row, 'recording_text').attr('data-saved-value', values.recordingText);
+                getSearchRowInputForField($row, 'recording_ipa').attr('data-saved-value', values.recordingIpa);
                 $row.data('llSearchRowPending', true);
                 setSearchRowDirtyState($row, true);
                 setSearchRowSaveState($row, 'saving', t('saving', 'Saving...'));
@@ -5535,6 +5667,7 @@
                 setSearchRowSaveState($newRow, 'saved', t('saved', 'Saved.'));
                 restoreSearchRowFocusState($newRow, focusState);
             } else {
+                if (alphabet) getSearchRowInputForField($row, 'recording_text')[0].dataset.llZzaOriginal = sourceText;
                 updateSearchRowSavedValues($row);
                 updateSearchRowValidation($row, data.validation || null);
                 setSearchRowSaveState($row, 'saved', t('saved', 'Saved.'));
@@ -5557,17 +5690,22 @@
             }
 
             setStatus(t('saved', 'Saved.'), false);
-        }).fail(function () {
+        }).fail(function (jqXHR) {
+            if (requestWordsetId !== currentWordsetId) { return; }
             clearPendingSearchReviewState(values.recordingId);
             clearPendingSearchEditorOpen(values.recordingId);
-            setSearchRowSaveState($row, 'error', t('searchSaveFailed', 'Save failed'));
-            setStatus(t('error', 'Something went wrong. Please try again.'), true);
+            const message = readSaveAjaxMessage(jqXHR, t('searchSaveFailed', 'Save failed'));
+            setSearchRowSaveState($row, 'error', message);
+            setStatus(message, true);
         }).always(function () {
+            if (!requestSucceeded) { cancelPendingSearchTransition(); }
+            $row.data('llSearchRowSaveGeneration', (parseInt($row.data('llSearchRowSaveGeneration'), 10) || 0) + 1);
             $row.data('llSearchRowSaving', false);
-            if ($row.closest('html').length && $row.data('llSearchRowPending')) {
+            if (requestSucceeded && requestWordsetId === currentWordsetId && $row.closest('html').length && $row.data('llSearchRowPending')) {
                 $row.data('llSearchRowPending', false);
                 autosaveSearchRow($row);
             }
+            resumePendingSearchTransition();
         });
     }
 
@@ -6092,17 +6230,6 @@
         flagIpaKeyboardSymbolIllegal(symbol);
     });
 
-    $searchResults.on('click', '.ll-ipa-search-page-button', function () {
-        const $btn = $(this);
-        const targetPage = normalizeSearchPage($btn.attr('data-page') || 0);
-        if ($btn.prop('disabled') || !targetPage || targetPage === currentSearchPage) {
-            return;
-        }
-
-        markTabsDirty('search');
-        loadSearch(currentWordsetId, true, { page: targetPage });
-    });
-
     $searchResults.on('click', '.ll-ipa-search-load-more', function () {
         const $btn = $(this);
         const fallbackPage = normalizeSearchPage(currentSearchPayload && currentSearchPayload.current_page ? currentSearchPayload.current_page : currentSearchPage) + 1;
@@ -6156,7 +6283,11 @@
             return;
         }
 
+        const saveGeneration = parseInt($row.data('llSearchRowSaveGeneration'), 10) || 0;
         window.setTimeout(function () {
+            // A navigation barrier may already have dispatched or settled this
+            // blur's save. Do not replay it after an uncertain failure.
+            if (saveGeneration !== (parseInt($row.data('llSearchRowSaveGeneration'), 10) || 0)) { return; }
             const activeElement = document.activeElement;
             const activeIsSearchInput = activeElement
                 && $row.has(activeElement).length
@@ -6438,6 +6569,17 @@
     }
 
     $(window).on('resize.llIpaKeyboardAdmin', handleIpaViewportChange);
+
+    document.addEventListener('lltools:zza-before-switch', function (event) {
+        if (searchHasPendingDrafts()) event.preventDefault();
+    });
+
+    window.addEventListener('beforeunload', function (event) {
+        if (searchHasPendingDrafts()) {
+            event.preventDefault();
+            event.returnValue = '';
+        }
+    });
 
     if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
         window.visualViewport.addEventListener('resize', handleIpaViewportChange);

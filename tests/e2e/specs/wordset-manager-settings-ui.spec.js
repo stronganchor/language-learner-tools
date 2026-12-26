@@ -19,6 +19,38 @@ const wordsetPagesJsSource = fs.readFileSync(
   'utf8'
 );
 
+test('the wordset profile image picker selects and clears images when loaded after document ready', async ({ page }) => {
+  await page.setContent(`<div data-ll-wordset-button-image-picker>
+    <input type="hidden" data-ll-wordset-button-image-input>
+    <div data-ll-wordset-button-image-frame hidden><img data-ll-wordset-button-image-preview alt=""></div>
+    <span data-ll-wordset-button-image-selected></span><span data-ll-wordset-button-image-empty>Empty</span>
+    <button data-ll-wordset-button-image-choose>Choose</button><button data-ll-wordset-button-image-clear disabled>Clear</button>
+  </div>`);
+  await page.evaluate(() => {
+    const events = {};
+    window.wp = { media: () => ({
+      on: (name, callback) => { events[name] = callback; },
+      open: () => { window.selectProfileImage = events.select; },
+      state: () => ({ get: () => ({ first: () => window.pickedImage && { toJSON: () => window.pickedImage } }) })
+    }) };
+  });
+  await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/wordset-settings-media.js') });
+  await page.getByRole('button', { name: 'Choose' }).click();
+  await expect.poll(() => page.evaluate(() => typeof window.selectProfileImage), { timeout: 2000 }).toBe('function');
+  await page.evaluate(() => {
+    window.pickedImage = { id: 7, title: 'Profile artwork', sizes: { thumbnail: { url: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>' } } };
+    window.selectProfileImage();
+    window.pickedImage = null;
+    window.selectProfileImage();
+  });
+  const attachment = page.locator('[data-ll-wordset-button-image-input]');
+  await expect(attachment).toHaveValue('7');
+  await expect(page.locator('[data-ll-wordset-button-image-selected]')).toHaveText('Profile artwork');
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await expect(attachment).toHaveValue('');
+  await expect(page.locator('[data-ll-wordset-button-image-frame]')).toBeHidden();
+});
+
 const hostileThemeCss = `
   .ll-wordset-page button,
   .ll-wordset-page input,

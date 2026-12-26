@@ -88,6 +88,7 @@ if (!function_exists('ll_tools_get_tools_hub_related_page_slugs')) {
     function ll_tools_get_tools_hub_related_page_slugs() {
         return [
             'll-audio-processor',
+            'll-voice-review',
             'll-audio-image-matcher',
             'language-learner-tools-missing-audio',
             'll-bulk-word-import',
@@ -97,6 +98,7 @@ if (!function_exists('ll_tools_get_tools_hub_related_page_slugs')) {
             'll-export',
             'll-import',
             'll-offline-app-export',
+            'll-category-video',
             'll-login-blocks',
             'll-ipa-keyboard',
             'll-word-option-rules',
@@ -164,6 +166,7 @@ if (!function_exists('ll_tools_get_dashboard_related_page_title_map')) {
             'll-import' => __('Import', 'll-tools-text-domain'),
             'll-site-sync' => __('Site Sync', 'll-tools-text-domain'),
             'll-offline-app-export' => __('Offline App Export', 'll-tools-text-domain'),
+            'll-category-video' => __('Category Video', 'll-tools-text-domain'),
             'll-login-blocks' => __('Login Blocks', 'll-tools-text-domain'),
             'll-ipa-keyboard' => __('Transcription Manager', 'll-tools-text-domain'),
             'll-word-option-rules' => __('Word Option Rules', 'll-tools-text-domain'),
@@ -474,6 +477,15 @@ function ll_tools_get_tools_hub_card_sections(): array {
                 'icon' => 'dashicons-format-audio',
             ],
             [
+                'label' => __('Recording review', 'll-tools-text-domain'),
+                'description' => __('Read recorder notes and manage archived takes.', 'll-tools-text-domain'),
+                'menu_slug' => 'tools.php?page=ll-voice-review',
+                'url' => ll_tools_get_tools_page_url('ll-voice-review'),
+                'page_slug' => 'll-voice-review',
+                'cap' => 'manage_options',
+                'icon' => 'dashicons-archive',
+            ],
+            [
                 'label' => __('Audio/Image Matcher', 'll-tools-text-domain'),
                 'description' => __('Match uploaded audio and images to the correct words and categories.', 'll-tools-text-domain'),
                 'menu_slug' => 'tools.php?page=ll-audio-image-matcher',
@@ -571,6 +583,15 @@ function ll_tools_get_tools_hub_card_sections(): array {
                 'page_slug' => 'll-offline-app-export',
                 'cap' => $offline_app_export_capability,
                 'icon' => 'dashicons-smartphone',
+            ],
+            [
+                'label' => __('Category Video', 'll-tools-text-domain'),
+                'description' => __('Create vocabulary videos from category pictures and original recordings.', 'll-tools-text-domain'),
+                'menu_slug' => 'tools.php?page=ll-category-video',
+                'url' => ll_tools_get_tools_page_url('ll-category-video'),
+                'page_slug' => 'll-category-video',
+                'cap' => 'manage_options',
+                'icon' => 'dashicons-video-alt3',
             ],
             [
                 'label' => __('Login Blocks', 'll-tools-text-domain'),
@@ -729,12 +750,14 @@ function ll_tools_get_tools_hub_direct_submenu_page_slugs(): array {
 
     return [
         'll-audio-processor',
+        'll-voice-review',
         'll-bulk-word-import',
         'll-dictionary-import',
         $export_page_slug,
         $import_page_slug,
         'll-site-sync',
         'll-offline-app-export',
+        'll-category-video',
         'll-login-blocks',
     ];
 }

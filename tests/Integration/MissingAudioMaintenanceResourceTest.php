@@ -262,6 +262,51 @@ final class MissingAudioMaintenanceResourceTest extends LL_Tools_TestCase
         $this->assertStringContainsString('[word_audio]Protected Target 003[/word_audio]', (string) get_post_field('post_content', $postIds[2]));
     }
 
+    public function test_regex_insertion_and_removal_preserve_authored_content(): void
+    {
+        add_shortcode('ll_test_container', '__return_empty_string');
+        $original = 'C:\\media\\audio [ll_test_container]Prefix [word_audio]Existing[/word_audio][/ll_test_container] Target';
+        $postId = $this->createPost(wp_slash($original));
+        $pattern = '#Prefix \[word_audio\]Existing|Existing|Target#';
+        $displayFilter = static function ($content) {
+            return $content . ' Display suffix';
+        };
+        add_filter('post_content', $displayFilter);
+        try {
+            $preview = ll_find_word_audio_regex_matches($pattern, [$postId]);
+            $this->assertSame(1, $preview['match_total']);
+            $result = ll_apply_word_audio_insertions($pattern, [], [$postId]);
+            $this->assertSame(1, $result['shortcodes_inserted']);
+            $this->assertSame(str_replace(' Target', ' [word_audio]Target[/word_audio]', $original), get_post_field('post_content', $postId, 'raw'));
+
+            $this->renderAdminPage(['remove_missing_audio' => '1', 'remove_word' => 'Target', 'remove_post_id' => $postId]);
+            $this->assertSame($original, get_post_field('post_content', $postId, 'raw'));
+        } finally {
+            remove_filter('post_content', $displayFilter);
+            remove_shortcode('ll_test_container');
+        }
+    }
+
+    public function test_table_inserts_count_each_shortcode_and_cache_only_successful_writes(): void
+    {
+        $content = '<p>C:\\media\\audio</p><table><tr><th>Term</th></tr><tr><td>One / Two / One</td></tr></table>';
+        $postId = $this->createPost(wp_slash($content));
+        add_filter('wp_insert_post_empty_content', '__return_true');
+        try {
+            $failed = ll_apply_table_column_word_audio_insertions(['Term'], [], [$postId]);
+            $this->assertNotEmpty($failed['errors']);
+            $this->assertSame([], get_option('ll_missing_audio_instances', []));
+            $this->assertSame($content, get_post_field('post_content', $postId, 'raw'));
+        } finally {
+            remove_filter('wp_insert_post_empty_content', '__return_true');
+        }
+        $result = ll_apply_table_column_word_audio_insertions(['Term'], [], [$postId]);
+        $this->assertSame(3, $result['shortcodes_inserted']);
+        $this->assertSame(3, substr_count(get_post_field('post_content', $postId, 'raw'), '[word_audio]'));
+        $this->assertStringContainsString('C:\\media\\audio', get_post_field('post_content', $postId, 'raw'));
+        $this->assertCount(2, get_option('ll_missing_audio_instances', []));
+    }
+
     public function test_unsafe_regexes_are_rejected_before_any_post_batch(): void
     {
         $this->assertFalse(ll_missing_audio_is_valid_regex('#' . str_repeat('a', 511) . '#'));

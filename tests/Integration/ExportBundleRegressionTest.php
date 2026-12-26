@@ -325,6 +325,185 @@ final class ExportBundleRegressionTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_bundle_preparation_retry_restores_both_append_files_before_advancing(): void
+    {
+        $fixture = $this->create_full_bundle_fixture();
+        $categories = ll_tools_export_resolve_wordset_scoped_category_root_ids([$fixture['category_id']], $fixture['wordset_id']);
+        $categoryId = (int) ($categories[0] ?? $fixture['category_id']);
+        for ($i = 0; $i < 6; $i++) {
+            $image = self::factory()->post->create(['post_type' => 'word_images', 'post_status' => 'publish', 'post_title' => 'Recover image ' . $i]);
+            wp_set_post_terms($image, [$categoryId], 'word-category');
+        }
+        $pageSize = static fn(): int => 5;
+        add_filter('ll_tools_export_preparation_page_size', $pageSize);
+        $job = [];
+        try {
+            $start = ll_tools_export_prepare_batch_job([
+                'll_word_category' => (string) $fixture['category_id'], 'll_export_include_full' => '1',
+                'll_full_export_wordset_id' => (string) $fixture['wordset_id'], 'll_allow_large_export' => '1',
+            ]);
+            $this->assertIsArray($start);
+            $token = $start['token'];
+            $this->assertIsArray(ll_tools_export_run_batch_job($token));
+            $job = ll_tools_export_load_batch_job($token);
+            $this->assertIsArray($job);
+            $this->assertSame('prepare_images', $job['phase']);
+            $this->assertSame(2, $job['preparation_page']);
+            $prefixes = [];
+            foreach (['payload_path', 'attachment_manifest_path'] as $key) {
+                $prefixes[$key] = file_get_contents($job[$key]);
+                $this->assertSame(strlen($prefixes[$key]), $job['append_offsets'][$key]);
+                file_put_contents($job[$key], 'interrupted incomplete append', FILE_APPEND);
+            }
+            $response = ll_tools_export_run_batch_job($token);
+            $this->assertIsArray($response);
+            foreach ($prefixes as $key => $prefix) {
+                $contents = file_get_contents($job[$key]);
+                $this->assertSame($prefix, substr($contents, 0, strlen($prefix)));
+                $this->assertStringNotContainsString('interrupted incomplete append', $contents);
+            }
+            for ($i = 0; $i < 10 && $response['status'] !== 'completed'; $i++) {
+                $response = ll_tools_export_run_batch_job($token);
+                $this->assertIsArray($response);
+            }
+            $this->assertSame('completed', $response['status']);
+            $zip = new ZipArchive();
+            $this->assertTrue($zip->open($job['zip_path']));
+            try { $data = json_decode((string) $zip->getFromName('data.json'), true); }
+            finally { $zip->close(); }
+            $this->assertIsArray($data);
+            $this->assertSame(
+                ['Recover image 0', 'Recover image 1', 'Recover image 2', 'Recover image 3', 'Recover image 4', 'Recover image 5'],
+                array_column($data['word_images'], 'title')
+            );
+            $this->assertCount(1, $data['words']);
+        } finally {
+            remove_filter('ll_tools_export_preparation_page_size', $pageSize);
+            if ($job) {
+                ll_tools_export_delete_batch_job_artifacts($job, true);
+                delete_transient(ll_tools_export_download_transient_key($job['token']));
+            }
+        }
+    }
+
+    public static function damagedBundleArtifacts(): array
+    {
+        return [['zip'], ['media'], ['manifest']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('damagedBundleArtifacts')]
+    public function test_missing_prepared_bundle_content_never_publishes_a_partial_download(string $fault): void
+    {
+        $fixture = $this->create_full_bundle_fixture();
+        $oneFile = static fn(): int => 1;
+        add_filter('ll_tools_export_batch_max_files_per_request', $oneFile);
+        $job = [];
+        try {
+            $start = ll_tools_export_prepare_batch_job([
+                'll_word_category' => (string) $fixture['category_id'], 'll_export_include_full' => '1',
+                'll_full_export_wordset_id' => (string) $fixture['wordset_id'], 'll_allow_large_export' => '1',
+            ]);
+            $this->assertIsArray($start);
+            for ($step = 0; $step < 10; $step++) {
+                $job = ll_tools_export_load_batch_job($start['token']);
+                $this->assertIsArray($job);
+                if (!empty($job['payload_written'])) { break; }
+                $this->assertIsArray(ll_tools_export_run_batch_job($start['token']));
+            }
+            $this->assertTrue($job['payload_written']);
+            $this->assertGreaterThan($job['cursor'], $job['total_files']);
+            if ($fault === 'zip') {
+                $this->assertTrue(unlink($job['zip_path']));
+            } elseif ($fault === 'media') {
+                $lines = file($job['attachment_manifest_path']);
+                $next = json_decode($lines[$job['cursor']], true);
+                file_put_contents($next['path'], 'changed after preparation');
+            } else {
+                // A legacy job can adopt an already-shortened manifest.
+                $lines = file($job['attachment_manifest_path']);
+                file_put_contents($job['attachment_manifest_path'], implode('', array_slice($lines, 0, $job['cursor'])));
+                unset($job['append_offsets']);
+                $this->assertTrue(ll_tools_export_write_batch_job_manifest($job['manifest_path'], $job));
+            }
+            $result = ll_tools_export_run_batch_job($start['token']);
+            $this->assertWPError($result);
+            $this->assertFalse(get_transient(ll_tools_export_download_transient_key($start['token'])));
+        } finally {
+            remove_filter('ll_tools_export_batch_max_files_per_request', $oneFile);
+            if ($job) {
+                ll_tools_export_delete_batch_job_artifacts($job, true);
+                delete_transient(ll_tools_export_download_transient_key($job['token']));
+            }
+        }
+    }
+
+    public static function sourceReadFailures(): array
+    {
+        return [['candidate'], ['metadata'], ['relationships']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('sourceReadFailures')]
+    public function test_failed_bundle_source_reads_leave_the_same_batch_retryable(string $kind): void
+    {
+        global $wpdb;
+        $fixture = $this->create_full_bundle_fixture();
+        $categories = ll_tools_export_resolve_wordset_scoped_category_root_ids([$fixture['category_id']], $fixture['wordset_id']);
+        $image = self::factory()->post->create(['post_type' => 'word_images', 'post_status' => 'publish', 'post_title' => 'Read recovery image']);
+        wp_set_post_terms($image, [(int) $categories[0]], 'word-category');
+        update_post_meta($image, 'export_read_marker', 'preserved');
+        wp_cache_delete($image, 'post_meta');
+        clean_object_term_cache($image, 'word_images');
+        $start = ll_tools_export_prepare_batch_job([
+            'll_word_category' => (string) $fixture['category_id'], 'll_export_include_full' => '1',
+            'll_full_export_wordset_id' => (string) $fixture['wordset_id'], 'll_allow_large_export' => '1',
+        ]);
+        $this->assertIsArray($start);
+        $job = ll_tools_export_load_batch_job($start['token']);
+        $failed = false;
+        $filter = static function (string $query) use ($kind, $image, $wpdb, &$failed): string {
+            $hasImage = preg_match('/(?<![0-9])' . $image . '(?![0-9])/', $query) === 1;
+            $matches = $kind === 'candidate'
+                ? str_contains($query, "post_type = 'word_images'")
+                : ($kind === 'metadata'
+                    ? str_contains($query, "SELECT post_id, meta_key, meta_value FROM {$wpdb->postmeta}") && $hasImage
+                    : str_contains($query, $wpdb->term_relationships) && str_contains($query, 'object_id IN') && $hasImage);
+            if (!$failed && $matches) {
+                $failed = true;
+                return 'SELECT * FROM ll_tools_missing_export_source';
+            }
+            return $query;
+        };
+        $suppressed = $wpdb->suppress_errors(true);
+        add_filter('query', $filter);
+        try { $response = ll_tools_export_run_batch_job($job['token']); }
+        finally { remove_filter('query', $filter); $wpdb->suppress_errors($suppressed); }
+        try {
+            $this->assertTrue($failed, 'The requested source boundary must execute.');
+            $this->assertWPError($response);
+            $this->assertSame('ll_tools_export_source_unavailable', $response->get_error_code());
+            $this->assertSame($job, ll_tools_export_load_batch_job($job['token']));
+            $this->assertFileDoesNotExist($job['payload_path']);
+            for ($i = 0; $i < 10; $i++) {
+                $response = ll_tools_export_run_batch_job($job['token']);
+                $this->assertIsArray($response);
+                if ($response['status'] === 'completed') { break; }
+            }
+            $this->assertSame('completed', $response['status']);
+            $zip = new ZipArchive();
+            $this->assertTrue($zip->open($job['zip_path']));
+            try { $data = json_decode((string) $zip->getFromName('data.json'), true); }
+            finally { $zip->close(); }
+            $this->assertIsArray($data);
+            $this->assertSame(['Read recovery image'], array_column($data['word_images'], 'title'));
+            $this->assertSame(['preserved'], $data['word_images'][0]['meta']['export_read_marker']);
+            $this->assertCount(1, $data['word_images'][0]['categories']);
+            $this->assertCount(1, $data['words']);
+        } finally {
+            ll_tools_export_delete_batch_job_artifacts($job, true);
+            delete_transient(ll_tools_export_download_transient_key($job['token']));
+        }
+    }
+
     /**
      * @return array{wordset_id:int,category_id:int}
      */

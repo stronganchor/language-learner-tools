@@ -612,7 +612,10 @@ final class WordsetPageDurableCacheTest extends LL_Tools_TestCase
         $categories_source = $this->getFunctionSource('ll_tools_get_wordset_page_categories');
         $this->assertSourceFragmentsInOrder($categories_source, [
             '$uncategorized_complete = true;',
-            'll_tools_wordset_page_build_uncategorized_virtual_category($wordset_id, $preview_limit, $uncategorized_complete);',
+            '$include_uncategorized = $category_scope === null || isset($category_scope[ll_tools_wordset_page_uncategorized_virtual_category_id()]);',
+            '$uncategorized_virtual_category = $include_uncategorized',
+            '? ll_tools_wordset_page_build_uncategorized_virtual_category($wordset_id, $preview_limit, $uncategorized_complete)',
+            ': null;',
             '$sources_complete = $sources_complete && $uncategorized_complete;',
             "if (\$category_cache_key !== '' && \$sources_complete) {",
             'return ll_tools_wordset_page_store_cached_payload($category_cache_key, $items, $category_cache_ttl, $category_request_cache);',

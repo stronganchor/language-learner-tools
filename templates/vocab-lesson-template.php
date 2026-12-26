@@ -21,6 +21,22 @@ if (is_singular('ll_vocab_lesson') && function_exists('ll_tools_user_can_view_wo
     }
 }
 
+$ll_vocab_lesson_password_post = is_singular('ll_vocab_lesson')
+    ? get_post((int) get_queried_object_id())
+    : null;
+if (!$ll_vocab_lesson_access_denied && $ll_vocab_lesson_password_post instanceof WP_Post
+    && post_password_required($ll_vocab_lesson_password_post)) {
+    // Custom grids and print views bypass the_content(), so enforce the core
+    // password boundary before generating their data, scripts or guest nonce.
+    nocache_headers();
+    get_header();
+    echo '<main class="ll-vocab-lesson-page">';
+    echo get_the_password_form($ll_vocab_lesson_password_post); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+    echo '</main>';
+    get_footer();
+    return;
+}
+
 $ll_vocab_lesson_print_requested = function_exists('ll_tools_is_vocab_lesson_print_request')
     && ll_tools_is_vocab_lesson_print_request();
 if ($ll_vocab_lesson_print_requested) {
@@ -155,16 +171,62 @@ if (have_posts()) {
     $wordset_url = ($wordset instanceof WP_Term && !is_wp_error($wordset) && function_exists('ll_tools_get_wordset_page_view_url'))
         ? (string) ll_tools_get_wordset_page_view_url($wordset)
         : (($wordset_slug !== '') ? trailingslashit(home_url($wordset_slug)) : '');
+    $lesson_back_url = $wordset_url;
+    $lesson_back_label = $wordset_name !== '' ? $wordset_name : __('Word set', 'll-tools-text-domain');
+    $can_use_study_settings = $wordset instanceof WP_Term && ll_tools_user_study_can_access();
+    $from_hidden_categories = $can_use_study_settings && ($_GET['ll_from_hidden_categories'] ?? '') === '1';
+    if ($from_hidden_categories) {
+        $lesson_back_url = ll_tools_wordset_page_with_back_url(
+            ll_tools_get_wordset_page_view_url($wordset, 'hidden-categories'),
+            $wordset_url
+        );
+        $lesson_back_label = __('Hidden Categories', 'll-tools-text-domain');
+    }
+    $study_category = null;
+    $study_category_complete = true;
+    if ($can_use_study_settings && $category instanceof WP_Term
+        && get_post_status($post_id) === 'publish'
+        && (!ll_tools_vocab_lesson_is_preview_only($post_id)
+            || ($from_hidden_categories && ll_tools_current_user_can_view_vocab_lesson_preview($post_id)))) {
+        $study_category = ll_tools_resolve_vocab_lesson_category_for_wordset($category, $wordset_id, false, $study_category_complete);
+    }
+    $category_hidden_control = $study_category_complete && $study_category instanceof WP_Term
+        && ll_tools_user_can_view_category($study_category);
+    $lesson_hidden = false;
+    $category_hidden_config = [];
+    if ($category_hidden_control) {
+        $study_category_id = (int) $study_category->term_id;
+        $study_goals = ll_tools_get_user_study_goals();
+        $lesson_hidden = in_array($study_category_id, $study_goals['ignored_category_ids'], true);
+        $category_hidden_config = [
+            'wordsetId' => $wordset_id,
+            'categoryId' => $study_category_id,
+            'nonce' => wp_create_nonce('ll_user_study'),
+            'i18n' => [
+                'hide' => __('Hide lesson', 'll-tools-text-domain'),
+                'unhide' => __('Unhide lesson', 'll-tools-text-domain'),
+                'hidden' => __('Lesson hidden.', 'll-tools-text-domain'),
+                'visible' => __('Lesson unhidden.', 'll-tools-text-domain'),
+                'saving' => __('Saving...', 'll-tools-text-domain'),
+                'error' => __('Unable to update this lesson right now. Please try again.', 'll-tools-text-domain'),
+            ],
+        ];
+    }
     $print_view_available = function_exists('ll_tools_vocab_lesson_print_view_is_available')
         ? ll_tools_vocab_lesson_print_view_is_available($wordset_id, $category)
         : true;
     $print_form_action = ($print_view_available && $post_id > 0)
         ? get_permalink($post_id)
         : '';
-    $has_print_settings = is_string($print_form_action) && $print_form_action !== '';
+    $lesson_activity_settings = ll_tools_get_vocab_lesson_activity_settings($post_id);
+    $lesson_modes = ll_tools_get_vocab_lesson_available_modes($post_id);
+    $lesson_games_url = ll_tools_get_vocab_lesson_games_url($post_id);
+    $embedded_mode = ll_tools_get_vocab_lesson_embedded_mode($post_id);
+    $embedded_url = $embedded_mode !== '' ? ll_tools_get_vocab_lesson_activity_embed_url($post_id, $embedded_mode) : '';
+    $has_print_settings = $embedded_mode === '' && is_string($print_form_action) && $print_form_action !== '';
     $category_slug = ($category && !is_wp_error($category)) ? $category->slug : '';
     $category_name = ($category && !is_wp_error($category)) ? $category->name : $display_name;
-    $embed_base = ($category_slug !== '') ? home_url('/embed/' . $category_slug) : '';
+    $embed_base = ($category_slug !== '') ? home_url(user_trailingslashit('/embed/' . $category_slug)) : '';
     $related_content_lessons = (
         $wordset_id > 0
         && $category_id > 0
@@ -180,11 +242,7 @@ if (have_posts()) {
         'gender'    => __('Gender', 'll-tools-text-domain'),
         'listening' => __('Listen', 'll-tools-text-domain'),
     ];
-    $lesson_quiz_config = ($category instanceof WP_Term && function_exists('ll_tools_get_category_quiz_config'))
-        ? ll_tools_get_category_quiz_config($category)
-        : [];
-    $lesson_learning_supported = !array_key_exists('learning_supported', $lesson_quiz_config) || !empty($lesson_quiz_config['learning_supported']);
-    $lesson_self_check_supported = !array_key_exists('self_check_supported', $lesson_quiz_config) || !empty($lesson_quiz_config['self_check_supported']);
+    $lesson_self_check_supported = in_array('self-check', $lesson_modes, true);
     $lesson_prompt_card_summary = [
         'has_cards' => false,
         'shell_count' => 0,
@@ -321,7 +379,7 @@ if (have_posts()) {
     $lesson_prereq_input_id = 'll-vocab-lesson-prereq-input-' . $post_id . '-' . $category_id;
     $lesson_prereq_level_display = ($lesson_prereq_editor['current_level'] === null)
         ? '&mdash;'
-        : esc_html(sprintf('L%d', (int) $lesson_prereq_editor['current_level']));
+        : sprintf(__('L%d', 'll-tools-text-domain'), 1 + (int) $lesson_prereq_editor['current_level']);
     $render_mode_icon = function (string $mode, string $fallback) use ($mode_ui): void {
         $cfg = (isset($mode_ui[$mode]) && is_array($mode_ui[$mode])) ? $mode_ui[$mode] : [];
         if (!empty($cfg['svg'])) {
@@ -337,7 +395,7 @@ if (have_posts()) {
         && function_exists('ll_tools_vocab_lesson_category_supports_gender_mode')
         && ll_tools_vocab_lesson_category_supports_gender_mode($wordset_id, $category);
 
-    $defer_grid = $wordset_id > 0
+    $defer_grid = $embedded_mode === '' && $wordset_id > 0
         && $category_id > 0
         && function_exists('ll_tools_word_grid_resolve_context')
         && function_exists('ll_tools_word_grid_enqueue_frontend_assets_for_context')
@@ -345,7 +403,7 @@ if (have_posts()) {
         && (bool) apply_filters('ll_tools_vocab_lesson_defer_grid', true, $post_id, $wordset_id, $category_id);
     $grid_shell_spec = null;
     $grid_shell_nonce = '';
-    $grid_cached_html = '';
+    $grid_initial_html = '';
     $grid_uses_paged_loading = false;
     $lesson_listening_ordered_word_ids = [];
     $render_html_attributes = static function (array $attributes): string {
@@ -363,7 +421,7 @@ if (have_posts()) {
         }
         return implode(' ', $parts);
     };
-    if ($defer_grid || $can_edit_category_title || $can_manage_category_settings || $has_print_settings) {
+    if ($wordset_id > 0 || $embedded_mode !== '' || $defer_grid || $can_edit_category_title || $can_manage_category_settings || $has_print_settings || $category_hidden_control) {
         if ($defer_grid) {
             $grid_context = ll_tools_word_grid_resolve_context([
                 'category' => $category_slug,
@@ -375,13 +433,32 @@ if (have_posts()) {
             }
             ll_tools_word_grid_enqueue_frontend_assets_for_context($grid_context);
         }
-        $lesson_page_script_deps = ['jquery'];
+        if ($embedded_mode !== '' && $can_manage_category_settings) {
+            // Staff can return to the overview without reloading. This loads
+            // its runtime only; no word grid or answer data is hydrated here.
+            $activity_grid_context = ll_tools_word_grid_resolve_context(['category' => $category_slug, 'wordset' => $wordset_slug, 'deepest_only' => true]);
+            ll_tools_word_grid_enqueue_frontend_assets_for_context($activity_grid_context);
+        }
+        $lesson_page_script_deps = ['jquery', 'll-quiz-pages-js'];
+        if (!empty($category_hidden_config)) {
+            ll_enqueue_asset_by_timestamp('/js/study-mutation-retry.js', 'll-tools-study-mutation-retry', [], true);
+            $lesson_page_script_deps[] = 'll-tools-study-mutation-retry';
+        }
         if ($defer_grid) {
             $lesson_page_script_deps[] = 'll-tools-word-grid';
         }
         ll_enqueue_asset_by_timestamp('/js/vocab-lesson-page.js', 'll-tools-vocab-lesson-page', $lesson_page_script_deps, true);
         wp_localize_script('ll-tools-vocab-lesson-page', 'llToolsVocabLessonData', [
             'ajaxUrl' => admin_url('admin-ajax.php'),
+            'activity' => [
+                'lessonId' => $post_id,
+                'gridNonce' => wp_create_nonce('ll_vocab_lesson_grid_' . $post_id),
+                'title' => __('Lesson activity', 'll-tools-text-domain'),
+                'unavailable' => __('This activity is currently unavailable.', 'll-tools-text-domain'),
+                'modeLabels' => $mode_labels,
+                'embedBase' => add_query_arg(['wordset' => $wordset_slug, 'lesson_id' => $post_id, 'll_context' => 'vocab_lesson'], $embed_base),
+            ],
+            'categoryHidden' => $category_hidden_config,
             'grid' => [
                 'action' => 'll_tools_get_vocab_lesson_grid',
                 'enabled' => $defer_grid,
@@ -392,9 +469,24 @@ if (have_posts()) {
                     $wordset_id,
                     $category_id
                 ))),
+                'preparationTimeoutMs' => max(5000, min(600000, (int) apply_filters(
+                    'll_tools_vocab_lesson_grid_preparation_timeout_ms',
+                    120000,
+                    $post_id,
+                    $wordset_id,
+                    $category_id
+                ))),
+                'noProgressTimeoutMs' => max(1000, min(120000, (int) apply_filters(
+                    'll_tools_vocab_lesson_grid_no_progress_timeout_ms',
+                    30000,
+                    $post_id,
+                    $wordset_id,
+                    $category_id
+                ))),
                 'i18n' => [
                     'loading' => __('Loading lesson words...', 'll-tools-text-domain'),
                     'loaded' => __('Lesson words loaded.', 'll-tools-text-domain'),
+                    'linkCopied' => __('Copied', 'll-tools-text-domain'),
                     'error' => __('Unable to load this lesson right now.', 'll-tools-text-domain'),
                     'retry' => __('Retry', 'll-tools-text-domain'),
                 ],
@@ -435,6 +527,24 @@ if (have_posts()) {
             ],
         ]);
         if ($defer_grid) {
+            $count_complete = true;
+            $expected_shell_count = 0;
+            if (!$lesson_uses_prompt_cards) {
+                $public_expected_count = ll_tools_get_vocab_lesson_category_word_count_targeted($category, $wordset_id, $count_complete);
+                $expected_shell_count = !empty($grid_context['can_edit_words'])
+                    ? max($public_expected_count, $lesson_category_word_count)
+                    : $public_expected_count;
+                $grid_uses_paged_loading = $count_complete && ll_tools_vocab_lesson_grid_should_use_paged_loading(
+                    $post_id, $wordset_id, $category, $expected_shell_count, false
+                );
+            }
+            if ($count_complete && !$grid_uses_paged_loading) {
+                $grid_initial_html = ll_tools_vocab_lesson_grid_initial_html(
+                    $post_id, $wordset_id, $category_id, $grid_context, $expected_shell_count
+                );
+            }
+        }
+        if ($defer_grid && $grid_initial_html === '') {
             $grid_shell_spec = ll_tools_word_grid_get_shell_spec($grid_context);
             if ($lesson_uses_prompt_cards) {
                 $prompt_shell_count = max(1, min(3, (int) ($lesson_prompt_card_summary['shell_count'] ?? 0)));
@@ -460,25 +570,10 @@ if (have_posts()) {
                 }
                 $grid_shell_spec['attributes'] = $grid_shell_attributes;
             } else {
-                $public_expected_count = function_exists('ll_tools_get_vocab_lesson_category_word_count_targeted')
-                    ? ll_tools_get_vocab_lesson_category_word_count_targeted($category, $wordset_id)
-                    : 0;
-                $expected_shell_count = !empty($grid_context['can_edit_words'])
-                    ? max($public_expected_count, $lesson_category_word_count)
-                    : $public_expected_count;
                 $shell_cards = isset($grid_shell_spec['cards']) && is_array($grid_shell_spec['cards'])
                     ? array_values($grid_shell_spec['cards'])
                     : [];
                 $expected_shell_count = max(count($shell_cards), $expected_shell_count);
-                if (function_exists('ll_tools_vocab_lesson_grid_should_use_paged_loading')) {
-                    $grid_uses_paged_loading = ll_tools_vocab_lesson_grid_should_use_paged_loading(
-                        $post_id,
-                        $wordset_id,
-                        $category,
-                        $expected_shell_count,
-                        false
-                    );
-                }
                 if ($expected_shell_count > count($shell_cards)) {
                     $shell_card_limit = min(120, max(6, (int) apply_filters(
                         'll_tools_vocab_lesson_initial_shell_card_limit',
@@ -516,17 +611,13 @@ if (have_posts()) {
                 $grid_shell_attributes['data-ll-rendered-shell-count'] = (string) count($shell_cards);
                 $grid_shell_spec['attributes'] = $grid_shell_attributes;
             }
-            if (!$grid_uses_paged_loading && function_exists('ll_tools_vocab_lesson_grid_public_cache_get')) {
-                $cached_grid_html = ll_tools_vocab_lesson_grid_public_cache_get($post_id, $wordset_id, $category_id);
-                if (is_string($cached_grid_html) && trim($cached_grid_html) !== '') {
-                    $grid_cached_html = $cached_grid_html;
-                }
-            }
             $grid_shell_nonce = wp_create_nonce('ll_vocab_lesson_grid_' . $post_id);
         }
     }
     if (
-        $wordset_id > 0
+        $embedded_mode === ''
+        && in_array('listening', $lesson_modes, true)
+        && $wordset_id > 0
         && $category_id > 0
         && $category_slug !== ''
         && $wordset_slug !== ''
@@ -546,22 +637,40 @@ if (have_posts()) {
     <main class="ll-vocab-lesson-page" data-ll-vocab-lesson>
         <header class="ll-vocab-lesson-hero">
             <div class="ll-vocab-lesson-top-row">
-                <?php if ($wordset_url !== '') : ?>
-                    <a class="ll-vocab-lesson-back" href="<?php echo esc_url($wordset_url); ?>" aria-label="<?php echo esc_attr(sprintf(__('Back to %s', 'll-tools-text-domain'), $wordset_name !== '' ? $wordset_name : __('Word set', 'll-tools-text-domain'))); ?>">
+                <?php if ($lesson_back_url !== '') : ?>
+                    <a class="ll-vocab-lesson-back" href="<?php echo esc_url($lesson_back_url); ?>" aria-label="<?php echo esc_attr(sprintf(__('Back to %s', 'll-tools-text-domain'), $lesson_back_label)); ?>">
                         <span class="ll-vocab-lesson-back__icon" aria-hidden="true">
                             <svg viewBox="0 0 16 16" focusable="false" aria-hidden="true">
                                 <path d="M9.8 3.2L5 8l4.8 4.8" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
                             </svg>
                         </span>
-                        <span class="ll-vocab-lesson-back__label"><?php echo esc_html($wordset_name !== '' ? $wordset_name : __('Word set', 'll-tools-text-domain')); ?></span>
+                        <span class="ll-vocab-lesson-back__label"><?php echo esc_html($lesson_back_label); ?></span>
                     </a>
                 <?php endif; ?>
-                <?php if (is_user_logged_in()) : ?>
+                <?php if ($lesson_games_url !== '' || $can_manage_category_settings) : ?>
+                    <a class="ll-vocab-lesson-games" <?php if ($lesson_games_url !== '') : ?>href="<?php echo esc_url($lesson_games_url); ?>"<?php else : ?>hidden<?php endif; ?>>
+                        <?php echo ll_tools_wordset_games_render_page_icon('ll-vocab-lesson-games__icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                        <span><?php echo esc_html__('Games', 'll-tools-text-domain'); ?></span>
+                    </a>
+                <?php endif; ?>
+                <?php if (is_user_logged_in() && (ll_tools_child_profile_allows_stars() || $can_transcribe)) : ?>
                     <div class="ll-vocab-lesson-star-controls">
-                        <button type="button" class="ll-vocab-lesson-star-toggle ll-study-btn tiny ghost ll-group-star" data-ll-word-grid-star-toggle aria-pressed="false">
-                            <span class="ll-vocab-lesson-star-icon" aria-hidden="true">&#9734;</span>
-                            <span class="ll-vocab-lesson-star-label"><?php echo esc_html__('Star all', 'll-tools-text-domain'); ?></span>
-                        </button>
+                        <?php if (ll_tools_child_profile_allows_stars()) : ?>
+                            <button type="button" class="ll-vocab-lesson-star-toggle ll-study-btn tiny ghost ll-group-star" data-ll-word-grid-star-toggle aria-pressed="false">
+                                <span class="ll-vocab-lesson-star-icon" aria-hidden="true">&#9734;</span>
+                                <span class="ll-vocab-lesson-star-label"><?php echo esc_html__('Star all', 'll-tools-text-domain'); ?></span>
+                            </button>
+                        <?php endif; ?>
+                        <?php if ($category_hidden_control) : ?>
+                            <div class="ll-vocab-lesson-hidden-control" data-ll-vocab-lesson-hidden-control>
+                                <button type="button" class="ll-vocab-lesson-hidden-toggle ll-study-btn tiny ghost" data-ll-vocab-lesson-hidden-toggle data-hidden="<?php echo $lesson_hidden ? '1' : '0'; ?>">
+                                    <?php echo ll_tools_wordset_page_render_hide_icon('ll-vocab-lesson-hidden-toggle__hide'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                    <?php echo ll_tools_wordset_page_render_unhide_icon('ll-vocab-lesson-hidden-toggle__unhide'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                    <span data-ll-vocab-lesson-hidden-label><?php echo esc_html($category_hidden_config['i18n'][$lesson_hidden ? 'unhide' : 'hide']); ?></span>
+                                </button>
+                                <span class="ll-vocab-lesson-hidden-status" role="status" data-ll-vocab-lesson-hidden-status></span>
+                            </div>
+                        <?php endif; ?>
                         <?php if ($can_transcribe) : ?>
                             <div class="ll-vocab-lesson-transcribe" data-ll-transcribe-wrapper>
                                 <button
@@ -1083,6 +1192,22 @@ if (have_posts()) {
                                         </div>
                                     </div>
 
+                                    <?php if (!empty($category_settings_panel['can_manage_privacy'])) : ?>
+                                        <div class="ll-vocab-lesson-category-settings-section ll-vocab-lesson-category-settings-section--privacy">
+                                            <label class="ll-vocab-lesson-category-settings-field">
+                                                <span class="ll-vocab-lesson-category-settings-field__label"><?php echo esc_html__('Visibility', 'll-tools-text-domain'); ?></span>
+                                                <select name="ll_vocab_lesson_category_visibility" class="ll-vocab-lesson-category-settings-select" <?php disabled(!empty($category_settings_panel['category_visibility_inherited_private'])); ?>>
+                                                    <option value="public" <?php selected($category_settings_panel['category_visibility'], 'public'); ?> <?php disabled(!empty($category_settings_panel['category_visibility_inherited_private'])); ?>><?php echo esc_html__('Public', 'll-tools-text-domain'); ?></option>
+                                                    <option value="private" <?php selected($category_settings_panel['category_visibility'], 'private'); ?>><?php echo esc_html__('Private', 'll-tools-text-domain'); ?></option>
+                                                </select>
+                                            </label>
+                                            <p class="ll-vocab-lesson-category-settings-help"><?php echo esc_html__('Private categories are visible only to administrators and assigned users.', 'll-tools-text-domain'); ?></p>
+                                            <?php if (!empty($category_settings_panel['category_visibility_inherited_private'])) : ?>
+                                                <p class="ll-vocab-lesson-category-settings-help"><?php echo esc_html__('This category inherits private visibility from its source category.', 'll-tools-text-domain'); ?></p>
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php endif; ?>
+
                                     <?php if ($category_split_url !== '' || $can_delete_lesson_category || $lesson_category_delete_reason !== '') : ?>
                                         <div class="ll-vocab-lesson-category-settings-section ll-vocab-lesson-category-settings-section--tools">
                                             <div class="ll-vocab-lesson-category-settings-section__heading"><?php echo esc_html__('Tools', 'll-tools-text-domain'); ?></div>
@@ -1190,6 +1315,28 @@ if (have_posts()) {
                                     <?php endif; ?>
 
                                     <div class="ll-vocab-lesson-category-settings-section">
+                                        <div class="ll-vocab-lesson-category-settings-section__heading"><?php echo esc_html__('Lesson activities', 'll-tools-text-domain'); ?></div>
+                                        <input type="hidden" name="ll_vocab_lesson_activity_settings_present" value="1" />
+                                        <div class="ll-vocab-lesson-category-settings-checkboxes">
+                                            <?php foreach ($mode_labels as $activity_mode => $activity_label) : ?>
+                                                <label class="ll-vocab-lesson-category-settings-check">
+                                                    <input type="checkbox" name="ll_vocab_lesson_enabled_modes[]" value="<?php echo esc_attr($activity_mode); ?>" <?php checked(in_array($activity_mode, $lesson_activity_settings['enabled_modes'], true)); ?> />
+                                                    <span><?php echo esc_html($activity_label); ?></span>
+                                                </label>
+                                            <?php endforeach; ?>
+                                        </div>
+                                        <p class="ll-vocab-lesson-category-settings-help"><?php echo esc_html__('Activities without suitable content are hidden automatically. Listen requires playable audio.', 'll-tools-text-domain'); ?></p>
+                                        <label class="ll-vocab-lesson-category-settings-field">
+                                            <span class="ll-vocab-lesson-category-settings-field__label"><?php echo esc_html__('Open on the lesson page', 'll-tools-text-domain'); ?></span>
+                                            <select name="ll_vocab_lesson_embedded_mode" class="ll-vocab-lesson-category-settings-select">
+                                                <option value=""><?php echo esc_html__('Vocabulary overview', 'll-tools-text-domain'); ?></option>
+                                                <?php foreach ($mode_labels as $activity_mode => $activity_label) : ?>
+                                                    <option value="<?php echo esc_attr($activity_mode); ?>" <?php selected($lesson_activity_settings['embedded_mode'], $activity_mode); ?>><?php echo esc_html($activity_label); ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        </label>
+                                    </div>
+                                    <div class="ll-vocab-lesson-category-settings-section">
                                         <div class="ll-vocab-lesson-category-settings-section__heading"><?php echo esc_html__('Quiz', 'll-tools-text-domain'); ?></div>
                                         <label class="ll-vocab-lesson-category-settings-field">
                                             <span class="ll-vocab-lesson-category-settings-field__label"><?php echo esc_html__('Prompt', 'll-tools-text-domain'); ?></span>
@@ -1221,6 +1368,7 @@ if (have_posts()) {
                                                 <option value="hide" <?php selected($category_panel_visibility, 'hide'); ?>><?php echo esc_html__('Always hide text', 'll-tools-text-domain'); ?></option>
                                             </select>
                                         </label>
+                                        <?php ll_tools_render_quiz_question_limit_fields((int) ($category_panel_quiz_config['question_limit'] ?? 0), 'll_vocab_lesson_'); ?>
                                     </div>
 
                                     <div class="ll-vocab-lesson-category-settings-section">
@@ -1446,20 +1594,8 @@ if (have_posts()) {
                     <?php endif; ?>
                 </div>
                 <div class="ll-vocab-lesson-actions">
-                    <div class="ll-vocab-lesson-modes" role="group" aria-label="<?php echo esc_attr__('Quiz modes', 'll-tools-text-domain'); ?>">
+                    <div class="ll-vocab-lesson-modes" <?php if ($embedded_mode !== '' && count($lesson_modes) <= 1) : ?>hidden<?php endif; ?> role="group" aria-label="<?php echo esc_attr__('Quiz modes', 'll-tools-text-domain'); ?>">
                         <?php
-                        $lesson_modes = array_values(array_filter(
-                            ll_tools_get_study_launch_mode_order($gender_quiz_available),
-                            static function (string $mode) use ($lesson_learning_supported, $lesson_self_check_supported): bool {
-                                if ($mode === 'learning') {
-                                    return $lesson_learning_supported;
-                                }
-                                if ($mode === 'self-check') {
-                                    return $lesson_self_check_supported;
-                                }
-                                return true;
-                            }
-                        ));
                         $fallback_icons = [
                             'learning' => '🎓',
                             'practice' => '❓',
@@ -1473,7 +1609,7 @@ if (have_posts()) {
                             $mode_label = $mode_labels[$mode] ?? ucfirst($mode);
                             $mode_url = $embed_base;
                             if ($mode_url !== '') {
-                                $args = ['mode' => $mode];
+                                $args = ['mode' => $mode, 'lesson_id' => $post_id];
                                 $args['ll_context'] = 'vocab_lesson';
                                 if ($wordset_slug !== '') {
                                     $args['wordset'] = $wordset_slug;
@@ -1482,7 +1618,8 @@ if (have_posts()) {
                             }
                             ?>
                             <button type="button"
-                                    class="ll-vocab-lesson-mode-button ll-quiz-page-trigger"
+                                    class="ll-vocab-lesson-mode-button<?php echo $embedded_mode === '' ? ' ll-quiz-page-trigger' : ''; ?>"
+                                    <?php if ($embedded_mode !== '') : ?>data-ll-embedded-mode="1" aria-pressed="<?php echo $mode === $embedded_mode ? 'true' : 'false'; ?>"<?php endif; ?>
                                     data-ll-open-cat="<?php echo esc_attr($category_name); ?>"
                                     data-category="<?php echo esc_attr($category_name); ?>"
                                     data-url="<?php echo esc_url($mode_url); ?>"
@@ -1520,8 +1657,22 @@ if (have_posts()) {
                 ]); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
             }
             ?>
-            <?php if ($defer_grid && $grid_cached_html !== '') : ?>
-                <?php echo $grid_cached_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+            <div class="ll-vocab-lesson-embedded ll-tools-quiz-iframe-wrapper" data-ll-lesson-activity-host data-iframe-state="loading" data-quiz-src="<?php echo esc_url($embedded_url); ?>" aria-busy="true" <?php if ($embedded_mode === '') : ?>hidden<?php endif; ?>>
+                <?php if ($embedded_url !== '') : ?>
+                    <div class="ll-tools-iframe-state ll-tools-iframe-state--loading">
+                        <div class="ll-tools-iframe-loading" aria-hidden="true"></div>
+                        <div class="ll-tools-iframe-loading-status screen-reader-text" role="status" aria-live="polite" aria-atomic="true"><?php echo esc_html__('Loading quiz...', 'll-tools-text-domain'); ?></div>
+                    </div>
+                    <iframe class="ll-vocab-lesson-activity-frame" data-ll-lesson-activity-frame src="<?php echo esc_url($embedded_url); ?>" title="<?php echo esc_attr($mode_labels[$embedded_mode] ?? __('Lesson activity', 'll-tools-text-domain')); ?>" allow="autoplay" loading="eager"></iframe>
+                <?php elseif ($embedded_mode !== '') : ?>
+                    <p><?php echo esc_html__('This activity is currently unavailable.', 'll-tools-text-domain'); ?></p>
+                <?php endif; ?>
+            </div>
+            <span class="screen-reader-text" role="status" data-ll-word-link-status></span>
+            <div data-ll-lesson-study-content <?php if ($embedded_mode !== '') : ?>hidden<?php endif; ?>>
+            <?php if ($embedded_mode === '') : ?>
+            <?php if ($defer_grid && $grid_initial_html !== '') : ?>
+                <?php echo $grid_initial_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
             <?php elseif ($defer_grid && is_array($grid_shell_spec)) : ?>
                 <?php
                 $is_prompt_card_shell = !empty($grid_shell_spec['prompt_card_shell']);
@@ -1841,6 +1992,8 @@ if (have_posts()) {
                     <?php endif; ?>
                 </div>
             <?php endif; ?>
+            <?php endif; ?>
+            </div>
         </div>
     </main>
     <?php

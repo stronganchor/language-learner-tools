@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_monkey extends getid3_handler
+class LLTools_getid3_monkey extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -44,60 +44,60 @@ class getid3_monkey extends getid3_handler
 		$thisfile_monkeysaudio_raw['magic'] = substr($MACheaderData, 0, 4);
 		$magic = 'MAC ';
 		if ($thisfile_monkeysaudio_raw['magic'] != $magic) {
-			$this->error('Expecting "'.getid3_lib::PrintHexBytes($magic).'" at offset '.$info['avdataoffset'].', found "'.getid3_lib::PrintHexBytes($thisfile_monkeysaudio_raw['magic']).'"');
+			$this->error('Expecting "'.LLTools_getid3_lib::PrintHexBytes($magic).'" at offset '.$info['avdataoffset'].', found "'.LLTools_getid3_lib::PrintHexBytes($thisfile_monkeysaudio_raw['magic']).'"');
 			unset($info['fileformat']);
 			return false;
 		}
-		$thisfile_monkeysaudio_raw['nVersion']             = getid3_lib::LittleEndian2Int(substr($MACheaderData, 4, 2)); // appears to be uint32 in 3.98+
+		$thisfile_monkeysaudio_raw['nVersion']             = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, 4, 2)); // appears to be uint32 in 3.98+
 
 		if ($thisfile_monkeysaudio_raw['nVersion'] < 3980) {
-			$thisfile_monkeysaudio_raw['nCompressionLevel']    = getid3_lib::LittleEndian2Int(substr($MACheaderData, 6, 2));
-			$thisfile_monkeysaudio_raw['nFormatFlags']         = getid3_lib::LittleEndian2Int(substr($MACheaderData, 8, 2));
-			$thisfile_monkeysaudio_raw['nChannels']            = getid3_lib::LittleEndian2Int(substr($MACheaderData, 10, 2));
-			$thisfile_monkeysaudio_raw['nSampleRate']          = getid3_lib::LittleEndian2Int(substr($MACheaderData, 12, 4));
-			$thisfile_monkeysaudio_raw['nHeaderDataBytes']     = getid3_lib::LittleEndian2Int(substr($MACheaderData, 16, 4));
-			$thisfile_monkeysaudio_raw['nWAVTerminatingBytes'] = getid3_lib::LittleEndian2Int(substr($MACheaderData, 20, 4));
-			$thisfile_monkeysaudio_raw['nTotalFrames']         = getid3_lib::LittleEndian2Int(substr($MACheaderData, 24, 4));
-			$thisfile_monkeysaudio_raw['nFinalFrameSamples']   = getid3_lib::LittleEndian2Int(substr($MACheaderData, 28, 4));
-			$thisfile_monkeysaudio_raw['nPeakLevel']           = getid3_lib::LittleEndian2Int(substr($MACheaderData, 32, 4));
-			$thisfile_monkeysaudio_raw['nSeekElements']        = getid3_lib::LittleEndian2Int(substr($MACheaderData, 38, 2));
+			$thisfile_monkeysaudio_raw['nCompressionLevel']    = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, 6, 2));
+			$thisfile_monkeysaudio_raw['nFormatFlags']         = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, 8, 2));
+			$thisfile_monkeysaudio_raw['nChannels']            = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, 10, 2));
+			$thisfile_monkeysaudio_raw['nSampleRate']          = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, 12, 4));
+			$thisfile_monkeysaudio_raw['nHeaderDataBytes']     = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, 16, 4));
+			$thisfile_monkeysaudio_raw['nWAVTerminatingBytes'] = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, 20, 4));
+			$thisfile_monkeysaudio_raw['nTotalFrames']         = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, 24, 4));
+			$thisfile_monkeysaudio_raw['nFinalFrameSamples']   = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, 28, 4));
+			$thisfile_monkeysaudio_raw['nPeakLevel']           = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, 32, 4));
+			$thisfile_monkeysaudio_raw['nSeekElements']        = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, 38, 2));
 			$offset = 8;
 		} else {
 			$offset = 8;
 			// APE_DESCRIPTOR
-			$thisfile_monkeysaudio_raw['nDescriptorBytes']       = getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset,  4));
+			$thisfile_monkeysaudio_raw['nDescriptorBytes']       = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset,  4));
 			$offset += 4;
-			$thisfile_monkeysaudio_raw['nHeaderBytes']           = getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset,  4));
+			$thisfile_monkeysaudio_raw['nHeaderBytes']           = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset,  4));
 			$offset += 4;
-			$thisfile_monkeysaudio_raw['nSeekTableBytes']        = getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset,  4));
+			$thisfile_monkeysaudio_raw['nSeekTableBytes']        = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset,  4));
 			$offset += 4;
-			$thisfile_monkeysaudio_raw['nHeaderDataBytes']       = getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset,  4));
+			$thisfile_monkeysaudio_raw['nHeaderDataBytes']       = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset,  4));
 			$offset += 4;
-			$thisfile_monkeysaudio_raw['nAPEFrameDataBytes']     = getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset,  4));
+			$thisfile_monkeysaudio_raw['nAPEFrameDataBytes']     = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset,  4));
 			$offset += 4;
-			$thisfile_monkeysaudio_raw['nAPEFrameDataBytesHigh'] = getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset,  4));
+			$thisfile_monkeysaudio_raw['nAPEFrameDataBytesHigh'] = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset,  4));
 			$offset += 4;
-			$thisfile_monkeysaudio_raw['nTerminatingDataBytes']  = getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset,  4));
+			$thisfile_monkeysaudio_raw['nTerminatingDataBytes']  = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset,  4));
 			$offset += 4;
 			$thisfile_monkeysaudio_raw['cFileMD5']               =                              substr($MACheaderData, $offset, 16);
 			$offset += 16;
 
 			// APE_HEADER
-			$thisfile_monkeysaudio_raw['nCompressionLevel']    = getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset, 2));
+			$thisfile_monkeysaudio_raw['nCompressionLevel']    = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset, 2));
 			$offset += 2;
-			$thisfile_monkeysaudio_raw['nFormatFlags']         = getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset, 2));
+			$thisfile_monkeysaudio_raw['nFormatFlags']         = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset, 2));
 			$offset += 2;
-			$thisfile_monkeysaudio_raw['nBlocksPerFrame']      = getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset, 4));
+			$thisfile_monkeysaudio_raw['nBlocksPerFrame']      = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset, 4));
 			$offset += 4;
-			$thisfile_monkeysaudio_raw['nFinalFrameBlocks']    = getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset, 4));
+			$thisfile_monkeysaudio_raw['nFinalFrameBlocks']    = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset, 4));
 			$offset += 4;
-			$thisfile_monkeysaudio_raw['nTotalFrames']         = getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset, 4));
+			$thisfile_monkeysaudio_raw['nTotalFrames']         = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset, 4));
 			$offset += 4;
-			$thisfile_monkeysaudio_raw['nBitsPerSample']       = getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset, 2));
+			$thisfile_monkeysaudio_raw['nBitsPerSample']       = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset, 2));
 			$offset += 2;
-			$thisfile_monkeysaudio_raw['nChannels']            = getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset, 2));
+			$thisfile_monkeysaudio_raw['nChannels']            = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset, 2));
 			$offset += 2;
-			$thisfile_monkeysaudio_raw['nSampleRate']          = getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset, 4));
+			$thisfile_monkeysaudio_raw['nSampleRate']          = LLTools_getid3_lib::LittleEndian2Int(substr($MACheaderData, $offset, 4));
 			$offset += 4;
 		}
 

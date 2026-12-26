@@ -3,6 +3,22 @@ declare(strict_types=1);
 
 final class WordAudioShortcodeSelectionTest extends LL_Tools_TestCase
 {
+    public function test_shortcode_preserves_zero_as_the_label_and_translation(): void
+    {
+        $this->assertSame('0', do_shortcode('[word_audio]0[/word_audio]'));
+        $wordId = self::factory()->post->create([
+            'post_type' => 'words',
+            'post_status' => 'publish',
+            'post_title' => 'Zero',
+        ]);
+        $this->createAudioRecording($wordId, 'isolation', '/wp-content/uploads/zero.mp3');
+        update_post_meta($wordId, 'word_english_meaning', '0');
+
+        $output = do_shortcode(sprintf('[word_audio id="%d"]0[/word_audio]', $wordId));
+        $this->assertStringContainsString('zero.mp3', $output);
+        $this->assertStringContainsString('0 (0)</span>', $output);
+    }
+
     public function test_shortcode_can_select_audio_by_recording_type(): void
     {
         $word_id = self::factory()->post->create([

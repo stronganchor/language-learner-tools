@@ -143,15 +143,41 @@ return [
     'include_sources' => [
         ['path' => 'includes/i18n/*.php'],
         [
+            'path' => 'includes/lms/lti-accounts.php',
+            'symbols' => [
+                'll_tools_lti_account_error',
+                'll_tools_lti_render_account_page',
+                'll_tools_lti_render_connections_page',
+            ],
+        ],
+        [
+            'path' => 'includes/lms/assignment-experience.php',
+            'symbols' => [
+                'll_tools_lms_assignment_project_answer_progress',
+                'll_tools_lms_assignment_player_state',
+                'll_tools_lms_assignment_experience_template',
+            ],
+        ],
+        ['path' => 'templates/assignment-player.php'],
+        ['path' => 'includes/family-profiles.php'],
+        ['path' => 'includes/family-profile-switch.php'],
+        ['path' => 'includes/family-profiles-ui.php'],
+        ['path' => 'includes/family-points-ui.php'],
+        ['path' => 'includes/lib/family-profile-avatars.php'],
+        ['path' => 'includes/lib/family-registration.php'],
+        ['path' => 'includes/lib/family-registration-ui.php'],
+        [
             'path' => 'includes/login-window.php',
             'symbols' => [
                 'll_tools_login_window_registration_rate_limit_message',
+                'll_tools_guest_lesson_account_action',
                 'll_tools_login_window_validate_registration_email',
                 'll_tools_filter_core_registration_email_errors',
                 'll_tools_login_window_validate_registration_challenge',
                 'll_tools_login_window_login_rate_limit_message',
                 'll_tools_login_window_auth_error_messages',
                 'll_tools_handle_frontend_login',
+                'll_tools_login_window_render_family_setup_notice',
                 'll_tools_handle_frontend_learner_registration',
                 'll_tools_login_window_username_suggestion_ajax',
                 'll_tools_render_login_window',
@@ -215,6 +241,10 @@ return [
         ['path' => 'includes/lib/word-option-rules.php'],
         ['path' => 'includes/content-lesson-progress.php'],
         [
+            'path' => 'includes/content-lesson-cloze.php',
+            'symbols' => ['ll_tools_cloze_strings', 'll_tools_render_cloze_activity', 'll_tools_cloze_check_request', 'll_tools_cloze_check_ajax'],
+        ],
+        [
             'path' => 'includes/lib/wordset-language-settings.php',
             'symbols' => [
                 'll_tools_get_wordset_speaking_game_target_label',
@@ -240,6 +270,9 @@ return [
                 ],
             ],
         ],
+        ['path' => 'includes/lib/wordset-level-labels.php'],
+        ['path' => 'includes/lib/wordset-level-page.php'],
+        ['path' => 'includes/lib/wordset-level-progress.php'],
         ['path' => 'includes/pages/dictionary-page.php'],
         ['path' => 'includes/pages/embed-page.php'],
         [
@@ -259,6 +292,33 @@ return [
                 'll_tools_get_or_create_vocab_lesson_page',
                 'll_tools_get_or_create_vocab_lesson_preview_page',
                 'll_tools_vocab_lesson_enqueue_assets',
+            ],
+        ],
+        [
+            'path' => 'includes/pages/wordset-busy-pictures.php',
+            'symbols' => [
+                'll_tools_busy_pictures_text',
+                'll_tools_busy_pictures_render_card',
+                'll_tools_busy_pictures_render_3d_card',
+            ],
+        ],
+        ['path' => 'includes/pages/picture-parts.php'],
+        ['path' => 'includes/pages/picture-parts-body.php'],
+        ['path' => 'includes/pages/picture-parts-extremities.php'],
+        ['path' => 'includes/pages/picture-parts-anatomy.php'],
+        [
+            'path' => 'includes/pages/wordset-game-demos.php',
+            'symbols' => ['ll_tools_word_rush_text'],
+        ],
+        [
+            'path' => 'includes/pages/wordset-gender-game.php',
+            'regions' => [
+                [
+                    'name' => 'word-rush-loading-announcement',
+                    'symbol' => 'll_tools_gender_game_text',
+                    'start' => "__('Loading the game'",
+                    'end' => "__('Loading the game'",
+                ],
             ],
         ],
         [
@@ -300,6 +360,7 @@ return [
                 'll_tools_wordset_page_render_settings_queue',
                 'll_tools_wordset_page_handle_category_search_ajax',
                 'll_tools_wordset_page_handle_lazy_cards_ajax',
+                'll_tools_wordset_page_send_lazy_cards',
             ],
             'regions' => [
                 [
@@ -313,6 +374,12 @@ return [
                     'symbol' => 'll_tools_wordset_page_render_category_card',
                     'start' => 'data-ll-wordset-hide data-cat-id',
                     'end' => 'data-ll-wordset-hide data-cat-id',
+                ],
+                [
+                    'name' => 'learner-hidden-category-card-controls',
+                    'symbol' => 'll_tools_wordset_page_render_category_card',
+                    'start' => 'data-ll-wordset-hidden-status',
+                    'end' => 'data-ll-wordset-hidden-toggle-label',
                 ],
                 [
                     'name' => 'category-starred-count',
@@ -329,7 +396,7 @@ return [
                 [
                     'name' => 'public-account-menu',
                     'symbol' => 'll_tools_render_frontend_user_utility_menu',
-                    'start' => "esc_attr__('User menu'",
+                    'start' => '<nav class=',
                     'end' => "esc_html__('Sign up'",
                 ],
                 [
@@ -375,6 +442,12 @@ return [
                     'end' => '$category_progress_lookup = [];',
                 ],
                 [
+                    'name' => 'course-main-lessons',
+                    'symbol' => 'll_tools_render_wordset_page_content',
+                    'start' => "esc_html_e('Main lessons'",
+                    'end' => "esc_html_e('Main lessons'",
+                ],
+                [
                     'name' => 'learner-progress-reset-copy',
                     'symbol' => 'll_tools_render_wordset_page_content',
                     'start' => "\$progress_reset_all_confirm = __('This will permanently delete your progress",
@@ -396,7 +469,7 @@ return [
                     'name' => 'learner-selection-localization',
                     'symbol' => 'll_tools_render_wordset_page_content',
                     'start' => "'starredWordsLabel' =>",
-                    'end' => "'hideCategoryAria' =>",
+                    'end' => "'hiddenCategoryVisible' =>",
                 ],
                 [
                     'name' => 'learner-progress-localization',
@@ -420,7 +493,7 @@ return [
                     'name' => 'learner-hidden-categories-view',
                     'symbol' => 'll_tools_render_wordset_page_content',
                     'start' => "<?php elseif (\$view === 'hidden-categories') : ?>",
-                    'end' => "__('Unhide %s'",
+                    'end' => "<?php elseif (\$view === 'settings') : ?>",
                 ],
                 [
                     'name' => 'learner-settings-login',
@@ -429,16 +502,28 @@ return [
                     'end' => "esc_html__('Sign in to open word set tools.'",
                 ],
                 [
+                    'name' => 'wordset-menu-label',
+                    'symbol' => 'll_tools_render_wordset_page_content',
+                    'start' => "__('Menu'",
+                    'end' => "__('Menu'",
+                ],
+                [
+                    'name' => 'learner-picture-games',
+                    'symbol' => 'll_tools_render_wordset_page_content',
+                    'start' => "\$localized_games['frogPond'] = [",
+                    'end' => "\$localized_lazy_cards =",
+                ],
+                [
                     'name' => 'public-games-link',
                     'symbol' => 'll_tools_render_wordset_page_content',
                     'start' => "esc_attr__('Open games'",
-                    'end' => "esc_html__('Games'",
+                    'end' => "esc_attr__('Open games'",
                 ],
                 [
                     'name' => 'learner-progress-link',
                     'symbol' => 'll_tools_render_wordset_page_content',
-                    'start' => "esc_attr__('Open progress'",
-                    'end' => "esc_attr__('Open progress'",
+                    'start' => 'data-ll-wordset-progress-mini-root',
+                    'end' => "esc_attr_e('Open progress'",
                 ],
                 [
                     'name' => 'learner-modes-recommendations-lessons',
@@ -455,7 +540,7 @@ return [
                 [
                     'name' => 'public-games-shell',
                     'symbol' => 'll_tools_render_wordset_games_shell',
-                    'start' => 'data-ll-wordset-games-back href',
+                    'start' => 'data-ll-wordset-games-back <?php',
                     'end' => "esc_html__('Back to games'",
                 ],
             ],
@@ -489,6 +574,12 @@ return [
                     'start' => "'loadingLabel' =>",
                     'end' => "'toolbarLoadingLabel' =>",
                 ],
+                [
+                    'name' => 'public-dictionary-recovery',
+                    'symbol' => 'll_tools_dictionary_enqueue_assets',
+                    'start' => "'readError' =>",
+                    'end' => "'retry' =>",
+                ],
             ],
         ],
         ['path' => 'includes/shortcodes/flashcard-widget.php'],
@@ -521,49 +612,43 @@ return [
                 ],
                 [
                     'name' => 'recording-type-labels',
-                    'symbol' => 'll_tools_word_grid_shortcode',
+                    'symbol' => 'll_tools_word_grid_render_for_context',
                     'start' => "'question'     =>",
                     'end' => "'in-sentence'  =>",
                 ],
                 [
                     'name' => 'public-transcription-label',
-                    'symbol' => 'll_tools_word_grid_shortcode',
+                    'symbol' => 'll_tools_word_grid_render_for_context',
                     'start' => "'label' => __('IPA'",
                     'end' => '$secondary_text_label =',
                 ],
                 [
                     'name' => 'public-recording-play-label',
-                    'symbol' => 'll_tools_word_grid_shortcode',
+                    'symbol' => 'll_tools_word_grid_render_for_context',
                     'start' => '$play_label_template =',
                     'end' => '$play_label_template =',
                 ],
                 [
                     'name' => 'public-word-and-translation-labels',
-                    'symbol' => 'll_tools_word_grid_shortcode',
+                    'symbol' => 'll_tools_word_grid_render_for_context',
                     'start' => "'word'        => ll_tools_word_grid_label_with_code(__('Word'",
                     'end' => "'translation' => ll_tools_word_grid_label_with_code(__('Translation'",
                 ],
                 [
                     'name' => 'public-category-browser-labels',
-                    'symbol' => 'll_tools_word_grid_shortcode',
+                    'symbol' => 'll_tools_word_grid_render_for_context',
                     'start' => "'categories'  =>",
                     'end' => "'category_no_matches' =>",
                 ],
                 [
                     'name' => 'learner-star-control',
-                    'symbol' => 'll_tools_word_grid_shortcode',
+                    'symbol' => 'll_tools_word_grid_render_for_context',
                     'start' => "? __('Unstar word'",
                     'end' => ": __('Star word'",
                 ],
                 [
-                    'name' => 'public-category-word-count',
-                    'symbol' => 'll_tools_word_grid_shortcode',
-                    'start' => "_n('%d quizzable word'",
-                    'end' => "_n('%d quizzable word'",
-                ],
-                [
                     'name' => 'empty-public-word-grid',
-                    'symbol' => 'll_tools_word_grid_shortcode',
+                    'symbol' => 'll_tools_word_grid_render_for_context',
                     'start' => "esc_html__('No words found in this category.'",
                     'end' => "esc_html__('No words found in this category.'",
                 ],
@@ -574,6 +659,10 @@ return [
         ['path' => 'templates/content-lesson-template.php'],
         ['path' => 'templates/flashcard-widget-template.php'],
         ['path' => 'templates/offline-app-shell-template.php'],
+        [
+            'path' => 'includes/admin/offline-app-export.php',
+            'symbols' => ['ll_tools_offline_app_get_sync_messages'],
+        ],
         ['path' => 'templates/quiz-page-template.php'],
         ['path' => 'templates/vocab-lesson-print-template.php'],
         [
@@ -593,6 +682,16 @@ return [
                     'name' => 'learner-lazy-load-state',
                     'start' => "'loading' => __('Loading lesson words...'",
                     'end' => "'retry' => __('Retry'",
+                ],
+                [
+                    'name' => 'public-wordset-back-label',
+                    'start' => '$lesson_back_label = $wordset_name',
+                    'end' => "__('Hidden Categories'",
+                ],
+                [
+                    'name' => 'learner-lesson-visibility-localization',
+                    'start' => "'hide' => __('Hide lesson'",
+                    'end' => "'error' => __('Unable to update this lesson right now.",
                 ],
                 [
                     'name' => 'public-wordset-navigation',

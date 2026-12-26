@@ -1,0 +1,539 @@
+/* Use the top layer so sticky site headers never cover a moving choice. */
+html:has(dialog#ll-wordrush[open]) { overflow: hidden !important; }
+dialog#ll-wordrush::backdrop { background: #080e22; }
+dialog#ll-wordrush[open] {
+    --mint: #58f9db;
+    --ink: #0b142e;
+    --paper: #f8fbff;
+    --mist: #c1d1eb;
+    --steel: #233457;
+    --head: clamp(56px, 8vh, 76px);
+    --height: 100vh;
+    --gutter: clamp(12px, 2vw, 30px);
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: var(--height) !important;
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+        env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px) !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: radial-gradient(ellipse at 0% 22%, #10304a, transparent 58%),
+        radial-gradient(ellipse at 96% 82%, #211c4a, transparent 65%), var(--ink);
+    color: var(--paper);
+    font: 500 16px/1.25 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    text-align: start;
+    letter-spacing: normal;
+    text-transform: none;
+    text-shadow: none;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation;
+    color-scheme: dark;
+}
+@supports (height: 100dvh) {
+    dialog#ll-wordrush[open] { --height: 100dvh; }
+}
+#ll-wordrush, #ll-wordrush *, #ll-wordrush *::before, #ll-wordrush *::after { box-sizing: border-box; }
+#ll-wordrush [hidden] { display: none !important; }
+#ll-wordrush .sr, #ll-wordrush #wr-instructions {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+#ll-wordrush .game {
+    position: relative;
+    isolation: isolate;
+    width: 100%;
+    max-width: clamp(620px, (var(--height) - var(--head)) * 1.58, 1680px);
+    height: 100%;
+    margin: 0 auto;
+    padding: 0;
+    overflow: hidden;
+    display: grid;
+    grid-template-rows: var(--head) minmax(0, 1fr);
+    background: var(--ink);
+    box-shadow: 0 0 80px #05081e70;
+}
+#ll-wordrush :is(header, .digits, .num, .brand, .dots, .meter) {
+    display: flex;
+    align-items: center;
+}
+#ll-wordrush header {
+    position: relative;
+    inset: auto;
+    margin: 0;
+    padding: 0 var(--gutter);
+    border: 0;
+    box-shadow: none;
+    width: auto;
+    height: auto;
+    min-width: 0;
+    background: var(--ink);
+    color: inherit;
+    font: inherit;
+    gap: clamp(6px, 1vw, 16px);
+    justify-content: space-between;
+}
+#ll-wordrush .brand {
+    gap: 11px;
+    min-width: 0;
+    max-width: 63%;
+    margin-inline-end: auto;
+    transform: skew(-11deg);
+    white-space: nowrap;
+    text-transform: uppercase;
+    letter-spacing: -.06em;
+    font: 1000 clamp(17px, 3vw, 27px)/1.2 "Arial Black", system-ui, sans-serif;
+}
+#ll-wordrush .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ll-wordrush .name span { color: var(--mint); }
+#ll-wordrush .mark { flex: none; width: 22px; height: 19px; position: relative; display: block; }
+#ll-wordrush .mark::before, #ll-wordrush .mark::after {
+    content: "";
+    position: absolute;
+    inset: 0 9px 0 0;
+    background: var(--mint);
+    clip-path: polygon(0 0, 47% 0, 100% 50%, 47% 100%, 0 100%, 53% 50%);
+}
+#ll-wordrush .mark::before { transform: translateX(9px); opacity: .46; }
+#ll-wordrush .digits { gap: clamp(10px, 2.8vw, 28px); flex-shrink: 0; }
+#ll-wordrush .num { gap: 5px; font-size: clamp(16px, 2.5vw, 22px); letter-spacing: -.025em; font-weight: 750; }
+#ll-wordrush .num b { font-weight: inherit; }
+#ll-wordrush #wr-score { color: var(--mint); }
+#ll-wordrush #wr-multiplier {
+    padding: .18em .38em;
+    font-size: .84em;
+    line-height: 1;
+    border-radius: .45em;
+    background: #ffcc5b;
+    color: #352008;
+    font-weight: 900;
+}
+#ll-wordrush .num:nth-child(2) svg { color: #ffb45c; }
+#ll-wordrush svg { display: block; height: 20px; width: 20px; flex: none; color: inherit; }
+
+/* The compositor moves only the square choices. Keep all other effects off the hit layer. */
+#ll-wordrush .field {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    margin: 0;
+    overflow: hidden;
+    isolation: isolate;
+    background: radial-gradient(ellipse 75% 92% at 88% 100%, #4f31a761, transparent),
+        radial-gradient(ellipse 95% 70% at 6% 8%, #0081a04a, transparent),
+        linear-gradient(165deg, #0c2142, #101934 68%, #142048);
+}
+#ll-wordrush .field::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    box-shadow: inset 0 12px 20px -16px #050c21, inset 0 -9px 20px -16px #020719;
+}
+#ll-wordrush canvas, #ll-wordrush .lanes, #ll-wordrush .wr-feedback {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+#ll-wordrush button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    appearance: none !important;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    width: auto;
+    height: auto;
+    min-width: 0;
+    min-height: 0;
+    max-width: none;
+    max-height: none;
+    border: 0;
+    border-radius: 14px;
+    box-shadow: none;
+    background: transparent;
+    color: var(--paper);
+    opacity: 1;
+    font: inherit;
+    letter-spacing: normal;
+    text-decoration: none;
+    text-transform: none;
+    text-shadow: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    transition: none;
+    transform: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+#ll-wordrush button::before, #ll-wordrush button::after { content: none; }
+#ll-wordrush button:focus-visible { outline: 3px solid #ffcd58; outline-offset: 2px; }
+#ll-wordrush button:disabled { cursor: default; }
+#ll-wordrush button:enabled:hover { filter: brightness(1.09); }
+#ll-wordrush button:active:not(.orb) { opacity: .8; }
+#ll-wordrush button.orb {
+    position: absolute;
+    top: 0;
+    left: 0;
+    padding: 0;
+    border-radius: 20%;
+    pointer-events: auto;
+    touch-action: none;
+    will-change: transform;
+    background: linear-gradient(135deg, #f7ffff, #9feef1 23%, #6e8fbb 57%, #babef5 82%, #e7f0ff);
+    box-shadow: 0 5px 12px #0306227a;
+}
+#ll-wordrush img {
+    pointer-events: none;
+    display: block;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    max-height: none;
+    max-width: none;
+    object-fit: cover;
+    -webkit-user-drag: none;
+}
+#ll-wordrush .orb img {
+    width: 96%;
+    height: 96%;
+    border-radius: 19%;
+    box-shadow: 0 0 0 1px #0c184055;
+}
+#ll-wordrush .orb:focus-visible { outline-offset: -3px; }
+
+/* Turquoise gems count game points. Only Practice earnings use gold coins. */
+#ll-wordrush svg.wr-gem {
+    width: 1em;
+    height: 1em;
+    filter: drop-shadow(0 .05em .06em #001b42aa) drop-shadow(0 0 .1em #2cfbe755);
+}
+#ll-wordrush .wr-feedback, #ll-wordrush .wr-feedback * { pointer-events: none; }
+#ll-wordrush .wr-points, #ll-wordrush .wr-wrong {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1em;
+    height: 1em;
+    will-change: transform, opacity;
+}
+#ll-wordrush .wr-points { filter: drop-shadow(0 0 .16em #20ffdc66); }
+#ll-wordrush .wr-points b {
+    display: block;
+    position: absolute;
+    top: 94%;
+    left: 50%;
+    transform: translateX(-50%);
+    font: 900 .42em/1.1 system-ui, sans-serif;
+    color: #cafffa;
+    text-shadow: 0 2px 3px #04122a, 0 0 5px #04122a;
+}
+#ll-wordrush .wr-points::before, #ll-wordrush .wr-points::after {
+    content: "";
+    position: absolute;
+    top: -8%;
+    left: -14%;
+    width: 29%;
+    height: 37%;
+    background: #ecfffe;
+    clip-path: polygon(50% 0, 62% 37%, 100% 50%, 62% 63%, 50% 100%, 38% 63%, 0 50%, 38% 37%);
+}
+#ll-wordrush .wr-points::after { top: 59%; left: 98%; width: 22%; height: 28%; }
+#ll-wordrush .wr-wrong {
+    border-radius: 23%;
+    background: linear-gradient(#ff464b, #c60031);
+    box-shadow: inset 0 0 0 .044em #ffac9e, 0 0 0 .03em #710826, 0 0 .24em #ff133b99;
+}
+#ll-wordrush .wr-wrong::before, #ll-wordrush .wr-wrong::after {
+    content: "";
+    position: absolute;
+    inset: 43% 14%;
+    border-radius: 1em;
+    background: #fff;
+    transform: rotate(45deg);
+}
+#ll-wordrush .wr-wrong::after { transform: rotate(-45deg); }
+
+#ll-wordrush .pause, #ll-wordrush .wr-close {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    background: var(--steel);
+}
+#ll-wordrush .wr-close svg { width: 23px; height: 23px; }
+#ll-wordrush .go {
+    height: 44px;
+    min-width: clamp(84px, 25vw, 150px);
+    background: var(--mint);
+    color: #092339;
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: -.015em;
+    padding: 0 14px;
+    border-radius: 15px;
+    box-shadow: 0 0 24px #38ffd11a;
+}
+#ll-wordrush #wr-start { width: 44px; min-width: 44px; padding: 0; }
+#ll-wordrush #wr-start svg { width: 24px; height: 24px; }
+#ll-wordrush :is(#wr-resume, #wr-unlock) { width: 76px; min-width: 0; height: 76px; border-radius: 22px; }
+#ll-wordrush :is(#wr-resume, #wr-unlock) svg { width: 36px; height: 36px; }
+#ll-wordrush .dots { gap: 6px; margin-inline: auto; }
+#ll-wordrush .dots i { width: 11px; height: 11px; background: var(--steel); border-radius: 50%; }
+#ll-wordrush .dots i.on { background: var(--mint); box-shadow: 0 0 9px #58f9db66; }
+#ll-wordrush .meter { gap: 3px; transform: skew(-14deg); margin-inline-end: auto; }
+#ll-wordrush .meter i { height: 20px; width: clamp(7px, 1.5vw, 14px); border-radius: 2px; background: var(--steel); }
+#ll-wordrush .meter .on { background: var(--mint); }
+#ll-wordrush .rush .meter .on { background: #ffca66; box-shadow: 0 0 15px #ffa75a50; }
+#ll-wordrush .sheet {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    overflow: auto;
+    text-align: center;
+    background: #080f26e8;
+    backdrop-filter: blur(8px);
+    touch-action: pan-y;
+}
+#ll-wordrush .recap { width: 100%; max-width: 550px; padding: 10px; margin: auto; overflow-wrap: anywhere; }
+#ll-wordrush .wr-loader { display: grid; justify-items: center; gap: 24px; }
+#ll-wordrush .wr-spinner {
+    display: grid;
+    place-items: center;
+    position: relative;
+    width: 76px;
+    height: 76px;
+}
+#ll-wordrush .wr-spinner .mark { transform: scale(1.45) skew(-11deg); }
+#ll-wordrush .wr-spinner::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 4px solid var(--steel);
+    border-top-color: var(--mint);
+    border-radius: 50%;
+}
+#ll-wordrush .wr-track {
+    display: block;
+    width: min(50vw, 198px);
+    height: 6px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--steel);
+}
+#ll-wordrush .wr-progress {
+    display: block;
+    height: 100%;
+    background: var(--mint);
+    transform-origin: left;
+    transform: scaleX(0);
+}
+#ll-wordrush:dir(rtl) .wr-progress { transform-origin: right; }
+@media (prefers-reduced-motion: no-preference) {
+    #ll-wordrush .wr-spinner::before { animation: ll-wordrush-loading .85s linear infinite; }
+    #ll-wordrush .wr-progress { transition: transform .16s ease-out; }
+    #ll-wordrush #wr-unlock { animation: wr-sound-pulse 1.6s ease-out infinite; }
+}
+@keyframes ll-wordrush-loading { to { transform: rotate(360deg); } }
+@keyframes wr-sound-pulse {
+    from { box-shadow: 0 0 0 0 #58f9db66; }
+    to { box-shadow: 0 0 0 18px #58f9db00; }
+}
+#ll-wordrush #wr-result {
+    font: 850 clamp(27px, 5vw, 42px)/1.21 system-ui, sans-serif;
+    letter-spacing: -.04em;
+    color: var(--paper);
+    margin: 5px 0;
+    padding: 0;
+    text-transform: none;
+}
+#ll-wordrush #wr-detail { font-size: 15px; color: var(--mist); line-height: 1.55; }
+#ll-wordrush #wr-resume + #wr-detail:not(:empty) { margin-top: 8px; }
+/* The score is available immediately, even before the personal best returns. */
+#ll-wordrush[data-mode="result"] .sheet {
+    background: radial-gradient(ellipse at 50% 35%, #1939614a, #080f26a6 75%);
+    backdrop-filter: none;
+}
+#ll-wordrush[data-record="new"] .sheet {
+    background: radial-gradient(ellipse at 50% 28%, #744e233b, #080f26a6 72%);
+}
+#ll-wordrush .wr-summary {
+    position: relative;
+    width: min(100%, 510px);
+    margin: auto;
+    padding: 16px;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+#ll-wordrush .wr-emblem { display: none; }
+#ll-wordrush[data-record="new"] .wr-emblem {
+    height: clamp(80px, 16vh, 138px);
+    display: grid;
+    place-items: center;
+    margin-bottom: 14px;
+    filter: drop-shadow(0 3px 14px #ffbe3244);
+}
+#ll-wordrush .wr-emblem svg { height: 100%; width: auto; }
+#ll-wordrush .wr-checking { width: 28px; height: 28px; margin: 0 auto; }
+#ll-wordrush #wr-record-label {
+    font: 800 clamp(20px, 4vw, 30px)/1.18 system-ui, sans-serif;
+    color: var(--mint);
+    margin: 0;
+    padding: 0;
+    letter-spacing: -.025em;
+    text-transform: none;
+}
+#ll-wordrush[data-record="new"] #wr-record-label { color: #ffda62; }
+#ll-wordrush .wr-total {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: .14em;
+    color: var(--mint);
+    font-size: clamp(48px, 13vw, 84px);
+}
+#ll-wordrush .wr-total .wr-gem { width: .82em; height: .82em; }
+#ll-wordrush #wr-final-score {
+    min-width: 0;
+    margin: 6px 0 12px;
+    font: 900 1em/1.12 system-ui, sans-serif;
+    color: inherit;
+    letter-spacing: -.055em;
+}
+#ll-wordrush .wr-earnings {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .25em;
+    width: fit-content;
+    margin: 0 auto 20px;
+    padding: .16em .64em .18em .45em;
+    border-radius: 2em;
+    border: 1px solid #ffcb5459;
+    background: #322615;
+    color: #ffdc70;
+    font: 850 clamp(23px, 4vh, 32px)/1.15 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 0 28px #ffb9201a;
+}
+#ll-wordrush .wr-family-coin {
+    display: block;
+    width: 1.22em;
+    height: 1.22em;
+    background: url('../media/family-points-coin.svg') center / contain no-repeat;
+}
+#ll-wordrush #wr-queued {
+    position: absolute;
+    inset-inline-start: calc(100% + .4em);
+    color: var(--mist);
+}
+#ll-wordrush .wr-coin-shower {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+#ll-wordrush .wr-coin-shower .wr-family-coin {
+    position: absolute;
+    top: 100%;
+    margin-left: -.61em;
+    font-size: clamp(24px, 7vw, 44px);
+}
+@media (prefers-reduced-motion: reduce) {
+    #ll-wordrush .wr-coin-shower { display: none; }
+}
+#ll-wordrush .wr-stats {
+    display: flex;
+    max-width: 440px;
+    margin: 0 auto 28px;
+    border-block: 1px solid #9fcaff33;
+    padding: 16px 0;
+    color: var(--mist);
+    font-size: clamp(12px, 2.5vw, 15px);
+    background: #0d1933bf;
+}
+#ll-wordrush :is(#wr-record-label, #wr-final-score, .wr-stats) {
+    text-shadow: 0 1px 3px #090f23, 0 0 6px #090f23;
+}
+#ll-wordrush .wr-stats > div { flex: 1; padding-inline: 6px; }
+#ll-wordrush .wr-stats > div + div { border-inline-start: 1px solid #9fcaff33; }
+#ll-wordrush .wr-stats b { display: block; font-size: 1.6em; line-height: 1.4; color: var(--paper); }
+#ll-wordrush #wr-peak { color: #ffb45c; }
+#ll-wordrush #wr-best { display: inline; color: var(--mint); }
+#ll-wordrush .wr-stats .wr-gem { display: inline-block; font-size: 1.36em; margin-inline-end: .18em; vertical-align: -.1em; }
+#ll-wordrush #wr-best-label { display: block; }
+#ll-wordrush #wr-retry-score {
+    height: 44px;
+    padding: 0 14px;
+    margin-inline-end: 10px;
+    background: var(--steel);
+}
+#ll-wordrush #wr-done { min-width: min(190px, 52vw); }
+@media (prefers-reduced-motion: no-preference) {
+    #ll-wordrush[data-record="new"] .wr-emblem svg { animation: wr-trophy-lift .78s ease-out both; }
+    #ll-wordrush[data-record="new"] #wr-final-score { animation: wr-score-glow 1.3s ease-out; }
+    #ll-wordrush #wr-multiplier { animation: wr-bonus-pop .24s ease-out; }
+}
+@keyframes wr-trophy-lift {
+    0% { opacity: 0; transform: translateY(22px) scale(.55) rotate(-14deg); }
+    48% { opacity: 1; transform: translateY(-10px) scale(1.13) rotate(5deg); }
+    73% { transform: translateY(2px) scale(.97) rotate(-2deg); }
+    100% { opacity: 1; transform: none; }
+}
+@keyframes wr-score-glow { 30% { text-shadow: 0 0 28px #ffc834a6; } }
+@keyframes wr-bonus-pop { 50% { transform: scale(1.22); } }
+@media (max-height: 590px) {
+    #ll-wordrush .wr-summary { padding-block: 6px; }
+    #ll-wordrush[data-record="new"] .wr-emblem { height: 60px; margin-bottom: 4px; }
+    #ll-wordrush .wr-total { font-size: 40px; }
+    #ll-wordrush #wr-record-label { font-size: 19px; }
+    #ll-wordrush #wr-final-score { margin: 1px 0 6px; }
+    #ll-wordrush .wr-earnings { font-size: 19px; margin-bottom: 8px; }
+    #ll-wordrush .wr-stats { padding: 5px 0; font-size: 12px; margin-bottom: 9px; }
+}
+@media (max-width: 520px) {
+    #ll-wordrush .num { gap: 3px; }
+    #ll-wordrush .num svg { width: 17px; height: 17px; }
+    #ll-wordrush .go { padding: 0 10px; gap: 5px; font-size: 15px; }
+    #ll-wordrush .brand { gap: 6px; }
+    #ll-wordrush .digits { gap: 8px; }
+    #ll-wordrush .dots { gap: 4px; }
+    #ll-wordrush .dots i { width: 8px; height: 8px; }
+    #ll-wordrush .meter { gap: 2px; }
+    #ll-wordrush .meter i { width: 5px; height: 16px; }
+}
+@media (max-width: 430px) {
+    #ll-wordrush .digits { gap: 6px; }
+    #ll-wordrush .num { font-size: 14px; }
+    #ll-wordrush .meter { min-width: 0; }
+}
+@media (max-width: 360px) {
+    #ll-wordrush .meter { display: none; }
+    #ll-wordrush header { padding-inline: 6px; }
+    #ll-wordrush .dots { gap: 2px; }
+    #ll-wordrush .dots i { width: 6px; height: 6px; }
+}
+@media (max-height: 480px) {
+    dialog#ll-wordrush[open] { --head: 48px; }
+    #ll-wordrush #wr-result { font-size: 24px; }
+    #ll-wordrush #wr-detail { font-size: 13px; }
+}

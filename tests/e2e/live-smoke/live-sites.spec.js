@@ -2,6 +2,15 @@ const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
 const {
+  createSameOriginImageTracker,
+  waitForQuizReady,
+  exerciseWordsetSearch,
+  navigateViaMostLessonsWordsetButton
+} = require('./ui-readiness');
+const {
+  parseRequestDetails,
+  isAllowedSameOriginNonGetRequest,
+  installSameOriginNonGetGuard,
   isExpectedCloudflareRumAbort,
   isExpectedPopupMediaCleanupAbort,
   isExpectedCategorySearchWarmingResponse,
@@ -101,85 +110,6 @@ function resolveSmokeUrl(rawUrl, baseUrl) {
   return new URL(value, baseUrl).toString();
 }
 
-function parseRequestDetails(request) {
-  const url = request.url();
-  const method = String(request.method() || '').toUpperCase();
-
-  let parsedUrl = null;
-  try {
-    parsedUrl = new URL(url);
-  } catch (_) {
-    parsedUrl = null;
-  }
-
-  const details = {
-    method,
-    url,
-    pathname: parsedUrl ? parsedUrl.pathname : '',
-    adminAjaxAction: '',
-    postData: ''
-  };
-
-  if (method !== 'POST') {
-    return details;
-  }
-
-  const postData = String(request.postData() || '');
-  details.postData = postData;
-  if (!postData) {
-    return details;
-  }
-
-  const params = new URLSearchParams(postData);
-  details.adminAjaxAction = String(params.get('action') || '').trim();
-  return details;
-}
-
-function getAllowedAdminAjaxActions(networkConfig) {
-  const configured = normalizeList(networkConfig.allowedAdminAjaxActions);
-  const allowed = new Set([
-    'll_get_words_by_category',
-    'll_get_flashcard_payload_page',
-    'll_tools_wordset_page_lazy_cards',
-    'll_tools_wordset_page_category_search',
-    'll_tools_wordset_buttons_status',
-    'll_tools_get_vocab_lesson_grid'
-  ]);
-  configured.forEach((action) => allowed.add(action));
-  return allowed;
-}
-
-function getAllowedSameOriginNonGetPaths(networkConfig) {
-  const allowed = new Set([
-    '/cdn-cgi/rum'
-  ]);
-
-  normalizeList(networkConfig.allowedSameOriginNonGetPaths).forEach((rawPath) => {
-    const pathname = String(rawPath || '').trim().split('?')[0];
-    if (pathname.startsWith('/')) {
-      allowed.add(pathname);
-    }
-  });
-
-  return allowed;
-}
-
-function isAllowedSameOriginNonGetRequest(details, networkConfig) {
-  if (!details || details.method === 'GET') {
-    return true;
-  }
-
-  if (getAllowedSameOriginNonGetPaths(networkConfig).has(details.pathname || '')) {
-    return true;
-  }
-
-  if (details.method === 'POST' && /\/wp-admin\/admin-ajax\.php$/i.test(details.pathname || '')) {
-    return getAllowedAdminAjaxActions(networkConfig).has(details.adminAjaxAction);
-  }
-
-  return false;
-}
-
 function loadSites() {
   const sitesFile = resolveSitesFilePath(process.env.LL_LIVE_SITES_FILE || '');
   if (!fs.existsSync(sitesFile)) {
@@ -202,6 +132,9 @@ function loadSites() {
     }
     if (!site.name || !site.url) {
       throw new Error('Live smoke site entry #' + (index + 1) + ' must include "name" and "url".');
+    }
+    if (site.interaction?.openDuringWordsetSearch && (!site.exercise?.wordsetSearch || !site.interaction.openSelector)) {
+      throw new Error('Live smoke site "' + site.name + '" needs a search exercise and an open selector to launch a quiz from search.');
     }
     // Validate URL early so Playwright failures are easier to diagnose.
     // eslint-disable-next-line no-new
@@ -231,8 +164,8 @@ async function attachJson(testInfo, name, payload) {
   });
 }
 
-async function collectSnapshot(page) {
-  return page.evaluate(() => {
+async function collectSnapshot(page, { utilityBarSelector = '.ll-wordset-utility-bar' }) {
+  return page.evaluate((menuSelector) => {
     const getFirst = (selector) => document.querySelector(selector);
     const getAll = (selector) => Array.from(document.querySelectorAll(selector));
     const isVisible = (element) => {
@@ -256,7 +189,7 @@ async function collectSnapshot(page) {
       h1: visibleText('h1'),
       hasWordsetPage: !!getFirst('[data-ll-wordset-page], .ll-wordset-page'),
       hasDictionary: !!getFirst('.ll-dictionary'),
-      utilityBarVisible: isVisible(getFirst('.ll-wordset-utility-bar')),
+      utilityBarVisible: isVisible(getFirst(menuSelector)),
       wordsetSearchVisible: isVisible(getFirst('#ll-wordset-page-search-input')),
       dictionarySearchVisible: isVisible(getFirst('#ll-dictionary-search')),
       wordsetCardCount: getAll('.ll-wordset-card').length,
@@ -276,27 +209,7 @@ async function collectSnapshot(page) {
         .filter(Boolean)
         .slice(0, 12)
     };
-  });
-}
-
-async function countVisible(page, selector) {
-  return page.evaluate((targetSelector) => {
-    return Array.from(document.querySelectorAll(targetSelector)).filter((element) => {
-      const style = window.getComputedStyle(element);
-      return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
-    }).length;
-  }, selector);
-}
-
-async function isSelectorVisible(page, selector) {
-  return page.evaluate((targetSelector) => {
-    const element = document.querySelector(targetSelector);
-    if (!element) {
-      return false;
-    }
-    const style = window.getComputedStyle(element);
-    return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
-  }, selector);
+  }, utilityBarSelector);
 }
 
 async function findFirstVisibleLocator(page, selector) {
@@ -309,127 +222,6 @@ async function findFirstVisibleLocator(page, selector) {
     }
   }
   return null;
-}
-
-function parseLessonCount(text) {
-  const match = String(text || '').match(/(\d+)/);
-  return match ? parseInt(match[1], 10) || 0 : 0;
-}
-
-function pickSearchProbe(snapshot, configuredProbe) {
-  if (configuredProbe) {
-    return String(configuredProbe).trim();
-  }
-
-  const headings = Array.isArray(snapshot.headings) ? snapshot.headings : [];
-  for (const heading of headings) {
-    const trimmed = String(heading || '').trim();
-    if (!trimmed || /^quiz results$/i.test(trimmed)) {
-      continue;
-    }
-    const tokens = trimmed.split(/\s+/).filter(Boolean);
-    const token = tokens.find((item) => item.length >= 3) || trimmed;
-    const probe = token.slice(0, Math.min(5, token.length)).trim();
-    if (probe) {
-      return probe;
-    }
-  }
-
-  return 'test';
-}
-
-async function navigateViaMostLessonsWordsetButton(page, navigationConfig) {
-  const buttonSelector = navigationConfig.buttonSelector || '.ll-wordset-buttons-shortcode__button';
-  const countSelector = navigationConfig.countSelector || '.ll-wordset-buttons-shortcode__count';
-  const navigationTimeoutMs = navigationConfig.navigationTimeoutMs || 30000;
-  const settleMs = navigationConfig.settleMs || 1500;
-
-  // A cold, anonymous wordset-button generation intentionally starts with a
-  // bounded loading shell. Let the page's own status transport publish the
-  // first usable navigation button before choosing the largest wordset.
-  await page.locator(buttonSelector).first().waitFor({
-    state: 'visible',
-    timeout: navigationTimeoutMs
-  }).catch(() => null);
-
-  const candidates = await page.locator(buttonSelector).evaluateAll((nodes, selectors) => {
-    const { countSelectorValue } = selectors;
-
-    const isVisible = (element) => {
-      if (!element) {
-        return false;
-      }
-      const style = window.getComputedStyle(element);
-      return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
-    };
-
-    return nodes.map((node, index) => {
-      const countNode = countSelectorValue ? node.querySelector(countSelectorValue) : null;
-      return {
-        index,
-        visible: isVisible(node),
-        href: node instanceof HTMLAnchorElement ? node.href : '',
-        label: String((node.textContent || '').trim()).replace(/\s+/g, ' '),
-        countText: String(countNode ? (countNode.textContent || '') : '').trim()
-      };
-    });
-  }, {
-    countSelectorValue: countSelector
-  });
-
-  const visibleCandidates = candidates
-    .map((candidate) => Object.assign({}, candidate, {
-      lessonCount: parseLessonCount(candidate.countText)
-    }))
-    .filter((candidate) => candidate.visible && candidate.href);
-
-  expect(
-    visibleCandidates.length,
-    'No visible wordset buttons were found for the configured live-smoke navigation.'
-  ).toBeGreaterThan(0);
-
-  visibleCandidates.sort((left, right) => {
-    if (left.lessonCount !== right.lessonCount) {
-      return right.lessonCount - left.lessonCount;
-    }
-    return String(left.label || '').localeCompare(String(right.label || ''));
-  });
-
-  const selected = visibleCandidates[0];
-  const currentUrl = page.url();
-  const target = page.locator(buttonSelector).nth(selected.index);
-  let clickNavigationResolved = false;
-
-  await Promise.all([
-    page.waitForNavigation({
-      timeout: Math.min(navigationTimeoutMs, 8000),
-      waitUntil: 'domcontentloaded'
-    }).then(() => {
-      clickNavigationResolved = true;
-    }).catch(() => null),
-    target.click({ force: true, noWaitAfter: true, timeout: navigationTimeoutMs })
-  ]);
-
-  if (!clickNavigationResolved && page.url() === currentUrl) {
-    await page.goto(selected.href, {
-      timeout: navigationTimeoutMs,
-      waitUntil: 'domcontentloaded'
-    });
-  } else {
-    await page.waitForLoadState('domcontentloaded', { timeout: navigationTimeoutMs });
-  }
-
-  if (settleMs > 0) {
-    await page.waitForTimeout(settleMs);
-  }
-
-  return {
-    type: 'wordsetButtonMostLessons',
-    selectedLabel: selected.label,
-    selectedLessonCount: selected.lessonCount,
-    selectedHref: selected.href,
-    finalUrl: page.url()
-  };
 }
 
 async function maybePerformNavigation(page, navigationConfig) {
@@ -536,71 +328,6 @@ async function runCloudflareCacheChecks(apiRequest, site) {
   return results;
 }
 
-async function exerciseWordsetSearch(page, snapshot, exerciseConfig) {
-  const searchInput = page.locator('#ll-wordset-page-search-input');
-  await expect(searchInput).toBeVisible();
-
-  const initialVisibleCardCount = await countVisible(page, '.ll-wordset-card');
-  expect(initialVisibleCardCount).toBeGreaterThan(0);
-
-  const probe = pickSearchProbe(snapshot, exerciseConfig.wordsetSearchProbe);
-  await searchInput.fill(probe);
-  await expect.poll(
-    () => countVisible(page, '.ll-wordset-card'),
-    { timeout: 10000 }
-  ).toBeGreaterThanOrEqual(1);
-  const filteredVisibleCardCount = await countVisible(page, '.ll-wordset-card');
-  expect(filteredVisibleCardCount).toBeGreaterThanOrEqual(1);
-
-  await searchInput.fill('__codex_live_smoke_no_match__');
-  await expect.poll(
-    () => countVisible(page, '.ll-wordset-card'),
-    { timeout: 10000 }
-  ).toBe(0);
-  const getSearchOutcome = async () => {
-    if (await isSelectorVisible(page, '[data-ll-wordset-page-search-empty]')) {
-      return 'empty';
-    }
-    if (await isSelectorVisible(page, '[data-ll-wordset-page-search-error]')) {
-      return 'retry';
-    }
-    return 'pending';
-  };
-  await expect.poll(
-    getSearchOutcome,
-    {
-      timeout: 10000,
-      message: 'Wordset no-match search did not settle to a real empty result or an explicit Retry state.'
-    }
-  ).not.toBe('pending');
-
-  const noMatchVisibleCardCount = await countVisible(page, '.ll-wordset-card');
-  const searchOutcome = await getSearchOutcome();
-  expect(noMatchVisibleCardCount).toBe(0);
-  expect(
-    searchOutcome,
-    'Wordset search exhausted durable-index warming and exposed Retry instead of a verified no-match result.'
-  ).toBe('empty');
-
-  await searchInput.fill('');
-  await expect.poll(
-    () => countVisible(page, '.ll-wordset-card'),
-    { timeout: 10000 }
-  ).toBeGreaterThanOrEqual(initialVisibleCardCount);
-
-  const restoredVisibleCardCount = await countVisible(page, '.ll-wordset-card');
-  expect(restoredVisibleCardCount).toBeGreaterThanOrEqual(initialVisibleCardCount);
-
-  return {
-    probe,
-    initialVisibleCardCount,
-    filteredVisibleCardCount,
-    noMatchVisibleCardCount,
-    searchOutcome,
-    restoredVisibleCardCount
-  };
-}
-
 async function exercisePopupOpenClose(page, interactionConfig, lifecycle = {}) {
   const popupSelector = interactionConfig.popupSelector || '#ll-tools-flashcard-quiz-popup';
   const closeSelector = interactionConfig.closeSelector || '#ll-tools-close-flashcard';
@@ -613,10 +340,10 @@ async function exercisePopupOpenClose(page, interactionConfig, lifecycle = {}) {
   await trigger.click({ timeout: interactionConfig.openTimeoutMs || 15000, force: true });
 
   await expect(popup).toBeVisible({ timeout: interactionConfig.popupVisibleTimeoutMs || 30000 });
+  await waitForQuizReady(page, { timeout: interactionConfig.popupReadyTimeoutMs || 30000 });
 
-  if (interactionConfig.expectModeSwitcher !== false) {
-    await expect(page.locator('#ll-tools-mode-switcher-wrap')).toBeVisible({ timeout: 30000 });
-  }
+  await expect(page.locator('#ll-tools-flashcard-header')).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('#ll-tools-mode-switcher-wrap, #ll-tools-mode-switcher, #ll-tools-mode-menu')).toHaveCount(0);
 
   const bodyClassWhileOpen = await page.locator('body').getAttribute('class');
   for (const expectedClass of normalizeList(interactionConfig.expectBodyClassIncludes)) {
@@ -673,6 +400,8 @@ if (loadSitesError) {
         sameOriginNonGetRequests: [],
         allowedSameOriginNonGetRequests: [],
         unexpectedSameOriginNonGetRequests: [],
+        blockedSameOriginNonGetRequests: [],
+        allowedNonGetTransportErrors: [],
         expectedSameOriginRequestAborts: [],
         sameOriginRequestFailures: [],
         sameOriginServerErrors: [],
@@ -690,6 +419,19 @@ if (loadSitesError) {
       const potentialFlashcardWarmingConsoleErrors = [];
       const pendingResponseAudits = [];
       const popupMediaCleanupAbortUrls = new Set();
+      const imageRequests = createSameOriginImageTracker(page, siteUrl.origin);
+      page.once('close', () => imageRequests.dispose());
+
+      await installSameOriginNonGetGuard(page.context(), siteUrl.origin, network, {
+        onBlocked: async (details) => {
+          summary.blockedSameOriginNonGetRequests.push(details);
+          await attachJson(testInfo, 'blocked-non-get', details);
+        },
+        onTransportFailure: async (details) => {
+          summary.allowedNonGetTransportErrors.push(details);
+          await attachJson(testInfo, 'non-get-transport-error', details);
+        }
+      });
 
       page.on('console', (message) => {
         if (message.type() === 'error') {
@@ -858,7 +600,7 @@ if (loadSitesError) {
       }
       summary.finalUrl = page.url();
 
-      summary.snapshot = await collectSnapshot(page);
+      summary.snapshot = await collectSnapshot(page, expected);
       summary.title = summary.snapshot.title;
       summary.h1 = summary.snapshot.h1;
 
@@ -879,7 +621,8 @@ if (loadSitesError) {
       }
 
       if (typeof expected.expectUtilityBar === 'boolean') {
-        expect(summary.snapshot.utilityBarVisible).toBe(expected.expectUtilityBar);
+        expect(summary.snapshot.utilityBarVisible, 'Wordset utility navigation did not match its configured visibility.')
+          .toBe(expected.expectUtilityBar);
       }
 
       if (typeof expected.expectWordsetSearch === 'boolean') {
@@ -910,11 +653,7 @@ if (loadSitesError) {
         );
       }
 
-      if (exercise.wordsetSearch) {
-        summary.wordsetSearchExercise = await exerciseWordsetSearch(page, summary.snapshot, exercise);
-      }
-
-      if (interaction.openSelector) {
+      const openQuiz = async () => {
         summary.popupExercise = await exercisePopupOpenClose(page, interaction, {
           beforeClose: (mediaUrls) => {
             for (const mediaUrl of mediaUrls) {
@@ -929,9 +668,24 @@ if (loadSitesError) {
             }
           }
         });
+      };
+
+      if (exercise.wordsetSearch) {
+        summary.wordsetSearchExercise = await exerciseWordsetSearch(page, summary.snapshot, exercise, imageRequests, {
+          onMatch: interaction.openDuringWordsetSearch ? openQuiz : undefined
+        });
       }
 
+      if (interaction.openSelector && !interaction.openDuringWordsetSearch) {
+        await imageRequests.waitForIdle();
+        await openQuiz();
+      }
+
+      if (PAUSE_MS > 0) {
+        await page.waitForTimeout(PAUSE_MS);
+      }
       await Promise.all(pendingResponseAudits);
+      imageRequests.dispose();
 
       const categorySearchRecovered = summary.categorySearchResponses.some((item) => (
         item.status >= 200 && item.status < 300
@@ -978,6 +732,8 @@ if (loadSitesError) {
 
       await attachJson(testInfo, 'summary', summary);
 
+      expect(summary.blockedSameOriginNonGetRequests, 'Blocked same-origin non-GET request attempts.').toEqual([]);
+      expect(summary.allowedNonGetTransportErrors, 'An allowed same-origin non-GET request could not be forwarded.').toEqual([]);
       expect(summary.consoleErrors, 'Console errors were raised.').toEqual([]);
       expect(summary.pageErrors, 'Unhandled page errors were raised.').toEqual([]);
       expect(summary.sameOriginRequestFailures, 'Same-origin requests failed.').toEqual([]);
@@ -998,10 +754,6 @@ if (loadSitesError) {
           summary.sameOriginNonGetRequests.length,
           'Too many total same-origin non-GET requests were made during the smoke test.'
         ).toBeLessThanOrEqual(network.maxTotalSameOriginNonGetRequests);
-      }
-
-      if (PAUSE_MS > 0) {
-        await page.waitForTimeout(PAUSE_MS);
       }
     });
   }

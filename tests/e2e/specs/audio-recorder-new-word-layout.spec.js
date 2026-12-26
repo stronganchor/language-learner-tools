@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
+const { microphoneOption } = require('../helpers/audio-recorder-fixture');
 
 const recordingInterfaceCssSource = fs.readFileSync(
   path.resolve(__dirname, '../../../css/recording-interface.css'),
@@ -131,6 +132,7 @@ function buildNewWordOverlayMarkup(options = {}) {
                         <span id="ll-new-word-recording-timer">0:12</span>
                       </div>
                     </div>
+                    ${microphoneOption}
                     <div id="ll-new-word-recording-type" class="ll-new-word-recording-type" style="display:inline-flex;" role="status" aria-live="polite">
                       <span class="ll-new-word-recording-type-dot" aria-hidden="true"></span>
                       <span id="ll-new-word-recording-type-label" class="ll-new-word-recording-type-label">Question</span>
@@ -171,6 +173,7 @@ function buildNewWordOverlayMarkup(options = {}) {
                           <button type="button" id="ll-review-redo" class="ll-btn ll-btn-secondary" aria-label="Record again">Redo</button>
                           <button type="button" id="ll-review-submit" class="ll-btn ll-btn-primary" aria-label="Save and continue">Save</button>
                         </div>
+                        ${microphoneOption}
                       </div>
                     ` : ''}
                   </div>

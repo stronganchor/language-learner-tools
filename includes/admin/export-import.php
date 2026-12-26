@@ -1,4 +1,7 @@
 <?php
+require_once dirname(__DIR__) . '/lib/recording-metadata.php';
+require_once __DIR__ . '/../lib/mutation-job-state.php';
+require_once __DIR__ . '/../lib/export-job-files.php';
 if (!defined('ABSPATH')) {
     exit;
 }
@@ -329,8 +332,8 @@ function ll_tools_import_get_soft_limit_bytes(): int {
     return max(0, (int) apply_filters('ll_tools_import_soft_limit_bytes', $default));
 }
 
-function ll_tools_import_preview_transient_key($token): string {
-    $uid = get_current_user_id();
+function ll_tools_import_preview_transient_key($token, int $user_id = 0): string {
+    $uid = $user_id > 0 ? $user_id : get_current_user_id();
     $uid = $uid > 0 ? $uid : 0;
     $token = preg_replace('/[^a-zA-Z0-9_-]/', '', (string) $token);
     return 'll_tools_import_preview_' . $uid . '_' . $token;
@@ -484,14 +487,14 @@ function ll_tools_get_import_preview_data(string $preview_token, bool $refresh_t
     return $preview_data;
 }
 
-function ll_tools_delete_import_preview_data(string $token): void {
+function ll_tools_delete_import_preview_data(string $token, int $user_id = 0): void {
     $token = sanitize_text_field($token);
     if ($token === '') {
         return;
     }
 
-    delete_transient(ll_tools_import_preview_transient_key($token));
-    ll_tools_delete_import_preview_backup($token);
+    delete_transient(ll_tools_import_preview_transient_key($token, $user_id));
+    ll_tools_delete_import_preview_backup($token, $user_id);
 }
 
 function ll_tools_metadata_update_preview_transient_key($token): string {
@@ -1206,12 +1209,15 @@ function ll_tools_import_job_get(string $job_id): ?array {
     return is_array($job) ? $job : null;
 }
 
-function ll_tools_import_job_save(string $job_id, array $job): array {
+function ll_tools_import_job_save(string $job_id, array $job) {
     $job['id'] = $job_id;
     $job['updated_at'] = time();
-    update_option(ll_tools_import_job_get_option_key($job_id), $job, false);
-
-    return $job;
+    $lock = $GLOBALS['ll_tools_import_job_leases'][$job_id] ?? [];
+    return ll_tools_mutation_job_write_option(
+        ll_tools_import_job_get_option_key($job_id),
+        $job,
+        (array) ($lock['mutation_lease'] ?? [])
+    );
 }
 
 function ll_tools_import_job_get_active_id(): string {
@@ -1248,76 +1254,63 @@ function ll_tools_import_job_process_lock_retry_after_seconds(array $lock): floa
 function ll_tools_import_job_process_lock_acquire(string $job_id, array $job) {
     $job_id = trim(sanitize_text_field($job_id));
     if ($job_id === '') {
-        return new WP_Error(
-            'll_tools_import_job_missing_id',
-            __('The import job could not be identified.', 'll-tools-text-domain'),
-            ['status' => 400]
-        );
+        return new WP_Error('ll_tools_import_job_missing_id', __('The import job could not be identified.', 'll-tools-text-domain'), ['status' => 400]);
     }
-
+    $lease = ll_tools_mutation_job_acquire('import', ll_tools_import_job_get_option_key($job_id));
+    if (is_wp_error($lease)) {
+        return new WP_Error('ll_tools_import_job_process_locked', $lease->get_error_message(), ['status' => 429, 'locked' => true, 'job_id' => $job_id, 'retry_after_seconds' => 1.0]);
+    }
+    $option = ll_tools_import_job_get_process_lock_option_key($job_id);
+    $existing = ll_tools_mutation_job_read_option($option);
+    if (is_wp_error($existing)) {
+        ll_tools_mutation_job_release($lease);
+        return $existing;
+    }
+    // Respect an unexpired pre-upgrade option lease. New leases are also held
+    // by the database connection, so an expired timestamp cannot evict a worker.
+    if (is_array($existing) && empty($existing['mutation_lease']) && (float) ($existing['expires_at'] ?? 0) > microtime(true)) {
+        ll_tools_mutation_job_release($lease);
+        return new WP_Error('ll_tools_import_job_process_locked', __('This import job is already processing. Wait and retry.', 'll-tools-text-domain'), ['status' => 429, 'locked' => true, 'job_id' => $job_id, 'retry_after_seconds' => ll_tools_import_job_process_lock_retry_after_seconds($existing)]);
+    }
     $now = microtime(true);
-    $owner = function_exists('wp_generate_uuid4') ? wp_generate_uuid4() : wp_generate_password(24, false, false);
     $lock = [
-        'owner' => $owner,
+        'owner' => $lease['token'],
         'job_id' => $job_id,
         'phase' => sanitize_key((string) ($job['phase'] ?? 'extract')),
         'status' => sanitize_key((string) ($job['status'] ?? 'running')),
         'user_id' => (int) get_current_user_id(),
         'created_at' => $now,
         'expires_at' => $now + ll_tools_import_job_process_lock_ttl_seconds($job_id, $job),
+        'mutation_lease' => $lease,
     ];
-
-    $lock_option = ll_tools_import_job_get_process_lock_option_key($job_id);
-    $added = add_option($lock_option, $lock, '', 'no');
-    if ($added) {
-        return $lock;
+    $saved = ll_tools_mutation_job_write_option($option, $lock, $lease);
+    if (is_wp_error($saved)) {
+        ll_tools_mutation_job_release($lease);
+        return $saved;
     }
-
-    $existing = get_option($lock_option, []);
-    $expires_at = is_array($existing) ? (float) ($existing['expires_at'] ?? 0) : 0.0;
-    if ($expires_at > $now) {
-        return new WP_Error(
-            'll_tools_import_job_process_locked',
-            __('This import job is already processing. Wait and retry this request instead of running parallel import steps.', 'll-tools-text-domain'),
-            [
-                'status' => 429,
-                'locked' => true,
-                'job_id' => $job_id,
-                'retry_after_seconds' => ll_tools_import_job_process_lock_retry_after_seconds($existing),
-            ]
-        );
-    }
-
-    delete_option($lock_option);
-    $added = add_option($lock_option, $lock, '', 'no');
-    if ($added) {
-        return $lock;
-    }
-
-    return new WP_Error(
-        'll_tools_import_job_process_locked',
-        __('This import job is already processing. Wait and retry this request instead of running parallel import steps.', 'll-tools-text-domain'),
-        [
-            'status' => 429,
-            'locked' => true,
-            'job_id' => $job_id,
-            'retry_after_seconds' => 1.0,
-        ]
-    );
+    $GLOBALS['ll_tools_import_job_leases'][$job_id] = $lock;
+    return $lock;
 }
 
 function ll_tools_import_job_process_lock_release(string $job_id, string $owner): void {
-    $job_id = trim(sanitize_text_field($job_id));
-    $owner = trim($owner);
-    if ($job_id === '' || $owner === '') {
+    global $wpdb;
+
+    $lock = $GLOBALS['ll_tools_import_job_leases'][$job_id] ?? [];
+    if ($owner === '' || (string) ($lock['owner'] ?? '') !== $owner) {
         return;
     }
-
-    $lock_option = ll_tools_import_job_get_process_lock_option_key($job_id);
-    $existing = get_option($lock_option, []);
-    if (is_array($existing) && (string) ($existing['owner'] ?? '') === $owner) {
-        delete_option($lock_option);
+    $lease = (array) ($lock['mutation_lease'] ?? []);
+    if (ll_tools_mutation_job_owns($lease)) {
+        $option = ll_tools_import_job_get_process_lock_option_key($job_id);
+        $wpdb->query($wpdb->prepare(
+            "DELETE FROM {$wpdb->options} WHERE option_name = %s AND BINARY option_value = BINARY %s
+             AND CONNECTION_ID() = %d AND IS_USED_LOCK(%s) = %d",
+            $option, maybe_serialize($lock), (int) $lease['connection_id'], (string) $lease['name'], (int) $lease['connection_id']
+        ));
+        wp_cache_delete($option, 'options');
     }
+    ll_tools_mutation_job_release($lease);
+    unset($GLOBALS['ll_tools_import_job_leases'][$job_id]);
 }
 
 function ll_tools_import_job_is_process_lock_error($error): bool {
@@ -1770,10 +1763,13 @@ function ll_tools_import_job_get_snapshot(array $job): array {
         'progressRatio' => (float) ($progress['ratio'] ?? 0),
         'progressPercent' => (int) ($progress['percent'] ?? 0),
         'statusText' => ll_tools_import_job_get_status_text($job),
-        'errorMessage' => trim((string) ($job['error_message'] ?? '')),
-        'canResume' => ($status === 'running' || $status === 'paused'),
-        'canDiscard' => ($status === 'paused'),
-        'hasMore' => ($status === 'running' || $status === 'paused'),
+        'errorMessage' => !empty($job['pending_step'])
+            ? ll_tools_mutation_job_recovery_error()->get_error_message()
+            : trim((string) ($job['error_message'] ?? '')),
+        'canResume' => empty($job['pending_step']) && ($status === 'running' || $status === 'paused'),
+        'canDiscard' => empty($job['pending_step']) && ($status === 'paused'),
+        'hasMore' => empty($job['pending_step']) && ($status === 'running' || $status === 'paused'),
+        'recoveryRequired' => !empty($job['pending_step']),
         'redirectUrl' => ll_tools_get_export_import_page_url(ll_tools_get_import_page_slug()),
         'updatedAt' => max(0, (int) ($job['updated_at'] ?? 0)),
     ];
@@ -1825,6 +1821,47 @@ function ll_tools_import_job_build_undo_entry(array $job): array {
 
 function ll_tools_import_job_discard(array $job) {
     $job_id = sanitize_text_field((string) ($job['id'] ?? ''));
+    $lock = ll_tools_import_job_process_lock_acquire($job_id, $job);
+    if (is_wp_error($lock)) {
+        return $lock;
+    }
+    try {
+        $job = ll_tools_mutation_job_read_option(ll_tools_import_job_get_option_key($job_id));
+        if (is_wp_error($job)) {
+            return $job;
+        }
+        if (!is_array($job) || !ll_tools_import_job_current_user_can_access($job)) {
+            return new WP_Error('ll_tools_import_job_not_found', __('The requested import job could not be found.', 'll-tools-text-domain'), ['status' => 404]);
+        }
+        if (!empty($job['options']['scoped_wordset_id']) && !ll_tools_current_user_can_export_import()
+            && ll_tools_import_has_undo_targets((array) ($job['result']['undo'] ?? []))) {
+            return new WP_Error('ll_tools_rest_import_discard_forbidden', __('An administrator must review cleanup after an import has written content.', 'll-tools-text-domain'), ['status' => 403]);
+        }
+        if (!empty($job['pending_step'])) {
+            return ll_tools_mutation_job_recovery_error();
+        }
+        $status = (string) ($job['status'] ?? '');
+        $scoped = !empty($job['options']['scoped_wordset_id']);
+        $can_cancel_scoped = $scoped && ($status === 'running') && (
+            ll_tools_current_user_can_export_import() || in_array(($job['phase'] ?? ''), ['extract', 'prepare_payload'], true)
+        );
+        if ($status !== 'paused' && !$can_cancel_scoped) {
+            return new WP_Error('ll_tools_import_job_not_paused', __('Only paused import jobs can be discarded.', 'll-tools-text-domain'), ['status' => 409]);
+        }
+        $job['status'] = 'paused';
+        $job['pending_step'] = $lock['owner'];
+        $saved = ll_tools_import_job_save($job_id, $job);
+        if (is_wp_error($saved)) {
+            return $saved;
+        }
+        return ll_tools_import_job_discard_owned($saved);
+    } finally {
+        ll_tools_import_job_process_lock_release($job_id, (string) ($lock['owner'] ?? ''));
+    }
+}
+
+function ll_tools_import_job_discard_owned(array $job) {
+    $job_id = sanitize_text_field((string) ($job['id'] ?? ''));
     if ($job_id === '') {
         return new WP_Error('ll_tools_import_job_missing_id', __('The import job could not be identified.', 'll-tools-text-domain'));
     }
@@ -1856,7 +1893,7 @@ function ll_tools_import_job_discard(array $job) {
 
     $preview_token = isset($job['preview_token']) ? sanitize_text_field((string) $job['preview_token']) : '';
     if ($preview_token !== '') {
-        ll_tools_delete_import_preview_data($preview_token);
+        ll_tools_delete_import_preview_data($preview_token, (int) ($job['user_id'] ?? 0));
     }
 
     if (!empty($job['cleanup_zip'])) {
@@ -1866,12 +1903,25 @@ function ll_tools_import_job_discard(array $job) {
         }
     }
 
+    ll_tools_scoped_import_clear_upload_tracking($job);
+
     $job_dir = (string) ($job['job_dir'] ?? '');
     if ($job_dir !== '') {
         ll_tools_import_job_delete_path($job_dir);
     }
 
-    ll_tools_import_job_delete($job_id, (int) ($job['user_id'] ?? 0));
+    $lock = $GLOBALS['ll_tools_import_job_leases'][$job_id] ?? [];
+    $deleted = ll_tools_mutation_job_delete_option(
+        ll_tools_import_job_get_option_key($job_id), $job, (array) ($lock['mutation_lease'] ?? [])
+    );
+    if (is_wp_error($deleted)) {
+        return ll_tools_mutation_job_recovery_error();
+    }
+    ll_tools_import_job_clear_active_id($job_id);
+    $user_id = (int) ($job['user_id'] ?? 0);
+    if ($user_id > 0 && ll_tools_import_job_get_last_id($user_id) === $job_id) {
+        delete_user_meta($user_id, LL_TOOLS_IMPORT_LAST_JOB_META_KEY);
+    }
     ll_tools_import_store_result($cleanup_result);
 
     return [
@@ -2010,13 +2060,18 @@ function ll_tools_export_prepare_batch_attachments(array $attachments): array {
 }
 
 function ll_tools_export_write_batch_job_manifest(string $manifest_path, array $job) {
+    $offsets = ll_tools_export_capture_append_offsets($job);
+    if (is_wp_error($offsets)) { return $offsets; }
+    $job['append_offsets'] = $offsets;
     $json = wp_json_encode($job);
     if (!is_string($json) || $json === '') {
         return new WP_Error('ll_tools_export_batch_manifest_json_failed', __('Could not encode the export batch manifest.', 'll-tools-text-domain'));
     }
 
-    $written = @file_put_contents($manifest_path, $json, LOCK_EX);
-    if ($written === false) {
+    // An interrupted rewrite must leave the previous append offsets readable.
+    $temporary_path = $manifest_path . '.' . wp_generate_uuid4() . '.tmp';
+    if (!ll_tools_export_write_staged_bytes($temporary_path, $json) || !@rename($temporary_path, $manifest_path)) {
+        @unlink($temporary_path);
         return new WP_Error('ll_tools_export_batch_manifest_write_failed', __('Could not save the export batch manifest.', 'll-tools-text-domain'));
     }
 
@@ -2024,8 +2079,11 @@ function ll_tools_export_write_batch_job_manifest(string $manifest_path, array $
 }
 
 function ll_tools_export_register_download_manifest(string $token, string $zip_path, string $filename, int $ttl_seconds): bool {
+    $size = ll_tools_export_file_size($zip_path);
+    if (!$size) { return false; }
     $download_manifest = [
         'zip_path' => $zip_path,
+        'zip_bytes' => $size,
         'filename' => $filename,
         'created_by' => get_current_user_id(),
         'created_at' => time(),
@@ -2387,7 +2445,7 @@ function ll_tools_export_append_payload_items(string $payload_path, array $items
         $buffer .= ($has_items ? ',' : '') . $encoded;
         $has_items = true;
     }
-    if ($buffer !== '' && @file_put_contents($payload_path, $buffer, FILE_APPEND | LOCK_EX) === false) {
+    if ($buffer !== '' && !ll_tools_export_write_staged_bytes($payload_path, $buffer, true)) {
         return new WP_Error('ll_tools_export_batch_payload_write_failed', __('Could not stage export data for batched processing.', 'll-tools-text-domain'));
     }
 
@@ -2416,7 +2474,7 @@ function ll_tools_export_append_attachment_manifest(array &$job, array $attachme
         $job['total_files'] = (int) ($job['total_files'] ?? 0) + 1;
         $job['total_bytes'] = (int) ($job['total_bytes'] ?? 0) + (int) ($attachment['size'] ?? 0);
     }
-    if ($buffer !== '' && @file_put_contents($manifest_path, $buffer, FILE_APPEND | LOCK_EX) === false) {
+    if ($buffer !== '' && !ll_tools_export_write_staged_bytes($manifest_path, $buffer, true)) {
         return new WP_Error('ll_tools_export_batch_attachment_manifest_write_failed', __('Could not write the export media manifest.', 'll-tools-text-domain'));
     }
     $job['attachment_seen'] = $seen;
@@ -2432,7 +2490,7 @@ function ll_tools_export_initialize_streamed_payload(array &$job, array $data) {
         return new WP_Error('ll_tools_export_batch_data_json_failed', __('Could not encode export payload.', 'll-tools-text-domain'));
     }
     $prefix = substr($encoded, 0, -1) . ',"word_images":[';
-    if (@file_put_contents($payload_path, $prefix, LOCK_EX) === false) {
+    if (!ll_tools_export_write_staged_bytes($payload_path, $prefix)) {
         return new WP_Error('ll_tools_export_batch_payload_write_failed', __('Could not stage export data for batched processing.', 'll-tools-text-domain'));
     }
     $job['payload_initialized'] = true;
@@ -2448,7 +2506,7 @@ function ll_tools_export_finalize_preparation_job(array $job) {
             'attachment_count' => (int) ($job['total_files'] ?? 0),
             'attachment_bytes' => (int) ($job['total_bytes'] ?? 0),
         ]) . '}';
-        if ($payload_path === '' || @file_put_contents($payload_path, $tail, FILE_APPEND | LOCK_EX) === false) {
+        if ($payload_path === '' || !ll_tools_export_write_staged_bytes($payload_path, $tail, true)) {
             return ll_tools_export_abort_batch_job(
                 $job,
                 'll_tools_export_batch_payload_finalize_failed',
@@ -2489,6 +2547,13 @@ function ll_tools_export_finalize_preparation_job(array $job) {
     return ll_tools_export_build_batch_response($job, false);
 }
 
+/** Build one source page without treating failed reads as empty export data. */
+function ll_tools_export_build_batch_payload($root_category_ids, array $options) {
+    return ll_tools_export_with_complete_source_reads(static function () use ($root_category_ids, $options) {
+        return ll_tools_build_export_payload($root_category_ids, $options);
+    });
+}
+
 function ll_tools_export_run_bundle_preparation_job(array $job) {
     @set_time_limit(0);
     $request = isset($job['export_request']) && is_array($job['export_request']) ? $job['export_request'] : [];
@@ -2503,11 +2568,12 @@ function ll_tools_export_run_bundle_preparation_job(array $job) {
     ];
 
     if ($phase === 'prepare_template') {
-        $export = ll_tools_build_export_payload((array) ($request['category_root_ids'] ?? []), array_merge($options, [
+        $export = ll_tools_export_build_batch_payload((array) ($request['category_root_ids'] ?? []), array_merge($options, [
             'word_image_page' => $page,
             'word_image_per_page' => $page_size,
         ]));
         if (is_wp_error($export)) {
+            if ($export->get_error_code() === 'll_tools_export_source_unavailable') { return $export; }
             return ll_tools_export_abort_batch_job($job, 'll_tools_export_batch_template_failed', $export->get_error_message());
         }
         $data = (array) ($export['data'] ?? []);
@@ -2531,20 +2597,21 @@ function ll_tools_export_run_bundle_preparation_job(array $job) {
         if (!empty($export['stats']['has_more_word_images'])) {
             $job['preparation_page'] = $page + 1;
         } else {
-            if (@file_put_contents((string) $job['payload_path'], '],"words":[', FILE_APPEND | LOCK_EX) === false) {
+            if (!ll_tools_export_write_staged_bytes((string) $job['payload_path'], '],"words":[', true)) {
                 return ll_tools_export_abort_batch_job($job, 'll_tools_export_batch_payload_write_failed', __('Could not stage export data for batched processing.', 'll-tools-text-domain'));
             }
             $job['array_has_items'] = false;
             $job['phase'] = 'prepare_finalize';
         }
     } elseif ($phase === 'prepare_images') {
-        $export = ll_tools_build_export_payload((array) ($request['category_root_ids'] ?? []), array_merge($options, [
+        $export = ll_tools_export_build_batch_payload((array) ($request['category_root_ids'] ?? []), array_merge($options, [
             'include_word_images' => true,
             'word_image_page' => $page,
             'word_image_per_page' => $page_size,
             'include_words' => false,
         ]));
         if (is_wp_error($export)) {
+            if ($export->get_error_code() === 'll_tools_export_source_unavailable') { return $export; }
             return ll_tools_export_abort_batch_job($job, 'll_tools_export_batch_prepare_failed', $export->get_error_message());
         }
         $data = (array) ($export['data'] ?? []);
@@ -2568,7 +2635,7 @@ function ll_tools_export_run_bundle_preparation_job(array $job) {
         if (!empty($export['stats']['has_more_word_images'])) {
             $job['preparation_page'] = $page + 1;
         } else {
-            if (@file_put_contents((string) $job['payload_path'], '],"words":[', FILE_APPEND | LOCK_EX) === false) {
+            if (!ll_tools_export_write_staged_bytes((string) $job['payload_path'], '],"words":[', true)) {
                 return ll_tools_export_abort_batch_job($job, 'll_tools_export_batch_payload_write_failed', __('Could not stage export data for batched processing.', 'll-tools-text-domain'));
             }
             $job['array_has_items'] = false;
@@ -2576,13 +2643,14 @@ function ll_tools_export_run_bundle_preparation_job(array $job) {
             $job['phase'] = !empty($request['include_full_bundle']) ? 'prepare_words' : 'prepare_finalize';
         }
     } elseif ($phase === 'prepare_words') {
-        $export = ll_tools_build_export_payload((array) ($request['category_root_ids'] ?? []), array_merge($options, [
+        $export = ll_tools_export_build_batch_payload((array) ($request['category_root_ids'] ?? []), array_merge($options, [
             'include_word_images' => false,
             'include_words' => true,
             'word_page' => $page,
             'word_per_page' => $page_size,
         ]));
         if (is_wp_error($export)) {
+            if ($export->get_error_code() === 'll_tools_export_source_unavailable') { return $export; }
             return ll_tools_export_abort_batch_job($job, 'll_tools_export_batch_prepare_failed', $export->get_error_message());
         }
         $data = (array) ($export['data'] ?? []);
@@ -2617,11 +2685,9 @@ function ll_tools_export_run_bundle_preparation_job(array $job) {
 
 function ll_tools_export_run_manifest_media_job(array $job) {
     $zip = new ZipArchive();
-    $open_flags = ZipArchive::CREATE;
-    if (empty($job['payload_written']) && (int) ($job['cursor'] ?? 0) === 0) {
-        $open_flags |= ZipArchive::OVERWRITE;
-    }
-    if ($zip->open((string) $job['zip_path'], $open_flags) !== true) {
+    $has_payload = !empty($job['payload_written']);
+    $committed_entries = $has_payload ? 1 + (int) ($job['processed_files'] ?? 0) : 0;
+    if (!ll_tools_export_open_batch_zip($zip, $job, $committed_entries, $has_payload)) {
         return ll_tools_export_abort_batch_job($job, 'll_tools_export_batch_zip_open_failed', __('Could not open the export zip for batched writing.', 'll-tools-text-domain'));
     }
 
@@ -2665,7 +2731,9 @@ function ll_tools_export_run_manifest_media_job(array $job) {
         $line_offset = ftell($manifest);
         $line = fgets($manifest, MB_IN_BYTES + 1);
         if ($line === false) {
-            break;
+            fclose($manifest);
+            $zip->close();
+            return ll_tools_export_abort_batch_job($job, 'll_tools_export_batch_attachment_manifest_invalid', __('The export media manifest is invalid.', 'll-tools-text-domain'));
         }
         $attachment = json_decode(trim($line), true);
         if (!is_array($attachment)) {
@@ -2685,10 +2753,7 @@ function ll_tools_export_run_manifest_media_job(array $job) {
         $batch_records++;
         $source_path = (string) ($attachment['path'] ?? '');
         $target_path = (string) ($attachment['zip_path'] ?? '');
-        if ($source_path === '' || $target_path === '' || !is_file($source_path)) {
-            continue;
-        }
-        if (!$zip->addFile($source_path, $target_path)) {
+        if ($target_path === '' || ll_tools_export_file_size($source_path) !== $size || !$zip->addFile($source_path, $target_path)) {
             fclose($manifest);
             $zip->close();
             return ll_tools_export_abort_batch_job($job, 'll_tools_export_batch_add_file_failed', __('Could not add one or more media files to the batched export zip.', 'll-tools-text-domain'));
@@ -2698,8 +2763,12 @@ function ll_tools_export_run_manifest_media_job(array $job) {
         $job['processed_files'] = (int) ($job['processed_files'] ?? 0) + 1;
         $job['processed_bytes'] = (int) ($job['processed_bytes'] ?? 0) + $size;
     }
-    $job['attachment_cursor_offset'] = max(0, (int) ftell($manifest));
+    $job['attachment_cursor_offset'] = ftell($manifest);
     fclose($manifest);
+    if ($job['attachment_cursor_offset'] === false || ($job['cursor'] >= $job['total_files'] && $zip->numFiles !== 1 + $job['processed_files'])) {
+        $zip->close();
+        return ll_tools_export_abort_batch_job($job, 'll_tools_export_batch_attachment_manifest_invalid', __('The export media manifest is invalid.', 'll-tools-text-domain'));
+    }
 
     if (!$zip->close()) {
         return ll_tools_export_abort_batch_job($job, 'll_tools_export_batch_close_failed', __('Could not finalize the current export batch.', 'll-tools-text-domain'));
@@ -2723,13 +2792,29 @@ function ll_tools_export_run_manifest_media_job(array $job) {
 }
 
 function ll_tools_export_run_batch_job(string $token) {
+    $token = preg_replace('/[^a-zA-Z0-9_-]/', '', $token);
+    if ($token === '') {
+        return new WP_Error('ll_tools_export_batch_missing_token', __('Export batch token is missing.', 'll-tools-text-domain'));
+    }
+    // Validate existence/access before creating a retained sidecar, then read
+    // the authoritative checkpoint again after obtaining file ownership.
+    $existing = ll_tools_export_load_batch_job($token);
+    if (is_wp_error($existing)) { return $existing; }
+    return ll_tools_export_with_batch_lock($token, static function () use ($token) {
+        return ll_tools_export_run_batch_job_unlocked($token);
+    });
+}
+
+function ll_tools_export_run_batch_job_unlocked(string $token) {
     $job = ll_tools_export_load_batch_job($token);
     if (is_wp_error($job)) {
         return $job;
     }
+    $restored = ll_tools_export_restore_append_checkpoint($job);
+    if (is_wp_error($restored)) { return $restored; }
 
     if ((string) ($job['job_type'] ?? '') === 'stt_training') {
-        return ll_tools_export_run_stt_training_job($job);
+        return ll_tools_export_run_stt_training_job_unlocked($job);
     }
 
     if (strpos((string) ($job['phase'] ?? ''), 'prepare_') === 0) {
@@ -2742,13 +2827,8 @@ function ll_tools_export_run_batch_job(string $token) {
     @set_time_limit(0);
 
     $zip = new ZipArchive();
-    $open_flags = ZipArchive::CREATE;
-    if (empty($job['payload_written']) && (int) ($job['cursor'] ?? 0) === 0) {
-        $open_flags |= ZipArchive::OVERWRITE;
-    }
-
-    $open_result = $zip->open((string) $job['zip_path'], $open_flags);
-    if ($open_result !== true) {
+    $has_payload = !empty($job['payload_written']);
+    if (!ll_tools_export_open_batch_zip($zip, $job, $has_payload ? 1 : 0, $has_payload)) {
         return ll_tools_export_abort_batch_job(
             $job,
             'll_tools_export_batch_zip_open_failed',
@@ -2798,11 +2878,9 @@ function ll_tools_export_run_batch_job(string $token) {
         }
 
         $job['cursor'] = $cursor + 1;
-        if ($source_path === '' || $target_path === '' || !is_file($source_path)) {
-            continue;
-        }
-
-        if (!$zip->addFile($source_path, $target_path)) {
+        $actual_size = ll_tools_export_file_size($source_path);
+        if ($actual_size === false || $target_path === ''
+            || (isset($attachment['size']) && $actual_size !== $size) || !$zip->addFile($source_path, $target_path)) {
             $zip->close();
             return ll_tools_export_abort_batch_job(
                 $job,
@@ -5135,7 +5213,7 @@ function ll_tools_handle_download_bundle() {
     }
 
     $zip_path = isset($manifest['zip_path']) ? (string) $manifest['zip_path'] : '';
-    if ($zip_path === '' || !is_file($zip_path)) {
+    if (!ll_tools_export_archive_matches_checkpoint($manifest)) {
         delete_transient(ll_tools_export_download_transient_key($token));
         wp_die(__('The export file is no longer available. Generate a new export and try again.', 'll-tools-text-domain'));
     }
@@ -6235,146 +6313,75 @@ function ll_tools_import_choose_external_audio_match(string $reference, array $c
  * @return string
  */
 function ll_tools_import_decode_external_csv_text($value): string {
-    $text = (string) $value;
-    if ($text === '') {
-        return '';
-    }
+    return ll_tools_import_convert_external_csv_bytes_to_utf8((string) $value);
+}
 
-    $text = preg_replace('/^\xEF\xBB\xBF/', '', $text);
-    if ($text === '') {
-        return '';
-    }
-
-    if ((function_exists('mb_check_encoding') && mb_check_encoding($text, 'UTF-8')) || preg_match('//u', $text) === 1) {
-        return $text;
-    }
-
-    $encodings = ['CP1255', 'Windows-1255', 'ISO-8859-8', 'Windows-1252', 'ISO-8859-1'];
-
-    if (function_exists('mb_detect_encoding')) {
-        $detect_encodings = $encodings;
-        if (function_exists('mb_list_encodings')) {
-            $available = array_map('strtoupper', (array) mb_list_encodings());
-            $detect_encodings = array_values(array_filter($detect_encodings, static function (string $encoding) use ($available): bool {
-                return in_array(strtoupper($encoding), $available, true);
-            }));
-        }
-        if (empty($detect_encodings)) {
-            $detect_encodings = ['ISO-8859-1'];
-        }
-        try {
-            $detected = mb_detect_encoding($text, array_merge(['UTF-8'], $detect_encodings), true);
-        } catch (Throwable $e) {
-            $detected = false;
-        }
-        if (is_string($detected) && $detected !== '' && strcasecmp($detected, 'UTF-8') !== 0) {
-            array_unshift($encodings, $detected);
-            $encodings = array_values(array_unique($encodings));
-        }
-    }
-
-    foreach ($encodings as $encoding) {
-        $converted = '';
-        if (function_exists('mb_convert_encoding')) {
-            try {
-                $converted = (string) mb_convert_encoding($text, 'UTF-8', (string) $encoding);
-            } catch (Throwable $e) {
-                $converted = '';
-            }
-        }
-        if ($converted === '' && function_exists('iconv')) {
-            $iconv = @iconv((string) $encoding, 'UTF-8//IGNORE', $text);
-            $converted = is_string($iconv) ? $iconv : '';
-        }
-
-        if ($converted === '') {
-            continue;
-        }
-        if (!function_exists('mb_check_encoding') || mb_check_encoding($converted, 'UTF-8')) {
+/** Convert a known source encoding without dropping unsupported bytes. */
+function ll_tools_import_transcode_csv_bytes(string $bytes, string $encoding): ?string {
+    if (function_exists('iconv')) {
+        $converted = @iconv($encoding, 'UTF-8', $bytes);
+        if (is_string($converted)) {
             return $converted;
         }
     }
-
-    return $text;
+    if (function_exists('mb_convert_encoding')) {
+        try {
+            if (mb_check_encoding($bytes, $encoding)) {
+                return mb_convert_encoding($bytes, 'UTF-8', $encoding);
+            }
+        } catch (ValueError $error) {
+            // mbstring supports different encoding names from iconv.
+        }
+    }
+    return null;
 }
 
-/**
- * Convert raw CSV bytes to UTF-8 for robust parsing (supports BOM/UTF-16 bundles).
- *
- * @param string $contents
- * @return string
- */
+/** Decode the whole CSV before splitting its rows and fields. */
 function ll_tools_import_convert_external_csv_bytes_to_utf8(string $contents): string {
     if ($contents === '') {
         return '';
     }
-
-    // UTF-8 BOM
-    if (strncmp($contents, "\xEF\xBB\xBF", 3) === 0) {
+    if (str_starts_with($contents, "\xEF\xBB\xBF")) {
         $contents = substr($contents, 3);
     }
-
-    $bom_source_encoding = '';
-    if (strncmp($contents, "\xFF\xFE\x00\x00", 4) === 0) {
-        $bom_source_encoding = 'UTF-32LE';
-    } elseif (strncmp($contents, "\x00\x00\xFE\xFF", 4) === 0) {
-        $bom_source_encoding = 'UTF-32BE';
-    } elseif (strncmp($contents, "\xFF\xFE", 2) === 0) {
-        $bom_source_encoding = 'UTF-16LE';
-    } elseif (strncmp($contents, "\xFE\xFF", 2) === 0) {
-        $bom_source_encoding = 'UTF-16BE';
-    }
-
-    if ($bom_source_encoding !== '') {
-        if (function_exists('mb_convert_encoding')) {
-            try {
-                return (string) mb_convert_encoding($contents, 'UTF-8', $bom_source_encoding);
-            } catch (Throwable $e) {
-                // fall through to additional detection/conversion paths.
-            }
-        }
-        if (function_exists('iconv')) {
-            $iconv = @iconv($bom_source_encoding, 'UTF-8//IGNORE', $contents);
-            if (is_string($iconv) && $iconv !== '') {
-                return $iconv;
-            }
+    $markers = ["\xFF\xFE\x00\x00" => 'UTF-32LE', "\x00\x00\xFE\xFF" => 'UTF-32BE',
+        "\xFF\xFE" => 'UTF-16LE', "\xFE\xFF" => 'UTF-16BE'];
+    foreach ($markers as $marker => $encoding) {
+        if (str_starts_with($contents, $marker)) {
+            return ll_tools_import_transcode_csv_bytes(substr($contents, strlen($marker)), $encoding) ?? $contents;
         }
     }
 
-    if ((function_exists('mb_check_encoding') && mb_check_encoding($contents, 'UTF-8')) || preg_match('//u', $contents) === 1) {
+    // The supported column headers are ASCII. Their NUL positions distinguish
+    // a BOM-less wide CSV from single-byte data that also converts as UTF-16.
+    $start = substr($contents, 0, 16);
+    if (str_contains($start, "\x00")) {
+        $headers = ['UTF-32LE' => '/^(?:[\x09\x20-\x7E]\x00{3}){2}/',
+            'UTF-32BE' => '/^(?:\x00{3}[\x09\x20-\x7E]){2}/',
+            'UTF-16LE' => '/^(?:[\x09\x20-\x7E]\x00){2}/',
+            'UTF-16BE' => '/^(?:\x00[\x09\x20-\x7E]){2}/'];
+        foreach ($headers as $encoding => $pattern) {
+            if (preg_match($pattern, $start)) {
+                return ll_tools_import_transcode_csv_bytes($contents, $encoding) ?? $contents;
+            }
+        }
+    }
+    if (preg_match('//u', $contents) === 1) {
         return $contents;
     }
 
-    $candidates = [
-        'UTF-16LE',
-        'UTF-16BE',
-        'UTF-32LE',
-        'UTF-32BE',
-        'CP1255',
-        'Windows-1255',
-        'ISO-8859-8',
-        'Windows-1252',
-        'ISO-8859-1',
-    ];
-
-    foreach ($candidates as $source_encoding) {
-        $converted = '';
-        if (function_exists('mb_convert_encoding')) {
-            try {
-                $converted = (string) mb_convert_encoding($contents, 'UTF-8', (string) $source_encoding);
-            } catch (Throwable $e) {
-                $converted = '';
-            }
-        }
-        if ($converted === '' && function_exists('iconv')) {
-            $iconv = @iconv($source_encoding, 'UTF-8//IGNORE', $contents);
-            $converted = is_string($iconv) ? $iconv : '';
-        }
-        if ($converted !== '' && (!function_exists('mb_check_encoding') || mb_check_encoding($converted, 'UTF-8'))) {
+    // Single-byte alphabets overlap. Hebrew words contain consecutive letter
+    // bytes, optionally with vowel points, separated from surrounding Latin text.
+    preg_match('/[\x80-\xFF]/', $contents, $first_non_ascii, PREG_OFFSET_CAPTURE);
+    $sample_start = max(0, (int) ($first_non_ascii[0][1] ?? 0) - 1);
+    $hebrew_words = preg_match('/(?<![A-Za-z\xC0-\xFA])(?:[\xE0-\xFA][\xC0-\xD8]*){2,}(?![A-Za-z\xC0-\xFA])/', substr($contents, $sample_start, 65536));
+    $encodings = $hebrew_words ? ['Windows-1255', 'CP1255', 'ISO-8859-8'] : ['Windows-1252', 'ISO-8859-1'];
+    foreach ($encodings as $encoding) {
+        $converted = ll_tools_import_transcode_csv_bytes($contents, $encoding);
+        if ($converted !== null) {
             return $converted;
         }
     }
-
     return $contents;
 }
 
@@ -7531,7 +7538,7 @@ function ll_tools_import_validate_external_preview_manifest(ZipArchive $zip) {
  * @param string $zip_path
  * @return array|WP_Error
  */
-function ll_tools_read_import_preview_from_zip($zip_path) {
+function ll_tools_read_import_preview_from_zip($zip_path, int $scoped_wordset_id = 0) {
     if (!file_exists($zip_path)) {
         return new WP_Error('ll_tools_import_missing_file', __('Import failed: uploaded file is missing.', 'll-tools-text-domain'));
     }
@@ -7547,8 +7554,15 @@ function ll_tools_read_import_preview_from_zip($zip_path) {
         return $preview_manifest;
     }
 
-    $upload_dir = wp_upload_dir();
-    $extract_dir = trailingslashit($upload_dir['basedir']) . 'll-tools-preview-' . wp_generate_password(8, false, false);
+    $base_dir = $scoped_wordset_id > 0
+        ? ll_tools_static_cache_private_dir('scoped-imports')
+        : (string) (wp_upload_dir()['basedir'] ?? '');
+    if ($base_dir === '') {
+        $zip->close();
+        return new WP_Error('ll_tools_preview_extract_dir', __('Import failed: could not create temporary extraction directory.', 'll-tools-text-domain'));
+    }
+    $extract_dir = trailingslashit($base_dir) . 'll-tools-preview-'
+        . ($scoped_wordset_id > 0 ? wp_generate_uuid4() : wp_generate_password(8, false, false));
     if (!wp_mkdir_p($extract_dir)) {
         $zip->close();
         return new WP_Error('ll_tools_preview_extract_dir', __('Import failed: could not create temporary extraction directory.', 'll-tools-text-domain'));
@@ -7561,8 +7575,14 @@ function ll_tools_read_import_preview_from_zip($zip_path) {
         return $extract_result;
     }
 
-    $payload = ll_tools_import_read_payload_from_extract_dir($extract_dir);
-    ll_tools_rrmdir($extract_dir);
+    try {
+        $payload = ll_tools_import_read_payload_from_extract_dir($extract_dir);
+        if ($scoped_wordset_id > 0 && !is_wp_error($payload)) {
+            $payload = ll_tools_import_prepare_scoped_payload($payload, $scoped_wordset_id, $extract_dir);
+        }
+    } finally {
+        ll_tools_rrmdir($extract_dir);
+    }
 
     if (is_wp_error($payload)) {
         return $payload;
@@ -9545,6 +9565,9 @@ function ll_tools_process_metadata_updates_file(string $file_path, string $sourc
             }
 
             if ($needs_recording && $resolved_recording_id > 0) {
+                $recording_scope = ll_tools_recording_write_acquire($resolved_recording_id);
+                if (is_wp_error($recording_scope)) { $add_error($recording_scope->get_error_message()); continue; }
+                try {
                 $recording_changed_this_row = false;
                 $recording_review_fields_updated_this_row = [];
 
@@ -9580,7 +9603,7 @@ function ll_tools_process_metadata_updates_file(string $file_path, string $sourc
                                 $meta_keys
                             );
                             foreach ($meta_keys as $meta_key) {
-                                delete_post_meta($resolved_recording_id, $meta_key);
+                                ll_tools_recording_delete_post_meta($resolved_recording_id, $meta_key);
                             }
                             $recording_changed_this_row = true;
                             $result['stats']['metadata_fields_cleared']++;
@@ -9608,7 +9631,7 @@ function ll_tools_process_metadata_updates_file(string $file_path, string $sourc
                         $meta_keys
                     );
                     foreach ($meta_keys as $meta_key) {
-                        update_post_meta($resolved_recording_id, $meta_key, $sanitized);
+                        ll_tools_recording_update_post_meta($resolved_recording_id, $meta_key, $sanitized);
                     }
                     if (in_array($field_key, ['recording_text', 'recording_ipa'], true)) {
                         $recording_review_fields_updated_this_row[$field_key] = true;
@@ -9689,6 +9712,9 @@ function ll_tools_process_metadata_updates_file(string $file_path, string $sourc
                         }
                     }
                 }
+
+                } finally { ll_tools_recording_write_release($recording_scope); }
+                if ($recording_error = ll_tools_recording_write_error($resolved_recording_id)) { $add_error($recording_error->get_error_message()); continue; }
 
                 if ($recording_changed_this_row) {
                     if (!isset($changed_recording_ids[$resolved_recording_id])) {
@@ -10269,10 +10295,15 @@ function ll_tools_import_restore_updated_post_snapshots(array $snapshots, array 
                         continue;
                     }
 
-                    delete_post_meta($post_id, $meta_key);
-                    foreach ($expected_values as $expected_value) {
-                        add_post_meta($post_id, $meta_key, $expected_value);
-                    }
+                    $restore_meta = static function () use ($post_id, $meta_key, $expected_values): void {
+                        ll_tools_recording_delete_post_meta($post_id, $meta_key);
+                        foreach ($expected_values as $expected_value) {
+                            ll_tools_recording_add_post_meta($post_id, $meta_key, $expected_value);
+                        }
+                    };
+                    $restored = get_post_type($post_id) === 'word_audio'
+                        ? ll_tools_recording_write_run($post_id, $restore_meta) : $restore_meta();
+                    if (is_wp_error($restored)) { $result['errors'][] = $restored->get_error_message(); continue; }
 
                     $restored_this_post = true;
                     $restored_field_count++;
@@ -11917,7 +11948,7 @@ function ll_tools_import_append_result_history(array $processed, string $history
     ]);
 }
 
-function ll_tools_import_job_resolve_source_from_request(array $request) {
+function ll_tools_import_job_resolve_source_from_request(array $request, int $scoped_wordset_id = 0) {
     $preview_token = ll_tools_get_import_preview_token_from_request($request);
 
     if ($preview_token === '') {
@@ -11927,6 +11958,15 @@ function ll_tools_import_job_resolve_source_from_request(array $request) {
     $preview_data = ll_tools_get_import_preview_data($preview_token);
     if (!is_array($preview_data) || empty($preview_data['zip_path'])) {
         return new WP_Error('ll_tools_import_preview_missing', __('Import failed: preview is missing or expired. Preview the bundle again before importing.', 'll-tools-text-domain'));
+    }
+
+    $preview_scope = (int) ($preview_data['scoped_wordset_id'] ?? 0);
+    if ($preview_scope !== $scoped_wordset_id || ($scoped_wordset_id > 0 && (
+        (int) ($preview_data['created_by'] ?? 0) !== get_current_user_id()
+        || ($preview_data['source_type'] ?? '') !== 'uploaded'
+        || empty($preview_data['cleanup_zip'])
+    ))) {
+        return new WP_Error('ll_tools_rest_import_source_forbidden', __('Preview a new ZIP for this import.', 'll-tools-text-domain'), ['status' => 403]);
     }
 
     $zip_path = (string) $preview_data['zip_path'];
@@ -11996,13 +12036,13 @@ function ll_tools_import_job_should_checkpoint_word_image_items(array $job): boo
     return (bool) apply_filters('ll_tools_import_job_checkpoint_word_image_items', true, $job);
 }
 
-function ll_tools_import_job_checkpoint_word_image_item(array $job): void {
+function ll_tools_import_job_checkpoint_word_image_item(array $job) {
     $job_id = sanitize_text_field((string) ($job['id'] ?? ''));
     if ($job_id === '') {
         return;
     }
 
-    ll_tools_import_job_save($job_id, $job);
+    return ll_tools_import_job_save($job_id, $job);
 }
 
 function ll_tools_import_job_prepare_payload(array $job) {
@@ -12014,6 +12054,14 @@ function ll_tools_import_job_prepare_payload(array $job) {
     $payload = ll_tools_import_read_payload_from_extract_dir($extract_dir);
     if (is_wp_error($payload)) {
         return $payload;
+    }
+
+    $scoped_wordset_id = (int) ($job['options']['scoped_wordset_id'] ?? 0);
+    if ($scoped_wordset_id > 0) {
+        $payload = ll_tools_import_prepare_scoped_payload($payload, $scoped_wordset_id, $extract_dir);
+        if (is_wp_error($payload)) {
+            return $payload;
+        }
     }
 
     $job['result'] = isset($job['result']) && is_array($job['result'])
@@ -12114,7 +12162,7 @@ function ll_tools_import_job_finalize_completion(array $job): array {
 
     $preview_token = isset($job['preview_token']) ? sanitize_text_field((string) $job['preview_token']) : '';
     if ($preview_token !== '') {
-        ll_tools_delete_import_preview_data($preview_token);
+        ll_tools_delete_import_preview_data($preview_token, (int) ($job['user_id'] ?? 0));
     }
 
     if (!empty($job['cleanup_zip'])) {
@@ -12124,12 +12172,12 @@ function ll_tools_import_job_finalize_completion(array $job): array {
         }
     }
 
+    ll_tools_scoped_import_clear_upload_tracking($job);
+
     $job_dir = (string) ($job['job_dir'] ?? '');
     if ($job_dir !== '') {
         ll_tools_import_job_delete_path($job_dir);
     }
-
-    ll_tools_import_job_clear_active_id((string) ($job['id'] ?? ''));
 
     return $job;
 }
@@ -12299,7 +12347,10 @@ function ll_tools_import_job_process(array $job) {
             }
 
             if ($checkpoint_items) {
-                ll_tools_import_job_checkpoint_word_image_item($job);
+                $checkpoint = ll_tools_import_job_checkpoint_word_image_item($job);
+                if (is_wp_error($checkpoint)) {
+                    return $checkpoint;
+                }
             }
 
             $has_more_in_chunk = ($job['word_image_chunk_index'] === $chunk_index)
@@ -12367,6 +12418,7 @@ function ll_tools_import_job_process(array $job) {
                 [
                     'wordset_mode' => isset($job['options']['wordset_mode']) ? $job['options']['wordset_mode'] : 'create_from_export',
                     'target_wordset_id' => isset($job['options']['target_wordset_id']) ? (int) $job['options']['target_wordset_id'] : 0,
+                    'scoped_wordset_id' => (int) ($job['options']['scoped_wordset_id'] ?? 0),
                     'wordset_map' => isset($job['wordset_map']) && is_array($job['wordset_map']) ? $job['wordset_map'] : [],
                     'word_image_slug_to_id' => isset($job['word_image_slug_to_id']) && is_array($job['word_image_slug_to_id']) ? $job['word_image_slug_to_id'] : [],
                 ],
@@ -12403,7 +12455,8 @@ function ll_tools_import_job_process(array $job) {
                 isset($job['word_state']) && is_array($job['word_state']) ? $job['word_state'] : ll_tools_import_default_word_import_state(),
                 isset($job['category_map']) && is_array($job['category_map']) ? $job['category_map'] : [],
                 $result,
-                $finalizeCategories
+                $finalizeCategories,
+                !empty($job['options']['scoped_wordset_id']) ? (int) $job['options']['scoped_wordset_id'] : 0
             );
             $job['result'] = $result;
             $job['finalize_step'] = 1;
@@ -12439,13 +12492,79 @@ function ll_tools_import_job_process_with_lock(array $job) {
     }
 
     try {
-        return ll_tools_import_job_process($job);
+        $job = ll_tools_mutation_job_read_option(ll_tools_import_job_get_option_key($job_id));
+        if (is_wp_error($job)) {
+            return $job;
+        }
+        if (!is_array($job) || !ll_tools_import_job_current_user_can_access($job)) {
+            return new WP_Error('ll_tools_import_job_not_found', __('The requested import job could not be found.', 'll-tools-text-domain'), ['status' => 404]);
+        }
+        $scoped_wordset_id = (int) ($job['options']['scoped_wordset_id'] ?? 0);
+        if ($scoped_wordset_id > 0 && ll_tools_scoped_import_wordset_id((int) ($job['user_id'] ?? 0)) !== $scoped_wordset_id) {
+            return new WP_Error('ll_tools_rest_import_target_forbidden', __('The private word set import grant is no longer active.', 'll-tools-text-domain'), ['status' => 403]);
+        }
+        if (!empty($job['pending_step'])) {
+            return ll_tools_mutation_job_recovery_error();
+        }
+        if ((string) ($job['status'] ?? '') === 'completed') {
+            return $job;
+        }
+        $job['status'] = 'running';
+        $job['error_message'] = '';
+        $job['pending_step'] = $lock['owner'];
+        $job = ll_tools_import_job_save($job_id, $job);
+        if (is_wp_error($job)) {
+            return $job;
+        }
+        $processed = ll_tools_import_job_process($job);
+        if (is_wp_error($processed)) {
+            if ($processed->get_error_code() === 'll_tools_mutation_job_storage_failed' || $processed->get_error_code() === 'll_tools_mutation_job_lock_lost') {
+                return $processed;
+            }
+            $fresh = ll_tools_mutation_job_read_option(ll_tools_import_job_get_option_key($job_id));
+            if (is_wp_error($fresh) || !is_array($fresh)) {
+                return ll_tools_mutation_job_recovery_error();
+            }
+            $paused = ll_tools_import_job_pause($fresh, $processed->get_error_message());
+            unset($paused['pending_step']);
+            $saved = ll_tools_import_job_save($job_id, $paused);
+            if (is_wp_error($saved)) {
+                return $saved;
+            }
+            return new WP_Error('ll_tools_import_job_process_failed', $processed->get_error_message(), ['status' => 500, 'job' => ll_tools_import_job_get_snapshot($saved)]);
+        }
+        unset($processed['pending_step']);
+        $saved = ll_tools_import_job_save($job_id, $processed);
+        if (!is_wp_error($saved) && (string) ($saved['status'] ?? '') === 'completed') {
+            ll_tools_import_job_clear_active_id($job_id);
+        }
+        return $saved;
+    } catch (Throwable $error) {
+        // Preserve the durable marker; side effects after the last checkpoint
+        // are uncertain and must not be replayed automatically.
+        return ll_tools_mutation_job_recovery_error();
     } finally {
         ll_tools_import_job_process_lock_release($job_id, (string) ($lock['owner'] ?? ''));
     }
 }
 
-function ll_tools_import_job_create_from_request(array $request) {
+function ll_tools_import_job_create_from_request(array $request, int $scoped_wordset_id = 0) {
+    $lease = ll_tools_mutation_job_acquire('bundle-import', 'start');
+    if (is_wp_error($lease)) {
+        return $lease;
+    }
+    try {
+        $conflict = ll_tools_import_job_get_start_conflict();
+        if (is_wp_error($conflict)) {
+            return new WP_Error('ll_tools_rest_import_job_active', $conflict->get_error_message(), ['status' => 409]);
+        }
+        return ll_tools_import_job_create_owned($request, $scoped_wordset_id);
+    } finally {
+        ll_tools_mutation_job_release($lease);
+    }
+}
+
+function ll_tools_import_job_create_owned(array $request, int $scoped_wordset_id) {
     if (!class_exists('ZipArchive')) {
         return new WP_Error('ll_tools_import_zip_missing', __('ZipArchive is not available on this server.', 'll-tools-text-domain'));
     }
@@ -12453,13 +12572,31 @@ function ll_tools_import_job_create_from_request(array $request) {
     require_once ABSPATH . 'wp-admin/includes/file.php';
     require_once ABSPATH . 'wp-admin/includes/image.php';
 
-    $source = ll_tools_import_job_resolve_source_from_request($request);
+    $source = ll_tools_import_job_resolve_source_from_request($request, $scoped_wordset_id);
     if (is_wp_error($source)) {
         return $source;
     }
 
+    $options = array_merge((array) ($source['preview_defaults'] ?? []), ll_tools_parse_import_options($request));
+    if ($scoped_wordset_id > 0) {
+        if (ll_tools_scoped_import_wordset_id(get_current_user_id()) !== $scoped_wordset_id) {
+            return new WP_Error('ll_tools_rest_import_target_forbidden', __('The private word set import grant is no longer active.', 'll-tools-text-domain'), ['status' => 403]);
+        }
+        $validation = ll_tools_scoped_import_validate_zip((string) $source['zip_path']);
+        if (is_wp_error($validation)) {
+            return $validation;
+        }
+        $options = ['wordset_mode' => 'assign_existing', 'target_wordset_id' => $scoped_wordset_id, 'scoped_wordset_id' => $scoped_wordset_id];
+    }
+
     $job_id = ll_tools_import_job_generate_id();
-    $job_dir = ll_tools_import_job_get_dir($job_id);
+    $private_dir = $scoped_wordset_id > 0 ? ll_tools_static_cache_private_dir('scoped-imports') : '';
+    if ($scoped_wordset_id > 0 && $private_dir === '') {
+        return new WP_Error('ll_tools_rest_import_storage_unavailable', __('Private import storage is unavailable.', 'll-tools-text-domain'), ['status' => 503]);
+    }
+    $job_dir = $scoped_wordset_id > 0
+        ? trailingslashit($private_dir) . 'job-' . sanitize_file_name($job_id)
+        : ll_tools_import_job_get_dir($job_id);
     $extract_dir = trailingslashit($job_dir) . 'extract';
     if (!wp_mkdir_p($extract_dir)) {
         return new WP_Error('ll_tools_import_job_extract_dir_failed', __('Could not create the import extraction directory.', 'll-tools-text-domain'));
@@ -12505,10 +12642,7 @@ function ll_tools_import_job_create_from_request(array $request) {
         'source_zip' => (string) ($source['history_source_zip'] ?? basename((string) $source['zip_path'])),
         'job_dir' => $job_dir,
         'extract_dir' => $extract_dir,
-        'options' => array_merge(
-            isset($source['preview_defaults']) && is_array($source['preview_defaults']) ? $source['preview_defaults'] : [],
-            ll_tools_parse_import_options($request)
-        ),
+        'options' => $options,
         'extract_index' => 0,
         'extract_total' => (int) ($manifest['entry_count'] ?? 0),
         'payload_prepared' => false,
@@ -12535,10 +12669,13 @@ function ll_tools_import_job_create_from_request(array $request) {
         'error_message' => '',
     ];
 
+    $saved = ll_tools_import_job_save($job_id, $job);
+    if (is_wp_error($saved)) {
+        return $saved;
+    }
     ll_tools_import_job_set_active_id($job_id);
     ll_tools_import_job_set_last_id($job_id, $user_id);
-
-    return ll_tools_import_job_save($job_id, $job);
+    return $saved;
 }
 
 function ll_tools_import_job_get_start_conflict() {
@@ -12612,51 +12749,23 @@ function ll_tools_ajax_import_process_job(): void {
     if (!ll_tools_current_user_can_export_import()) {
         wp_send_json_error(['message' => __('You do not have permission to process LL Tools imports.', 'll-tools-text-domain')], 403);
     }
-
     check_ajax_referer('ll_tools_import_job_ajax', 'nonce');
-
     $job_id = isset($_POST['job_id']) ? sanitize_text_field(wp_unslash((string) $_POST['job_id'])) : '';
     $job = ll_tools_import_job_get($job_id);
     if (!is_array($job) || !ll_tools_import_job_current_user_can_access($job)) {
         wp_send_json_error(['message' => __('The requested import job could not be found.', 'll-tools-text-domain')], 404);
     }
-
-    $status = sanitize_key((string) ($job['status'] ?? 'running'));
-    if ($status === 'completed') {
-        wp_send_json_success(['job' => ll_tools_import_job_get_snapshot($job)]);
-    }
-
-    if ($status === 'paused') {
-        $job['status'] = 'running';
-        $job['error_message'] = '';
-    }
-
-    $processed_job = ll_tools_import_job_process_with_lock($job);
-    if (is_wp_error($processed_job)) {
-        if (ll_tools_import_job_is_process_lock_error($processed_job)) {
-            $error_data = $processed_job->get_error_data();
-            $error_data = is_array($error_data) ? $error_data : [];
-            wp_send_json_error([
-                'message' => $processed_job->get_error_message(),
-                'job' => ll_tools_import_job_get_snapshot($job),
-                'locked' => true,
-                'retry_after_seconds' => (float) ($error_data['retry_after_seconds'] ?? 1.0),
-            ], 429);
-        }
-
-        $job = ll_tools_import_job_pause($job, $processed_job->get_error_message());
-        $job = ll_tools_import_job_save($job_id, $job);
-
+    $processed = ll_tools_import_job_process_with_lock($job);
+    if (is_wp_error($processed)) {
+        $data = (array) $processed->get_error_data();
+        $fresh = ll_tools_mutation_job_read_option(ll_tools_import_job_get_option_key($job_id));
         wp_send_json_error([
-            'message' => $processed_job->get_error_message(),
-            'job' => ll_tools_import_job_get_snapshot($job),
-        ], 500);
+            'message' => $processed->get_error_message(),
+            'code' => $processed->get_error_code(),
+            'job' => is_array($fresh) ? ll_tools_import_job_get_snapshot($fresh) : null,
+        ] + $data, (int) ($data['status'] ?? 500));
     }
-
-    $saved_job = ll_tools_import_job_save($job_id, $processed_job);
-    wp_send_json_success([
-        'job' => ll_tools_import_job_get_snapshot($saved_job),
-    ]);
+    wp_send_json_success(['job' => ll_tools_import_job_get_snapshot($processed)]);
 }
 
 function ll_tools_ajax_import_discard_job(): void {
@@ -12674,10 +12783,12 @@ function ll_tools_ajax_import_discard_job(): void {
 
     $discarded = ll_tools_import_job_discard($job);
     if (is_wp_error($discarded)) {
+        $fresh = ll_tools_mutation_job_read_option(ll_tools_import_job_get_option_key($job_id));
+        $error_data = (array) $discarded->get_error_data();
         wp_send_json_error([
             'message' => $discarded->get_error_message(),
-            'job' => ll_tools_import_job_get_snapshot($job),
-        ], 409);
+            'job' => is_array($fresh) ? ll_tools_import_job_get_snapshot($fresh) : null,
+        ] + $error_data, (int) ($error_data['status'] ?? 409));
     }
 
     wp_send_json_success($discarded);
@@ -13505,7 +13616,7 @@ function ll_tools_export_collect_word_audio_payload($word_id, array &$attachment
             'slug'             => (string) $audio_post->post_name,
             'title'            => (string) $audio_post->post_title,
             'status'           => (string) $audio_post->post_status,
-            'meta'             => ll_tools_prepare_meta_for_export(get_post_meta($audio_post->ID), ['audio_file_path']),
+            'meta'             => ll_tools_prepare_meta_for_export(get_post_meta($audio_post->ID), ['audio_file_path', '_ll_audio_processor_save_intent']),
             'recording_types'  => ll_tools_export_collect_post_term_slugs($audio_post->ID, 'recording_type'),
             'audio_file'       => $audio_file,
         ];
@@ -13608,7 +13719,7 @@ function ll_tools_prepare_meta_for_export($raw_meta, array $extra_skip_keys = []
     )));
 
     foreach ((array) $raw_meta as $key => $values) {
-        if (in_array($key, $skip_keys, true)) {
+        if (in_array($key, $skip_keys, true) || ll_tools_wordset_level_is_availability_meta($key)) {
             continue;
         }
         $clean_values = [];
@@ -14909,6 +15020,7 @@ function ll_tools_export_append_stt_metadata_files(array $job, array $metadata_r
         return new WP_Error('ll_tools_stt_export_metadata_path_missing', __('Could not prepare STT export metadata files.', 'll-tools-text-domain'));
     }
 
+    clearstatcache(true, $csv_path);
     $csv_is_empty = !is_file($csv_path) || (int) @filesize($csv_path) === 0;
     $csv_handle = @fopen($csv_path, 'ab');
     $jsonl_handle = @fopen($jsonl_path, 'ab');
@@ -14923,7 +15035,7 @@ function ll_tools_export_append_stt_metadata_files(array $job, array $metadata_r
     }
 
     $header = ll_tools_export_get_stt_csv_header();
-    if ($csv_is_empty && fputcsv($csv_handle, $header, ',', '"', '\\') === false) {
+    if ($csv_is_empty && !ll_tools_export_write_csv_record($csv_handle, $header)) {
         fclose($csv_handle);
         fclose($jsonl_handle);
         return new WP_Error('ll_tools_stt_export_csv_failed', __('Could not write STT export metadata.csv.', 'll-tools-text-domain'));
@@ -14933,15 +15045,19 @@ function ll_tools_export_append_stt_metadata_files(array $job, array $metadata_r
         $json_line = (string) ($metadata['json_line'] ?? '');
         if (empty($csv_row)
             || $json_line === ''
-            || fputcsv($csv_handle, ll_tools_export_prepare_csv_row_for_output($header, $csv_row), ',', '"', '\\') === false
-            || fwrite($jsonl_handle, $json_line . "\n") === false) {
+            || !ll_tools_export_write_csv_record($csv_handle, ll_tools_export_prepare_csv_row_for_output($header, $csv_row))
+            || !ll_tools_export_write_all($jsonl_handle, $json_line . "\n")) {
             fclose($csv_handle);
             fclose($jsonl_handle);
             return new WP_Error('ll_tools_stt_export_metadata_write_failed', __('Could not write STT export metadata files.', 'll-tools-text-domain'));
         }
     }
+    $flushed = fflush($csv_handle) && fflush($jsonl_handle);
     fclose($csv_handle);
     fclose($jsonl_handle);
+    if (!$flushed) {
+        return new WP_Error('ll_tools_stt_export_metadata_write_failed', __('Could not write STT export metadata files.', 'll-tools-text-domain'));
+    }
     return true;
 }
 
@@ -14950,22 +15066,19 @@ function ll_tools_export_run_stt_training_job(array $job) {
     if ($token === '') {
         return new WP_Error('ll_tools_stt_export_missing_token', __('Export batch token is missing.', 'll-tools-text-domain'));
     }
-    $lock_key = 'll_tools_stt_export_lock_' . $token;
-    if (get_transient($lock_key)) {
-        return new WP_Error('ll_tools_stt_export_busy', __('This STT export batch is already running.', 'll-tools-text-domain'));
-    }
-    set_transient($lock_key, 1, 5 * MINUTE_IN_SECONDS);
-    try {
-        return ll_tools_export_run_stt_training_job_unlocked($job);
-    } finally {
-        delete_transient($lock_key);
-    }
+    // Compatibility callers may hold a snapshot from before another batch.
+    // Reload under the same file lease used by the normal token entry point.
+    return ll_tools_export_run_batch_job($token);
 }
 
 function ll_tools_export_run_stt_training_job_unlocked(array $job) {
+    global $wpdb;
+
     $wordset_id = (int) ($job['wordset_id'] ?? 0);
     $text_field = (string) ($job['text_field'] ?? 'recording_text');
+    $wpdb->last_error = '';
     $wordset = $wordset_id > 0 ? get_term($wordset_id, 'wordset') : null;
+    if ($wpdb->last_error !== '' || is_wp_error($wordset)) { return ll_tools_export_source_read_error(); }
     if (!($wordset instanceof WP_Term) || is_wp_error($wordset)) {
         return ll_tools_export_abort_batch_job(
             $job,
@@ -14975,12 +15088,14 @@ function ll_tools_export_run_stt_training_job_unlocked(array $job) {
     }
 
     $batch_size = ll_tools_export_stt_job_batch_size();
+    $wpdb->last_error = '';
     $rows = ll_tools_export_get_stt_candidate_page($wordset_id, [
         'started' => !empty($job['cursor_started']),
         'title' => (string) ($job['cursor_title'] ?? ''),
         'word_id' => (int) ($job['cursor_word_id'] ?? 0),
         'recording_id' => (int) ($job['cursor_recording_id'] ?? 0),
     ], $batch_size);
+    if ($wpdb->last_error !== '') { return ll_tools_export_source_read_error(); }
     $has_more = count($rows) > $batch_size;
     $batch_rows = array_slice($rows, 0, $batch_size);
 
@@ -14990,55 +15105,60 @@ function ll_tools_export_run_stt_training_job_unlocked(array $job) {
     $recording_ids = array_values(array_unique(array_filter(array_map(static function (array $row): int {
         return (int) ($row['recording_id'] ?? 0);
     }, $batch_rows))));
-    if (!empty($word_ids) || !empty($recording_ids)) {
-        update_meta_cache('post', array_merge($word_ids, $recording_ids));
-    }
-    if (!empty($word_ids)) {
-        update_object_term_cache($word_ids, 'words');
-    }
-    if (!empty($recording_ids)) {
-        update_object_term_cache($recording_ids, 'word_audio');
-    }
+    $source = ll_tools_export_with_complete_source_reads(static function () use ($word_ids, $recording_ids, $batch_rows, $wordset_id, $text_field, $job) {
+        if (!empty($word_ids) || !empty($recording_ids)) {
+            update_meta_cache('post', array_merge($word_ids, $recording_ids));
+        }
+        if (!empty($word_ids)) {
+            update_object_term_cache($word_ids, 'words');
+        }
+        if (!empty($recording_ids)) {
+            update_object_term_cache($recording_ids, 'word_audio');
+        }
 
-    $entries = [];
-    $metadata_rows = [];
-    $batch_bytes = 0;
-    foreach ($batch_rows as $row) {
-        $entry = ll_tools_export_build_stt_training_entry(
-            $wordset_id,
-            (int) ($row['word_id'] ?? 0),
-            (int) ($row['recording_id'] ?? 0),
-            $text_field,
-            !empty($job['reviewed_only'])
-        );
-        if (!is_array($entry)) {
-            continue;
-        }
-        $metadata = ll_tools_export_format_stt_metadata_entry($entry, $text_field, $wordset_id);
-        if (is_wp_error($metadata)) {
-            return ll_tools_export_abort_batch_job($job, $metadata->get_error_code(), $metadata->get_error_message());
-        }
-        $source_path = (string) ($entry['source_path'] ?? '');
-        if ($source_path === '' || !is_file($source_path)) {
-            return ll_tools_export_abort_batch_job(
-                $job,
-                'll_tools_stt_export_audio_missing',
-                __('Could not add one or more audio files to the STT export zip.', 'll-tools-text-domain')
+        $entries = [];
+        $metadata_rows = [];
+        $batch_bytes = 0;
+        foreach ($batch_rows as $row) {
+            $entry = ll_tools_export_build_stt_training_entry(
+                $wordset_id,
+                (int) ($row['word_id'] ?? 0),
+                (int) ($row['recording_id'] ?? 0),
+                $text_field,
+                !empty($job['reviewed_only'])
             );
+            if (!is_array($entry)) {
+                continue;
+            }
+            $metadata = ll_tools_export_format_stt_metadata_entry($entry, $text_field, $wordset_id);
+            if (is_wp_error($metadata)) {
+                return $metadata;
+            }
+            $source_path = (string) ($entry['source_path'] ?? '');
+            if ($source_path === '' || !is_file($source_path)) {
+                return new WP_Error(
+                    'll_tools_stt_export_audio_missing',
+                    __('Could not add one or more audio files to the STT export zip.', 'll-tools-text-domain')
+                );
+            }
+            $file_size = @filesize($source_path);
+            $batch_bytes += $file_size !== false ? max(0, (int) $file_size) : 0;
+            $entries[] = $entry;
+            $metadata_rows[] = $metadata;
         }
-        $file_size = @filesize($source_path);
-        $batch_bytes += $file_size !== false ? max(0, (int) $file_size) : 0;
-        $entries[] = $entry;
-        $metadata_rows[] = $metadata;
+        return ['entries' => $entries, 'metadata_rows' => $metadata_rows, 'batch_bytes' => $batch_bytes];
+    });
+    if (is_wp_error($source)) {
+        if ($source->get_error_code() === 'll_tools_export_source_unavailable') { return $source; }
+        return ll_tools_export_abort_batch_job($job, $source->get_error_code(), $source->get_error_message());
     }
+    $entries = $source['entries'];
+    $metadata_rows = $source['metadata_rows'];
+    $batch_bytes = $source['batch_bytes'];
 
     if (!empty($entries)) {
         $zip = new ZipArchive();
-        $open_flags = ZipArchive::CREATE;
-        if (!is_file((string) $job['zip_path'])) {
-            $open_flags |= ZipArchive::OVERWRITE;
-        }
-        if ($zip->open((string) $job['zip_path'], $open_flags) !== true) {
+        if (!ll_tools_export_open_batch_zip($zip, $job, (int) ($job['sample_count'] ?? 0))) {
             return ll_tools_export_abort_batch_job(
                 $job,
                 'll_tools_stt_export_zip_open_failed',
@@ -15101,15 +15221,14 @@ function ll_tools_export_run_stt_training_job_unlocked(array $job) {
     $csv_path = (string) ($job['csv_path'] ?? '');
     $jsonl_path = (string) ($job['jsonl_path'] ?? '');
     $zip = new ZipArchive();
-    if ($zip->open((string) $job['zip_path'], ZipArchive::CREATE) !== true
-        || !is_file($csv_path)
-        || !is_file($jsonl_path)
-        || !$zip->addFile($csv_path, 'metadata.csv')
-        || !$zip->addFile($jsonl_path, 'metadata.jsonl')
-        || !$zip->close()) {
-        if ($zip instanceof ZipArchive) {
-            @$zip->close();
-        }
+    $finalized = false;
+    if (ll_tools_export_open_batch_zip($zip, $job, (int) $job['sample_count'])) {
+        $finalized = is_file($csv_path) && is_file($jsonl_path)
+            && $zip->addFile($csv_path, 'metadata.csv') && $zip->addFile($jsonl_path, 'metadata.jsonl')
+            && $zip->numFiles === 2 + (int) $job['sample_count'];
+        $finalized = $zip->close() && $finalized;
+    }
+    if (!$finalized) {
         return ll_tools_export_abort_batch_job(
             $job,
             'll_tools_stt_export_metadata_finalize_failed',
@@ -16207,6 +16326,75 @@ function ll_tools_import_should_use_wordset_owned_import_targets(array $options)
     );
 }
 
+function ll_tools_import_scoped_target_collision(): WP_Error {
+    return new WP_Error('ll_tools_rest_import_target_collision', __('A bundle item matches content outside the assigned private word set.', 'll-tools-text-domain'));
+}
+
+function ll_tools_import_scoped_word_matches(WP_Post $post, int $wordset_id): bool {
+    $wordsets = wp_get_object_terms($post->ID, 'wordset', ['fields' => 'ids']);
+    return $post->post_type === 'words' && !is_wp_error($wordsets)
+        && array_map('intval', $wordsets) === [$wordset_id];
+}
+
+function ll_tools_import_scoped_image_matches(WP_Post $post, int $wordset_id): bool {
+    $owners = get_post_meta($post->ID, LL_TOOLS_WORD_IMAGE_WORDSET_OWNER_META_KEY, false);
+    return $post->post_type === 'word_images' && count($owners) === 1 && (string) $owners[0] === (string) $wordset_id;
+}
+
+function ll_tools_import_scoped_category_matches(WP_Term $term, int $wordset_id): bool {
+    global $wpdb;
+
+    $complete = false;
+    if (ll_tools_get_category_wordset_owner_id($term, $complete) !== $wordset_id || !$complete) {
+        return false;
+    }
+    // An ownership marker alone does not make old shared category relationships safe to edit.
+    $foreign = $wpdb->get_var($wpdb->prepare(
+        "SELECT 1 FROM {$wpdb->term_relationships} AS category_rel
+        JOIN {$wpdb->posts} AS word ON word.ID = category_rel.object_id AND word.post_type = 'words'
+        WHERE category_rel.term_taxonomy_id = %d AND (
+            NOT EXISTS (SELECT 1 FROM {$wpdb->term_relationships} AS rel
+                JOIN {$wpdb->term_taxonomy} AS tt ON tt.term_taxonomy_id = rel.term_taxonomy_id AND tt.taxonomy = 'wordset'
+                WHERE rel.object_id = word.ID AND tt.term_id = %d)
+            OR EXISTS (SELECT 1 FROM {$wpdb->term_relationships} AS rel
+                JOIN {$wpdb->term_taxonomy} AS tt ON tt.term_taxonomy_id = rel.term_taxonomy_id AND tt.taxonomy = 'wordset'
+                WHERE rel.object_id = word.ID AND tt.term_id <> %d)
+        ) LIMIT 1",
+        (int) $term->term_taxonomy_id,
+        $wordset_id,
+        $wordset_id
+    ));
+    return $foreign === null && $wpdb->last_error === '';
+}
+
+function ll_tools_import_prepare_scoped_payload(array $payload, int $wordset_id, string $extract_dir) {
+    $payload = ll_tools_scoped_import_sanitize_payload($payload, $wordset_id, $extract_dir);
+    if (is_wp_error($payload)) {
+        return $payload;
+    }
+    foreach ($payload['words'] as $item) {
+        $existing = get_page_by_path($item['slug'], OBJECT, 'words');
+        if ($existing instanceof WP_Post && !ll_tools_import_scoped_word_matches($existing, $wordset_id)) {
+            return ll_tools_import_scoped_target_collision();
+        }
+    }
+    foreach ($payload['word_images'] as $item) {
+        $slug = ll_tools_import_build_owned_word_image_slug($item['slug'], $wordset_id);
+        $existing = get_page_by_path($slug, OBJECT, 'word_images');
+        if ($existing instanceof WP_Post && !ll_tools_import_scoped_image_matches($existing, $wordset_id)) {
+            return ll_tools_import_scoped_target_collision();
+        }
+    }
+    foreach ($payload['categories'] as $item) {
+        $slug = ll_tools_import_build_owned_category_slug($item['slug'], $wordset_id);
+        $existing = get_term_by('slug', $slug, 'word-category');
+        if ($existing instanceof WP_Term && !ll_tools_import_scoped_category_matches($existing, $wordset_id)) {
+            return ll_tools_import_scoped_target_collision();
+        }
+    }
+    return $payload;
+}
+
 function ll_tools_import_build_owned_category_slug(string $slug, int $wordset_id): string {
     $slug = sanitize_title($slug);
     $wordset_id = (int) $wordset_id;
@@ -16463,6 +16651,13 @@ function ll_tools_import_apply_category_details_chunk(array $categories, array $
         $slug = isset($cat['slug']) ? sanitize_title((string) $cat['slug']) : '';
         if ($slug === '' || !isset($slug_to_term_id[$slug])) {
             continue;
+        }
+
+        if (!empty($options['scoped_wordset_id'])) {
+            $term = get_term((int) $slug_to_term_id[$slug], 'word-category');
+            if (!$term instanceof WP_Term || !ll_tools_import_scoped_category_matches($term, $target_wordset_id)) {
+                return ll_tools_import_scoped_target_collision();
+            }
         }
 
         $update_args = [
@@ -16783,6 +16978,7 @@ function ll_tools_import_apply_category_details_chunk(array $categories, array $
 function ll_tools_import_upsert_word_images_chunk(array $items, $extract_dir, array $slug_to_term_id, array &$word_image_slug_to_id, array &$result, array $options = []): void {
     $use_owned_targets = ll_tools_import_should_use_wordset_owned_import_targets($options);
     $target_wordset_id = isset($options['target_wordset_id']) ? (int) $options['target_wordset_id'] : 0;
+    $scoped = !empty($options['scoped_wordset_id']);
 
     foreach ($items as $item) {
         if (!is_array($item)) {
@@ -16800,12 +16996,25 @@ function ll_tools_import_upsert_word_images_chunk(array $items, $extract_dir, ar
         }
 
         $existing = get_page_by_path($image_slug, OBJECT, 'word_images');
+        if ($scoped && $existing instanceof WP_Post) {
+            if (!ll_tools_import_scoped_image_matches($existing, $target_wordset_id)) {
+                $result['errors'][] = ll_tools_import_scoped_target_collision()->get_error_message();
+            } else {
+                // An existing image may still be linked to a word outside this set. Reuse it without changing it.
+                $word_image_slug_to_id[$slug] = (int) $existing->ID;
+            }
+            continue;
+        }
         $postarr = [
             'post_title' => isset($item['title']) ? (string) $item['title'] : '',
             'post_status' => ll_tools_sanitize_import_post_status($item['status'] ?? 'publish', 'publish'),
             'post_type' => 'word_images',
             'post_name' => $image_slug,
         ];
+        $requested_status = $postarr['post_status'];
+        if ($scoped) {
+            $postarr['post_status'] = 'draft';
+        }
 
         if ($existing) {
             $postarr['ID'] = $existing->ID;
@@ -16838,14 +17047,30 @@ function ll_tools_import_upsert_word_images_chunk(array $items, $extract_dir, ar
             }
         }
         $term_ids = array_values(array_unique(array_filter(array_map('intval', $term_ids))));
+        $assignment = [];
         if (!empty($term_ids)) {
-            wp_set_object_terms((int) $post_id, $term_ids, 'word-category', false);
+            $assignment = wp_set_object_terms((int) $post_id, $term_ids, 'word-category', false);
+        }
+        if ($scoped) {
+            ll_tools_set_word_image_wordset_owner((int) $post_id, $target_wordset_id, (int) $post_id);
+            $post = get_post((int) $post_id);
+            if ($term_ids === [] || is_wp_error($assignment) || !$post instanceof WP_Post || !ll_tools_import_scoped_image_matches($post, $target_wordset_id)) {
+                $result['errors'][] = __('Could not verify the imported image’s private word set assignment.', 'll-tools-text-domain');
+                continue;
+            }
         }
 
         ll_tools_import_replace_post_meta_values((int) $post_id, isset($item['meta']) && is_array($item['meta']) ? $item['meta'] : [], 'word_images');
         ll_tools_import_apply_featured_image((int) $post_id, isset($item['featured_image']) ? (array) $item['featured_image'] : [], $extract_dir, $slug, $result, 'word_image', $is_new_word_image);
-        if ($use_owned_targets && $target_wordset_id > 0 && function_exists('ll_tools_set_word_image_wordset_owner')) {
+        if (!$scoped && $use_owned_targets && $target_wordset_id > 0 && function_exists('ll_tools_set_word_image_wordset_owner')) {
             ll_tools_set_word_image_wordset_owner((int) $post_id, $target_wordset_id, $is_new_word_image ? (int) $post_id : 0);
+        }
+        if ($scoped && $requested_status !== 'draft') {
+            $published = wp_update_post(['ID' => (int) $post_id, 'post_status' => $requested_status], true);
+            if (is_wp_error($published)) {
+                $result['errors'][] = $published->get_error_message();
+                continue;
+            }
         }
         $word_image_slug_to_id[$slug] = (int) $post_id;
     }
@@ -16987,7 +17212,7 @@ function ll_tools_sanitize_import_post_status($status, $fallback = 'draft') {
 function ll_tools_import_should_replace_post_meta_key(string $key, string $post_type = ''): bool {
     $key = trim($key);
     $post_type = sanitize_key($post_type);
-    if ($key === '') {
+    if ($key === '' || $key === '_ll_audio_processor_save_intent' || ll_tools_wordset_level_is_availability_meta($key)) {
         return false;
     }
 
@@ -17054,7 +17279,7 @@ function ll_tools_import_should_replace_post_meta_key(string $key, string $post_
 function ll_tools_import_should_replace_term_meta_key(string $key, string $taxonomy = ''): bool {
     $key = trim($key);
     $taxonomy = sanitize_key($taxonomy);
-    if ($key === '') {
+    if ($key === '' || ll_tools_wordset_level_is_availability_meta($key)) {
         return false;
     }
 
@@ -17090,7 +17315,12 @@ function ll_tools_import_should_replace_term_meta_key(string $key, string $taxon
     return (bool) apply_filters('ll_tools_import_allow_term_meta_key', false, $key, $taxonomy);
 }
 
-function ll_tools_import_replace_post_meta_values(int $post_id, array $meta, string $post_type = ''): void {
+function ll_tools_import_replace_post_meta_values(int $post_id, array $meta, string $post_type = '') {
+    if (get_post_type($post_id) !== 'word_audio') { ll_tools_import_replace_post_meta_values_unlocked($post_id, $meta, $post_type); return; }
+    return ll_tools_recording_write_run((int) $post_id, static fn() => ll_tools_import_replace_post_meta_values_unlocked($post_id, $meta, $post_type));
+}
+
+function ll_tools_import_replace_post_meta_values_unlocked(int $post_id, array $meta, string $post_type = ''): void {
     if ($post_id <= 0 || empty($meta)) {
         return;
     }
@@ -17129,9 +17359,9 @@ function ll_tools_import_replace_post_meta_values(int $post_id, array $meta, str
             continue;
         }
 
-        delete_post_meta($post_id, $key);
+        ll_tools_recording_delete_post_meta($post_id, $key);
         foreach ($decoded_values as $decoded_value) {
-            add_post_meta($post_id, $key, $decoded_value);
+            ll_tools_recording_add_post_meta($post_id, $key, $decoded_value);
         }
     }
 
@@ -17205,6 +17435,17 @@ function ll_tools_import_normalize_shared_word_category_meta_values(array $value
                 return $invalid();
             }
             $normalized['ll_quiz_prompt_type'] = [$value];
+        }
+    }
+
+    if (array_key_exists('ll_quiz_question_limit', $single_values)) {
+        $values = $single_values['ll_quiz_question_limit'];
+        if ($values === []) {
+            $normalized['ll_quiz_question_limit'] = [];
+        } else {
+            $limit = ll_tools_validate_quiz_question_limit(reset($values));
+            if (is_wp_error($limit)) { return $invalid(); }
+            $normalized['ll_quiz_question_limit'] = [(string) $limit];
         }
     }
 
@@ -17364,6 +17605,7 @@ function ll_tools_import_normalize_shared_word_category_meta_values(array $value
  */
 function ll_tools_import_prepare_term_meta_replacement(array $meta, string $taxonomy = '') {
     $sharedCategoryKeys = [
+        'll_quiz_question_limit',
         'll_quiz_prompt_type',
         'll_quiz_option_type',
         'use_word_titles_for_audio',
@@ -17851,6 +18093,7 @@ function ll_tools_import_upsert_words_chunk(
         : [];
     $mode = isset($options['wordset_mode']) ? sanitize_key((string) $options['wordset_mode']) : 'create_from_export';
     $target_wordset_id = isset($options['target_wordset_id']) ? (int) $options['target_wordset_id'] : 0;
+    $scoped = !empty($options['scoped_wordset_id']);
     $touched_category_ids = [];
     $touched_word_ids = [];
     $mark_touched_category_ids = static function (array $category_ids) use (&$touched_category_ids): void {
@@ -17894,6 +18137,10 @@ function ll_tools_import_upsert_words_chunk(
         }
 
         $existing = get_page_by_path($slug, OBJECT, 'words');
+        if ($scoped && $existing instanceof WP_Post && !ll_tools_import_scoped_word_matches($existing, $target_wordset_id)) {
+            $result['errors'][] = ll_tools_import_scoped_target_collision()->get_error_message();
+            continue;
+        }
         $postarr = [
             'post_title' => isset($item['title']) ? (string) $item['title'] : '',
             'post_content' => isset($item['content']) ? (string) $item['content'] : '',
@@ -17902,6 +18149,11 @@ function ll_tools_import_upsert_words_chunk(
             'post_type' => 'words',
             'post_name' => $slug,
         ];
+        $requested_status = $postarr['post_status'];
+        if ($scoped) {
+            // A new published post must never exist before its private membership is durable.
+            $postarr['post_status'] = $existing instanceof WP_Post ? $existing->post_status : 'draft';
+        }
 
         if ($existing) {
             $postarr['ID'] = (int) $existing->ID;
@@ -17966,17 +18218,24 @@ function ll_tools_import_upsert_words_chunk(
         }
         $wordset_ids = array_values(array_unique(array_filter(array_map('intval', $wordset_ids))));
         if (!empty($wordset_ids)) {
-            wp_set_object_terms($word_id, $wordset_ids, 'wordset', false);
+            $assignment = wp_set_object_terms($word_id, $wordset_ids, 'wordset', false);
+            if ($scoped) {
+                $post = get_post($word_id);
+                if (is_wp_error($assignment) || !$post instanceof WP_Post || !ll_tools_import_scoped_word_matches($post, $target_wordset_id)) {
+                    $result['errors'][] = __('Could not verify the imported word’s private word set assignment.', 'll-tools-text-domain');
+                    continue;
+                }
+            }
         } elseif (isset($item['wordsets']) && is_array($item['wordsets'])) {
             wp_set_object_terms($word_id, [], 'wordset', false);
         }
 
-        $language_ids = ll_tools_import_resolve_taxonomy_term_ids_by_slugs((array) ($item['languages'] ?? []), 'language', true, $result['errors']);
+        $language_ids = ll_tools_import_resolve_taxonomy_term_ids_by_slugs((array) ($item['languages'] ?? []), 'language', !$scoped, $result['errors']);
         if (!empty($language_ids) || (isset($item['languages']) && is_array($item['languages']))) {
             wp_set_object_terms($word_id, $language_ids, 'language', false);
         }
 
-        $part_of_speech_ids = ll_tools_import_resolve_taxonomy_term_ids_by_slugs((array) ($item['parts_of_speech'] ?? []), 'part_of_speech', true, $result['errors']);
+        $part_of_speech_ids = ll_tools_import_resolve_taxonomy_term_ids_by_slugs((array) ($item['parts_of_speech'] ?? []), 'part_of_speech', !$scoped, $result['errors']);
         if (!empty($part_of_speech_ids) || (isset($item['parts_of_speech']) && is_array($item['parts_of_speech']))) {
             wp_set_object_terms($word_id, $part_of_speech_ids, 'part_of_speech', false);
         }
@@ -18103,9 +18362,10 @@ function ll_tools_import_upsert_words_chunk(
             }
 
             $audio_post_id = (int) $audio_post_id;
-            ll_tools_import_replace_post_meta_values($audio_post_id, isset($audio_item['meta']) && is_array($audio_item['meta']) ? $audio_item['meta'] : [], 'word_audio');
+            $recording_meta_result = ll_tools_import_replace_post_meta_values($audio_post_id, isset($audio_item['meta']) && is_array($audio_item['meta']) ? $audio_item['meta'] : [], 'word_audio');
+            if (is_wp_error($recording_meta_result)) { $result['errors'][] = $recording_meta_result->get_error_message(); continue; }
 
-            $recording_type_ids = ll_tools_import_resolve_taxonomy_term_ids_by_slugs((array) ($audio_item['recording_types'] ?? []), 'recording_type', true, $result['errors']);
+            $recording_type_ids = ll_tools_import_resolve_taxonomy_term_ids_by_slugs((array) ($audio_item['recording_types'] ?? []), 'recording_type', !$scoped, $result['errors']);
             if (!empty($recording_type_ids)) {
                 wp_set_object_terms($audio_post_id, $recording_type_ids, 'recording_type', false);
             } elseif (isset($audio_item['recording_types']) && is_array($audio_item['recording_types'])) {
@@ -18122,6 +18382,18 @@ function ll_tools_import_upsert_words_chunk(
             );
             $word_state['audio_processed_count'] = max(0, (int) ($word_state['audio_processed_count'] ?? 0)) + 1;
         }
+
+        if ($scoped && $postarr['post_status'] !== $requested_status) {
+            $post = get_post($word_id);
+            if (!$post instanceof WP_Post || !ll_tools_import_scoped_word_matches($post, $target_wordset_id)) {
+                $result['errors'][] = __('Could not verify the imported word’s private word set assignment.', 'll-tools-text-domain');
+                continue;
+            }
+            $published = wp_update_post(['ID' => $word_id, 'post_status' => $requested_status], true);
+            if (is_wp_error($published)) {
+                $result['errors'][] = $published->get_error_message();
+            }
+        }
     }
 
     if (!empty($touched_word_ids)) {
@@ -18137,7 +18409,8 @@ function ll_tools_import_finalize_word_import_state(
     array $word_state,
     array $slug_to_category_term_id,
     array &$result,
-    array $categories = []
+    array $categories = [],
+    int $scoped_wordset_id = 0
 ): void {
     $origin_word_id_to_imported = isset($word_state['origin_word_id_to_imported']) && is_array($word_state['origin_word_id_to_imported'])
         ? $word_state['origin_word_id_to_imported']
@@ -18158,15 +18431,29 @@ function ll_tools_import_finalize_word_import_state(
         ? $word_state['pending_specific_wrong_answers']
         : [];
     if (!empty($pending_specific_wrong_answers)) {
+        $by_category = (array) ($word_state['word_label_index_by_category'] ?? []);
+        $global = (array) ($word_state['word_label_index_global'] ?? []);
+        if ($scoped_wordset_id > 0) {
+            $matches = static function ($word_id) use ($scoped_wordset_id): bool {
+                $post = get_post((int) $word_id);
+                return $post instanceof WP_Post && ll_tools_import_scoped_word_matches($post, $scoped_wordset_id);
+            };
+            $filter_index = static function (array $index) use ($matches): array {
+                foreach ($index as $label => $ids) {
+                    $index[$label] = array_filter((array) $ids, $matches, ARRAY_FILTER_USE_KEY);
+                }
+                return $index;
+            };
+            $pending_specific_wrong_answers = array_filter($pending_specific_wrong_answers, $matches, ARRAY_FILTER_USE_KEY);
+            $global = $filter_index($global);
+            $by_category = array_map($filter_index, $by_category);
+        }
         ll_tools_import_apply_specific_wrong_answers_from_texts(
             $pending_specific_wrong_answers,
-            isset($word_state['word_label_index_by_category']) && is_array($word_state['word_label_index_by_category'])
-                ? $word_state['word_label_index_by_category']
-                : [],
-            isset($word_state['word_label_index_global']) && is_array($word_state['word_label_index_global'])
-                ? $word_state['word_label_index_global']
-                : [],
-            $result
+            $by_category,
+            $global,
+            $result,
+            $scoped_wordset_id > 0
         );
     }
 
@@ -18174,7 +18461,7 @@ function ll_tools_import_finalize_word_import_state(
         ? $word_state['pending_preferred_wrong_image_groups']
         : [];
     if (!empty($pending_preferred_wrong_image_groups)) {
-        ll_tools_import_apply_preferred_wrong_image_groups($pending_preferred_wrong_image_groups, $result);
+        ll_tools_import_apply_preferred_wrong_image_groups($pending_preferred_wrong_image_groups, $result, $scoped_wordset_id > 0);
     }
 }
 
@@ -18238,7 +18525,8 @@ function ll_tools_import_apply_specific_wrong_answers_from_texts(
     array $pending,
     array $word_label_index_by_category,
     array $word_label_index_global,
-    array &$result
+    array &$result,
+    bool $defer_owner_index = false
 ): void {
     if (empty($pending)) {
         return;
@@ -18402,7 +18690,8 @@ function ll_tools_import_apply_specific_wrong_answers_from_texts(
         }
     }
 
-    if (function_exists('ll_tools_rebuild_specific_wrong_answer_owner_map')) {
+    // Metadata hooks already queue the bounded index refresh for scoped jobs.
+    if (!$defer_owner_index && function_exists('ll_tools_rebuild_specific_wrong_answer_owner_map')) {
         ll_tools_rebuild_specific_wrong_answer_owner_map();
     }
 
@@ -18483,7 +18772,7 @@ function ll_tools_import_build_word_option_group_components(array $adjacency): a
  * @param array $result
  * @return void
  */
-function ll_tools_import_apply_preferred_wrong_image_groups(array $pending, array &$result): void {
+function ll_tools_import_apply_preferred_wrong_image_groups(array $pending, array &$result, bool $scoped = false): void {
     if (empty($pending)) {
         return;
     }
@@ -18629,6 +18918,14 @@ function ll_tools_import_apply_preferred_wrong_image_groups(array $pending, arra
             continue;
         }
 
+        $components = ll_tools_import_build_word_option_group_components($scope_graphs[$scope_key] ?? []);
+        if ($scoped) {
+            if (!ll_tools_scoped_import_append_image_groups($wordset_id, $category_id, $components)) {
+                $result['errors'][] = __('Imported image groups could not be saved because the category or its rules changed. Review the current rules before retrying.', 'll-tools-text-domain');
+            }
+            continue;
+        }
+
         $current_rules = ll_tools_get_word_option_rules($wordset_id, $category_id);
         $existing_groups = isset($current_rules['groups']) && is_array($current_rules['groups']) ? $current_rules['groups'] : [];
         $manual_groups = [];
@@ -18644,7 +18941,6 @@ function ll_tools_import_apply_preferred_wrong_image_groups(array $pending, arra
         }
 
         $imported_groups = [];
-        $components = ll_tools_import_build_word_option_group_components($scope_graphs[$scope_key] ?? []);
         $component_index = 1;
         foreach ($components as $component_ids) {
             $imported_groups[] = [

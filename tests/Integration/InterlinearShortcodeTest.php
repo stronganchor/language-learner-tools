@@ -58,6 +58,24 @@ final class InterlinearShortcodeTest extends LL_Tools_TestCase
         $this->assertStringNotContainsString('[ll_test_audio]', $output);
     }
 
+    public function test_child_profile_skips_ipa_row_but_keeps_spelling_and_gloss(): void
+    {
+        $parent = self::factory()->user->create(['role' => 'subscriber']);
+        $child = self::factory()->user->create(['role' => 'subscriber']);
+        add_user_meta($child, ll_tools_family_parent_meta_key(), $parent);
+        wp_set_current_user($child);
+
+        try {
+            $output = do_shortcode("[ll_interlinear text=\"Word\" ipa=\"wɜːd\"]\nFORM | Word\nGLOSS | Gloss\n[/ll_interlinear]");
+        } finally {
+            wp_set_current_user(0);
+        }
+
+        $this->assertStringContainsString('Word', $output);
+        $this->assertStringContainsString('Gloss', $output);
+        $this->assertStringNotContainsString('wɜːd', $output);
+    }
+
     public function test_shortcode_can_hide_sentence_row(): void
     {
         $output = do_shortcode(

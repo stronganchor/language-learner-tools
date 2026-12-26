@@ -125,6 +125,30 @@ final class AudioProcessorWordEditTest extends LL_Tools_TestCase
         return $user_id;
     }
 
+    public function test_translation_save_confirms_both_mirrors_and_preserves_backslashes(): void
+    {
+        $editor = $this->create_audio_processor_editor();
+        wp_set_current_user($editor);
+        $word = self::factory()->post->create(['post_type' => 'words', 'post_title' => 'Word', 'post_author' => $editor]);
+        $_POST = [
+            'nonce' => wp_create_nonce('ll_audio_processor'), 'word_id' => $word,
+            'word_text' => 'Word', 'translation_text' => wp_slash('A\\B'),
+        ];
+        $_REQUEST = $_POST;
+        $deny = static fn($check, $id, $key) => $id === $word && $key === 'word_english_meaning' ? false : $check;
+        add_filter('update_post_metadata', $deny, 10, 3);
+        try {
+            $blocked = $this->runJsonEndpoint('ll_audio_processor_update_word_text_handler');
+            $this->assertFalse($blocked['success']);
+        } finally {
+            remove_filter('update_post_metadata', $deny);
+        }
+        $success = $this->runJsonEndpoint('ll_audio_processor_update_word_text_handler');
+        $this->assertTrue($success['success']);
+        $this->assertSame('A\\B', $success['data']['translationText']);
+        $this->assertSame('A\\B', get_post_meta($word, 'word_english_meaning', true));
+    }
+
     private function create_wordset_with_title_role(string $title_role): int
     {
         $wordset = wp_insert_term('Audio Processor Wordset ' . wp_generate_password(6, false), 'wordset');

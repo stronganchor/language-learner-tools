@@ -15,6 +15,40 @@ const adminJsSource = fs.readFileSync(
   'utf8'
 );
 
+test('pair search keeps the current results when an older response arrives after a new query or clear', async ({ page }) => {
+  await page.setContent(`<form class="ll-tools-word-options-form">
+    <input name="wordset_id" value="1"><input name="category_id" value="2">
+    <div data-ll-pair-candidate-field><input type="search" data-ll-pair-candidate-search data-target="pair">
+      <select id="pair"><option value="">Select a word</option><option value="1">Initial</option></select></div>
+  </form>`);
+  await page.evaluate(() => {
+    window.llWordOptionRulesI18n = { ajaxUrl: '/ajax', candidateNonce: 'nonce' };
+    window.searchResolvers = {};
+    window.fetch = async (_url, options) => ({ ok: true, json: () => new Promise(resolve => {
+      const term = options.body.get('search');
+      window.searchResolvers[term] = () => resolve({ success: true, data: { candidates: [{ id: 2, label: term }] } });
+    }) });
+  });
+  await page.addScriptTag({ content: adminJsSource });
+  const input = page.getByRole('searchbox');
+  const options = page.locator('#pair option');
+  async function search(term) {
+    await input.fill(term);
+    await expect.poll(() => page.evaluate(term => typeof window.searchResolvers[term], term)).toBe('function');
+  }
+  await search('older');
+  await search('newer');
+  await page.evaluate(() => window.searchResolvers.newer());
+  await expect(options.last()).toHaveText('newer');
+  await page.evaluate(() => window.searchResolvers.older());
+  expect(await options.last().textContent()).toBe('newer');
+  await search('last');
+  await input.fill('');
+  await expect(options.last()).toHaveText('Initial');
+  await page.evaluate(() => window.searchResolvers.last());
+  expect(await options.last().textContent()).toBe('Initial');
+});
+
 function buildGroupHeaderCells(labels) {
   return labels.map((label, index) => (
     `<th scope="col" data-group-id="g${index}"><span class="ll-tools-word-options-group-header" data-group-header="g${index}">${label}</span></th>`
@@ -209,7 +243,8 @@ function buildIframeDoc({ rowCount = 2, includeNotices = false, groupLabels = nu
       ajaxUrl: '/fake-admin-ajax.php',
       autosaveSaving: 'Saving word options...',
       autosaveSaved: 'Word options saved.',
-      autosaveError: 'Unable to save word options.'
+      autosaveError: 'Unable to save word options.',
+      autosaveRetry: 'Retry'
     };
   </script>
   <script>
@@ -378,7 +413,7 @@ test('word options iframe hides external dashboard notices', async ({ page }) =>
   await expect(frame.locator('.ll-tools-word-options-notice')).toBeVisible();
 });
 
-test('word options popup autosaves group changes without a manual save button', async ({ page }) => {
+test('word options popup retains a failed autosave scope until explicit retry', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.setContent(`
     <!doctype html>
@@ -438,6 +473,7 @@ test('word options popup autosaves group changes without a manual save button', 
 
   await frame.evaluate(() => {
     window.__llAutosaveCalls = [];
+    window.__llResolveFirstAutosave = null;
     window.fetch = function (url, options) {
       const entries = options && options.body && typeof options.body.entries === 'function'
         ? Array.from(options.body.entries()).reduce((acc, [key, value]) => {
@@ -454,16 +490,23 @@ test('word options popup autosaves group changes without a manual save button', 
         entries
       });
 
-      return Promise.resolve({
-        ok: true,
-        json: function () {
-          return Promise.resolve({
-            success: true,
-            data: {
-              message: 'Word options saved.'
-            }
-          });
-        }
+      const shouldFail = window.__llAutosaveCalls.length === 1;
+      const response = {
+          ok: !shouldFail,
+          json: function () {
+            return Promise.resolve({
+              success: !shouldFail,
+              data: {
+                message: shouldFail ? 'Unable to save word options.' : 'Word options saved.'
+              }
+            });
+          }
+        };
+      if (!shouldFail) {
+        return Promise.resolve(response);
+      }
+      return new Promise((resolve) => {
+        window.__llResolveFirstAutosave = () => resolve(response);
       });
     };
   });
@@ -484,7 +527,35 @@ test('word options popup autosaves group changes without a manual save button', 
   expect(autosavePayload.entries.ll_mutation_scope).toContain('groups');
   expect(autosavePayload.entries['group_members[g1][]']).toContain('11');
 
+  await frame.evaluate(() => {
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.name = 'pair_recording_types[11:12][]';
+    input.value = 'question';
+    input.setAttribute('data-test-pair-autosave', '1');
+    document.querySelector('.ll-tools-word-options-form').appendChild(input);
+  });
+  await frame.locator('[data-test-pair-autosave]').check();
+  expect(await frame.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true);
+  await frame.evaluate(() => window.__llResolveFirstAutosave());
+  await expect.poll(async () => (
+    frame.evaluate(() => window.__llAutosaveCalls.length)
+  )).toBe(2);
+  const pairPayload = await frame.evaluate(() => window.__llAutosaveCalls[1] || null);
+  expect(pairPayload.entries.ll_mutation_scope).toContain('pairs');
+  await expect(frame.locator('[data-ll-word-options-save-status]')).toHaveAttribute('data-state', 'error');
+  await expect(frame.locator('.ll-tools-word-options-save-retry')).toHaveText('Retry');
+  expect(await frame.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true);
+
+  await frame.locator('.ll-tools-word-options-save-retry').click();
+  await expect.poll(async () => (
+    frame.evaluate(() => window.__llAutosaveCalls.length)
+  )).toBe(3);
   await expect(frame.locator('[data-ll-word-options-save-status]')).toHaveAttribute('data-state', 'saved');
+  const retryPayload = await frame.evaluate(() => window.__llAutosaveCalls[2] || null);
+  expect(retryPayload.entries.ll_mutation_scope).toContain('groups');
+  expect(retryPayload.entries['group_members[g1][]']).toContain('11');
+  expect(await frame.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(false);
 });
 
 test('word options popup condenses overflowing group tables into labeled checkbox rows', async ({ page }) => {

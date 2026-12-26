@@ -7,6 +7,111 @@ const flashcardCssSource = fs.readFileSync(
   'utf8'
 );
 
+test('child quiz results celebrate once after quiz audio stops and honor reduced motion', async ({ page }) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.setContent('<div id="quiz-results"><h2 id="quiz-results-title"></h2></div>');
+  await page.addScriptTag({path: require.resolve('jquery')});
+  await page.addScriptTag({path: path.resolve(__dirname, '../../../js/flashcard-widget/state.js')});
+  await page.addStyleTag({path: path.resolve(__dirname, '../../../css/flashcard/mode-learning.css')});
+  await page.evaluate(() => {
+    window.sounds = [];
+    window.confettiBursts = 0;
+    window.LLFlashcards.Dom = {hideLoading() {}};
+    window.LLFlashcards.Effects = {startConfetti() { window.confettiBursts++; }};
+    window.LLFlashcards.Util = {};
+    window.LLFlashcards.State.widgetActive = true;
+    window.LLFlashcards.State.forceTransitionTo(window.LLFlashcards.State.STATES.SHOWING_RESULTS);
+    window.LLToolsChildFeedback = {
+      ageRange: '5-9',
+      motionAllowed: () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      play: sound => window.sounds.push(sound)
+    };
+    window.FlashcardAudio = {pauseAllAudio: () => Promise.resolve(), startNewSession: () => Promise.resolve()};
+  });
+  await page.addScriptTag({path: path.resolve(__dirname, '../../../js/flashcard-widget/results.js')});
+  await page.evaluate(() => {
+    const {Results, State} = window.LLFlashcards;
+    State.isLearningMode = true;
+    State.wordCorrectCounts = {7: State.MIN_CORRECT_COUNT};
+    window.FlashcardAudio.pauseAllAudio = () => new Promise(resolve => { window.stopAudio = resolve; });
+    Results.showResults();
+  });
+  await expect(page.locator('.ll-learning-checkmark--child')).toBeVisible();
+  await expect(page.locator('.ll-learning-checkmark')).toHaveCSS('animation-name', 'none');
+  expect(await page.evaluate(() => window.sounds)).toEqual([]);
+  await page.evaluate(() => window.stopAudio());
+  await expect.poll(() => page.evaluate(() => window.sounds)).toEqual(['quizComplete']);
+  await page.evaluate(() => {
+    const {Results, State} = window.LLFlashcards;
+    window.FlashcardAudio.pauseAllAudio = () => Promise.resolve();
+    Results.showResults();
+    State.modeSessionCompleteTracked = false;
+    State.isLearningMode = false;
+    State.quizResults = {correctOnFirstTry: 0, incorrect: [7], wordAttempts: {}};
+    Results.showResults();
+  });
+  await expect.poll(() => page.evaluate(() => window.sounds)).toEqual(['quizComplete', 'quizComplete']);
+  expect(await page.evaluate(() => window.confettiBursts)).toBe(0);
+});
+
+test('quiz glyphs retain their mode colors and stay decorative on lesson, wordset, level and result buttons', async ({ page }) => {
+  const palette = {
+    learning: ['#000000', '#8a5600', '#e7b952'],
+    practice: ['#1d4d99'],
+    listening: ['#8a5600', '#e7b952'],
+    gender: ['#1e40af', '#9d174d'],
+    'self-check': ['#15803d', '#c64545']
+  };
+  const icons = Object.keys(palette);
+  const svg = mode => fs.readFileSync(path.resolve(__dirname, '../../../media/' + mode + '-symbol.svg'), 'utf8');
+  const buttons = (className, iconClass) => icons.map(mode =>
+    `<button class="${className}" data-mode="${mode}"><span class="${iconClass}" aria-hidden="true">${svg(mode)}</span>${mode}</button>`
+  ).join('');
+  await page.setContent(`
+    <section class="ll-wordset-page">${buttons('ll-wordset-card__quiz-btn', 'll-wordset-card__quiz-icon')}</section>
+    <section class="ll-wordset-page" data-ll-wordset-levels>${buttons('ll-level-button ll-level-activity', 'll-level-mode-icon')}</section>
+    <section class="ll-vocab-lesson-page">${buttons('ll-vocab-lesson-mode-button', 'll-vocab-lesson-mode-icon')}</section>
+    <section id="quiz-results" style="display:block">${buttons('quiz-mode-button', 'button-icon')}</section>`);
+  for (const file of ['wordset-pages.css', 'wordset-levels.css', 'vocab-lesson-pages.css', 'flashcard/base.css']) {
+    await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/' + file) });
+  }
+  // Exercise themes that apply presentation to every SVG and drawing primitive.
+  await page.addStyleTag({ content: 'svg, svg * { fill: magenta !important; stroke: blue !important; }' });
+  const checks = await page.locator('button').evaluateAll(buttons => buttons.map(button => {
+    const svg = button.querySelector('svg');
+    const paints = new Set();
+    for (const shape of svg.querySelectorAll('path, circle')) {
+      const style = getComputedStyle(shape);
+      for (const color of [style.fill, style.stroke]) {
+        if (color !== 'none') paints.add(color);
+      }
+    }
+    return { mode: button.dataset.mode, paints: [...paints].sort(),
+      decorative: svg.getAttribute('aria-hidden') === 'true' && svg.getAttribute('focusable') === 'false' };
+  }));
+  const rgb = hex => 'rgb(' + hex.slice(1).match(/../g).map(pair => parseInt(pair, 16)).join(', ') + ')';
+  expect(checks).toHaveLength(4 * icons.length);
+  for (const { mode, paints, decorative } of checks) {
+    expect(paints, mode).toEqual(palette[mode].map(rgb).sort());
+    expect(decorative).toBe(true);
+  }
+  for (const mode of icons) {
+    await expect(page.getByRole('button', { name: mode, exact: true })).toHaveCount(4);
+  }
+  // A user-selected contrast theme supplies the control's foreground for every painted shape.
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ forcedColors: 'active', colorScheme });
+    const legible = await page.locator('button').evaluateAll(buttons => buttons.every(button => {
+      const foreground = getComputedStyle(button).color;
+      return [...button.querySelectorAll('svg path, svg circle')].every(shape => {
+        const { fill, stroke } = getComputedStyle(shape);
+        return (fill === foreground && stroke === 'none') || (stroke === foreground && fill === 'none');
+      });
+    }));
+    expect(legible).toBe(true);
+  }
+});
+
 test('mobile quiz results stay near the top of the popup', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('about:blank');
@@ -98,9 +203,6 @@ test('mobile continuation error resists hostile theme styles and hides in-round 
               <div id="ll-tools-learning-progress" style="display:block;"></div>
             </div>
             <div id="ll-tools-flashcard-content"></div>
-            <div id="ll-tools-mode-switcher-wrap" style="display:block;">
-              <button id="ll-tools-mode-switcher" class="ll-tools-mode-switcher" type="button">Mode</button>
-            </div>
             <div id="quiz-results" class="ll-tools-error-state" style="display:block;">
               <h2 id="quiz-results-title">Bir şeyler ters gitti</h2>
               <p id="quiz-results-message"><strong>Hata ayrıntıları:</strong> Lütfen tekrar deneyin.</p>
@@ -134,7 +236,7 @@ test('mobile continuation error resists hostile theme styles and hides in-round 
   ` });
 
   await expect(page.locator('#ll-tools-learning-progress')).toBeHidden();
-  await expect(page.locator('#ll-tools-mode-switcher-wrap')).toBeHidden();
+  await expect(page.locator('#ll-tools-mode-switcher-wrap, #ll-tools-mode-switcher, #ll-tools-mode-menu')).toHaveCount(0);
 
   const metrics = await page.evaluate(() => {
     const results = document.querySelector('#quiz-results');

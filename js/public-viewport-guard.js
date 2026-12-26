@@ -62,6 +62,39 @@
         return zoomed;
     }
 
+    function bindYoungTouchGuard() {
+        if (!doc.body || !doc.body.classList.contains('ll-tools-young-profile')) {
+            return;
+        }
+
+        var activeListener = { capture: true, passive: false };
+        function preventPinch(event) {
+            if (event.touches && event.touches.length > 1) event.preventDefault();
+        }
+        function preventMediaAction(event) {
+            var target = event.target;
+            if (target && typeof target.closest === 'function' && target.closest('a[href], img, canvas')) {
+                event.preventDefault();
+            }
+        }
+
+        doc.addEventListener('touchstart', preventPinch, activeListener);
+        doc.addEventListener('touchmove', preventPinch, activeListener);
+        doc.addEventListener('gesturestart', function (event) { event.preventDefault(); }, activeListener);
+        doc.addEventListener('gesturechange', function (event) { event.preventDefault(); }, activeListener);
+        doc.addEventListener('wheel', function (event) {
+            if (event.ctrlKey) event.preventDefault();
+        }, activeListener);
+        doc.addEventListener('contextmenu', preventMediaAction, true);
+        doc.addEventListener('dragstart', preventMediaAction, true);
+    }
+
+    if (doc.readyState === 'loading') {
+        doc.addEventListener('DOMContentLoaded', bindYoungTouchGuard, { once: true });
+    } else {
+        bindYoungTouchGuard();
+    }
+
     applyViewportMeta();
     syncZoomState();
     root.addEventListener('pageshow', syncZoomState, true);

@@ -45,9 +45,15 @@ if (!defined('LL_TOOLS_MEDIA_PROXY_CACHE_MAINTENANCE_CONTINUATION_HOOK')) {
  */
 function ll_tools_expired_transient_maintenance_direct_db_namespaces(): array {
     return [
+        'recorder-prepare-receipt' => 'll_recorder_prepare_',
+        'ai-export-build-lock' => 'll_ai_export_build_',
+        'ai-export-client-inflight' => 'll_ai_export_inflight_',
+        'ai-export-rate-limit' => 'll_ai_export_miss_',
         'audio-delete-lock' => 'll_ap_delete_',
         'dictionary-client-inflight' => 'll_dict_live_search_inflight_',
         'dictionary-rate-limit' => 'll_dict_live_search_rl_',
+        'dictionary-static-search-rate-limit' => 'll_dict_static_search_',
+        'public-static-cache-rate-limit' => 'll_public_static_miss_',
         'flashcard-ajax-client-inflight' => 'll_fc_ajax_inflight_',
         'flashcard-ajax-build-lock' => 'll_fc_ajax_build_',
         'flashcard-ajax-rate-limit' => 'll_fc_ajax_throttle_',
@@ -66,6 +72,7 @@ function ll_tools_expired_transient_maintenance_direct_db_namespaces(): array {
         'rest-basic-auth-peer-rate-limit' => 'll_tools_rest_basic_peer_',
         'offline-login-rate-limit' => 'll_tools_offline_login_',
         'offline-sync-rate-limit' => 'll_tools_off_sync_',
+        'guest-activity-rate-limit' => 'll_guest_activity_site_',
     ];
 }
 
@@ -76,6 +83,8 @@ function ll_tools_expired_transient_maintenance_direct_db_namespaces(): array {
  */
 function ll_tools_expired_transient_maintenance_direct_db_lease_prefixes(): array {
     return [
+        'll_ai_export_build_',
+        'll_ai_export_inflight_',
         'll_ap_delete_',
         'll_dict_live_search_inflight_',
         'll_fc_ajax_inflight_',
@@ -138,6 +147,7 @@ function ll_tools_expired_transient_maintenance_namespaces(): array {
         'word-grid-shell-cache' => 'll_wg_shell_cards_',
         'aspect-usage-cache' => 'll_tools_aspect_usage_',
         'aspect-stats-cache' => 'll_tools_aspect_stats_',
+        'aspect-detected-cache' => 'll_tools_aspect_detected_',
         'vocab-grid-rate-limit' => 'll_tools_vocab_grid_miss_',
         'vocab-grid-cache' => 'll_vl_grid_',
         'vocab-deep-count-cache' => 'll_vocab_lesson_deep_counts_',
@@ -316,22 +326,48 @@ function ll_tools_expired_transient_maintenance_select_candidates(
     $limit = max(1, min(LL_TOOLS_EXPIRED_TRANSIENT_MAINTENANCE_HARD_BATCH_LIMIT, $limit));
     $timeout_prefix = '_transient_timeout_';
     $value_prefix = '_transient_';
-    $prefix_clauses = [];
-    $params = [$value_prefix, $timeout_prefix];
+    $prefix_queries = [];
+    $params = [];
 
     $prefixes = !empty($allowed_prefixes)
         ? $allowed_prefixes
         : array_values(ll_tools_expired_transient_maintenance_namespaces());
-    foreach (array_values(array_unique(array_map('strval', $prefixes))) as $prefix) {
-        $prefix_clauses[] = 'timeout_row.option_name LIKE %s';
+    $prefixes = array_values(array_unique(array_map('strval', $prefixes)));
+    foreach ($prefixes as $prefix) {
+        // Each LIKE pattern escapes all literals, so byte-exact containment
+        // makes narrower scans redundant. Leave case/collation equivalence to
+        // SQL; the original namespace list still classifies each selected key.
+        foreach ($prefixes as $broader_prefix) {
+            if ($prefix !== $broader_prefix && strpos($prefix, $broader_prefix) === 0) {
+                continue 2;
+            }
+        }
+        // Separate index ranges avoid evaluating the full allowlist against
+        // every option. option_name is a unique index in WordPress's schema.
+        $prefix_queries[] = "SELECT option_id, option_name, option_value
+                              FROM {$wpdb->options} FORCE INDEX (option_name)
+                              WHERE option_name LIKE %s
+                                AND option_value REGEXP '^[0-9]+$'
+                                AND CAST(option_value AS UNSIGNED) <= %d
+                              ORDER BY CAST(option_value AS UNSIGNED) ASC, option_id ASC
+                              LIMIT %d";
         $params[] = $wpdb->esc_like($timeout_prefix . $prefix) . '%';
+        $params[] = max(0, $cutoff);
+        $params[] = $limit;
     }
-    if (empty($prefix_clauses)) {
+    if (empty($prefix_queries)) {
         return [];
     }
 
-    $params[] = max(0, $cutoff);
+    // A global top-N row must be in the top N of at least one matching
+    // prefix. UNION removes overlaps using SQL's own comparison semantics;
+    // the global cap precedes the one-to-one value lookup.
+    $eligible_query = count($prefix_queries) === 1
+        ? $prefix_queries[0]
+        : '(' . implode(') UNION (', $prefix_queries) . ')';
     $params[] = $limit;
+    $params[] = $value_prefix;
+    $params[] = $timeout_prefix;
     $sql = "SELECT timeout_row.option_id AS timeout_option_id,
                    timeout_row.option_name AS timeout_option_name,
                    timeout_row.option_value AS timeout_value,
@@ -339,14 +375,15 @@ function ll_tools_expired_transient_maintenance_select_candidates(
                    value_row.option_id AS value_option_id,
                    value_row.option_name AS value_option_name,
                    COALESCE(OCTET_LENGTH(value_row.option_value), 0) AS value_bytes
-            FROM {$wpdb->options} AS timeout_row
+            FROM (
+                SELECT option_id, option_name, option_value
+                FROM ({$eligible_query}) AS eligible_timeouts
+                ORDER BY CAST(option_value AS UNSIGNED) ASC, option_id ASC
+                LIMIT %d
+            ) AS timeout_row
             LEFT JOIN {$wpdb->options} AS value_row
               ON value_row.option_name = CONCAT(%s, SUBSTRING(timeout_row.option_name, CHAR_LENGTH(%s) + 1))
-            WHERE (" . implode(' OR ', $prefix_clauses) . ")
-              AND timeout_row.option_value REGEXP '^[0-9]+$'
-              AND CAST(timeout_row.option_value AS UNSIGNED) <= %d
-            ORDER BY CAST(timeout_row.option_value AS UNSIGNED) ASC, timeout_row.option_id ASC
-            LIMIT %d";
+            ORDER BY CAST(timeout_row.option_value AS UNSIGNED) ASC, timeout_row.option_id ASC";
     $prepared = call_user_func_array([$wpdb, 'prepare'], array_merge([$sql], $params));
     $rows = $wpdb->get_results($prepared, ARRAY_A);
 
@@ -494,7 +531,10 @@ function ll_tools_run_expired_transient_maintenance(): array {
         $telemetry['selected_count'] = count($candidates);
 
         foreach ($candidates as $candidate) {
-            if (microtime(true) >= $deadline) {
+            // The deadline is checked between delete attempts. A slow SELECT
+            // must still attempt one guarded candidate, otherwise every
+            // continuation can repeat the same scan without making progress.
+            if ($telemetry['processed_count'] > 0 && microtime(true) >= $deadline) {
                 $telemetry['wall_time_stop_count'] = 1;
                 break;
             }

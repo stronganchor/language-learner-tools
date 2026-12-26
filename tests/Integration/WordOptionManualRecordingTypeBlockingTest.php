@@ -69,6 +69,122 @@ final class WordOptionManualRecordingTypeBlockingTest extends LL_Tools_TestCase
         $this->assertDoesNotMatchRegularExpression($isolation_checkbox, $html);
     }
 
+    public function test_sampled_image_options_carry_exact_image_keys_for_an_absent_blocked_word(): void
+    {
+        $fixture = $this->createFixture();
+        $wordset_id = $fixture['wordset_id'];
+        $category_id = $fixture['category_id'];
+        $target = $fixture['word_a'];
+        $blocked = $fixture['word_b'];
+        $uploads = self::factory()->attachment;
+        $image_dir = ABSPATH . WPINC . '/images/';
+        $target_image = $uploads->create_upload_object($image_dir . 'w-logo-blue.png');
+        $blocked_image = $uploads->create_upload_object($image_dir . 'rss.png');
+        $copy_image = $uploads->create_upload_object($image_dir . 'rss.png');
+        $other_image = $uploads->create_upload_object($image_dir . 'arrow-pointer-blue.png');
+
+        $this->assertNotSame($blocked_image, $copy_image);
+        set_post_thumbnail($target, $target_image);
+        set_post_thumbnail($blocked, $blocked_image);
+        $candidates = [];
+        foreach (['Shared' => $blocked_image, 'Copy' => $copy_image, 'Other' => $other_image] as $title => $image_id) {
+            $word = $this->createWord($wordset_id, $category_id, $title);
+            $this->createAudio($word, 'isolation', $title, 'https://audio.test/' . $title . '.mp3');
+            $this->publishWord($word);
+            set_post_thumbnail($word, $image_id);
+            $candidates[$title] = $word;
+        }
+
+        ll_tools_update_word_option_rules($wordset_id, $category_id, [], [[
+            'word_ids' => [$target, $blocked],
+            'unblocked_recording_types' => ['question', 'introduction'],
+        ]]);
+
+        $config = [
+            'prompt_type' => 'audio',
+            '__candidate_word_ids' => array_merge([$target], array_values($candidates)),
+            '__skip_image_similarity_pairs' => true,
+        ];
+        $rows = $this->indexRowsById(ll_get_words_by_category(
+            (string) $category_id, 'image', [$wordset_id], $config + ['option_type' => 'image']
+        ));
+        $this->assertArrayNotHasKey($blocked, $rows);
+        $this->assertArrayHasKey($target, $rows);
+        $target_row = $rows[$target];
+        $this->assertContains($blocked, $target_row['option_blocked_ids_by_recording_type']['isolation']);
+        $this->assertNotContains($blocked, $target_row['option_blocked_ids_by_recording_type']['question'] ?? []);
+        $this->assertNotContains($blocked, $target_row['option_blocked_ids']);
+        $this->assertEmpty($target_row['option_blocked_image_keys'][''] ?? []);
+        $this->assertEmpty($target_row['option_blocked_image_keys']['question'] ?? []);
+        $this->assertEmpty($target_row['option_blocked_image_keys']['introduction'] ?? []);
+        $blocked_keys = $target_row['option_blocked_image_keys']['isolation'];
+        $digest = 'sha256:' . hash_file('sha256', $image_dir . 'rss.png');
+        $this->assertEqualsCanonicalizing(['attachment:' . $blocked_image, $digest], $blocked_keys);
+        $this->assertEqualsCanonicalizing($blocked_keys, $rows[$candidates['Shared']]['option_image_keys']);
+        $this->assertEqualsCanonicalizing(
+            ['attachment:' . $copy_image, $digest],
+            $rows[$candidates['Copy']]['option_image_keys']
+        );
+        $this->assertSame([], array_intersect($blocked_keys, $rows[$candidates['Other']]['option_image_keys']));
+
+        $text_rows = $this->indexRowsById(ll_get_words_by_category(
+            (string) $category_id, 'text_title', [$wordset_id], $config + ['option_type' => 'text_title']
+        ));
+        $this->assertArrayHasKey($target, $text_rows);
+        foreach ($text_rows as $row) {
+            $this->assertArrayNotHasKey('option_image_keys', $row);
+            $this->assertArrayNotHasKey('option_blocked_image_keys', $row);
+        }
+    }
+
+    public function test_recording_option_blocks_follow_only_the_configured_audio(): void
+    {
+        $fixture = $this->createFixture();
+        $target = $fixture['word_a'];
+        $blocked = $fixture['word_b'];
+        $recording = $this->createAudio($target, 'isolation', 'ambiguous', 'https://audio.test/ambiguous.mp3');
+        $this->createAudio($target, 'isolation', 'explicit', 'https://audio.test/explicit.mp3');
+        $image_file = ABSPATH . WPINC . '/images/rss.png';
+        $blocked_image = self::factory()->attachment->create_upload_object($image_file);
+        set_post_thumbnail($blocked, $blocked_image);
+        set_post_thumbnail($target, self::factory()->attachment->create_upload_object(ABSPATH . WPINC . '/images/w-logo-blue.png'));
+
+        $config = [
+            'prompt_type' => 'audio',
+            'option_type' => 'image',
+            '__candidate_word_ids' => [$target],
+            '__skip_image_similarity_pairs' => true,
+        ];
+        $get_rows = function () use ($fixture, $config): array {
+            return $this->indexRowsById(ll_get_words_by_category(
+                (string) $fixture['category_id'], 'image', [$fixture['wordset_id']], $config
+            ));
+        };
+
+        $before = array_column($get_rows()[$target]['audio_files'], null, 'url');
+        $this->assertArrayNotHasKey('option_blocked_ids', $before['https://audio.test/ambiguous.mp3']);
+        $this->completeLlToolsSimulatedRequest();
+
+        update_post_meta($recording, '_ll_quiz_blocked_option_word_ids', [$target, $blocked, $blocked, 0]);
+        $this->completeLlToolsSimulatedRequest();
+        $rows = $get_rows();
+        $this->assertArrayNotHasKey($blocked, $rows);
+        $this->assertSame([], $rows[$target]['option_blocked_ids']);
+        $audio = array_column($rows[$target]['audio_files'], null, 'url');
+        $this->assertSame([$blocked], $audio['https://audio.test/ambiguous.mp3']['option_blocked_ids']);
+        $this->assertEqualsCanonicalizing(
+            ['attachment:' . $blocked_image, 'sha256:' . hash_file('sha256', $image_file)],
+            $audio['https://audio.test/ambiguous.mp3']['option_blocked_image_keys']
+        );
+        $this->assertArrayNotHasKey('option_blocked_ids', $audio['https://audio.test/explicit.mp3']);
+        $this->assertArrayNotHasKey('option_blocked_image_keys', $audio['https://audio.test/explicit.mp3']);
+
+        delete_post_meta($recording, '_ll_quiz_blocked_option_word_ids');
+        $this->completeLlToolsSimulatedRequest();
+        $after = array_column($get_rows()[$target]['audio_files'], null, 'url');
+        $this->assertArrayNotHasKey('option_blocked_ids', $after['https://audio.test/ambiguous.mp3']);
+    }
+
     private function createFixture(): array
     {
         $wordset_name = 'Word Option Manual Pair Wordset ' . wp_generate_password(6, false);

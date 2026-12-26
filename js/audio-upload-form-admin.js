@@ -195,6 +195,55 @@
         });
     }
 
+    function initUploadGuard($form) {
+        var form = $form[0];
+        var submit = form.querySelector('input[type="submit"]');
+        if (!submit) {
+            return;
+        }
+
+        var label = submit.value;
+        var pending = null;
+
+        function restore() {
+            if (pending) {
+                pending = null;
+                form.removeAttribute('aria-busy');
+                submit.disabled = false;
+                submit.value = label;
+            }
+        }
+
+        form.addEventListener('submit', function (event) {
+            if (pending) {
+                event.preventDefault();
+                return;
+            }
+            if (event.defaultPrevented) {
+                return;
+            }
+
+            // Only disable the unnamed submit button. All upload fields must still be sent.
+            pending = event;
+            form.setAttribute('aria-busy', 'true');
+            submit.disabled = true;
+            submit.value = submit.getAttribute('data-ll-uploading-label') || label;
+
+            // A later listener may cancel the submission before navigation.
+            window.setTimeout(function () {
+                if (pending === event && event.defaultPrevented) {
+                    restore();
+                }
+            }, 0);
+        });
+        window.addEventListener('pageshow', function (event) {
+            // The initial pageshow can arrive after an early submit on a slow page.
+            if (event.persisted) {
+                restore();
+            }
+        });
+    }
+
     function getCategoryMode($form) {
         var $checked = $form.find('input[name="ll_category_mode"]:checked');
         if ($checked.length) {
@@ -479,6 +528,7 @@
             var $form = $(this);
 
             initSpeakerSearch($form);
+            initUploadGuard($form);
 
             $form.on(
                 'change input',

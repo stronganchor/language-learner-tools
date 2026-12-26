@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_msoffice extends getid3_handler
+class LLTools_getid3_msoffice extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -30,7 +30,7 @@ class getid3_msoffice extends getid3_handler
 		$DOCFILEheader = $this->fread(8);
 		$magic = "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1";
 		if (substr($DOCFILEheader, 0, 8) != $magic) {
-			$this->error('Expecting "'.getid3_lib::PrintHexBytes($magic).'" at '.$info['avdataoffset'].', found '.getid3_lib::PrintHexBytes(substr($DOCFILEheader, 0, 8)).' instead.');
+			$this->error('Expecting "'.LLTools_getid3_lib::PrintHexBytes($magic).'" at '.$info['avdataoffset'].', found '.LLTools_getid3_lib::PrintHexBytes(substr($DOCFILEheader, 0, 8)).' instead.');
 			return false;
 		}
 		$info['fileformat'] = 'msoffice';

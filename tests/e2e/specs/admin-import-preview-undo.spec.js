@@ -2,7 +2,10 @@ const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { randomUUID } = require('node:crypto');
 const { execFileSync } = require('child_process');
+const { publishOwnedFixtureFile } = require('../helpers/owned-fixture-file');
+const { assertImportPageIdle } = require('../helpers/import-fixture-state');
 const {
   clickAndWaitForAdminNavigation,
   ensureLoggedIntoAdmin,
@@ -29,7 +32,7 @@ function createMinimalImportBundleZip() {
   const serverImportDir = serverImportDirPath();
   fs.mkdirSync(serverImportDir, { recursive: true });
 
-  const nonce = `${Date.now()}-${Math.floor(Math.random() * 1000000)}`;
+  const nonce = randomUUID();
   const categorySlug = `e2e-admin-import-${nonce}`.toLowerCase();
   const categoryName = `E2E Admin Import ${nonce}`;
   const zipName = `e2e-admin-import-${nonce}.zip`;
@@ -37,6 +40,7 @@ function createMinimalImportBundleZip() {
 
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'll-tools-admin-import-'));
   const dataJsonPath = path.join(tempDir, 'data.json');
+  const temporaryZipPath = path.join(tempDir, zipName);
 
   const payload = {
     bundle_type: 'images',
@@ -60,22 +64,24 @@ function createMinimalImportBundleZip() {
     }
   };
 
-  fs.writeFileSync(dataJsonPath, JSON.stringify(payload, null, 2), 'utf8');
-  if (fs.existsSync(zipPath)) {
-    fs.unlinkSync(zipPath);
+  function cleanupTemporaryFiles() {
+    for (const file of [dataJsonPath, temporaryZipPath]) {
+      if (fs.existsSync(file)) fs.unlinkSync(file);
+    }
+    if (fs.existsSync(tempDir)) fs.rmdirSync(tempDir);
   }
-
-  const psCommand = [
-    '$ErrorActionPreference = "Stop";',
-    `Compress-Archive -Path ${psQuote(dataJsonPath)} -DestinationPath ${psQuote(zipPath)} -Force`
-  ].join(' ');
-
-  execFileSync('powershell.exe', ['-NoProfile', '-Command', psCommand], {
-    stdio: 'pipe'
-  });
-
-  if (!fs.existsSync(zipPath)) {
-    throw new Error(`Failed to create zip fixture: ${zipPath}`);
+  let cleanupPublishedFile;
+  try {
+    fs.writeFileSync(dataJsonPath, JSON.stringify(payload, null, 2), 'utf8');
+    const psCommand = [
+      '$ErrorActionPreference = "Stop";',
+      `Compress-Archive -LiteralPath ${psQuote(dataJsonPath)} -DestinationPath ${psQuote(temporaryZipPath)}`
+    ].join(' ');
+    execFileSync('powershell.exe', ['-NoProfile', '-Command', psCommand], { stdio: 'pipe' });
+    cleanupPublishedFile = publishOwnedFixtureFile(temporaryZipPath, zipPath);
+  } catch (error) {
+    cleanupTemporaryFiles();
+    throw error;
   }
 
   return {
@@ -85,54 +91,24 @@ function createMinimalImportBundleZip() {
     categoryName,
     cleanup() {
       try {
-        if (fs.existsSync(zipPath)) {
-          fs.unlinkSync(zipPath);
-        }
-      } catch (_) {}
-      try {
-        if (fs.existsSync(dataJsonPath)) {
-          fs.unlinkSync(dataJsonPath);
-        }
-      } catch (_) {}
-      try {
-        if (fs.existsSync(tempDir)) {
-          fs.rmdirSync(tempDir);
-        }
-      } catch (_) {}
+        cleanupPublishedFile();
+      } finally {
+        cleanupTemporaryFiles();
+      }
     }
   };
 }
 
 async function ensureLoggedIntoImportPage(page) {
+  await ensureLoggedIntoAdmin(page, '/wp-admin/');
+  // Inspect without executing the import page script, which can resume an active job.
+  const response = await page.request.get('/wp-admin/tools.php?page=ll-import');
+  expect(response.ok(), 'Unable to inspect the import page before creating the fixture.').toBe(true);
+  assertImportPageIdle(await response.text());
   await ensureLoggedIntoAdmin(page, '/wp-admin/tools.php?page=ll-import');
   await expect(page).toHaveURL(/\/wp-admin\/tools\.php\?page=ll-import/);
-  await discardPausedImportJobIfPresent(page);
+  await expect(page.locator('#ll-tools-import-processing-screen'), 'An unrelated import became active; fixture setup cannot continue.').toBeHidden();
   await expect(previewImportForm(page).locator('#ll_import_existing')).toBeVisible({ timeout: 60000 });
-}
-
-async function discardPausedImportJobIfPresent(page) {
-  const processingScreen = page.locator('#ll-tools-import-processing-screen');
-  const isProcessingVisible = await processingScreen.isVisible({ timeout: 1000 }).catch(() => false);
-  if (!isProcessingVisible) {
-    return;
-  }
-
-  const discardButton = page.locator('.ll-tools-import-processing-discard').first();
-  await discardButton.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
-  const canDiscard = await discardButton.isVisible().catch(() => false);
-  if (!canDiscard) {
-    return;
-  }
-
-  page.once('dialog', (dialog) => dialog.accept());
-  await Promise.all([
-    page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 120000 }).catch(() => {}),
-    discardButton.click({ timeout: 10000, noWaitAfter: true })
-  ]);
-  await page.waitForLoadState('domcontentloaded', { timeout: 60000 }).catch(() => {});
-  await page.waitForFunction(() => (
-    !document.documentElement.classList.contains('ll-tools-import-processing')
-  ), null, { timeout: 60000 }).catch(() => {});
 }
 
 function previewImportForm(page) {

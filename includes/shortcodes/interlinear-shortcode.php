@@ -300,7 +300,7 @@ function ll_tools_interlinear_shortcode_render_table(array $parsed): string {
     if ($sentence !== '') {
         $html .= ll_tools_interlinear_shortcode_render_text_row(__('TEXT', 'll-tools-text-domain'), $sentence, 'll-interlinear-shortcode__sentence', $column_count, true);
     }
-    if ($ipa !== '') {
+    if ($ipa !== '' && ll_tools_child_profile_allows_ipa()) {
         $html .= ll_tools_interlinear_shortcode_render_text_row(__('IPA', 'll-tools-text-domain'), $ipa, 'll-interlinear-shortcode__ipa ll-ipa', $column_count);
     }
     foreach ($row_order as $label) {

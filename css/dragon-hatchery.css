@@ -1,0 +1,299 @@
+html:has(dialog.ll-dragon[open]) { overflow: hidden !important; }
+dialog.ll-dragon[open] {
+    --control: clamp(44px, 7dvh, 64px);
+    --top: max(10px, 2.5dvh, env(safe-area-inset-top));
+    --bottom: max(10px, 2.5dvh, env(safe-area-inset-bottom));
+    --space: calc(100dvh - var(--control) - var(--top) - var(--bottom) - 64px);
+    --egg: min(32vw, var(--space) * .57, 360px);
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-width: none !important;
+    max-height: none !important;
+    display: grid;
+    grid-template-rows: var(--control) 1fr 40px;
+    gap: 12px;
+    padding: var(--top) 0 var(--bottom) !important;
+    margin: 0 !important;
+    border: none !important;
+    overflow: hidden;
+    overscroll-behavior: contain;
+    color: #17475b;
+    background: radial-gradient(ellipse at 45% 62%,#ffefbf 0%,transparent 49%),
+        linear-gradient(#459bfa,#96e4ff 48%,#fff2bd 78%,#ffcaab);
+    background-size: cover;
+    background-position: center;
+    font: 700 clamp(18px,3.8vmin,28px)/1.25 ui-rounded, "Trebuchet MS", system-ui, sans-serif;
+    text-align: center;
+    user-select: none;
+    touch-action: manipulation;
+}
+dialog.ll-dragon::backdrop { background: #17475b; }
+dialog.ll-dragon, .ll-dragon *, .ll-dragon *::before, .ll-dragon *::after { box-sizing: border-box; }
+dialog.ll-dragon [hidden], dialog.ll-dragon audio { display: none !important; }
+dialog.ll-dragon svg { display: block; max-width: none; }
+dialog.ll-dragon .ll-dragon__sky, .ll-dragon__valley, .ll-dragon__glitter {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+/* Clouds, cards, foreground models, controls. Only the cards handle taps. */
+.ll-dragon__sky { z-index: 1; }
+.ll-dragon__progress, .ll-dragon__notice { z-index: 2; }
+.ll-dragon__glitter i, .ll-dragon__burst i {
+    position: absolute;
+    display: block;
+    background: #fff8bf;
+    clip-path: polygon(50% 0, 63% 38%, 100% 50%, 63% 62%, 50% 100%, 37% 62%, 0 50%, 37% 38%);
+}
+.ll-dragon__glitter i {
+    width: 14px;
+    height: 20px;
+    animation: lld-glow 3.8s ease-in-out infinite;
+}
+.ll-dragon__glitter i:nth-child(3n) { width: 8px; height: 11px; }
+@keyframes lld-glow { 0%, 100% { opacity: .1; scale: .3; } 50% { opacity: .93; scale: 1.1; } }
+
+/* Theme-independent controls. The music toggle only affects the chimes. */
+dialog.ll-dragon button[type="button"] {
+    appearance: none !important;
+    position: relative;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    min-height: 0;
+    max-width: none;
+    width: var(--control);
+    height: var(--control);
+    background: #fff9de;
+    border: 3px solid #fff;
+    border-radius: 50%;
+    color: #17475b;
+    box-shadow: 0 4px #dba455, 0 8px 12px #24467554;
+    font: inherit;
+    opacity: 1;
+    cursor: pointer;
+    transition: scale .15s, opacity .25s, filter .2s;
+    -webkit-tap-highlight-color: transparent;
+}
+dialog.ll-dragon button:disabled { cursor: default; }
+dialog.ll-dragon button:focus-visible { outline: 4px solid #28398e; outline-offset: 4px; }
+dialog.ll-dragon button:not(:disabled):active { scale: .95; }
+@media (hover:hover) {
+    dialog.ll-dragon button:not(:disabled):hover { scale: 1.04; filter: brightness(1.04); }
+}
+.ll-dragon__bar {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    direction: ltr;
+    margin: 0 max(3vw, env(safe-area-inset-right)) 0 max(3vw, env(safe-area-inset-left));
+    z-index: 2;
+}
+.ll-dragon__bar svg, .ll-dragon__notice svg { width: 56%; height: 56%; }
+dialog.ll-dragon [data-dragon-sound][aria-pressed="false"]::after {
+    content: "";
+    position: absolute;
+    width: 78%;
+    height: 3px;
+    border-radius: 8px;
+    background: #d53d41;
+    box-shadow: 0 2px #fff;
+    rotate: -45deg;
+}
+dialog.ll-dragon button[data-dragon-audio] {
+    width: calc(var(--control) * 1.72);
+    border-radius: 100px;
+    background: #ffdc68;
+    border-color: #fff8cd;
+    box-shadow: 0 4px #c37a42, 0 8px 14px #24467554;
+}
+dialog.ll-dragon [data-dragon-audio]:is(.playing,.waiting) { animation: lld-ring 1s infinite; }
+dialog.ll-dragon [data-dragon-audio].waiting { background: #91ffbd; scale: 1.13; }
+dialog.ll-dragon:is([data-state="won"],[data-state="flying"]) [data-dragon-audio] { visibility: hidden; }
+@keyframes lld-ring {
+    from { box-shadow: 0 4px #c37a42, 0 0 0 0 #ffffffe0; }
+    to { box-shadow: 0 4px #c37a42, 0 0 0 17px #fff0; }
+}
+.ll-dragon__progress {
+    position: relative;
+    justify-self: center;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 2px solid #ffffff59;
+    border-radius: 99px;
+    padding: 0 16px;
+    color: #a4c2ce;
+    background: #173c59d9;
+}
+.ll-dragon__progress svg { width: 24px; height: 24px; }
+.ll-dragon__progress svg:not(.hatched) { opacity: .65; }
+.ll-dragon__progress svg:not(.hatched) path:last-child { visibility: hidden; }
+.ll-dragon__progress svg.hatched { color: #ffe171; animation: lld-pop .55s; }
+
+/* A portrait screen switches to two rows as the third egg is introduced. */
+.ll-dragon__board {
+    position: relative;
+    isolation: isolate;
+    overflow: visible;
+    direction: ltr;
+    display: flex;
+    align-self: center;
+    justify-self: center;
+    justify-content: space-evenly;
+    align-items: center;
+    width: 96vw;
+    max-width: calc(var(--egg) * 2.8);
+    flex-wrap: wrap;
+}
+.ll-dragon__board[data-count="3"] { --egg: min(30vw, var(--space) * .57, 330px); max-width: calc(var(--egg) * 3.55); }
+.ll-dragon__board[data-count="4"] { --egg: min(23vw, var(--space) * .57, 310px); max-width: calc(var(--egg) * 4.5); }
+.ll-dragon__board[data-count="1"], .ll-dragon__board[data-count="2"] { --egg: min(45vw, var(--space) * .57, 360px); }
+@media (max-aspect-ratio: 11/10) {
+    .ll-dragon__board:is([data-count="3"],[data-count="4"]) {
+        --egg: min(46vw, var(--space) * .28, 320px);
+        row-gap: 8px;
+        max-width: calc(var(--egg) * 2.6);
+    }
+}
+dialog.ll-dragon button.ll-dragon__egg {
+    flex: 0 0 var(--egg);
+    width: var(--egg);
+    height: calc(var(--egg) * 1.71);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    background: none !important;
+    border: none;
+    box-shadow: none !important;
+    border-radius: 16%;
+    overflow: visible !important;
+}
+.ll-dragon__picture {
+    display: block;
+    position: relative;
+    width: 70%;
+    height: auto;
+    aspect-ratio: 1;
+    padding: 2%;
+    background: #fff;
+    box-shadow: 0 0 0 3px #fffcee, 0 0 0 6px var(--tint), 0 5px 0 5px #24467598, 0 10px 20px #1a30684f;
+    border-radius: 23%;
+    transition: box-shadow .23s;
+}
+dialog.ll-dragon .ll-dragon__picture img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 21%;
+    box-shadow: none;
+    background: #fff;
+    pointer-events: none;
+}
+dialog.ll-dragon .ll-dragon__art {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 240 / 224;
+    overflow: visible;
+    pointer-events: none;
+    background: center / contain no-repeat;
+    opacity: 1;
+}
+.ll-dragon__egg::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    /* Centre a full circular halo on the picture and fade before its edge. */
+    left: -8%;
+    top: 0;
+    width: 116%;
+    aspect-ratio: 1;
+    translate: 0 -20%;
+    background: radial-gradient(closest-side, #fffde0db 52%, #ffef7177 72%, transparent 100%);
+    opacity: 0;
+    transition: opacity .2s;
+}
+.ll-dragon__egg:is(.introducing,.reward)::before { opacity: 1; }
+dialog.ll-dragon[data-state="intro"] .ll-dragon__egg:not(.introducing) .ll-dragon__picture { opacity: .48; filter: saturate(.6); }
+.ll-dragon__egg.introducing .ll-dragon__picture { animation: lld-pop .65s; }
+.ll-dragon__egg.reward .ll-dragon__picture { animation: lld-pop .5s; box-shadow: 0 0 0 6px #68ffac, 0 0 24px 12px #fff899; }
+.ll-dragon__egg.missed .ll-dragon__picture { filter: saturate(.23); opacity: .61; animation: lld-shake .48s; box-shadow: 0 0 0 7px #ef453c; }
+@keyframes lld-pop { 0% { scale: .68; } 52% { scale: 1.12; } 100% { scale: 1; } }
+@keyframes lld-shake { 20%,60% { translate: -5% 0; } 40%,80% { translate: 5% 0; } }
+.ll-dragon__burst {
+    position: absolute;
+    width: 100%;
+    aspect-ratio: 1;
+    top: 38%;
+    pointer-events: none;
+}
+.ll-dragon__burst i {
+    width: 10%;
+    height: 12%;
+    top: 44%;
+    left: 45%;
+    background: #fff65f;
+    opacity: 0;
+}
+.ll-dragon__burst i:nth-child(odd) { background: #fff; }
+.ll-dragon__egg.reward .ll-dragon__burst i { animation: lld-star .74s ease-out; }
+@keyframes lld-star {
+    0% { transform: rotate(var(--angle)) translateY(-110%); opacity: 0; }
+    28% { opacity: 1; }
+    100% { transform: rotate(var(--angle)) translateY(-480%); opacity: 0; }
+}
+
+.ll-dragon:is([data-state="won"],[data-state="flying"]) .ll-dragon__picture {
+    opacity: 0;
+    transition: opacity .33s;
+}
+.ll-dragon[data-renderer="fallback"]:is([data-state="won"],[data-state="flying"]) .ll-dragon__art {
+    transform: translateY(-32%);
+}
+.ll-dragon__notice {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    justify-content: center;
+    width: max-content;
+    max-width: 90vw;
+    padding: 16px 24px;
+    border-radius: 32px;
+    background: #fff9de;
+    box-shadow: 0 5px 0 #dfa453, 0 8px 32px #1c396678;
+}
+dialog.ll-dragon button[data-dragon-again] { flex-shrink: 0; background: #ffda62; }
+dialog.ll-dragon[data-state="won"] .ll-dragon__notice {
+    top: auto;
+    bottom: var(--bottom);
+    translate: -50% 0;
+    padding: 7px 10px 10px 24px;
+    border-radius: 50px;
+}
+dialog.ll-dragon:is([data-state="error"],[data-state="won"]) .ll-dragon__progress { visibility: hidden; }
+@media (max-height: 480px) {
+    dialog.ll-dragon[open] { grid-template-rows: var(--control) 1fr 26px; gap: 6px; --space: calc(100dvh - var(--control) - var(--top) - var(--bottom) - 38px); }
+    .ll-dragon__progress svg { width: 18px; height: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    dialog.ll-dragon *, dialog.ll-dragon *::before, dialog.ll-dragon *::after { animation: none !important; transition: none !important; }
+}

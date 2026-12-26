@@ -114,17 +114,28 @@ button.ll-lang-switcher__summary {
     font-size: .92em;
 }
 
+.ll-lang-switcher__flag-image {
+    display: block;
+    inline-size: 1.5rem;
+    block-size: 1rem;
+    object-fit: contain;
+}
+
+.ll-lang-switcher__summary-code {
+    display: none;
+}
+
 .ll-lang-switcher--dropdown .ll-lang-switcher__details > .ll-lang-switcher__list,
 .ll-lang-switcher--button .ll-lang-switcher__details > .ll-lang-switcher__list {
+    box-sizing: border-box;
     position: absolute;
     z-index: 100000;
-    right: 0;
+    inset-inline-end: 0;
     top: calc(100% + 6px);
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
     justify-items: stretch;
-    min-width: 100%;
     width: max-content;
     max-width: min(18rem, calc(100vw - 1.5rem));
     max-height: calc(100vh - 5rem);
@@ -137,6 +148,10 @@ button.ll-lang-switcher__summary {
     border-radius: .45rem;
     background: #fff;
     box-shadow: 0 12px 28px rgba(0, 0, 0, .16);
+}
+
+.ll-lang-switcher__details .ll-label {
+    overflow-wrap: anywhere;
 }
 
 .ll-lang-switcher--dropdown .ll-lang-link,
@@ -260,6 +275,12 @@ button.ll-lang-switcher__summary {
     z-index: 99990;
 }
 
+/* Keep the page bar and its dropdown below the active lesson modal backdrop. */
+body.ll-vocab-lesson-category-settings-open .ll-tools-header-language-switcher,
+body.ll-vocab-lesson-bulk-open .ll-tools-header-language-switcher {
+    z-index: 1000;
+}
+
 .ll-tools-header-language-switcher .ll-lang-switcher {
     display: block;
 }
@@ -288,6 +309,65 @@ button.ll-lang-switcher__summary {
     color: #0f5d52;
 }
 
+.ll-tools-compact-site-header {
+    justify-content: center;
+}
+
+.ll-tools-compact-site-header__inner {
+    box-sizing: border-box;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem .75rem;
+    width: min(100%, 1100px);
+    position: relative;
+}
+
+.ll-tools-compact-site-header__brand {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    min-width: 0;
+    color: #26463f;
+    text-decoration: none;
+}
+
+.ll-tools-compact-site-header__brand:focus-visible {
+    outline: 2px solid #1f6b5c;
+    outline-offset: 3px;
+}
+
+.ll-tools-compact-site-header__logo {
+    display: block;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+}
+
+.ll-tools-compact-site-header .ll-tools-compact-site-header__title {
+    margin: 0;
+    color: inherit;
+    font-size: clamp(1rem, 3.6vw, 1.35rem);
+    font-weight: 600;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.ll-tools-compact-site-header__controls {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin-inline-start: auto;
+}
+
+@media print {
+    .ll-tools-header-language-switcher,
+    .ll-lang-switcher {
+        display: none !important;
+    }
+}
+
 @media (max-width: 600px) {
     .ll-tools-header-language-switcher {
         justify-content: center;
@@ -296,9 +376,45 @@ button.ll-lang-switcher__summary {
 
     .ll-lang-switcher--dropdown .ll-lang-switcher__details > .ll-lang-switcher__list,
     .ll-lang-switcher--button .ll-lang-switcher__details > .ll-lang-switcher__list {
-        right: auto;
+        inset-inline-end: auto;
         left: 50%;
         transform: translateX(-50%);
-        width: min(20rem, calc(100vw - 1.5rem));
+    }
+
+    .ll-tools-compact-site-header .ll-lang-switcher--header,
+    .ll-tools-compact-site-header .ll-lang-switcher__details {
+        position: static;
+    }
+
+    .ll-tools-compact-site-header .ll-lang-switcher--header .ll-lang-switcher__details > .ll-lang-switcher__list {
+        inset-inline-start: auto;
+        inset-inline-end: var(--ll-lang-switcher-header-end, 0px);
+        transform: none;
+        max-width: 100%;
+    }
+}
+
+@media (max-width: 420px) {
+    .ll-tools-compact-site-header .ll-lang-switcher__summary {
+        justify-content: center;
+        min-inline-size: 2.5rem;
+        padding-inline: .4rem;
+    }
+
+    .ll-tools-compact-site-header .ll-lang-switcher__flag-image {
+        inline-size: 1.25rem;
+        block-size: .875rem;
+    }
+
+    .ll-tools-compact-site-header .ll-lang-switcher__summary-code {
+        display: inline;
+        font-size: .75rem;
+        font-weight: 600;
+    }
+
+    .ll-tools-compact-site-header .ll-lang-switcher__summary-current:not(:has(> .ll-flag, > .ll-lang-switcher__summary-code)),
+    .ll-tools-compact-site-header .ll-lang-switcher__summary-current > .ll-label,
+    .ll-tools-compact-site-header .ll-lang-switcher__summary:has(> .ll-lang-switcher__summary-current > .ll-flag) > .ll-lang-switcher__summary-icon {
+        display: none;
     }
 }

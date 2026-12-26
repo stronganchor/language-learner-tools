@@ -213,6 +213,25 @@ final class WordsetSettingsCustomUiTest extends LL_Tools_TestCase
         }
     }
 
+    private static function watchSettingsUserQueries(array &$roles): Closure
+    {
+        // The shared account menu may fetch this parent's child IDs. Keep
+        // counting every other lookup, including unbounded or repeated reads.
+        $checked_family = false;
+        return static function (WP_User_Query $query) use (&$roles, &$checked_family): void {
+            $limit = (int) $query->get('number');
+            if (!$checked_family && !$query->get('role') && !$query->get('count_total')
+                && $query->get('fields') === 'ID' && $limit > 0 && $limit <= LL_TOOLS_FAMILY_MAX_CHILD_PROFILES
+                && (int) $query->get('blog_id') === get_current_blog_id()
+                && $query->get('meta_key') === ll_tools_family_parent_meta_key()
+                && (int) $query->get('meta_value') === get_current_user_id()) {
+                $checked_family = true;
+                return;
+            }
+            $roles[] = $query->get('role');
+        };
+    }
+
     public function test_settings_hub_skips_audio_recorder_discovery_while_recorder_tool_keeps_it(): void
     {
         ll_tools_register_or_refresh_audio_recorder_role();
@@ -232,16 +251,14 @@ final class WordsetSettingsCustomUiTest extends LL_Tools_TestCase
             'wordset' => (string) $wordset_term->slug,
         ]);
 
-        $user_query_count = 0;
-        $user_watcher = static function () use (&$user_query_count): void {
-            $user_query_count++;
-        };
+        $user_queries = [];
+        $user_watcher = self::watchSettingsUserQueries($user_queries);
         add_action('pre_get_users', $user_watcher);
         try {
             $this->setWordsetSettingsRoute($wordset_term);
             $hub_html = ll_tools_render_wordset_page_content($wordset_id);
 
-            $this->assertSame(0, $user_query_count);
+            $this->assertSame([], $user_queries);
             $this->assertStringNotContainsString('Hub Discovery Recorder', $hub_html);
             $this->assertMatchesRegularExpression(
                 '/<a[^>]*class="[^"]*ll-wordset-settings-tool-card--recorder-queues[^"]*"[^>]*>/',
@@ -251,7 +268,7 @@ final class WordsetSettingsCustomUiTest extends LL_Tools_TestCase
             $this->setWordsetSettingsRoute($wordset_term, 'recorder');
             $recorder_html = ll_tools_render_wordset_page_content($wordset_id);
 
-            $this->assertGreaterThan(0, $user_query_count);
+            $this->assertContains('audio_recorder', $user_queries);
             $this->assertStringContainsString('Hub Discovery Recorder', $recorder_html);
         } finally {
             remove_action('pre_get_users', $user_watcher);
@@ -617,11 +634,9 @@ final class WordsetSettingsCustomUiTest extends LL_Tools_TestCase
         set_query_var('ll_wordset_page', (string) $wordset_term->slug);
         set_query_var('ll_wordset_view', 'settings');
 
-        $user_queries = 0;
+        $user_queries = [];
         $template_image_queries = 0;
-        $user_watcher = static function () use (&$user_queries): void {
-            $user_queries++;
-        };
+        $user_watcher = self::watchSettingsUserQueries($user_queries);
         $post_watcher = static function (WP_Query $query) use (&$template_image_queries): void {
             if (
                 $query->get('post_type') === 'word_images'
@@ -642,7 +657,7 @@ final class WordsetSettingsCustomUiTest extends LL_Tools_TestCase
         }
 
         $this->assertStringContainsString('Visibility', $html);
-        $this->assertSame(0, $user_queries);
+        $this->assertSame([], $user_queries);
         $this->assertSame(0, $template_image_queries);
         $this->assertStringNotContainsString('Unrelated Recorder', $html);
         $this->assertStringNotContainsString('Export Offline App', $html);
@@ -2028,6 +2043,7 @@ final class WordsetSettingsCustomUiTest extends LL_Tools_TestCase
         $attachment_id = $this->createImageAttachment('profile-wordset-page.png');
         update_term_meta($wordset_id, LL_TOOLS_WORDSET_BUTTON_IMAGE_ATTACHMENT_ID_META_KEY, $attachment_id);
         update_term_meta($wordset_id, 'll_language', 'he');
+        update_term_meta($wordset_id, LL_TOOLS_WORDSET_TRANSLATION_LANGUAGE_META_KEY, 'en');
         update_term_meta($wordset_id, LL_TOOLS_WORDSET_PROFILE_BLURB_META_KEY, 'Designed to complement Aleph with Beth videos.');
 
         $_GET = [];
@@ -2037,11 +2053,21 @@ final class WordsetSettingsCustomUiTest extends LL_Tools_TestCase
 
         $html = ll_tools_render_wordset_page_content($wordset_id);
 
-        $this->assertStringContainsString('ll-wordset-profile--has-image', $html);
-        $this->assertStringContainsString('ll-wordset-profile__image', $html);
-        $this->assertStringContainsString('Language code', $html);
-        $this->assertStringContainsString('he', $html);
-        $this->assertStringContainsString('Designed to complement Aleph with Beth videos.', $html);
+        $this->assertSame(1, preg_match('~<header class="ll-wordset-hero(?:\s+[^"]*)?"[^>]*>(.*?)</header>~s', $html, $matches));
+        $hero = $matches[1];
+        $this->assertStringContainsString('class="ll-wordset-hero__image"', $hero);
+        $this->assertStringContainsString('alt=""', $hero);
+        $this->assertStringNotContainsString('ll-wordset-hero__dot', $hero);
+        $this->assertMatchesRegularExpression('~</h1>.*<dt>Language code</dt>\s*<dd>he</dd>.*<dt>Translation language</dt>\s*<dd>en</dd>~s', $hero);
+        $this->assertStringContainsString('<p>Designed to complement Aleph with Beth videos.</p>', $hero);
+        $this->assertSame(1, substr_count($html, 'Designed to complement Aleph with Beth videos.'));
+        $this->assertStringNotContainsString('ll-wordset-profile__disclosure', $hero);
+        $this->assertStringNotContainsString('ll-wordset-profile__image', $html);
+
+        $titleless = ll_tools_render_wordset_page_content($wordset_id, ['show_title' => false]);
+        $this->assertStringNotContainsString('ll-wordset-hero__image', $titleless);
+        $this->assertStringContainsString('ll-wordset-profile__image', $titleless);
+        $this->assertStringContainsString('Designed to complement Aleph with Beth videos.', $titleless);
     }
 
     public function test_categories_tool_renders_create_and_edit_forms_for_wordset_manager(): void

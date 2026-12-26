@@ -5,6 +5,69 @@ final class CategoryPrivacyAccessTest extends LL_Tools_TestCase
 {
     private const ONE_PIXEL_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+tmP8AAAAASUVORK5CYII=';
 
+    public function test_isolated_copy_restriction_does_not_bypass_source_privacy_or_change_legacy_inheritance(): void
+    {
+        $source_id = $this->ensure_term('word-category', 'Privacy Source', 'privacy-source');
+        $copy_id = $this->ensure_term('word-category', 'Privacy Copy', 'privacy-copy');
+        ll_tools_set_category_wordset_owner($copy_id, 0, $source_id);
+        update_term_meta($source_id, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'private');
+        update_term_meta($copy_id, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'public');
+        update_term_meta($copy_id, LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY, 'public');
+        $this->assertTrue(ll_tools_is_category_private($copy_id));
+        wp_set_current_user(0);
+        $this->assertFalse(ll_tools_user_can_view_category($copy_id));
+
+        update_term_meta($source_id, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'public');
+        update_term_meta($copy_id, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'private');
+        $this->assertFalse(ll_tools_is_category_private($copy_id), 'Legacy copied metadata must keep following its source.');
+        update_term_meta($copy_id, LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY, 'private');
+        $this->assertTrue(ll_tools_is_category_private($copy_id));
+        $this->assertFalse(ll_tools_is_category_private($source_id));
+    }
+
+    public function test_new_isolated_sibling_does_not_inherit_copy_only_privacy_restriction(): void
+    {
+        $source_id = $this->ensure_term('word-category', 'Clone Privacy Source', 'clone-privacy-source');
+        $copy_id = $this->ensure_term('word-category', 'Restricted Privacy Copy', 'restricted-privacy-copy');
+        $wordset_id = $this->ensure_term('wordset', 'Privacy Clone Wordset', 'privacy-clone-wordset');
+        ll_tools_set_category_wordset_owner($copy_id, 0, $source_id);
+        update_term_meta($copy_id, LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY, 'private');
+        $new_copy_id = ll_tools_get_or_create_isolated_category_copy($copy_id, $wordset_id);
+        $this->assertGreaterThan(0, $new_copy_id);
+        $this->assertNotSame($copy_id, $new_copy_id);
+        $this->assertFalse(metadata_exists('term', $new_copy_id, LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY));
+        $this->assertFalse(ll_tools_is_category_private($new_copy_id));
+        $this->assertTrue(ll_tools_is_category_private($copy_id));
+    }
+
+    public function test_isolated_copy_restriction_read_failure_fails_closed(): void
+    {
+        global $wpdb;
+
+        $source_id = $this->ensure_term('word-category', 'Restriction Read Source', 'restriction-read-source');
+        $copy_id = $this->ensure_term('word-category', 'Restriction Read Copy', 'restriction-read-copy');
+        ll_tools_set_category_wordset_owner($copy_id, 0, $source_id);
+        update_term_meta($copy_id, LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY, 'private');
+        $fail_read = static function ($value, $term_id, $meta_key) use ($wpdb, $copy_id) {
+            if ((int) $term_id === $copy_id && $meta_key === LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY) {
+                $wpdb->last_error = 'll_tools_test_private_restriction_read_failure';
+            }
+            return $value;
+        };
+        add_filter('get_term_metadata', $fail_read, 10, 3);
+        try {
+            $complete = true;
+            $this->assertFalse(ll_tools_user_can_view_category($copy_id, 0, $complete));
+            $this->assertFalse($complete);
+        } finally {
+            remove_filter('get_term_metadata', $fail_read, 10);
+            $wpdb->last_error = '';
+        }
+        $complete = false;
+        $this->assertSame('private', ll_tools_get_category_visibility($copy_id, $complete));
+        $this->assertTrue($complete);
+    }
+
     public function test_private_category_requires_assignment_for_learner_study_access(): void
     {
         $min_words_filter = static function (): int {
@@ -72,6 +135,7 @@ final class CategoryPrivacyAccessTest extends LL_Tools_TestCase
             'Visibility Failure Category',
             'visibility-failure-category'
         );
+        update_term_meta($category_id, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'private');
         wp_cache_delete($category_id, 'term_meta');
 
         $injected = false;
@@ -93,19 +157,83 @@ final class CategoryPrivacyAccessTest extends LL_Tools_TestCase
 
         try {
             $complete = true;
-            $this->assertFalse(ll_tools_user_can_view_category($category_id, 0, $complete));
+            $this->assertSame('private', ll_tools_get_category_visibility($category_id, $complete));
             $this->assertFalse($complete);
             $this->assertTrue($injected, 'Expected the category metadata query failure to be injected.');
         } finally {
             remove_filter('query', $query_filter);
             $wpdb->suppress_errors($previous_suppress_errors);
             $wpdb->last_error = '';
-            wp_cache_delete($category_id, 'term_meta');
         }
 
         $complete = false;
-        $this->assertTrue(ll_tools_user_can_view_category($category_id, 0, $complete));
+        $this->assertFalse(ll_tools_user_can_view_category($category_id, 0, $complete));
         $this->assertTrue($complete);
+    }
+
+    public function test_visible_term_list_retries_after_an_incomplete_taxonomy_query(): void
+    {
+        global $wpdb;
+        $user_id = (int) self::factory()->user->create(['role' => 'subscriber']);
+        $wordset_id = $this->ensure_term('wordset', 'Visible after retry', 'visible-after-retry');
+        $injected = false;
+        $fail = static function (string $query) use ($wpdb, &$injected): string {
+            if (!$injected && str_contains($query, "FROM {$wpdb->terms} ") && str_contains($query, "'wordset'")) {
+                $injected = true;
+                return 'SELECT * FROM ll_tools_missing_wordset_terms';
+            }
+            return $query;
+        };
+        $previous = $wpdb->suppress_errors(true);
+        add_filter('query', $fail);
+        try {
+            $this->assertSame([], ll_tools_get_visible_vocab_term_ids_for_request('wordset', $user_id));
+            $this->assertTrue($injected);
+        } finally {
+            remove_filter('query', $fail);
+            $wpdb->suppress_errors($previous);
+            $wpdb->last_error = '';
+        }
+        $this->assertContains($wordset_id, ll_tools_get_visible_vocab_term_ids_for_request('wordset', $user_id));
+    }
+
+    public function test_wordset_visibility_recovers_all_private_terms_in_a_failed_lazyload(): void
+    {
+        global $wpdb;
+        $ids = [
+            $this->ensure_term('wordset', 'Private First', 'private-first'),
+            $this->ensure_term('wordset', 'Private Second', 'private-second'),
+        ];
+        foreach ($ids as $id) {
+            update_term_meta($id, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
+            wp_cache_delete($id, 'term_meta');
+        }
+        wp_metadata_lazyloader()->queue_objects('term', $ids);
+        $injected = false;
+        $fail = static function (string $query) use ($wpdb, $ids, &$injected): string {
+            if (!$injected && strpos($query, "FROM {$wpdb->termmeta} WHERE term_id IN") !== false
+                && strpos($query, (string) $ids[0]) !== false && strpos($query, (string) $ids[1]) !== false) {
+                $injected = true;
+                return 'SELECT * FROM ll_tools_missing_wordset_termmeta';
+            }
+            return $query;
+        };
+        $previous = $wpdb->suppress_errors(true);
+        add_filter('query', $fail);
+        try {
+            $complete = true;
+            $this->assertSame('private', ll_tools_get_wordset_visibility($ids[0], $complete));
+            $this->assertFalse($complete);
+            $this->assertTrue($injected);
+        } finally {
+            remove_filter('query', $fail);
+            $wpdb->suppress_errors($previous);
+            $wpdb->last_error = '';
+        }
+        foreach ($ids as $id) {
+            $this->assertSame('private', ll_tools_get_wordset_visibility($id, $complete));
+            $this->assertTrue($complete);
+        }
     }
 
     public function test_category_term_resolution_reports_query_failure_and_recovers(): void
@@ -114,6 +242,8 @@ final class CategoryPrivacyAccessTest extends LL_Tools_TestCase
 
         $category_name = 'Resolution Failure Category';
         $category_slug = 'resolution-failure-category-' . strtolower(wp_generate_uuid4());
+        $category_id = $this->ensure_term('word-category', $category_name, $category_slug);
+        clean_term_cache($category_id, 'word-category');
 
         $injected = false;
         $query_filter = static function (string $query) use ($wpdb, $category_slug, &$injected): string {
@@ -143,7 +273,6 @@ final class CategoryPrivacyAccessTest extends LL_Tools_TestCase
             $wpdb->last_error = '';
         }
 
-        $category_id = $this->ensure_term('word-category', $category_name, $category_slug);
         $complete = false;
         $resolved = ll_tools_resolve_word_category_term($category_slug, $complete);
         $this->assertInstanceOf(WP_Term::class, $resolved);

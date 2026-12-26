@@ -3,8 +3,20 @@ const fs = require('fs');
 const path = require('path');
 
 const jquerySource = fs.readFileSync(require.resolve('jquery'), 'utf8');
+const utilSource = fs.readFileSync(
+  path.resolve(__dirname, '../../../js/flashcard-widget/util.js'),
+  'utf8'
+);
+const cardsSource = fs.readFileSync(
+  path.resolve(__dirname, '../../../js/flashcard-widget/cards.js'),
+  'utf8'
+);
 const selectionSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/flashcard-widget/selection.js'),
+  'utf8'
+);
+const optionConflictsSource = fs.readFileSync(
+  path.resolve(__dirname, '../../../js/flashcard-widget/option-conflicts.js'),
   'utf8'
 );
 const optionsSource = fs.readFileSync(
@@ -13,6 +25,10 @@ const optionsSource = fs.readFileSync(
 );
 const mainSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/flashcard-widget/main.js'),
+  'utf8'
+);
+const loaderSource = fs.readFileSync(
+  path.resolve(__dirname, '../../../js/flashcard-widget/loader.js'),
   'utf8'
 );
 const practiceSource = fs.readFileSync(
@@ -25,6 +41,10 @@ const resultsSource = fs.readFileSync(
 );
 const learningSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/flashcard-widget/modes/learning.js'),
+  'utf8'
+);
+const domSource = fs.readFileSync(
+  path.resolve(__dirname, '../../../js/flashcard-widget/dom.js'),
   'utf8'
 );
 
@@ -65,6 +85,7 @@ async function mountSelectionHarness(page, options = {}) {
 
   await page.goto('about:blank');
   await page.setContent(`
+    <div id="ll-tools-flashcard-header"><span id="ll-tools-category-display"></span></div>
     <div id="ll-tools-flashcard-content">
       <div id="ll-tools-prompt"></div>
       <div id="ll-tools-flashcard"></div>
@@ -134,6 +155,22 @@ async function mountSelectionHarness(page, options = {}) {
     };
   }, data);
 
+  if (options.realDom) {
+    await page.addScriptTag({ content: domSource });
+  }
+  if (options.realOptionLabels) {
+    await page.addScriptTag({ content: options.utilSource || utilSource });
+    await page.evaluate(() => {
+      // Stabilize ordering without replacing either label resolver or renderer.
+      window.LLFlashcards.Util.randomlySort = (items) => Array.isArray(items) ? items.slice() : [];
+      Math.random = () => 0.999;
+      window.llToolsFlashcardsData.imageSize = 'small';
+    });
+    await page.addScriptTag({ content: cardsSource });
+  }
+  if (options.realOptionConflicts) {
+    await page.addScriptTag({ content: optionConflictsSource });
+  }
   await page.addScriptTag({ content: selectionSource });
 }
 
@@ -307,7 +344,6 @@ async function mountPracticeExposureHarness(page, options = {}) {
         showResults: noop
       },
       StateMachine: {},
-      ModeConfig: {},
       Modes: {},
       ProgressTracker: {
         trackWordExposure: noop,
@@ -456,6 +492,28 @@ test('practice mode advances the next prompt on the same page after tracking an 
     nextType: 'isolation',
     exposureCount: 1
   });
+});
+
+test('a single new Learn target can use another answer from its lesson without introducing it', async ({ page }) => {
+  const target = { id: 101, title: 'Lamb', image: 'https://img.test/lamb.jpg', __categoryName: 'Animals' };
+  const distractor = { id: 102, title: 'Calf', image: 'https://img.test/calf.jpg' };
+  await mountSelectionHarness(page, {
+    categories: [{ name: 'Animals', prompt_type: 'audio', option_type: 'image' }],
+    targetCategoryName: 'Animals',
+    wordsByCategory: { Animals: [target] },
+    optionWordsByCategory: { Animals: [target, distractor] },
+    state: { isLearningMode: true, wordsToIntroduce: [101], introducedWordIDs: [101] }
+  });
+
+  const result = await page.evaluate(async (word) => {
+    window.llToolsFlashcardsData.lastLaunchPlan = { details: { priority_focus: 'new' } };
+    await window.LLFlashcards.Selection.fillQuizOptions(word);
+    return {
+      answers: Array.from(document.querySelectorAll('.flashcard-container'), el => Number(el.dataset.wordId)),
+      targets: window.LLFlashcards.State.wordsToIntroduce
+    };
+  }, target);
+  expect(result).toEqual({ answers: [101, 102], targets: [101] });
 });
 
 test('practice options stay within the target category pool', async ({ page }) => {
@@ -723,12 +781,13 @@ test('practice options exclude wrong answers with the same active recording-type
   expect(pickedIds).toEqual([301, 303]);
 });
 
-test('audio-to-text options prefer active recording-type translations and de-dupe on the rendered label', async ({ page }) => {
+test('audio-to-text options prefer word translations and de-dupe on the rendered label', async ({ page }) => {
   const category = 'Recording translation labels';
   const targetWord = {
     id: 901,
     title: 'Caminar',
     label: 'Walk',
+    translation: 'Walk',
     recording_translations_by_type: {
       isolation: 'Walk now'
     }
@@ -736,26 +795,30 @@ test('audio-to-text options prefer active recording-type translations and de-dup
   const duplicateRenderedLabel = {
     id: 902,
     title: 'Marchar',
-    label: 'March',
+    label: 'Walk',
+    translation: 'Walk',
     recording_translations_by_type: {
-      isolation: 'Walk now'
+      isolation: 'March now'
     }
   };
   const distinctRenderedLabel = {
     id: 903,
     title: 'Correr',
     label: 'Run',
+    translation: 'Run',
     recording_translations_by_type: {
-      isolation: 'Run now'
+      isolation: 'Walk now'
     }
   };
   const fallbackLabel = {
     id: 904,
     title: 'Saltar',
-    label: 'Jump'
+    label: 'Jump',
+    translation: 'Jump'
   };
 
   await mountSelectionHarness(page, {
+    realOptionLabels: true,
     categories: [{ name: category, prompt_type: 'audio', option_type: 'text_translation' }],
     targetCategoryName: category,
     desiredCount: 4,
@@ -772,15 +835,145 @@ test('audio-to-text options prefer active recording-type translations and de-dup
     window.LLFlashcards.Selection.fillQuizOptions(target);
     return Array.from(document.querySelectorAll('#ll-tools-flashcard .flashcard-container')).map((el) => ({
       id: Number(el.getAttribute('data-word-id')) || 0,
-      label: String(el.getAttribute('data-word-label') || '')
+      label: String(el.querySelector('.quiz-text')?.textContent || '')
     }));
   }, targetWord);
 
   expect(picked).toEqual([
-    { id: 901, label: 'Walk now' },
-    { id: 903, label: 'Run now' },
+    { id: 901, label: 'Walk' },
+    { id: 903, label: 'Run' },
     { id: 904, label: 'Jump' }
   ]);
+});
+
+for (const optionType of ['text_translation', 'image_text_translation', 'text_audio']) {
+  for (const recordingType of ['introduction', 'question']) {
+    test(`practice ${optionType} keeps concise number and place labels in ${recordingType} rounds`, async ({ page }) => {
+      const category = 'Concise practice answers';
+      const words = [
+        { id: 8971, title: 'Hirıs', translation: '30', introduction: '30', question: 'Otuz nerede?' },
+        { id: 9200, title: 'Howtsê', translation: '700', introduction: 'Yedi yüz sayısı nerede?', question: 'Yedi yüz sayısı nerede?' },
+        { id: 70804, title: 'Anqara', translation: 'Ankara', introduction: 'Biz bu memlekete Ankara deriz.', question: 'Ankara nerede?' },
+        { id: 70808, title: 'Avrûpa', translation: 'Avrupa', introduction: 'Avrupa uzak diyarlardadır.', question: 'Avrupa nerede?' }
+      ].map((word) => Object.assign({}, word, {
+        label: word.translation,
+        image: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><text y="20">${word.id}</text></svg>`)}`,
+        audio: `fixture-${word.id}.mp3`,
+        recording_translations_by_type: {
+          isolation: word.translation,
+          introduction: word.introduction,
+          question: word.question
+        }
+      }));
+      await mountSelectionHarness(page, {
+        realOptionLabels: true,
+        categories: [{ name: category, prompt_type: 'audio', option_type: optionType }],
+        targetCategoryName: category,
+        desiredCount: 4,
+        wordsByCategory: { [category]: words },
+        optionWordsByCategory: { [category]: words }
+      });
+
+      for (const targetWord of words) {
+        const rendered = await page.evaluate(({ word, categoryName, type }) => {
+          window.jQuery('#ll-tools-flashcard').empty();
+          const target = Object.assign({}, word, { __categoryName: categoryName, __promptRecordingType: type });
+          window.LLFlashcards.Selection.fillQuizOptions(target);
+          return Array.from(document.querySelectorAll('#ll-tools-flashcard .flashcard-container')).map((el) => ({
+            id: Number(el.getAttribute('data-word-id')),
+            label: el.querySelector('.quiz-text')?.textContent || ''
+          }));
+        }, { word: targetWord, categoryName: category, type: recordingType });
+        const expected = [targetWord, ...words.filter((word) => word.id !== targetWord.id)]
+          .map((word) => ({ id: word.id, label: word.translation }));
+        expect(rendered).toEqual(expected);
+      }
+    });
+  }
+}
+
+test('title-only practice options keep target labels despite Turkish recording captions', async ({ page }) => {
+  const category = 'Target-language answers';
+  const words = [
+    { id: 8971, title: 'Hirıs', label: 'Hirıs', translation: '30', recording_translations_by_type: { introduction: 'Otuz sayısı.' } },
+    { id: 9200, title: 'Howtsê', label: 'Howtsê', translation: '700', recording_translations_by_type: { introduction: 'Yedi yüz sayısı nerede?' } }
+  ];
+  await mountSelectionHarness(page, {
+    realOptionLabels: true,
+    categories: [{ name: category, prompt_type: 'audio', option_type: 'text_title' }],
+    targetCategoryName: category,
+    desiredCount: 2,
+    wordsByCategory: { [category]: words },
+    optionWordsByCategory: { [category]: words }
+  });
+  await page.evaluate(({ word, categoryName }) => {
+    window.LLFlashcards.Selection.fillQuizOptions(Object.assign({}, word, {
+      __categoryName: categoryName, __promptRecordingType: 'introduction'
+    }));
+  }, { word: words[0], categoryName: category });
+  await expect(page.locator('#ll-tools-flashcard .quiz-text')).toHaveText(['Hirıs', 'Howtsê']);
+});
+
+test('alphabet preference projects only known targets, and detects collisions without changing source words', async ({ page }) => {
+  await page.addScriptTag({ content: optionConflictsSource });
+  await page.addScriptTag({ content: utilSource });
+  await page.evaluate(() => {
+    window.llZzaConfig = {stored: 'bedirxan', account: true, targetSets: [7970]};
+  });
+  await page.addScriptTag({path: path.resolve(__dirname, '../../../js/zazaki-alphabet.js')});
+  const values = await page.evaluate(() => {
+    const word = {id: 1, title: 'Hirıs', label: 'Hirıs', translation: 'Otuz', wordset_ids: [7970]};
+    const util = window.LLFlashcards.Util;
+    const label = row => util.getEffectiveOptionLabel(row, 'text_title', 'audio');
+    const prompt = {id: 2, title: 'İç', label: 'İç', translation: 'Drink', wordset_ids: [8606]};
+    return [
+      label(word), label(prompt), label({...word, translation: ''}),
+      label({...word, translation: '', recording_texts_by_type: {isolation: 'hirıs'}}),
+      util.getEffectiveOptionLabel({...word, translation: 'İki'}, 'text_translation', 'audio'),
+      window.LLToolsOptionConflicts.wordsConflictForOptions(word, {...prompt, title: 'Hîris'}),
+      window.LLToolsOptionConflicts.wordsConflictForOptions(word, {...word, id: 3, translation: ''}),
+      window.LLToolsOptionConflicts.wordsConflictForOptions(word, prompt),
+      word.title, word.label
+    ];
+  });
+  expect(values).toEqual(['Hîris', 'İç', 'Hirıs', 'Hîris', 'İki', true, true, false, 'Hirıs', 'Hirıs']);
+});
+
+test('missing word translation retains the recording then legacy-label fallback', async ({ page }) => {
+  await page.goto('about:blank');
+  await page.addScriptTag({ content: utilSource });
+  const labels = await page.evaluate(() => {
+    const resolve = window.LLFlashcards.Util.getEffectiveOptionLabel;
+    return ['text_translation', 'image_text_translation', 'text_audio'].map((optionType) => ({
+      recording: resolve({ translation: '  ', label: 'Legacy', recording_translations_by_type: { introduction: 'Recording fallback' } }, optionType, 'audio', { promptRecordingType: 'introduction' }),
+      legacy: resolve({ translation: '', label: 'Legacy', title: 'Target' }, optionType, 'audio', { promptRecordingType: 'introduction' }),
+      title: resolve({ translation: '', label: '', title: 'Target' }, optionType, 'audio', { promptRecordingType: 'introduction' })
+    }));
+  });
+  expect(labels).toEqual(Array(3).fill({ recording: 'Recording fallback', legacy: 'Legacy', title: 'Target' }));
+});
+
+test('selection fallback keeps concise word translations without the shared utility', async ({ page }) => {
+  const category = 'Fallback number answers';
+  const words = [
+    { id: 8971, title: 'Hirıs', label: 'Old thirty label', translation: '30', recording_translations_by_type: { question: 'Otuz nerede?' } },
+    { id: 9200, title: 'Howtsê', label: 'Old seven hundred label', translation: '700', recording_translations_by_type: { question: 'Yedi yüz sayısı nerede?' } }
+  ];
+  await mountSelectionHarness(page, {
+    categories: [{ name: category, prompt_type: 'audio', option_type: 'text_translation' }],
+    targetCategoryName: category,
+    desiredCount: 2,
+    wordsByCategory: { [category]: words },
+    optionWordsByCategory: { [category]: words }
+  });
+  const labels = await page.evaluate(({ word, categoryName }) => {
+    window.LLFlashcards.Selection.fillQuizOptions(Object.assign({}, word, {
+      __categoryName: categoryName, __promptRecordingType: 'question'
+    }));
+    return Array.from(document.querySelectorAll('#ll-tools-flashcard .flashcard-container'))
+      .map((el) => el.getAttribute('data-word-label'));
+  }, { word: words[0], categoryName: category });
+  expect(labels).toEqual(['30', '700']);
 });
 
 test('practice options still allow words whose other recording types differ', async ({ page }) => {
@@ -1127,7 +1320,7 @@ test('practice selector marks forced replays so the next round can downgrade opt
   });
 });
 
-test('practice wrong-answer queue marks words as needing a clean replay', async ({ page }) => {
+test('several wrong guesses in one Practice round schedule one clean replay', async ({ page }) => {
   const category = 'Replay marker category';
   await mountPracticeModeHarness(page, {
     state: {
@@ -1145,10 +1338,17 @@ test('practice wrong-answer queue marks words as needing a clean replay', async 
       id: 2071,
       title: 'Replay marker word'
     };
-    window.LLFlashcards.Modes.Practice.onWrongAnswer({ targetWord });
+    const { Practice } = window.LLFlashcards.Modes;
+    let draws = 0;
+    window.LLFlashcards.Util.randomInt = min => { draws++; return min; };
+    Practice.onWrongAnswer({ targetWord });
+    Practice.onWrongAnswer({ targetWord });
+    window.LLFlashcards.State.wrongIndexes = [1, 2];
+    Practice.onCorrectAnswer({ targetWord });
     const queue = window.LLFlashcards.State.categoryRepetitionQueues['Replay marker category'] || [];
     const queued = queue[0] || {};
     return {
+      draws,
       forcedReplayCount: Number(window.LLFlashcards.State.practiceForcedReplays['2071']) || 0,
       queueLength: queue.length,
       forceReplay: !!queued.forceReplay,
@@ -1157,11 +1357,118 @@ test('practice wrong-answer queue marks words as needing a clean replay', async 
   });
 
   expect(queueState).toEqual({
+    draws: 1,
     forcedReplayCount: 1,
     queueLength: 1,
     forceReplay: true,
     needsCleanReplay: true
   });
+});
+
+async function selectPracticeAcrossLessons(page, {draw, wordsPerLesson, missedRounds, selection}) {
+  const categories = wordsPerLesson.map((_, index) => ({
+    id: index + 1,
+    name: 'Lesson ' + (index + 1),
+    prompt_type: 'text_title',
+    option_type: 'text_title'
+  }));
+  const names = categories.filter(category => !selection || selection.categoryIds.includes(category.id)).map(category => category.name);
+  const words = Object.fromEntries(categories.map(category => [
+    category.name,
+    Array.from({length: wordsPerLesson[category.id - 1]}, (_, index) => ({
+      id: category.id * 100 + index, title: category.name + ' target ' + index
+    }))
+  ]));
+  const optionWords = Object.fromEntries(categories.map(category => [
+    category.name,
+    [...words[category.name], {id: category.id * 100 + 99, title: 'Distractor ' + category.id}]
+  ]));
+  await mountSelectionHarness(page, {
+    categories,
+    wordsByCategory: words,
+    optionWordsByCategory: optionWords,
+    targetCategoryName: names[0],
+    state: {isFirstRound: true, firstCategoryName: names[0], categoryNames: names, initialCategoryNames: names}
+  });
+  await page.addScriptTag({content: practiceSource});
+
+  const targets = await page.evaluate(({draw, limit, missedRounds, selection}) => {
+    Math.random = () => draw;
+    const {Modes, Selection, State} = window.LLFlashcards;
+    if (selection) {
+      window.llToolsFlashcardsData.logicalSessionWordIds = selection.wordIds;
+      window.llToolsStudyPrefs = {starMode: 'only', starredWordIds: selection.starredWordIds};
+    }
+    Modes.Practice.initialize();
+    const selected = [];
+    for (let i = 0; i < limit; i++) {
+      const target = Selection.selectTargetWordAndCategory();
+      if (!target) break;
+      const missed = missedRounds.includes(i);
+      State.wrongIndexes = missed ? [0] : [];
+      if (missed) Modes.Practice.onWrongAnswer({targetWord: target});
+      Modes.Practice.onCorrectAnswer({targetWord: target, hadWrongThisTurn: missed});
+      const attempts = State.quizResults.wordAttempts[target.id] || {seen: 0, clean: 0, hadWrong: false};
+      State.quizResults.wordAttempts[target.id] = {
+        seen: attempts.seen + 1,
+        clean: attempts.clean + Number(!missed),
+        hadWrong: attempts.hadWrong || missed,
+        needsCleanReplay: missed
+      };
+      selected.push({id: target.id, category: target.__categoryName, replay: !!target.__practiceForcedReplay});
+      State.isFirstRound = false;
+      if (selection && selected[selected.length - 1].replay) break;
+    }
+    return selected;
+  }, {draw, limit: wordsPerLesson.reduce((total, count) => total + count, 0) + missedRounds.length + 3, missedRounds, selection});
+
+  for (const target of targets) {
+    expect(words[target.category]?.some(word => word.id === target.id)).toBe(true);
+  }
+  return targets;
+}
+
+for (const [draw, expectedGap] of [[0, 2], [0.999, 4]]) {
+  test(`cross-category Practice spaces each of two missed targets by ${expectedGap} intervening rounds`, async ({ page }) => {
+    const targets = await selectPracticeAcrossLessons(page, {draw, wordsPerLesson: Array(8).fill(1), missedRounds: [0, 1]});
+    const firstMiss = targets[0].id;
+    const secondMiss = targets[1].id;
+    expect(secondMiss).not.toBe(firstMiss);
+    expect(targets.findIndex(target => target.id === firstMiss && target.replay) - 1).toBe(expectedGap);
+    expect(targets.findIndex(target => target.id === secondMiss && target.replay) - 2).toBe(expectedGap);
+    expect(targets.filter(target => target.replay).map(target => target.id)).toEqual([firstMiss, secondMiss]);
+    expect(targets.filter(target => !target.replay).map(target => target.id).sort((a, b) => a - b))
+      .toEqual([100, 200, 300, 400, 500, 600, 700, 800]);
+  });
+}
+
+test('cross-category Practice uses fresh targets from the next lesson rather than repeating an old filler', async ({ page }) => {
+  const targets = await selectPracticeAcrossLessons(page, {draw: 0, wordsPerLesson: [2, 5], missedRounds: [1]});
+  expect(targets.slice(0, 5).map(target => [target.id, target.replay]))
+    .toEqual([[100, false], [101, false], [200, false], [201, false], [101, true]]);
+  expect(targets.filter(target => !target.replay).map(target => target.id)).toEqual([100, 101, 200, 201, 202, 203, 204]);
+});
+
+test('cross-category Practice spaces starred replays with selected and starred words only', async ({ page }) => {
+  const targets = await selectPracticeAcrossLessons(page, {
+    draw: 0,
+    wordsPerLesson: [2, 3, 1],
+    missedRounds: [1],
+    selection: {
+      categoryIds: [1, 2],
+      // 200 is unstarred, 201 is out of the plan, and 300 belongs to a cached lesson outside the selection.
+      wordIds: [100, 101, 200, 202, 300],
+      starredWordIds: [100, 101, 201, 202, 300]
+    }
+  });
+  expect(targets.map(target => [target.id, target.replay]))
+    .toEqual([[100, false], [101, false], [202, false], [100, false], [101, true]]);
+});
+
+test('cross-category Practice keeps a missed replay queued and finishes with the only legal bridge', async ({ page }) => {
+  const targets = await selectPracticeAcrossLessons(page, {draw: 0.999, wordsPerLesson: [1, 1], missedRounds: [0, 2]});
+  expect(targets.map(target => [target.id, target.replay]))
+    .toEqual([[100, false], [200, false], [100, true], [200, false], [100, true]]);
 });
 
 test('practice selector bridges to an already covered word before replaying the wrong word', async ({ page }) => {
@@ -1631,6 +1938,7 @@ test('practice mode continues a bounded logical session before emitting final re
     `;
 
     window.__practiceCapturedResults = window.LLFlashcards.Results;
+    window.llToolsFlashcardsData.lastLaunchPlan = {details:{level_rotation_turn:'signed-level-practice-turn'}};
     window.__practiceContractEvents = [];
     window.__practiceModeSessionCompleteCalls = 0;
     window.__practiceModeSessionCompletePayloads = [];
@@ -1762,6 +2070,7 @@ test('practice mode continues a bounded logical session before emitting final re
     mode: 'practice',
     categoryIds: [81, 82],
     payload: {
+      level_rotation_turn: 'signed-level-practice-turn',
       result: {
         schema: 1,
         kind: 'practice_first_try',
@@ -1784,6 +2093,125 @@ test('practice mode continues a bounded logical session before emitting final re
   expect(outcome.final.transition).toEqual({
     state: 'showing_results',
     reason: 'Quiz complete'
+  });
+});
+
+test('the player marks short daily outcomes separately for new and familiar questions', async ({page}) => {
+  await mountPracticeExposureHarness(page);
+  await page.addScriptTag({content:learningSource});
+  const outcomes = await page.evaluate(() => {
+    const {State, Main, ProgressTracker, Modes:{Learning}} = window.LLFlashcards;
+    Object.assign(window.llToolsFlashcardsData, {
+      sessionWordIds:[1,2,3,4], dailyLearnTargetWordIds:[1],
+      lastLaunchPlan:{mode:'learning',details:{daily_goal_reason:'learn'}}
+    });
+    State.wordsByCategory.Actions = [1,2,3,4].map(id => ({id}));
+    State.is = () => false;
+    const events = [];
+    ProgressTracker.trackWordOutcome = e => events.push([e.wordId, e.isCorrect, e.hadWrongBefore, e.payload.event_source]);
+    Learning.initialize();
+    State.introducedWordIDs = Learning.selectTargetWord().map(word => word.id);
+    const card = () => window.jQuery('<div class="flashcard-container"></div>').appendTo('#ll-tools-flashcard');
+    const target = Learning.selectTargetWord();
+    Main.onWrongAnswer(target,1,card());
+    Main.onCorrectAnswer(target,card());
+    State.userClickedCorrectAnswer = State.hadWrongAnswerThisTurn = false;
+    Main.onCorrectAnswer(Learning.selectTargetWord(),card());
+    return events;
+  });
+  expect(outcomes).toEqual([
+    [1,false,false,'daily_learn_round'], [1,true,true,'daily_learn_round'], [2,true,false,'daily_learn_review']
+  ]);
+});
+
+test('Daily Learn appends a final new word with review prompts and reports only the six new words', async ({ page }) => {
+  const firstCategory = 'First picture lesson';
+  const lastCategory = 'Final text lesson';
+  await mountPracticeExposureHarness(page, { categoryName: firstCategory });
+  await page.addScriptTag({ content: learningSource });
+
+  const result = await page.evaluate(async ({ firstCategory, lastCategory }) => {
+    const { State, Main, Dom, Modes, Results } = window.LLFlashcards;
+    const learning = Modes.Learning;
+    const data = window.llToolsFlashcardsData;
+    const firstIds = [4101, 4102, 4103, 4104, 4105];
+    const finalId = 4201;
+    const finalBatch = [finalId,4202,4203,4204];
+    Object.assign(data, {
+      lastLaunchPlan: {mode:'learning', details:{daily_goal_reason:'learn', target_word_ids:firstIds}},
+      logicalSessionWordIds: firstIds.concat(finalId),
+      logicalSessionTotal: 6,
+      sessionWordIds: firstIds,
+      dailyLearnTargetWordIds: firstIds,
+    });
+    State.wordsByCategory[firstCategory] = firstIds.map(id => ({id, title:'Word ' + id}));
+    State.initialCategoryNames = [firstCategory];
+    State.isFirstRound = false;
+    learning.initialize();
+    State.introducedWordIDs = firstIds.slice();
+    State.wordCorrectCounts = Object.fromEntries(firstIds.map(id => [id, State.MIN_CORRECT_COUNT]));
+    State.quizResults.correctOnFirstTry = 5;
+
+    const shown = [];
+    const bars = [];
+    Results.showResults = () => shown.push(learning.getDailyLearnResults());
+    Dom.updateLearningProgress = (introduced, total, _counts, _intros, completedBefore) => {
+      bars.push({introduced, total, completedBefore, correct: _counts[finalId] || 0});
+    };
+    let keepEarlierOptions;
+    window.FlashcardLoader.consumeBoundedPreloadedCategoryData = async (_names, keepOptions) => {
+      keepEarlierOptions = keepOptions;
+      State.wordsByCategory[lastCategory] = finalBatch.map(id => ({id, title:'Word ' + id}));
+      return {success:true};
+    };
+
+    let continuation;
+    const advance = () => {
+      if (continuation) return false;
+      data.sessionWordIds = finalBatch;
+      data.dailyLearnTargetWordIds = [finalId];
+      data.logicalSessionCompletedBefore = 5;
+      continuation = Main.appendBoundedSelectionChunk([lastCategory]);
+      return true;
+    };
+    const firstExhausted = learning.selectTargetWord();
+    learning.handleNoTarget({tryContinueLogicalSession:advance});
+    const intermediateResults = shown.slice();
+    if (!continuation) throw new Error('Learning did not request the final batch');
+    const appended = await continuation;
+    learning.beforeOptionsFill();
+    const lastIntro = learning.selectTargetWord().map(word => word.id);
+    State.introducedWordIDs = lastIntro;
+    const beforeQuestions = learning.getDailyLearnResults();
+    const prompts = [];
+    let lastExhausted;
+    while (prompts.length < 20 && (lastExhausted = learning.selectTargetWord())) {
+      prompts.push(lastExhausted.id);
+      learning.onCorrectAnswer({targetWord:lastExhausted});
+    }
+    learning.beforeOptionsFill();
+    learning.handleNoTarget({tryContinueLogicalSession:advance});
+    return {
+      firstExhausted, intermediateResults, appended, bars, keepEarlierOptions, lastIntro, lastExhausted,
+      beforeQuestions, prompts, shown, cumulativeCorrect:State.quizResults.correctOnFirstTry,
+      compatibleCategories:State.categoryNames,
+    };
+  }, { firstCategory, lastCategory });
+
+  const {prompts, ...summary} = result;
+  expect(prompts.filter(id => id === 4201)).toHaveLength(3);
+  expect(prompts.some(id => [4202,4203,4204].includes(id))).toBe(true);
+  expect(prompts.every(id => [4201,4202,4203,4204].includes(id))).toBe(true);
+  expect(summary).toEqual({
+    firstExhausted:null, intermediateResults:[],
+    appended:{success:true,categories:[lastCategory],sessionWordIds:[4201,4202,4203,4204]},
+    bars:[
+      {introduced:0,total:6,completedBefore:5,correct:0},
+      ...[1,2,3,3].map(correct => ({introduced:1,total:6,completedBefore:5,correct}))
+    ], keepEarlierOptions:false,
+    beforeQuestions:{total:6,correct:5},
+    lastIntro:[4201], lastExhausted:null, shown:[{total:6,correct:6}], cumulativeCorrect:5,
+    compatibleCategories:[lastCategory],
   });
 });
 
@@ -1882,6 +2310,107 @@ test('flashcard main appends a same-category bounded chunk without resetting cum
   expect(outcome.totalWordCount).toBe(4);
 });
 
+test('bounded Practice can replay a singleton target after moving to another lesson', async ({ page }) => {
+  await checkSingletonReplayAcrossBatches(page, false);
+});
+
+test('a missed target keeps its own answer options across a second batch from the same lesson', async ({ page }) => {
+  await checkSingletonReplayAcrossBatches(page, true);
+});
+
+async function checkSingletonReplayAcrossBatches(page, sameLesson) {
+  const previous = { id: 21, name: 'Previous lesson', prompt_type: 'text_title', option_type: 'text_title' };
+  const next = sameLesson ? previous : { ...previous, id: 22, name: 'Next lesson' };
+  await mountSelectionHarness(page, {
+    categories: sameLesson ? [previous] : [previous, next],
+    targetCategoryName: previous.name,
+    desiredCount: 2,
+    state: { widgetActive: true, categoryNames: [previous.name], initialCategoryNames: [previous.name] }
+  });
+  await page.evaluate(() => {
+    window.FlashcardAudio = {
+      initializeAudio() {},
+      getCorrectAudioURL() { return ''; },
+      getWrongAudioURL() { return ''; }
+    };
+  });
+  await page.addScriptTag({ content: loaderSource });
+  await page.addScriptTag({ content: mainSource });
+  await page.addScriptTag({ content: practiceSource });
+
+  const outcome = await page.evaluate(async ({ previous, next }) => {
+    const { Main, Selection, State, Modes: { Practice } } = window.LLFlashcards;
+    const data = window.llToolsFlashcardsData;
+    window.wordsByCategory = State.wordsByCategory;
+    window.categoryRoundCount = State.categoryRoundCount;
+    Object.assign(data, {
+      wordset: 'curriculum-practice',
+      wordsetIds: [101],
+      wordsetFallback: false,
+      quiz_mode: 'practice',
+      boundedSelectionPlan: true,
+      logicalSessionWordIds: [4101, 4201],
+      logicalSessionTotal: 2,
+      lastLaunchPlan: { details: { curriculum_exact: true } }
+    });
+    const row = id => ({ id, title: 'Word ' + id, label: 'Word ' + id, wordset_ids: [101] });
+    function stageChunk(category, targetId, optionId) {
+      data.sessionWordIds = [targetId];
+      data.sessionWordIdsByCategoryId = { [category.id]: [targetId] };
+      data.boundedCandidateRowsByCategoryId = {
+        [category.id]: [
+          { ...row(targetId), specific_wrong_answer_ids: [optionId] },
+          { ...row(optionId), is_specific_wrong_answer_only: true, specific_wrong_answer_owner_ids: [targetId] }
+        ]
+      };
+    }
+
+    stageChunk(previous, 4101, 4102);
+    await window.FlashcardLoader.consumeBoundedPreloadedCategoryData([previous.name]);
+    const originalTarget = State.wordsByCategory[previous.name][0];
+    Practice.onWrongAnswer({ targetWord: originalTarget });
+    State.categoryRoundCount[previous.name] = 1;
+    State.usedWordIDs = [4101];
+    State.lastWordShownId = 4101;
+    const waitingForBatch = Selection.selectTargetWordAndCategory({ hasLogicalSessionContinuation: true }) === null;
+
+    stageChunk(next, 4201, 4202);
+    const appended = await Main.appendBoundedSelectionChunk([next.name]);
+    const bridge = Selection.selectTargetWordAndCategory();
+    Practice.onCorrectAnswer({ targetWord: bridge });
+    const replay = Selection.selectTargetWordAndCategory();
+
+    let roundError = null;
+    try {
+      await Selection.fillQuizOptions(replay);
+    } catch (error) {
+      roundError = { code: error.code, message: error.message, details: error.details };
+    }
+    return {
+      appended,
+      waitingForBatch,
+      bridgeId: bridge?.id,
+      replay: { id: replay?.id, forced: replay?.__practiceForcedReplay },
+      roundError,
+      choiceIds: [...document.querySelectorAll('#ll-tools-flashcard .flashcard-container')]
+        .map(card => Number(card.dataset.wordId)).sort((a, b) => a - b),
+      targets: State.wordsByCategory[previous.name].map(word => word.id),
+      nextOptions: window.optionWordsByCategory[next.name].map(word => word.id).sort(),
+      drained: Selection.selectTargetWordAndCategory() === null
+    };
+  }, { previous, next });
+
+  expect(outcome.appended).toMatchObject({ success: true, sessionWordIds: [4201] });
+  expect(outcome.waitingForBatch).toBe(true);
+  expect(outcome.bridgeId).toBe(4201);
+  expect(outcome.replay).toEqual({ id: 4101, forced: true });
+  expect(outcome.roundError).toBeNull();
+  expect(outcome.choiceIds).toEqual([4101, 4102]);
+  expect(outcome.targets).toEqual(sameLesson ? [4201] : [4101]);
+  expect(outcome.nextOptions).toEqual([4201, 4202]);
+  expect(outcome.drained).toBe(true);
+}
+
 test('practice options never include duplicate images', async ({ page }) => {
   const category = 'Baby animals';
   const targetWord = { id: 301, title: 'Bear cub', label: 'Bear cub', image: 'https://img.test/bear.jpg', audio: 'https://audio.test/bear.mp3' };
@@ -1919,6 +2448,107 @@ test('practice options never include duplicate images', async ({ page }) => {
   expect(chickCount).toBe(1);
   expect(picked.some((row) => row.id === 302)).toBe(true);
   expect(picked.some((row) => row.id === 303)).toBe(false);
+});
+
+test('picture blocks exclude identical uploads from explicit and fallback answers only in the blocked recordings', async ({ page }) => {
+  const category = 'Picture blocks';
+  const sharedFingerprint = 'sha256:' + 'a'.repeat(64);
+  const target = {
+    id: 251, title: 'Spoon', image: 'https://img.test/spoon.webp',
+    option_blocked_image_keys: { isolation: ['attachment:2', sharedFingerprint] },
+    specific_wrong_answer_ids: [252]
+  };
+  const identicalUpload = {
+    id: 252, title: 'Water alias', image: 'https://img.test/copy.webp',
+    option_image_keys: ['attachment:8', sharedFingerprint]
+  };
+  const distinct = {
+    id: 253, title: 'Coat', image: 'https://img.test/coat.webp',
+    option_image_keys: ['attachment:9'],
+    option_blocked_ids: [251]
+  };
+  await mountSelectionHarness(page, {
+    realOptionConflicts: true,
+    categories: [{ name: category, prompt_type: 'audio', option_type: 'image' }],
+    targetCategoryName: category,
+    wordsByCategory: { [category]: [target, identicalUpload, distinct] }
+  });
+  const picked = await page.evaluate(({ category, target }) => {
+    const render = (recordingType) => {
+      document.querySelector('#ll-tools-flashcard').replaceChildren();
+      window.LLFlashcards.Selection.fillQuizOptions({
+        ...target, __categoryName: category, __promptRecordingType: recordingType
+      });
+      return Array.from(document.querySelectorAll('.flashcard-container'), el => Number(el.dataset.wordId));
+    };
+    return { isolation: render('isolation'), introduction: render('introduction') };
+  }, { category, target });
+  expect(picked.isolation).toEqual([251, 253]);
+  expect(picked.introduction).toEqual([251, 252]);
+});
+
+test('only the active ambiguous recording blocks the opposite answer and copies of its picture', async ({ page }) => {
+  const category = 'Family';
+  const digest = 'sha256:' + '1'.repeat(64);
+  const grandmother = {
+    id: 240, title: 'Pirık', image: 'https://img.test/grandmother.webp',
+    specific_wrong_answer_ids: [241, 242],
+    audio_files: [
+      {
+        recording_type: 'isolation', speaker_user_id: 1, url: 'https://audio.test/pirik.mp3',
+        recording_text: 'Pirık', option_blocked_ids: [241], option_blocked_image_keys: [digest]
+      },
+      {
+        recording_type: 'isolation', speaker_user_id: 2, url: 'https://audio.test/pirika.mp3',
+        recording_text: 'Pirıka'
+      },
+      {
+        recording_type: 'introduction', speaker_user_id: 1, url: 'https://audio.test/grandmother-phrase.mp3',
+        recording_text: 'Êya pirıkê mına.'
+      }
+    ]
+  };
+  const grandfather = {
+    id: 241, title: 'Piro', image: 'https://img.test/grandfather.webp',
+    specific_wrong_answer_ids: [240],
+    audio_files: [{ recording_type: 'isolation', url: 'https://audio.test/piro.mp3', recording_text: 'Piro' }]
+  };
+  const imageCopy = {
+    id: 242, title: 'An elder', image: 'https://img.test/elder.webp', option_image_keys: [digest]
+  };
+  const reserve = { id: 243, title: 'Child', image: 'https://img.test/child.webp', option_blocked_ids: [240] };
+  await mountSelectionHarness(page, {
+    realOptionConflicts: true,
+    categories: [{ name: category, prompt_type: 'audio', option_type: 'image' }],
+    targetCategoryName: category,
+    wordsByCategory: { [category]: [grandmother, grandfather, imageCopy, reserve] }
+  });
+  await page.addScriptTag({ content: practiceSource });
+  const rounds = await page.evaluate(({ category, grandmother, grandfather }) => {
+    window.llToolsFlashcardsData.isUserLoggedIn = true;
+    const render = (word, speaker, exposures) => {
+      document.querySelector('#ll-tools-flashcard').replaceChildren();
+      const target = {
+        ...word, __categoryName: category, preferred_speaker_user_id: speaker, practice_exposure_count: exposures
+      };
+      window.LLFlashcards.Modes.Practice.configureTargetAudio(target);
+      window.LLFlashcards.Selection.fillQuizOptions(target);
+      return {
+        audio: target.__runtimePromptAudio,
+        ids: Array.from(document.querySelectorAll('.flashcard-container'), el => Number(el.dataset.wordId))
+      };
+    };
+    return {
+      bare: render(grandmother, 1, 0),
+      sameType: render(grandmother, 2, 0),
+      phrase: render(grandmother, 1, 1),
+      reverse: render(grandfather, 1, 0)
+    };
+  }, { category, grandmother, grandfather });
+  expect(rounds.bare).toEqual({ audio: 'https://audio.test/pirik.mp3', ids: [240, 243] });
+  expect(rounds.sameType).toEqual({ audio: 'https://audio.test/pirika.mp3', ids: [240, 241, 242] });
+  expect(rounds.phrase).toEqual({ audio: 'https://audio.test/grandmother-phrase.mp3', ids: [240, 241, 242] });
+  expect(rounds.reverse).toEqual({ audio: 'https://audio.test/piro.mp3', ids: [241, 240] });
 });
 
 test('specific wrong-answer list overrides normal distractors', async ({ page }) => {
@@ -2048,6 +2678,32 @@ test('specific wrong-answer list respects card-cap and shows as many as fit', as
 
   expect(pickedIds).toEqual([451, 452, 453]);
   expect(pickedIds.includes(454)).toBe(false);
+});
+
+test('authored distractors respect the active child profile cap with room for more cards', async ({ page }) => {
+  const category = 'Authored answers';
+  const words = Array.from({length: 9}, (_, index) => ({
+    id: 1 + index, title: `Word ${index}`, image: `https://img.test/word-${index}.jpg`
+  }));
+  const target = {...words[0], specific_wrong_answer_ids: words.slice(1).map(word => word.id)};
+  await mountSelectionHarness(page, {
+    categories: [{name: category, prompt_type: 'audio', option_type: 'image'}],
+    targetCategoryName: category,
+    desiredCount: 2,
+    wordsByCategory: {[category]: [target, ...words.slice(1)]}
+  });
+
+  const counts = await page.evaluate(({target, category}) => {
+    const grid = document.querySelector('#ll-tools-flashcard');
+    return [4, 6, 3, null].map(limit => {
+      grid.replaceChildren();
+      window.llToolsFlashcardsData.profileOptionLimit = limit === null ? null : String(limit);
+      window.LLFlashcards.Selection.fillQuizOptions({...target, __categoryName: category});
+      return grid.querySelectorAll('.flashcard-container').length;
+    });
+  }, {target, category});
+
+  expect(counts).toEqual([4, 6, 3, 9]);
 });
 
 test('reserved wrong-answer words are not used as distractors for other targets', async ({ page }) => {
@@ -2215,6 +2871,125 @@ test('sign-language prompt image support rows are not used as answer options', a
   expect(pickedIds).not.toContain(912);
 });
 
+test('sign-language practice keeps an unpaired sleep sign above a full set of text choices', async ({ page }) => {
+  const category = 'ASL - Actions 2';
+  const sleep = { id: 101, title: 'sleep', image: 'sleep-sign.webp', image_is_animated_webp: true };
+  const jump = {
+    id: 102, title: 'jump', image: 'jump-sign.webp', image_is_animated_webp: true,
+    is_prompt_card: true, answer_image: 'jump.webp', answer_image_is_animated_webp: false
+  };
+  await mountSelectionHarness(page, {
+    realOptionLabels: true,
+    categories: [{ name: category, prompt_type: 'image', option_type: 'image_text_translation', sign_language_mode: true }],
+    targetCategoryName: category,
+    wordsByCategory: { [category]: [sleep, jump] }
+  });
+
+  await page.evaluate(word => {
+    window.LLFlashcards.Main = { onCorrectAnswer: target => { window.correctId = target.id; } };
+    return window.LLFlashcards.Selection.fillQuizOptions(word);
+  }, sleep);
+  await expect(page.locator('#ll-tools-prompt img')).toHaveAttribute('src', sleep.image);
+  await expect(page.locator('#ll-tools-flashcard img')).toHaveCount(0);
+  await expect(page.locator('#ll-tools-flashcard .quiz-text')).toHaveText(['sleep', 'jump']);
+  await page.locator('.flashcard-container[data-word-id="101"]').dispatchEvent('click');
+  expect(await page.evaluate(() => window.correctId)).toBe(sleep.id);
+});
+
+test('sign-language learning uses labels when a sign is also its own answer or the only other introduced image', async ({ page }) => {
+  const category = 'ASL text review';
+  const words = [
+    { id: 201, title: 'sleep', image: 'sleep-sign.webp', answer_image: 'sleep-sign.webp' },
+    { id: 202, title: 'nap', image: 'nap-sign.webp', answer_image: '' },
+    { id: 203, title: 'read', image: 'read-sign.webp', answer_image: 'book.webp' }
+  ].map(word => ({ ...word, is_prompt_card: true }));
+  await mountSelectionHarness(page, {
+    realOptionLabels: true,
+    categories: [{
+      name: category, prompt_type: 'image', option_type: 'text_title',
+      learning_option_type: 'image', sign_language_mode: true
+    }],
+    targetCategoryName: category,
+    wordsByCategory: { [category]: words },
+    state: { isLearningMode: true, introducedWordIDs: words.map(word => word.id) }
+  });
+
+  for (const target of words) {
+    await page.evaluate(word => {
+      window.jQuery('#ll-tools-flashcard').empty();
+      return window.LLFlashcards.Selection.fillQuizOptions(word);
+    }, target);
+    await expect(page.locator('#ll-tools-prompt img')).toHaveAttribute('src', target.image);
+    await expect(page.locator('#ll-tools-flashcard img')).toHaveCount(0);
+    await expect(page.locator('#ll-tools-flashcard .quiz-text')).toHaveCount(3);
+    await expect(page.locator(`[data-word-id="${target.id}"] .quiz-text`)).toHaveText(target.title);
+  }
+});
+
+test('a second copy of the correct picture cannot make a sign-language picture round playable', async ({ page }) => {
+  const category = 'ASL pictures';
+  const target = {
+    id: 401, title: 'tree', prompt_label: 'tree', is_prompt_card: true, answer_word_id: 402,
+    image: 'tree-sign.webp', answer_image: 'tree.webp', answer_image_attachment_id: 33
+  };
+  const support = { id: 402, title: 'tree', image: 'tree.webp', image_attachment_id: 33, is_prompt_card_support_only: true };
+  const signs = ['sleep', 'nap', 'jump', 'read'].map((title, i) => ({
+    id: 410 + i, title, image: title + '-sign.webp', image_is_animated_webp: true
+  }));
+  await mountSelectionHarness(page, {
+    realOptionLabels: true,
+    categories: [{ name: category, prompt_type: 'image_text_title', option_type: 'image', sign_language_mode: true }],
+    targetCategoryName: category,
+    desiredCount: 6,
+    wordsByCategory: { [category]: [target, ...signs] },
+    optionWordsByCategory: { [category]: [target, support, ...signs] }
+  });
+  await page.evaluate(word => window.LLFlashcards.Selection.fillQuizOptions(word), target);
+  await expect(page.locator('#ll-tools-prompt img')).toHaveAttribute('src', target.image);
+  await expect(page.locator('#ll-tools-prompt')).not.toContainText('tree');
+  await expect(page.locator('#ll-tools-flashcard img')).toHaveCount(0);
+  await expect(page.locator('#ll-tools-flashcard .quiz-text')).toHaveText(['tree', 'sleep', 'nap', 'jump']);
+});
+
+test('sign-language picture choices reject sign media even in authored and minimum-choice fallbacks', async ({ page }) => {
+  const category = 'ASL picture choices';
+  const jump = {
+    id: 301, title: 'jump', is_prompt_card: true, image: 'jump-sign.webp', image_attachment_id: 10,
+    image_is_animated_webp: true, answer_image: 'jump.webp', answer_image_is_animated_webp: false,
+    specific_wrong_answer_ids: [302, 303, 304, 305]
+  };
+  const signOnly = [
+    { id: 302, title: 'sleep', image: 'sleep.webp', image_is_animated_webp: true },
+    { id: 303, title: 'nap', image: 'nap.webp', answer_image: 'nap-copy.webp', answer_image_is_animated_webp: true },
+    { id: 304, title: 'same attachment', image: 'other-size.webp', image_attachment_id: 10 },
+    { id: 305, title: 'sign support', image: 'sign.webp', is_prompt_card_prompt_image_support: true }
+  ];
+  const read = { id: 306, title: 'read', is_prompt_card: true, image: 'read-sign.webp', answer_image: 'book.webp' };
+  await mountSelectionHarness(page, {
+    realOptionLabels: true,
+    categories: [{ name: category, prompt_type: 'image', option_type: 'image', sign_language_mode: true }],
+    targetCategoryName: category,
+    wordsByCategory: { [category]: [jump, ...signOnly, read] }
+  });
+  await page.evaluate(word => window.LLFlashcards.Selection.fillQuizOptions(word), jump);
+  await expect(page.locator('#ll-tools-prompt img')).toHaveAttribute('src', jump.image);
+  expect(await page.locator('#ll-tools-flashcard img').evaluateAll(images => images.map(img => img.getAttribute('src')).sort()))
+    .toEqual(['book.webp', 'jump.webp']);
+
+  const errorCode = await page.evaluate(({ target, support, category }) => {
+    window.jQuery('#ll-tools-flashcard').empty();
+    window.optionWordsByCategory[category] = [target, support];
+    try {
+      window.LLFlashcards.Selection.fillQuizOptions({ ...target, specific_wrong_answer_ids: [] });
+      return '';
+    } catch (error) {
+      return error.code;
+    }
+  }, { target: jump, support: signOnly[3], category });
+  expect(errorCode).toBe('LL_MINIMUM_OPTIONS_VIOLATION');
+  await expect(page.locator('[data-word-id="305"]')).toHaveCount(0);
+});
+
 test('text-to-text mode pulls wrong answers from other text options', async ({ page }) => {
   const category = 'Text only category';
   const targetWord = { id: 601, title: 'Casa', label: 'House' };
@@ -2350,6 +3125,97 @@ test('falls back to category distractors when specific wrong-answer IDs are brok
   }, targetWord);
 
   expect(pickedIds).toEqual([701, 702]);
+});
+
+test('learning hides the category clue for mixed rendered options and restores it for introductions and same-category choices', async ({ page }) => {
+  const animals = [
+    { id: 9101, title: 'Dog', image: 'dog.jpg', __categoryName: 'Animals' },
+    { id: 9102, title: 'Cat', image: 'cat.jpg', __categoryName: 'Animals' }
+  ];
+  const foods = [
+    { id: 9103, title: 'Apple', image: 'apple.jpg', __categoryName: 'Foods' }
+  ];
+  await mountSelectionHarness(page, {
+    realDom: true,
+    categories: [
+      { name: 'Animals', prompt_type: 'audio', option_type: 'image' },
+      { name: 'Foods', prompt_type: 'audio', option_type: 'image' }
+    ],
+    targetCategoryName: 'Animals',
+    desiredCount: 3,
+    wordsByCategory: { Animals: animals, Foods: foods },
+    state: { isLearningMode: true, introducedWordIDs: [9101, 9102, 9103] }
+  });
+
+  const pickedIds = await page.evaluate(async () => {
+    // Progress-page launches can supply a generic session label. It must not
+    // make the concrete prompt category visible for mixed answer choices.
+    window.llToolsFlashcardsData.categoryDisplayOverride = 'Hard words';
+    const api = window.LLFlashcards;
+    api.Dom.updateCategoryNameDisplay('Animals');
+    await api.Selection.fillQuizOptions(api.State.wordsByCategory.Animals[0]);
+    api.Dom.restoreHeaderUI();
+    return Array.from(document.querySelectorAll('#ll-tools-flashcard .flashcard-container'))
+      .map((el) => Number(el.getAttribute('data-word-id')));
+  });
+  expect(pickedIds).toEqual([9101, 9102, 9103]);
+  await expect(page.locator('#ll-tools-category-display')).toBeHidden();
+  await expect(page.locator('#ll-tools-category-display')).toHaveText('');
+
+  await page.evaluate(() => window.LLFlashcards.Dom.updateCategoryNameDisplay('Foods'));
+  await expect(page.locator('#ll-tools-category-display')).toBeVisible();
+  await expect(page.locator('#ll-tools-category-display')).toHaveText('Foods');
+
+  await page.evaluate(async () => {
+    const api = window.LLFlashcards;
+    api.State.introducedWordIDs = [9101, 9102];
+    window.jQuery('#ll-tools-flashcard').empty();
+    await api.Selection.fillQuizOptions(api.State.wordsByCategory.Animals[0]);
+  });
+  await expect(page.locator('#ll-tools-flashcard .flashcard-container')).toHaveCount(2);
+  await expect(page.locator('#ll-tools-category-display')).toBeVisible();
+  await expect(page.locator('#ll-tools-category-display')).toHaveText('Animals');
+});
+
+test('daily Learn renders distinct answers from the active review words and excludes unrelated cached options', async ({ page }) => {
+  const rows = ['Dog','Cat','Cow','Horse'].map((title,index) => ({id:index + 1,title,image:title + '.jpg'}));
+  await mountSelectionHarness(page, {
+    categories: [{ name:'Animals', prompt_type:'audio', option_type:'image' }],
+    targetCategoryName:'Animals',
+    wordsByCategory:{Animals:rows},
+    optionWordsByCategory:{Animals:[{id:99,title:'Fish',image:'Fish.jpg'}, ...rows]}
+  });
+  await page.addScriptTag({content:learningSource});
+  const rounds = await page.evaluate(async () => {
+    const {State, Selection, Modes:{Learning}} = window.LLFlashcards;
+    Object.assign(window.llToolsFlashcardsData, {
+      lastLaunchPlan:{mode:'learning',details:{daily_goal_reason:'learn',target_word_ids:[1]}},
+      dailyLearnTargetWordIds:[1], sessionWordIds:[1,2,3,4]
+    });
+    Learning.initialize();
+    State.introducedWordIDs = Learning.selectTargetWord().map(word => word.id);
+    const rendered = [];
+    for (let i = 0; i < 12; ++i) {
+      const word = Learning.selectTargetWord();
+      if (!word) break;
+      window.jQuery('#ll-tools-flashcard').empty();
+      Learning.beforeOptionsFill();
+      await Selection.fillQuizOptions(word);
+      const ids = Array.from(document.querySelectorAll('#ll-tools-flashcard .flashcard-container'),
+        card => Number(card.dataset.wordId));
+      rendered.push({target:word.id,ids});
+      Learning.onCorrectAnswer({targetWord:word});
+    }
+    return rendered;
+  });
+  expect(rounds.filter(round => round.target === 1)).toHaveLength(3);
+  expect(rounds.filter(round => round.target === 1).map(round => round.ids.length)).toEqual([2,3,4]);
+  expect(rounds.some(round => round.target !== 1)).toBe(true);
+  for (const {target,ids} of rounds) {
+    expect(ids).toContain(target);
+    expect(new Set(ids).size).toBeGreaterThanOrEqual(2);
+    expect(ids.every(id => [1,2,3,4].includes(id))).toBe(true);
+  }
 });
 
 test('learning mode matches introduced IDs even when word payload IDs are strings', async ({ page }) => {
@@ -2518,9 +3384,8 @@ test('learning introduction advances image-only sign cards without creating audi
         disableRepeatButton: function () {},
         enableRepeatButton: function () {},
         restoreHeaderUI: function () {},
-        updateLearningProgress: function (introduced, total, correct, introProgress) {
+        updateLearningProgress: function (total, correct, introProgress) {
           window.__learningProgressSnapshots.push({
-            introduced,
             total,
             introProgress: Object.assign({}, introProgress || {})
           });
@@ -2560,12 +3425,14 @@ test('learning introduction advances image-only sign cards without creating audi
       image: 'https://example.test/hello.jpg'
     };
     const Learning = window.LLFlashcards.Modes.Learning;
+    let finish;
+    const finished = new Promise(resolve => { finish = resolve; });
     const handled = Learning.handlePostSelection([word], {
       setGuardedTimeout: function (fn) { return window.setTimeout(fn, 0); },
-      startQuizRound: function () { window.__startQuizRoundCalls += 1; },
-      showLoadingError: function () { window.__showLoadingErrorCalls += 1; }
+      startQuizRound: function () { window.__startQuizRoundCalls += 1; finish(); },
+      showLoadingError: function () { window.__showLoadingErrorCalls += 1; finish(); }
     });
-    await new Promise((resolve) => window.setTimeout(resolve, 40));
+    await finished;
     return {
       handled,
       createdAudioUrls: window.__createdAudioUrls.slice(),
@@ -2584,9 +3451,7 @@ test('learning introduction advances image-only sign cards without creating audi
   expect(result.progress['901']).toBe(1);
 });
 
-test('learning introduction shows prompt and answer for text-to-text categories', async ({ page }) => {
-  const category = 'Hebrew text pair';
-
+async function mountTextIntroduction(page, category) {
   await page.goto('about:blank');
   await page.setContent(`
     <div id="ll-tools-flashcard-content">
@@ -2595,6 +3460,7 @@ test('learning introduction shows prompt and answer for text-to-text categories'
     </div>
   `);
   await page.addScriptTag({ content: jquerySource });
+  await page.addScriptTag({ content: utilSource });
   await page.evaluate((categoryName) => {
     const STATES = {
       QUIZ_READY: 'quiz_ready',
@@ -2604,6 +3470,7 @@ test('learning introduction shows prompt and answer for text-to-text categories'
     window.__createdAudioUrls = [];
     window.__startQuizRoundCalls = 0;
     window.__scheduledDelays = [];
+    window.__introStudyEvents = [];
     window.llToolsFlashcardsData = {
       introSilenceMs: 0,
       introWordSilenceMs: 0,
@@ -2612,7 +3479,7 @@ test('learning introduction shows prompt and answer for text-to-text categories'
     window.LLFlashcards = {
       State: {
         STATES,
-        AUDIO_REPETITIONS: 1,
+        AUDIO_REPETITIONS: 2,
         currentFlowState: STATES.QUIZ_READY,
         currentCategoryName: categoryName,
         wordsByCategory: {},
@@ -2650,31 +3517,7 @@ test('learning introduction shows prompt and answer for text-to-text categories'
           return 'text';
         }
       },
-      Util: {
-        getPromptTextType: function (promptType) {
-          return promptType === 'text_translation' ? 'text_translation' : '';
-        },
-        promptTypeHasText: function (promptType) {
-          return promptType === 'text_translation';
-        },
-        promptTypeHasImage: function () {
-          return false;
-        },
-        promptTypeHasAudio: function () {
-          return false;
-        },
-        isPlainTextOptionType: function (optionType) {
-          return optionType === 'text' || optionType === 'text_title' || optionType === 'text_translation';
-        },
-        isTextToTextQuizPresentation: function (promptType, optionType) {
-          return this.promptTypeHasText(promptType)
-            && !this.promptTypeHasImage(promptType)
-            && this.isPlainTextOptionType(optionType);
-        },
-        getEffectiveOptionLabel: function (word) {
-          return String((word && word.label) || '');
-        }
-      },
+      Util: window.LLFlashcards.Util,
       Dom: {
         hideLoading: function () { return Promise.resolve(); },
         disableRepeatButton: function () {},
@@ -2702,8 +3545,17 @@ test('learning introduction shows prompt and answer for text-to-text categories'
     };
   }, category);
   await page.addScriptTag({ content: learningSource });
+}
 
+test('learning introduction shows prompt and answer for text-to-text categories', async ({ page }) => {
+  const category = 'Hebrew text pair';
+  await mountTextIntroduction(page, category);
   const result = await page.evaluate(async () => {
+    window.LLFlashcards.ProgressTracker = {
+      trackCategoryStudy(entry) { window.__introStudyEvents.push(entry); },
+      trackWordExposure(entry) { window.__introStudyEvents.push(entry); },
+      trackWordOutcome(entry) { window.__introStudyEvents.push(entry); }
+    };
     const word = {
       id: 902,
       title: 'amar',
@@ -2712,15 +3564,19 @@ test('learning introduction shows prompt and answer for text-to-text categories'
       translation: 'he said'
     };
     const Learning = window.LLFlashcards.Modes.Learning;
+    const studyCountsBeforeEachRead = [];
+    let startQuiz;
+    const started = new Promise(resolve => { startQuiz = resolve; });
     const handled = Learning.handlePostSelection([word], {
       setGuardedTimeout: function (fn, delay) {
         window.__scheduledDelays.push(Number(delay) || 0);
+        if (delay === 1234) studyCountsBeforeEachRead.push(window.__introStudyEvents.length);
         return window.setTimeout(fn, 0);
       },
-      startQuizRound: function () { window.__startQuizRoundCalls += 1; },
+      startQuizRound: function () { window.__startQuizRoundCalls += 1; startQuiz(); },
       showLoadingError: function () {}
     });
-    await new Promise((resolve) => window.setTimeout(resolve, 40));
+    await started;
     const card = document.querySelector('#ll-tools-flashcard .ll-learning-intro-pair-card');
     return {
       handled,
@@ -2729,6 +3585,8 @@ test('learning introduction shows prompt and answer for text-to-text categories'
       pairCardCount: document.querySelectorAll('#ll-tools-flashcard .ll-learning-intro-pair-card').length,
       createdAudioUrls: window.__createdAudioUrls.slice(),
       startQuizRoundCalls: window.__startQuizRoundCalls,
+      studyEvents: window.__introStudyEvents,
+      studyCountsBeforeEachRead,
       scheduledDelays: window.__scheduledDelays.slice(),
       introducedWordIDs: window.LLFlashcards.State.introducedWordIDs.slice(),
       progress: Object.assign({}, window.LLFlashcards.State.wordIntroductionProgress)
@@ -2743,8 +3601,85 @@ test('learning introduction shows prompt and answer for text-to-text categories'
   expect(result.scheduledDelays).toContain(1234);
   expect(result.startQuizRoundCalls).toBe(1);
   expect(result.introducedWordIDs).toEqual([902]);
-  expect(result.progress['902']).toBe(1);
+  expect(result.progress['902']).toBe(2);
+  expect(result.studyCountsBeforeEachRead).toEqual([0,0]);
+  expect(result.studyEvents).toEqual([{mode:'learning',wordId:902,categoryName:category,units:1}]);
 });
+
+for (const entrypoint of ['daily goal', 'short daily goal', 'Progress']) {
+  const daily = entrypoint !== 'Progress';
+  const short = entrypoint === 'short daily goal';
+  test('a Learn introduction from ' + entrypoint + ' saves exactly one study event after reading', async ({page}) => {
+    await mountTextIntroduction(page,'Hebrew text pair');
+    await page.evaluate(({daily,short}) => {
+      const sessionWordIds = [25,26,27,28];
+      const targets = short ? [25,26,27] : sessionWordIds;
+      Object.assign(window.llToolsFlashcardsData,{runtimeMode:'wp',ajaxurl:'/ajax',isUserLoggedIn:true,
+        userStudyNonce:'study',wordsetIds:[77],categories:[{id:12,name:'Hebrew text pair'}],
+        sessionWordIds, dailyLearnTargetWordIds:daily ? targets : [],
+        lastLaunchPlan:{mode:'learning',source:daily ? 'wordset_level' : 'wordset_progress_selection_start',
+          details:daily ? {daily_goal_reason:'learn',target_word_ids:targets} : {}}});
+      window.__introBatches = [];
+      window.jQuery.post = (_url, data) => {
+        const events = JSON.parse(data.events);
+        window.__introBatches.push(...events);
+        return window.jQuery.Deferred().resolve({success:true,data:{stats:{
+          received:events.length,processed:events.length,duplicates:0,invalid:0,failed:0,failed_event_uuids:[]
+        }}});
+      };
+    },{daily,short});
+    const trackerSource = fs.readFileSync(path.resolve(__dirname,'../../../js/flashcard-widget/progress-tracker.js'),'utf8');
+    await page.addScriptTag({content:trackerSource});
+    const result = await page.evaluate(async () => {
+      const {State,Modes,ProgressTracker:tracker} = window.LLFlashcards;
+      tracker.setContext({mode:'learning',wordsetId:77,categoryIds:[12]});
+      const target = {id:902,progress_word_id:25,category_id:12,title:'amar',translation:'he said'};
+      const unavailable = {id:903,progress_word_id:26,category_id:12};
+      State.wordsByCategory['Hebrew text pair'] = [target, unavailable, {id:904,progress_word_id:27}, {id:28}];
+      Modes.Learning.initialize();
+      State.isIntroducingWord = true;
+      const readCounts = [];
+      // Present the first target twice, followed by an entry with nothing available to read.
+      await new Promise(resolve => Modes.Learning.handlePostSelection([target,target,unavailable],{
+        setGuardedTimeout(fn,delay) {
+          if (delay === 1234) readCounts.push(tracker.getQueueSize());
+          return window.setTimeout(fn,0);
+        },
+        startQuizRound:resolve
+      }));
+      const pending = tracker.getQueueSize();
+      await tracker.flush();
+
+      // Exit just before the final read interval ends. A stale callback must not record this target.
+      State.isIntroducingWord = true;
+      await new Promise(resolve => {
+        let reads = 0;
+        Modes.Learning.handlePostSelection([{...target,id:904,progress_word_id:27}],{
+          setGuardedTimeout(fn,delay) {
+            if (delay === 1234 && ++reads === 2) {
+              State.abortAllOperations = true;
+              fn();
+              resolve();
+              return 0;
+            }
+            return window.setTimeout(fn,0);
+          }
+        });
+      });
+      await tracker.flush();
+      return {readCounts,pending,events:window.__introBatches,correct:State.wordCorrectCounts};
+    });
+    expect(result.readCounts).toEqual([0,0,1,1,1,1]);
+    expect(result.pending).toBe(1);
+    expect(result.events).toHaveLength(1);
+    expect(result.events[0]).toMatchObject({event_type:daily ? 'word_exposure' : 'category_study',
+      mode:'learning',word_id:25,category_id:12,wordset_id:77});
+    expect(result.events[0].payload).toEqual(daily
+      ? {event_source: short ? 'daily_learn_round' : 'learning_introduction'} : {units:1});
+    expect(result.events[0]).not.toHaveProperty('is_correct');
+    expect(result.correct).toEqual({});
+  });
+}
 
 test('throws a hard error when fewer than two options are truly available', async ({ page }) => {
   const category = 'Unrecoverable overrides';

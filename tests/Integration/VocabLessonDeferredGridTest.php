@@ -6,6 +6,208 @@ final class VocabLessonDeferredGridTest extends LL_Tools_TestCase
     private const ONE_PIXEL_PNG_BASE64 =
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO8Bf6kAAAAASUVORK5CYII=';
 
+    public function test_public_lesson_grid_links_to_the_card_without_request_parameters(): void
+    {
+        wp_set_current_user(0);
+        $fixture = $this->createDeferredGridFixture('Shared word');
+        $response = $this->postVocabLessonGridAjax($fixture['lesson_id']);
+        $this->assertTrue($response['success']);
+        $href = get_permalink($fixture['lesson_id']) . '#word-' . $fixture['word_id'];
+        $this->assertStringContainsString('class="ll-lesson-word-link" href="' . esc_url($href) . '"', $response['data']['html']);
+    }
+
+    public function test_prompt_card_grid_preserves_learner_stars_when_localizing_lesson_assets(): void
+    {
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $category = get_term(self::factory()->term->create(['taxonomy' => 'word-category']), 'word-category');
+        wp_set_current_user($uid);
+        update_user_meta($uid, LL_TOOLS_USER_STARRED_META, [711, 712]);
+        update_user_meta($uid, LL_TOOLS_USER_FAST_TRANSITIONS_META, '1');
+        ll_tools_vocab_lesson_enqueue_word_grid_assets($ws, $category);
+        $this->assertMatchesRegularExpression('/"starred_word_ids":\s*\[711,\s*712\]/', (string) wp_scripts()->get_data('ll-tools-word-grid', 'data'));
+        $this->assertMatchesRegularExpression('/"fast_transitions":\s*true/', (string) wp_scripts()->get_data('ll-tools-word-grid', 'data'));
+    }
+
+    public function test_visibility_read_failure_cannot_publish_an_empty_small_or_paged_grid(): void
+    {
+        $original_status = http_response_code();
+        wp_set_current_user(0);
+        foreach ([false, true] as $paged) {
+            $fixture = $this->createDeferredGridFixture('Visibility Failure ' . ($paged ? 'Paged' : 'Small'));
+            $force_pages = static fn(): bool => $paged;
+            add_filter('ll_tools_vocab_lesson_grid_should_use_paged_loading', $force_pages);
+            $order_key = ll_tools_vocab_lesson_grid_order_cache_key($fixture['lesson_id'], $fixture['wordset_id'], $fixture['category_id']);
+            if ($paged) {
+                $state = ll_tools_vocab_lesson_grid_advance_order_state($order_key, $fixture['lesson_id'], get_term($fixture['wordset_id'], 'wordset'), get_term($fixture['category_id'], 'word-category'));
+                $this->assertIsArray($state);
+                $this->assertTrue($state['complete']);
+            }
+            $fault = static function ($terms, array $object_ids, array $taxonomies, array $args) use ($fixture) {
+                return in_array($fixture['word_id'], array_map('intval', $object_ids), true)
+                    && in_array('wordset', $taxonomies, true)
+                    && !empty($args['suppress_filter']) && ($args['fields'] ?? '') === 'all_with_object_id'
+                    ? new WP_Error('test-visibility-unavailable') : $terms;
+            };
+            add_filter('get_object_terms', $fault, 10, 4);
+            try {
+                $failed = $this->postVocabLessonGridAjax($fixture['lesson_id']);
+                $this->assertFalse($failed['success']);
+                $this->assertSame('visibility_unavailable', $failed['data']['code']);
+                $this->assertSame(5, $failed['data']['retry_after']);
+                $this->assertNull(ll_tools_vocab_lesson_grid_public_cache_get($fixture['lesson_id'], $fixture['wordset_id'], $fixture['category_id']));
+                $page_key = ll_tools_vocab_lesson_grid_page_cache_key($order_key, 0, ll_tools_vocab_lesson_grid_page_size($fixture['lesson_id'], $fixture['wordset_id'], $fixture['category_id']));
+                $this->assertNull(ll_tools_vocab_lesson_grid_page_cache_get($page_key));
+            } finally {
+                remove_filter('get_object_terms', $fault);
+            }
+            try {
+                $retry = $this->postVocabLessonGridAjax($fixture['lesson_id']);
+                $this->assertTrue($retry['success']);
+                $this->assertStringContainsString((string) $fixture['word_id'], $retry['data']['html']);
+            } finally {
+                remove_filter('ll_tools_vocab_lesson_grid_should_use_paged_loading', $force_pages);
+                if (!headers_sent()) {
+                    http_response_code($original_status ?: 200);
+                }
+            }
+        }
+    }
+
+    public function test_paged_cold_misses_share_client_budget_while_completed_page_hits_bypass_it(): void
+    {
+        wp_set_current_user(0);
+        $_SERVER['REMOTE_ADDR'] = '203.0.113.208';
+        $first = $this->createDeferredGridFixture('Paged Admission First');
+        $second = $this->createDeferredGridFixture('Paged Admission Second');
+        $force_pages = static fn(): bool => true;
+        $ip_limit = static fn(): int => 1;
+        add_filter('ll_tools_vocab_lesson_grid_should_use_paged_loading', $force_pages);
+        add_filter('ll_tools_vocab_lesson_grid_public_cache_miss_ip_limit', $ip_limit);
+        try {
+            $response = $this->postVocabLessonGridAjax($first['lesson_id']);
+            $this->assertTrue($response['success']);
+            $this->assertTrue($response['data']['paged']);
+            $this->assertFalse($response['data']['preparing']);
+            $order_key = ll_tools_vocab_lesson_grid_order_cache_key($first['lesson_id'], $first['wordset_id'], $first['category_id']);
+            wp_cache_delete($order_key, 'll_tools_vocab_lesson');
+            delete_transient($order_key);
+            $hit = $this->postVocabLessonGridAjax($first['lesson_id']);
+            $this->assertTrue($hit['success']);
+            $this->assertSame($response['data'], $hit['data']);
+            $this->assertNull(ll_tools_vocab_lesson_grid_order_state_get($order_key), 'A cached page does not restart the expired order scan.');
+
+            $denied = $this->postVocabLessonGridAjax($second['lesson_id']);
+            $this->assertFalse($denied['success']);
+            $this->assertSame('rate_limited', $denied['data']['code']);
+            $this->assertGreaterThan(0, $denied['data']['retry_after']);
+            $second_key = ll_tools_vocab_lesson_grid_order_cache_key($second['lesson_id'], $second['wordset_id'], $second['category_id']);
+            $this->assertNull(ll_tools_vocab_lesson_grid_order_state_get($second_key), 'Denied work never starts the second lesson scan.');
+        } finally {
+            remove_filter('ll_tools_vocab_lesson_grid_should_use_paged_loading', $force_pages);
+            remove_filter('ll_tools_vocab_lesson_grid_public_cache_miss_ip_limit', $ip_limit);
+            ll_tools_public_ajax_reset_counter(ll_tools_vocab_lesson_grid_public_cache_miss_counter_prefix('ip'), '203.0.113.208');
+            unset($_SERVER['REMOTE_ADDR']);
+        }
+    }
+
+    public function test_failed_order_checkpoint_never_claims_progress_and_can_retry_cleanly(): void
+    {
+        global $wpdb;
+        $fixture = $this->createDeferredGridFixture('Checkpoint Failure');
+        $wordset = get_term($fixture['wordset_id'], 'wordset');
+        $category = get_term($fixture['category_id'], 'word-category');
+        $key = ll_tools_vocab_lesson_grid_order_cache_key($fixture['lesson_id'], $fixture['wordset_id'], $fixture['category_id']);
+        $reject_checkpoint = static function (string $sql) use ($wpdb, $key): string {
+            if ((stripos($sql, 'INSERT') === 0 || stripos($sql, 'UPDATE') === 0)
+                && strpos($sql, $wpdb->options) !== false && strpos($sql, '_transient_' . $key) !== false) {
+                return 'SELECT * FROM ll_tools_intentionally_missing_checkpoint_table';
+            }
+            return $sql;
+        };
+        $old_suppression = $wpdb->suppress_errors(true);
+        add_filter('query', $reject_checkpoint);
+        try {
+            $failed = ll_tools_vocab_lesson_grid_advance_order_state($key, $fixture['lesson_id'], $wordset, $category);
+        } finally {
+            remove_filter('query', $reject_checkpoint);
+            $wpdb->suppress_errors($old_suppression);
+            $wpdb->last_error = '';
+        }
+        $this->assertWPError($failed);
+        $this->assertSame('checkpoint_failed', $failed->get_error_code());
+        $this->assertNull(ll_tools_vocab_lesson_grid_order_state_get($key));
+        $this->assertFalse(wp_cache_get($key, 'll_tools_vocab_lesson'));
+        $retry = ll_tools_vocab_lesson_grid_advance_order_state($key, $fixture['lesson_id'], $wordset, $category);
+        $this->assertIsArray($retry);
+        $this->assertTrue($retry['complete']);
+        $this->assertSame([$fixture['word_id']], $retry['ordered_ids']);
+        $this->assertSame($retry, get_transient($key));
+        $this->assertTrue(ll_tools_vocab_lesson_grid_order_state_set($key, $retry), 'An unchanged durable checkpoint is still a successful save.');
+    }
+
+    public function test_failed_order_checkpoint_update_preserves_prior_frontier_without_duplicate_rows(): void
+    {
+        global $wpdb;
+        $fixture = $this->createDeferredGridFixture('Checkpoint Prior State');
+        $secondWordId = (int) self::factory()->post->create([
+            'post_type' => 'words', 'post_status' => 'publish', 'post_title' => 'Checkpoint Second Word',
+        ]);
+        wp_set_post_terms($secondWordId, [$fixture['wordset_id']], 'wordset', false);
+        wp_set_post_terms($secondWordId, [$fixture['category_id']], 'word-category', false);
+        update_post_meta($secondWordId, 'word_translation', 'Checkpoint Second Translation');
+        $this->createAudioRecording($secondWordId, 'isolation', 'checkpoint-second.mp3');
+        $this->completeLlToolsSimulatedRequest();
+        $wordset = get_term($fixture['wordset_id'], 'wordset');
+        $category = get_term($fixture['category_id'], 'word-category');
+        $key = ll_tools_vocab_lesson_grid_order_cache_key($fixture['lesson_id'], $fixture['wordset_id'], $fixture['category_id']);
+        $firstWord = get_post($fixture['word_id']);
+        $prior = [
+            'schema' => 2, 'cursor_id' => $fixture['word_id'], 'scanned' => 1,
+            'rows' => [[
+                'id' => $fixture['word_id'], 't' => $firstWord->post_title, 'd' => $firstWord->post_date,
+                'w' => $firstWord->post_title, 'x' => 'Checkpoint Prior State Translation',
+                's' => true, 'i' => 0, 'h' => '',
+            ]],
+            'ordered_ids' => [], 'complete' => false, 'started_at' => time(),
+        ];
+        $this->assertTrue(ll_tools_vocab_lesson_grid_order_state_set($key, $prior));
+        $failedUpdate = false;
+        $rejectUpdate = static function (string $sql) use ($wpdb, $key, &$failedUpdate): string {
+            if (stripos($sql, 'UPDATE') === 0 && strpos($sql, $wpdb->options) !== false
+                && strpos($sql, '_transient_' . $key) !== false) {
+                $failedUpdate = true;
+                return 'SELECT * FROM ll_tools_intentionally_missing_checkpoint_update_table';
+            }
+            return $sql;
+        };
+        $oldSuppression = $wpdb->suppress_errors(true);
+        add_filter('query', $rejectUpdate);
+        try {
+            $failed = ll_tools_vocab_lesson_grid_advance_order_state($key, $fixture['lesson_id'], $wordset, $category);
+        } finally {
+            remove_filter('query', $rejectUpdate);
+            $wpdb->suppress_errors($oldSuppression);
+            $wpdb->last_error = '';
+        }
+        $this->assertTrue($failedUpdate);
+        $this->assertWPError($failed);
+        $this->assertSame('checkpoint_failed', $failed->get_error_code());
+        $this->assertFalse(wp_cache_get($key, 'll_tools_vocab_lesson'));
+        $this->assertSame($prior, get_transient($key), 'Failed progress must preserve the last durable scan frontier.');
+        $retry = ll_tools_vocab_lesson_grid_advance_order_state($key, $fixture['lesson_id'], $wordset, $category);
+        $this->assertIsArray($retry);
+        $this->assertTrue($retry['complete']);
+        $this->assertSame(2, $retry['scanned']);
+        $expectedIds = [$fixture['word_id'], $secondWordId];
+        $actualIds = $retry['ordered_ids'];
+        sort($expectedIds, SORT_NUMERIC);
+        sort($actualIds, SORT_NUMERIC);
+        $this->assertSame($expectedIds, $actualIds);
+        $this->assertCount(2, $retry['ordered_ids']);
+        $this->assertSame($retry, get_transient($key));
+    }
+
     public function test_lesson_grid_ajax_returns_rendered_word_grid_markup(): void
     {
         $wordset = wp_insert_term('Deferred Grid Wordset', 'wordset', ['slug' => 'deferred-grid-wordset']);
@@ -560,7 +762,10 @@ final class VocabLessonDeferredGridTest extends LL_Tools_TestCase
         $this->assertStringContainsString('Alpha Visible', $public_html);
         $this->assertStringContainsString('Zebra Visible', $public_html);
         $this->assertStringNotContainsString('Middle Hidden', $public_html);
-        $this->assertStringNotContainsString('presentation-hidden', $public_html);
+        // The public permalink itself includes the fixture's "presentation-hidden" slug.
+        $this->assertStringNotContainsString('ll-word-item--presentation-hidden', $public_html);
+        $this->assertStringNotContainsString('data-ll-word-presentation-hidden', $public_html);
+        $this->assertStringNotContainsString('#word-' . $hidden_id . '"', $public_html);
 
         $admin_id = self::factory()->user->create(['role' => 'administrator']);
         $admin = get_user_by('id', $admin_id);
@@ -593,6 +798,7 @@ final class VocabLessonDeferredGridTest extends LL_Tools_TestCase
         $this->assertStringContainsString('data-ll-word-status="publish" data-ll-word-presentation-hidden="1"', $staff_html);
         $this->assertStringContainsString('ll-word-draft-notice__badge">Hidden', $staff_html);
         $this->assertStringContainsString('Published but hidden. Reason: missing image.', $staff_html);
+        $this->assertStringNotContainsString('#word-' . $hidden_id . '"', $staff_html);
 
         $position_alpha = strpos($staff_html, 'Alpha Visible');
         $position_zebra = strpos($staff_html, 'Zebra Visible');
@@ -821,6 +1027,22 @@ final class VocabLessonDeferredGridTest extends LL_Tools_TestCase
         $this->assertStringContainsString('prompt-card-logos.mp3', $html);
         $this->assertStringContainsString('prompt-card-doron.mp3', $html);
         $this->assertStringNotContainsString('No words found', $html);
+
+        $parent = self::factory()->user->create(['role' => 'subscriber']);
+        $child = self::factory()->user->create(['role' => 'subscriber']);
+        add_user_meta($child, ll_tools_family_parent_meta_key(), $parent);
+        update_user_meta($child, ll_tools_family_age_range_meta_key(), '5-9');
+        wp_set_current_user($child);
+        try {
+            $child_html = ll_tools_render_vocab_lesson_prompt_cards_grid($wordset_id, get_term($prompt_category_id), $lesson_id);
+        } finally {
+            wp_set_current_user(0);
+        }
+        $this->assertStringContainsString('What is this?', $child_html);
+        $this->assertStringContainsString('prompt-card-logos.mp3', $child_html);
+        $this->assertStringNotContainsString('prompt ipa', $child_html);
+        $this->assertStringNotContainsString('logos ipa', $child_html);
+        $this->assertStringNotContainsString('doron ipa', $child_html);
     }
 
     public function test_sign_language_image_choice_prompt_cards_render_image_choice_lesson_grid(): void
@@ -1217,6 +1439,130 @@ final class VocabLessonDeferredGridTest extends LL_Tools_TestCase
         $this->assertStringNotContainsString('height="1"', $html);
     }
 
+    private function renderGridLesson(int $lesson_id, bool $force_shell = false): string
+    {
+        $this->go_to('/?post_type=ll_vocab_lesson&p=' . $lesson_id);
+        $this->assertTrue(is_singular('ll_vocab_lesson'));
+        if ($force_shell) {
+            add_filter('ll_tools_vocab_lesson_inline_grid_limit', '__return_zero');
+        }
+
+        ob_start();
+        try {
+            include LL_TOOLS_BASE_PATH . '/templates/vocab-lesson-template.php';
+            return (string) ob_get_contents();
+        } finally {
+            ob_end_clean();
+            if ($force_shell) {
+                remove_filter('ll_tools_vocab_lesson_inline_grid_limit', '__return_zero');
+            }
+        }
+    }
+
+    public function test_small_cold_lesson_includes_all_words_and_populates_the_guest_cache(): void
+    {
+        wp_set_current_user(0);
+        $fixture = $this->createDeferredGridFixture('Inline Public');
+        $ids = [$fixture['word_id']];
+        for ($i = 2; $i <= 14; $i++) {
+            $id = self::factory()->post->create([
+                'post_type' => 'words',
+                'post_status' => 'publish',
+                'post_title' => 'Inline Public Word ' . $i,
+            ]);
+            wp_set_post_terms($id, [$fixture['wordset_id']], 'wordset');
+            wp_set_post_terms($id, [$fixture['category_id']], 'word-category');
+            $this->createAudioRecording($id, 'isolation', 'inline-' . $i . '.mp3');
+            $ids[] = $id;
+        }
+        ll_tools_bump_category_cache_version([$fixture['category_id']]);
+        ll_tools_bump_wordset_cache_epoch([$fixture['wordset_id']]);
+
+        $html = $this->renderGridLesson($fixture['lesson_id']);
+        $this->assertStringNotContainsString('data-ll-vocab-lesson-grid-shell', $html);
+        $cached = ll_tools_vocab_lesson_grid_public_cache_get(
+            $fixture['lesson_id'], $fixture['wordset_id'], $fixture['category_id']
+        );
+        $this->assertIsString($cached);
+        $this->assertStringContainsString($cached, $html);
+        foreach ($ids as $id) {
+            $this->assertStringContainsString('data-word-id="' . $id . '"', $cached);
+        }
+        $this->assertStringContainsString('inline-14.mp3', $cached);
+        $this->assertStringNotContainsString('data-ll-word-edit-deferred', $cached);
+    }
+
+    public function test_small_staff_lesson_keeps_deferred_editors_and_never_publishes_personalized_html(): void
+    {
+        $fixture = $this->createDeferredGridFixture('Inline Staff');
+        $admin = self::factory()->user->create_and_get(['role' => 'administrator']);
+        $admin->add_cap('view_ll_tools');
+        wp_set_current_user($admin->ID);
+        $html = $this->renderGridLesson($fixture['lesson_id']);
+        $this->assertStringNotContainsString('data-ll-vocab-lesson-grid-shell', $html);
+        $this->assertStringContainsString('data-ll-word-edit-deferred-grid="1"', $html);
+        $this->assertStringContainsString('data-ll-word-edit-deferred data-word-id="' . $fixture['word_id'] . '"', $html);
+        $this->assertStringNotContainsString('data-ll-word-edit-panel ', $html);
+        wp_set_current_user(0);
+        $this->assertNull(ll_tools_vocab_lesson_grid_public_cache_get(
+            $fixture['lesson_id'], $fixture['wordset_id'], $fixture['category_id']
+        ));
+    }
+
+    public function test_inline_candidate_overflow_is_bounded_and_never_publishes_a_partial_grid(): void
+    {
+        wp_set_current_user(0);
+        $fixture = $this->createDeferredGridFixture('Inline Overflow');
+        $other = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish']);
+        wp_set_post_terms($other, [$fixture['wordset_id']], 'wordset');
+        wp_set_post_terms($other, [$fixture['category_id']], 'word-category');
+        $context = ll_tools_vocab_lesson_grid_context(
+            $fixture['lesson_id'], get_term($fixture['wordset_id'], 'wordset'), get_term($fixture['category_id'], 'word-category')
+        );
+
+        $limits = [];
+        $capture = static function (WP_Query $query) use (&$limits): void {
+            if ($query->get('post_type') === 'words') {
+                $limits[] = (int) $query->get('posts_per_page');
+            }
+        };
+        $limit = static fn(): int => 1;
+        add_filter('ll_tools_vocab_lesson_inline_grid_limit', $limit);
+        add_action('pre_get_posts', $capture);
+        try {
+            // Simulate a targeted count smaller than the raw result.
+            $html = ll_tools_vocab_lesson_grid_initial_html(
+                $fixture['lesson_id'], $fixture['wordset_id'], $fixture['category_id'], $context, 1
+            );
+        } finally {
+            remove_action('pre_get_posts', $capture);
+            remove_filter('ll_tools_vocab_lesson_inline_grid_limit', $limit);
+        }
+        $this->assertSame([2], $limits);
+        $this->assertSame('', $html);
+        $this->assertNull(ll_tools_vocab_lesson_grid_public_cache_get(
+            $fixture['lesson_id'], $fixture['wordset_id'], $fixture['category_id']
+        ));
+    }
+
+    public function test_busy_public_build_leaves_a_retryable_shell_and_preserves_the_owner(): void
+    {
+        wp_set_current_user(0);
+        $fixture = $this->createDeferredGridFixture('Inline Busy');
+        $key = ll_tools_vocab_lesson_grid_public_cache_key(
+            $fixture['lesson_id'], $fixture['wordset_id'], $fixture['category_id']
+        );
+        $this->assertTrue(ll_tools_vocab_lesson_grid_public_cache_acquire_build_lock($key));
+        try {
+            $html = $this->renderGridLesson($fixture['lesson_id']);
+            $this->assertStringContainsString('data-ll-vocab-lesson-grid-shell', $html);
+            $this->assertNull(ll_tools_vocab_lesson_grid_public_cache_get_by_key($key));
+            $this->assertNotFalse(get_option(ll_tools_vocab_lesson_grid_public_cache_lock_option($key)));
+        } finally {
+            ll_tools_vocab_lesson_grid_public_cache_release_build_lock($key);
+        }
+    }
+
     public function test_lesson_template_shell_renders_early_word_text_recording_buttons_and_image_preview(): void
     {
         $wordset = wp_insert_term('Early Shell Render Wordset', 'wordset', ['slug' => 'early-shell-render-wordset']);
@@ -1243,12 +1589,7 @@ final class VocabLessonDeferredGridTest extends LL_Tools_TestCase
         update_post_meta($lesson_id, LL_TOOLS_VOCAB_LESSON_WORDSET_META, $wordset_id);
         update_post_meta($lesson_id, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, $category_id);
 
-        $this->go_to('/?post_type=ll_vocab_lesson&p=' . $lesson_id);
-        $this->assertTrue(is_singular('ll_vocab_lesson'));
-
-        ob_start();
-        include LL_TOOLS_BASE_PATH . '/templates/vocab-lesson-template.php';
-        $html = (string) ob_get_clean();
+        $html = $this->renderGridLesson($lesson_id, true);
 
         $this->assertStringContainsString('data-ll-vocab-lesson-grid-shell', $html);
         $this->assertStringContainsString('data-ll-shell-word-id="' . $word_id . '"', $html);
@@ -1293,12 +1634,7 @@ final class VocabLessonDeferredGridTest extends LL_Tools_TestCase
         $expected_count = ll_tools_get_vocab_lesson_category_word_count_targeted($category, $wordset_id);
         $this->assertGreaterThan(6, $expected_count);
 
-        $this->go_to('/?post_type=ll_vocab_lesson&p=' . $lesson_id);
-        $this->assertTrue(is_singular('ll_vocab_lesson'));
-
-        ob_start();
-        include LL_TOOLS_BASE_PATH . '/templates/vocab-lesson-template.php';
-        $html = (string) ob_get_clean();
+        $html = $this->renderGridLesson($lesson_id, true);
 
         $this->assertStringContainsString('data-ll-expected-card-count="' . $expected_count . '"', $html);
         $this->assertSame($expected_count, substr_count($html, 'class="word-item ll-vocab-lesson-skeleton-card'));
@@ -1316,11 +1652,7 @@ final class VocabLessonDeferredGridTest extends LL_Tools_TestCase
         };
         add_filter('ll_tools_vocab_lesson_initial_shell_card_limit', $bounded_shell_limit);
         try {
-            $this->go_to('/?post_type=ll_vocab_lesson&p=' . $lesson_id);
-            $this->assertTrue(is_singular('ll_vocab_lesson'));
-            ob_start();
-            include LL_TOOLS_BASE_PATH . '/templates/vocab-lesson-template.php';
-            $bounded_html = (string) ob_get_clean();
+            $bounded_html = $this->renderGridLesson($lesson_id, true);
         } finally {
             remove_filter('ll_tools_vocab_lesson_initial_shell_card_limit', $bounded_shell_limit);
         }

@@ -1,57 +1,17 @@
-const { test, expect } = require('@playwright/test');
-const { ensureLoggedIntoAdmin, hasAdminCredentials } = require('../helpers/admin');
+const { test: base, expect } = require('@playwright/test');
+const { ensureLoggedIntoAdmin, fillWordPressLogin, hasAdminCredentials } = require('../helpers/admin');
+const { installRequestGuard } = require('../helpers/request-guard');
+const { teacherFixtureCleanup } = require('../helpers/teacher-fixture-cleanup');
+const { runWpCliJson } = require('../helpers/wp-cli');
+const { randomUUID } = require('node:crypto');
+const path = require('node:path');
+
+const test = base.extend({ teacherCleanup: teacherFixtureCleanup(cleanupTeacherTest) });
 
 test.describe.configure({ timeout: 360000 });
 
 function uniqueSuffix() {
   return `${Date.now()}-${Math.floor(Math.random() * 100000)}`;
-}
-
-async function adminRest(page, path, { method = 'GET', body = null } = {}) {
-  const performRequest = async () => page.evaluate(async ({ requestPath, requestMethod, requestBody }) => {
-    const nonce = window.wpApiSettings && window.wpApiSettings.nonce;
-    if (!nonce) {
-      return { error: 'missing-rest-nonce' };
-    }
-
-    const response = await fetch(requestPath, {
-      method: requestMethod,
-      headers: {
-        'Content-Type': 'application/json',
-        'X-WP-Nonce': nonce
-      },
-      body: requestBody ? JSON.stringify(requestBody) : undefined
-    });
-
-    let data = null;
-    try {
-      data = await response.json();
-    } catch (_) {
-      data = null;
-    }
-
-    return {
-      ok: response.ok,
-      status: response.status,
-      data
-    };
-  }, { requestPath: path, requestMethod: method, requestBody: body });
-
-  let result = await performRequest();
-  if (result && result.error === 'missing-rest-nonce') {
-    await page.context().clearCookies().catch(() => {});
-    await ensureLoggedIntoAdmin(page, '/wp-admin/');
-    result = await performRequest();
-  }
-
-  if (!result || result.error) {
-    throw new Error(`REST ${method} ${path} failed: ${result && result.error ? result.error : 'unknown error'}`);
-  }
-  if (!result.ok) {
-    throw new Error(`REST ${method} ${path} failed: HTTP ${result.status} ${JSON.stringify(result.data)}`);
-  }
-
-  return result.data;
 }
 
 async function installClipboardFallbackProbe(page) {
@@ -99,22 +59,29 @@ async function installClipboardFallbackProbe(page) {
   ))).toBe(true);
 }
 
-async function throwAfterFixtureRollback(page, fixtures, setupError) {
-  try {
-    await deleteTeacherFixtures(page, fixtures);
-  } catch (cleanupError) {
-    throw new AggregateError(
-      [setupError, cleanupError],
-      'Teacher fixture setup and rollback both failed.',
-      { cause: setupError }
-    );
-  }
-  throw setupError;
+function runTeacherFixture(action, fixtures, extra = {}) {
+  const { seedRequest, ...state } = fixtures;
+  const payload = Buffer.from(JSON.stringify({ ...seedRequest, fixtures: state, ...extra })).toString('base64');
+  return runWpCliJson(['eval-file', path.resolve(__dirname, '../fixtures/seed-teacher-classes.php'), action, payload], { timeoutMs: 120000 });
 }
 
-async function createTeacherFixtures(page) {
-  await ensureLoggedIntoAdmin(page, '/wp-admin/');
+function seedTeacherFixtures(owned, fixtures, records) {
+  fixtures.fixtureToken = randomUUID();
+  fixtures.seedRequest = { origin: owned.baseURL, token: fixtures.fixtureToken, adminLogin: process.env.LL_E2E_ADMIN_USER || '', records };
+  owned.fixtures = fixtures;
+  try {
+    Object.assign(fixtures, runTeacherFixture('seed', fixtures).fixtures);
+  } catch (error) {
+    if (error && error.isWpCliUnavailable) {
+      owned.fixtures = null; // ENOENT proves no fixture mutation ran.
+      test.skip(true, 'WP-CLI is required for the owned teacher fixtures.');
+    }
+    throw error;
+  }
+  return fixtures;
+}
 
+function createTeacherFixtures(owned) {
   const suffix = uniqueSuffix();
   const fixtures = {
     password: `TeacherPass!${suffix}`,
@@ -124,40 +91,14 @@ async function createTeacherFixtures(page) {
     wordsetSlug: `e2e-teacher-classes-${suffix}`
   };
 
-  try {
-    const wordset = await adminRest(page, '/wp-json/wp/v2/wordsets', {
-      method: 'POST',
-      body: {
-        name: `E2E Teacher Classes ${suffix}`,
-        slug: fixtures.wordsetSlug
-      }
-    });
-    fixtures.wordsetId = Number(wordset && wordset.id) || 0;
-
-    const user = await adminRest(page, '/wp-json/wp/v2/users', {
-      method: 'POST',
-      body: {
-        username: fixtures.username,
-        email: `${fixtures.username}@example.test`,
-        password: fixtures.password,
-        roles: ['ll_tools_teacher']
-      }
-    });
-    fixtures.userId = Number(user && user.id) || 0;
-
-    if (fixtures.wordsetId <= 0 || fixtures.userId <= 0) {
-      throw new Error('Failed to create teacher-class fixtures.');
-    }
-  } catch (error) {
-    await throwAfterFixtureRollback(page, fixtures, error);
-  }
-
-  return fixtures;
+  return seedTeacherFixtures(owned, fixtures, {
+    terms: [{ key: 'wordsetId', taxonomy: 'wordset', name: `E2E Teacher Classes ${suffix}`, slug: fixtures.wordsetSlug }],
+    users: [{ key: 'userId', login: fixtures.username, email: `${fixtures.username}@example.test`, password: fixtures.password, role: 'll_tools_teacher' }],
+    words: []
+  });
 }
 
-async function createAdminAssignmentFixtures(page) {
-  await ensureLoggedIntoAdmin(page, '/wp-admin/');
-
+function createAdminAssignmentFixtures(owned) {
   const suffix = uniqueSuffix();
   const teacherUsername = `e2e_assign_teacher_${suffix.replace(/-/g, '_')}`;
   const learnerUsername = `e2e_assign_learner_${suffix.replace(/-/g, '_')}`;
@@ -172,51 +113,17 @@ async function createAdminAssignmentFixtures(page) {
     wordsetSlug: `e2e-teacher-assignment-${suffix}`
   };
 
-  try {
-    const wordset = await adminRest(page, '/wp-json/wp/v2/wordsets', {
-      method: 'POST',
-      body: {
-        name: `E2E Teacher Assignment ${suffix}`,
-        slug: fixtures.wordsetSlug
-      }
-    });
-    fixtures.wordsetId = Number(wordset && wordset.id) || 0;
-
-    const teacher = await adminRest(page, '/wp-json/wp/v2/users', {
-      method: 'POST',
-      body: {
-        username: teacherUsername,
-        email: `${teacherUsername}@example.test`,
-        password: `TeacherPass!${suffix}`,
-        roles: ['ll_tools_teacher']
-      }
-    });
-    fixtures.teacherUserId = Number(teacher && teacher.id) || 0;
-
-    const learner = await adminRest(page, '/wp-json/wp/v2/users', {
-      method: 'POST',
-      body: {
-        username: learnerUsername,
-        email: learnerEmail,
-        password: `LearnerPass!${suffix}`,
-        roles: ['ll_tools_learner']
-      }
-    });
-    fixtures.learnerUserId = Number(learner && learner.id) || 0;
-
-    if (fixtures.wordsetId <= 0 || fixtures.teacherUserId <= 0 || fixtures.learnerUserId <= 0) {
-      throw new Error('Failed to create admin assignment fixtures.');
-    }
-  } catch (error) {
-    await throwAfterFixtureRollback(page, fixtures, error);
-  }
-
-  return fixtures;
+  return seedTeacherFixtures(owned, fixtures, {
+    terms: [{ key: 'wordsetId', taxonomy: 'wordset', name: `E2E Teacher Assignment ${suffix}`, slug: fixtures.wordsetSlug }],
+    users: [
+      { key: 'teacherUserId', login: teacherUsername, email: `${teacherUsername}@example.test`, password: `TeacherPass!${suffix}`, role: 'll_tools_teacher' },
+      { key: 'learnerUserId', login: learnerUsername, email: learnerEmail, password: `LearnerPass!${suffix}`, role: 'll_tools_learner' }
+    ],
+    words: []
+  });
 }
 
-async function createTeacherClassProgressFixtures(page) {
-  await ensureLoggedIntoAdmin(page, '/wp-admin/');
-
+function createTeacherClassProgressFixtures(owned) {
   const suffix = uniqueSuffix();
   const categoryName = `E2E Progress Category ${suffix}`;
   const fixtures = {
@@ -240,191 +147,18 @@ async function createTeacherClassProgressFixtures(page) {
   fixtures.existingLearnerEmail = `${fixtures.existingLearnerUsername}@example.test`;
   fixtures.registeredLearnerEmail = `${fixtures.registeredLearnerUsername}@example.test`;
 
-  try {
-    const wordset = await adminRest(page, '/wp-json/wp/v2/wordsets', {
-      method: 'POST',
-      body: {
-        name: `E2E Teacher Progress ${suffix}`,
-        slug: fixtures.wordsetSlug
-      }
-    });
-    fixtures.wordsetId = Number(wordset && wordset.id) || 0;
-
-    const category = await adminRest(page, '/wp-json/wp/v2/word-category', {
-      method: 'POST',
-      body: {
-        name: categoryName,
-        slug: `e2e-progress-category-${suffix}`
-      }
-    });
-    fixtures.categoryId = Number(category && category.id) || 0;
-
-    for (let index = 1; index <= 3; index += 1) {
-      const word = await adminRest(page, '/wp-json/wp/v2/words', {
-        method: 'POST',
-        body: {
-          title: fixtures.wordTitles[index - 1],
-          status: 'publish',
-          wordsets: [fixtures.wordsetId],
-          'word-category': [fixtures.categoryId]
-        }
-      });
-      fixtures.wordIds.push(Number(word && word.id) || 0);
-    }
-    fixtures.wordIds = fixtures.wordIds.filter(Boolean);
-
-    const teacher = await adminRest(page, '/wp-json/wp/v2/users', {
-      method: 'POST',
-      body: {
-        username: fixtures.teacherUsername,
-        email: `${fixtures.teacherUsername}@example.test`,
-        password: fixtures.teacherPassword,
-        roles: ['ll_tools_teacher']
-      }
-    });
-    fixtures.teacherUserId = Number(teacher && teacher.id) || 0;
-
-    const existingLearner = await adminRest(page, '/wp-json/wp/v2/users', {
-      method: 'POST',
-      body: {
-        username: fixtures.existingLearnerUsername,
-        email: fixtures.existingLearnerEmail,
-        password: fixtures.existingLearnerPassword,
-        roles: ['ll_tools_learner']
-      }
-    });
-    fixtures.existingLearnerUserId = Number(existingLearner && existingLearner.id) || 0;
-
-    if (
-      fixtures.wordsetId <= 0 ||
-      fixtures.categoryId <= 0 ||
-      fixtures.wordIds.length < 3 ||
-      fixtures.teacherUserId <= 0 ||
-      fixtures.existingLearnerUserId <= 0
-    ) {
-      throw new Error('Failed to create teacher-class progress fixtures.');
-    }
-  } catch (error) {
-    await throwAfterFixtureRollback(page, fixtures, error);
-  }
-
-  return fixtures;
-}
-
-async function deleteTeacherFixtures(page, fixtures) {
-  if (!fixtures) {
-    return;
-  }
-
-  const failures = [];
-  const attempt = async (label, operation) => {
-    try {
-      return await operation();
-    } catch (error) {
-      failures.push(new Error(label, { cause: error }));
-      return null;
-    }
-  };
-
-  await page.context().clearCookies();
-  await ensureLoggedIntoAdmin(page, '/wp-admin/');
-
-  if (!fixtures.wordsetId && fixtures.wordsetSlug) {
-    const wordsets = await attempt('wordset lookup', () => adminRest(
-      page,
-      `/wp-json/wp/v2/wordsets?context=edit&hide_empty=false&slug=${encodeURIComponent(fixtures.wordsetSlug)}`
-    ));
-    const wordset = Array.isArray(wordsets)
-      ? wordsets.find((item) => item && item.id && item.slug === fixtures.wordsetSlug)
-      : null;
-    if (wordset) {
-      fixtures.wordsetId = Number(wordset.id) || 0;
-    }
-  }
-
-  const userIds = new Set([
-    fixtures.userId,
-    fixtures.teacherUserId,
-    fixtures.learnerUserId,
-    fixtures.existingLearnerUserId,
-    fixtures.registeredLearnerUserId
-  ].filter(Boolean).map(Number));
-  const usernames = Array.from(new Set([
-    fixtures.username,
-    fixtures.teacherUsername,
-    fixtures.learnerUsername,
-    fixtures.existingLearnerUsername,
-    fixtures.registeredLearnerUsername
-  ].filter(Boolean)));
-  for (const username of usernames) {
-    const users = await attempt(`user lookup ${username}`, () => adminRest(
-      page,
-      `/wp-json/wp/v2/users?context=edit&search=${encodeURIComponent(username)}`
-    ));
-    const user = Array.isArray(users)
-      ? users.find((item) => item && item.id && item.username === username)
-      : null;
-    if (user) {
-      userIds.add(Number(user.id));
-    }
-  }
-
-  for (const userId of Array.from(userIds).filter(Boolean)) {
-    await attempt(`user ${userId}`, () => adminRest(page, `/wp-json/wp/v2/users/${userId}?force=true&reassign=1`, {
-      method: 'DELETE'
-    }));
-  }
-
-  const wordIds = new Set((fixtures.wordIds || []).filter(Boolean).map(Number));
-  for (const wordTitle of Array.from(new Set((fixtures.wordTitles || []).filter(Boolean)))) {
-    const words = await attempt(`word lookup ${wordTitle}`, () => adminRest(
-      page,
-      `/wp-json/wp/v2/words?context=edit&per_page=100&search=${encodeURIComponent(wordTitle)}&status[]=draft&status[]=publish&status[]=pending&status[]=private&status[]=future`
-    ));
-    for (const word of Array.isArray(words) ? words : []) {
-      const renderedTitle = word && word.title && typeof word.title.rendered === 'string'
-        ? word.title.rendered
-        : '';
-      if (word && word.id && renderedTitle === wordTitle) {
-        wordIds.add(Number(word.id));
-      }
-    }
-  }
-
-  for (const wordId of Array.from(wordIds).filter(Boolean)) {
-    await attempt(`word ${wordId}`, () => adminRest(page, `/wp-json/wp/v2/words/${wordId}?force=true`, {
-      method: 'DELETE'
-    }));
-  }
-
-  const categoryIds = new Set([fixtures.categoryId].filter(Boolean));
-  if (fixtures.categoryName) {
-    const matchingCategories = await attempt('category family lookup', () => adminRest(
-      page,
-      `/wp-json/wp/v2/word-category?context=edit&hide_empty=false&per_page=100&search=${encodeURIComponent(fixtures.categoryName)}`
-    ));
-    for (const category of Array.isArray(matchingCategories) ? matchingCategories : []) {
-      if (category && category.id && category.name === fixtures.categoryName) {
-        categoryIds.add(category.id);
-      }
-    }
-  }
-
-  for (const categoryId of categoryIds) {
-    await attempt(`category ${categoryId}`, () => adminRest(page, `/wp-json/wp/v2/word-category/${categoryId}?force=true`, {
-      method: 'DELETE'
-    }));
-  }
-
-  if (fixtures.wordsetId) {
-    await attempt(`wordset ${fixtures.wordsetId}`, () => adminRest(page, `/wp-json/wp/v2/wordsets/${fixtures.wordsetId}?force=true`, {
-      method: 'DELETE'
-    }));
-  }
-
-  if (failures.length > 0) {
-    throw new AggregateError(failures, 'Teacher fixture cleanup failed.');
-  }
+  return seedTeacherFixtures(owned, fixtures, {
+    terms: [
+      { key: 'wordsetId', taxonomy: 'wordset', name: `E2E Teacher Progress ${suffix}`, slug: fixtures.wordsetSlug },
+      { key: 'categoryId', taxonomy: 'word-category', name: categoryName, slug: `e2e-progress-category-${suffix}` }
+    ],
+    users: [
+      { key: 'teacherUserId', login: fixtures.teacherUsername, email: `${fixtures.teacherUsername}@example.test`, password: fixtures.teacherPassword, role: 'll_tools_teacher' },
+      { key: 'existingLearnerUserId', login: fixtures.existingLearnerUsername, email: fixtures.existingLearnerEmail, password: fixtures.existingLearnerPassword, role: 'll_tools_learner' }
+    ],
+    registeredUser: { login: fixtures.registeredLearnerUsername, email: fixtures.registeredLearnerEmail },
+    words: fixtures.wordTitles.map((title) => ({ title }))
+  });
 }
 
 function loginTargetMatches(currentUrl, targetPath) {
@@ -458,8 +192,7 @@ async function loginAsUser(page, username, password, targetPath) {
   });
 
   await expect(page.locator('#loginform')).toBeVisible({ timeout: 30000 });
-  await page.fill('#user_login', username);
-  await page.fill('#user_pass', password);
+  await fillWordPressLogin(page, username, password);
   const targetNavigation = page.waitForURL(
     (url) => loginTargetMatches(url.toString(), targetPath),
     { timeout: 60000, waitUntil: 'commit' }
@@ -553,15 +286,16 @@ async function deleteClassFromAdmin(page, classId, className) {
   await expect(page.locator('.notice-success')).toContainText(`Deleted class: ${normalizedClassName}`);
 }
 
-async function cleanupTeacherTest(page, classId, className, fixtures, bodyError) {
+async function cleanupTeacherTest(page, classId, className, fixtures) {
   const cleanupErrors = [];
+  const verified = runTeacherFixture('inspect', fixtures, { classId, className });
   try {
-    await deleteClassFromAdmin(page, classId, className);
+    if (verified.classId) await deleteClassFromAdmin(page, String(verified.classId), className);
   } catch (error) {
     cleanupErrors.push(error);
   }
   try {
-    await deleteTeacherFixtures(page, fixtures);
+    runTeacherFixture('cleanup', fixtures, { classId, className });
   } catch (error) {
     cleanupErrors.push(error);
   }
@@ -569,55 +303,47 @@ async function cleanupTeacherTest(page, classId, className, fixtures, bodyError)
   if (cleanupErrors.length === 0) {
     return;
   }
-  if (bodyError) {
-    throw new AggregateError(
-      [bodyError, ...cleanupErrors],
-      'Teacher class test and cleanup both failed.',
-      { cause: bodyError }
-    );
-  }
   throw new AggregateError(cleanupErrors, 'Teacher class cleanup failed.');
 }
 
 async function registerLearnerFromSignupLink(page, signupUrl, learner) {
-  await page.context().clearCookies();
-  await page.goto(signupUrl, { waitUntil: 'domcontentloaded' });
+  const guard = installRequestGuard({ mode: 'registration-mail', username: learner.username, email: learner.email, fixtureToken: learner.fixtureToken });
+  try {
+    await guard.verify(page);
+    await page.context().clearCookies();
+    await page.goto(signupUrl, { waitUntil: 'domcontentloaded' });
 
-  const registerForm = page.locator('form:has(input[name="action"][value="ll_tools_register_learner"])');
-  await expect(registerForm).toBeVisible({ timeout: 60000 });
-  await registerForm.locator('input[name="user_email"]').fill(learner.email);
-  await registerForm.locator('input[name="user_login"]').fill(learner.username);
-  await registerForm.locator('input[name="user_pass"]').fill(learner.password);
+    const registerForm = page.locator('form:has(input[name="action"][value="ll_tools_register_learner"])');
+    await expect(registerForm).toBeVisible({ timeout: 60000 });
+    await registerForm.locator('input[name="user_email"]').fill(learner.email);
+    await registerForm.locator('input[name="user_login"]').fill(learner.username);
+    await registerForm.locator('input[name="user_pass"]').fill(learner.password);
 
-  const left = Number(await registerForm.locator('input[name="ll_tools_register_math_left"]').inputValue());
-  const right = Number(await registerForm.locator('input[name="ll_tools_register_math_right"]').inputValue());
-  await registerForm.locator('input[name="ll_tools_register_math_answer"]').fill(String(left + right));
-  await page.waitForTimeout(3200);
+    const left = Number(await registerForm.locator('input[name="ll_tools_register_math_left"]').inputValue());
+    const right = Number(await registerForm.locator('input[name="ll_tools_register_math_right"]').inputValue());
+    await registerForm.locator('input[name="ll_tools_register_math_answer"]').fill(String(left + right));
+    await page.waitForTimeout(3200);
+    await registerForm.evaluate((form, token) => {
+      const input = document.createElement('input');
+      input.type = 'hidden'; input.name = 'll_e2e_guard_token'; input.value = token;
+      form.appendChild(input);
+    }, guard.token);
 
-  await Promise.all([
-    page.waitForURL((url) => url.searchParams.has('ll_tools_class_notice'), { timeout: 60000 }),
-    registerForm.locator('button[type="submit"]').click()
-  ]);
+    await Promise.all([
+      page.waitForURL((url) => url.searchParams.has('ll_tools_class_notice'), { timeout: 60000 }),
+      registerForm.locator('button[type="submit"]').click()
+    ]);
 
-  await expect(page.locator('.ll-wordset-progress-reset-notice--success')).toContainText('You joined', { timeout: 60000 });
+    await expect(page.locator('.ll-wordset-progress-reset-notice--success')).toContainText('You joined', { timeout: 60000 });
+  } finally { guard.cleanup(); }
 }
 
-async function rememberRegisteredLearnerId(page, fixtures) {
-  await page.context().clearCookies().catch(() => {});
-  await ensureLoggedIntoAdmin(page, '/wp-admin/');
-  const users = await adminRest(
-    page,
-    `/wp-json/wp/v2/users?context=edit&search=${encodeURIComponent(fixtures.registeredLearnerUsername)}`
-  );
-  const registeredLearner = Array.isArray(users)
-    ? users.find((user) => user && user.username === fixtures.registeredLearnerUsername)
-    : null;
-
-  if (!registeredLearner || !registeredLearner.id) {
+function rememberRegisteredLearnerId(fixtures) {
+  const inspected = runTeacherFixture('inspect', fixtures).fixtures;
+  if (!inspected || !inspected.registeredLearnerUserId) {
     throw new Error(`Unable to find registered learner ${fixtures.registeredLearnerUsername}.`);
   }
-
-  fixtures.registeredLearnerUserId = registeredLearner.id;
+  fixtures.registeredLearnerUserId = inspected.registeredLearnerUserId;
 }
 
 async function recordLearnerProgress(page, fixtures, learner, wordIds, practiceResults = []) {
@@ -702,16 +428,16 @@ async function recordLearnerProgress(page, fixtures, learner, wordIds, practiceR
   expect(result.data.data.stats.processed).toBe(wordIds.length + practiceResults.length);
 }
 
-test('teacher can create a frontend class and stays on the new class', async ({ page }) => {
+test('teacher can create a frontend class and stays on the new class', async ({ page, teacherCleanup }) => {
   test.skip(!hasAdminCredentials(), 'LL_E2E_ADMIN_USER and LL_E2E_ADMIN_PASS are required for teacher class E2E tests.');
 
   let fixtures = null;
   let classId = '';
-  let bodyError = null;
   const className = `E2E Teacher Frontend Class ${uniqueSuffix()}`;
+  teacherCleanup.className = className;
 
   try {
-    fixtures = await createTeacherFixtures(page);
+    fixtures = await createTeacherFixtures(teacherCleanup);
     const classesPath = `/?ll_wordset_page=${encodeURIComponent(fixtures.wordsetSlug)}&ll_wordset_view=classes`;
 
     await loginAsUser(page, fixtures.username, fixtures.password, classesPath);
@@ -751,24 +477,21 @@ test('teacher can create a frontend class and stays on the new class', async ({ 
     await deleteSelectedClass(page, className);
     await expect(root.getByText('Create a class to start inviting learners.')).toBeVisible({ timeout: 60000 });
     classId = '';
-  } catch (error) {
-    bodyError = error;
-    throw error;
   } finally {
-    await cleanupTeacherTest(page, classId, className, fixtures, bodyError);
+    teacherCleanup.classId = classId;
   }
 });
 
-test('legacy Classes admin preserves bounded search state across deletion', async ({ page }) => {
+test('legacy Classes admin preserves bounded search state across deletion', async ({ page, teacherCleanup }) => {
   test.skip(!hasAdminCredentials(), 'LL_E2E_ADMIN_USER and LL_E2E_ADMIN_PASS are required for teacher class E2E tests.');
 
   let fixtures = null;
   let classId = '';
-  let bodyError = null;
   const className = `E2E Legacy Admin Class ${uniqueSuffix()}`;
+  teacherCleanup.className = className;
 
   try {
-    fixtures = await createTeacherFixtures(page);
+    fixtures = await createTeacherFixtures(teacherCleanup);
     const classesPath = `/?ll_wordset_page=${encodeURIComponent(fixtures.wordsetSlug)}&ll_wordset_view=classes`;
     await loginAsUser(page, fixtures.username, fixtures.password, classesPath);
 
@@ -824,24 +547,21 @@ test('legacy Classes admin preserves bounded search state across deletion', asyn
     await expect(page.locator('table.widefat').filter({ hasText: className })).toHaveCount(0);
     await expect(page.getByText('No classes match your search.', { exact: true })).toBeVisible();
     classId = '';
-  } catch (error) {
-    bodyError = error;
-    throw error;
   } finally {
-    await cleanupTeacherTest(page, classId, className, fixtures, bodyError);
+    teacherCleanup.classId = classId;
   }
 });
 
-test('signup invite feeds class progress sorting and learner removal', async ({ page }) => {
+test('signup invite feeds class progress sorting and learner removal', async ({ page, teacherCleanup }) => {
   test.skip(!hasAdminCredentials(), 'LL_E2E_ADMIN_USER and LL_E2E_ADMIN_PASS are required for teacher class E2E tests.');
 
   let fixtures = null;
   let classId = '';
-  let bodyError = null;
   const className = `E2E Progress Signup Class ${uniqueSuffix()}`;
+  teacherCleanup.className = className;
 
   try {
-    fixtures = await createTeacherClassProgressFixtures(page);
+    fixtures = await createTeacherClassProgressFixtures(teacherCleanup);
     const classesPath = `/?ll_wordset_page=${encodeURIComponent(fixtures.wordsetSlug)}&ll_wordset_view=classes`;
     const selectedClassPath = () => `${classesPath}&class_id=${encodeURIComponent(classId)}`;
 
@@ -868,10 +588,12 @@ test('signup invite feeds class progress sorting and learner removal', async ({ 
     await registerLearnerFromSignupLink(page, signupUrl, {
       email: fixtures.registeredLearnerEmail,
       password: fixtures.registeredLearnerPassword,
-      username: fixtures.registeredLearnerUsername
+      username: fixtures.registeredLearnerUsername,
+      fixtureToken: fixtures.fixtureToken
     });
-    await rememberRegisteredLearnerId(page, fixtures);
+    await rememberRegisteredLearnerId(fixtures);
 
+    await page.context().clearCookies();
     await ensureLoggedIntoAdmin(page, '/wp-admin/');
     await page.goto(selectedClassPath(), { waitUntil: 'domcontentloaded' });
     await expect(root).toBeVisible({ timeout: 60000 });
@@ -996,24 +718,21 @@ test('signup invite feeds class progress sorting and learner removal', async ({ 
     await deleteSelectedClass(page, className);
     await expect(root.getByText('Create a class to start inviting learners.')).toBeVisible({ timeout: 60000 });
     classId = '';
-  } catch (error) {
-    bodyError = error;
-    throw error;
   } finally {
-    await cleanupTeacherTest(page, classId, className, fixtures, bodyError);
+    teacherCleanup.classId = classId;
   }
 });
 
-test('admin can assign an existing learner from frontend classes', async ({ page }) => {
+test('admin can assign an existing learner from frontend classes', async ({ page, teacherCleanup }) => {
   test.skip(!hasAdminCredentials(), 'LL_E2E_ADMIN_USER and LL_E2E_ADMIN_PASS are required for teacher class E2E tests.');
 
   let fixtures = null;
   let classId = '';
-  let bodyError = null;
   const className = `E2E Direct Assignment Class ${uniqueSuffix()}`;
+  teacherCleanup.className = className;
 
   try {
-    fixtures = await createAdminAssignmentFixtures(page);
+    fixtures = await createAdminAssignmentFixtures(teacherCleanup);
     const classesPath = `/?ll_wordset_page=${encodeURIComponent(fixtures.wordsetSlug)}&ll_wordset_view=classes`;
 
     await ensureLoggedIntoAdmin(page, '/wp-admin/');
@@ -1069,10 +788,7 @@ test('admin can assign an existing learner from frontend classes', async ({ page
     await deleteSelectedClass(page, className);
     await expect(root.getByText('Create a class to start inviting learners.')).toBeVisible({ timeout: 60000 });
     classId = '';
-  } catch (error) {
-    bodyError = error;
-    throw error;
   } finally {
-    await cleanupTeacherTest(page, classId, className, fixtures, bodyError);
+    teacherCleanup.classId = classId;
   }
 });

@@ -644,11 +644,13 @@ function ll_tools_ranked_word_list_shortcode($atts = []): string {
         $display = ll_tools_ranked_word_list_display_text($word_id);
         $word_text = $display['word_text'] !== '' ? $display['word_text'] : (string) $word_post->post_title;
         $translation_text = $display['translation_text'];
+        $is_zza = function_exists('ll_tools_zza_target_wordset') && ll_tools_zza_target_wordset((int) $wordset->term_id)
+            && $display['word_text'] !== '' && $translation_text !== '' && $translation_text !== $word_text;
 
         $html .= '<tr data-word-id="' . esc_attr((string) $word_id) . '">';
         $html .= '<td class="ll-ranked-word-list__rank" data-label="'
             . esc_attr__('Rank', 'll-tools-text-domain') . '">' . esc_html((string) $rank) . '</td>';
-        $html .= '<td class="ll-ranked-word-list__word" data-label="'
+        $html .= '<td class="ll-ranked-word-list__word"' . ($is_zza ? ' data-ll-zza' : '') . ' data-label="'
             . esc_attr__('Word', 'll-tools-text-domain') . '">' . esc_html($word_text) . '</td>';
         $html .= '<td class="ll-ranked-word-list__translation" data-label="'
             . esc_attr__('Translation', 'll-tools-text-domain') . '">';

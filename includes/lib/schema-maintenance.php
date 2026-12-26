@@ -18,12 +18,15 @@ function ll_tools_schema_maintenance_callbacks(): array {
     $callbacks = [
         'offline_app_sessions' => 'll_tools_maybe_install_offline_app_session_schema',
         'user_progress' => 'll_tools_maybe_upgrade_user_progress_schema',
+        'guest_activity' => 'll_tools_maybe_upgrade_guest_activity_schema',
         'dictionary_lookup' => 'll_tools_maybe_upgrade_dictionary_lookup_schema',
         'wordset_category_search' => 'll_tools_maybe_upgrade_wordset_category_search_schema',
         'image_match_index' => 'll_tools_image_match_index_maybe_upgrade',
         'lms_assignments' => 'll_tools_maybe_upgrade_lms_assignment_schema',
         'grade_delivery' => 'll_tools_maybe_upgrade_grade_delivery_schema',
         'google_classroom' => 'll_tools_maybe_upgrade_google_classroom_schema',
+        'dictionary_static_cache' => 'll_tools_dictionary_static_cache_maybe_purge_legacy_schema',
+        'public_static_cache' => 'll_tools_public_static_cache_maybe_purge_legacy_schema',
     ];
 
     /**

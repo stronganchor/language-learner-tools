@@ -346,6 +346,23 @@ final class UserProgressReportTest extends LL_Tools_TestCase
                 'practice_correct_recording_types' => 'question,isolation,word',
                 'last_seen_at' => gmdate('Y-m-d H:i:s', $baseTime + 360),
             ],
+            [
+                'total_coverage' => 5,
+                'correct_clean' => 4,
+                'stage' => 4,
+                'mastery_unlocked' => 1,
+                'incorrect' => 1,
+                'last_seen_at' => gmdate('Y-m-d H:i:s', $baseTime + 420),
+            ],
+            [
+                'total_coverage' => 6,
+                'correct_clean' => 5,
+                'stage' => 5,
+                'mastery_unlocked' => 1,
+                'incorrect' => 1,
+                'current_correct_streak' => 2,
+                'last_seen_at' => gmdate('Y-m-d H:i:s', $baseTime + 480),
+            ],
         ];
 
         foreach ($rows as $row) {
@@ -363,8 +380,10 @@ final class UserProgressReportTest extends LL_Tools_TestCase
             'studied_words' => count(array_filter($storedRows, 'll_tools_user_progress_word_is_studied')),
             'mastered_words' => count(array_filter($storedRows, 'll_tools_user_progress_word_is_mastered')),
             'hard_words' => count(array_filter($storedRows, 'll_tools_user_progress_word_is_hard')),
-            'last_progress_at' => gmdate('Y-m-d H:i:s', $baseTime + 360),
+            'last_progress_at' => gmdate('Y-m-d H:i:s', $baseTime + 480),
         ];
+        $this->assertSame(5, $expected['mastered_words']);
+        $this->assertSame(2, $expected['hard_words']);
 
         $stats = ll_tools_user_progress_report_stats_for_users([$learnerId], $wordsetId);
         $actual = (array) ($stats[$learnerId] ?? []);

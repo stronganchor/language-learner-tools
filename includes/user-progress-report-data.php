@@ -1,6 +1,202 @@
 <?php
 if (!defined('WPINC')) { die; }
 
+if (!function_exists('ll_tools_get_user_progress_report_page_slug')) {
+    function ll_tools_get_user_progress_report_page_slug(): string {
+        return 'll-tools-user-progress-report';
+    }
+}
+
+if (!function_exists('ll_tools_get_user_progress_report_capability')) {
+    function ll_tools_get_user_progress_report_capability(): string {
+        return (string) apply_filters('ll_tools_user_progress_report_capability', 'manage_options');
+    }
+}
+
+if (!function_exists('ll_tools_current_user_can_view_user_progress_report')) {
+    function ll_tools_current_user_can_view_user_progress_report(): bool {
+        return current_user_can(ll_tools_get_user_progress_report_capability());
+    }
+}
+
+if (!function_exists('ll_tools_user_progress_report_wordsets')) {
+    function ll_tools_user_progress_report_wordsets(): array {
+        $terms = get_terms([
+            'taxonomy' => 'wordset',
+            'hide_empty' => false,
+        ]);
+
+        if (is_wp_error($terms) || !is_array($terms)) {
+            return [];
+        }
+
+        return array_values(array_filter($terms, static function ($term): bool {
+            return ($term instanceof WP_Term) && !is_wp_error($term);
+        }));
+    }
+}
+
+if (!function_exists('ll_tools_user_progress_report_query_users')) {
+    /**
+     * Query one report page while keeping progress-user intersection in SQL.
+     * When ranking by activity, order the entire filtered set before pagination.
+     *
+     * @return array{users:WP_User[],user_ids:int[],total:int,page:int,per_page:int,query_failed:bool,failure_stage:string}
+     */
+    function ll_tools_user_progress_report_query_users(
+        int $wordset_id = 0,
+        string $search = '',
+        int $page = 1,
+        int $per_page = 20,
+        bool $most_active_first = false,
+        ?int $now = null
+    ): array {
+        global $wpdb;
+
+        $wordset_id = max(0, $wordset_id);
+        $search = sanitize_text_field($search);
+        $page = max(1, $page);
+        $per_page = max(1, min(100, $per_page));
+        if (!function_exists('ll_tools_user_progress_table_names')) {
+            return [
+                'users' => [],
+                'user_ids' => [],
+                'total' => 0,
+                'page' => $page,
+                'per_page' => $per_page,
+                'query_failed' => true,
+                'failure_stage' => 'schema',
+            ];
+        }
+
+        $tables = ll_tools_user_progress_table_names();
+        if ($wordset_id > 0) {
+            $tracked_sql = $wpdb->prepare(
+                "SELECT progress_words.user_id
+                 FROM {$tables['words']} progress_words
+                 WHERE progress_words.wordset_id = %d
+                 GROUP BY progress_words.user_id
+                 UNION
+                 SELECT progress_events.user_id
+                 FROM {$tables['events']} progress_events
+                 WHERE progress_events.wordset_id = %d
+                 GROUP BY progress_events.user_id",
+                $wordset_id,
+                $wordset_id
+            );
+        } else {
+            $tracked_sql = "SELECT progress_words.user_id
+                            FROM {$tables['words']} progress_words
+                            GROUP BY progress_words.user_id
+                            UNION
+                            SELECT progress_events.user_id
+                            FROM {$tables['events']} progress_events
+                            GROUP BY progress_events.user_id";
+        }
+
+        $search_sql = '';
+        if ($search !== '') {
+            $like = '%' . $wpdb->esc_like($search) . '%';
+            $search_sql = $wpdb->prepare(
+                ' WHERE (users.user_login LIKE %s OR users.user_email LIKE %s OR users.display_name LIKE %s)',
+                $like,
+                $like,
+                $like
+            );
+        }
+
+        $from_sql = " FROM {$wpdb->users} users
+                      INNER JOIN ({$tracked_sql}) tracked_users
+                         ON tracked_users.user_id = users.ID";
+        $wpdb->last_error = '';
+        $total_result = $wpdb->get_var("SELECT COUNT(*){$from_sql}{$search_sql}");
+        if ($total_result === null || (string) $wpdb->last_error !== '') {
+            return [
+                'users' => [],
+                'user_ids' => [],
+                'total' => 0,
+                'page' => $page,
+                'per_page' => $per_page,
+                'query_failed' => true,
+                'failure_stage' => 'count',
+            ];
+        }
+        $total = max(0, (int) $total_result);
+        $offset = ($page - 1) * $per_page;
+        $group_sql = '';
+        $activity_order = '';
+        $id_query_args = [];
+        if ($most_active_first) {
+            // Match the Rounds (30d) column and retain learners with zero recent rounds.
+            $from_sql .= " LEFT JOIN {$tables['events']} recent_rounds
+                              ON recent_rounds.user_id = users.ID
+                             AND recent_rounds.event_type = 'word_exposure'
+                             AND recent_rounds.created_at >= %s";
+            $id_query_args[] = gmdate('Y-m-d H:i:s', ($now ?? time()) - (30 * DAY_IN_SECONDS));
+            if ($wordset_id > 0) {
+                $from_sql .= ' AND recent_rounds.wordset_id = %d';
+                $id_query_args[] = $wordset_id;
+            }
+            $group_sql = ' GROUP BY users.ID, users.display_name, users.user_login';
+            $activity_order = 'COUNT(recent_rounds.user_id) DESC, MAX(recent_rounds.created_at) DESC, ';
+        }
+        $ids_sql = $wpdb->prepare(
+            "SELECT users.ID{$from_sql}{$search_sql}{$group_sql}
+             ORDER BY {$activity_order}users.display_name ASC, users.user_login ASC, users.ID ASC
+             LIMIT %d OFFSET %d",
+            array_merge($id_query_args, [$per_page, $offset])
+        );
+        $wpdb->last_error = '';
+        $user_id_rows = $wpdb->get_col($ids_sql);
+        if (!is_array($user_id_rows) || (string) $wpdb->last_error !== '') {
+            return [
+                'users' => [],
+                'user_ids' => [],
+                'total' => $total,
+                'page' => $page,
+                'per_page' => $per_page,
+                'query_failed' => true,
+                'failure_stage' => 'ids',
+            ];
+        }
+        $user_ids = array_values(array_filter(array_map('intval', $user_id_rows)));
+        $users = [];
+        if (!empty($user_ids)) {
+            $wpdb->last_error = '';
+            $users = get_users([
+                'include' => $user_ids,
+                'orderby' => 'include',
+                'count_total' => false,
+                'fields' => 'all',
+            ]);
+            if (!is_array($users) || (string) $wpdb->last_error !== '') {
+                return [
+                    'users' => [],
+                    'user_ids' => [],
+                    'total' => $total,
+                    'page' => $page,
+                    'per_page' => $per_page,
+                    'query_failed' => true,
+                    'failure_stage' => 'users',
+                ];
+            }
+            $users = array_values(array_filter((array) $users, static function ($user): bool {
+                return $user instanceof WP_User;
+            }));
+        }
+
+        return [
+            'users' => $users,
+            'user_ids' => $user_ids,
+            'total' => $total,
+            'page' => $page,
+            'per_page' => $per_page,
+            'query_failed' => false,
+            'failure_stage' => '',
+        ];
+    }
+}
+
 if (!function_exists('ll_tools_user_progress_report_practice_result_payload_byte_limit')) {
     /**
      * Maximum stored event payload that the teacher Practice report will hydrate.
@@ -223,7 +419,7 @@ if (!function_exists('ll_tools_user_progress_report_practice_results_for_users')
 }
 
 if (!function_exists('ll_tools_user_progress_report_stats_for_users')) {
-    function ll_tools_user_progress_report_stats_for_users(array $user_ids, int $wordset_id = 0): array {
+    function ll_tools_user_progress_report_stats_for_users(array $user_ids, int $wordset_id = 0, ?int $now = null): array {
         global $wpdb;
 
         $user_ids = array_values(array_unique(array_filter(array_map('intval', $user_ids), static function (int $user_id): bool {
@@ -476,6 +672,10 @@ if (!function_exists('ll_tools_user_progress_report_stats_for_users')) {
                     - LEAST(2, CAST(progress.correct_after_retry AS SIGNED))
                     - FLOOR((CAST(progress.current_correct_streak AS SIGNED) * (CAST(progress.current_correct_streak AS SIGNED) + 1)) / 2)
                 )';
+            $hard_sql = "(
+                    {$difficulty_sql} >= {$hard_threshold}
+                    OR (progress.mastery_unlocked = 1 AND progress.incorrect > 0 AND progress.current_correct_streak < 2)
+                )";
             $legacy_recording_types_sql = "(
                     progress.practice_required_recording_types IS NOT NULL
                     AND progress.practice_required_recording_types <> ''
@@ -531,7 +731,6 @@ if (!function_exists('ll_tools_user_progress_report_stats_for_users')) {
             if ($can_aggregate_word_stats) {
                 $mastery_sql = "(
                     {$studied_sql}
-                    AND {$difficulty_sql} < {$hard_threshold}
                     AND (
                         progress.mastery_unlocked = 1
                         OR (
@@ -561,7 +760,7 @@ if (!function_exists('ll_tools_user_progress_report_stats_for_users')) {
                         COUNT(*) AS tracked_words,
                         SUM(CASE WHEN {$studied_sql} THEN 1 ELSE 0 END) AS studied_words,
                         SUM(CASE WHEN {$mastery_sql} THEN 1 ELSE 0 END) AS mastered_words,
-                        SUM(CASE WHEN {$studied_sql} AND {$difficulty_sql} >= {$hard_threshold} THEN 1 ELSE 0 END) AS hard_words,
+                        SUM(CASE WHEN {$studied_sql} AND {$hard_sql} THEN 1 ELSE 0 END) AS hard_words,
                         SUM(CASE WHEN {$canonical_classifier_sql} AND progress.mastery_unlocked <> 1 THEN 1 ELSE 0 END) AS canonical_classifier_rows,
                         MAX(progress.last_seen_at) AS last_progress_at
                     FROM {$tables['words']} progress
@@ -615,8 +814,9 @@ if (!function_exists('ll_tools_user_progress_report_stats_for_users')) {
             }
         }
 
-        $cutoff = gmdate('Y-m-d H:i:s', time() - (30 * DAY_IN_SECONDS));
-        $cutoff_7d = gmdate('Y-m-d H:i:s', time() - (7 * DAY_IN_SECONDS));
+        $now = $now ?? time();
+        $cutoff = gmdate('Y-m-d H:i:s', $now - (30 * DAY_IN_SECONDS));
+        $cutoff_7d = gmdate('Y-m-d H:i:s', $now - (7 * DAY_IN_SECONDS));
 
         foreach (array_chunk($user_ids, 100) as $user_batch) {
             $placeholders = implode(', ', array_fill(0, count($user_batch), '%d'));

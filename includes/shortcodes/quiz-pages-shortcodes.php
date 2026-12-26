@@ -271,7 +271,7 @@ function ll_tools_quiz_pages_data_cache_key(array $opts, int $min_word_count, ?b
         'user_id' => (int) get_current_user_id(),
         'locale' => $locale,
         'plugin_version' => defined('LL_TOOLS_VERSION') ? (string) LL_TOOLS_VERSION : '',
-        'schema' => 5,
+        'schema' => 6,
     ]));
 }
 
@@ -306,7 +306,7 @@ function ll_tools_quiz_pages_catalog_stale_ttl(): int {
 
 function ll_tools_quiz_pages_catalog_builder_token(): string {
     $plugin_version = defined('LL_TOOLS_VERSION') ? (string) LL_TOOLS_VERSION : '';
-    return hash('sha256', 'll-tools-quiz-catalog-builder-v1|' . $plugin_version);
+    return hash('sha256', 'll-tools-quiz-catalog-builder-v2|' . $plugin_version);
 }
 
 function ll_tools_quiz_pages_catalog_scopes_share_builder(array $left, array $right): bool {
@@ -329,7 +329,7 @@ function ll_tools_quiz_pages_catalog_scope(array $opts, int $min_word_count): ar
         'min_words' => $min_word_count,
         'user_id' => (int) get_current_user_id(),
         'locale' => $locale,
-        'schema' => 2,
+        'schema' => 3,
     ];
 
     $cache_key_complete = true;
@@ -1099,7 +1099,7 @@ function ll_tools_quiz_pages_catalog_query_page_batch(
            AND CAST(category_meta.meta_value AS UNSIGNED) > 0
         WHERE posts.post_type = %s
           AND posts.post_status = %s
-          AND posts.post_password = ''
+          AND OCTET_LENGTH(posts.post_password) = 0
           AND posts.ID > %d
           {$category_filter_sql}
           AND NOT EXISTS (
@@ -1110,7 +1110,7 @@ function ll_tools_quiz_pages_catalog_query_page_batch(
                  AND better_meta.meta_key = %s
                  AND CAST(better_meta.meta_value AS UNSIGNED) = CAST(category_meta.meta_value AS UNSIGNED)
               WHERE better_posts.post_status = %s
-                AND better_posts.post_password = ''
+                AND OCTET_LENGTH(better_posts.post_password) = 0
                 AND {$priority_sql}
           )
         GROUP BY posts.ID
@@ -1143,6 +1143,28 @@ function ll_tools_quiz_pages_catalog_query_page_batch(
     }
 
     return ['rows' => $rows, 'has_more' => $has_more, 'complete' => $complete];
+}
+
+// Keep the stored category as the legacy translation fallback for remapped quiz pages.
+function ll_tools_quiz_pages_category_translation(
+    WP_Term $term, int $stored_term_id, array $wordset_ids, bool $use_translations, ?bool &$complete = null
+): string {
+    global $wpdb;
+    $label = ll_tools_get_category_display_name($term, [
+        'wordset_ids' => $wordset_ids,
+        'enable_translation' => $use_translations,
+    ], $complete);
+    if ($label !== html_entity_decode((string) $term->name, ENT_QUOTES, 'UTF-8')) {
+        return $label;
+    }
+    if ($use_translations && $stored_term_id > 0 && $stored_term_id !== (int) $term->term_id) {
+        $wpdb->last_error = '';
+        $legacy = get_term_meta($stored_term_id, 'term_translation', true);
+        $complete = $complete && $wpdb->last_error === '';
+        return html_entity_decode((string) $legacy, ENT_QUOTES, 'UTF-8');
+    }
+
+    return '';
 }
 
 /**
@@ -1330,20 +1352,9 @@ function ll_tools_quiz_pages_catalog_build_items_for_page_rows(array $rows, arra
             $config = ['prompt_type' => 'audio', 'option_type' => 'image', 'learning_supported' => true, 'self_check_supported' => true, 'use_titles' => false];
         }
         $name = html_entity_decode((string) $term->name, ENT_QUOTES, 'UTF-8');
-        $translation = '';
-        if ($use_translations) {
-            $wpdb->last_error = '';
-            $translation_value = get_term_meta($term_id, 'term_translation', true);
-            $complete = $complete && $wpdb->last_error === '';
-            if (empty($translation_value) && $stored_term_id !== $term_id) {
-                $wpdb->last_error = '';
-                $translation_value = get_term_meta($stored_term_id, 'term_translation', true);
-                $complete = $complete && $wpdb->last_error === '';
-            }
-            if (!empty($translation_value)) {
-                $translation = html_entity_decode((string) $translation_value, ENT_QUOTES, 'UTF-8');
-            }
-        }
+        $label_complete = true;
+        $translation = ll_tools_quiz_pages_category_translation($term, $stored_term_id, $wordset_ids, $use_translations, $label_complete);
+        $complete = $complete && $label_complete;
 
         $wordset_slug = '';
         $wordset_id_for_item = 0;
@@ -1605,7 +1616,7 @@ function ll_tools_quiz_pages_catalog_refresh_event(string $scope_id): void {
     ll_tools_quiz_pages_catalog_schedule_refresh((array) $state['scope']);
 
     $old_user_id = (int) get_current_user_id();
-    $switched_locale = false;
+    $restore_locale = null;
     $reschedule_scope = null;
     try {
         $stored_scope = (array) $state['scope'];
@@ -1613,8 +1624,8 @@ function ll_tools_quiz_pages_catalog_refresh_event(string $scope_id): void {
             wp_set_current_user((int) ($stored_scope['user_id'] ?? 0));
         }
         $locale = (string) ($stored_scope['locale'] ?? '');
-        if ($locale !== '' && function_exists('switch_to_locale')) {
-            $switched_locale = switch_to_locale($locale);
+        if ($locale !== '') {
+            $restore_locale = ll_tools_flashcard_payload_enter_locale($locale);
         }
 
         $opts = is_array($stored_scope['opts'] ?? null) ? $stored_scope['opts'] : [];
@@ -1841,8 +1852,8 @@ function ll_tools_quiz_pages_catalog_refresh_event(string $scope_id): void {
         $current_state = get_option($state_option, []);
         $reschedule_scope = is_array($current_state['scope'] ?? null) ? $current_state['scope'] : null;
     } finally {
-        if ($switched_locale && function_exists('restore_previous_locale')) {
-            restore_previous_locale();
+        if (is_callable($restore_locale)) {
+            $restore_locale();
         }
         if (function_exists('wp_set_current_user')) {
             wp_set_current_user($old_user_id);
@@ -2021,7 +2032,7 @@ function ll_tools_quiz_pages_rebuild_catalog_data($opts = []) {
         'post_status'      => 'publish',
         'has_password'     => false,
         'no_found_rows'    => true,
-        'suppress_filters' => true,
+        'suppress_filters' => false,
         'posts_per_page'   => -1,
         'fields'           => 'ids',
         'orderby'          => 'ID',  // Ensure consistent ordering for deduplication
@@ -2041,8 +2052,22 @@ function ll_tools_quiz_pages_rebuild_catalog_data($opts = []) {
     }
 
     global $wpdb;
+    $password_query_marker = wp_generate_uuid4();
+    $page_query_args['ll_tools_public_quiz_shell_query'] = $password_query_marker;
+    $public_password_where = static function (string $where, WP_Query $query) use ($password_query_marker, $wpdb): string {
+        if (!hash_equals($password_query_marker, (string) $query->get('ll_tools_public_quiz_shell_query'))) {
+            return $where;
+        }
+
+        return $where . " AND OCTET_LENGTH({$wpdb->posts}.post_password) = 0";
+    };
+    add_filter('posts_where', $public_password_where, PHP_INT_MAX, 2);
     $wpdb->last_error = '';
-    $pages = get_posts($page_query_args);
+    try {
+        $pages = get_posts($page_query_args);
+    } finally {
+        remove_filter('posts_where', $public_password_where, PHP_INT_MAX);
+    }
     $pages_complete = $wpdb->last_error === '';
     if (empty($pages)) {
         if ($pages_complete) {
@@ -2139,14 +2164,7 @@ function ll_tools_quiz_pages_rebuild_catalog_data($opts = []) {
         $prompt_type = $config['prompt_type'] ?? 'audio';
 
         $name        = html_entity_decode($term->name, ENT_QUOTES, 'UTF-8');
-        $translation = '';
-        if ($use_translations) {
-            $t = get_term_meta($term_id, 'term_translation', true);
-            if (empty($t) && $stored_term_id > 0 && $stored_term_id !== $term_id) {
-                $t = get_term_meta($stored_term_id, 'term_translation', true);
-            }
-            if (!empty($t)) $translation = html_entity_decode($t, ENT_QUOTES, 'UTF-8');
-        }
+        $translation = ll_tools_quiz_pages_category_translation($term, $stored_term_id, $category_wordset_ids, $use_translations);
 
         // Determine wordset slug / id for this specific item (do NOT leak values across items)
         $wordset_slug = '';
@@ -2454,7 +2472,7 @@ function ll_get_default_wordset_id_for_category($category, int $min_word_count =
         'wordset_epoch' => $wordset_epoch,
         'content_fallback_epoch' => $content_fallback_epoch,
         'user_id' => (int) get_current_user_id(),
-        'schema' => 3,
+        'schema' => 4,
     ]));
     $cache_group = 'll_tools_quiz_pages';
     $cache_ttl = HOUR_IN_SECONDS;
@@ -2546,10 +2564,34 @@ function ll_get_default_wordset_id_for_category($category, int $min_word_count =
         return $store_result(0);
     }
 
+    $requires_isolated_copy = function_exists('ll_tools_is_wordset_isolation_enabled')
+        && ll_tools_is_wordset_isolation_enabled();
+    if ($requires_isolated_copy) {
+        $origin_complete = true;
+        $source_origin_id = ll_tools_get_category_isolation_source_id($cat_term, $origin_complete);
+        if (!$origin_complete) {
+            $complete = false;
+            return 0;
+        }
+    }
+
     foreach ($wordsets as $ws_id) {
         $ws_id = (int) $ws_id;
         if ($ws_id <= 0 || $ws_id === $owner_wordset_id) {
             continue;
+        }
+
+        // A newly created copy would have no words. Only probe existing copies.
+        if ($requires_isolated_copy) {
+            $wpdb->last_error = '';
+            $copy_id = ll_tools_get_existing_isolated_category_copy_id($source_origin_id, $ws_id);
+            if ($wpdb->last_error !== '') {
+                $complete = false;
+                return 0;
+            }
+            if ($copy_id <= 0) {
+                continue;
+            }
         }
 
         if (function_exists('ll_can_category_generate_quiz')) {
@@ -2613,7 +2655,7 @@ function ll_qpg_bootstrap_flashcards_for_grid($wordset_spec = '', array $quiz_it
 
     $atts = ['mode' => 'random', 'wordset' => $wordset_spec, 'wordset_fallback' => false];
     $localized_wordset_ids = $wordset_ids;
-    ll_flashcards_enqueue_and_localize(array_merge($atts, ['wordset_ids_for_popup' => $localized_wordset_ids]), $categories, false, [], '');
+    ll_flashcards_enqueue_and_localize(array_merge($atts, ['wordset_ids_for_popup' => $localized_wordset_ids]), $categories, false, [], '', [], true);
 
     add_action('wp_footer', 'll_qpg_print_flashcard_shell_once');
 
@@ -2724,35 +2766,55 @@ function ll_qpg_bootstrap_flashcards_for_grid($wordset_spec = '', array $quiz_it
       }
 
       function vanillaBind(){
-        document.removeEventListener('click', vanillaHandler, true);
         document.addEventListener('click', vanillaHandler, true);
+        document.addEventListener('keydown', function(e){
+          if (e.key === 'Escape' && pendingAnchor) {
+            pendingAnchor.removeAttribute('aria-busy');
+            pendingAnchor = null;
+            return;
+          }
+          if (e.repeat || (e.key !== ' ' && e.key !== 'Enter') || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+          var a = e.target.closest && e.target.closest('.ll-quiz-page-trigger');
+          if (!a) return;
+          e.preventDefault();
+          a.click();
+        }, true);
       }
       function vanillaHandler(e){
         var a = e.target.closest && e.target.closest('.ll-quiz-page-trigger');
-        if (!a) return;
+        if (!a || e.button > 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
         if (typeof e.stopImmediatePropagation === 'function') {
           e.stopImmediatePropagation();
         } else {
           e.stopPropagation();
         }
-        openFromAnchor(a);
+        if (document.readyState === 'loading') {
+          if (pendingAnchor) pendingAnchor.removeAttribute('aria-busy');
+          pendingAnchor = a;
+          a.setAttribute('aria-busy', 'true');
+        } else {
+          openFromAnchor(a);
+        }
       }
 
       function jqueryBind($){
         $(document).off('click.llqpg', '.ll-quiz-page-trigger')
                    .on('click.llqpg', '.ll-quiz-page-trigger', function(ev){
+                      if (ev.button > 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
                       ev.preventDefault(); ev.stopPropagation();
                       openFromAnchor(this);
                    });
-        $(document).off('keydown.llqpg', '.ll-quiz-page-trigger')
-                   .on('keydown.llqpg', '.ll-quiz-page-trigger', function(ev){
-                      if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); $(this).trigger('click'); }
-                   });
       }
 
+      var pendingAnchor = null;
+      vanillaBind();
       function init(){
-        vanillaBind();
+        if (pendingAnchor) {
+          pendingAnchor.removeAttribute('aria-busy');
+          if (pendingAnchor.isConnected) openFromAnchor(pendingAnchor);
+          pendingAnchor = null;
+        }
         if (window.jQuery) { jqueryBind(window.jQuery); }
       }
 
@@ -2852,12 +2914,10 @@ function ll_qpg_print_flashcard_shell_once() {
       <?php
       ll_tools_render_flashcard_overlay_shell([
           'include_category_selection' => false,
-          'include_loading_status' => false,
+          'include_loading_status' => true,
           'show_category_display' => true,
           'category_label_text' => '',
           'mode_ui' => $mode_ui,
-          'gender_mode_visible' => false,
-          'mode_order' => ['learning', 'practice', 'listening', 'gender', 'self-check'],
           'listening_results_fallback' => __('Listen', 'll-tools-text-domain'),
       ]);
       ?>
@@ -2866,7 +2926,7 @@ function ll_qpg_print_flashcard_shell_once() {
 
     <?php ll_tools_render_flashcard_repeat_button_init_script(); ?>
     <script>
-    (function($){
+    (function(){
         function normalizeWordIdList(raw) {
             var values = [];
             if (Array.isArray(raw)) {
@@ -3015,6 +3075,21 @@ function ll_qpg_print_flashcard_shell_once() {
 
         window.llOpenFlashcardForCategory = function(catName, wordset, mode){
             if (!catName) return;
+            var trigger = wordset && wordset.triggerEl;
+            if (window.llLoadQuizGridAssets) {
+                window.llLoadQuizGridAssets(trigger, function () {
+                    startQuiz(catName, wordset, mode);
+                });
+                return;
+            }
+            if (typeof window.initFlashcardWidget !== 'function' && trigger && trigger.href) {
+                window.location.assign(trigger.href);
+                return;
+            }
+            startQuiz(catName, wordset, mode);
+        };
+        function startQuiz(catName, wordset, mode) {
+            var $ = window.jQuery;
 
             var opts = null;
             if (wordset && typeof wordset === 'object') {
@@ -3254,8 +3329,18 @@ function ll_qpg_print_flashcard_shell_once() {
             $('#ll-tools-flashcard-quiz-popup').css('display', 'flex');
             try {
                 var p = initFlashcardWidget([catName], mode);
-                if (p && typeof p.finally === 'function') {
-                    p.finally(function(){ window.__LL_QPG_OPEN_IN_PROGRESS = false; });
+                if (p && typeof p.then === 'function') {
+                    window.__LL_QPG_OPEN_PROMISE = p;
+                    var finishLaunch = function(){
+                        if (window.__LL_QPG_OPEN_PROMISE === p) {
+                            window.__LL_QPG_OPEN_IN_PROGRESS = false;
+                            window.__LL_QPG_OPEN_PROMISE = null;
+                        }
+                    };
+                    p.then(finishLaunch, function(error){
+                        finishLaunch();
+                        console.error('initFlashcardWidget failed', error);
+                    });
                 } else {
                     setTimeout(function(){ window.__LL_QPG_OPEN_IN_PROGRESS = false; }, 0);
                 }
@@ -3265,8 +3350,8 @@ function ll_qpg_print_flashcard_shell_once() {
                 try { $('body').removeClass('ll-qpg-popup-active'); } catch (_) {}
                 window.__LL_QPG_OPEN_IN_PROGRESS = false;
             }
-        };
-    })(jQuery);
+        }
+    })();
     </script>
     <?php
 }
@@ -3359,7 +3444,7 @@ function ll_quiz_pages_grid_shortcode($atts) {
             /* translators: %s: quiz card title */
             $start_label = sprintf(__('Start %s', 'll-tools-text-domain'), $title);
             echo '<a class="ll-quiz-page-card ll-quiz-page-trigger"'
-            . ' href="#" role="button"'
+            . ' href="' . esc_url($quiz_mode === 'practice' ? $permalink : add_query_arg('mode', $quiz_mode, $permalink)) . '" role="button"'
             . ' aria-label="' . esc_attr($start_label) . '"'
             . ' data-category="' . esc_attr($raw_name) . '"'
             . ' data-url="' . esc_url($permalink) . '"'

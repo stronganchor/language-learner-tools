@@ -47,6 +47,15 @@ Close and reopen the terminal or VS Code after setting it so Windows picks up th
 
 ### Dev branch
 
+Before starting work, fetch `origin/dev` and check `git status -sb` in the
+primary checkout. Pushing a release from a linked worktree advances the
+remote branch while the local `dev` branch stays at its previous commit.
+When the primary checkout is clean and only behind, run
+`git merge --ff-only origin/dev` there. If both sides have commits, inspect
+`git log --left-right --oneline dev...origin/dev` and reconcile them before
+publishing. Keep work in progress on a topic branch so that other worktrees
+can advance the shared branch without losing those commits.
+
 1. Check out `dev`.
 2. Stage only the files intended for the release and leave no unstaged, untracked, or unmerged paths.
 3. Run `release-plugin.bat`.
@@ -84,28 +93,48 @@ Pulling `dev` into `main` by itself is not enough for stable updates. The `main`
 If you need to rebuild a release zip manually from a specific git ref or tag, use:
 
    ```bash
-   ./scripts/build-release-package.sh v5.8.1
+   ./scripts/build-release-package.sh HEAD
    ```
 
 An optional second argument selects an output zip or directory. Under Git Bash on Windows, both `/c/path/...` and quoted native drive-letter paths such as `C:\tmp\release.zip` are accepted.
+
+For a pre-commit check of an already reviewed staging area, build its immutable
+tree without creating a commit or publishing:
+
+```bash
+release_tree="$(git write-tree)"
+./scripts/build-release-package.sh "$release_tree" dist/staged-validation.zip
+```
+
+The builder reads its required-asset manifest from the current checkout. Keep
+that file aligned with the staged tree; for an older release, run the builder
+from that release's checkout so its requirements match the archive.
 
 ## What The Script Does
 
 - Builds the plugin zip with `git -c core.autocrlf=false archive` so Windows checkout settings cannot change release bytes.
 - Uses `.gitattributes` `export-ignore` rules to exclude repository-only files and folders, including development helpers and internal documentation.
 - Forces the zip root directory to `language-learner-tools/`, which matches the installed plugin directory.
-- Validates required runtime assets, the single plugin root, and the absence of repository-only paths before retaining the zip or pushing `main`. The Bash builder can inspect the zip with either Python or `unzip` and removes unvalidated output on failure.
+- Both builders validate a temporary archive on the destination filesystem before replacing the versioned ZIP. If a build or validation fails, the previous package remains available. The Bash builder inspects the archive with Python or `unzip`.
+
+`tests/e2e/specs/release-package-contracts.spec.js` runs both archive builders
+against disposable local Git repositories. It checks actual archive bytes,
+required assets, export exclusions and failure cleanup without publishing.
 
 ## Verification Checklist
 
 - The uploaded asset name starts with `language-learner-tools` and ends with `.zip`.
 - The zip root folder is `language-learner-tools/`.
 - The zip does not contain `offline-app-builder/`, `tests/`, or other export-ignored paths.
-- The zip does not contain `.codex-remote-attachments/`; conversation attachments are never runtime plugin assets.
+- Both `.codex-attachments/` and `.codex-remote-attachments/` are excluded from the archive, along with the local `debug.log`.
 - The release scripts validate the required runtime asset manifest in
-  `scripts/required-runtime-assets.txt`. If a public/admin CSS, JS, or media
-  file is broadly enqueued, add it to that manifest so dev pushes and stable
-  release zips fail before publication when the asset is missing.
+  `scripts/required-runtime-assets.txt`. List PHP modules loaded with
+  `require_once` and the CSS, JavaScript, or media files their screens depend
+  on. The package check fails before publication when a listed file is missing.
+- Before rolling out private HTML cache storage, follow the
+  [private cache rollout checks](docs/PRIVATE_HTML_CACHE_ROLLOUT.md).
+  Confirm that old generated files cannot be fetched directly and that
+  canonical public pages still work after the old PHP workers have drained.
 - After updating a live site, check at least one core stylesheet and one core
   script over HTTPS before leaving the new plugin active:
 

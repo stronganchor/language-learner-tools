@@ -15,7 +15,7 @@
 /////////////////////////////////////////////////////////////////
 
 
-class getid3_write_metaflac
+class LLTools_getid3_write_metaflac
 {
 	/**
 	 * @var string
@@ -61,9 +61,9 @@ class getid3_write_metaflac
 
 		if (!empty($this->tag_data['ATTACHED_PICTURE'])) {
 			foreach ($this->tag_data['ATTACHED_PICTURE'] as $key => $picturedetails) {
-				$temppicturefilename = tempnam(GETID3_TEMP_DIR, 'getID3');
+				$temppicturefilename = tempnam(LLTools_GETID3_TEMP_DIR, 'LLTools_getID3');
 				$tempfilenames[] = $temppicturefilename;
-				if (getID3::is_writable($temppicturefilename) && is_file($temppicturefilename) && ($fpcomments = fopen($temppicturefilename, 'wb'))) {
+				if (LLTools_getID3::is_writable($temppicturefilename) && is_file($temppicturefilename) && ($fpcomments = fopen($temppicturefilename, 'wb'))) {
 					// https://xiph.org/flac/documentation_tools_flac.html#flac_options_picture
 					// [TYPE]|[MIME-TYPE]|[DESCRIPTION]|[WIDTHxHEIGHTxDEPTH[/COLORS]]|FILE
 					fwrite($fpcomments, $picturedetails['data']);
@@ -71,7 +71,7 @@ class getid3_write_metaflac
 					$picture_typeid = (!empty($picturedetails['picturetypeid']) ? $this->ID3v2toFLACpictureTypes($picturedetails['picturetypeid']) : 3); // default to "3:Cover (front)"
 					$picture_mimetype = (!empty($picturedetails['mime']) ? $picturedetails['mime'] : ''); // should be auto-detected
 					$picture_width_height_depth = '';
-					$this->pictures[] = $picture_typeid.'|'.$picture_mimetype.'|'.preg_replace('#[^\x20-\x7B\x7D-\x7F]#', '', $picturedetails['description']).'|'.$picture_width_height_depth.'|'.$temppicturefilename;
+					$this->pictures[] = $picture_typeid.'|'.$picture_mimetype.'|'.preg_replace('#[^\x20-\x7B\x7D-\x7F]#', '', (string) $picturedetails['description']).'|'.$picture_width_height_depth.'|'.$temppicturefilename;
 				} else {
 					$this->errors[] = 'failed to open temporary tags file, tags not written - fopen("'.$temppicturefilename.'", "wb")';
 					return false;
@@ -82,9 +82,9 @@ class getid3_write_metaflac
 
 
 		// Create file with new comments
-		$tempcommentsfilename = tempnam(GETID3_TEMP_DIR, 'getID3');
+		$tempcommentsfilename = tempnam(LLTools_GETID3_TEMP_DIR, 'LLTools_getID3');
 		$tempfilenames[] = $tempcommentsfilename;
-		if (getID3::is_writable($tempcommentsfilename) && is_file($tempcommentsfilename) && ($fpcomments = fopen($tempcommentsfilename, 'wb'))) {
+		if (LLTools_getID3::is_writable($tempcommentsfilename) && is_file($tempcommentsfilename) && ($fpcomments = fopen($tempcommentsfilename, 'wb'))) {
 			foreach ($this->tag_data as $key => $value) {
 				foreach ($value as $commentdata) {
 					fwrite($fpcomments, $this->CleanmetaflacName($key).'='.$commentdata."\n");
@@ -98,10 +98,10 @@ class getid3_write_metaflac
 		}
 
 		$oldignoreuserabort = ignore_user_abort(true);
-		if (GETID3_OS_ISWINDOWS) {
+		if (LLTools_GETID3_OS_ISWINDOWS) {
 
-			if (file_exists(GETID3_HELPERAPPSDIR.'metaflac.exe')) {
-				//$commandline = '"'.GETID3_HELPERAPPSDIR.'metaflac.exe" --no-utf8-convert --remove-all-tags --import-tags-from="'.$tempcommentsfilename.'" "'.str_replace('/', '\\', $this->filename).'"';
+			if (file_exists(LLTools_GETID3_HELPERAPPSDIR.'metaflac.exe')) {
+				//$commandline = '"'.GETID3_HELPERAPPSDIR.'metaflac.exe" --no-utf8-convert --remove-all-tags --import-tags-from='.escapeshellarg($tempcommentsfilename).' '.escapeshellarg(str_replace('/', DIRECTORY_SEPARATOR, $this->filename)).'"';
 				//  metaflac works fine if you copy-paste the above commandline into a command prompt,
 				//  but refuses to work with `backtick` if there are "doublequotes" present around BOTH
 				//  the metaflac pathname and the target filename. For whatever reason...??
@@ -113,21 +113,26 @@ class getid3_write_metaflac
 				clearstatcache(true, $this->filename);
 				$timestampbeforewriting = filemtime($this->filename);
 
-				$commandline  = GETID3_HELPERAPPSDIR.'metaflac.exe --no-utf8-convert --remove-all-tags --import-tags-from='.escapeshellarg($tempcommentsfilename);
+				$commandline  = LLTools_GETID3_HELPERAPPSDIR.'metaflac.exe --no-utf8-convert --remove-all-tags --import-tags-from='.escapeshellarg($tempcommentsfilename);
 				foreach ($this->pictures as $picturecommand) {
 					$commandline .= ' --import-picture-from='.escapeshellarg($picturecommand);
 				}
 				$commandline .= ' '.escapeshellarg($this->filename).' 2>&1';
-				$metaflacError = `$commandline`;
+				$metaflacError = shell_exec($commandline);
 
 				if (empty($metaflacError)) {
-					clearstatcache(true, $this->filename);
-					if ($timestampbeforewriting == filemtime($this->filename)) {
-						$metaflacError = 'File modification timestamp has not changed - it looks like the tags were not written';
+					if (abs(time() - $timestampbeforewriting) < 5) {
+						// https://github.com/JamesHeinrich/getID3/issues/474
+						// probably working on a temporary (or otherwise newly-created) file so hack-check file-modification-date will always fail
+					} else {
+						clearstatcache(true, $this->filename);
+						if ($timestampbeforewriting == filemtime($this->filename)) {
+							$metaflacError = 'File modification timestamp has not changed - it looks like the tags were not written';
+						}
 					}
 				}
 			} else {
-				$metaflacError = 'metaflac.exe not found in '.GETID3_HELPERAPPSDIR;
+				$metaflacError = 'metaflac.exe not found in '.LLTools_GETID3_HELPERAPPSDIR;
 			}
 
 		} else {
@@ -138,7 +143,7 @@ class getid3_write_metaflac
 				$commandline .= ' --import-picture-from='.escapeshellarg($picturecommand);
 			}
 			$commandline .= ' '.escapeshellarg($this->filename).' 2>&1';
-			$metaflacError = `$commandline`;
+			$metaflacError = shell_exec($commandline);
 
 		}
 
@@ -169,15 +174,15 @@ class getid3_write_metaflac
 		}
 
 		$oldignoreuserabort = ignore_user_abort(true);
-		if (GETID3_OS_ISWINDOWS) {
+		if (LLTools_GETID3_OS_ISWINDOWS) {
 
-			if (file_exists(GETID3_HELPERAPPSDIR.'metaflac.exe')) {
+			if (file_exists(LLTools_GETID3_HELPERAPPSDIR.'metaflac.exe')) {
 				// To at least see if there was a problem, compare file modification timestamps before and after writing
 				clearstatcache(true, $this->filename);
 				$timestampbeforewriting = filemtime($this->filename);
 
-				$commandline = GETID3_HELPERAPPSDIR.'metaflac.exe --remove-all-tags "'.$this->filename.'" 2>&1';
-				$metaflacError = `$commandline`;
+				$commandline = LLTools_GETID3_HELPERAPPSDIR.'metaflac.exe --remove-all-tags '.escapeshellarg($this->filename).'" 2>&1';
+				$metaflacError = shell_exec($commandline);
 
 				if (empty($metaflacError)) {
 					clearstatcache(true, $this->filename);
@@ -186,14 +191,14 @@ class getid3_write_metaflac
 					}
 				}
 			} else {
-				$metaflacError = 'metaflac.exe not found in '.GETID3_HELPERAPPSDIR;
+				$metaflacError = 'metaflac.exe not found in '.LLTools_GETID3_HELPERAPPSDIR;
 			}
 
 		} else {
 
 			// It's simpler on *nix
-			$commandline = 'metaflac --remove-all-tags "'.$this->filename.'" 2>&1';
-			$metaflacError = `$commandline`;
+			$commandline = 'metaflac --remove-all-tags '.escapeshellarg($this->filename).'" 2>&1';
+			$metaflacError = shell_exec($commandline);
 
 		}
 

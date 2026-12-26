@@ -218,6 +218,67 @@ final class OfflineAppSyncTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_scoped_offline_reads_preserve_web_preferences_and_only_explicit_edits_change_them(): void
+    {
+        $user = self::factory()->user->create(['role' => 'subscriber']);
+        $web = $this->createOfflineSyncFixture();
+        $app = $this->createOfflineSyncFixture();
+        $web_star = $web['word_id'];
+        $app_star = $app['word_id'];
+        $another_web_star = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish']);
+        $saved = ll_tools_save_user_study_state([
+            'wordset_id' => $web['wordset_id'],
+            'category_ids' => [$web['effective_category_id']],
+            'starred_word_ids' => [$web_star],
+            'fast_transitions' => true,
+        ], $user);
+        $this->assertSame([$web['effective_category_id']], $saved['category_ids']);
+        $this->assertSame([$web_star], $saved['starred_word_ids']);
+
+        $session = ll_tools_offline_app_create_session($user, ['device_id' => 'new-offline-device']);
+        $request = [
+            'auth_token' => $session['token'],
+            'scope_wordset_id' => $app['wordset_id'],
+            'word_ids' => wp_json_encode([$app_star]),
+        ];
+        $connected = $this->runOfflineSyncRequest($request);
+        $this->assertTrue($connected['success'], wp_json_encode($connected));
+        $this->assertSame($app['wordset_id'], $connected['data']['state']['wordset_id']);
+        $this->assertSame([$web_star], $connected['data']['state']['starred_word_ids']);
+        $this->assertTrue($connected['data']['state']['fast_transitions']);
+        $this->assertSame($saved, ll_tools_get_user_study_state($user));
+
+        // Another device stars a word after the app downloaded its first snapshot.
+        $this->assertIsArray(ll_tools_user_study_set_stars_request($user, [$another_web_star], []));
+        $edited = $this->runOfflineSyncRequest($request + [
+            'preference_edits' => wp_json_encode([
+                'add_star_ids' => [$app_star],
+                'remove_star_ids' => [$web_star],
+                'fast_transitions' => false,
+            ]),
+        ]);
+        $this->assertTrue($edited['success'], wp_json_encode($edited));
+        $this->assertTrue($edited['data']['preference_edits_applied']);
+        $this->assertEqualsCanonicalizing([$app_star, $another_web_star], $edited['data']['state']['starred_word_ids']);
+        $this->assertFalse($edited['data']['state']['fast_transitions']);
+        $after_edit = ll_tools_get_user_study_state($user);
+        $this->assertSame($saved['wordset_id'], $after_edit['wordset_id']);
+        $this->assertSame($saved['category_ids'], $after_edit['category_ids']);
+        $this->assertEqualsCanonicalizing([$app_star, $another_web_star], $after_edit['starred_word_ids']);
+        $this->assertFalse($after_edit['fast_transitions']);
+
+        // A subsequent progress-only refresh must read newer web settings.
+        $on_web = ll_tools_save_user_study_state(array_merge($after_edit, [
+            'fast_transitions' => true, 'starred_word_ids' => [$another_web_star],
+        ]), $user);
+        $refreshed = $this->runOfflineSyncRequest($request);
+        $this->assertTrue($refreshed['success'], wp_json_encode($refreshed));
+        $this->assertSame($app['wordset_id'], $refreshed['data']['state']['wordset_id']);
+        $this->assertSame([$another_web_star], $refreshed['data']['state']['starred_word_ids']);
+        $this->assertTrue($refreshed['data']['state']['fast_transitions']);
+        $this->assertSame($on_web, ll_tools_get_user_study_state($user));
+    }
+
     public function test_privacy_fence_blocks_sessions_membership_direct_events_and_whole_offline_sync(): void
     {
         global $wpdb;
@@ -431,6 +492,7 @@ final class OfflineAppSyncTest extends LL_Tools_TestCase
 
         try {
             $results = [
+                ll_tools_user_study_set_stars_request($user_id, [$fixture['word_id']], []),
                 ll_tools_user_study_save_request(
                     $user_id,
                     $fixture['wordset_id'],
@@ -493,6 +555,85 @@ final class OfflineAppSyncTest extends LL_Tools_TestCase
         $this->assertSame($fixture['wordset_id'], (int) ($saved['state']['wordset_id'] ?? 0));
     }
 
+    public function test_word_level_star_edits_from_two_tabs_survive_settings_saves_and_retries(): void
+    {
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($uid);
+        $fixture = $this->createOfflineSyncFixture();
+        $nonce = wp_create_nonce('ll_user_study');
+        $request = function (array $post, string $action = 'll_user_study_set_star') use ($nonce): array {
+            $_REQUEST = $_POST = $post + ['nonce' => $nonce];
+            try {
+                return $this->run_json_endpoint(static function () use ($action): void {
+                    do_action('wp_ajax_' . $action);
+                });
+            } finally {
+                $_REQUEST = $_POST = [];
+            }
+        };
+        // These two tabs both opened with the original saved word. A click in each must survive.
+        $initial = $fixture['word_id'];
+        update_user_meta($uid, LL_TOOLS_USER_STARRED_META, [$initial]);
+        $next = $initial + 1;
+        $other = $initial + 2;
+        $one = $request(['word_id' => (string) $next, 'starred' => '1']);
+        $this->assertSame([$initial, $next], $one['data']['starred_word_ids']);
+        $bulk = ['add_ids' => wp_json_encode([$other]), 'remove_ids' => wp_json_encode([$initial])];
+        foreach ([$request($bulk), $request($bulk)] as $saved) {
+            $this->assertTrue($saved['success']);
+            $this->assertSame([$next, $other], $saved['data']['starred_word_ids']);
+        }
+        $settings = $request(['wordset_id' => $fixture['wordset_id'], 'fast_transitions' => '1'], 'll_user_study_save');
+        $this->assertSame([$next, $other], $settings['data']['state']['starred_word_ids']);
+        $this->assertTrue($settings['data']['state']['fast_transitions']);
+        wp_cache_delete($uid, 'user_meta');
+        $this->assertSame([$next, $other], ll_tools_get_user_study_state()['starred_word_ids']);
+        $this->assertFalse($request(['add_ids' => '[21]', 'remove_ids' => '[21]'])['success']);
+        $this->assertSame([], $request(['remove_ids' => wp_json_encode([$next, $other])])['data']['starred_word_ids']);
+        $this->assertSame([], ll_tools_get_user_study_starred_word_ids($uid));
+    }
+
+    public function test_failed_or_over_capacity_star_edit_leaves_the_saved_list_intact(): void
+    {
+        $uid = self::factory()->user->create();
+        update_user_meta($uid, LL_TOOLS_USER_STARRED_META, [101, 102]);
+        $limit = static fn (): int => 2;
+        add_filter('ll_tools_user_study_starred_word_ids_limit', $limit);
+        try {
+            $too_many = ll_tools_user_study_set_stars_request($uid, [103, 104], [101]);
+            $this->assertSame('star_limit_reached', $too_many->get_error_code());
+            $this->assertSame([101, 102], ll_tools_get_user_study_starred_word_ids($uid));
+            $this->assertSame([102, 103], ll_tools_user_study_set_stars_request($uid, [103], [101])['starred_word_ids']);
+        } finally {
+            remove_filter('ll_tools_user_study_starred_word_ids_limit', $limit);
+        }
+        // WordPress allows a plugin to claim it handled the update even when the saved list never changed.
+        $skip_write = static fn ($check, $user_id, $key) => $key === LL_TOOLS_USER_STARRED_META ? true : $check;
+        add_filter('update_user_metadata', $skip_write, 10, 3);
+        try {
+            $failed = ll_tools_user_study_set_stars_request($uid, [104], []);
+            $this->assertSame('star_save_failed', $failed->get_error_code());
+            $this->assertSame([102, 103], ll_tools_get_user_study_starred_word_ids($uid));
+        } finally {
+            remove_filter('update_user_metadata', $skip_write);
+        }
+    }
+
+    public function test_star_mutation_reads_the_other_requests_committed_change_after_priming_user_cache(): void
+    {
+        global $wpdb;
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        update_user_meta($uid, LL_TOOLS_USER_STARRED_META, [81]);
+        $this->assertSame([81], ll_tools_get_user_study_starred_word_ids($uid));
+        // Another PHP worker adds 82 while this worker is waiting for the learner lock.
+        $this->assertSame(1, $wpdb->update($wpdb->usermeta, ['meta_value' => maybe_serialize([81, 82])],
+            ['user_id' => $uid, 'meta_key' => LL_TOOLS_USER_STARRED_META]));
+        $this->assertSame([81], ll_tools_get_user_study_starred_word_ids($uid), 'The request-local cache is still stale.');
+        $this->assertSame([81, 82, 83], ll_tools_user_study_set_stars_request($uid, [83], [])['starred_word_ids']);
+        wp_cache_delete($uid, 'user_meta');
+        $this->assertSame([81, 82, 83], ll_tools_get_user_study_starred_word_ids($uid));
+    }
+
     public function test_guarded_user_data_mutation_does_not_run_without_lock(): void
     {
         $user_id = self::factory()->user->create(['role' => 'subscriber']);
@@ -515,6 +656,8 @@ final class OfflineAppSyncTest extends LL_Tools_TestCase
 
         $this->assertWPError($result);
         $this->assertSame('user_data_mutation_lock_unavailable', $result->get_error_code());
+        $this->assertSame(1, $result->get_error_data()['retry_after']);
+        $this->assertSame(60, ll_tools_offline_app_user_data_write_error('user_data_privacy_erasure_in_progress')->get_error_data()['retry_after']);
         $this->assertFalse($callback_ran);
     }
 
@@ -1362,6 +1505,63 @@ final class OfflineAppSyncTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_large_word_progress_continuations_read_current_rows_without_replaying_other_device_state(): void
+    {
+        $user = self::factory()->user->create();
+        $first = ll_tools_offline_app_create_session($user, ['device_id' => 'device-one']);
+        $second = ll_tools_offline_app_create_session($user, ['device_id' => 'device-two']);
+        $fixture = $this->createOfflineSyncFixture();
+        $ids = range(1000000, 1005000);
+        $ids[] = $fixture['word_id'];
+        $legacy = $this->runOfflineSyncRequest(['auth_token' => $first['token'], 'word_ids' => wp_json_encode($ids)]);
+        $this->assertTrue($legacy['success']);
+        $this->assertArrayNotHasKey('word_progress_page_size', $legacy['data']);
+        $this->assertCount(5000, $legacy['data']['scope_word_ids']);
+        $event = [
+            'event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_exposure', 'mode' => 'practice',
+            'word_id' => $fixture['word_id'], 'category_id' => $fixture['category_id'], 'wordset_id' => $fixture['wordset_id'],
+        ];
+        $state = ['wordset_id' => $fixture['wordset_id'], 'starred_word_ids' => [$fixture['word_id']], 'fast_transitions' => true];
+        $write = $this->runOfflineSyncRequest([
+            'auth_token' => $second['token'], 'events' => wp_json_encode([$event]), 'state' => wp_json_encode($state),
+            'word_progress_version' => '1', 'word_ids' => '[]',
+        ]);
+        $this->assertTrue($write['success']);
+        $size = $write['data']['word_progress_page_size'];
+        $this->assertSame(1000, $size);
+        $event['event_uuid'] = wp_generate_uuid4();
+        $before = ll_tools_get_user_study_state($user);
+        foreach (array_chunk($ids, $size) as $pageIds) {
+            $page = $this->runOfflineSyncRequest([
+                'auth_token' => $first['token'], 'word_ids' => wp_json_encode($pageIds),
+                'events' => wp_json_encode([$event]), 'state' => wp_json_encode(['starred_word_ids' => [], 'fast_transitions' => false]),
+            ], true);
+            $this->assertTrue($page['success']);
+            $this->assertSame($pageIds, $page['data']['scope_word_ids']);
+            $this->assertArrayNotHasKey('stats', $page['data']);
+        }
+        $this->assertSame(1, $page['data']['progress_words'][$fixture['word_id']]['total_coverage']);
+        $this->assertSame($before, ll_tools_get_user_study_state($user));
+        global $wpdb;
+        $table = ll_tools_user_progress_table_names()['words'];
+        $fault = static function (string $sql) use ($table): string {
+            return strpos($sql, "SELECT * FROM {$table} WHERE user_id") !== false ? 'SELECT * FROM ll_missing_readback_fixture' : $sql;
+        };
+        $request = ['auth_token' => $first['token'], 'word_ids' => wp_json_encode([$fixture['word_id']])];
+        $previous = $wpdb->suppress_errors();
+        add_filter('query', $fault);
+        try {
+            $interrupted = $this->runOfflineSyncRequest($request, true);
+            $this->assertFalse($interrupted['success']);
+            $this->assertSame('progress_readback_unavailable', $interrupted['data']['code']);
+        } finally {
+            remove_filter('query', $fault);
+            $wpdb->suppress_errors($previous);
+        }
+        $retry = $this->runOfflineSyncRequest($request, true);
+        $this->assertSame(1, $retry['data']['progress_words'][$fixture['word_id']]['total_coverage']);
+    }
+
     public function test_offline_app_sync_request_throttle_limits_repeated_valid_token_responses(): void
     {
         $ip = '198.51.100.20';
@@ -1978,14 +2178,18 @@ final class OfflineAppSyncTest extends LL_Tools_TestCase
         ];
     }
 
-    private function runOfflineSyncRequest(array $post): array
+    private function runOfflineSyncRequest(array $post, bool $wordPage = false): array
     {
         $_POST = $post;
         $_REQUEST = $post;
 
         try {
-            return $this->run_json_endpoint(static function (): void {
-                ll_tools_offline_app_sync_ajax();
+            return $this->run_json_endpoint(static function () use ($wordPage): void {
+                if ($wordPage) {
+                    ll_tools_offline_app_word_progress_page_ajax();
+                } else {
+                    ll_tools_offline_app_sync_ajax();
+                }
             });
         } finally {
             $_POST = [];

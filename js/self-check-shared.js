@@ -12,10 +12,9 @@
     function getWordText(word) {
         if (!word || typeof word !== 'object') { return ''; }
         const label = (typeof word.label === 'string') ? word.label.trim() : '';
-        if (label) { return label; }
         const title = (typeof word.title === 'string') ? word.title.trim() : '';
-        if (title) { return title; }
-        return '';
+        const value = label || title;
+        return OptionConflicts?.displayWordText ? OptionConflicts.displayWordText(word, value) : value;
     }
 
     function isTextOptionType(mode) {
@@ -130,6 +129,15 @@
             preferredSpeakerUserId: opts.preferredSpeakerUserId,
             fallbackToAnyAudio: !!opts.fallbackToAnyAudio
         });
+    }
+
+    function getReviewedIsolationReference(word) {
+        const reference = word?.self_check_reference;
+        if (typeof reference?.url !== 'string' || !reference.url.trim()
+            || typeof reference.text !== 'string' || !reference.text.trim()) {
+            return null;
+        }
+        return reference;
     }
 
     function getIntroductionAudioUrl(word, options) {
@@ -431,7 +439,8 @@
         const showAudio = isAudioOptionType(mode);
         const text = getWordText(word);
         const audioUrl = showAudio ? getWordAudioUrl(word) : '';
-        const imageCaption = getImageOptionCaption(word, mode);
+        const imageCaption = typeof opts.imageCaption === 'string'
+            ? opts.imageCaption : getImageOptionCaption(word, mode);
 
         const $inner = $('<div>', { class: 'll-study-check-prompt-inner' });
         let hasContent = false;
@@ -440,7 +449,7 @@
             const $imgWrap = $('<div>', { class: 'll-study-check-image' });
             $('<img>', {
                 src: word.image,
-                alt: text || '',
+                alt: imageCaption ? '' : text,
                 draggable: false,
                 loading: 'lazy'
             }).appendTo($imgWrap);
@@ -489,6 +498,7 @@
         const opts = options || {};
         const mode = String(opts.displayType || 'image');
         const didRender = renderPromptDisplay($container, mode, word, {
+            imageCaption: opts.imageCaption,
             emptyLabel: opts.emptyLabel,
             playAudioLabel: opts.playAudioLabel,
             onPlayAudio: opts.onPlayAudio
@@ -547,6 +557,74 @@
         return appendRecordingButtons($container, promptWord, opts);
     }
 
+    function spellingDifferences(heard, expected) {
+        const segmenter = typeof Intl.Segmenter === 'function'
+            ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+        const split = text => segmenter
+            ? Array.from(segmenter.segment(text), ({ segment }) => segment)
+            : text.match(/\P{M}\p{M}*|\p{M}+/gu) || [];
+        const units = text => split(text.normalize('NFC').trim().replace(/\s+/gu, ' '))
+            .map(character => ({ character, changed: character !== ' ' }));
+        const heardUnits = units(heard);
+        const expectedUnits = units(expected);
+        if (heardUnits.length > 256 || expectedUnits.length > 256) return null;
+        const spoken = heardUnits.filter(unit => unit.character !== ' ');
+        const target = expectedUnits.filter(unit => unit.character !== ' ');
+
+        // Word boundaries are presentation hints and do not affect the letter alignment.
+        const locale = /[İıŞşĞğ]/u.test(heard + expected) ? 'tr' : undefined;
+        const fold = unit => unit.character.toLocaleLowerCase(locale);
+        const left = spoken.map(fold);
+        const right = target.map(fold);
+        const aligned = Array.from({length: left.length + 1}, () => new Uint16Array(right.length + 1));
+        for (let i = left.length - 1; i >= 0; i -= 1) {
+            for (let j = right.length - 1; j >= 0; j -= 1) {
+                aligned[i][j] = left[i] === right[j]
+                    ? aligned[i + 1][j + 1] + 1
+                    : Math.max(aligned[i + 1][j], aligned[i][j + 1]);
+            }
+        }
+        const heardIndexByTarget = new Map();
+        let i = 0;
+        let j = 0;
+        while (i < left.length && j < right.length) {
+            if (left[i] === right[j]) {
+                spoken[i].changed = false;
+                target[j].changed = false;
+                heardIndexByTarget.set(j, i);
+                i += 1;
+                j += 1;
+            } else if (aligned[i + 1][j] >= aligned[i][j + 1]) {
+                i += 1;
+            } else {
+                j += 1;
+            }
+        }
+        if (heardUnits.length !== spoken.length || expectedUnits.length === target.length) {
+            return { heard: heardUnits, expected: expectedUnits };
+        }
+
+        // ZIPA can emit a continuous phrase. Borrow the target's boundaries when a
+        // neighboring letter matches, so the display stays readable without changing letters.
+        let targetIndex = 0;
+        const boundaries = new Set();
+        for (const unit of expectedUnits) {
+            if (unit.character !== ' ') {
+                targetIndex += 1;
+                continue;
+            }
+            const before = heardIndexByTarget.get(targetIndex - 1);
+            const after = heardIndexByTarget.get(targetIndex);
+            const boundary = after ?? (before === undefined ? 0 : before + 1);
+            if (boundary > 0 && boundary < spoken.length) boundaries.add(boundary);
+        }
+        return {
+            heard: heardUnits.flatMap((unit, index) => boundaries.has(index)
+                ? [{ character: ' ', changed: false }, unit] : [unit]),
+            expected: expectedUnits
+        };
+    }
+
     root.LLToolsSelfCheckShared = Object.assign({}, root.LLToolsSelfCheckShared || {}, {
         getWordText: getWordText,
         isTextOptionType: isTextOptionType,
@@ -555,6 +633,7 @@
         normalizeRecordingType: normalizeRecordingType,
         selectRecordingUrl: selectRecordingUrl,
         getIsolationAudioUrl: getIsolationAudioUrl,
+        getReviewedIsolationReference: getReviewedIsolationReference,
         getIntroductionAudioUrl: getIntroductionAudioUrl,
         getRecordingLabel: getRecordingLabel,
         formatRecordingLabel: formatRecordingLabel,
@@ -563,6 +642,7 @@
         getSelfCheckRecordingEntries: getSelfCheckRecordingEntries,
         getWordAudioUrl: getWordAudioUrl,
         buildAudioButton: buildAudioButton,
+        spellingDifferences: spellingDifferences,
         buildSelfCheckAnswerItem: buildSelfCheckAnswerItem,
         appendRecordingButtons: appendRecordingButtons,
         renderPromptDisplay: renderPromptDisplay,

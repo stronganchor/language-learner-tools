@@ -49,13 +49,13 @@ function ll_tools_register_or_refresh_learner_role() {
 add_action('plugins_loaded', 'll_tools_register_or_refresh_learner_role', 1);
 add_action('init', 'll_tools_register_or_refresh_learner_role', 1);
 
-function ll_tools_get_learner_redirect_wordset_term() {
+function ll_tools_get_learner_redirect_wordset_term(int $user_id = 0) {
     $wordset_id = function_exists('ll_tools_get_active_wordset_id')
         ? (int) ll_tools_get_active_wordset_id()
         : 0;
     if ($wordset_id > 0) {
         $term = get_term($wordset_id, 'wordset');
-        if ($term instanceof WP_Term && !is_wp_error($term)) {
+        if ($term instanceof WP_Term && ll_tools_user_can_view_wordset($term, $user_id)) {
             return $term;
         }
     }
@@ -63,26 +63,29 @@ function ll_tools_get_learner_redirect_wordset_term() {
     $terms = get_terms([
         'taxonomy'   => 'wordset',
         'hide_empty' => false,
-        'number'     => 1,
+        'number'     => 50,
         'orderby'    => 'term_id',
         'order'      => 'ASC',
     ]);
-    if (is_wp_error($terms) || empty($terms) || !($terms[0] instanceof WP_Term)) {
-        return null;
+    if (is_array($terms)) {
+        foreach ($terms as $term) {
+            if ($term instanceof WP_Term && ll_tools_user_can_view_wordset($term, $user_id)) {
+                return $term;
+            }
+        }
     }
-
-    return $terms[0];
+    return null;
 }
 
 /**
  * Resolve the default learner URL.
  */
-function ll_tools_get_learner_redirect_url(): string {
+function ll_tools_get_learner_redirect_url(int $user_id = 0): string {
     if (!function_exists('ll_tools_get_wordset_page_view_url')) {
         return home_url('/');
     }
 
-    $wordset_term = ll_tools_get_learner_redirect_wordset_term();
+    $wordset_term = ll_tools_get_learner_redirect_wordset_term($user_id);
     if ($wordset_term instanceof WP_Term && !is_wp_error($wordset_term)) {
         return ll_tools_get_wordset_page_view_url($wordset_term);
     }
@@ -112,6 +115,6 @@ function ll_tools_learner_login_redirect($redirect_to, $request, $user) {
         return $requested_redirect;
     }
 
-    return ll_tools_get_learner_redirect_url();
+    return ll_tools_get_learner_redirect_url((int) $user->ID);
 }
 add_filter('login_redirect', 'll_tools_learner_login_redirect', 997, 3);

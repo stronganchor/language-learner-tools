@@ -1,0 +1,361 @@
+/* Theme-independent full-screen meadow. All sizes include the safe areas. */
+html:has(dialog.ll-hungry[open]) { overflow: hidden !important; }
+dialog.ll-hungry[open] {
+    --hungry-round: clamp(42px, 7dvh, 65px);
+    --hungry-card: min(21vw, 31dvh);
+    --hungry-ink: #153950;
+    position: fixed !important;
+    inset: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-width: none !important;
+    max-height: none !important;
+    color: var(--hungry-ink);
+    border: 0 !important;
+    background: radial-gradient(ellipse at 51% 52%, #fff6ae 2%, transparent 49%), linear-gradient(#50c9fa, #d6fff3 56%, #adf29f);
+    overflow: hidden;
+    user-select: none;
+    overscroll-behavior: contain;
+    touch-action: manipulation;
+    direction: ltr;
+    font: 800 16px/1.15 ui-rounded, "Trebuchet MS", system-ui, sans-serif;
+}
+dialog.ll-hungry::backdrop { background: #50c9fa; }
+dialog.ll-hungry *, dialog.ll-hungry *::before, dialog.ll-hungry *::after { box-sizing: border-box; }
+dialog.ll-hungry [hidden] { display: none !important; }
+dialog.ll-hungry svg { display: block; pointer-events: none; }
+dialog.ll-hungry :is(.ll-hungry__world, .ll-hungry__still) {
+    object-fit: contain;
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+}
+dialog.ll-hungry button {
+    appearance: none !important;
+    display: grid;
+    place-items: center;
+    position: relative;
+    margin: 0;
+    padding: 0;
+    min-height: 0;
+    min-width: 0;
+    max-width: none;
+    max-height: none;
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+    text-shadow: none;
+    box-shadow: none;
+    color: var(--hungry-ink);
+    font: inherit;
+    line-height: inherit;
+    text-transform: none;
+    letter-spacing: normal;
+    text-decoration: none;
+    white-space: normal;
+    overflow: visible;
+    opacity: 1;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+dialog.ll-hungry button[aria-disabled="true"] { cursor: default; }
+dialog.ll-hungry button:focus-visible { outline: 4px solid #29298c; outline-offset: 5px; }
+.ll-hungry__bar {
+    position: absolute;
+    z-index: 5;
+    top: max(2.3dvh, env(safe-area-inset-top));
+    left: max(3vw, env(safe-area-inset-left));
+    right: max(3vw, env(safe-area-inset-right));
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: var(--hungry-round);
+    pointer-events: none;
+}
+dialog.ll-hungry [data-monsters-close], dialog.ll-hungry [data-monsters-again],
+.ll-hungry__listen {
+    display: grid;
+    place-items: center;
+    width: var(--hungry-round);
+    height: var(--hungry-round);
+    border-radius: 50%;
+    border: 3px solid #fff8bc;
+    background: linear-gradient(#ffec7d, #ffb62a);
+    color: #773615;
+    box-shadow: 0 4px #eb8317, 0 6px 8px #05536a47;
+    pointer-events: auto;
+}
+dialog.ll-hungry [data-monsters-close] {
+    position: absolute;
+    right: 0;
+    background: #fffdf5;
+    color: var(--hungry-ink);
+    border-color: #fff;
+    box-shadow: 0 4px #afdcde, 0 6px 8px #05536a47;
+}
+.ll-hungry__listen svg, .ll-hungry [data-monsters-close] svg, .ll-hungry [data-monsters-again] svg {
+    width: 60%;
+    height: 60%;
+}
+.ll-hungry__progress {
+    display: flex;
+    align-items: center;
+    gap: min(.89vw, 10px);
+    padding: clamp(4px, .74dvh, 8px) clamp(6px, 1.55vw, 18px);
+    border: 3px solid #ffffffc9;
+    border-radius: 99px;
+    background: #156380d9;
+    box-shadow: 0 4px 9px #0548642e;
+    max-width: calc(100% - var(--hungry-round) * 2 - 14px);
+}
+.ll-hungry__slot {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: min(9vw, 6.8dvh, 58px);
+    aspect-ratio: 1;
+    min-width: 0;
+    color: #0b455f;
+}
+.ll-hungry__slot svg {
+    position: absolute;
+    width: 86%;
+    height: 86%;
+    stroke: #91e3ee;
+    stroke-width: 1.4;
+}
+.ll-hungry__slot > span {
+    position: absolute;
+    display: none;
+    place-items: center;
+    inset: 0;
+    border: 2px solid #fff;
+    background: #fff;
+    border-radius: 27%;
+    box-shadow: 0 2px 3px #00344e77;
+    overflow: hidden;
+    font-size: 10px;
+    overflow-wrap: anywhere;
+}
+.ll-hungry__slot.waiting > span { display: grid; }
+.ll-hungry__slot.current > span {
+    border-color: #ffd638;
+    box-shadow: 0 0 0 2px #ffd638;
+}
+dialog.ll-hungry .ll-hungry__slot img {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    border: none;
+    object-fit: contain;
+}
+.ll-hungry__progress .filled svg {
+    color: #ffcc1a;
+    stroke: #fff8a8;
+    animation: ll-hungry-star .45s ease-out;
+}
+
+dialog.ll-hungry .ll-hungry__loading {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+}
+dialog.ll-hungry[data-renderer] .ll-hungry__loading,
+dialog.ll-hungry:not([data-renderer]) .ll-hungry__scene {
+    display: none;
+}
+
+.ll-hungry__scene {
+    position: absolute;
+    inset: 0;
+}
+dialog.ll-hungry button[data-monster] {
+    position: absolute;
+    isolation: isolate;
+    border-radius: 34%;
+    padding: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    transform: none !important;
+}
+.ll-hungry__voice {
+    position: absolute;
+    display: none;
+    top: 9%;
+    right: 3%;
+    width: min(18%, var(--hungry-round));
+    padding: 3%;
+    aspect-ratio: 1;
+    color: #733513;
+    background: #ffdc57;
+    border: 3px solid white;
+    border-radius: 50%;
+    box-shadow: 0 4px 10px #16312336;
+    pointer-events: none;
+}
+.ll-hungry [data-monster="feminine"] .ll-hungry__voice { right: auto; left: 3%; }
+.ll-hungry .speaking .ll-hungry__voice { display: block; }
+.ll-hungry[data-state="present-voice"] [data-monster="masculine"] .ll-hungry__voice { left: 3%; right: auto; }
+.ll-hungry[data-state="present-voice"] [data-monster="feminine"] .ll-hungry__voice { left: auto; right: 3%; }
+.ll-hungry__voice svg { width: 100%; height: 100%; }
+
+.ll-hungry__tray {
+    position: absolute;
+    top: 54%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 2;
+    width: var(--hungry-card);
+}
+.ll-hungry__tray::before {
+    content: "";
+    position: absolute;
+    left: -9%;
+    bottom: -9%;
+    width: 118%;
+    height: 30%;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at center, #bddcef 53%, #fff 56%, #fffce6 72%);
+    box-shadow: 0 6px #94baca, 0 12px 12px #3d722d5c;
+}
+dialog.ll-hungry [data-monsters-replay] {
+    width: 100%;
+    height: var(--hungry-card);
+    border-radius: 21%;
+    touch-action: none;
+    font-size: calc(var(--hungry-card) * .134);
+}
+.ll-hungry__card {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 21%;
+    background: #fffef8;
+    text-align: center;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    border: calc(var(--hungry-card) * .039) solid #fff;
+    box-shadow: 0 5px #e5dfcc, 0 9px 14px #40746c66;
+}
+dialog.ll-hungry .ll-hungry__card img {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    object-fit: contain;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    background: white;
+    border-radius: 17%;
+    pointer-events: none;
+}
+.ll-hungry__listen { position: absolute; top: -14%; right: -7%; }
+.ll-hungry:is([data-state="retrieve"], [data-state="isolation"], [data-state="voice"], [data-state="ready"]) .ll-hungry__card { cursor: grab; }
+.ll-hungry [data-monsters-replay]:active .ll-hungry__card { cursor: grabbing; }
+.ll-hungry:is([data-state="isolation"], [data-state="present"], [data-state="intro"]) .ll-hungry__listen {
+    animation: ll-hungry-pulse .68s infinite alternate;
+}
+.ll-hungry[data-state="intro"] .ll-hungry__listen {
+    top: auto;
+    right: auto;
+    bottom: 3%;
+    width: calc(var(--hungry-round) * 1.4);
+    height: calc(var(--hungry-round) * 1.4);
+}
+.ll-hungry:not([data-state="isolation"], [data-state="voice"], [data-state="ready"], [data-state="present"], [data-state="intro"]) .ll-hungry__listen,
+.ll-hungry:is([data-state="won"], [data-state="retry"]) .ll-hungry__tray { visibility: hidden; }
+.ll-hungry__arrows {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    filter: drop-shadow(0 3px 1px #04456966);
+    animation: ll-hungry-hint .86s ease-in-out infinite alternate;
+}
+.ll-hungry__arrows path { stroke: #154362; stroke-width: clamp(9px, 1.45vmin, 15px); }
+.ll-hungry__arrows path + path { stroke: #ffdc45; stroke-width: clamp(5px, .86vmin, 9px); }
+@keyframes ll-hungry-hint { from { opacity: .72; } to { opacity: 1; } }
+.ll-hungry__reaction {
+    position: absolute;
+    top: -7%;
+    left: 38%;
+    width: 24%;
+    pointer-events: none;
+}
+dialog.ll-hungry .ll-hungry__reaction svg { display: none; width: 100%; height: auto; }
+dialog.ll-hungry .chew .ll-hungry__reaction svg:first-child,
+dialog.ll-hungry .spit .ll-hungry__reaction svg:last-child,
+dialog.ll-hungry[data-state="won"] .ll-hungry__reaction svg:nth-child(2) {
+    display: block;
+    color: #ff4057;
+    filter: drop-shadow(0 2px 1px #401d5254);
+    animation: ll-hungry-heart .55s ease-out both;
+}
+dialog.ll-hungry .spit .ll-hungry__reaction svg:last-child {
+    padding: 10%;
+    background: #fe674a;
+    border-radius: 50%;
+    border: 3px solid white;
+    stroke-width: 4;
+    color: white;
+}
+dialog.ll-hungry[data-state="won"] .ll-hungry__reaction svg:nth-child(2) {
+    color: #ffcc1a;
+    stroke: #fff8a8;
+    stroke-width: 1.5;
+    animation: ll-hungry-star 1.25s ease-in-out infinite;
+}
+.ll-hungry__status {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    z-index: 4;
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    gap: 18px;
+    padding: clamp(14px, 2vw, 32px);
+    border: 4px solid white;
+    border-radius: 28px;
+    box-shadow: 0 7px #aedbd8, 0 12px 25px #02485e47;
+    background: #fffdf4;
+    font-size: clamp(18px, 2.4vw, 35px);
+    width: max-content;
+    max-width: min(88vw, 390px);
+}
+@media (max-aspect-ratio: 11/10) {
+    dialog.ll-hungry[open] { --hungry-card: min(48vw, 28dvh); }
+    .ll-hungry__tray { top: 32%; }
+    .ll-hungry__status { top: 31%; }
+    .ll-hungry__reaction { top: -7%; left: 6%; }
+    .ll-hungry [data-monster="feminine"] .ll-hungry__reaction { left: 70%; }
+}
+@media (hover: hover) {
+    .ll-hungry [data-monsters-close]:hover, .ll-hungry [data-monsters-again]:hover,
+    .ll-hungry [data-monsters-replay][aria-disabled="false"]:hover .ll-hungry__listen { scale: 1.07; }
+}
+@keyframes ll-hungry-heart {
+    from { transform: translateY(60%) scale(.35); opacity: 0; }
+    35% { opacity: 1; }
+    to { transform: translateY(-25%) scale(.93); }
+}
+@keyframes ll-hungry-star { 45% { transform: scale(1.23) rotate(15deg); } }
+@keyframes ll-hungry-pulse { to { transform: scale(1.13); box-shadow: 0 4px #eb8317, 0 0 0 10px #fff8b270; } }
+@media (prefers-reduced-motion: reduce) {
+    dialog.ll-hungry * { transition: none !important; animation: none !important; }
+}

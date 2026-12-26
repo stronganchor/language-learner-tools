@@ -11,7 +11,8 @@ This folder turns an `LL Offline App Export` bundle into an Android APK.
 | Exported web shell and Study/Games launcher | `../templates/offline-app-shell-template.php`, `../offline-app/offline-app.js` |
 | Local progress queue and server synchronization | `../js/flashcard-widget/progress-tracker.js`, `../includes/offline-app-sync.php` |
 | Archive preparation and generated Capacitor configuration | `scripts/prepare-bundle.mjs` |
-| Android project, package/version properties, toolchain detection and signing | `scripts/build-apk.mjs` |
+| Shared Windows/WSL input-path conversion | `scripts/input-path.mjs`, `tests/input-path.test.mjs` |
+| Android project, bundle refresh, package/version and signing | `scripts/build-apk.mjs`, `tests/release-workspace.test.mjs` |
 | Optional STT injection and launcher icon | `scripts/inject-stt-bundle.mjs`, `scripts/apply-app-icon.mjs` |
 | First-party Android STT plugin, model resolution and PCM checks | `android-overrides/app/src/main/java/com/lltools/offline/offline/quiz/stt/` and `android-overrides/app/src/main/jni/lltools_whisper_jni.c` |
 | Vendored whisper.cpp/ggml boundary | `UPSTREAM_PROVENANCE.md` and `android-overrides/app/src/main/jni/w/` |
@@ -44,10 +45,25 @@ npm run prepare:bundle -- /absolute/path/to/ll-tools-offline-app.zip
 This extracts the bundle into `workspace/bundle/`, records
 `workspace/bundle-state.json`, and writes `capacitor.config.json`. An extracted
 bundle directory is also accepted. Its root must contain `bundle-manifest.json`
-and `www/index.html`. Preparation replaces the single prepared workspace, so
-retain the original export outside `workspace/bundle/`.
+and `www/index.html`, with no symbolic links or directory junctions. Preparation
+validates a staged copy before publishing the workspace, configuration and
+state with rollback on publication errors. A validation,
+copy or publication failure preserves the previous preparation; if the
+filesystem also refuses rollback, the error identifies the retained backups.
+Keep the original export outside `workspace/bundle/`; preparation rejects a
+source inside that destination or an input directory containing the workspace.
+
+WordPress export steps hold an OS file lock before rereading their checkpoint.
+The lock remains owned for the whole step without a five-minute takeover and
+is released automatically if its process exits. Lock files under the export
+storage's `.locks/` directory must remain in place, including during job
+cleanup. A lost HTTP response can resume from a completed checkpoint. If a
+worker stops between appending output and publishing the next checkpoint, the
+export fails with a request to start a new export; replaying that uncertain
+append would corrupt the bundle.
 On WSL, `/mnt/c/...` and `C:\...` bundle paths are both supported.
-If the bundle includes an app icon, the build scripts use it for the Android launcher icon automatically.
+Each build syncs the current bundle into Android before packaging and refreshes its launcher name. A bundle with an app icon supplies the launcher artwork. A bundle without one restores the Capacitor icons, including in a previously branded workspace.
+Preparation and Android packaging repair older exported shells that loaded the quiz widget before exposing its configuration. Rebuilding a previously prepared bundle applies this repair to the packaged assets.
 If the bundle includes a wordset-specific offline STT bundle, it is kept under `workspace/bundle/www/content/stt-models/...` and packaged into the APK with the rest of the web assets.
 Archive preparation rejects compressed zip files larger than 2 GiB before opening them, absolute/traversal paths, symbolic links, more than 20,000 entries, entries larger than 2 GiB, and archives larger than 4 GiB uncompressed. Code-level overrides of the compressed-file limit remain hard-capped at 4 GiB. IPA training `data.json` entries are capped at 128 MiB before they are read into memory.
 
@@ -58,6 +74,19 @@ npm run inject:stt -- --bundle /absolute/path/to/ll-tools-offline-app.zip --stt-
 ```
 
 This updates the prepared bundle in `workspace/bundle/`, copies the STT model under `www/content/stt-models/...`, rebuilds the offline speaking-game catalog from the supplied IPA training zips, and writes a new `-with-stt.zip` next to the original export.
+
+Injection validates the IPA targets and builds the complete replacement in
+temporary storage before publishing the bundle, configuration, state and ZIP
+together. Validation, model-copy, rewrite, ZIP-write and publication failures
+preserve the previous outputs. ZIP staging and backups stay beside the output
+ZIP so it may be on another volume. If the filesystem also refuses rollback,
+the error lists retained backup paths for recovery. Missing STT manifests are
+generated only in the staged model copy; original model inputs stay unchanged.
+Keep the output ZIP outside the input bundle/model/IPA directories and the
+prepared workspace/configuration. Bundle, model and IPA inputs must also stay
+outside the published bundle, state, configuration and workspace ancestors.
+Model inputs must not contain symbolic links or directory junctions, including
+at the model root; injection rejects them before writing into the staged copy.
 
 ## Build a debug APK
 
@@ -73,6 +102,12 @@ npm run build:debug -- /absolute/path/to/ll-tools-offline-app.zip
 
 The script creates the Android project on first run with `npx cap add android`, syncs the web assets, and builds a debug APK.
 
+The export’s Android version code accepts whole numbers from 1 through
+2,147,483,647. Keep the application ID stable and increase the version code for
+an upgrade. The display version can contain Unicode text. The builder retains
+valid exported package IDs. For older exports with an invalid leading digit or
+underscore, it prefixes the affected component with `app`.
+
 ## Windows batch shortcut
 
 From the plugin root on Windows, you can run:
@@ -85,9 +120,9 @@ The batch script:
 
 - prompts for the offline app export zip path
 - accepts pasted paths with or without surrounding quotes
-- installs `offline-app-builder` dependencies on first run
+- installs dependencies on first run or when installed versions differ from the lockfile
 - builds a debug APK
-- copies the generated APK next to the selected zip as `<app-name>-<version>.apk`
+- stages the generated APK next to the selected zip, then replaces `<app-name>-<version>.apk` after the copy completes
 
 You can also drag a zip file onto `build-offline-app-apk.bat` or pass the zip path as the first argument.
 
@@ -108,7 +143,9 @@ Then run:
 npm run build:release -- /absolute/path/to/ll-tools-offline-app.zip
 ```
 
-The signing configuration is written to the ignored `capacitor.config.json`
+The release builder uses the Android SDK Build Tools `apksigner` to generate
+APK signatures accepted by current Android versions. The signing configuration
+is written to the ignored `capacitor.config.json`
 for the release command and rewritten without signing secrets in its `finally`
 handler. Keep that file private during the build. Successful debug and release
 commands report their respective output directories under
@@ -132,6 +169,12 @@ Keep `sharp` at 0.35.5 or newer for the
 and the CLI's transitive `brace-expansion` lock entry at 5.0.12 or newer for its
 [denial-of-service advisories](https://github.com/advisories/GHSA-q2hr-2g5m-vwhr).
 These build-time fixes do not require replacing existing APKs.
+Launcher icons accept PNG, JPEG, or WebP filenames and byte signatures, within
+the existing 10 MiB and 67,108,864-pixel limits. The builder rejects SVG and other
+unsupported bytes before native metadata parsing, disables the SVG loader as
+defense in depth, and uses the same bounded byte snapshot for every density.
+An icon file changed after validation cannot switch a later render to another
+format. This build-time sharp update does not require replacing existing APKs.
 
 Keep `adm-zip` at 0.6.1 or newer: the upstream 0.6.1 release blocks extraction
 through pre-existing destination symlinks (CVE-2026-76845 /
@@ -145,17 +188,45 @@ require a plugin version bump, WordPress deployment or APK rebuild.
 
 From this directory, run `npm test` (`npm.cmd test` in PowerShell when needed)
 for the Node archive/icon/configuration checks in
-`tests/builder-hardening.test.mjs`. Android PCM unit coverage is in
+`tests/builder-hardening.test.mjs`. The icon regressions verify disguised SVG
+and unsupported headers never reach native metadata, and valid PNG/JPEG/WebP
+inputs still produce all launcher densities after the source file changes.
+Run `npm audit` against the lockfile when updating dependencies.
+Android PCM unit coverage is in
 `android-overrides/app/src/test/java/com/lltools/offline/offline/quiz/stt/PcmAudioUtilsTest.java`;
 it needs a prepared Android project and toolchain.
+Node tests and a debug compile do not verify on-device navigation blocking,
+microphone permissions, offline STT inference, sync, release signing, or
+distribution. Check those on a controlled Android device before an APK rollout;
+keep the app ID and signing identity stable so learner data survives an update.
 
 WordPress-side coverage lives outside the builder: `OfflineAppExportTest` and
 `OfflineAppSyncTest` under `../tests/Integration/`, plus
 `offline-app-export-job-progress.spec.js`,
 `wordset-offline-export-job-progress.spec.js`,
-`offline-app-shell-launcher.spec.js`, and `offline-app-sync-error-wp.spec.js`
-under `../tests/e2e/specs/`. Follow `../tests/AI_TESTING_PLAYBOOK.md` before
-running the WordPress or browser tests.
+`offline-app-shell-launcher.spec.js`, `offline-progress-pagination.spec.js` and
+`offline-app-sync-error-wp.spec.js` under `../tests/e2e/specs/`. Follow
+`../tests/AI_TESTING_PLAYBOOK.md` before running the WordPress or browser tests.
+
+### Offline launcher and progress checks
+
+- `offline-app-shell-launcher.spec.js` covers the exported Study and Games
+  views. Select All toggles the lessons matching the search. Clear removes
+  every selection, including hidden lessons. Filtering and sorting reuse lesson
+  metrics until a full or incremental progress update arrives.
+- `offline-progress-pagination.spec.js` checks that sync preserves edits made
+  while a request is pending and keeps errors out of a replacement session.
+  If the learner switches accounts during sync, wait for the old request to
+  finish, then refresh the latest account once, even with no queued answers.
+  An incremental update wins a timestamp tie with the preceding snapshot
+  across reloads and yields to the next full snapshot.
+- The tracker indexes exported cards by progress word and prompt ID. Card IDs
+  stay fixed within each exported lesson array. Replace the array when replacing
+  its cards so the tracker can refresh its index. The pagination spec checks
+  that a second answer and its sync avoid rescanning a 5,000-card pack.
+- `prompt-card-progress-tracker.spec.js` covers linked cards, queue capacity
+  and recovery after a reload. Pending activity includes events already sent
+  until the server acknowledges them.
 
 ## Notes
 

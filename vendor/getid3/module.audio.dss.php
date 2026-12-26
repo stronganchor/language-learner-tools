@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_dss extends getid3_handler
+class LLTools_getid3_dss extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -30,7 +30,7 @@ class getid3_dss extends getid3_handler
 		$DSSheader  = $this->fread(1540);
 
 		if (!preg_match('#^[\\x02-\\x08]ds[s2]#', $DSSheader)) {
-			$this->error('Expecting "[02-08] 64 73 [73|32]" at offset '.$info['avdataoffset'].', found "'.getid3_lib::PrintHexBytes(substr($DSSheader, 0, 4)).'"');
+			$this->error('Expecting "[02-08] 64 73 [73|32]" at offset '.$info['avdataoffset'].', found "'.LLTools_getid3_lib::PrintHexBytes(substr($DSSheader, 0, 4)).'"');
 			return false;
 		}
 
@@ -45,13 +45,13 @@ class getid3_dss extends getid3_handler
 
 		$info['dss']['version']            =                            ord(substr($DSSheader,    0,   1));
 		$info['dss']['hardware']           =                           trim(substr($DSSheader,   12,  16)); // identification string for hardware used to create the file, e.g. "DPM 9600", "DS2400"
-		$info['dss']['unknown1']           =   getid3_lib::LittleEndian2Int(substr($DSSheader,   28,   4));
+		$info['dss']['unknown1']           =   LLTools_getid3_lib::LittleEndian2Int(substr($DSSheader,   28,   4));
 		// 32-37 = "FE FF FE FF F7 FF" in all the sample files I've seen
 		$info['dss']['date_create_unix']   = $this->DSSdateStringToUnixDate(substr($DSSheader,   38,  12));
 		$info['dss']['date_complete_unix'] = $this->DSSdateStringToUnixDate(substr($DSSheader,   50,  12));
 		$info['dss']['playtime_sec']       = ((int) substr($DSSheader, 62, 2) * 3600) + ((int) substr($DSSheader, 64, 2) * 60) + (int) substr($DSSheader, 66, 2); // approximate file playtime in HHMMSS
 		if ($info['dss']['version'] <= 3) {
-			$info['dss']['playtime_ms']        =   getid3_lib::LittleEndian2Int(substr($DSSheader,  512,   4)); // exact file playtime in milliseconds. Has also been observed at offset 530 in one sample file, with something else (unknown) at offset 512
+			$info['dss']['playtime_ms']        =   LLTools_getid3_lib::LittleEndian2Int(substr($DSSheader,  512,   4)); // exact file playtime in milliseconds. Has also been observed at offset 530 in one sample file, with something else (unknown) at offset 512
 			$info['dss']['priority']           =                            ord(substr($DSSheader,  793,   1));
 			$info['dss']['comments']           =                           trim(substr($DSSheader,  798, 100));
 			$info['dss']['sample_rate_index']  =                            ord(substr($DSSheader, 1538,   1));  // this isn't certain, this may or may not be where the sample rate info is stored, but it seems consistent on my small selection of sample files
@@ -71,7 +71,9 @@ class getid3_dss extends getid3_handler
 				$this->getid3->warning('playtime_ms ('.number_format($info['dss']['playtime_ms'] / 1000, 3).') does not match playtime_sec ('.number_format($info['dss']['playtime_sec']).') - using playtime_sec value');
 			}
 		}
-		$info['audio']['bitrate'] = ($info['filesize'] * 8) / $info['playtime_seconds'];
+		if ($info['playtime_seconds'] > 0) {
+			$info['audio']['bitrate'] = ($info['filesize'] * 8) / $info['playtime_seconds'];
+		}
 
 		return true;
 	}

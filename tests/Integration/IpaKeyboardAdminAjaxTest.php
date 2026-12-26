@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+
 final class IpaKeyboardAdminAjaxTest extends LL_Tools_TestCase
 {
     /** @var array<string,mixed> */
@@ -21,6 +24,105 @@ final class IpaKeyboardAdminAjaxTest extends LL_Tools_TestCase
         $_POST = $this->postBackup;
         $_REQUEST = $this->requestBackup;
         parent::tearDown();
+    }
+
+    // WordPress skips status_header() once PHPUnit has printed progress output.
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_search_autosave_updates_both_fields_and_keeps_invalid_recording_validation(): void
+    {
+        [$wordset_id, $recording_id] = $this->prepare_search_autosave_request();
+        $response = $this->runJsonEndpoint('ll_tools_update_ipa_keyboard_recording_handler');
+        $this->assertTrue($response['success']);
+        $this->assertSame('Edited text', get_post_meta($recording_id, 'recording_text', true));
+        $this->assertSame('ʒa', get_post_meta($recording_id, 'recording_ipa', true));
+        $this->assertSame('Edited text', $response['data']['recording']['recording_text']);
+        $this->assertSame('ʒa', $response['data']['recording']['recording_ipa']);
+
+        $_POST['wordset_id'] = $this->create_wordset('Other autosave wordset');
+        $_POST['recording_text'] = 'Wrong wordset';
+        $_REQUEST = $_POST;
+        $status = 0;
+        $response = $this->runJsonEndpoint('ll_tools_update_ipa_keyboard_recording_handler', $status);
+        $this->assertFalse($response['success']);
+        $this->assertSame(400, $status);
+        $this->assertSame('Invalid recording', $response['data']);
+        $this->assertSame('Edited text', get_post_meta($recording_id, 'recording_text', true));
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_recording_save_endpoints_preserve_busy_write_status(): void
+    {
+        [$wordset_id, $recording_id] = $this->prepare_search_autosave_request();
+        $lease = ll_tools_mutation_job_acquire('recording_metadata', (string) $recording_id);
+        $this->assertIsArray($lease);
+        try {
+            $result = ll_tools_ipa_keyboard_update_recording_fields($recording_id, $wordset_id, ['recording_text' => 'Blocked']);
+            $this->assertWPError($result);
+            $this->assertSame(429, $result->get_error_data()['status']);
+            $_POST['rule_key'] = 'orthography_mismatch';
+            $_POST['enabled'] = 1;
+            $_REQUEST = $_POST;
+            foreach ([
+                'll_tools_update_ipa_keyboard_recording_handler',
+                'll_tools_update_recording_ipa_handler',
+                'll_tools_toggle_ipa_keyboard_validation_exception_handler',
+            ] as $handler) {
+                $status = 0;
+                $response = $this->runJsonEndpoint($handler, $status);
+                $this->assertFalse($response['success'], $handler);
+                $this->assertSame(429, $status, $handler);
+                $this->assertSame($result->get_error_message(), $response['data'], $handler);
+            }
+        } finally {
+            ll_tools_mutation_job_release($lease);
+        }
+        $this->assertSame('Original text', get_post_meta($recording_id, 'recording_text', true));
+        $this->assertSame('ʃa', get_post_meta($recording_id, 'recording_ipa', true));
+        $response = $this->runJsonEndpoint('ll_tools_update_ipa_keyboard_recording_handler');
+        $this->assertTrue($response['success']);
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_search_autosave_preserves_storage_failure_status_and_stops_later_fields(): void
+    {
+        [, $recording_id] = $this->prepare_search_autosave_request();
+        $block = static fn($check, $object_id, $key) => (int) $object_id === $recording_id && $key === 'recording_text' ? false : $check;
+        add_filter('update_post_metadata', $block, 10, 3);
+        $status = 0;
+        try {
+            $response = $this->runJsonEndpoint('ll_tools_update_ipa_keyboard_recording_handler', $status);
+        } finally {
+            remove_filter('update_post_metadata', $block, 10);
+        }
+        $this->assertFalse($response['success']);
+        $this->assertSame(503, $status);
+        $this->assertSame(ll_tools_recording_write_error($recording_id)->get_error_message(), $response['data']);
+        $this->assertSame('Original text', get_post_meta($recording_id, 'recording_text', true));
+        $this->assertSame('ʃa', get_post_meta($recording_id, 'recording_ipa', true));
+    }
+
+    /** @return array{int,int} */
+    private function prepare_search_autosave_request(): array
+    {
+        wp_set_current_user($this->create_viewer_user());
+        $wordset_id = $this->create_wordset('Search Autosave Wordset');
+        $word_id = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish', 'post_title' => 'Save fixture']);
+        wp_set_object_terms($word_id, [$wordset_id], 'wordset', false);
+        $recording_id = self::factory()->post->create(['post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $word_id]);
+        update_post_meta($recording_id, 'recording_text', 'Original text');
+        update_post_meta($recording_id, 'recording_ipa', 'ʃa');
+        $_POST = [
+            'nonce' => wp_create_nonce('ll_ipa_keyboard_admin'),
+            'wordset_id' => $wordset_id,
+            'recording_id' => $recording_id,
+            'recording_text' => 'Edited text',
+            'recording_ipa' => 'ʒa',
+        ];
+        $_REQUEST = $_POST;
+        return [$wordset_id, $recording_id];
     }
 
     public function test_update_recording_ipa_returns_symbol_diff_and_updated_recording_payload(): void
@@ -427,6 +529,60 @@ final class IpaKeyboardAdminAjaxTest extends LL_Tools_TestCase
         $this->assertContains(99999999, $missing);
     }
 
+    public function test_review_toggles_use_bounded_keyboard_inventory_for_both_fields(): void
+    {
+        $user_id = $this->create_viewer_user();
+        $wordset_id = $this->create_wordset('Bounded review flags');
+        $fixture = $this->create_aggregate_fixture($wordset_id);
+        $recording_id = $fixture['review_recording_id'];
+        wp_set_current_user($user_id);
+
+        ll_tools_ipa_keyboard_start_aggregate_rebuild($wordset_id);
+        $job = ll_tools_ipa_keyboard_process_aggregate_rebuild($wordset_id);
+        $this->assertSame('complete', $job['state']);
+        $unbounded = [];
+        $guard = static function (WP_Query $query) use (&$unbounded): void {
+            if ((int) $query->get('posts_per_page') === -1
+                && array_intersect(['words', 'word_audio'], (array) $query->get('post_type'))) {
+                $unbounded[] = $query->get('post_type');
+            }
+        };
+        add_action('pre_get_posts', $guard);
+        try {
+            foreach (['recording_ipa', 'recording_text'] as $field) {
+                foreach ($field === 'recording_ipa' ? [0, 1] : [1, 0] as $needs_review) {
+                    $_POST = [
+                        'nonce' => wp_create_nonce('ll_ipa_keyboard_admin'),
+                        'wordset_id' => $wordset_id,
+                        'recording_id' => $recording_id,
+                        'review_field' => $field,
+                        'needs_review' => $needs_review,
+                    ];
+                    $_REQUEST = $_POST;
+                    $response = $this->runJsonEndpoint(static function (): void {
+                        ll_tools_set_ipa_keyboard_transcription_review_state_handler();
+                    });
+                    $this->assertTrue($response['success'], wp_json_encode($response));
+                    $data = $response['data'];
+                    $this->assertSame((bool) $needs_review, $data['recording']['review_fields'][$field]);
+                    $this->assertSame('ipa', $data['transcription']['mode']);
+                    // Four more reviewed recordings share this symbol.
+                    $this->assertContains("\u{026C}", $data['transcription']['keyboard_symbols']);
+                    if ($field === 'recording_ipa') {
+                        // Review changes queue a bounded snapshot rebuild for this wordset.
+                        $this->assertNotFalse(wp_next_scheduled(LL_TOOLS_IPA_INVENTORY_HOOK, [$wordset_id]));
+                        ll_tools_ipa_inventory_run($wordset_id);
+                        $summary = ll_tools_ipa_inventory_symbol_summary($wordset_id);
+                        $this->assertSame(5 - $needs_review, $summary['recording_counts']["\u{026C}"]);
+                    }
+                }
+            }
+        } finally {
+            remove_action('pre_get_posts', $guard);
+        }
+        $this->assertSame([], $unbounded);
+    }
+
     public function test_set_review_state_handler_can_mark_and_clear_recording_review(): void
     {
         $user_id = $this->create_viewer_user();
@@ -532,6 +688,7 @@ final class IpaKeyboardAdminAjaxTest extends LL_Tools_TestCase
         ]);
         update_post_meta($recording_id, 'recording_ipa', 'ʃa');
 
+        $this->assertNotWPError(ll_tools_ipa_inventory_step($wordset_id));
         $this->assertContains('ʃ', ll_tools_ipa_keyboard_get_keyboard_symbols($wordset_id, 'ipa'));
 
         wp_set_current_user($user_id);
@@ -978,8 +1135,57 @@ final class IpaKeyboardAdminAjaxTest extends LL_Tools_TestCase
         $this->assertArrayNotHasKey('transcription_validation_' . $second_wordset_id, $tasks_by_key);
         $this->assertArrayHasKey('transcription_review_' . $first_wordset_id, $tasks_by_key);
         $this->assertArrayHasKey('transcription_review_' . $second_wordset_id, $tasks_by_key);
-        $this->assertStringContainsString('1 auto-generated transcription', (string) $tasks_by_key['transcription_review_' . $first_wordset_id]['message']);
-        $this->assertStringContainsString('2 auto-generated transcriptions', (string) $tasks_by_key['transcription_review_' . $second_wordset_id]['message']);
+        $this->assertStringContainsString('1 recording in Aggregate Notice First has auto-generated transcription data that needs review', (string) $tasks_by_key['transcription_review_' . $first_wordset_id]['message']);
+        $this->assertStringContainsString('2 recordings in Aggregate Notice Second have auto-generated transcription data that needs review', (string) $tasks_by_key['transcription_review_' . $second_wordset_id]['message']);
+    }
+
+    public function test_notice_counts_preserve_duplicate_flag_and_validation_rows_with_viewer_privacy(): void
+    {
+        wp_set_current_user($this->create_viewer_user());
+        $beta = $this->create_wordset('Beta Notice');
+        $alpha = $this->create_wordset('Alpha Notice');
+        $private = $this->create_wordset('Private Notice');
+        update_term_meta($private, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
+        $word = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish']);
+        wp_set_object_terms($word, [$beta, $alpha, $private], 'wordset');
+        $recording = self::factory()->post->create(['post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $word]);
+        $review_key = ll_tools_ipa_keyboard_auto_review_meta_key();
+        $issue_key = ll_tools_ipa_keyboard_validation_issue_count_meta_key();
+        $state_key = ll_tools_ipa_keyboard_validation_state_meta_key();
+        foreach (['1', '1', '0'] as $flag) { add_post_meta($recording, $review_key, $flag); }
+        foreach ([1, 2, 0] as $count) { add_post_meta($recording, $issue_key, $count); }
+        $active = ['schema_version' => ll_tools_ipa_keyboard_get_validation_schema_version(), 'active' => [['code' => 'test']], 'ignored' => []];
+        $ignored = ['schema_version' => ll_tools_ipa_keyboard_get_validation_schema_version(), 'active' => [], 'ignored' => [['code' => 'test']]];
+        // The first state is ignored, but any later matching state still counts.
+        add_post_meta($recording, $state_key, [$alpha => $ignored, $beta => $ignored, $private => $ignored]);
+        add_post_meta($recording, $state_key, [$alpha => $active, $beta => $active, $private => $active]);
+        add_post_meta($recording, $state_key, [$alpha => $active, $beta => $active, $private => $active]);
+
+        $review_only = self::factory()->post->create(['post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $word]);
+        add_post_meta($review_only, $review_key, '1');
+        add_post_meta($review_only, $issue_key, 0);
+        add_post_meta($review_only, $state_key, [$alpha => $active, $beta => $active, $private => $active]);
+        $unflagged = self::factory()->post->create(['post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $word]);
+        add_post_meta($unflagged, $review_key, '01');
+        add_post_meta($unflagged, $issue_key, 0);
+        add_post_meta($unflagged, $state_key, [$alpha => $active, $beta => $active, $private => $active]);
+
+        $counts = ll_tools_ipa_keyboard_get_admin_notice_recording_counts_by_wordset();
+        foreach (['auto_review' => 2, 'validation' => 1] as $kind => $expected) {
+            $this->assertSame([$alpha, $beta, $private], array_column($counts[$kind], 'wordset_id'));
+            $this->assertSame([$expected, $expected, $expected], array_column($counts[$kind], 'count'));
+        }
+        $viewer = self::factory()->user->create_and_get(['role' => 'subscriber']);
+        $viewer->add_cap('view_ll_tools');
+        wp_set_current_user($viewer->ID);
+        $this->assertFalse(ll_tools_ipa_keyboard_current_user_can_view_wordset($private));
+        $counts = ll_tools_ipa_keyboard_get_admin_notice_recording_counts_by_wordset();
+        foreach (['auto_review' => 2, 'validation' => 1] as $kind => $expected) {
+            $this->assertSame([$alpha, $beta], array_column($counts[$kind], 'wordset_id'));
+            $this->assertSame([$expected, $expected], array_column($counts[$kind], 'count'));
+        }
+        wp_set_current_user(0);
+        $this->assertSame(['auto_review' => [], 'validation' => []], ll_tools_ipa_keyboard_get_admin_notice_recording_counts_by_wordset());
     }
 
     public function test_symbol_and_letter_summaries_use_a_bounded_resumable_aggregate(): void
@@ -1019,7 +1225,7 @@ final class IpaKeyboardAdminAjaxTest extends LL_Tools_TestCase
             remove_filter('ll_tools_ipa_keyboard_aggregate_rebuild_batch_size', $batch_filter);
         }
 
-        $summary = get_term_meta($wordset_id, ll_tools_ipa_keyboard_symbol_summary_meta_key(), true);
+        $summary = ll_tools_ipa_inventory_symbol_summary($wordset_id);
         $this->assertIsArray($summary);
         $this->assertSame(4, (int) (($summary['recording_counts']["\u{026C}"] ?? 0)));
         $this->assertLessThanOrEqual(3, count((array) ($summary['sample_recording_ids']["\u{026C}"] ?? [])));
@@ -1187,8 +1393,12 @@ final class IpaKeyboardAdminAjaxTest extends LL_Tools_TestCase
     /**
      * @return array<string,mixed>
      */
-    private function runJsonEndpoint(callable $callback): array
+    private function runJsonEndpoint(callable $callback, ?int &$status = null): array
     {
+        $statusFilter = static function ($header, $code) use (&$status) {
+            $status = (int) $code;
+            return $header;
+        };
         $dieHandler = static function (): void {
             throw new RuntimeException('wp_die');
         };
@@ -1205,6 +1415,7 @@ final class IpaKeyboardAdminAjaxTest extends LL_Tools_TestCase
         add_filter('wp_die_handler', $dieFilter);
         add_filter('wp_die_ajax_handler', $ajaxDieFilter);
         add_filter('wp_doing_ajax', $doingAjaxFilter);
+        add_filter('status_header', $statusFilter, 10, 2);
 
         ob_start();
         try {
@@ -1216,6 +1427,7 @@ final class IpaKeyboardAdminAjaxTest extends LL_Tools_TestCase
             remove_filter('wp_die_handler', $dieFilter);
             remove_filter('wp_die_ajax_handler', $ajaxDieFilter);
             remove_filter('wp_doing_ajax', $doingAjaxFilter);
+            remove_filter('status_header', $statusFilter, 10);
         }
 
         $decoded = json_decode($output, true);

@@ -21,7 +21,8 @@
     position: relative;
     width: 100%;
     height: 12px;
-    background: #e0e0e0;
+    box-sizing: border-box;
+    background: #fff;
     border-radius: 6px;
     overflow: hidden;
 }
@@ -120,6 +121,11 @@
     box-shadow: 0 0 10px rgba(0, 0, 0, 0.7);
 }
 
+/* The viewport fit measures the resting card without interrupting its pulse. */
+#ll-tools-flashcard.ll-image-options-measuring .ll-answer-option-image-card.introducing {
+    transform: none !important;
+}
+
 @keyframes pulse-card {
 
     0%,
@@ -152,19 +158,6 @@
     }
 }
 
-#restart-learning-mode {
-    background: #a2a2a2;
-    color: white;
-    border: 2px solid #a2a2a2;
-}
-
-#restart-learning-mode:hover {
-    background: #8b8b8b;
-    border-color: #8b8b8b;
-    transform: translateY(-2px);
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-}
-
 /* Learning Mode Completion Checkmark */
 .ll-learning-checkmark {
     display: block;
@@ -187,6 +180,49 @@
     stroke-dasharray: 48;
     stroke-dashoffset: 48;
     animation: ll-stroke-check 0.3s cubic-bezier(0.65, 0, 0.45, 1) 0.6s forwards;
+}
+
+#quiz-results .ll-learning-checkmark--child {
+    overflow: visible;
+}
+
+.ll-learning-checkmark--child .ll-checkmark-circle {
+    fill: #e2f5e8;
+}
+
+.ll-learning-checkmark--child :is(.ll-checkmark-circle, .ll-checkmark-check) {
+    animation: none;
+    stroke: #218453;
+    stroke-dashoffset: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .ll-learning-checkmark--celebrate {
+        animation: ll-quiz-completion-bounce .62s ease-out both;
+    }
+
+    .ll-learning-checkmark--celebrate .ll-quiz-results-sparkles {
+        display: inline;
+        fill: none;
+        stroke: #da9a2a;
+        stroke-width: 2.25;
+        stroke-linecap: round;
+        transform-origin: center;
+        animation: ll-quiz-completion-sparkles .7s .05s ease-out both;
+    }
+}
+
+@keyframes ll-quiz-completion-bounce {
+    0% { transform: scale(.72); }
+    45% { transform: scale(1.12); }
+    70% { transform: scale(.98); }
+    100% { transform: scale(1); }
+}
+
+@keyframes ll-quiz-completion-sparkles {
+    0% { opacity: 0; transform: scale(.65); }
+    30% { opacity: 1; }
+    100% { opacity: 0; transform: scale(1.08); }
 }
 
 @keyframes ll-stroke-circle {

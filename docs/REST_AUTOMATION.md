@@ -1,5 +1,26 @@
 # LL Tools REST Automation
 
+## Vocabulary review relationships
+
+Wordset content managers can read and maintain the directed pairs used by
+the Progress page's **Due for review** selection and **Last** study dates. Each pair is
+`[richer_word_id, practiced_component_word_id]`. Link cards when practicing
+the richer target actually rehearses the component in its intended sense.
+
+1. Use `GET /wordsets/{wordset}/context-review` under `/wp-json/ll-tools/v1` for the
+   current `edges` and `revision`.
+2. Use `POST /wordsets/{wordset}/context-review` with JSON, for example
+   `{"operation":"add","edges":[[4200,2504]],"expected_revision":"<GET revision>","dry_run":true}`.
+   The preview returns the proposed total. Submit again with `dry_run:false`
+   to apply. Each request accepts up to 100 pairs. Use `operation:"remove"`
+   to unlink pairs, including retired cards.
+3. Carry the returned revision into the next batch. On HTTP 409, read the
+   graph again and reconcile. Read back the final pairs to verify. A duplicate
+   addition or absent removal is a no-op. Additions require published words
+   in the addressed wordset and an acyclic result.
+
+See [Progress word selection](WORDSET_PROGRESS_SELECTION.md) for learner behavior.
+
 Language Learner Tools exposes REST routes for scoped content maintenance,
 media manifests, import jobs, dictionary operations, and site administration.
 Some routes share helpers with WP-CLI; their batch and permission contracts can
@@ -20,7 +41,8 @@ other per-word metadata cleanup.
 | --- | --- | --- |
 | Route registration, authentication, permission gates, reports and synchronous writes | `includes/api/automation-rest.php` | `tests/Integration/AutomationRestApiTest.php` |
 | Automation identification, pacing and resource locks | `ll_tools_rest_resource_guard_policy()` in `includes/api/automation-rest.php` | `tests/Integration/AutomationRestResourceGuardTest.php` |
-| Metadata plan normalization, processing, discard and results | `includes/api/word-metadata-plan-rest.php` | `tests/Integration/AutomationRestApiTest.php` |
+| Metadata plan normalization, processing, discard and results | `includes/api/word-metadata-plan-rest.php` | `tests/Integration/AutomationRestApiTest.php`, `tests/Integration/MutationJobReliabilityTest.php` |
+| Import and metadata job ownership, checkpoint persistence and recovery | `includes/lib/mutation-job-state.php` | `tests/Integration/MutationJobReliabilityTest.php`, `tests/e2e/specs/import-job-recovery.spec.js` |
 | Snapshot paging and three-way sync plans | `includes/lib/site-sync.php`, `includes/admin/site-sync-admin.php` | `tests/Integration/SiteSyncTest.php` |
 | ZIP preview, job phases, history and undo | `includes/admin/export-import.php` | `tests/Integration/AdminImportAjaxJobFlowTest.php`, `tests/Integration/ImportHistoryUndoTest.php` |
 | Shared word resolution and field updates | `includes/cli/cli-support.php` | `tests/Integration/AutomationRestApiTest.php` |
@@ -350,6 +372,43 @@ Routes:
 - `POST /corpus-texts/asset`
 - `POST /corpus-texts/import`
 - `GET /corpus-texts/{slug}`
+
+For a large translation catalog, request one collection at a time. For example,
+`GET /wordsets/french/translations?catalog=categories&per_page=50&after_id=0`
+returns the wordset, locale, supported fields, up to 50 categories and a
+`pagination` object. Use `catalog=lessons` for the independent lesson cursor.
+Both use the same permissions, membership rules and entity fields as a full read.
+
+In pagination version 1, rows are ordered by increasing ID. Keep the wordset,
+locale and collection fixed and pass `pagination.next_after_id` as `after_id`
+until `has_more` is false and the next cursor is null. The default page size
+is 50, with a range of 1–100. Cursors are nonnegative integers. Invalid paging
+parameters return HTTP 400. Retry the same cursor on HTTP 503. This is a live
+read, so restart from zero to pick up changes to earlier rows. Omitting all
+three paging parameters preserves the full, display-sorted catalog.
+
+Translation writes accept `"include_after": false` to return the per-item
+results and skip building the complete catalog. The default includes the
+catalog in `after`. HTTP 503 includes each item's `confirmed` flag and the
+count of confirmed changes. Retrying the same fields preserves already-saved
+values and applies outstanding changes.
+
+Translation automation should identify lessons by `id` (preferred) or by an
+explicit stable slug selector, for example:
+
+```json
+{"type":"lesson","lookup":"slug","lesson_slug":"stable-slug","fields":{"title":"Translated title"}}
+```
+
+Place these objects in the translation route's `items` array; keep requests to
+100 items or fewer. Explicit slug lookup reads at most one scoped result and
+does not match display titles. The default legacy name selector still matches a
+sanitized slug or filtered display title in stored-title order, with an ID tie
+break; its shared request budget is 1,000 lessons plus one continuation probe.
+If an unresolved name needs more than that budget, the entire write is rejected
+before mutation: resend with IDs or `lookup: "slug"`. Source-read failures return
+503, and every item resolves before any translation is applied. Existing ID
+calls, dry runs, and the full GET/after catalog response shape are unchanged.
 
 Word-option-rule updates should use `POST
 /wordsets/{wordset}/word-option-rules` instead of wp-admin form replay around
@@ -990,8 +1049,12 @@ Body fields:
 
 Dry runs and writes return compact `before` and `after` values. The response
 includes legacy `word_english_meaning` for inspection, but writes are applied to
-`word_translation` and dictionary links only. The write cap defaults to 10 rows
-and is capped at 25 rows unless the site customizes the REST automation filters.
+`word_translation` and dictionary links only. `changed_count` counts planned
+rows. Check `updated_count` and `errors` after a write. If a translation is
+busy or its saved value cannot be verified, the row appears in `errors`.
+Read the current fields before retrying a partial row. The write cap defaults
+to 10 rows and is capped at 25 rows unless the site customizes the REST
+automation filters.
 
 ### `POST /wordsets/{wordset}/word-category-updates`
 
@@ -1156,6 +1219,29 @@ has already decided the exact target word IDs and final values.
 discarded; it does not undo already processed rows. A job can reach `completed`
 with skipped or errored rows, so inspect the final summary and compare its
 readback with the intended plan before treating the cleanup as complete.
+
+Process and discard acquire the same per-job database connection lock before
+reading mutable job state, independently of authentication type and the REST
+resource guard. Accepted case and dash/underscore spellings of a job ID share
+the same storage key and lock. A concurrent request receives `429
+ll_tools_mutation_job_locked`; wait and retry. The lock does not expire while
+its database connection remains alive.
+
+Each process call saves a `pending_step` marker before applying rows and clears
+it only with a verified final checkpoint. A failed checkpoint returns `503`;
+later process/discard calls return `409 ll_tools_mutation_job_recovery_required`
+when the saved marker remains. Status/result summaries expose
+`job.recovery_required`. Do not replay that chunk or clear the marker blindly:
+preserve the original plan and job result, read back every potentially touched
+word, and reconcile applied changes before creating a replacement plan for the
+remaining work. An interrupted chunk can have applied fields beyond the saved
+`current_index` and result rows. There is no automatic recovery endpoint.
+
+Field writes are checked against fresh readback. POS assignment must succeed
+before incompatible grammar is removed. A row with a failed write has
+`status: error`; `partial`, `applied_fields`, `before`, and `after` identify
+earlier changes that did apply. Those changes still invalidate affected caches.
+This is field-level failure reporting, not an atomic multi-field rollback.
 
 ### `POST /wordsets/{wordset}/legacy-translation-cleanup`
 
@@ -1520,6 +1606,23 @@ Body fields:
 Returns `preview_token`, bundle summary, warnings, source zip metadata, and the
 default wordset import options.
 
+An operator can opt a manager into these ZIP routes for a single **private**
+wordset by setting protected user meta `_ll_tools_scoped_bundle_import_wordset`
+to that wordset's numeric term ID. The user must already manage that wordset,
+have upload and edit access, and the site must have wordset isolation enabled.
+Remove the user meta to revoke the grant. This leaves administrator permissions
+and other import routes unchanged.
+
+With a scoped grant, upload the ZIP directly with multipart `file`; omit
+`existing` and other server filename fields. Start with the returned token and
+`wordset_mode=assign_existing`, `target_wordset_id=<assigned ID>` (or omit both
+to use those defaults). Upload a full category bundle (`data.json` or the
+supported quiz CSV format with local image/audio files). Private work files are
+stored outside web roots. The grant does not cover templates, site settings,
+shared content, server files, or jobs and previews from another user. Only
+supported quiz fields are copied; arbitrary post/term metadata is ignored.
+The ZIP limit is 64 MiB; split larger uploads by lesson or category.
+
 ### `POST /imports/start`
 
 Starts an import job from a preview token.
@@ -1542,12 +1645,36 @@ Returns the current job snapshot. Completed and paused snapshots include
 ### `POST /imports/{job_id}/process`
 
 Processes one import batch and returns the updated job snapshot. Keep calling it
-until `job.status` is `completed`.
+until `job.status` is `completed`, honoring errors and `job.canResume`.
+
+Import process and discard share a per-job database connection lock. They read
+fresh state and persist the next checkpoint before releasing ownership.
+Concurrent calls receive `429 ll_tools_import_job_process_locked`; a timestamp
+on the diagnostic lock option cannot evict a live worker. Checkpoint updates
+and discard deletion compare the exact stored state inside the SQL ownership
+fence, then verify readback.
+
+A durable `pending_step` marks work whose final checkpoint is not yet confirmed.
+If a worker exits or checkpoint persistence fails, subsequent process/discard
+calls stop with a recovery error instead of replaying uncertain side effects.
+The snapshot exposes `recoveryRequired: true`, explanatory `errorMessage`, and
+`canResume: false`/`canDiscard: false`; the admin UI offers Reload for readback.
+Preserve the saved job, ZIP/work files and import history, wait for any active
+worker to finish, then reconcile actual imported content against the last
+checkpoint before operator recovery. Do not clear the marker or retry the ZIP
+as a new import without that reconciliation. No automatic recovery endpoint is
+provided.
 
 ### `POST /imports/{job_id}/discard`
 
 Discards a paused partial import and returns the cleanup result. This is only
-valid for paused jobs.
+valid for paused jobs without an uncertain checkpoint. Failure responses include
+a fresh job snapshot when the stored job can still be read.
+
+A delegated job may also be canceled before its first content write. If the job
+already wrote content or its owner's grant was revoked, an administrator can
+review the checkpoint and use `discard` to release the active job and clean up
+new records. Updates to preexisting records are outside automatic undo.
 
 ### `GET /imports/{job_id}/result`
 
@@ -1569,9 +1696,10 @@ The routes still respect LL Tools permissions:
 - Dictionary entry mutations require `edit_post` for the affected entry inside
   their callbacks; rebuilding the lookup index requires `manage_options`.
 - Plugin updates and static-cache purges use their dedicated permission helpers.
-- Import routes require the same capability as the LL Tools import admin page
-  (`manage_options` by default, filterable through
-  `ll_tools_export_import_capability`).
+- Import routes default to the same capability as the LL Tools import admin
+  page (`manage_options`, filterable through `ll_tools_export_import_capability`).
+  An explicit scoped ZIP grant gives access only to `/imports/*` for one
+  assigned private wordset.
 
 That means a `wordset_manager` can use these routes for their assigned wordset
 but not for unrelated wordsets.

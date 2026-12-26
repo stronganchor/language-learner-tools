@@ -35,6 +35,7 @@ const allCategories = [
     name: 'Animals',
     count: 3,
     url: '#',
+    listening_supported: false,
     aspect_bucket: 'ratio:1_1',
     preview_deferred: true,
     preview_requires_images: true,
@@ -52,6 +53,7 @@ const allCategories = [
     prompt_type: 'audio',
     option_type: 'image',
     learning_supported: true,
+    listening_supported: true,
     gender_supported: false,
     aspect_bucket: 'ratio:1_1',
     hidden: false,
@@ -273,7 +275,10 @@ function buildInactiveCardMarkup(category) {
 }
 
 function buildMarkup(options = {}) {
-  const initialCardsMarkup = options.initialCardsMarkup || buildCardMarkup(allCategories[0], { extraStyle: 'margin-top: 1600px;' });
+  // Keep the first card in the configured catalog. Hiding an unknown card
+  // collapses its spacer and triggers viewport loading before search starts.
+  const firstCategory = options.categories?.[0] || allCategories[0];
+  const initialCardsMarkup = options.initialCardsMarkup || buildCardMarkup(firstCategory, { extraStyle: 'margin-top: 1600px;' });
 
   return `
     <div class="ll-wordset-page" data-ll-wordset-page data-ll-wordset-view="main" data-ll-wordset-id="77">
@@ -289,7 +294,6 @@ function buildMarkup(options = {}) {
           />
           <span class="ll-wordset-progress-search__loading" data-ll-wordset-page-search-loading hidden aria-hidden="true"></span>
         </div>
-        <button type="button" class="ll-wordset-select-all ll-wordset-progress-select-all" data-ll-wordset-select-all aria-pressed="false">Select all</button>
       </div>
 
       <div class="ll-wordset-grid" role="list" data-ll-wordset-main-grid>
@@ -308,6 +312,7 @@ function buildMarkup(options = {}) {
 
       <div data-ll-wordset-selection-bar hidden>
         <span data-ll-wordset-selection-text>Select categories to study together</span>
+        <button type="button" class="ll-wordset-select-all" data-ll-wordset-select-all hidden>Select all</button>
         <label class="ll-wordset-selection-bar__starred-toggle" hidden>
           <input type="checkbox" data-ll-wordset-selection-starred-only />
           <span data-ll-wordset-selection-starred-icon>☆</span>
@@ -319,6 +324,7 @@ function buildMarkup(options = {}) {
           <span data-ll-wordset-selection-hard-label>Hard words only</span>
         </label>
         <button type="button" data-ll-wordset-selection-mode data-mode="practice">Selection Practice</button>
+        <button type="button" data-ll-wordset-selection-mode data-mode="self-check">Selection Self Check</button>
         <button type="button" data-ll-wordset-selection-clear>Clear</button>
       </div>
     </div>
@@ -382,7 +388,7 @@ function buildConfig(options = {}) {
     modeSelfCheck: 'Self check',
     mainLessonLabel: 'Main lesson',
     openLessonLabel: 'Open lesson',
-    modeCategoryAria: '%s: %s'
+    modeCategoryAria: '%1$s: %2$s'
   }, options.i18n || {});
 
   return {
@@ -402,6 +408,7 @@ function buildConfig(options = {}) {
       settings: '/wordsets/lazy-wordset/settings/'
     },
     initialMainCategorySort: String(options.initialMainCategorySort || ''),
+    sortLocale: options.sortLocale || '',
     mainCategorySortCookieName: 'll_wordset_main_sort_test_77',
     progressIncludeHidden: false,
     categories,
@@ -646,6 +653,7 @@ async function mountWordsetPage(page, options = {}) {
           '      <span class=\"ll-wordset-card__progress-segment ll-wordset-card__progress-segment--new\" style=\"width: 100%;\"></span>',
           '    </span>',
           '  </div>',
+          card.self_check_supported === false ? '<div class="ll-wordset-card__quiz-actions" data-ll-self-check-supported="0"></div>' : '',
           '</article>'
         ].join('');
       }).join('');
@@ -679,7 +687,7 @@ async function mountWordsetPage(page, options = {}) {
 }
 
 test('lazy cards auto-load on scroll without rendering a load button', async ({ page }) => {
-  await mountWordsetPage(page);
+  await mountWordsetPage(page, { sortLocale: 'es_ES' });
 
   await expect(page.locator('[data-ll-wordset-load-more]')).toHaveCount(0);
   await expect(page.locator('.ll-wordset-card[data-cat-id]')).toHaveCount(1);
@@ -689,7 +697,9 @@ test('lazy cards auto-load on scroll without rendering a load button', async ({ 
   await expect(lazyPlaceholder.locator('.ll-wordset-card__title')).toHaveText('Animals');
   await expect(page.locator('.ll-wordset-card--lazy-placeholder[data-cat-id]')).toHaveCount(0);
   await expect(page.locator('.ll-wordset-card--lazy-placeholder .ll-wordset-preview-item--lazy-skeleton')).toHaveCount(2);
-  await expect(page.locator('.ll-wordset-card--lazy-placeholder .ll-wordset-card__quiz-btn--loading-preview')).toHaveCount(4);
+  await expect.poll(() => lazyPlaceholder.locator('.ll-wordset-card__quiz-btn--loading-preview').evaluateAll(
+    (buttons) => buttons.map((button) => button.dataset.mode)
+  )).toEqual(['learning', 'practice', 'self-check']);
   await expect(page.locator('[data-ll-wordset-main-grid] > .ll-wordset-card--lazy-placeholder')).toHaveCount(1);
   await expect(page.locator('[data-ll-wordset-load-more-placeholders] > .ll-wordset-card--lazy-placeholder')).toHaveCount(0);
   const initialMainGridOrder = await page.locator('[data-ll-wordset-main-grid] > .ll-wordset-card').evaluateAll((cards) => cards.map((card) => (
@@ -705,6 +715,38 @@ test('lazy cards auto-load on scroll without rendering a load button', async ({ 
 
   await expect(page.locator('.ll-wordset-card--lazy-placeholder')).toHaveCount(0);
   await expect(page.locator('[data-ll-wordset-lazy-root]')).toBeHidden();
+  expect(await page.evaluate(() => window.__llLazyAjaxCalls[0].page_locale)).toBe('es_ES');
+});
+
+test('lesson placeholders and search cards display localized names while both titles remain searchable', async ({ page }) => {
+  const quiz = {
+    ...allCategories[1],
+    name: 'Quiz 54.1',
+    translation: 'Prueba 54.1',
+    url: '/biblical-hebrew/quiz-54-1/',
+    preview_deferred: false,
+    preview: [{ label: 'Bed' }]
+  };
+  await mountWordsetPage(page, {
+    categories: [allCategories[0], quiz],
+    i18n: { selectCategoryAria: 'Seleccionar %s', modePractice: 'Practicar' }
+  });
+
+  const placeholder = page.locator('[data-ll-wordset-lazy-shell-id="22"]');
+  await expect(placeholder.locator('.ll-wordset-card__title')).toHaveText(quiz.translation);
+  const search = page.locator('[data-ll-wordset-page-search]');
+  const card = page.locator('.ll-wordset-card[data-cat-id="22"]');
+  for (const title of [quiz.translation, quiz.name]) {
+    await search.fill(title);
+    await expect(card).toBeVisible();
+    await expect(card.locator('.ll-wordset-card__title')).toHaveText(quiz.translation);
+    await expect(card.locator('.ll-wordset-card__heading')).toHaveAttribute('href', quiz.url);
+    await expect(card.locator('.ll-wordset-card__lesson-link')).toHaveAccessibleName(quiz.translation);
+    await expect(card.locator('.ll-wordset-card__select')).toHaveAttribute('aria-label', 'Seleccionar Prueba 54.1');
+    await expect(card.locator('[data-mode="practice"]')).toHaveAccessibleName('Practicar: Prueba 54.1');
+    await search.fill('unrelated');
+    await expect(card).toBeHidden();
+  }
 });
 
 test('client-rendered deferred category cards show useful shells before previews hydrate', async ({ page }) => {
@@ -717,7 +759,9 @@ test('client-rendered deferred category cards show useful shells before previews
   await expect(animalsCard.locator('.ll-wordset-card__title')).toHaveText('Animals');
   await expect(animalsCard.locator('.ll-wordset-preview-item--lazy-skeleton')).toHaveCount(2);
   await expect(animalsCard.locator('.ll-wordset-preview-item--empty')).toHaveCount(0);
-  await expect(animalsCard.locator('.ll-wordset-card__quiz-btn')).toHaveCount(4);
+  await expect.poll(() => animalsCard.locator('.ll-wordset-card__quiz-btn').evaluateAll(
+    (buttons) => buttons.map((button) => button.dataset.mode)
+  )).toEqual(['learning', 'practice']);
   await expect(animalsCard).not.toHaveAttribute('data-ll-wordset-inline-placeholder', 'true');
 });
 
@@ -881,9 +925,19 @@ test('mixed content lesson cards keep order and category-only selection behavior
   await expect(page.locator('.ll-wordset-card[data-ll-wordset-card-type="content"] [data-ll-wordset-select]'))
     .toHaveCount(0);
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  const bar = page.locator('[data-ll-wordset-selection-bar]');
+  const boxes = page.locator('[data-ll-wordset-select]');
+  await expect(page.getByRole('button', { name: 'Select all', exact: true })).toHaveCount(0);
+  await boxes.first().check();
+  await bar.getByRole('button', { name: 'Select all', exact: true }).click();
   await expect(page.locator('[data-ll-wordset-select]:checked')).toHaveCount(2);
   await expect(page.locator('[data-ll-wordset-selection-text]')).toHaveText('6 words');
+  await bar.getByRole('button', { name: 'Deselect all', exact: true }).click();
+  await expect(page.locator('[data-ll-wordset-select]:checked')).toHaveCount(0);
+  await expect(bar).toBeHidden();
+
+  await boxes.first().check();
+  await bar.getByRole('button', { name: 'Select all', exact: true }).click();
 
   await page.fill('[data-ll-wordset-page-search]', 'bridge');
 
@@ -934,6 +988,7 @@ test('wordset search removes manager add category card from result grid flow', a
 
 test('wordset search hydrates matching unloaded categories with real previews', async ({ page }) => {
   await mountWordsetPage(page, {
+    sortLocale: 'es_ES',
     lazyAjaxDelay: 300
   });
 
@@ -949,11 +1004,14 @@ test('wordset search hydrates matching unloaded categories with real previews', 
   await expect(temporarySearchCard.locator('.ll-wordset-card__title')).toHaveText('Travel');
   await expect(temporarySearchCard.locator('.ll-wordset-preview-item--lazy-skeleton')).toHaveCount(2);
   await expect(temporarySearchCard.locator('.ll-wordset-preview-item--empty')).toHaveCount(0);
-  await expect(temporarySearchCard.locator('.ll-wordset-card__quiz-btn')).toHaveCount(4);
+  await expect.poll(() => temporarySearchCard.locator('.ll-wordset-card__quiz-btn').evaluateAll(
+    (buttons) => buttons.map((button) => button.dataset.mode)
+  )).toEqual(['learning', 'practice', 'listening']);
 
   await expect.poll(async () => {
     return page.evaluate(() => window.__llLazyAjaxCalls.map((call) => String(call.category_ids || '')));
   }).toContain('33');
+  expect(await page.evaluate(() => window.__llLazyAjaxCalls.find(call => call.category_ids === '33').page_locale)).toBe('es_ES');
 
   await expect(page.locator('.ll-wordset-card[data-cat-id="33"] .ll-wordset-preview-item--image img').first())
     .toHaveAttribute('src', 'https://example.test/travel-preview.jpg');
@@ -967,6 +1025,18 @@ test('wordset search hydrates matching unloaded categories with real previews', 
       .filter((card) => !card.hidden)
       .map((card) => Number(card.getAttribute('data-cat-id'))));
   }).toEqual([11, 33]);
+});
+
+test('a loaded card without a reviewed recording also removes Self Check from the selection', async ({ page }) => {
+  await mountWordsetPage(page, {
+    remainingCards: hydratedLazyCategories.map(card => ({ ...card, self_check_supported: false }))
+  });
+  await page.fill('[data-ll-wordset-page-search]', 'hotel');
+  const card = page.locator('.ll-wordset-card[data-cat-id="33"]');
+  await expect(card.locator('[data-ll-self-check-supported="0"]')).toHaveCount(1);
+  await card.locator('[data-ll-wordset-select]').check();
+  await expect(page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]')).toBeVisible();
+  await expect(page.locator('[data-ll-wordset-selection-mode][data-mode="self-check"]')).toBeHidden();
 });
 
 test('wordset search hydrates unloaded category matches in bounded chunks', async ({ page }) => {
@@ -1000,7 +1070,7 @@ test('wordset search hydrates unloaded category matches in bounded chunks', asyn
 
   await mountWordsetPage(page, {
     categories: chunkCategories,
-    remainingCards: chunkCategories.slice(1),
+    remainingCards: chunkCategories,
     lazyCards: {
       requestIdBatchSize: 2,
       total: chunkCategories.length,
@@ -1010,9 +1080,9 @@ test('wordset search hydrates unloaded category matches in bounded chunks', asyn
     lazyAjaxDelay: 50
   });
 
-  await page.evaluate(() => {
-    window.__llLazyAjaxCalls = [];
-  });
+  await expect(page.locator('.ll-wordset-card[data-cat-id="101"]')).toBeVisible();
+  await expect(page.locator('[data-ll-wordset-lazy-shell-id="102"]')).toHaveCount(1);
+  expect(await page.evaluate(() => window.__llLazyAjaxCalls)).toEqual([]);
   await page.fill('[data-ll-wordset-page-search]', 'shared chunk');
 
   await expect.poll(async () => {
@@ -1026,11 +1096,11 @@ test('wordset search hydrates unloaded category matches in bounded chunks', asyn
     .filter(Boolean));
 
   expect(categoryCalls.every((call) => call.split(',').filter(Boolean).length <= 2)).toBe(true);
-  expect(categoryCalls.join(',')).toContain('102');
-  expect(categoryCalls.join(',')).toContain('105');
-
-  await expect(page.locator('.ll-wordset-card[data-cat-id="102"] .ll-wordset-card__title')).toHaveText('Chunk Alpha');
-  await expect(page.locator('.ll-wordset-card[data-cat-id="105"] .ll-wordset-card__title')).toHaveText('Chunk Delta');
+  expect(categoryCalls.flatMap(call => call.split(',')).sort()).toEqual(['102', '103', '104', '105']);
+  for (const category of chunkCategories.slice(1)) {
+    const hydrated = page.locator(`.ll-wordset-card[data-cat-id="${category.id}"]:not([data-ll-wordset-search-rendered="true"])`);
+    await expect(hydrated.locator('.ll-wordset-card__title')).toHaveText(category.name);
+  }
 });
 
 test('wordset search hydrates matching unloaded content lessons', async ({ page }) => {

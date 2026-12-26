@@ -105,6 +105,7 @@
         if (typeof State.MAX_CHOICE_COUNT !== 'number') State.MAX_CHOICE_COUNT = 6;
         if (typeof State.MIN_CORRECT_COUNT !== 'number') State.MIN_CORRECT_COUNT = 3;
         if (!Array.isArray(State.introducedWordIDs)) State.introducedWordIDs = [];
+        if (!Array.isArray(State.learningReviewWordIDs)) State.learningReviewWordIDs = [];
         if (!State.wordIntroductionProgress) State.wordIntroductionProgress = {};
         if (!Array.isArray(State.learningWordSets)) State.learningWordSets = [];
         if (typeof State.learningWordSetIndex !== 'number') State.learningWordSetIndex = 0;
@@ -119,14 +120,43 @@
         }
     }
 
+    function isDailyLearn() {
+        return root.llToolsFlashcardsData?.lastLaunchPlan?.details?.daily_goal_reason === 'learn';
+    }
+
+    function isShortDailyLearn() {
+        return isDailyLearn() && State.wordsToIntroduce?.length > 0 && State.wordsToIntroduce.length < 4;
+    }
+
+    function dailyOutcomeSource(wordId) {
+        if (!isShortDailyLearn()) return '';
+        return State.learningReviewWordIDs.includes(normalizeWordId(wordId)) ? 'daily_learn_review' : 'daily_learn_round';
+    }
+
+    function completedDailyLearnWords() {
+        return isDailyLearn() ? Number(root.llToolsFlashcardsData.logicalSessionCompletedBefore) || 0 : 0;
+    }
+
     function syncProgressUI() {
         if (!Dom || typeof Dom.updateLearningProgress !== 'function') return;
+        const total = isDailyLearn() ? Number(root.llToolsFlashcardsData.logicalSessionTotal) || State.totalWordCount : State.totalWordCount;
         Dom.updateLearningProgress(
             State.introducedWordIDs.length,
-            State.totalWordCount,
+            total,
             State.wordCorrectCounts,
-            State.wordIntroductionProgress
+            State.wordIntroductionProgress,
+            completedDailyLearnWords()
         );
+    }
+
+    function getDailyLearnResults() {
+        if (!isDailyLearn()) return null;
+        const completedBefore = completedDailyLearnWords();
+        const mastered = Object.values(State.wordCorrectCounts).filter(count => count >= State.MIN_CORRECT_COUNT).length;
+        return {
+            total: completedBefore + State.wordsToIntroduce.length,
+            correct: completedBefore + mastered
+        };
     }
 
     function getCurrentDisplayMode() {
@@ -154,7 +184,7 @@
             maxCount = Math.min(maxCount, 4);
         }
 
-        const introducedCount = State.introducedWordIDs.length;
+        const introducedCount = State.introducedWordIDs.length + State.learningReviewWordIDs.length;
         maxCount = Math.min(maxCount, introducedCount);
         maxCount = Math.max(2, maxCount);
 
@@ -286,20 +316,42 @@
         return out;
     }
 
+    function learningWordLastSeenAt(word) {
+        const raw = String((word && word.progress_last_seen_at) || '').trim();
+        if (!raw) return 0;
+        // Progress timestamps are MySQL UTC strings. Never interpret them in
+        // the device's local timezone when ordering fresh Learning sets.
+        const utc = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(raw)
+            ? raw.replace(' ', 'T') + 'Z'
+            : raw;
+        if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(utc)) return 0;
+        const timestamp = Date.parse(utc);
+        return Number.isFinite(timestamp) ? Math.max(0, timestamp) : 0;
+    }
+
     function collectAllLearningWordIds() {
         const seen = new Set();
         const allIds = [];
+        const lastSeenById = {};
         for (const name of (State.categoryNames || [])) {
             const list = (State.wordsByCategory && State.wordsByCategory[name]) || [];
             for (const w of list) {
                 if (!isPromptEligibleWord(w)) continue;
                 const id = normalizeWordId(w && w.id);
-                if (!id || seen.has(id)) continue;
+                if (!id) continue;
+                // The same word may have separate copies in several selected
+                // categories. Its newest known study time owns its priority.
+                lastSeenById[id] = Math.max(lastSeenById[id] || 0, learningWordLastSeenAt(w));
+                if (seen.has(id)) continue;
                 seen.add(id);
                 allIds.push(id);
             }
         }
-        return allIds;
+        return allIds.map(function (id, index) {
+            return { id: id, index: index, lastSeenAt: lastSeenById[id] || 0 };
+        }).sort(function (left, right) {
+            return left.lastSeenAt - right.lastSeenAt || left.index - right.index;
+        }).map(function (entry) { return entry.id; });
     }
 
     function buildWordIdSignature(ids) {
@@ -356,6 +408,7 @@
         State.wrongAnswerQueue = [];
         State.wordsAnsweredSinceLastIntro = new Set();
         State.lastWordShownId = null;
+        State.learningTurnsSinceReview = 0;
         State.turnIndex = 0;
         State.learningCorrectStreak = 0;
         State.learningChoiceCount = State.MIN_CHOICE_COUNT || 2;
@@ -467,7 +520,26 @@
         ensureDefaults();
         const starMode = getStarMode();
         const starredLookup = getStarredLookup();
-        const allIds = collectAllLearningWordIds();
+        let allIds = collectAllLearningWordIds();
+        State.learningReviewWordIDs = [];
+        const data = root.llToolsFlashcardsData;
+        const targets = isDailyLearn() ? normalizeWordIdList(data.dailyLearnTargetWordIds) : [];
+        const savedCounts = {};
+        if (targets.length) {
+            // The planner uses the answer word's ID. The player may show a prompt card instead.
+            const session = normalizeWordIdList(data.sessionWordIds);
+            allIds = allIds.filter(id => {
+                const word = findWordObjectById(id);
+                const progressId = Util.getProgressWordId?.(word) ?? normalizeWordId(word?.progress_word_id ?? id);
+                if (targets.includes(progressId)) {
+                    const count = Number(data.lastLaunchPlan.details.daily_learn_correct?.[progressId]);
+                    if (count > 0 && count < State.MIN_CORRECT_COUNT) savedCounts[id] = count;
+                    return true;
+                }
+                if (session.includes(progressId)) State.learningReviewWordIDs.push(id);
+                return false;
+            });
+        }
         const filteredAllIds = (starMode === 'only')
             ? allIds.filter(function (id) { return !!starredLookup[id]; })
             : allIds;
@@ -481,6 +553,7 @@
             State.learningWordSetIndex = 0;
             State.learningWordSetSignature = nextSignature;
             resetCurrentLearningSetProgress();
+            Object.assign(State.wordCorrectCounts, savedCounts);
         }
 
         State.wordsToIntroduce = getCurrentLearningWordSetIds();
@@ -591,19 +664,33 @@
     function recordAnswerResult(wordId, isCorrect, hadWrongThisTurn = false) {
         ensureDefaults();
         const normalizedWordId = parseInt(wordId, 10) || wordId;
+        // Keep a same-page fresh launch current even before progress sync has
+        // returned. This stays on the existing current-wordset word objects;
+        // server and offline progress persistence retain their own ownership.
+        const answeredWord = findWordObjectById(normalizedWordId);
+        if (answeredWord) {
+            answeredWord.progress_last_seen_at = new Date().toISOString().slice(0, 19).replace('T', ' ');
+        }
+
+        // Familiar questions still record ordinary study outcomes. They never
+        // add a mastery requirement, a delayed retry or a tick on the new-word bar.
+        if (State.learningReviewWordIDs.includes(normalizedWordId)) return;
+        if (isCorrect && State.learningReviewWordIDs.length) State.learningTurnsSinceReview++;
 
         if (isCorrect) {
             // Only count toward mastery on first try
             if (!hadWrongThisTurn) {
                 State.wordCorrectCounts[normalizedWordId] = (State.wordCorrectCounts[normalizedWordId] || 0) + 1;
                 removeFromWrongQueue(normalizedWordId);
+                syncProgressUI();
             }
             State.wordsAnsweredSinceLastIntro.add(normalizedWordId);
 
             // streak up => maybe increase choices
-            State.learningCorrectStreak += 1;
+            if (!hadWrongThisTurn || !isShortDailyLearn()) State.learningCorrectStreak += 1;
             const t = State.learningCorrectStreak;
-            const target =
+            // A short round has only three passes. Grow its choices on each clean pass.
+            const target = isShortDailyLearn() ? Math.min(4, 2 + t) :
                 (t >= 13) ? 6 :
                     (t >= 10) ? 5 :
                         (t >= 6) ? 4 :
@@ -657,10 +744,11 @@
             return null; // main.js will show results
         }
 
-        // Bootstrap: introduce up to TWO words initially, preferring a non-conflicting pair.
-        if (State.introducedWordIDs.length < 2 && notYetIntroduced.length > 0) {
+        // Small daily batches introduce their new words together, then go straight to practice.
+        const shortDaily = isShortDailyLearn();
+        if ((shortDaily || State.introducedWordIDs.length < 2) && notYetIntroduced.length > 0) {
             const take = Math.min(2 - State.introducedWordIDs.length, notYetIntroduced.length);
-            const ids = selectBootstrapIntroIds(notYetIntroduced, take);
+            const ids = shortDaily ? notYetIntroduced : selectBootstrapIntroIds(notYetIntroduced, take);
             if (!ids.length) {
                 State.isIntroducingWord = false;
                 return null;
@@ -689,6 +777,22 @@
 
         // Otherwise, choose a PRACTICE target within the introduced set
         State.isIntroducingWord = false;
+
+        // Space successive passes with a familiar prompt. As new words finish,
+        // shorten the gap so a single remaining target never repeats immediately.
+        if (State.learningReviewWordIDs.length) {
+            const remaining = State.introducedWordIDs.filter(id => (State.wordCorrectCounts[id] || 0) < State.MIN_CORRECT_COUNT);
+            if (State.learningTurnsSinceReview >= Math.max(1, remaining.length)) {
+                const id = State.learningReviewWordIDs.shift();
+                State.learningReviewWordIDs.push(id);
+                State.learningTurnsSinceReview = 0;
+                const word = wordObjectById(id);
+                if (word) {
+                    State.lastWordShownId = id;
+                    return word;
+                }
+            }
+        }
 
         // Priority 1: a READY wrong (randomized schedule, avoid immediate repeat)
         const { id: readyWrongId, fallbackId: fallbackReadyWrongId } = pickReadyWrongWithSpacing(readyWrongEntries);
@@ -970,7 +1074,9 @@
         const cfg = (config && typeof config === 'object') ? config : {};
         const promptType = String(cfg.prompt_type || 'audio');
         const optionType = getIntroductionOptionType(cfg, fallbackMode);
-        const promptText = getIntroductionPromptText(word, promptType);
+        const rawPrompt = getIntroductionPromptText(word, promptType);
+        const promptText = Util.displayWordText && Util.getPromptTextType?.(promptType) !== 'text_translation'
+            ? Util.displayWordText(word, rawPrompt) : rawPrompt;
         const answerText = getIntroductionAnswerText(word, optionType, promptType);
         const title = String((word && word.title) || '').trim();
         const wordId = word && word.id ? word.id : '';
@@ -1153,6 +1259,18 @@
 
         if (normalizedCurrentId && !State.introducedWordIDs.includes(normalizedCurrentId)) {
             State.introducedWordIDs.push(normalizedCurrentId);
+            const wordId = Util.getProgressWordId?.(currentWord) ?? normalizedCurrentId;
+            if (wordId > 0 && opts.recordStudy !== false && State.wordIntroductionProgress[normalizedCurrentId] > 0
+                && !State.abortAllOperations && State.isIntroducing()) {
+                const tracker = root.LLFlashcards.ProgressTracker;
+                const study = { mode: 'learning', wordId, categoryName: currentWord.__categoryName || State.currentCategoryName || '' };
+                if (isDailyLearn()) {
+                    const source = isShortDailyLearn() ? 'daily_learn_round' : 'learning_introduction';
+                    tracker?.trackWordExposure?.({ ...study, word: currentWord, payload: { event_source: source } });
+                } else {
+                    tracker?.trackCategoryStudy?.({ ...study, units: 1 });
+                }
+            }
         }
         const nextTimeoutId = scheduleTimeout(context, function () {
             if (!State.abortAllOperations) {
@@ -1233,7 +1351,12 @@
                 releaseIntroLoading().then(function () {
                     const readTimeoutId = scheduleTimeout(context, function () {
                         if (State.abortAllOperations || !State.isIntroducing()) return;
-                        continueIntroductionSequence(words, wordIndex, repetition, context, { countProgress: true });
+                        const card = $currentCard?.[0];
+                        const visibleContent = card && (card.textContent.trim() || card.querySelector('.quiz-image')?.naturalWidth > 0);
+                        continueIntroductionSequence(words, wordIndex, repetition, context, {
+                            countProgress: true,
+                            recordStudy: !!visibleContent
+                        });
                     }, INTRO_NO_AUDIO_READ_MS);
                     State.addTimeout(readTimeoutId);
                 });
@@ -1329,6 +1452,7 @@
             }
             return true;
         }
+        if (isDailyLearn() && utils?.tryContinueLogicalSession?.()) return true;
         State.transitionTo(STATES.SHOWING_RESULTS, 'Quiz complete');
         if (Results && typeof Results.showResults === 'function') {
             Results.showResults();
@@ -1476,6 +1600,8 @@
         recordAnswerResult,
         selectTargetWord,
         getSetProgress,
+        getDailyLearnResults,
+        dailyOutcomeSource,
         hasNextSet,
         startNextSet,
         onCorrectAnswer,

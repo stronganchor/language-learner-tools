@@ -8,6 +8,12 @@
     return strings[key] || '';
   }
 
+  function userFacingError(message) {
+    var error = new Error('request_failed');
+    error.llToolsUserMessage = String(message || '');
+    return error;
+  }
+
 
   function setLoading(container) {
     container.setAttribute('aria-busy', 'true');
@@ -82,12 +88,12 @@
       .then(function (payload) {
         if (!payload || !payload.success || !payload.data || !payload.data.html) {
           var message = payload && payload.data && payload.data.message ? payload.data.message : '';
-          throw new Error(message || t('overviewFailed'));
+          throw userFacingError(message || t('overviewFailed'));
         }
         container.outerHTML = payload.data.html;
       })
       .catch(function (error) {
-        setError(container, error && error.message ? error.message : '');
+        setError(container, error && error.llToolsUserMessage ? error.llToolsUserMessage : '');
       });
   }
 
@@ -160,9 +166,7 @@
     var processed = 0;
     var running = false;
 
-    function runBatch() {
-      var body = formToBody(form);
-
+    function runBatch(body, previousRemaining) {
       window.fetch(config.ajaxUrl, {
         method: 'POST',
         credentials: 'same-origin',
@@ -172,28 +176,48 @@
         body: body.toString()
       })
         .then(function (response) {
-          return response.json();
+          return response.json().then(function (payload) {
+            if (response.ok === false && payload && payload.success === true) {
+              throw userFacingError(t('applyFailed'));
+            }
+            return payload;
+          });
         })
         .then(function (payload) {
-          if (!payload || !payload.success) {
+          if (!payload || payload.success !== true) {
             var message = payload && payload.data && payload.data.message ? payload.data.message : '';
-            throw new Error(message || t('applyFailed'));
+            throw userFacingError(message || t('applyFailed'));
           }
 
           var data = payload.data || {};
-          var progress = data.progress || {};
-          var sent = parseInt(progress.sent_remote_updates, 10) || 0;
-          var sentReview = parseInt(progress.sent_conflict_review_updates, 10) || 0;
-          var remaining = parseInt(progress.next_remote_updates, 10) || 0;
-          var remainingReview = parseInt(progress.next_conflict_review_updates, 10) || 0;
-          var done = !!progress.done;
-          processed += sent + sentReview;
+          var progress = data.progress;
+          if (!progress || typeof progress.done !== 'boolean' ||
+              !['sent_remote_updates', 'sent_conflict_review_updates', 'next_remote_updates', 'next_conflict_review_updates'].every(function (key) {
+                return Number.isSafeInteger(progress[key]) && progress[key] >= 0;
+              })) {
+            throw userFacingError(t('applyFailed'));
+          }
+          var mode = body.get('ll_site_sync_conflict_mode') || (body.get('ll_site_sync_flag_conflicts') ? 'flag' : 'skip');
+          var sent = progress.sent_remote_updates + progress.sent_conflict_review_updates;
+          var remaining = progress.next_remote_updates + (mode === 'flag' ? progress.next_conflict_review_updates : 0);
+          var done = progress.done;
+          var hasTotals = 'total_remote_updates' in progress || 'total_conflict_review_updates' in progress;
+          if (hasTotals && (!Number.isSafeInteger(progress.total_remote_updates) || progress.total_remote_updates < progress.sent_remote_updates ||
+              !Number.isSafeInteger(progress.total_conflict_review_updates) || progress.total_conflict_review_updates < progress.sent_conflict_review_updates)) {
+            throw userFacingError(t('applyFailed'));
+          }
+          var initial = hasTotals ? progress.total_remote_updates + (mode === 'flag' ? progress.total_conflict_review_updates : 0) : null;
+          if (done !== (remaining === 0) || (!done && (sent === 0 || (initial !== null && remaining >= initial) ||
+              (previousRemaining !== null && remaining >= previousRemaining)))) {
+            throw userFacingError(t('applyFailed'));
+          }
+          processed += sent;
 
           setApplyStatus(form, data.message || (done ? t('applyDone') : t('applyRunning')), !done);
-          setApplyMeter(form, processed, remaining + remainingReview, done);
+          setApplyMeter(form, processed, remaining, done);
 
           if (!done) {
-            window.setTimeout(runBatch, 800);
+            window.setTimeout(function () { runBatch(body, remaining); }, 800);
             return;
           }
 
@@ -207,7 +231,7 @@
           if (button) {
             button.disabled = false;
           }
-          setApplyStatus(form, error && error.message ? error.message : t('applyFailed'), false);
+          setApplyStatus(form, error && error.llToolsUserMessage ? error.llToolsUserMessage : t('applyFailed'), false);
         });
     }
 
@@ -238,7 +262,7 @@
       }
       setApplyStatus(form, t('applyStarting'), true);
       setApplyMeter(form, 0, 1, false);
-      runBatch();
+      runBatch(formToBody(form), null);
     });
   }
 

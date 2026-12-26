@@ -6,6 +6,13 @@ const recorderJsSource = fs.readFileSync(
   'utf8'
 );
 
+const microphoneOption = `
+  <label class="ll-keep-mic">
+    <input type="checkbox" autocomplete="off" class="ll-keep-mic-input">
+    <span class="ll-keep-mic-label" aria-live="polite">Keep mic on between takes</span>
+  </label>
+`;
+
 function buildNewWordRecorderMarkup(options = {}) {
   const mainRecorderMarkup = options.mainRecorder ? `
       <div class="ll-recording-main" style="display:flex;">
@@ -28,6 +35,7 @@ function buildNewWordRecorderMarkup(options = {}) {
           </span>
           <span id="ll-recording-timer">0:00</span>
         </div>
+        ${microphoneOption}
         <div id="ll-playback-controls" style="display:none;">
           <audio id="ll-playback-audio" controls></audio>
           <button type="button" id="ll-redo-btn">Redo</button>
@@ -188,6 +196,7 @@ function buildNewWordRecorderMarkup(options = {}) {
                       </div>
                     </div>
 
+                    ${microphoneOption}
                     <div id="ll-new-word-recording-type" class="ll-new-word-recording-type" style="display:none;">
                       <span class="ll-new-word-recording-type-dot" aria-hidden="true"></span>
                       <span id="ll-new-word-recording-type-label"></span>
@@ -221,6 +230,7 @@ function buildNewWordRecorderMarkup(options = {}) {
               <div id="ll-review-files-container"></div>
               <button type="button" id="ll-review-redo">Redo</button>
               <button type="button" id="ll-review-submit">Save</button>
+              ${microphoneOption}
             </div>
           </div>
         </div>
@@ -240,10 +250,19 @@ async function mountNewWordRecorderFixture(page, options = {}) {
   await page.setContent(buildNewWordRecorderMarkup(options));
 
   await page.evaluate((mountOptions) => {
+    document.querySelectorAll('.ll-keep-mic-input').forEach(input => {
+      input.defaultChecked = mountOptions.keepMicOn === true;
+      if (typeof mountOptions.restoredMicChecked === 'boolean') {
+        input.checked = mountOptions.restoredMicChecked;
+      }
+    });
     window.__llStartupTestState = {
       prepareRequests: 0,
       transcribeRequests: 0,
       updateTextRequests: 0,
+      textRevision: 1,
+      targetText: '',
+      translationText: '',
       uploadRecordingTypes: []
     };
 
@@ -287,6 +306,8 @@ async function mountNewWordRecorderFixture(page, options = {}) {
         const categoryName = String(body.get('new_category_name') || 'Uncategorized').trim() || 'Uncategorized';
         const selectedTypes = body.getAll('new_category_types[]');
         const recordingTypes = selectedTypes.length ? selectedTypes : ['isolation'];
+        window.__llStartupTestState.targetText = targetText || 'Placeholder';
+        window.__llStartupTestState.translationText = translationText;
 
         return Promise.resolve(makeJsonResponse({
           success: true,
@@ -299,7 +320,9 @@ async function mountNewWordRecorderFixture(page, options = {}) {
               category_slug: 'debug-category',
               word_id: 501,
               word_title: targetText || 'Placeholder',
+              word_text_target: targetText || 'Placeholder',
               word_translation: translationText,
+              text_revision: 'revision-' + window.__llStartupTestState.textRevision,
               use_word_display: true,
               missing_types: recordingTypes,
               existing_types: [],
@@ -324,13 +347,18 @@ async function mountNewWordRecorderFixture(page, options = {}) {
 
       if (action === 'll_update_new_word_text') {
         window.__llStartupTestState.updateTextRequests += 1;
+        window.__llStartupTestState.textRevision += 1;
+        window.__llStartupTestState.targetText = String(body.get('word_text_target') || '') || window.__llStartupTestState.targetText;
+        window.__llStartupTestState.translationText = String(body.get('word_text_translation') || '');
         return Promise.resolve(makeJsonResponse({
           success: true,
           data: {
             word_id: 501,
-            post_title: String(body.get('word_text_target') || ''),
-            word_translation: String(body.get('word_text_translation') || ''),
-            store_in_title: true
+            post_title: window.__llStartupTestState.targetText,
+            word_text_target: window.__llStartupTestState.targetText,
+            word_translation: window.__llStartupTestState.translationText,
+            store_in_title: true,
+            text_revision: 'revision-' + window.__llStartupTestState.textRevision
           }
         }));
       }
@@ -392,7 +420,8 @@ async function mountNewWordRecorderFixture(page, options = {}) {
           this.responseText = JSON.stringify({
             success: true,
             data: {
-              word_id: 501,
+              audio_post_id: 801,
+              word_id: Number(body.get('word_id')) || 501,
               recording_type: recordingType,
               remaining_types: Array.isArray(mountOptions.remainingTypesAfterUpload)
                 ? mountOptions.remainingTypesAfterUpload
@@ -471,13 +500,16 @@ async function mountNewWordRecorderFixture(page, options = {}) {
         has_more: false
       },
       category_overview: { enabled: false },
-      stop_delay_ms: 0,
+      stop_delay_ms: mountOptions.stopDelayMs || 0,
       transcribe_poll_attempts: 2,
       transcribe_poll_interval_ms: 10,
       current_user_id: 10,
       hidden_words: [],
       hidden_count: 0,
       i18n: {
+        keep_mic_on: 'Keep mic on between takes',
+        mic_ready: 'Mic on between takes',
+        mic_interrupted: 'Microphone disconnected. Try recording again.',
         category: 'Category:',
         uncategorized: 'Uncategorized',
         transcribing: 'Transcribing...',
@@ -489,6 +521,7 @@ async function mountNewWordRecorderFixture(page, options = {}) {
     };
   }, options);
 
+  await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/audio-loudness.js') });
   await page.addScriptTag({ content: recorderJsSource });
   await page.evaluate(() => {
     document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));
@@ -496,5 +529,6 @@ async function mountNewWordRecorderFixture(page, options = {}) {
 }
 
 module.exports = {
+  microphoneOption,
   mountNewWordRecorderFixture
 };

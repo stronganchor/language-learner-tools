@@ -10,12 +10,12 @@
 /////////////////////////////////////////////////////////////////
 
 // define a constant rather than looking up every time it is needed
-if (!defined('GETID3_OS_ISWINDOWS')) {
-	define('GETID3_OS_ISWINDOWS', (stripos(PHP_OS, 'WIN') === 0));
+if (!defined('LLTools_GETID3_OS_ISWINDOWS')) {
+	define('LLTools_GETID3_OS_ISWINDOWS', (stripos(PHP_OS, 'WIN') === 0));
 }
 // Get base path of getID3() - ONCE
-if (!defined('GETID3_INCLUDEPATH')) {
-	define('GETID3_INCLUDEPATH', dirname(__FILE__).DIRECTORY_SEPARATOR);
+if (!defined('LLTools_GETID3_INCLUDEPATH')) {
+	define('LLTools_GETID3_INCLUDEPATH', dirname(__FILE__).DIRECTORY_SEPARATOR);
 }
 if (!defined('ENT_SUBSTITUTE')) { // PHP5.3 adds ENT_IGNORE, PHP5.4 adds ENT_SUBSTITUTE
 	define('ENT_SUBSTITUTE', (defined('ENT_IGNORE') ? ENT_IGNORE : 8));
@@ -67,15 +67,15 @@ if (!$temp_dir) {
 	$temp_dir = '*'; // invalid directory name should force tempnam() to use system default temp dir
 }
 // $temp_dir = '/something/else/';  // feel free to override temp dir here if it works better for your system
-if (!defined('GETID3_TEMP_DIR')) {
-	define('GETID3_TEMP_DIR', $temp_dir);
+if (!defined('LLTools_GETID3_TEMP_DIR')) {
+	define('LLTools_GETID3_TEMP_DIR', $temp_dir);
 }
 unset($open_basedir, $temp_dir);
 
 // End: Defines
 
 
-class getID3
+class LLTools_getID3
 {
 	/*
 	 * Settings
@@ -370,7 +370,7 @@ class getID3
 	/**
 	 * @var string
 	 */
-	public $tempdir = GETID3_TEMP_DIR;
+	public $tempdir = LLTools_GETID3_TEMP_DIR;
 
 	/**
 	 * @var int
@@ -387,7 +387,7 @@ class getID3
 	 */
 	protected $startup_warning = '';
 
-	const VERSION           = '1.9.23-202403260825';
+	const VERSION           = '1.9.29-202612071102';
 	const FREAD_BUFFER_SIZE = 32768;
 
 	const ATTACHMENTS_NONE   = false;
@@ -453,7 +453,7 @@ class getID3
 		}
 
 		// Load support library
-		if (!include_once(GETID3_INCLUDEPATH.'getid3.lib.php')) {
+		if (!include_once(LLTools_GETID3_INCLUDEPATH.'getid3.lib.php')) {
 			$this->startup_error .= 'getid3.lib.php is missing or corrupt'."\n";
 		}
 
@@ -468,9 +468,9 @@ class getID3
 		// This path cannot contain spaces, but the below code will attempt to get the
 		//   8.3-equivalent path automatically
 		// IMPORTANT: This path must include the trailing slash
-		if (GETID3_OS_ISWINDOWS && !defined('GETID3_HELPERAPPSDIR')) {
+		if (LLTools_GETID3_OS_ISWINDOWS && !defined('LLTools_GETID3_HELPERAPPSDIR')) {
 
-			$helperappsdir = GETID3_INCLUDEPATH.'..'.DIRECTORY_SEPARATOR.'helperapps'; // must not have any space in this path
+			$helperappsdir = LLTools_GETID3_INCLUDEPATH.'..'.DIRECTORY_SEPARATOR.'helperapps'; // must not have any space in this path
 
 			if (!is_dir($helperappsdir)) {
 				$this->startup_warning .= '"'.$helperappsdir.'" cannot be defined as GETID3_HELPERAPPSDIR because it does not exist'."\n";
@@ -481,12 +481,12 @@ class getID3
 					if (strpos($value, ' ') !== false) {
 						if (!empty($path_so_far)) {
 							$commandline = 'dir /x '.escapeshellarg(implode(DIRECTORY_SEPARATOR, $path_so_far));
-							$dir_listing = `$commandline`;
+							$dir_listing = shell_exec($commandline);
 							$lines = explode("\n", $dir_listing);
 							foreach ($lines as $line) {
 								$line = trim($line);
 								if (preg_match('#^([0-9/]{10}) +([0-9:]{4,5}( [AP]M)?) +(<DIR>|[0-9,]+) +([^ ]{0,11}) +(.+)$#', $line, $matches)) {
-									list($dummy, $date, $time, $ampm, $filesize, $shortname, $filename) = $matches;
+									[$dummy, $date, $time, $ampm, $filesize, $shortname, $filename] = $matches;
 									if ((strtoupper($filesize) == '<DIR>') && (strtolower($filename) == strtolower($value))) {
 										$value = $shortname;
 									}
@@ -500,12 +500,12 @@ class getID3
 				}
 				$helperappsdir = implode(DIRECTORY_SEPARATOR, $path_so_far);
 			}
-			define('GETID3_HELPERAPPSDIR', $helperappsdir.DIRECTORY_SEPARATOR);
+			define('LLTools_GETID3_HELPERAPPSDIR', $helperappsdir.DIRECTORY_SEPARATOR);
 		}
 
 		if (!empty($this->startup_error)) {
 			echo $this->startup_error;
-			throw new getid3_exception($this->startup_error);
+			throw new LLTools_getid3_exception($this->startup_error);
 		}
 	}
 
@@ -529,7 +529,7 @@ class getID3
 	 * @return bool
 	 */
 	public function setOption($optArray) {
-		if (!is_array($optArray) || empty($optArray)) {
+		if (empty($optArray)) {
 			return false;
 		}
 		foreach ($optArray as $opt => $val) {
@@ -553,7 +553,7 @@ class getID3
 	public function openfile($filename, $filesize=null, $fp=null) {
 		try {
 			if (!empty($this->startup_error)) {
-				throw new getid3_exception($this->startup_error);
+				throw new LLTools_getid3_exception($this->startup_error);
 			}
 			if (!empty($this->startup_warning)) {
 				foreach (explode("\n", $this->startup_warning) as $startup_warning) {
@@ -569,7 +569,7 @@ class getID3
 
 			// remote files not supported
 			if (preg_match('#^(ht|f)tps?://#', $filename)) {
-				throw new getid3_exception('Remote files are not supported - please copy the file locally first');
+				throw new LLTools_getid3_exception('Remote files are not supported - please copy the file locally first');
 			}
 
 			$filename = str_replace('/', DIRECTORY_SEPARATOR, $filename);
@@ -595,7 +595,7 @@ class getID3
 				if (empty($errormessagelist)) {
 					$errormessagelist[] = 'fopen failed';
 				}
-				throw new getid3_exception('Could not open "'.$filename.'" ('.implode('; ', $errormessagelist).')');
+				throw new LLTools_getid3_exception('Could not open "'.$filename.'" ('.implode('; ', $errormessagelist).')');
 			}
 
 			$this->info['filesize'] = (!is_null($filesize) ? $filesize : filesize($filename));
@@ -603,7 +603,7 @@ class getID3
 			// filenames / filepaths in getID3 are always expressed with forward slashes (unix-style) for both Windows and other to try and minimize confusion
 			$filename = str_replace('\\', '/', $filename);
 			$this->info['filepath']     = str_replace('\\', '/', realpath(dirname($filename)));
-			$this->info['filename']     = getid3_lib::mb_basename($filename);
+			$this->info['filename']     = LLTools_getid3_lib::mb_basename($filename);
 			$this->info['filenamepath'] = $this->info['filepath'].'/'.$this->info['filename'];
 
 			// set more parameters
@@ -627,16 +627,16 @@ class getID3
 				if (($fseek < 0) || (($this->info['filesize'] != 0) && (ftell($this->fp) == 0)) ||
 					($this->info['filesize'] < 0) ||
 					(ftell($this->fp) < 0)) {
-						$real_filesize = getid3_lib::getFileSizeSyscall($this->info['filenamepath']);
+						$real_filesize = LLTools_getid3_lib::getFileSizeSyscall($this->info['filenamepath']);
 
 						if ($real_filesize === false) {
 							unset($this->info['filesize']);
 							fclose($this->fp);
-							throw new getid3_exception('Unable to determine actual filesize. File is most likely larger than '.round(PHP_INT_MAX / 1073741824).'GB and is not supported by PHP.');
-						} elseif (getid3_lib::intValueSupported($real_filesize)) {
+							throw new LLTools_getid3_exception('Unable to determine actual filesize. File is most likely larger than '.round(PHP_INT_MAX / 1073741824).'GB and is not supported by PHP.');
+						} elseif (LLTools_getid3_lib::intValueSupported($real_filesize)) {
 							unset($this->info['filesize']);
 							fclose($this->fp);
-							throw new getid3_exception('PHP seems to think the file is larger than '.round(PHP_INT_MAX / 1073741824).'GB, but filesystem reports it as '.number_format($real_filesize / 1073741824, 3).'GB, please report to info@getid3.org');
+							throw new LLTools_getid3_exception('PHP seems to think the file is larger than '.round(PHP_INT_MAX / 1073741824).'GB, but filesystem reports it as '.number_format($real_filesize / 1073741824, 3).'GB, please report to info@getid3.org');
 						}
 						$this->info['filesize'] = $real_filesize;
 						$this->warning('File is larger than '.round(PHP_INT_MAX / 1073741824).'GB (filesystem reports it as '.number_format($real_filesize / 1073741824, 3).'GB) and is not properly supported by PHP.');
@@ -673,13 +673,15 @@ class getID3
 				if ($this->$option_tag) {
 					$this->include_module('tag.'.$tag_name);
 					try {
-						$tag_class = 'getid3_'.$tag_name;
+						$tag_class = 'LLTools_getid3_'.$tag_name;
 						$tag = new $tag_class($this);
 						$tag->Analyze();
 					}
-					catch (getid3_exception $e) {
+					catch (LLTools_getid3_exception $e) {
 						throw $e;
 					}
+				} else {
+					$this->warning('skipping check for '.$tag_name.' tags since option_tag_'.$tag_name.'=FALSE');
 				}
 			}
 			if (isset($this->info['id3v2']['tag_offset_start'])) {
@@ -699,7 +701,7 @@ class getID3
 					$this->info['id3v2']['header']        = true;
 					$this->info['id3v2']['majorversion']  = ord($header[3]);
 					$this->info['id3v2']['minorversion']  = ord($header[4]);
-					$this->info['avdataoffset']          += getid3_lib::BigEndian2Int(substr($header, 6, 4), 1) + 10; // length of ID3v2 tag in 10-byte header doesn't include 10-byte header length
+					$this->info['avdataoffset']          += LLTools_getid3_lib::BigEndian2Int(substr($header, 6, 4), 1) + 10; // length of ID3v2 tag in 10-byte header doesn't include 10-byte header length
 				}
 			}
 
@@ -740,7 +742,7 @@ class getID3
 			$this->info['mime_type'] = $determined_format['mime_type'];
 
 			// supported format signature pattern detected, but module deleted
-			if (!file_exists(GETID3_INCLUDEPATH.$determined_format['include'])) {
+			if (!file_exists(LLTools_GETID3_INCLUDEPATH.$determined_format['include'])) {
 				fclose($this->fp);
 				return $this->error('Format not supported, module "'.$determined_format['include'].'" was removed.');
 			}
@@ -749,7 +751,7 @@ class getID3
 			// Check encoding/iconv support
 			if (!empty($determined_format['iconv_req']) && !function_exists('mb_convert_encoding') && !function_exists('iconv') && !in_array($this->encoding, array('ISO-8859-1', 'UTF-8', 'UTF-16LE', 'UTF-16BE', 'UTF-16'))) {
 				$errormessage = 'mb_convert_encoding() or iconv() support is required for this module ('.$determined_format['include'].') for encodings other than ISO-8859-1, UTF-8, UTF-16LE, UTF16-BE, UTF-16. ';
-				if (GETID3_OS_ISWINDOWS) {
+				if (LLTools_GETID3_OS_ISWINDOWS) {
 					$errormessage .= 'PHP does not have mb_convert_encoding() or iconv() support. Please enable php_mbstring.dll / php_iconv.dll in php.ini, and copy php_mbstring.dll / iconv.dll from c:/php/dlls to c:/windows/system32';
 				} else {
 					$errormessage .= 'PHP is not compiled with mb_convert_encoding() or iconv() support. Please recompile with the --enable-mbstring / --with-iconv switch';
@@ -758,10 +760,10 @@ class getID3
 			}
 
 			// include module
-			include_once(GETID3_INCLUDEPATH.$determined_format['include']);
+			include_once(LLTools_GETID3_INCLUDEPATH.$determined_format['include']);
 
 			// instantiate module class
-			$class_name = 'getid3_'.$determined_format['module'];
+			$class_name = 'LLTools_getid3_'.$determined_format['module'];
 			if (!class_exists($class_name)) {
 				return $this->error('Format not supported, module "'.$determined_format['include'].'" is corrupt.');
 			}
@@ -770,7 +772,7 @@ class getID3
 			// set module-specific options
 			foreach (get_object_vars($this) as $getid3_object_vars_key => $getid3_object_vars_value) {
 				if (preg_match('#^options_([^_]+)_([^_]+)_(.+)$#i', $getid3_object_vars_key, $matches)) {
-					list($dummy, $GOVgroup, $GOVmodule, $GOVsetting) = $matches;
+					[$dummy, $GOVgroup, $GOVmodule, $GOVsetting] = $matches;
 					$GOVgroup = (($GOVgroup == 'audiovideo') ? 'audio-video' : $GOVgroup); // variable names can only contain 0-9a-z_ so standardize here
 					if (($GOVgroup == $determined_format['group']) && ($GOVmodule == $determined_format['module'])) {
 						$class->$GOVsetting = $getid3_object_vars_value;
@@ -1006,7 +1008,7 @@ class getID3
 							'mime_type' => 'audio/dsd',
 						),
 
-				// DTS  - audio       - Dolby Theatre System
+				// DTS  - audio       - Digital Theater Systems
 				'dts'  => array(
 							'pattern'   => '^\\x7F\\xFE\\x80\\x01',
 							'group'     => 'audio',
@@ -1326,6 +1328,26 @@ class getID3
 							'fail_ape'  => 'ERROR',
 						),
 
+				// JXL  - still image - JPEG XL (bare codestream)
+				'jpegxl'  => array(
+							'pattern'   => '^\\xFF\\x0A',
+							'group'     => 'graphic',
+							'module'    => 'jpegxl',
+							'mime_type' => 'image/jxl',
+							'fail_id3'  => 'ERROR',
+							'fail_ape'  => 'ERROR',
+						),
+
+				// JXL  - still image - JPEG XL (ISO BMFF container)
+				'jpegxlbmff'  => array(
+							'pattern'   => '^\\x00\\x00\\x00\\x0CJXL\\x20\\x0D\\x0A\\x87\\x0A',
+							'group'     => 'graphic',
+							'module'    => 'jpegxl',
+							'mime_type' => 'image/jxl',
+							'fail_id3'  => 'ERROR',
+							'fail_ape'  => 'ERROR',
+						),
+
 				// PCD  - still image - Kodak Photo CD
 				'pcd'  => array(
 							'pattern'   => '^.{2048}PCD_IPI\\x00',
@@ -1584,7 +1606,7 @@ class getID3
 			// and verify there's at least one instance of "TRACK xx AUDIO" in the file
 			$GetFileFormatArray = $this->GetFileFormatArray();
 			$info = $GetFileFormatArray['cue'];
-			$info['include']   = 'module.'.$info['group'].'.'.$info['module'].'.php';
+			$info['include'] = 'module.'.$info['group'].'.'.$info['module'].'.php';
 			return $info;
 		}
 
@@ -1607,14 +1629,21 @@ class getID3
 		// loop thru array
 		foreach ($array as $key => $value) {
 
-			// go recursive
-			if (is_array($value)) {
-				$this->CharConvert($array[$key], $encoding);
-			}
+			if ($key == 'picture') { // https://github.com/JamesHeinrich/getID3/issues/508
 
-			// convert string
-			elseif (is_string($value)) {
-				$array[$key] = trim(getid3_lib::iconv_fallback($encoding, $this->encoding, $value));
+				// pictures are binary data and should not be altered
+				continue;
+
+			} elseif (is_array($value)) {
+
+				// convert arrays recursively
+				$this->CharConvert($array[$key], $encoding);
+
+			} elseif (is_string($value)) {
+
+				// actually convert only strings
+				$array[$key] = trim(LLTools_getid3_lib::iconv_fallback($encoding, $this->encoding, $value));
+
 			}
 		}
 	}
@@ -1654,7 +1683,7 @@ class getID3
 
 		// loop through comments array
 		foreach ($tags as $comment_name => $tagname_encoding_array) {
-			list($tag_name, $encoding) = $tagname_encoding_array;
+			[$tag_name, $encoding] = $tagname_encoding_array;
 
 			// fill in default encoding type if not already present
 			if (isset($this->info[$comment_name]) && !isset($this->info[$comment_name]['encoding'])) {
@@ -1668,7 +1697,7 @@ class getID3
 						if (is_string($value)) {
 							$value = trim($value, " \r\n\t"); // do not trim nulls from $value!! Unicode characters will get mangled if trailing nulls are removed!
 						}
-						if (isset($value) && $value !== "") {
+						if (isset($value) && ($value !== '')) {
 							if (!is_numeric($key)) {
 								$this->info['tags'][trim($tag_name)][trim($tag_key)][$key] = $value;
 							} else {
@@ -1696,7 +1725,7 @@ class getID3
 							// https://github.com/JamesHeinrich/getID3/issues/178
 							continue;
 						}
-						$this->info['tags_html'][$tag_name][$tag_key] = getid3_lib::recursiveMultiByteCharString2HTML($valuearray, $this->info[$comment_name]['encoding']);
+						$this->info['tags_html'][$tag_name][$tag_key] = LLTools_getid3_lib::recursiveMultiByteCharString2HTML($valuearray, $this->info[$comment_name]['encoding']);
 					}
 				}
 
@@ -1758,7 +1787,7 @@ class getID3
 	 * @return bool
 	 */
 	public function CopyTagsToComments(&$ThisFileInfo) {
-	    return getid3_lib::CopyTagsToComments($ThisFileInfo, $this->option_tags_html);
+	    return LLTools_getid3_lib::CopyTagsToComments($ThisFileInfo, $this->option_tags_html);
 	}
 
 	/**
@@ -1807,30 +1836,30 @@ class getID3
 				$old_abort = ignore_user_abort(true);
 
 				// Create empty file
-				$empty = tempnam(GETID3_TEMP_DIR, 'getID3');
+				$empty = tempnam(LLTools_GETID3_TEMP_DIR, 'LLTools_getID3');
 				touch($empty);
 
 				// Use vorbiscomment to make temp file without comments
-				$temp = tempnam(GETID3_TEMP_DIR, 'getID3');
+				$temp = tempnam(LLTools_GETID3_TEMP_DIR, 'LLTools_getID3');
 				$file = $this->info['filenamepath'];
 
-				if (GETID3_OS_ISWINDOWS) {
+				if (LLTools_GETID3_OS_ISWINDOWS) {
 
-					if (file_exists(GETID3_HELPERAPPSDIR.'vorbiscomment.exe')) {
+					if (file_exists(LLTools_GETID3_HELPERAPPSDIR.'vorbiscomment.exe')) {
 
-						$commandline = '"'.GETID3_HELPERAPPSDIR.'vorbiscomment.exe" -w -c "'.$empty.'" "'.$file.'" "'.$temp.'"';
-						$VorbisCommentError = `$commandline`;
+						$commandline = '"'.LLTools_GETID3_HELPERAPPSDIR.'vorbiscomment.exe" -w -c '.escapeshellarg($empty).' '.escapeshellarg($file).' '.escapeshellarg($temp);
+						$VorbisCommentError = shell_exec($commandline);
 
 					} else {
 
-						$VorbisCommentError = 'vorbiscomment.exe not found in '.GETID3_HELPERAPPSDIR;
+						$VorbisCommentError = 'vorbiscomment.exe not found in '.LLTools_GETID3_HELPERAPPSDIR;
 
 					}
 
 				} else {
 
 					$commandline = 'vorbiscomment -w -c '.escapeshellarg($empty).' '.escapeshellarg($file).' '.escapeshellarg($temp).' 2>&1';
-					$VorbisCommentError = `$commandline`;
+					$VorbisCommentError = shell_exec($commandline);
 
 				}
 
@@ -1867,7 +1896,7 @@ class getID3
 			if (!empty($this->info['avdataoffset']) || (isset($this->info['avdataend']) && ($this->info['avdataend'] < $this->info['filesize']))) {
 
 				// get hash from part of file
-				$this->info[$algorithm.'_data'] = getid3_lib::hash_data($this->info['filenamepath'], $this->info['avdataoffset'], $this->info['avdataend'], $algorithm);
+				$this->info[$algorithm.'_data'] = LLTools_getid3_lib::hash_data($this->info['filenamepath'], $this->info['avdataoffset'], $this->info['avdataend'], $algorithm);
 
 			} else {
 
@@ -1900,8 +1929,8 @@ class getID3
 
 		// Calculate combined bitrate - audio + video
 		$CombinedBitrate  = 0;
-		$CombinedBitrate += (isset($this->info['audio']['bitrate']) ? $this->info['audio']['bitrate'] : 0);
-		$CombinedBitrate += (isset($this->info['video']['bitrate']) ? $this->info['video']['bitrate'] : 0);
+		$CombinedBitrate += (isset($this->info['audio']['bitrate']) && ($this->info['audio']['bitrate'] != 'free') ? $this->info['audio']['bitrate'] : 0);
+		$CombinedBitrate += (isset($this->info['video']['bitrate'])                                                ? $this->info['video']['bitrate'] : 0);
 		if (($CombinedBitrate > 0) && empty($this->info['bitrate'])) {
 			$this->info['bitrate'] = $CombinedBitrate;
 		}
@@ -1947,7 +1976,13 @@ class getID3
 
 		// Set playtime string
 		if (!empty($this->info['playtime_seconds']) && empty($this->info['playtime_string'])) {
-			$this->info['playtime_string'] = getid3_lib::PlaytimeString($this->info['playtime_seconds']);
+			$this->info['playtime_string'] = LLTools_getid3_lib::PlaytimeString($this->info['playtime_seconds']);
+		}
+
+		// Look up codec name if fourcc is set but codec is not
+		if (!empty($this->info['video']['fourcc']) && !isset($this->info['video']['codec'])) {
+			$this->include_module('audio-video.riff');
+			$this->info['video']['codec'] = LLTools_getid3_riff::fourccLookup($this->info['video']['fourcc']);
 		}
 	}
 
@@ -1997,7 +2032,7 @@ class getID3
 		}
 		$BitrateUncompressed = $this->info['video']['resolution_x'] * $this->info['video']['resolution_y'] * $this->info['video']['bits_per_sample'] * $FrameRate;
 
-		$this->info['video']['compression_ratio'] = getid3_lib::SafeDiv($BitrateCompressed, $BitrateUncompressed, 1);
+		$this->info['video']['compression_ratio'] = LLTools_getid3_lib::SafeDiv($BitrateCompressed, $BitrateUncompressed, 1);
 		return true;
 	}
 
@@ -2008,7 +2043,9 @@ class getID3
 		if (empty($this->info['audio']['bitrate']) || empty($this->info['audio']['channels']) || empty($this->info['audio']['sample_rate']) || !is_numeric($this->info['audio']['sample_rate'])) {
 			return false;
 		}
-		$this->info['audio']['compression_ratio'] = $this->info['audio']['bitrate'] / ($this->info['audio']['channels'] * $this->info['audio']['sample_rate'] * (!empty($this->info['audio']['bits_per_sample']) ? $this->info['audio']['bits_per_sample'] : 16));
+		if ($this->info['audio']['bitrate'] != 'free') {
+			$this->info['audio']['compression_ratio'] = $this->info['audio']['bitrate'] / ($this->info['audio']['channels'] * $this->info['audio']['sample_rate'] * (!empty($this->info['audio']['bits_per_sample']) ? $this->info['audio']['bits_per_sample'] : 16));
+		}
 
 		if (!empty($this->info['audio']['streams'])) {
 			foreach ($this->info['audio']['streams'] as $streamnumber => $streamdata) {
@@ -2036,10 +2073,10 @@ class getID3
 			}
 
 			if (isset($this->info['replay_gain']['track']['peak'])) {
-				$this->info['replay_gain']['track']['max_noclip_gain'] = 0 - getid3_lib::RGADamplitude2dB($this->info['replay_gain']['track']['peak']);
+				$this->info['replay_gain']['track']['max_noclip_gain'] = 0 - LLTools_getid3_lib::RGADamplitude2dB($this->info['replay_gain']['track']['peak']);
 			}
 			if (isset($this->info['replay_gain']['album']['peak'])) {
-				$this->info['replay_gain']['album']['max_noclip_gain'] = 0 - getid3_lib::RGADamplitude2dB($this->info['replay_gain']['album']['peak']);
+				$this->info['replay_gain']['album']['max_noclip_gain'] = 0 - LLTools_getid3_lib::RGADamplitude2dB($this->info['replay_gain']['album']['peak']);
 			}
 		}
 		return true;
@@ -2077,10 +2114,10 @@ class getID3
 	 */
 	public function include_module($name) {
 		//if (!file_exists($this->include_path.'module.'.$name.'.php')) {
-		if (!file_exists(GETID3_INCLUDEPATH.'module.'.$name.'.php')) {
-			throw new getid3_exception('Required module.'.$name.'.php is missing.');
+		if (!file_exists(LLTools_GETID3_INCLUDEPATH.'module.'.$name.'.php')) {
+			throw new LLTools_getid3_exception('Required module.'.$name.'.php is missing.');
 		}
-		include_once(GETID3_INCLUDEPATH.'module.'.$name.'.php');
+		include_once(LLTools_GETID3_INCLUDEPATH.'module.'.$name.'.php');
 		return true;
 	}
 
@@ -2101,7 +2138,7 @@ class getID3
 }
 
 
-abstract class getid3_handler
+abstract class LLTools_getid3_handler
 {
 
 	/**
@@ -2148,11 +2185,11 @@ abstract class getid3_handler
 	 * @param getID3 $getid3
 	 * @param string $call_module
 	 */
-	public function __construct(getID3 $getid3, $call_module=null) {
+	public function __construct(LLTools_getID3 $getid3, $call_module=null) {
 		$this->getid3 = $getid3;
 
 		if ($call_module) {
-			$this->dependency_to = str_replace('getid3_', '', $call_module);
+			$this->dependency_to = str_replace('LLTools_getid3_', '', $call_module);
 		}
 	}
 
@@ -2231,11 +2268,11 @@ abstract class getid3_handler
 		if ($bytes == 0) {
 			return '';
 		} elseif ($bytes < 0) {
-			throw new getid3_exception('cannot fread('.$bytes.' from '.$this->ftell().')', 10);
+			throw new LLTools_getid3_exception('cannot fread('.$bytes.' from '.$this->ftell().')', 10);
 		}
 		$pos = $this->ftell() + $bytes;
-		if (!getid3_lib::intValueSupported($pos)) {
-			throw new getid3_exception('cannot fread('.$bytes.' from '.$this->ftell().') because beyond PHP filesystem limit', 10);
+		if (!LLTools_getid3_lib::intValueSupported($pos)) {
+			throw new LLTools_getid3_exception('cannot fread('.$bytes.' from '.$this->ftell().') because beyond PHP filesystem limit', 10);
 		}
 
 		//return fread($this->getid3->fp, $bytes);
@@ -2250,7 +2287,7 @@ abstract class getid3_handler
 		do {
 			//if (($this->getid3->memory_limit > 0) && ($bytes > $this->getid3->memory_limit)) {
 			if (($this->getid3->memory_limit > 0) && (($bytes / $this->getid3->memory_limit) > 0.99)) { // enable a more-fuzzy match to prevent close misses generating errors like "PHP Fatal error: Allowed memory size of 33554432 bytes exhausted (tried to allocate 33554464 bytes)"
-				throw new getid3_exception('cannot fread('.$bytes.' from '.$this->ftell().') that is more than available PHP memory ('.$this->getid3->memory_limit.')', 10);
+				throw new LLTools_getid3_exception('cannot fread('.$bytes.' from '.$this->ftell().') that is more than available PHP memory ('.$this->getid3->memory_limit.')', 10);
 			}
 			$part = fread($this->getid3->fp, $bytes);
 			$partLength  = strlen($part);
@@ -2294,14 +2331,14 @@ abstract class getid3_handler
 		} elseif ($whence == SEEK_END) {
 			$pos = $this->getid3->info['filesize'] + $bytes;
 		}
-		if (!getid3_lib::intValueSupported($pos)) {
-			throw new getid3_exception('cannot fseek('.$pos.') because beyond PHP filesystem limit', 10);
+		if (!LLTools_getid3_lib::intValueSupported($pos)) {
+			throw new LLTools_getid3_exception('cannot fseek('.$pos.') because beyond PHP filesystem limit', 10);
 		}
 
 		// https://github.com/JamesHeinrich/getID3/issues/327
 		$result = fseek($this->getid3->fp, $bytes, $whence);
 		if ($result !== 0) { // fseek returns 0 on success
-			throw new getid3_exception('cannot fseek('.$pos.'). resource/stream does not appear to support seeking', 10);
+			throw new LLTools_getid3_exception('cannot fseek('.$pos.'). resource/stream does not appear to support seeking', 10);
 		}
 		return $result;
 	}
@@ -2428,12 +2465,12 @@ abstract class getid3_handler
 		try {
 
 			// do not extract at all
-			if ($this->getid3->option_save_attachments === getID3::ATTACHMENTS_NONE) {
+			if ($this->getid3->option_save_attachments === LLTools_getID3::ATTACHMENTS_NONE) {
 
 				$attachment = null; // do not set any
 
 			// extract to return array
-			} elseif ($this->getid3->option_save_attachments === getID3::ATTACHMENTS_INLINE) {
+			} elseif ($this->getid3->option_save_attachments === LLTools_getID3::ATTACHMENTS_INLINE) {
 
 				$this->fseek($offset);
 				$attachment = $this->fread($length); // get whole data in one pass, till it is anyway stored in memory
@@ -2446,10 +2483,23 @@ abstract class getid3_handler
 
 				// set up destination path
 				$dir = rtrim(str_replace(array('/', '\\'), DIRECTORY_SEPARATOR, $this->getid3->option_save_attachments), DIRECTORY_SEPARATOR);
-				if (!is_dir($dir) || !getID3::is_writable($dir)) { // check supplied directory
+				if (!is_dir($dir) || !LLTools_getID3::is_writable($dir)) { // check supplied directory
 					throw new Exception('supplied path ('.$dir.') does not exist, or is not writable');
 				}
-				$dest = $dir.DIRECTORY_SEPARATOR.$name.($image_mime ? '.'.getid3_lib::ImageExtFromMime($image_mime) : '');
+				// $name and $image_mime may come from the analyzed file: never let them form a path
+				$name = preg_replace('#[^A-Za-z0-9._-]#', '_', basename(str_replace('\\', '/', $name)));
+				if (trim($name, '.') === '') {
+					$name = 'attachment_'.$offset;
+				}
+				$ext = '';
+				if ($image_mime) {
+					$ext = strtolower(LLTools_getid3_lib::ImageExtFromMime($image_mime));
+					if (!in_array($ext, array('jpg', 'png', 'gif', 'bmp', 'webp', 'tiff', 'avif', 'heic'), true)) {
+						$ext = 'bin';
+					}
+					$ext = '.'.$ext;
+				}
+				$dest = $dir.DIRECTORY_SEPARATOR.$name.$ext;
 
 				// create dest file
 				if (($fp_dest = fopen($dest, 'wb')) == false) {
@@ -2498,7 +2548,7 @@ abstract class getid3_handler
 }
 
 
-class getid3_exception extends Exception
+class LLTools_getid3_exception extends Exception
 {
 	public $message;
 }

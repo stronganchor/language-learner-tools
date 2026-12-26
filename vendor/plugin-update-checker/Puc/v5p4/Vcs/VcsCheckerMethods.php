@@ -1,6 +1,6 @@
 <?php
 
-namespace YahnisElsts\PluginUpdateChecker\v5p4\Vcs;
+namespace LLTools\PluginUpdateChecker\v5p4\Vcs;
 
 if ( !trait_exists(VcsCheckerMethods::class, false) ) :
 

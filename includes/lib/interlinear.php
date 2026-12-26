@@ -1088,11 +1088,11 @@ function ll_tools_compare_and_set_text_document_review_note(
             if (empty($next_notes)) {
                 return ['note' => '', 'changed' => false];
             }
-            $changed = add_post_meta($lesson_id, $meta_key, $next_notes, true);
+            $changed = add_post_meta($lesson_id, $meta_key, wp_slash($next_notes), true);
         } elseif (empty($next_notes)) {
-            $changed = delete_post_meta($lesson_id, $meta_key, $raw_notes);
+            $changed = delete_post_meta($lesson_id, $meta_key, wp_slash($raw_notes));
         } else {
-            $changed = update_post_meta($lesson_id, $meta_key, $next_notes, $raw_notes);
+            $changed = update_post_meta($lesson_id, $meta_key, wp_slash($next_notes), $raw_notes);
         }
 
         if ($changed) {
@@ -1101,6 +1101,7 @@ function ll_tools_compare_and_set_text_document_review_note(
                 return ['note' => $saved_note, 'changed' => true];
             }
         }
+        wp_cache_delete($lesson_id, 'post_meta');
     }
 
     return new WP_Error(
@@ -2023,7 +2024,13 @@ function ll_tools_text_document_render_reader(array $payload, string $translatio
         }
 
         $rows .= '<div class="ll-text-reader__row">';
-        $rows .= '<div class="ll-text-reader__cell ll-text-reader__cell--source" dir="auto">' . nl2br(esc_html($source_text)) . '</div>';
+        // Lerch witness lines can fall back to the historical text. Only the
+        // modern reading units or explicitly Zazaki fields are display forms.
+        $modern = !empty($unit['zazaki']) || (!empty($payload['reading_units'])
+            && in_array(strtolower($source_label), ['zza', 'zazaki', 'zazaca'], true));
+        $markup = nl2br(esc_html($source_text));
+        $rows .= '<div class="ll-text-reader__cell ll-text-reader__cell--source" dir="auto">'
+            . ($modern && function_exists('ll_tools_zza_markup') ? ll_tools_zza_markup($markup) : $markup) . '</div>';
         $rows .= '<div class="ll-text-reader__cell ll-text-reader__cell--translation" dir="auto">' . nl2br(esc_html($translation)) . '</div>';
         $rows .= '</div>';
     }
@@ -2121,8 +2128,12 @@ function ll_tools_text_document_line_rows(array $line): array {
 
     $deduped = [];
     $seen = [];
+    $allow_ipa = ll_tools_child_profile_allows_ipa();
     foreach ($rows as $row) {
         $label = (string) ($row['label'] ?? '');
+        if (!$allow_ipa && strcasecmp($label, 'IPA') === 0) {
+            continue;
+        }
         $value = (string) ($row['value'] ?? '');
         $key = $label . "\0" . $value;
         if ($label === '' || $value === '' || isset($seen[$key])) {
@@ -2262,7 +2273,9 @@ function ll_tools_text_document_render_linguist(array $payload, int $lesson_id =
             foreach ($rows as $row) {
                 $html .= '<div class="ll-text-source-line__row">';
                 $html .= '<dt>' . esc_html((string) $row['label']) . '</dt>';
-                $html .= '<dd dir="auto">' . nl2br(esc_html((string) $row['value'])) . '</dd>';
+                $markup = nl2br(esc_html((string) $row['value']));
+                $modern = strtoupper(trim((string) $row['label'])) === 'ZAZAKI';
+                $html .= '<dd dir="auto">' . ($modern && function_exists('ll_tools_zza_markup') ? ll_tools_zza_markup($markup) : $markup) . '</dd>';
                 $html .= '</div>';
             }
             $html .= '</dl>';

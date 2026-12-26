@@ -1,6 +1,7 @@
 <?php
 // /includes/pages/quiz-pages.php
 if (!defined('WPINC')) { die; }
+require_once dirname(__DIR__) . '/lib/mutation-job-state.php';
 
 /**
  * This single module handles:
@@ -92,13 +93,17 @@ function ll_tools_get_quiz_page_post_types(bool $include_legacy_pages = true): a
  * @param string|string[] $post_status
  * @return int[]
  */
-function ll_tools_get_quiz_page_ids_for_category(int $category_id, $post_status = ['publish', 'draft', 'pending', 'private'], bool $include_legacy_pages = true): array {
+function ll_tools_get_quiz_page_ids_for_category(int $category_id, $post_status = ['publish', 'draft', 'pending', 'private'], bool $include_legacy_pages = true, ?bool &$complete = null): array {
+    global $wpdb;
+    $complete = true;
+    $require_complete = func_num_args() >= 4;
     if ($category_id <= 0) {
         return [];
     }
 
     $ids = [];
     foreach (ll_tools_get_quiz_page_post_types($include_legacy_pages) as $post_type) {
+        $wpdb->last_error = '';
         $matches = get_posts([
             'post_type'      => $post_type,
             'post_status'    => $post_status,
@@ -109,7 +114,13 @@ function ll_tools_get_quiz_page_ids_for_category(int $category_id, $post_status 
             'orderby'        => 'ID',
             'order'          => 'ASC',
             'no_found_rows'  => true,
+            // A failed query must not become a cached empty inventory.
+            'cache_results'  => !$require_complete,
         ]);
+        if ($wpdb->last_error !== '') {
+            $complete = false;
+            return [];
+        }
 
         foreach ((array) $matches as $post_id) {
             $post_id = (int) $post_id;
@@ -718,16 +729,17 @@ add_action('template_redirect', 'll_tools_quiz_page_enforce_category_access', 1)
  *
  * @param int|WP_Term $term
  * @param bool        $include_site_name  Append the site name (useful for share previews on embed pages).
+ * @param bool        $use_entity_translation Disable per-locale names when syncing the stored post title.
  * @return string
  */
-function ll_tools_get_quiz_title_for_term($term, bool $include_site_name = false) : string {
+function ll_tools_get_quiz_title_for_term($term, bool $include_site_name = false, bool $use_entity_translation = true) : string {
     if (!($term instanceof WP_Term)) {
         $term = get_term($term, 'word-category');
     }
     if (!($term instanceof WP_Term) || is_wp_error($term)) return '';
 
     $display_name = function_exists('ll_tools_get_category_display_name')
-        ? ll_tools_get_category_display_name($term)
+        ? ll_tools_get_category_display_name($term, ['use_entity_translation' => $use_entity_translation])
         : $term->name;
 
     $base_title = sprintf(__('Quiz: %s', 'll-tools-text-domain'), $display_name);
@@ -1124,9 +1136,35 @@ function ll_tools_build_quiz_page_content(WP_Term $term) : string {
     return (string) ob_get_clean();
 }
 
+function ll_tools_quiz_page_sync_error(): WP_Error {
+    return new WP_Error('ll_tools_quiz_page_sync_incomplete', __('Quiz page synchronization will retry after a temporary database error.', 'll-tools-text-domain'));
+}
+
+/** Verify identity writes; update_post_meta also returns false when unchanged. */
+function ll_tools_quiz_page_store_category_meta(int $post_id, int $category_id): bool {
+    global $wpdb;
+    $wpdb->last_error = '';
+    update_post_meta($post_id, LL_TOOLS_QUIZ_PAGE_CATEGORY_META, (string) $category_id);
+    $write_failed = $wpdb->last_error !== '';
+    wp_cache_delete($post_id, 'post_meta');
+    if ($write_failed) { return false; }
+    $values = get_post_meta($post_id, LL_TOOLS_QUIZ_PAGE_CATEGORY_META, false);
+    if ($wpdb->last_error !== '' || !$values) {
+        wp_cache_delete($post_id, 'post_meta');
+        return false;
+    }
+    foreach ($values as $value) {
+        if (!is_scalar($value) || (string) $value !== (string) $category_id) { return false; }
+    }
+    return true;
+}
+
 /** Create or update the page for a category */
 function ll_tools_get_or_create_quiz_page_for_category($term_id) {
+    global $wpdb;
+    $wpdb->last_error = '';
     $term = get_term($term_id, 'word-category');
+    if ($wpdb->last_error !== '') { return ll_tools_quiz_page_sync_error(); }
     if (!$term || is_wp_error($term)) {
         return new WP_Error('invalid_term', __('Invalid category.', 'll-tools-text-domain'));
     }
@@ -1134,17 +1172,21 @@ function ll_tools_get_or_create_quiz_page_for_category($term_id) {
     $child_slug = apply_filters('ll_tools_quiz_child_slug', sanitize_title($term->slug), $term);
 
     // Find active generated records, preferring the dedicated CPT over legacy Pages.
+    $complete = true;
     $active_pages = ll_tools_get_quiz_page_ids_for_category(
         (int) $term->term_id,
         ['publish', 'draft', 'pending', 'private'],
-        true
+        true,
+        $complete
     );
+    if (!$complete) { return ll_tools_quiz_page_sync_error(); }
 
     // Separately find trashed generated records.
-    $trashed_pages = ll_tools_get_quiz_page_ids_for_category((int) $term->term_id, 'trash', true);
+    $trashed_pages = ll_tools_get_quiz_page_ids_for_category((int) $term->term_id, 'trash', true, $complete);
+    if (!$complete) { return ll_tools_quiz_page_sync_error(); }
 
     $post_id = 0;
-    $title   = ll_tools_get_quiz_title_for_term($term);
+    $title   = ll_tools_get_quiz_title_for_term($term, false, false);
     $content = ll_tools_build_quiz_page_content($term);
 
     // If we have active (non-trashed) pages, use the first one
@@ -1172,42 +1214,46 @@ function ll_tools_get_or_create_quiz_page_for_category($term_id) {
                     ll_tools_prepare_quiz_page_post_update($post_id, $child_slug, 'publish')
                 );
             }
-            wp_update_post($update);
-            update_post_meta($post_id, LL_TOOLS_QUIZ_PAGE_CATEGORY_META, (string) $term->term_id);
+            $updated = wp_update_post($update, true);
+            if (is_wp_error($updated)) { return $updated; }
+            if (!$updated) { return ll_tools_quiz_page_sync_error(); }
+            if (!ll_tools_quiz_page_store_category_meta($post_id, (int) $term->term_id)) { return ll_tools_quiz_page_sync_error(); }
 
             if ($needs_post_type) {
                 ll_tools_mark_quiz_page_rewrite_flush_needed();
             }
-        }
+        } else { return ll_tools_quiz_page_sync_error(); }
 
         // Trash any duplicate active pages
         foreach (array_slice($active_pages, 1) as $duplicate_id) {
-            wp_trash_post((int) $duplicate_id);
+            if (!wp_trash_post((int) $duplicate_id)) { return ll_tools_quiz_page_sync_error(); }
         }
 
         // Permanently delete any trashed duplicates
         foreach ($trashed_pages as $trash_id) {
-            wp_delete_post((int) $trash_id, true);
+            if (!wp_delete_post((int) $trash_id, true)) { return ll_tools_quiz_page_sync_error(); }
         }
 
     } elseif (!empty($trashed_pages)) {
         // No active pages, but we have trashed ones - restore the first one
         $post_id = (int) $trashed_pages[0];
-        wp_untrash_post($post_id);
+        if (!wp_untrash_post($post_id)) { return ll_tools_quiz_page_sync_error(); }
 
         // Update it
-        wp_update_post([
+        $updated = wp_update_post([
             'ID'           => $post_id,
             'post_title'   => $title,
             'post_content' => $content,
             'post_status'  => 'publish',
-        ] + ll_tools_prepare_quiz_page_post_update($post_id, $child_slug, 'publish'));
-        update_post_meta($post_id, LL_TOOLS_QUIZ_PAGE_CATEGORY_META, (string) $term->term_id);
+        ] + ll_tools_prepare_quiz_page_post_update($post_id, $child_slug, 'publish'), true);
+        if (is_wp_error($updated)) { return $updated; }
+        if (!$updated) { return ll_tools_quiz_page_sync_error(); }
+        if (!ll_tools_quiz_page_store_category_meta($post_id, (int) $term->term_id)) { return ll_tools_quiz_page_sync_error(); }
         ll_tools_mark_quiz_page_rewrite_flush_needed();
 
         // Permanently delete any other trashed duplicates
         foreach (array_slice($trashed_pages, 1) as $trash_id) {
-            wp_delete_post((int) $trash_id, true);
+            if (!wp_delete_post((int) $trash_id, true)) { return ll_tools_quiz_page_sync_error(); }
         }
 
     } else {
@@ -1225,7 +1271,19 @@ function ll_tools_get_or_create_quiz_page_for_category($term_id) {
         ];
         $post_id = wp_insert_post($postarr, true);
         if (is_wp_error($post_id)) return $post_id;
-        update_post_meta($post_id, LL_TOOLS_QUIZ_PAGE_CATEGORY_META, (string) $term->term_id);
+        if (!$post_id) { return ll_tools_quiz_page_sync_error(); }
+        if (!ll_tools_quiz_page_store_category_meta($post_id, (int) $term->term_id)) {
+            // Only this call's new post is disposable. Without identity meta,
+            // a retry cannot find it and would create another orphan page.
+            $error = ll_tools_quiz_page_sync_error();
+            $deleted = wp_delete_post((int) $post_id, true);
+            $wpdb->last_error = '';
+            $remaining = $wpdb->get_var($wpdb->prepare("SELECT ID FROM {$wpdb->posts} WHERE ID = %d", $post_id));
+            if (!$deleted || $remaining !== null || $wpdb->last_error !== '') {
+                $error->add_data(['cleanup_failed' => true, 'created_post_id' => (int) $post_id]);
+            }
+            return $error;
+        }
     }
 
     return $post_id;
@@ -1344,6 +1402,7 @@ function ll_tools_queue_quiz_page_sync(bool $delete_orphans = false, bool $resta
     }
 
     $state = [
+        'generation' => wp_generate_uuid4(),
         'status' => 'queued',
         'phase' => 'cleanup',
         'cursor' => 0,
@@ -1368,58 +1427,142 @@ function ll_tools_quiz_page_sync_batch_size(): int {
 function ll_tools_run_quiz_page_sync_batch(): array {
     global $wpdb;
 
-    if (get_transient(LL_TOOLS_QUIZ_PAGE_SYNC_LOCK)) {
+    $lease = ll_tools_mutation_job_acquire('page_reconciliation', LL_TOOLS_QUIZ_PAGE_SYNC_STATE_OPTION);
+    if (is_wp_error($lease)) {
+        ll_tools_schedule_quiz_page_sync_event(60);
         return ll_tools_get_quiz_page_sync_state();
     }
-    set_transient(LL_TOOLS_QUIZ_PAGE_SYNC_LOCK, 1, 5 * MINUTE_IN_SECONDS);
-    $state = ll_tools_get_quiz_page_sync_state();
-    if (!in_array((string) ($state['status'] ?? ''), ['queued', 'running'], true)) {
-        $state = ll_tools_queue_quiz_page_sync(false, true);
-    }
-    $state['status'] = 'running';
-    $state['message'] = '';
-    $batch_size = ll_tools_quiz_page_sync_batch_size();
-
     try {
-        for ($phase_pass = 0; $phase_pass < 2; $phase_pass++) {
-            if ((string) ($state['phase'] ?? '') === 'cleanup') {
+        $state = ll_tools_mutation_job_read_option(LL_TOOLS_QUIZ_PAGE_SYNC_STATE_OPTION);
+        if (is_wp_error($state)) { ll_tools_schedule_quiz_page_sync_event(60); return []; }
+        if (!is_array($state) || !in_array((string) ($state['status'] ?? ''), ['queued', 'running'], true)) {
+            ll_tools_queue_quiz_page_sync(false, true);
+            $state = ll_tools_mutation_job_read_option(LL_TOOLS_QUIZ_PAGE_SYNC_STATE_OPTION);
+            if (!is_array($state) || !in_array((string) ($state['status'] ?? ''), ['queued', 'running'], true)) {
+                ll_tools_schedule_quiz_page_sync_event(60);
+                return is_array($state) ? $state : [];
+            }
+        }
+        $before = $state;
+        $state['status'] = 'running';
+        $state['message'] = '';
+
+        try {
+            $batch_size = ll_tools_quiz_page_sync_batch_size();
+            for ($phase_pass = 0; $phase_pass < 2; $phase_pass++) {
+                if ((string) ($state['phase'] ?? '') === 'cleanup') {
+                    $wpdb->last_error = '';
+                    $page_ids = array_values(array_filter(array_map('intval', (array) $wpdb->get_col($wpdb->prepare(
+                        "SELECT DISTINCT p.ID
+                         FROM {$wpdb->posts} p
+                         INNER JOIN {$wpdb->postmeta} pm
+                            ON pm.post_id = p.ID
+                           AND pm.meta_key = %s
+                         WHERE p.post_type IN ('ll_quiz_page', 'page')
+                           AND p.post_status IN ('publish', 'draft', 'pending', 'private')
+                           AND p.ID > %d
+                         ORDER BY p.ID ASC
+                         LIMIT %d",
+                        LL_TOOLS_QUIZ_PAGE_CATEGORY_META,
+                        (int) ($state['cursor'] ?? 0),
+                        $batch_size + 1
+                    )))));
+                    if ($wpdb->last_error !== '') {
+                        $state['status'] = 'queued';
+                        $state['message'] = __('Quiz page cleanup will retry after a temporary database error.', 'll-tools-text-domain');
+                        break;
+                    }
+                    $has_more = count($page_ids) > $batch_size;
+                    $batch_ids = array_slice($page_ids, 0, $batch_size);
+                    $batch_incomplete = false;
+                    $processed_in_batch = 0;
+                    foreach ($batch_ids as $page_id) {
+                        $wpdb->last_error = '';
+                        $term_id = (int) get_post_meta($page_id, LL_TOOLS_QUIZ_PAGE_CATEGORY_META, true);
+                        if ($wpdb->last_error !== '') {
+                            wp_cache_delete($page_id, 'post_meta');
+                            $batch_incomplete = true;
+                            break;
+                        }
+                        $term = $term_id > 0 ? get_term($term_id, 'word-category') : null;
+                        if ($wpdb->last_error !== '' || is_wp_error($term)) {
+                            $batch_incomplete = true;
+                            break;
+                        }
+                        if (!($term instanceof WP_Term)) {
+                            if (!empty($state['delete_orphans'])) {
+                                if (!wp_delete_post($page_id, true)) { $batch_incomplete = true; break; }
+                                $state['orphans_deleted']++;
+                            }
+                            $state['cursor'] = $page_id;
+                            $processed_in_batch++;
+                            continue;
+                        }
+                        $eligibility_complete = true;
+                        $can_generate = function_exists('ll_can_category_generate_quiz')
+                            && ll_can_category_generate_quiz(
+                                $term,
+                                LL_TOOLS_MIN_WORDS_PER_QUIZ,
+                                [],
+                                $eligibility_complete
+                            );
+                        if (!$eligibility_complete) {
+                            $batch_incomplete = true;
+                            break;
+                        }
+                        if (!$can_generate) {
+                            if (!wp_trash_post($page_id)) { $batch_incomplete = true; break; }
+                            $state['removed']++;
+                        }
+                        $state['cursor'] = $page_id;
+                        $processed_in_batch++;
+                    }
+                    $state['cleanup_processed'] += $processed_in_batch;
+                    if ($batch_incomplete) {
+                        $state['status'] = 'queued';
+                        $state['message'] = __('Quiz page cleanup paused because category eligibility was incomplete.', 'll-tools-text-domain');
+                        break;
+                    }
+                    if ($has_more) {
+                        $state['status'] = 'queued';
+                        break;
+                    }
+                    $state['phase'] = 'sync';
+                    $state['cursor'] = 0;
+                    continue;
+                }
+
                 $wpdb->last_error = '';
-                $page_ids = array_values(array_filter(array_map('intval', (array) $wpdb->get_col($wpdb->prepare(
-                    "SELECT DISTINCT p.ID
-                     FROM {$wpdb->posts} p
-                     INNER JOIN {$wpdb->postmeta} pm
-                        ON pm.post_id = p.ID
-                       AND pm.meta_key = %s
-                     WHERE p.post_type IN ('ll_quiz_page', 'page')
-                       AND p.post_status IN ('publish', 'draft', 'pending', 'private')
-                       AND p.ID > %d
-                     ORDER BY p.ID ASC
+                $term_ids = array_values(array_filter(array_map('intval', (array) $wpdb->get_col($wpdb->prepare(
+                    "SELECT t.term_id
+                     FROM {$wpdb->terms} t
+                     INNER JOIN {$wpdb->term_taxonomy} tt
+                        ON tt.term_id = t.term_id
+                       AND tt.taxonomy = 'word-category'
+                     WHERE t.term_id > %d
+                     ORDER BY t.term_id ASC
                      LIMIT %d",
-                    LL_TOOLS_QUIZ_PAGE_CATEGORY_META,
                     (int) ($state['cursor'] ?? 0),
                     $batch_size + 1
                 )))));
                 if ($wpdb->last_error !== '') {
                     $state['status'] = 'queued';
-                    $state['message'] = __('Quiz page cleanup will retry after a temporary database error.', 'll-tools-text-domain');
+                    $state['message'] = __('Quiz page synchronization will retry after a temporary database error.', 'll-tools-text-domain');
                     break;
                 }
-                $has_more = count($page_ids) > $batch_size;
-                $batch_ids = array_slice($page_ids, 0, $batch_size);
+                $has_more = count($term_ids) > $batch_size;
+                $batch_ids = array_slice($term_ids, 0, $batch_size);
                 $batch_incomplete = false;
                 $processed_in_batch = 0;
-                foreach ($batch_ids as $page_id) {
-                    $term_id = (int) get_post_meta($page_id, LL_TOOLS_QUIZ_PAGE_CATEGORY_META, true);
-                    $term = $term_id > 0 ? get_term($term_id, 'word-category') : null;
-                    if (is_wp_error($term)) {
+                foreach ($batch_ids as $term_id) {
+                    $wpdb->last_error = '';
+                    $term = get_term($term_id, 'word-category');
+                    if ($wpdb->last_error !== '' || is_wp_error($term)) {
                         $batch_incomplete = true;
                         break;
                     }
                     if (!($term instanceof WP_Term)) {
-                        if (!empty($state['delete_orphans']) && wp_delete_post($page_id, true)) {
-                            $state['orphans_deleted']++;
-                        }
-                        $state['cursor'] = $page_id;
+                        $state['cursor'] = $term_id;
                         $processed_in_batch++;
                         continue;
                     }
@@ -1435,110 +1578,56 @@ function ll_tools_run_quiz_page_sync_batch(): array {
                         $batch_incomplete = true;
                         break;
                     }
-                    if (!$can_generate && wp_trash_post($page_id)) {
-                        $state['removed']++;
+                    if ($can_generate) {
+                        $result = ll_tools_get_or_create_quiz_page_for_category($term_id);
+                        if (is_wp_error($result) || !$result) { $batch_incomplete = true; break; }
+                        $state['synced']++;
                     }
-                    $state['cursor'] = $page_id;
+                    $state['cursor'] = $term_id;
                     $processed_in_batch++;
                 }
-                $state['cleanup_processed'] += $processed_in_batch;
+                $state['categories_processed'] += $processed_in_batch;
                 if ($batch_incomplete) {
                     $state['status'] = 'queued';
-                    $state['message'] = __('Quiz page cleanup paused because category eligibility was incomplete.', 'll-tools-text-domain');
+                    $state['message'] = __('Quiz page synchronization paused because category eligibility was incomplete.', 'll-tools-text-domain');
                     break;
                 }
                 if ($has_more) {
                     $state['status'] = 'queued';
-                    break;
+                } else {
+                    $state['status'] = 'completed';
+                    $state['completed_at'] = time();
                 }
-                $state['phase'] = 'sync';
-                $state['cursor'] = 0;
-                continue;
-            }
-
-            $wpdb->last_error = '';
-            $term_ids = array_values(array_filter(array_map('intval', (array) $wpdb->get_col($wpdb->prepare(
-                "SELECT t.term_id
-                 FROM {$wpdb->terms} t
-                 INNER JOIN {$wpdb->term_taxonomy} tt
-                    ON tt.term_id = t.term_id
-                   AND tt.taxonomy = 'word-category'
-                 WHERE t.term_id > %d
-                 ORDER BY t.term_id ASC
-                 LIMIT %d",
-                (int) ($state['cursor'] ?? 0),
-                $batch_size + 1
-            )))));
-            if ($wpdb->last_error !== '') {
-                $state['status'] = 'queued';
-                $state['message'] = __('Quiz page synchronization will retry after a temporary database error.', 'll-tools-text-domain');
                 break;
             }
-            $has_more = count($term_ids) > $batch_size;
-            $batch_ids = array_slice($term_ids, 0, $batch_size);
-            $batch_incomplete = false;
-            $processed_in_batch = 0;
-            foreach ($batch_ids as $term_id) {
-                $term = get_term($term_id, 'word-category');
-                if (is_wp_error($term)) {
-                    $batch_incomplete = true;
-                    break;
-                }
-                if (!($term instanceof WP_Term)) {
-                    $state['cursor'] = $term_id;
-                    $processed_in_batch++;
-                    continue;
-                }
-                $eligibility_complete = true;
-                $can_generate = function_exists('ll_can_category_generate_quiz')
-                    && ll_can_category_generate_quiz(
-                        $term,
-                        LL_TOOLS_MIN_WORDS_PER_QUIZ,
-                        [],
-                        $eligibility_complete
-                    );
-                if (!$eligibility_complete) {
-                    $batch_incomplete = true;
-                    break;
-                }
-                if ($can_generate) {
-                    $result = ll_tools_get_or_create_quiz_page_for_category($term_id);
-                    if (!is_wp_error($result)) {
-                        $state['synced']++;
-                    }
-                }
-                $state['cursor'] = $term_id;
-                $processed_in_batch++;
-            }
-            $state['categories_processed'] += $processed_in_batch;
-            if ($batch_incomplete) {
-                $state['status'] = 'queued';
-                $state['message'] = __('Quiz page synchronization paused because category eligibility was incomplete.', 'll-tools-text-domain');
-                break;
-            }
-            if ($has_more) {
-                $state['status'] = 'queued';
-            } else {
-                $state['status'] = 'completed';
-                $state['completed_at'] = time();
-                update_option('ll_tools_quiz_page_sync_last', time(), false);
-                wp_clear_scheduled_hook(LL_TOOLS_QUIZ_PAGE_SYNC_EVENT);
-            }
-            break;
+        } catch (Throwable $error) {
+            $state['status'] = 'failed';
+            $state['completed_at'] = time();
+            $state['message'] = sanitize_text_field($error->getMessage());
         }
-    } catch (Throwable $error) {
-        $state['status'] = 'failed';
-        $state['completed_at'] = time();
-        $state['message'] = sanitize_text_field($error->getMessage());
-    } finally {
-        delete_transient(LL_TOOLS_QUIZ_PAGE_SYNC_LOCK);
-    }
 
-    update_option(LL_TOOLS_QUIZ_PAGE_SYNC_STATE_OPTION, $state, false);
-    if ($state['status'] === 'queued' && !wp_next_scheduled(LL_TOOLS_QUIZ_PAGE_SYNC_EVENT)) {
-        wp_schedule_single_event(time() + 1, LL_TOOLS_QUIZ_PAGE_SYNC_EVENT);
-    }
-    return $state;
+        $saved = ll_tools_mutation_job_write_option(LL_TOOLS_QUIZ_PAGE_SYNC_STATE_OPTION, $state, $lease, $before);
+        $current = ll_tools_mutation_job_read_option(LL_TOOLS_QUIZ_PAGE_SYNC_STATE_OPTION);
+        if (is_wp_error($saved) || $current !== $state) {
+            ll_tools_schedule_quiz_page_sync_event(60);
+            return is_array($current) ? $current : [];
+        }
+        if ($state['status'] === 'completed') {
+            update_option('ll_tools_quiz_page_sync_last', time(), false);
+            wp_clear_scheduled_hook(LL_TOOLS_QUIZ_PAGE_SYNC_EVENT);
+            // Completion hooks can queue another generation, even on this
+            // connection. Restore its event if completion just removed it.
+            $current = ll_tools_mutation_job_read_option(LL_TOOLS_QUIZ_PAGE_SYNC_STATE_OPTION);
+            if ($current !== $state) {
+                ll_tools_schedule_quiz_page_sync_event(60);
+                return is_array($current) ? $current : [];
+            }
+        }
+        if ($state['status'] === 'queued' && !wp_next_scheduled(LL_TOOLS_QUIZ_PAGE_SYNC_EVENT)) {
+            wp_schedule_single_event(time() + 1, LL_TOOLS_QUIZ_PAGE_SYNC_EVENT);
+        }
+        return $state;
+    } finally { ll_tools_mutation_job_release($lease); }
 }
 
 /** Queue and advance one bounded maintenance step. */
@@ -1962,13 +2051,27 @@ function ll_tools_bump_word_audio_parent_category_cache(int $audio_post_id, bool
         // The content helper resolves direct, prompt-card, and specific-wrong
         // references in one pass. Pre-collecting categories here duplicated the
         // expensive reverse-scope discovery for every audio mutation.
-        return ll_tools_bump_content_post_quiz_cache($parent_word_id, [], [], true, $schedule_final);
+        $category_ids = ll_tools_bump_content_post_quiz_cache($parent_word_id, [], [], true, $schedule_final);
+        do_action(
+            'll_tools_word_audio_parent_category_cache_bumped',
+            $category_ids,
+            $audio_post_id,
+            $parent_word_id
+        );
+        return $category_ids;
     }
 
     $term_ids = ll_tools_get_word_audio_parent_category_ids($audio_post_id);
     if (!empty($term_ids)) {
         ll_tools_bump_category_cache_version($term_ids);
     }
+
+    do_action(
+        'll_tools_word_audio_parent_category_cache_bumped',
+        $term_ids,
+        $audio_post_id,
+        0
+    );
 
     return $term_ids;
 }
@@ -1997,16 +2100,19 @@ function ll_tools_sync_cache_before_word_audio_parent_change($post_id, $data): v
 }
 add_action('pre_post_update', 'll_tools_sync_cache_before_word_audio_parent_change', 10, 2);
 
-function ll_tools_sync_cache_on_word_audio_file_meta_change($meta_id, $object_id, $meta_key, $_meta_value = null): void {
-    if ((string) $meta_key !== 'audio_file_path') {
+function ll_tools_sync_cache_on_word_audio_quiz_meta_change($meta_id, $object_id, $meta_key, $_meta_value = null): void {
+    if (!in_array($meta_key, [
+        'audio_file_path', '_ll_quiz_blocked_option_word_ids', 'recording_type', 'recording_text', 'recording_ipa',
+        'll_auto_transcription_review_fields', 'll_auto_transcription_needs_review',
+    ], true)) {
         return;
     }
 
     ll_tools_bump_word_audio_parent_category_cache((int) $object_id);
 }
-add_action('added_post_meta', 'll_tools_sync_cache_on_word_audio_file_meta_change', 10, 4);
-add_action('updated_post_meta', 'll_tools_sync_cache_on_word_audio_file_meta_change', 10, 4);
-add_action('deleted_post_meta', 'll_tools_sync_cache_on_word_audio_file_meta_change', 10, 4);
+add_action('added_post_meta', 'll_tools_sync_cache_on_word_audio_quiz_meta_change', 10, 4);
+add_action('updated_post_meta', 'll_tools_sync_cache_on_word_audio_quiz_meta_change', 10, 4);
+add_action('deleted_post_meta', 'll_tools_sync_cache_on_word_audio_quiz_meta_change', 10, 4);
 
 function ll_tools_sync_cache_on_word_audio_status_change($new_status, $old_status, $post): void {
     if (!$post || $post->post_type !== 'word_audio' || (string) $new_status === (string) $old_status) {
@@ -2059,6 +2165,7 @@ function ll_qp_enqueue_popup_assets(): void {
             'loadErrorLabel' => __('The quiz could not be loaded.', 'll-tools-text-domain'),
             'loadTimeoutLabel' => __('The quiz is taking too long to load.', 'll-tools-text-domain'),
             'retryLabel' => __('Retry', 'll-tools-text-domain'),
+            'reloadLabel' => __('Reload', 'll-tools-text-domain'),
             'openDirectLabel' => __('Open quiz in a new tab', 'll-tools-text-domain'),
         ],
     ]);

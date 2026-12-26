@@ -6,6 +6,7 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        ll_tools_dictionary_browser_clear_query_error();
 
         if (function_exists('ll_tools_reset_dictionary_static_cache_purge_once_state')) {
             ll_tools_reset_dictionary_static_cache_purge_once_state();
@@ -64,6 +65,7 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
             }
         }
         unset($GLOBALS['ll_tools_dictionary_ajax_cache_build_leases']);
+        unset($GLOBALS['ll_tools_dictionary_html_admitted']);
         if (function_exists('ll_tools_dictionary_import_clear_active_job_id')) {
             ll_tools_dictionary_import_clear_active_job_id();
         }
@@ -135,6 +137,7 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
             ll_tools_cloudflare_static_cache_reset_purge_once_state();
         }
         parent::tearDown();
+        ll_tools_dictionary_browser_clear_query_error();
     }
 
     public function test_dictionary_shortcode_defaults_to_unscoped_page_configuration(): void
@@ -578,9 +581,127 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
             });
 
             $this->assertSame(home_url('/?ll_dictionary_entry=' . rawurlencode((string) $entry_id)), $redirect);
+
+            $reject_redirect = static function (string $location): string {
+                throw new RuntimeException('Auth request redirected to: ' . $location);
+            };
+            add_filter('wp_redirect', $reject_redirect);
+            try {
+                foreach ([
+                    ['ll_tools_auth' => 'login'],
+                    ['ll_tools_auth' => 'register'],
+                    ['ll_tools_auth_feedback' => 'examplefeedback'],
+                ] as $auth_args) {
+                    $_GET = $auth_args;
+                    $_REQUEST = $auth_args;
+                    $_SERVER['REQUEST_URI'] = '/?' . http_build_query($auth_args);
+                    ll_tools_dictionary_static_cache_maybe_redirect_canonical_request();
+                    ll_tools_serve_dictionary_static_cache();
+                    $this->assertArrayNotHasKey('ll_tools_dictionary_static_cache_request', $GLOBALS);
+                }
+            } finally {
+                remove_filter('wp_redirect', $reject_redirect);
+            }
         } finally {
             update_option('show_on_front', $previous_show_on_front);
             update_option('page_on_front', $previous_page_on_front);
+        }
+    }
+
+    public function test_distinct_free_text_searches_share_budget_and_never_capture_html_on_dictionary_front_page(): void
+    {
+        $page_id = self::factory()->post->create([
+            'post_type' => 'page', 'post_status' => 'publish', 'post_content' => '[ll_dictionary]',
+        ]);
+        $old_show_on_front = get_option('show_on_front');
+        $old_page_on_front = get_option('page_on_front');
+        $old_ip = $_SERVER['REMOTE_ADDR'] ?? null;
+        $ip = '203.0.113.81';
+        $config = static fn(): array => ['window' => 3600, 'ip_limit' => 1, 'site_limit' => 0];
+        $die = static fn() => static function ($message, $title, $args): void {
+            throw new RuntimeException('response-' . (int) $args['response']);
+        };
+        add_filter('ll_tools_dictionary_static_search_throttle', $config);
+        add_filter('wp_die_handler', $die, PHP_INT_MAX);
+        try {
+            update_option('show_on_front', 'page');
+            update_option('page_on_front', $page_id);
+            wp_set_current_user(0);
+            $this->go_to(home_url('/'));
+            $_SERVER['REQUEST_METHOD'] = 'GET';
+            $_SERVER['REMOTE_ADDR'] = $ip;
+            $this->assertTrue(is_front_page());
+
+            $_GET = ['ll_dictionary_q' => 'first query'];
+            $_SERVER['REQUEST_URI'] = '/?ll_dictionary_q=first+query';
+            ll_tools_serve_dictionary_static_cache();
+            $this->assertArrayNotHasKey('ll_tools_dictionary_static_cache_request', $GLOBALS);
+            $first_key = ll_tools_dictionary_static_cache_key();
+            $this->assertFileDoesNotExist(ll_tools_dictionary_static_cache_file_path($first_key));
+
+            $_GET = ['ll_dictionary_q' => 'different query', 'll_dictionary_entry' => '999999999', 'll_tools_auth' => 'login'];
+            $_SERVER['REQUEST_URI'] = '/?' . http_build_query($_GET);
+            $this->assertNotSame($first_key, ll_tools_dictionary_static_cache_key());
+            try {
+                ll_tools_serve_dictionary_static_cache();
+                $this->fail('Distinct queries must share a bounded render budget.');
+            } catch (RuntimeException $error) {
+                $this->assertSame('response-429', $error->getMessage());
+            }
+            $this->assertArrayNotHasKey('ll_tools_dictionary_static_cache_request', $GLOBALS);
+
+            $_GET = ['ll_dictionary_letter' => 'A'];
+            $_SERVER['REQUEST_URI'] = '/?ll_dictionary_letter=A';
+            ll_tools_serve_dictionary_static_cache();
+            $this->assertArrayNotHasKey('ll_tools_dictionary_static_cache_request', $GLOBALS);
+        } finally {
+            remove_filter('ll_tools_dictionary_static_search_throttle', $config);
+            remove_filter('wp_die_handler', $die, PHP_INT_MAX);
+            ll_tools_public_ajax_reset_counter('ll_dict_static_search_ip_', $ip);
+            update_option('show_on_front', $old_show_on_front);
+            update_option('page_on_front', $old_page_on_front);
+            if ($old_ip === null) {
+                unset($_SERVER['REMOTE_ADDR']);
+            } else {
+                $_SERVER['REMOTE_ADDR'] = $old_ip;
+            }
+            $_GET = [];
+        }
+    }
+
+    public function test_cold_dictionary_cache_lock_loser_defers_without_releasing_the_owner(): void
+    {
+        $page_id = self::factory()->post->create([
+            'post_type' => 'page', 'post_status' => 'publish', 'post_content' => '[ll_dictionary]',
+        ]);
+        wp_set_current_user(0);
+        $this->go_to((string) get_permalink($page_id));
+        // Simulate a competing request for a cacheable permalink.
+        $key = $this->prepare_dictionary_html_request(['ll_dictionary_letter' => 'A']);
+        $lock = ll_tools_dictionary_static_cache_rebuild_lock_option($key);
+        $this->assertFileDoesNotExist(ll_tools_dictionary_static_cache_file_path($key));
+        $this->assertTrue(ll_tools_dictionary_static_cache_acquire_rebuild_lock($key));
+        $expiry = get_option($lock);
+        $disable_wait = static fn(): int => 0;
+        $die = static fn() => static function ($message, $title, $args): void {
+            throw new RuntimeException('response-' . (int) $args['response']);
+        };
+        add_filter('ll_tools_dictionary_static_cache_wait_ms', $disable_wait);
+        add_filter('wp_die_handler', $die, PHP_INT_MAX);
+        try {
+            try {
+                ll_tools_serve_dictionary_static_cache();
+                $this->fail('A cold lock loser must not start another origin render.');
+            } catch (RuntimeException $error) {
+                $this->assertSame('response-503', $error->getMessage());
+            }
+            $this->assertSame($expiry, get_option($lock));
+            $this->assertArrayNotHasKey('ll_tools_dictionary_static_cache_request', $GLOBALS);
+        } finally {
+            ll_tools_dictionary_static_cache_release_rebuild_lock($key);
+            remove_filter('ll_tools_dictionary_static_cache_wait_ms', $disable_wait);
+            remove_filter('wp_die_handler', $die, PHP_INT_MAX);
+            $_GET = [];
         }
     }
 
@@ -790,6 +911,213 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_cold_dictionary_search_capacity_is_shared_across_peers_without_creating_html(): void
+    {
+        $old_server = $_SERVER;
+        $old_get = $_GET;
+        $site_limit = static fn(): int => 1;
+        $die = static fn() => static function ($message, $title, $args): void {
+            throw new RuntimeException('response-' . (int) $args['response']);
+        };
+        $page_id = self::factory()->post->create([
+            'post_type' => 'page', 'post_status' => 'publish', 'post_content' => '[ll_dictionary]',
+        ]);
+        $url = (string) get_permalink($page_id);
+        $first_peer = '203.0.113.207';
+        $second_peer = '203.0.113.208';
+        add_filter('ll_tools_dictionary_html_search_site_limit', $site_limit);
+        add_filter('wp_die_handler', $die, PHP_INT_MAX);
+        ll_tools_public_ajax_reset_counter('ll_dict_live_search_rl_', 'html-search-site');
+        ll_tools_dictionary_live_search_reset_rate_limit($first_peer);
+        ll_tools_dictionary_live_search_reset_rate_limit($second_peer);
+        try {
+            wp_set_current_user(0);
+            $this->go_to($url);
+            $_SERVER['REQUEST_METHOD'] = 'GET';
+            $_SERVER['REMOTE_ADDR'] = $first_peer;
+            $_GET = ['ll_dictionary_q' => 'cold search one'];
+            $_SERVER['REQUEST_URI'] = wp_make_link_relative(ll_tools_dictionary_static_cache_canonical_url(
+                ll_tools_dictionary_static_cache_request_identity(), $_GET
+            ));
+            ll_tools_serve_dictionary_static_cache();
+            $this->assertEmpty($GLOBALS['ll_tools_dictionary_static_cache_request'] ?? []);
+
+            $_SERVER['REMOTE_ADDR'] = $second_peer;
+            $_GET['ll_dictionary_q'] = 'cold search two';
+            $_SERVER['REQUEST_URI'] = wp_make_link_relative(ll_tools_dictionary_static_cache_canonical_url(
+                ll_tools_dictionary_static_cache_request_identity(), $_GET
+            ));
+            try {
+                ll_tools_serve_dictionary_static_cache();
+                $this->fail('Expected a retryable site limit for a second search.');
+            } catch (RuntimeException $error) {
+                $this->assertSame('response-429', $error->getMessage());
+            }
+            $status = ll_tools_public_ajax_counter_status(
+                'll_dict_live_search_rl_', $second_peer, ll_tools_dictionary_live_search_rate_limit_max_requests(),
+                ll_tools_dictionary_live_search_rate_limit_window()
+            );
+            $this->assertSame(0, $status['count'], 'Site refusal refunds the peer reservation.');
+        } finally {
+            ll_tools_public_ajax_reset_counter('ll_dict_live_search_rl_', 'html-search-site');
+            ll_tools_dictionary_live_search_reset_rate_limit($first_peer);
+            ll_tools_dictionary_live_search_reset_rate_limit($second_peer);
+            remove_filter('wp_die_handler', $die, PHP_INT_MAX);
+            remove_filter('ll_tools_dictionary_html_search_site_limit', $site_limit);
+            $_SERVER = $old_server;
+            $_GET = $old_get;
+        }
+    }
+
+    private function prepare_dictionary_html_request(array $args, string $method = 'GET'): string
+    {
+        $_GET = $args;
+        $_SERVER['REQUEST_METHOD'] = $method;
+        $identity = ll_tools_dictionary_static_cache_request_identity();
+        $this->assertNotNull($identity);
+        $_SERVER['REQUEST_URI'] = wp_make_link_relative(ll_tools_dictionary_static_cache_canonical_url($identity, $args));
+        $key = ll_tools_dictionary_static_cache_key($identity, $args);
+        $this->assertNotSame('', $key);
+        @unlink(ll_tools_dictionary_static_cache_file_path($key));
+        return $key;
+    }
+
+    public function test_dictionary_static_cache_only_publishes_visible_entries_and_populated_alphabet_pages(): void
+    {
+        $old_server = $_SERVER;
+        $level = ob_get_level();
+        $page_id = self::factory()->post->create([
+            'post_type' => 'page', 'post_status' => 'publish', 'post_content' => '[ll_dictionary]',
+        ]);
+        $visible = self::factory()->post->create([
+            'post_type' => 'll_dictionary_entry', 'post_status' => 'publish', 'post_title' => 'Admitted',
+            'post_content' => 'Allowed dictionary entry',
+        ]);
+        ll_tools_dictionary_refresh_entry_search_meta($visible);
+        $private_scope = self::factory()->term->create(['taxonomy' => 'wordset']);
+        update_term_meta($private_scope, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
+        $hidden = self::factory()->post->create([
+            'post_type' => 'll_dictionary_entry', 'post_status' => 'publish', 'post_title' => 'Hidden',
+        ]);
+        update_post_meta($hidden, LL_TOOLS_DICTIONARY_ENTRY_WORDSET_META_KEY, $private_scope);
+        ll_tools_refresh_dictionary_entry_wordset_scope_meta($hidden);
+        ll_tools_dictionary_refresh_entry_search_meta($hidden);
+        $peer = '203.0.113.209';
+        $files = [];
+        try {
+            wp_set_current_user(0);
+            $this->go_to((string) get_permalink($page_id));
+            $_SERVER['REMOTE_ADDR'] = $peer;
+            $this->assertFalse(ll_tools_dictionary_static_cache_can_capture(['page_id' => $page_id, 'path' => '/other'], []));
+            foreach ([
+                [[], 'GET', true, true],
+                [['ll_dictionary_entry' => (string) $visible], 'HEAD', true, true],
+                [['ll_dictionary_letter' => 'A'], 'GET', true, true],
+                [['ll_dictionary_entry' => (string) $hidden], 'GET', true, false],
+                [['ll_dictionary_letter' => 'Q'], 'GET', true, false],
+                [['ll_dictionary_letter' => 'A', 'll_dictionary_page' => '25'], 'GET', true, false],
+                [['ll_dictionary_entry' => (string) $visible, 'll_dictionary_source' => 'invented'], 'GET', false, false],
+                [['ll_dictionary_dialect' => 'invented'], 'GET', false, false],
+                [['ll_dictionary_pos' => 'invented'], 'GET', false, false],
+                [['ll_dictionary_source' => 'invented'], 'GET', false, false],
+            ] as [$args, $method, $captures, $publishes]) {
+                $key = $this->prepare_dictionary_html_request($args, $method);
+                $files[] = $file = ll_tools_dictionary_static_cache_file_path($key);
+                $label = $method . ' ' . wp_json_encode($args);
+                ll_tools_serve_dictionary_static_cache();
+                $this->assertSame($captures, !empty($GLOBALS['ll_tools_dictionary_static_cache_request']['active']), $label);
+                if ($captures) {
+                    echo '<!doctype html><html><body>' . ll_tools_dictionary_shortcode() . '</body></html>';
+                    ll_tools_store_dictionary_static_cache();
+                    if ($method === 'HEAD') {
+                        $this->assertSame('', ob_get_contents());
+                    }
+                    ob_end_clean();
+                    unset($GLOBALS['ll_tools_dictionary_static_cache_request']);
+                }
+                $this->assertSame($publishes, is_file($file), $label);
+                $this->assertSame('', ll_tools_dictionary_static_cache_get_rebuild_lease_value($key), $label);
+            }
+        } finally {
+            while (ob_get_level() > $level) {
+                ob_end_clean();
+            }
+            unset($GLOBALS['ll_tools_dictionary_static_cache_request']);
+            foreach ($files as $file) {
+                @unlink($file);
+            }
+            ll_tools_public_ajax_reset_counter('ll_dict_live_search_rl_', 'html-browse-site');
+            ll_tools_public_ajax_reset_counter('ll_dict_live_search_rl_', 'html-browse-peer:' . $peer);
+            $_SERVER = $old_server;
+        }
+    }
+
+    public function test_dictionary_cold_waiter_preserves_owner_and_browse_budget_covers_templates_and_cold_keys(): void
+    {
+        $old_server = $_SERVER;
+        $level = ob_get_level();
+        $site_limit = static fn(): int => 1;
+        $die = static fn() => static function ($message, $title, $args): void {
+            throw new RuntimeException('response-' . (int) $args['response']);
+        };
+        $page_id = self::factory()->post->create([
+            'post_type' => 'page', 'post_status' => 'publish', 'post_content' => '[ll_dictionary]',
+        ]);
+        $peers = ['203.0.113.210', '203.0.113.211'];
+        add_filter('ll_tools_dictionary_html_browse_site_limit', $site_limit);
+        add_filter('wp_die_handler', $die, PHP_INT_MAX);
+        ll_tools_public_ajax_reset_counter('ll_dict_live_search_rl_', 'html-browse-site');
+        try {
+            wp_set_current_user(0);
+            $this->go_to((string) get_permalink($page_id));
+            $_SERVER['REMOTE_ADDR'] = $peers[0];
+            $key = $this->prepare_dictionary_html_request([], 'HEAD');
+            $this->assertTrue(ll_tools_dictionary_static_cache_acquire_rebuild_lock($key));
+            $lease = ll_tools_dictionary_static_cache_get_rebuild_lease_value($key);
+            try {
+                ll_tools_serve_dictionary_static_cache();
+                $this->fail('A second cold request must not render the same page.');
+            } catch (RuntimeException $error) {
+                $this->assertSame('response-503', $error->getMessage());
+            }
+            $this->assertSame($lease, ll_tools_public_static_cache_read_generation_option(
+                ll_tools_dictionary_static_cache_rebuild_lock_option($key)
+            ));
+            ll_tools_dictionary_static_cache_release_rebuild_lock($key);
+
+            // Simulate two shortcode instances on one template outside the static route.
+            $_SERVER['REQUEST_METHOD'] = 'GET';
+            $_GET = ['ll_dictionary_dialect' => 'other'];
+            $this->assertStringContainsString('data-ll-dictionary-root', ll_tools_dictionary_shortcode());
+            $this->assertStringContainsString('data-ll-dictionary-root', ll_tools_dictionary_shortcode());
+            $_SERVER['REMOTE_ADDR'] = $peers[1];
+            $next_key = $this->prepare_dictionary_html_request(['ll_dictionary_letter' => 'Z']);
+            try {
+                ll_tools_serve_dictionary_static_cache();
+                $this->fail('The site budget must also apply to a different cold key.');
+            } catch (RuntimeException $error) {
+                $this->assertSame('response-429', $error->getMessage());
+            }
+            $this->assertSame('', ll_tools_dictionary_static_cache_get_rebuild_lease_value($next_key));
+            $this->assertEmpty($GLOBALS['ll_tools_dictionary_static_cache_request'] ?? []);
+            $status = ll_tools_public_ajax_counter_status('ll_dict_live_search_rl_', 'html-browse-peer:' . $peers[1],
+                60, ll_tools_dictionary_live_search_rate_limit_window());
+            $this->assertSame(0, $status['count']);
+        } finally {
+            while (ob_get_level() > $level) {
+                ob_end_clean();
+            }
+            unset($GLOBALS['ll_tools_dictionary_static_cache_request']);
+            ll_tools_public_ajax_reset_counter('ll_dict_live_search_rl_', 'html-browse-site');
+            foreach ($peers as $peer) {
+                ll_tools_public_ajax_reset_counter('ll_dict_live_search_rl_', 'html-browse-peer:' . $peer);
+            }
+            remove_filter('wp_die_handler', $die, PHP_INT_MAX);
+            remove_filter('ll_tools_dictionary_html_browse_site_limit', $site_limit);
+            $_SERVER = $old_server;
+        }
+    }
+
     public function test_dictionary_static_cache_store_writes_when_php_status_is_unset(): void
     {
         $dir = ll_tools_dictionary_static_cache_dir();
@@ -808,9 +1136,12 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         $buffer_level = ob_get_level();
         $GLOBALS['ll_tools_dictionary_static_cache_request'] = [
             'active' => true,
+            'publishable' => true,
             'key' => $key,
             'file' => $file,
             'lock_acquired' => true,
+            'generation' => ll_tools_dictionary_static_cache_generation(),
+            'lease_value' => ll_tools_dictionary_static_cache_get_rebuild_lease_value($key),
             'buffer_level' => $buffer_level,
         ];
 
@@ -829,6 +1160,326 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         $this->assertStringContainsString('dictionary cache store test', (string) file_get_contents($file));
         $this->assertFalse(get_option($lock_option, false));
         delete_option($lock_option);
+    }
+
+    public function test_dictionary_static_cache_rejects_a_capture_and_file_from_a_purged_generation(): void
+    {
+        $identity = ['page_id' => 71, 'path' => '/dictionary/'];
+        $generation = ll_tools_dictionary_static_cache_generation();
+        $key = ll_tools_dictionary_static_cache_key($identity, [], 'en_US', $generation);
+        $file = ll_tools_dictionary_static_cache_file_path($key);
+        $this->assertTrue(ll_tools_dictionary_static_cache_acquire_rebuild_lock($key));
+        $lease = ll_tools_dictionary_static_cache_get_rebuild_lease_value($key);
+
+        ll_tools_purge_dictionary_static_cache();
+
+        $this->assertNotSame($generation, ll_tools_dictionary_static_cache_generation());
+        $this->assertNotSame($key, ll_tools_dictionary_static_cache_key($identity, [], 'en_US'));
+        $this->storeDictionaryStaticCacheCapture($key, $file, $generation, $lease);
+        $this->assertFileDoesNotExist($file);
+
+        // Even if a filesystem race leaves the old body behind, it is inaccessible.
+        file_put_contents($file, '<!doctype html><html><body>purged body</body></html>');
+        try {
+            $this->assertNull(ll_tools_dictionary_static_cache_read_prepared_file($file, $generation));
+        } finally {
+            unlink($file);
+        }
+    }
+
+    public function test_dictionary_static_cache_old_owner_cannot_publish_or_release_a_successor(): void
+    {
+        $key = md5('dictionary-exact-owner-test');
+        $file = ll_tools_dictionary_static_cache_file_path($key);
+        $option = ll_tools_dictionary_static_cache_rebuild_lock_option($key);
+        $generation = ll_tools_dictionary_static_cache_generation();
+        $this->assertTrue(ll_tools_dictionary_static_cache_acquire_rebuild_lock($key));
+        $lease = ll_tools_dictionary_static_cache_get_rebuild_lease_value($key);
+        $expired_lease = (time() - 1) . '|' . explode('|', $lease, 2)[1];
+        update_option($option, $expired_lease, false);
+        $this->assertTrue(ll_tools_dictionary_static_cache_acquire_rebuild_lock($key));
+        $successor = ll_tools_dictionary_static_cache_get_rebuild_lease_value($key);
+
+        try {
+            file_put_contents($file, '<!doctype html><html><body>successor body</body></html>');
+            $this->storeDictionaryStaticCacheCapture($key, $file, $generation, $expired_lease);
+            $this->assertStringContainsString('successor body', (string) file_get_contents($file));
+            $this->assertSame($successor, get_option($option));
+        } finally {
+            ll_tools_dictionary_static_cache_release_rebuild_lock($key, $successor);
+            @unlink($file);
+        }
+    }
+
+    public function test_dictionary_static_cache_quarantines_reads_after_generation_write_failure(): void
+    {
+        global $wpdb;
+        $generation = ll_tools_dictionary_static_cache_generation();
+        $key = ll_tools_dictionary_static_cache_key(['page_id' => 72, 'path' => '/dictionary/'], [], 'en_US', $generation);
+        $file = ll_tools_dictionary_static_cache_file_path($key);
+        file_put_contents($file, '<!doctype html><html><body>retired body</body></html>');
+
+        $fail = static function (string $query): string {
+            if (stripos(ltrim($query), 'INSERT INTO') === 0
+                && strpos($query, "'" . LL_TOOLS_DICTIONARY_STATIC_CACHE_GENERATION_OPTION . "'") !== false) {
+                return 'SELECT * FROM ll_tools_nonexistent_dictionary_generation_test';
+            }
+            return $query;
+        };
+        $was_suppressed = $wpdb->suppress_errors(true);
+        add_filter('query', $fail);
+        try {
+            $this->assertFalse(ll_tools_dictionary_static_cache_invalidate_generation());
+            ll_tools_reset_dictionary_static_cache_purge_once_state();
+            $this->assertFileExists(ll_tools_dictionary_static_cache_quarantine_file());
+            $this->assertFileExists($file);
+            $this->assertSame('', ll_tools_dictionary_static_cache_generation());
+            $this->assertNull(ll_tools_dictionary_static_cache_read_prepared_file($file, $generation));
+        } finally {
+            remove_filter('query', $fail);
+            $wpdb->suppress_errors($was_suppressed);
+            $recovered = ll_tools_dictionary_static_cache_invalidate_generation();
+            @unlink($file);
+        }
+
+        $this->assertTrue($recovered);
+        $this->assertFileDoesNotExist(ll_tools_dictionary_static_cache_quarantine_file());
+        $this->assertNotSame($generation, ll_tools_dictionary_static_cache_generation());
+    }
+
+    public function test_dictionary_static_cache_can_serve_private_files_while_legacy_retirement_is_pending(): void
+    {
+        $uploads = tempnam(sys_get_temp_dir(), 'll-dictionary-legacy-');
+        $this->assertIsString($uploads);
+        unlink($uploads);
+        $this->assertTrue(wp_mkdir_p($uploads));
+        $unsafe_legacy_path = trailingslashit($uploads) . LL_TOOLS_DICTIONARY_STATIC_CACHE_DIRNAME;
+        file_put_contents($unsafe_legacy_path, 'leave untouched');
+        $upload_dir = static function (array $paths) use ($uploads): array {
+            $paths['basedir'] = $uploads;
+            return $paths;
+        };
+        $schema = LL_TOOLS_DICTIONARY_STATIC_CACHE_SCHEMA_OPTION;
+        $retired = LL_TOOLS_DICTIONARY_STATIC_CACHE_RETIRED_UPLOADS_OPTION;
+        $retry = 'll_tools_dictionary_static_cache_retry_after';
+        $previous = [];
+        foreach ([$schema, $retired, $retry] as $option) {
+            $previous[$option] = get_option($option, false);
+            delete_option($option);
+        }
+        $file = '';
+        add_filter('upload_dir', $upload_dir);
+
+        try {
+            ll_tools_dictionary_static_cache_maybe_purge_legacy_schema();
+
+            $this->assertSame(LL_TOOLS_DICTIONARY_STATIC_CACHE_SCHEMA, (int) get_option($schema));
+            $this->assertFalse(get_option($retired));
+            $this->assertSame('leave untouched', file_get_contents($unsafe_legacy_path));
+
+            $generation = ll_tools_dictionary_static_cache_generation();
+            $key = ll_tools_dictionary_static_cache_key(['page_id' => 73, 'path' => '/dictionary/'], [], 'en_US', $generation);
+            $file = ll_tools_dictionary_static_cache_file_path($key);
+            $this->assertTrue(ll_tools_dictionary_static_cache_acquire_rebuild_lock($key));
+            $this->storeDictionaryStaticCacheCapture($key, $file, $generation, ll_tools_dictionary_static_cache_get_rebuild_lease_value($key));
+            $this->assertStringContainsString('captured dictionary body', (string) ll_tools_dictionary_static_cache_read_prepared_file($file, $generation));
+
+            unlink($unsafe_legacy_path);
+            delete_option($retry);
+            ll_tools_dictionary_static_cache_maybe_purge_legacy_schema();
+
+            $this->assertTrue((bool) get_option($retired));
+            $this->assertSame($generation, ll_tools_dictionary_static_cache_generation());
+            $this->assertFileExists($file);
+        } finally {
+            remove_filter('upload_dir', $upload_dir);
+            if ($file !== '') {
+                @unlink($file);
+            }
+            @unlink($unsafe_legacy_path);
+            rmdir($uploads);
+            foreach ($previous as $option => $value) {
+                if ($value === false) {
+                    delete_option($option);
+                } else {
+                    update_option($option, $value, false);
+                }
+            }
+        }
+    }
+
+    private function storeDictionaryStaticCacheCapture(string $key, string $file, string $generation, string $lease): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_GET = [];
+        $buffer_level = ob_get_level();
+        $GLOBALS['ll_tools_dictionary_static_cache_request'] = [
+            'active' => true,
+            'publishable' => true,
+            'key' => $key,
+            'file' => $file,
+            'lock_acquired' => true,
+            'generation' => $generation,
+            'lease_value' => $lease,
+            'buffer_level' => $buffer_level,
+        ];
+        ob_start();
+        try {
+            echo '<!doctype html><html><body>' . str_repeat('captured dictionary body ', 40) . '</body></html>';
+            ll_tools_store_dictionary_static_cache();
+        } finally {
+            while (ob_get_level() > $buffer_level) {
+                ob_end_clean();
+            }
+            unset($GLOBALS['ll_tools_dictionary_static_cache_request']);
+        }
+    }
+
+    public function test_warm_read_lock_allows_a_distinct_dictionary_rebuild_lease(): void
+    {
+        $generation = ll_tools_dictionary_static_cache_generation();
+        $warm_file = ll_tools_dictionary_static_cache_file_path(md5('warm-dictionary-reader'));
+        $cold_key = md5('distinct-dictionary-rebuild');
+        $this->assertTrue(wp_mkdir_p(dirname($warm_file)));
+        file_put_contents($warm_file, '<!doctype html><html><body>warm dictionary body</body></html>');
+        $reader = ll_tools_dictionary_static_cache_open_publication_lock(LOCK_SH | LOCK_NB);
+        try {
+            $this->assertIsResource($reader);
+            $this->assertTrue(ll_tools_dictionary_static_cache_acquire_rebuild_lock($cold_key));
+            $this->assertFalse(ll_tools_dictionary_static_cache_acquire_rebuild_lock($cold_key));
+            $this->assertStringContainsString('warm dictionary body',
+                (string) ll_tools_dictionary_static_cache_read_prepared_file($warm_file, $generation));
+            $this->assertNull(ll_tools_dictionary_static_cache_open_publication_lock(LOCK_EX | LOCK_NB));
+        } finally {
+            ll_tools_dictionary_static_cache_release_rebuild_lock($cold_key);
+            ll_tools_public_static_cache_close_publication_lock($reader);
+            @unlink($warm_file);
+        }
+    }
+
+    public function test_dictionary_payload_generation_does_not_adopt_another_requests_invalidation_mid_build(): void
+    {
+        $namespace = 'inflight_payload_test';
+        $cache = [];
+        $key = ll_tools_dictionary_browser_build_cache_key($namespace);
+
+        // A separate request advances the stored generation while this builder
+        // already has a snapshot. It must not relabel its output with the new key.
+        $this->assertTrue(ll_tools_public_static_cache_write_generation_option(
+            LL_TOOLS_DICTIONARY_STATIC_CACHE_GENERATION_OPTION,
+            wp_generate_uuid4()
+        ));
+        try {
+            ll_tools_dictionary_browser_store_cached_payload($namespace, [], ['version' => 'old'], 60, $cache);
+            $this->assertSame(['version' => 'old'], get_transient($key));
+            ll_tools_reset_dictionary_static_cache_purge_once_state();
+            $this->assertNotSame($key, ll_tools_dictionary_browser_build_cache_key($namespace));
+            $this->assertNull(ll_tools_dictionary_browser_get_cached_payload($namespace, [], $cache));
+        } finally {
+            delete_transient($key);
+        }
+    }
+
+    public function test_dictionary_browser_counter_advances_from_database_even_with_a_stale_request_snapshot(): void
+    {
+        $option = LL_TOOLS_DICTIONARY_BROWSER_CACHE_VERSION_OPTION;
+        update_option($option, 10, false);
+        unset($GLOBALS['ll_tools_dictionary_browser_cache_version']);
+        $this->assertSame(10, ll_tools_get_dictionary_browser_cache_version());
+        update_option($option, 11, false);
+        $this->assertSame(12, ll_tools_bump_dictionary_browser_cache_version());
+        $this->assertSame(12, (int) get_option($option));
+    }
+
+    public function test_dictionary_browser_payloads_are_retired_after_a_legacy_counter_write_fault(): void
+    {
+        global $wpdb;
+        $namespace = 'failed_dictionary_counter_test';
+        $cache = [];
+        ll_tools_dictionary_browser_store_cached_payload($namespace, [], ['version' => 'old'], 60, $cache);
+        $key = ll_tools_dictionary_browser_build_cache_key($namespace);
+        $crawler_key = ll_tools_ai_crawler_export_cache_key(['key' => 'dictionary']);
+        $fault_count = 0;
+        $fail = static function (string $query) use (&$fault_count): string {
+            if (str_contains($query, "'" . LL_TOOLS_DICTIONARY_BROWSER_CACHE_VERSION_OPTION . "'")
+                && stripos(ltrim($query), 'INSERT INTO') === 0) {
+                $fault_count++;
+                return 'SELECT * FROM ll_tools_missing_dictionary_counter_test';
+            }
+            return $query;
+        };
+        $was_suppressed = $wpdb->suppress_errors(true);
+        add_filter('query', $fail);
+        try {
+            ll_tools_bump_dictionary_browser_cache_version();
+            $this->assertSame(1, $fault_count);
+            $this->assertNotSame($key, ll_tools_dictionary_browser_build_cache_key($namespace));
+            $this->assertNotSame($crawler_key, ll_tools_ai_crawler_export_cache_key(['key' => 'dictionary']));
+            $this->assertNull(ll_tools_dictionary_browser_get_cached_payload($namespace, [], $cache));
+        } finally {
+            remove_filter('query', $fail);
+            $wpdb->suppress_errors($was_suppressed);
+            delete_transient($key);
+        }
+    }
+
+
+    public function test_dictionary_rebuild_release_cannot_match_a_case_only_different_owner(): void
+    {
+        $key = md5('dictionary-case-sensitive-owner');
+        $option = ll_tools_dictionary_static_cache_rebuild_lock_option($key);
+        $this->assertTrue(ll_tools_dictionary_static_cache_acquire_rebuild_lock($key));
+        $lease = ll_tools_dictionary_static_cache_get_rebuild_lease_value($key);
+        $successor = $lease . 'a';
+        update_option($option, $successor, false);
+        try {
+            ll_tools_dictionary_static_cache_release_rebuild_lock($key, strtoupper($successor));
+            $this->assertSame($successor, get_option($option));
+            ll_tools_dictionary_static_cache_release_rebuild_lock($key, $successor);
+            $this->assertFalse(get_option($option, false));
+        } finally {
+            ll_tools_dictionary_static_cache_release_rebuild_lock($key, $lease);
+        }
+    }
+
+    public function test_dictionary_password_change_prevents_an_older_public_capture_from_reappearing(): void
+    {
+        $entry = self::factory()->post->create(['post_type' => 'll_dictionary_entry', 'post_status' => 'publish',
+            'post_title' => 'Previously public dictionary entry']);
+        $this->completeLlToolsSimulatedRequest();
+        $_GET = [];
+        $generation = ll_tools_dictionary_static_cache_generation();
+        $identity = ['page_id' => 74, 'path' => '/dictionary/'];
+        $key = ll_tools_dictionary_static_cache_key($identity, [], 'en_US', $generation);
+        $file = ll_tools_dictionary_static_cache_file_path($key);
+        $this->assertTrue(ll_tools_dictionary_static_cache_acquire_rebuild_lock($key));
+        $lease = ll_tools_dictionary_static_cache_get_rebuild_lease_value($key);
+        $this->assertTrue(ll_tools_dictionary_static_cache_entry_is_public($entry));
+        wp_update_post(['ID' => $entry, 'post_password' => 'private-now']);
+        $this->assertFalse(ll_tools_dictionary_static_cache_entry_is_public($entry));
+        $this->assertNotSame($generation, ll_tools_dictionary_static_cache_generation());
+        $this->storeDictionaryStaticCacheCapture($key, $file, $generation, $lease);
+        $this->assertFileDoesNotExist($file);
+        // A retained obsolete file is rejected even when deletion was unavailable.
+        file_put_contents($file, '<!doctype html><html><body>Previously public dictionary entry</body></html>');
+        try {
+            $this->assertNull(ll_tools_dictionary_static_cache_read_prepared_file($file, $generation));
+            $current = ll_tools_dictionary_static_cache_generation();
+            $current_key = ll_tools_dictionary_static_cache_key($identity, [], 'en_US', $current);
+            $this->assertNotSame($key, $current_key);
+            $this->assertTrue(ll_tools_dictionary_static_cache_acquire_rebuild_lock($current_key));
+            $current_file = ll_tools_dictionary_static_cache_file_path($current_key);
+            try {
+                $this->storeDictionaryStaticCacheCapture($current_key, $current_file, $current,
+                    ll_tools_dictionary_static_cache_get_rebuild_lease_value($current_key));
+                $this->assertStringContainsString('captured dictionary body',
+                    (string) ll_tools_dictionary_static_cache_read_prepared_file($current_file, $current));
+            } finally {
+                @unlink($current_file);
+            }
+        } finally {
+            @unlink($file);
+        }
     }
 
     public function test_dictionary_public_navigation_drops_nonce_auth_and_tracking_noise(): void
@@ -963,9 +1614,13 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
 
         file_put_contents($second_file, '<!doctype html><html><body>second</body></html>');
         $this->assertFileExists($second_file);
+        $generation = ll_tools_dictionary_static_cache_generation();
 
+        $generation = ll_tools_dictionary_static_cache_generation();
         ll_tools_bump_dictionary_browser_cache_version();
         $this->assertFileExists($second_file);
+        $this->assertNotSame($generation, ll_tools_dictionary_static_cache_generation());
+        $this->assertNull(ll_tools_dictionary_static_cache_read_prepared_file($second_file, $generation));
 
         if (function_exists('ll_tools_reset_dictionary_static_cache_purge_once_state')) {
             ll_tools_reset_dictionary_static_cache_purge_once_state();
@@ -1261,6 +1916,39 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         $this->assertNull(ll_tools_dictionary_ajax_cache_get('live_search', $cache_args));
     }
 
+    public function test_clearing_dictionary_search_does_not_cache_an_empty_result_for_each_page_size(): void
+    {
+        wp_set_current_user(0);
+        $writes = 0;
+        $trackWrites = static function ($ttl) use (&$writes) {
+            ++$writes;
+            return $ttl;
+        };
+        add_filter('ll_tools_dictionary_ajax_cache_ttl', $trackWrites);
+        try {
+            $url = ll_tools_dictionary_resolve_live_base_url();
+            foreach ([17, 21] as $size) {
+                $_REQUEST = $_POST = [
+                    'nonce' => wp_create_nonce('ll_tools_dictionary_live_search'),
+                    'base_url' => $url,
+                    'll_dictionary_q' => '  ',
+                    'per_page' => $size,
+                    'll_dictionary_page' => '4',
+                ];
+                $response = $this->run_json_endpoint('ll_tools_dictionary_handle_live_search');
+                $this->assertTrue($response['success']);
+                $this->assertFalse($response['data']['has_active_query']);
+                $this->assertFalse($response['data']['is_limited']);
+                $this->assertSame('', $response['data']['html']);
+                $this->assertSame($url, $response['data']['url']);
+            }
+            $this->assertSame(0, $writes);
+        } finally {
+            remove_filter('ll_tools_dictionary_ajax_cache_ttl', $trackWrites);
+            $_REQUEST = $_POST = [];
+        }
+    }
+
     public function test_dictionary_live_search_accepts_direct_one_character_ajax_search_without_filters(): void
     {
         $admin_id = self::factory()->user->create(['role' => 'administrator']);
@@ -1483,10 +2171,54 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         $html = (string) ($data['html'] ?? '');
 
         $this->assertTrue((bool) ($data['is_limited'] ?? false));
-        $this->assertStringContainsString('Showing 1-2 of 2', $html);
+        $this->assertStringNotContainsString('Showing 1-2 of 2', $html);
+        $this->assertStringContainsString('Results may be incomplete.', $html);
         $this->assertStringContainsString('Cap Alpha', $html);
         $this->assertStringContainsString('Cap Beta', $html);
         $this->assertStringNotContainsString('Cap Gamma', $html);
+
+        $this->assertSame(2, ll_tools_dictionary_clamp_page_to_result_depth(999, 2, 3));
+        $args = [
+            'search' => 'cap',
+            'per_page' => 2,
+            'page' => 999,
+            'candidate_scan_limit' => 5,
+            'result_depth_limit' => 3,
+        ];
+        $last = ll_tools_dictionary_query_entries($args);
+        $this->assertSame(2, $last['page']);
+        $this->assertSame(2, $last['total_pages']);
+        $this->assertCount(1, $last['items']);
+        $this->assertFalse(ll_tools_dictionary_browse_results_limited($last));
+
+        $args['result_depth_limit'] = 2;
+        $restricted = ll_tools_dictionary_query_entries($args);
+        $this->assertSame(1, $restricted['total_pages']);
+        $this->assertCount(2, $restricted['items']);
+        $this->assertTrue(ll_tools_dictionary_browse_results_limited($restricted));
+
+        add_filter('ll_tools_dictionary_anonymous_live_search_candidate_scan_cap', $candidate_cap_filter);
+        $_GET = ['ll_dictionary_letter' => 'C'];
+        $GLOBALS['ll_tools_dictionary_static_cache_request'] = ['active' => true, 'args' => $_GET, 'publishable' => true];
+        try {
+            $letterHtml = do_shortcode('[ll_dictionary]');
+            $this->assertStringContainsString('Results may be incomplete.', $letterHtml);
+            $this->assertFalse($GLOBALS['ll_tools_dictionary_static_cache_request']['publishable']);
+        } finally {
+            unset($GLOBALS['ll_tools_dictionary_static_cache_request']);
+            $_GET = [];
+            remove_filter('ll_tools_dictionary_anonymous_live_search_candidate_scan_cap', $candidate_cap_filter);
+        }
+    }
+
+    public function test_dictionary_limited_empty_slice_does_not_claim_there_are_no_matches(): void
+    {
+        $html = ll_tools_dictionary_render_browse_results(
+            ['items' => [], 'total' => 0, 'candidate_scan_limited' => true],
+            home_url('/'), '', [], 'C', 'noun'
+        );
+        $this->assertStringContainsString('Results may be incomplete.', $html);
+        $this->assertStringNotContainsString('No entries', $html);
     }
 
     public function test_dictionary_ajax_rejects_private_wordset_scope_for_logged_out_users(): void
@@ -1540,6 +2272,80 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
 
         $this->assertFalse((bool) ($toolbar['success'] ?? true));
         $this->assertStringContainsString('permission', (string) ($toolbar['data']['message'] ?? ''));
+    }
+
+    public function test_dictionary_entry_detail_hides_pending_captions_in_page_and_ajax_cache(): void
+    {
+        $entry = $this->createDictionaryLanguageEntry('Linked audio', 'zza', 'zza');
+        $set = self::factory()->term->create(['taxonomy' => 'wordset', 'name' => 'Hani']);
+        $word = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'publish', 'post_title' => 'Card']);
+        wp_set_object_terms($word, [$set], 'wordset');
+        update_post_meta($word, LL_TOOLS_WORD_DICTIONARY_ENTRY_META_KEY, (string) $entry);
+        foreach (['isolation', 'question', 'introduction'] as $type) {
+            $term = term_exists($type, 'recording_type') ?: wp_insert_term($type, 'recording_type', ['slug' => $type]);
+            $audio = self::factory()->post->create([
+                'post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $word,
+            ]);
+            wp_set_post_terms($audio, [(int) $term['term_id']], 'recording_type');
+            update_post_meta($audio, 'audio_file_path', 'https://example.org/' . $type . '.mp3');
+            update_post_meta($audio, 'recording_text', 'caption-' . $type);
+            update_post_meta($audio, 'recording_ipa', 'ipa-' . $type);
+            $ids[$type] = $audio;
+        }
+        ll_tools_dictionary_refresh_entry_search_meta($entry);
+        $detail = function () use ($entry): string {
+            $old_post = $_POST;
+            $old_request = $_REQUEST;
+            $_REQUEST = $_POST = [
+                'action' => 'll_tools_dictionary_entry_detail',
+                'nonce' => wp_create_nonce('ll_tools_dictionary_live_search'),
+                'entry_id' => (string) $entry,
+                'base_url' => 'https://example.org/sozluk/',
+            ];
+            try {
+                $response = $this->run_json_endpoint('ll_tools_dictionary_handle_entry_detail');
+                $this->assertTrue($response['success']);
+                return $response['data']['html'];
+            } finally {
+                $_POST = $old_post;
+                $_REQUEST = $old_request;
+            }
+        };
+        wp_set_current_user(0);
+        $this->assertStringContainsString('caption-question', $detail());
+        $identity = ['wordset_id' => $set, 'type' => 'vocab_lesson'];
+        $before = ll_tools_public_static_cache_generation($identity);
+        $dictionary_before = ll_tools_dictionary_static_cache_generation();
+        update_post_meta($ids['question'], 'll_auto_transcription_review_fields', ['recording_text' => true]);
+        $this->assertNotSame($before, ll_tools_public_static_cache_generation($identity));
+        $this->assertNotSame($dictionary_before, ll_tools_dictionary_static_cache_generation());
+        $this->assertStringNotContainsString('caption-question', $detail());
+        update_post_meta($ids['introduction'], 'll_auto_transcription_review_fields', 'recording_text,recording_ipa');
+        update_post_meta($ids['introduction'], 'll_auto_transcription_review_note', 'Internal note');
+        update_post_meta($ids['isolation'], 'll_auto_transcription_needs_review', '1');
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $this->assertStringContainsString('caption-introduction', $detail());
+        foreach ([0, self::factory()->user->create(['role' => 'subscriber'])] as $user) {
+            wp_set_current_user($user);
+            // Dictionary grids without a fixed wordset may skip the IPA row.
+            // Confirm the shared data itself drops only the flagged fields.
+            $recordings = array_column(ll_tools_word_grid_collect_audio_files([$word], true)[$word], null, 'recording_type');
+            $this->assertSame('ipa-question', $recordings['question']['recording_ipa']);
+            $this->assertSame('', $recordings['introduction']['recording_ipa']);
+            $this->assertSame('', $recordings['isolation']['recording_ipa']);
+            $this->assertSame('', $recordings['question']['recording_text']);
+            foreach ([ll_tools_dictionary_render_detail_view($entry, 'https://example.org/sozluk/'), $detail(), $detail()] as $html) {
+                foreach (['caption-introduction', 'caption-question', 'ipa-introduction', 'ipa-isolation', 'Internal note', '--needs-review'] as $hidden) {
+                    $this->assertStringNotContainsString($hidden, $html);
+                }
+                foreach (['question.mp3', 'introduction.mp3', 'caption-isolation', 'll-dictionary__word-sets'] as $visible) {
+                    $this->assertStringContainsString($visible, $html);
+                }
+            }
+        }
+        wp_set_current_user(0);
+        delete_post_meta($ids['question'], 'll_auto_transcription_review_fields');
+        $this->assertStringContainsString('caption-question', $detail());
     }
 
     public function test_dictionary_entry_detail_ajax_returns_in_place_detail_payload(): void
@@ -1765,6 +2571,46 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         );
     }
 
+    public function test_child_result_cards_and_detail_previews_only_count_and_show_visible_linked_words(): void
+    {
+        $parent = self::factory()->user->create(['role' => 'administrator']);
+        ll_tools_register_or_refresh_learner_role();
+        $child = self::factory()->user->create(['role' => 'll_tools_learner']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $entry_id = self::factory()->post->create([
+            'post_type' => 'll_dictionary_entry', 'post_status' => 'publish', 'post_title' => 'Independent headword',
+        ]);
+        $words = [];
+        foreach (['A curated word', 'B hidden category', 'C draft', 'D visible word'] as $index => $title) {
+            $words[] = $id = self::factory()->post->create([
+                'post_type' => 'words', 'post_status' => $index === 2 ? 'draft' : 'publish', 'post_title' => $title,
+            ]);
+            update_post_meta($id, LL_TOOLS_WORD_DICTIONARY_ENTRY_META_KEY, (string) $entry_id);
+        }
+        $category = self::factory()->term->create(['taxonomy' => 'word-category']);
+        wp_set_object_terms($words[1], [$category], 'word-category');
+        update_option(LL_TOOLS_CHILD_PROFILE_HIDDEN_CONTENT_OPTION, ['words' => [$words[0]], 'categories' => [$category]]);
+
+        wp_set_current_user(0);
+        $guest = ll_tools_dictionary_get_entry_data($entry_id, 3, 1);
+        $this->assertStringContainsString('A curated word', ll_tools_dictionary_render_result_card($guest));
+        wp_set_current_user($child);
+        $child_entry = ll_tools_dictionary_get_entry_data($entry_id, 3, 1);
+        $this->assertSame(1, $child_entry['linked_word_count']);
+        $html = ll_tools_dictionary_render_result_card($child_entry);
+        $this->assertStringContainsString('Independent headword', $html);
+        $this->assertStringContainsString('D visible word', $html);
+        $this->assertStringNotContainsString('A curated word', $html);
+        $this->assertSame([$words[3]], ll_tools_dictionary_get_public_word_ids_for_entry($entry_id, 1));
+
+        update_option(LL_TOOLS_CHILD_PROFILE_HIDDEN_CONTENT_OPTION, ['words' => [$words[3]], 'categories' => [$category]]);
+        $this->assertStringContainsString('A curated word', ll_tools_dictionary_render_result_card(
+            ll_tools_dictionary_get_entry_data($entry_id, 3, 1)
+        ));
+        wp_set_current_user(0);
+        $this->assertSame($guest, ll_tools_dictionary_get_entry_data($entry_id, 3, 1));
+    }
+
     public function test_dictionary_entry_detail_caps_linked_words_before_rendering_word_grid(): void
     {
         $entry_id = self::factory()->post->create([
@@ -1867,6 +2713,175 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         } finally {
             $_GET = [];
         }
+    }
+
+    public function test_password_protected_dictionary_entry_is_excluded_from_shared_output_but_staff_can_edit(): void
+    {
+        $password = 'dictionary-shared-cache-secret';
+        $entry_id = self::factory()->post->create([
+            'post_type' => 'll_dictionary_entry',
+            'post_status' => 'publish',
+            'post_title' => 'Protected Dictionary Headword',
+            'post_content' => 'Protected dictionary definition',
+            'post_password' => $password,
+        ]);
+        update_post_meta($entry_id, LL_TOOLS_DICTIONARY_ENTRY_SENSES_META_KEY, [[
+            'definition' => 'Protected dictionary definition',
+            'entry_type' => 'noun',
+        ]]);
+        ll_tools_dictionary_refresh_entry_search_meta($entry_id);
+        ll_tools_bump_dictionary_browser_cache_version();
+
+        $cookie_name = 'wp-postpass_' . COOKIEHASH;
+        $original_cookie = $_COOKIE[$cookie_name] ?? null;
+        require_once ABSPATH . WPINC . '/class-phpass.php';
+        $hasher = new PasswordHash(8, true);
+        $_COOKIE[$cookie_name] = $hasher->HashPassword($password);
+        wp_set_current_user(0);
+
+        try {
+            $this->assertFalse(post_password_required(get_post($entry_id)));
+            $this->assertFalse(ll_tools_dictionary_current_user_can_view_entry($entry_id));
+            $this->assertSame(0, ll_tools_dictionary_resolve_entry_id((string) $entry_id));
+            $this->assertSame([], ll_tools_dictionary_get_entry_data($entry_id));
+            $this->assertNotContains($entry_id, ll_tools_dictionary_get_published_entry_ids_for_scope(0));
+
+            $query = ll_tools_dictionary_query_entries([
+                'search' => 'Protected Dictionary Headword',
+                'per_page' => 20,
+            ]);
+            $this->assertNotContains($entry_id, array_column((array) ($query['items'] ?? []), 'id'));
+
+            $admin_id = self::factory()->user->create(['role' => 'administrator']);
+            wp_set_current_user($admin_id);
+
+            $this->assertTrue(ll_tools_dictionary_current_user_can_view_entry($entry_id));
+            $this->assertTrue(ll_tools_dictionary_user_can_inline_edit_entry($entry_id));
+            $this->assertSame($entry_id, ll_tools_dictionary_resolve_entry_id((string) $entry_id));
+            $this->assertSame($entry_id, (int) (ll_tools_dictionary_get_entry_data($entry_id)['id'] ?? 0));
+        } finally {
+            if ($original_cookie === null) {
+                unset($_COOKIE[$cookie_name]);
+            } else {
+                $_COOKIE[$cookie_name] = $original_cookie;
+            }
+        }
+    }
+
+    public function test_anonymous_dictionary_indexes_exclude_password_protected_entries_before_limits(): void
+    {
+        $this->ensurePartOfSpeechTerm('noun', 'Noun');
+        $this->ensurePartOfSpeechTerm('secret-pos', 'Secret protected type');
+
+        $public_id = $this->createDictionaryLanguageEntry('Azz Public Entry', 'English');
+        update_post_meta($public_id, LL_TOOLS_DICTIONARY_ENTRY_POS_META_KEY, 'noun');
+        ll_tools_dictionary_refresh_entry_search_meta($public_id);
+
+        $protected_ids = [
+            $this->createDictionaryLanguageEntry('Aaa Protected Entry', 'Turkish'),
+            $this->createDictionaryLanguageEntry('Qqq Protected Entry', 'Turkish'),
+        ];
+        wp_update_post([
+            'ID' => $protected_ids[0],
+            'post_password' => 'dictionary-index-secret',
+        ]);
+        wp_update_post([
+            'ID' => $protected_ids[1],
+            'post_password' => '   ',
+        ]);
+        foreach ($protected_ids as $protected_id) {
+            update_post_meta($protected_id, LL_TOOLS_DICTIONARY_ENTRY_POS_META_KEY, 'secret-pos');
+            ll_tools_dictionary_refresh_entry_search_meta($protected_id);
+        }
+
+        wp_set_current_user(0);
+        ll_tools_bump_dictionary_browser_cache_version();
+
+        $this->assertSame('en', ll_tools_dictionary_infer_title_language_code_from_entries(0));
+        $this->assertContains('A', ll_tools_dictionary_get_available_letters(0));
+        $this->assertNotContains('Q', ll_tools_dictionary_get_available_letters(0));
+        $this->assertNotContains(
+            'secret-pos',
+            array_column(ll_tools_dictionary_get_pos_filter_options(0), 'slug')
+        );
+        $this->assertSame(
+            [$public_id],
+            ll_tools_dictionary_query_entry_ids_by_browse_constraints(
+                ['publish'],
+                0,
+                'A',
+                '',
+                '',
+                '',
+                1,
+                'en'
+            )
+        );
+        $this->assertSame([], ll_tools_dictionary_get_entry_data($protected_ids[1]));
+        $this->assertFalse(ll_tools_dictionary_static_cache_entry_is_public($protected_ids[1]));
+    }
+
+    public function test_anonymous_scoped_dictionary_excludes_protected_entries_without_post_hydration(): void
+    {
+        global $wpdb;
+
+        $wordset = wp_insert_term('Protected scoped index ' . wp_generate_password(6, false), 'wordset');
+        $this->assertIsArray($wordset);
+        $wordset_id = (int) $wordset['term_id'];
+        $public_id = self::factory()->post->create([
+            'post_type' => 'll_dictionary_entry',
+            'post_status' => 'publish',
+            'post_title' => 'Scoped public entry',
+        ]);
+        $protected_id = self::factory()->post->create([
+            'post_type' => 'll_dictionary_entry',
+            'post_status' => 'publish',
+            'post_title' => 'Scoped protected entry',
+            'post_password' => 'scoped-dictionary-secret',
+        ]);
+        foreach ([$public_id, $protected_id] as $entry_id) {
+            update_post_meta($entry_id, LL_TOOLS_DICTIONARY_ENTRY_WORDSET_META_KEY, $wordset_id);
+            ll_tools_refresh_dictionary_entry_wordset_scope_meta($entry_id);
+            clean_post_cache($entry_id);
+        }
+
+        wp_set_current_user(0);
+        ll_tools_bump_dictionary_browser_cache_version();
+        $post_hydration_queries = [];
+        $published_query = '';
+        $observe_queries = static function (string $query) use (
+            $wpdb,
+            $public_id,
+            $protected_id,
+            &$post_hydration_queries,
+            &$published_query
+        ): string {
+            if (
+                stripos($query, "SELECT ID FROM {$wpdb->posts} WHERE post_type = 'll_dictionary_entry'") !== false
+            ) {
+                $published_query = $query;
+            }
+            if (
+                stripos($query, "FROM {$wpdb->posts}") !== false
+                && preg_match('/\\bID\\s*=\\s*(' . $public_id . '|' . $protected_id . ')\\b/i', $query) === 1
+            ) {
+                $post_hydration_queries[] = $query;
+            }
+
+            return $query;
+        };
+
+        add_filter('query', $observe_queries);
+        try {
+            $ids = ll_tools_dictionary_get_published_entry_ids_for_scope($wordset_id);
+        } finally {
+            remove_filter('query', $observe_queries);
+        }
+
+        $this->assertContains($public_id, $ids);
+        $this->assertNotContains($protected_id, $ids);
+        $this->assertStringContainsString('OCTET_LENGTH(post_password) = 0', $published_query);
+        $this->assertSame([], $post_hydration_queries);
     }
 
     public function test_import_groups_duplicate_headwords_and_shortcode_paginates_results(): void
@@ -2077,6 +3092,103 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         $this->assertContains('translation:sun', $pairs);
         $this->assertContains('translation:gunes', $pairs);
         $this->assertTrue(ll_tools_dictionary_lookup_is_ready());
+    }
+
+    public function test_additive_dictionary_browse_backfill_preserves_cache_through_progress_failure_and_completion(): void
+    {
+        global $wpdb;
+
+        $this->assertTrue(ll_tools_install_dictionary_lookup_schema());
+        $entry_ids = [];
+        for ($index = 1; $index <= 30; $index++) {
+            $entry_ids[] = $this->createDictionaryLanguageEntry('Additive Browse ' . $index, 'Zazaki');
+        }
+        wp_set_current_user(0);
+        ll_tools_update_dictionary_lookup_rebuild_state([
+            'status' => 'completed', 'last_id' => max($entry_ids), 'processed' => 30,
+            'started_at' => gmdate('c'), 'completed_at' => gmdate('c'),
+            'truncate_pending' => 0, 'browse_version' => '', 'browse_only' => 0,
+        ]);
+        $batch_size = static fn(): int => 25;
+        add_filter('ll_tools_dictionary_lookup_rebuild_batch_size', $batch_size);
+        try {
+            $cache_args = ['search' => 'additive cache lifecycle'];
+            $payload = ['html' => '<p>Existing complete search</p>'];
+            ll_tools_dictionary_ajax_cache_set('live_search', $cache_args, $payload);
+            $version = ll_tools_get_dictionary_browser_cache_version();
+
+            ll_tools_dictionary_lookup_process_rebuild_batch();
+            $partial = ll_tools_get_dictionary_lookup_rebuild_state();
+            $this->assertSame('running', $partial['status']);
+            $this->assertSame(25, $partial['processed']);
+            $this->assertSame(1, $partial['browse_only']);
+            $this->assertTrue(ll_tools_dictionary_lookup_is_ready());
+            $this->assertFalse(ll_tools_dictionary_browse_lookup_is_ready());
+            $this->assertSame($version, ll_tools_get_dictionary_browser_cache_version());
+            $this->assertSame($payload, ll_tools_dictionary_ajax_cache_get('live_search', $cache_args));
+
+            // A real source edit still invalidates immediately during backfill.
+            wp_update_post(['ID' => $entry_ids[0], 'post_title' => 'Changed During Additive Backfill']);
+            $this->assertGreaterThan($version, ll_tools_get_dictionary_browser_cache_version());
+            $this->assertNull(ll_tools_dictionary_ajax_cache_get('live_search', $cache_args));
+            ll_tools_dictionary_ajax_cache_set('live_search', $cache_args, $payload);
+            $version = ll_tools_get_dictionary_browser_cache_version();
+
+            $fail_insert = static function (string $query) use ($wpdb): string {
+                return strpos($query, 'll_tools_dictionary_lookup_sync') !== false
+                    ? "INSERT INTO {$wpdb->prefix}missing_dictionary_additive_lookup (entry_id) VALUES (1)"
+                    : $query;
+            };
+            add_filter('query', $fail_insert);
+            $previous_suppress_errors = $wpdb->suppress_errors(true);
+            try {
+                ll_tools_dictionary_lookup_process_rebuild_batch();
+            } finally {
+                remove_filter('query', $fail_insert);
+                $wpdb->suppress_errors($previous_suppress_errors);
+            }
+            $failed = ll_tools_get_dictionary_lookup_rebuild_state();
+            $this->assertSame($partial['last_id'], $failed['last_id']);
+            $this->assertSame(25, $failed['processed']);
+            $this->assertSame('running', $failed['status']);
+            $this->assertSame($version, ll_tools_get_dictionary_browser_cache_version());
+            $this->assertSame($payload, ll_tools_dictionary_ajax_cache_get('live_search', $cache_args));
+            $this->assertNotFalse(wp_next_scheduled(LL_TOOLS_DICTIONARY_LOOKUP_REBUILD_HOOK));
+
+            ll_tools_dictionary_lookup_process_rebuild_batch();
+            $completed = ll_tools_get_dictionary_lookup_rebuild_state();
+            $this->assertSame('completed', $completed['status']);
+            $this->assertSame(30, $completed['processed']);
+            $this->assertSame(0, $completed['browse_only']);
+            $this->assertTrue(ll_tools_dictionary_browse_lookup_is_ready());
+            $this->assertGreaterThan($version, ll_tools_get_dictionary_browser_cache_version());
+            $this->assertNull(ll_tools_dictionary_ajax_cache_get('live_search', $cache_args));
+        } finally {
+            remove_filter('ll_tools_dictionary_lookup_rebuild_batch_size', $batch_size);
+        }
+    }
+
+    public function test_full_dictionary_lookup_rebuild_still_invalidates_after_partial_batch(): void
+    {
+        $this->assertTrue(ll_tools_install_dictionary_lookup_schema());
+        for ($index = 1; $index <= 30; $index++) {
+            $this->createDictionaryLanguageEntry('Full Lookup ' . $index, 'Zazaki');
+        }
+        $batch_size = static fn(): int => 25;
+        add_filter('ll_tools_dictionary_lookup_rebuild_batch_size', $batch_size);
+        try {
+            ll_tools_schedule_dictionary_lookup_rebuild(true);
+            $version = ll_tools_get_dictionary_browser_cache_version();
+            ll_tools_dictionary_lookup_process_rebuild_batch();
+            $state = ll_tools_get_dictionary_lookup_rebuild_state();
+            $this->assertSame('running', $state['status']);
+            $this->assertSame(25, $state['processed']);
+            $this->assertSame(0, $state['browse_only']);
+            $this->assertFalse(ll_tools_dictionary_lookup_is_ready());
+            $this->assertGreaterThan($version, ll_tools_get_dictionary_browser_cache_version());
+        } finally {
+            remove_filter('ll_tools_dictionary_lookup_rebuild_batch_size', $batch_size);
+        }
     }
 
     public function test_dictionary_lookup_sync_accepts_collation_equivalent_candidates(): void
@@ -2687,6 +3799,7 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
             'started_at' => '',
             'completed_at' => '',
             'truncate_pending' => 0,
+            'browse_version' => LL_TOOLS_DICTIONARY_BROWSE_LOOKUP_VERSION,
         ]);
         wp_clear_scheduled_hook(LL_TOOLS_DICTIONARY_LOOKUP_REBUILD_HOOK);
         clean_post_cache($entry_id);
@@ -2760,98 +3873,35 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         ), ARRAY_A));
     }
 
-    public function test_dictionary_browse_constraint_faults_do_not_cache_first_or_later_partial_batches(): void
+    public function test_dictionary_indexed_browse_constraint_fault_does_not_cache_empty(): void
     {
         global $wpdb;
 
         $letter = "\xC3\x87";
         $this->seedDictionaryEntriesDirectly(501, $letter . ' Browse Source');
-        ll_tools_bump_dictionary_browser_cache_version();
-
-        $chunk_query_count = 0;
-        $fail_on_chunk = 1;
-        $fail_chunk = static function (string $query) use ($wpdb, &$chunk_query_count, &$fail_on_chunk): string {
-            if (
-                stripos($query, 'p.ID, p.post_title') !== false
-                && stripos($query, 'ORDER BY p.ID ASC') !== false
-                && stripos($query, 'LIMIT 500') !== false
-            ) {
-                $chunk_query_count++;
-                if ($chunk_query_count === $fail_on_chunk) {
-                    return "SELECT ID, post_title FROM {$wpdb->prefix}missing_dictionary_browse_chunk";
-                }
+        $this->prepareBrowseLookup();
+        $query_count = 0;
+        $fail_query = static function (string $query) use ($wpdb, &$query_count): string {
+            if (str_contains($query, 'browse_initial.lookup_value =')) {
+                $query_count++;
+                return "SELECT ID FROM {$wpdb->prefix}missing_dictionary_browse_initial";
             }
             return $query;
         };
-
-        add_filter('query', $fail_chunk);
+        add_filter('query', $fail_query);
         $previous_suppress_errors = $wpdb->suppress_errors(true);
         try {
-            $first_failed = ll_tools_dictionary_query_entry_ids_by_browse_constraints(
-                ['publish'],
-                0,
-                $letter,
-                '',
-                '',
-                '',
-                0,
-                'tr'
-            );
+            $failed = ll_tools_dictionary_query_entry_ids_by_browse_constraints(['publish'], 0, $letter, '', '', '', 0, 'tr');
         } finally {
             $wpdb->suppress_errors($previous_suppress_errors);
-            remove_filter('query', $fail_chunk);
+            remove_filter('query', $fail_query);
         }
-        $this->assertSame([], $first_failed);
-        $this->assertSame(1, $chunk_query_count);
+        $this->assertSame([], $failed);
+        $this->assertSame(1, $query_count);
         $this->assertInstanceOf(WP_Error::class, ll_tools_dictionary_browser_get_query_error());
 
-        $first_retry = ll_tools_dictionary_query_entry_ids_by_browse_constraints(
-            ['publish'],
-            0,
-            $letter,
-            '',
-            '',
-            '',
-            0,
-            'tr'
-        );
-        $this->assertCount(501, $first_retry, 'A failed first chunk must not publish an empty request/persistent cache entry.');
-
-        ll_tools_bump_dictionary_browser_cache_version();
-        $chunk_query_count = 0;
-        $fail_on_chunk = 2;
-        add_filter('query', $fail_chunk);
-        $previous_suppress_errors = $wpdb->suppress_errors(true);
-        try {
-            $later_failed = ll_tools_dictionary_query_entry_ids_by_browse_constraints(
-                ['publish'],
-                0,
-                $letter,
-                '',
-                '',
-                '',
-                0,
-                'tr'
-            );
-        } finally {
-            $wpdb->suppress_errors($previous_suppress_errors);
-            remove_filter('query', $fail_chunk);
-        }
-        $this->assertSame([], $later_failed, 'A later chunk failure must not return an authoritative partial candidate list.');
-        $this->assertSame(2, $chunk_query_count);
-        $this->assertInstanceOf(WP_Error::class, ll_tools_dictionary_browser_get_query_error());
-
-        $later_retry = ll_tools_dictionary_query_entry_ids_by_browse_constraints(
-            ['publish'],
-            0,
-            $letter,
-            '',
-            '',
-            '',
-            0,
-            'tr'
-        );
-        $this->assertCount(501, $later_retry, 'A failed later chunk must not cache the first 500 IDs.');
+        $retry = ll_tools_dictionary_query_entry_ids_by_browse_constraints(['publish'], 0, $letter, '', '', '', 0, 'tr');
+        $this->assertCount(501, $retry, 'A failed indexed query must not publish an empty cache entry or cap the healthy retry.');
     }
 
     public function test_dictionary_final_browse_query_fault_returns_uncached_retryable_result(): void
@@ -4679,6 +5729,121 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         ll_tools_dictionary_import_release_job_lock('lock-test-job');
 
         $this->assertTrue(ll_tools_dictionary_import_acquire_job_lock('lock-test-job'));
+        ll_tools_dictionary_import_release_job_lock('lock-test-job');
+    }
+
+    public function test_dictionary_job_start_serializes_uploads_and_only_publishes_confirmed_checkpoints(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'll-start-');
+        $this->assertNotFalse($file);
+        file_put_contents($file, "entry\tdefinition\nAva\twater\n");
+        $files = $_FILES;
+        $_FILES['ll_dictionary_tsv'] = ['tmp_name' => $file, 'name' => 'fixture.tsv'];
+        $busy = null;
+        $rejected_id = '';
+        $veto = false;
+        $options = ['skip_backup_snapshot' => true];
+        $interleave = function ($new, $option, $old) use (&$busy, &$veto, &$rejected_id, $options) {
+            if (!str_starts_with($option, LL_TOOLS_DICTIONARY_IMPORT_JOB_OPTION_PREFIX) || !isset($new['id'])) {
+                return $new;
+            }
+            if ($veto) {
+                $rejected_id = $new['id'];
+                return $old;
+            }
+            $this->assertSame('', ll_tools_dictionary_import_get_active_job_id());
+            $busy = ll_tools_dictionary_import_start_job('import_tsv', $options);
+            return $new;
+        };
+        add_filter('pre_update_option', $interleave, 10, 3);
+        try {
+            $job = ll_tools_dictionary_import_start_job('import_tsv', $options);
+            $this->assertIsArray($job);
+            $this->assertWPError($busy);
+            $this->assertSame('ll_tools_mutation_job_locked', $busy->get_error_code());
+            $this->assertArrayNotHasKey('start_lease', $job['options']);
+            $this->assertSame($job['id'], ll_tools_dictionary_import_get_active_job_id());
+            $existing = ll_tools_dictionary_import_start_job('import_tsv', $options);
+            $this->assertSame($job['id'], $existing->get_error_data()['running']['id']);
+            remove_filter('pre_update_option', $interleave);
+            $this->assertSame('completed', ll_tools_dictionary_import_advance_job($job['id'])['status']);
+
+            $veto = true;
+            add_filter('pre_update_option', $interleave, 10, 3);
+            $failed = ll_tools_dictionary_import_start_job('import_tsv', $options);
+            $this->assertWPError($failed);
+            $this->assertNotSame('', $rejected_id);
+            $this->assertSame('', ll_tools_dictionary_import_get_active_job_id());
+            $this->assertNull(ll_tools_dictionary_import_get_running_job());
+            $this->assertDirectoryDoesNotExist(ll_tools_dictionary_import_get_job_dir($rejected_id));
+        } finally {
+            $_FILES = $files;
+            remove_filter('pre_update_option', $interleave);
+            @unlink($file);
+        }
+    }
+
+    public function test_dictionary_worker_observes_the_stored_job_after_claiming_ownership(): void
+    {
+        $id = 'worker-reads-checkpoint';
+        $directory = ll_tools_dictionary_import_get_job_dir(wp_generate_uuid4());
+        $this->assertTrue(wp_mkdir_p($directory));
+        $this->assertSame(2, file_put_contents($directory . '/batch.json', '[]'));
+        $old = ll_tools_dictionary_import_save_job($id, [
+            'type' => 'tsv', 'status' => 'running', 'job_dir' => $directory,
+            'chunk_files' => ['batch.json'], 'total_chunks' => 1, 'current_index' => 0,
+        ]);
+        $latest = ll_tools_dictionary_import_advance_job($id);
+        $this->assertIsArray($latest);
+        $this->assertSame('completed', $latest['status']);
+        $this->assertSame(1, $latest['current_index']);
+        $this->assertDirectoryDoesNotExist($directory);
+        wp_cache_set(ll_tools_dictionary_import_get_job_option_key($id), $old, 'options');
+
+        $this->assertSame($latest, ll_tools_dictionary_import_advance_job($id));
+        $this->assertSame($latest, ll_tools_mutation_job_read_option(ll_tools_dictionary_import_get_job_option_key($id)));
+    }
+
+    public function test_dictionary_worker_keeps_ownership_through_completed_checkpoint_and_blocks_replay(): void
+    {
+        $id = 'worker-save-failure';
+        $option = ll_tools_dictionary_import_get_job_option_key($id);
+        $directory = ll_tools_dictionary_import_get_job_dir(wp_generate_uuid4());
+        $this->assertTrue(wp_mkdir_p($directory));
+        $chunk = $directory . '/batch.json';
+        $this->assertSame(2, file_put_contents($chunk, '[]'));
+        ll_tools_dictionary_import_save_job($id, [
+            'type' => 'tsv', 'status' => 'running', 'job_dir' => $directory,
+            'chunk_files' => ['batch.json'], 'total_chunks' => 1, 'current_index' => 0,
+        ]);
+        ll_tools_dictionary_import_set_active_job_id($id);
+        $finalWrites = 0;
+        $reject = function ($new, $old) use ($id, $chunk, &$finalWrites) {
+            if (($new['status'] ?? '') !== 'completed') {
+                return $new;
+            }
+            $finalWrites++;
+            $this->assertFileExists($chunk);
+            $this->assertSame($id, ll_tools_dictionary_import_get_active_job_id());
+            $this->assertFalse(ll_tools_dictionary_import_acquire_job_lock($id));
+            return $old;
+        };
+        add_filter("pre_update_option_{$option}", $reject, 10, 2);
+        try {
+            $failed = ll_tools_dictionary_import_advance_job($id);
+        } finally {
+            remove_filter("pre_update_option_{$option}", $reject);
+        }
+        $this->assertWPError($failed);
+        $this->assertSame(1, $finalWrites);
+        $this->assertNotEmpty(ll_tools_mutation_job_read_option($option)['pending_step']);
+        ll_tools_dictionary_import_set_active_job_id('newer-job');
+        $retry = ll_tools_dictionary_import_advance_job($id);
+        $this->assertWPError($retry);
+        $this->assertSame('ll_tools_mutation_job_recovery_required', $retry->get_error_code());
+        $this->assertSame('failed', ll_tools_mutation_job_read_option($option)['status']);
+        $this->assertFileExists($chunk);
+        $this->assertSame('newer-job', ll_tools_dictionary_import_get_active_job_id());
     }
 
     public function test_dictionary_import_recovers_orphaned_running_job_when_active_pointer_is_missing(): void
@@ -4714,6 +5879,23 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         $this->assertSame($job_id, (string) ($recovered_job['id'] ?? ''));
         $this->assertSame($job_id, ll_tools_dictionary_import_get_active_job_id());
         $this->assertSame($job_id, ll_tools_dictionary_import_get_last_job_id($admin_id));
+    }
+
+    public function test_dictionary_tsv_parser_handles_bom_before_quoted_fields(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'lltd_');
+        $this->assertNotFalse($file);
+        try {
+            file_put_contents($file, "\xEF\xBB\xBF\"entry\"\tdefinition\r\nAva\twater\r\n");
+            $rows = ll_tools_dictionary_parse_tsv_file($file);
+            $this->assertSame([['entry' => 'Ava', 'definition' => 'water']], $rows);
+
+            file_put_contents($file, "\xEF\xBB\xBF\"Ava\"\twater\n");
+            $rows = ll_tools_dictionary_parse_tsv_file($file);
+            $this->assertSame('Ava', $rows[0]['entry']);
+        } finally {
+            unlink($file);
+        }
     }
 
     public function test_header_tsv_import_supports_multilingual_gloss_columns(): void
@@ -5141,6 +6323,103 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         $this->assertStringContainsString('Raa haqi', $html);
     }
 
+    public function test_dictionary_scan_glossary_is_bound_to_a_registered_source_and_public_page(): void
+    {
+        $page = self::factory()->post->create(['post_type' => 'page', 'post_status' => 'publish']);
+        $args = ['source' => 'test-glossary', 'edition' => 'v1', 'dictionary' => $page, 'lang' => 'tr'];
+        $before = ll_tools_get_dictionary_source_registry();
+        $this->assertSame('', ll_tools_source_glossary_shortcode($args));
+        try {
+            ll_tools_update_dictionary_source_registry($before + ['test-glossary' => ['label' => 'A glossary']]);
+            $html = do_shortcode('[ll_source_glossary source="test-glossary" edition="v1" dictionary="' . $page . '" lang="tr"]');
+            $this->assertStringContainsString('ll-source-glossaries/test-glossary/v1/', $html);
+            $this->assertStringContainsString('ll_dictionary_source=test-glossary', $html);
+            $this->assertStringContainsString('data-lang="tr"', $html);
+            $this->assertSame('', ll_tools_source_glossary_shortcode(['edition' => '../x'] + $args));
+            wp_update_post(['ID' => $page, 'post_status' => 'draft']);
+            $this->assertSame('', ll_tools_source_glossary_shortcode($args));
+        } finally {
+            ll_tools_update_dictionary_source_registry($before);
+        }
+    }
+
+    public function test_dictionary_scan_paths_are_optional_and_uploads_relative(): void
+    {
+        foreach (['30.png', 'scans/abc-123.JPG', 'scans/v1/A_1.jpeg', 'scans/v1/B199-01.webp'] as $valid) {
+            $this->assertSame($valid, ll_tools_dictionary_sanitize_sense(['source_scan' => $valid])['source_scan']);
+        }
+        foreach (['', [], '/30.png', '//example.org/1.png', 'https://example.org/1.png', 'a/../1.jpg',
+            'a\\1.png', 'a/%2e%2e/1.png', 'a%2fb.png', 'a.svg', 'a.png?x', "a.png\n", 'x"y.png'] as $invalid) {
+            $this->assertArrayNotHasKey('source_scan', ll_tools_dictionary_sanitize_sense(['source_scan' => $invalid]));
+            $this->assertSame('', ll_tools_dictionary_render_source_scan(['source_scan' => $invalid], 0, []));
+        }
+
+        $row = ['source_id' => 'lerch-1858', 'source_row_idx' => '317', 'raw_headword' => 'doγán'];
+        $merged = ll_tools_dictionary_merge_senses([$row], [$row + ['source_scan' => 'v1/317.png']]);
+        $merged = ll_tools_dictionary_merge_senses($merged, [$row + ['source_scan' => 'v2/317.png'], $row]);
+        $this->assertCount(1, $merged);
+        $this->assertSame('v2/317.png', $merged[0]['source_scan']);
+    }
+
+    public function test_dictionary_scan_follows_its_sense_through_search_filters_and_edits(): void
+    {
+        $path = 'll-source-glossaries/lerch-1858/v1/317.png';
+        $row = ll_tools_dictionary_prepare_import_row([
+            'entry' => 'doğan', 'entry_lang' => 'zza', 'raw_headword' => 'doγán',
+            'source_id' => 'lerch-1858', 'source_dictionary' => 'Peter Lerch (1858)',
+            'source_row_idx' => '317', 'source_scan' => $path, 'page_number' => '202',
+            'def_lang' => 'tr', 'definition_tr' => 'doğan', 'definition_en' => 'falcon',
+        ]);
+        $result = ll_tools_dictionary_upsert_entry_from_rows([$row], ['skip_entry_lookup' => true]);
+        $this->assertIsArray($result);
+        $entry_id = (int) $result['entry_id'];
+        $senses = ll_tools_get_dictionary_entry_senses($entry_id);
+        $this->assertSame($path, $senses[0]['source_scan']);
+        $this->assertSame('317', $senses[0]['source_row_idx']);
+        $this->assertSame('doğan', get_the_title($entry_id));
+        $rows = ll_tools_dictionary_build_lookup_rows_for_entry($entry_id);
+        $headwords = array_filter($rows, static fn($item) => $item['lookup_kind'] === 'headword');
+        $this->assertContains('doγán', array_column($headwords, 'lookup_value'));
+        $this->assertContains('doğan', array_column($headwords, 'lookup_value'));
+        $this->assertStringNotContainsString($path, wp_json_encode($rows, JSON_UNESCAPED_SLASHES));
+
+        $base = 'https://example.org/sozluk/';
+        $html = ll_tools_dictionary_render_detail_view($entry_id, $base, ['en']);
+        $this->assertSame(1, substr_count($html, '<figure '));
+        $this->assertStringContainsString('Peter Lerch (1858) · Page 202', $html);
+        $this->assertStringContainsString('lang="zza">doγán</span>', $html);
+        $this->assertStringContainsString('lang="en">falcon</span>', $html);
+        $this->assertStringContainsString('href="' . trailingslashit(wp_get_upload_dir()['baseurl']) . $path . '"', $html);
+
+        $senses[0]['translations']['en'] = 'a falcon';
+        $senses[] = array_merge($senses[0], [
+            'source_row_idx' => 'B202-01', 'source_scan' => 'scans/B202-01.webp',
+            'raw_headword' => 'doγā́n', 'translations' => ['en' => 'a second sense'],
+        ]);
+        $senses[] = ['source_id' => 'dezd', 'source_dictionary' => 'DEZD', 'definition' => 'modern gloss'];
+        $this->assertTrue(ll_tools_dictionary_persist_entry_senses($entry_id, $senses, ['en']));
+        add_filter('ll_tools_zza_alphabet_enabled', '__return_true');
+        try {
+            $mixed = ll_tools_dictionary_render_detail_view($entry_id, $base, ['en']);
+            $this->assertStringContainsString('data-ll-zza>doğan</span>', $mixed);
+            $this->assertSame(2, substr_count($mixed, '<figure '));
+            $this->assertStringContainsString('lang="en">a falcon</span>', $mixed);
+            $this->assertStringContainsString('lang="zza">doγā́n</span>', $mixed);
+            $this->assertStringContainsString('scans/B202-01.webp', $mixed);
+            $this->assertStringNotContainsString('data-ll-zza>doγ', $mixed);
+            $modern = ll_tools_dictionary_render_detail_view($entry_id, $base, ['en'], ['dezd']);
+            $this->assertStringContainsString('modern gloss', $modern);
+            $this->assertStringNotContainsString('<figure ', $modern);
+            $this->assertStringNotContainsString('doγán', $modern);
+            $historic = ll_tools_dictionary_render_detail_view($entry_id, $base, ['tr'], ['lerch-1858']);
+            $this->assertSame(2, substr_count($historic, '<figure '));
+            $this->assertStringContainsString('lang="tr">doğan</span>', $historic);
+            $this->assertStringNotContainsString('modern gloss', $historic);
+        } finally {
+            remove_filter('ll_tools_zza_alphabet_enabled', '__return_true');
+        }
+    }
+
     public function test_dictionary_sources_apply_defaults_and_render_attribution_filters(): void
     {
         $admin_id = self::factory()->user->create(['role' => 'administrator']);
@@ -5230,6 +6509,7 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         ]);
 
         $this->assertSame(5, (int) ($summary['entries_created'] ?? 0));
+        $this->prepareBrowseLookup();
 
         $entry_id = ll_tools_dictionary_find_entry_by_title('Dar', 0);
         $this->assertGreaterThan(0, $entry_id);
@@ -5590,6 +6870,7 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
 
         $this->assertSame(1, (int) ($summary['entries_created'] ?? 0));
 
+        $this->prepareBrowseLookup();
         $initial_index = ll_tools_dictionary_get_scope_filter_index($wordset_id);
         $this->assertSame(['A'], (array) ($initial_index['letters'] ?? []));
         $this->assertContains('Palu - Bingöl', (array) ($initial_index['dialect_options'] ?? []));
@@ -6424,6 +7705,7 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         ]);
 
         $this->assertSame(4, (int) ($summary['entries_created'] ?? 0));
+        $this->prepareBrowseLookup();
 
         $_GET = [];
         $idle_queries = [];
@@ -6476,6 +7758,119 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         $this->assertStringContainsString('data-ll-dictionary-toolbar-deferred="0"', $letter_html);
         $this->assertStringContainsString('name="ll_dictionary_scope[]"', $letter_html);
         $this->assertStringContainsString('ll-dictionary__letters', $letter_html);
+    }
+
+    public function test_logged_in_unscoped_title_language_skips_full_dictionary_hydration(): void
+    {
+        global $wpdb;
+
+        for ($index = 1; $index <= 24; $index++) {
+            $entry_id = $this->createDictionaryLanguageEntry('Logged In Aggregate ' . $index, $index <= 6 ? 'English' : 'Zazaki');
+            wp_cache_delete($entry_id, 'post_meta');
+        }
+        wp_set_current_user(self::factory()->user->create(['role' => 'subscriber']));
+        ll_tools_bump_dictionary_browser_cache_version();
+
+        $queries = [];
+        $watcher = static function (string $query) use (&$queries): string {
+            $queries[] = $query;
+            return $query;
+        };
+        add_filter('query', $watcher);
+        try {
+            $language = ll_tools_dictionary_infer_title_language_code_from_entries(0);
+        } finally {
+            remove_filter('query', $watcher);
+        }
+
+        $sql = implode("\n", $queries);
+        $this->assertSame('zza', $language);
+        $this->assertSame(1, substr_count($sql, 'll_tools_dictionary_direct_language_candidates'));
+        $this->assertStringNotContainsString(
+            "SELECT ID FROM {$wpdb->posts} WHERE post_type = 'll_dictionary_entry' AND post_status = 'publish'",
+            $sql
+        );
+        $this->assertStringNotContainsString("SELECT post_id, meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id IN", $sql);
+        $this->assertNull(ll_tools_dictionary_browser_get_query_error());
+    }
+
+    public function test_logged_in_direct_language_aggregate_keeps_protected_dictionary_fallback(): void
+    {
+        $entry_id = $this->createDictionaryLanguageEntry('Protected Language', 'Zazaki');
+        wp_update_post(['ID' => $entry_id, 'post_password' => 'protected']);
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+
+        $this->assertNull(ll_tools_dictionary_get_unscoped_direct_title_language_counts());
+        $this->assertNull(ll_tools_dictionary_browser_get_query_error());
+    }
+
+    public function test_logged_in_empty_dictionary_caches_completed_unknown_language(): void
+    {
+        wp_set_current_user(self::factory()->user->create(['role' => 'subscriber']));
+        ll_tools_bump_dictionary_browser_cache_version();
+        $key = ll_tools_dictionary_browser_build_cache_key('inferred_title_language', [
+            'wordset_id' => 0,
+            'normalizer' => 2,
+            'viewer' => ll_tools_dictionary_viewer_cache_key(),
+        ]);
+
+        $this->assertSame('', ll_tools_dictionary_infer_title_language_code_from_entries(0));
+        $this->assertNull(ll_tools_dictionary_browser_get_query_error());
+        $this->assertSame('', get_transient($key));
+    }
+
+    public function test_logged_in_title_language_inference_keeps_private_scope_visibility(): void
+    {
+        $wordset = wp_insert_term('Private Language Aggregate ' . wp_generate_password(6, false), 'wordset');
+        $this->assertIsArray($wordset);
+        $wordset_id = (int) $wordset['term_id'];
+        update_term_meta($wordset_id, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
+        $this->createDictionaryLanguageEntry('Visible English Aggregate', 'English');
+        $this->createDictionaryLanguageEntry('Private Zazaki Aggregate One', 'Zazaki', '', $wordset_id);
+        $this->createDictionaryLanguageEntry('Private Zazaki Aggregate Two', 'Zazaki', '', $wordset_id);
+        wp_set_current_user(self::factory()->user->create(['role' => 'subscriber']));
+        ll_tools_bump_dictionary_browser_cache_version();
+
+        $this->assertSame('en', ll_tools_dictionary_infer_title_language_code_from_entries(0));
+        $this->assertNull(ll_tools_dictionary_browser_get_query_error());
+    }
+
+    public function test_title_language_aggregate_fault_does_not_scan_or_cache_empty_language(): void
+    {
+        global $wpdb;
+
+        $this->createDictionaryLanguageEntry('Aggregate Source Retry', 'Zazaki');
+        wp_set_current_user(self::factory()->user->create(['role' => 'subscriber']));
+        ll_tools_bump_dictionary_browser_cache_version();
+        $key = ll_tools_dictionary_browser_build_cache_key('inferred_title_language', [
+            'wordset_id' => 0,
+            'normalizer' => 2,
+            'viewer' => ll_tools_dictionary_viewer_cache_key(),
+        ]);
+        $queries = [];
+        $fault = static function (string $query) use ($wpdb, &$queries): string {
+            $queries[] = $query;
+            return strpos($query, 'll_tools_dictionary_direct_language_candidates') !== false
+                ? "SELECT raw_language FROM {$wpdb->prefix}missing_dictionary_language_aggregate"
+                : $query;
+        };
+        add_filter('query', $fault);
+        $previous_suppress_errors = $wpdb->suppress_errors(true);
+        try {
+            $this->assertSame('', ll_tools_dictionary_infer_title_language_code_from_entries(0));
+        } finally {
+            remove_filter('query', $fault);
+            $wpdb->suppress_errors($previous_suppress_errors);
+        }
+
+        $this->assertInstanceOf(WP_Error::class, ll_tools_dictionary_browser_get_query_error());
+        $this->assertFalse(get_transient($key));
+        $this->assertStringNotContainsString(
+            "SELECT ID FROM {$wpdb->posts} WHERE post_type = 'll_dictionary_entry' AND post_status = 'publish'",
+            implode("\n", $queries)
+        );
+        ll_tools_dictionary_browser_clear_query_error();
+        $this->assertSame('zza', ll_tools_dictionary_infer_title_language_code_from_entries(0));
     }
 
     public function test_anonymous_unscoped_title_language_uses_grouped_direct_meta_majority(): void
@@ -6690,6 +8085,7 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         ]);
 
         $this->assertSame(11, (int) ($summary['entries_created'] ?? 0));
+        $this->prepareBrowseLookup();
         $this->assertSame('zza', ll_tools_dictionary_get_effective_title_language_code(0));
 
         $_GET = [];
@@ -6771,6 +8167,17 @@ final class DictionaryFeatureTest extends LL_Tools_TestCase
         $this->assertStringContainsString('üniversite', $uumlaut_html);
         $this->assertStringNotContainsString('Lapik', $uumlaut_html);
         $this->assertStringContainsString('Showing 1-1 of 1', $uumlaut_html);
+    }
+
+    private function prepareBrowseLookup(): void
+    {
+        $this->assertTrue(ll_tools_install_dictionary_lookup_schema());
+        ll_tools_schedule_dictionary_lookup_rebuild(true);
+        for ($batch = 0; $batch < 20 && !ll_tools_dictionary_browse_lookup_is_ready(); $batch++) {
+            ll_tools_dictionary_lookup_process_rebuild_batch();
+        }
+        $this->assertTrue(ll_tools_dictionary_browse_lookup_is_ready());
+        ll_tools_bump_dictionary_browser_cache_version();
     }
 
     private function seedDictionaryEntriesDirectly(int $count, string $title_prefix): void

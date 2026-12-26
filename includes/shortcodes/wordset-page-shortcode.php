@@ -147,6 +147,10 @@ function ll_tools_get_wordset_page_shortcode_legacy_redirect_url(): string {
         return '';
     }
 
+    if (function_exists('ll_tools_user_can_view_wordset') && !ll_tools_user_can_view_wordset($wordset_term)) {
+        return '';
+    }
+
     $page_slug = sanitize_title((string) $post->post_name);
     $wordset_slug = sanitize_title((string) $wordset_term->slug);
     $explicit_redirect = ll_tools_wordset_page_shortcode_requests_canonical_redirect(
@@ -162,45 +166,11 @@ function ll_tools_get_wordset_page_shortcode_legacy_redirect_url(): string {
     }
 
     $redirect_url = (string) ll_tools_get_wordset_page_view_url($wordset_term);
-    if (
-        $redirect_url === ''
-        || (!$explicit_redirect && strpos($redirect_url, 'll_wordset_page=') === false)
-    ) {
+    if ($redirect_url === '') {
         return '';
     }
 
-    $query_args = isset($_GET) && is_array($_GET) ? wp_unslash($_GET) : [];
-    unset(
-        $query_args['ll_wordset_page'],
-        $query_args['ll_wordset_view'],
-        $query_args['page_id'],
-        $query_args['p'],
-        $query_args['pagename'],
-        $query_args['name'],
-        $query_args['post_type']
-    );
-    if (!empty($query_args)) {
-        $redirect_url = (string) add_query_arg($query_args, $redirect_url);
-    }
-
-    $current_url = function_exists('ll_tools_wordset_page_current_url')
-        ? ll_tools_wordset_page_current_url()
-        : '';
-    $current_url = function_exists('ll_tools_wordset_page_normalize_same_origin_url')
-        ? ll_tools_wordset_page_normalize_same_origin_url($current_url)
-        : (string) wp_validate_redirect($current_url, '');
-    $normalized_redirect = function_exists('ll_tools_wordset_page_normalize_same_origin_url')
-        ? ll_tools_wordset_page_normalize_same_origin_url($redirect_url)
-        : (string) wp_validate_redirect($redirect_url, '');
-    if ($normalized_redirect === '') {
-        return '';
-    }
-
-    if ($current_url !== '' && untrailingslashit($current_url) === untrailingslashit($normalized_redirect)) {
-        return '';
-    }
-
-    return $redirect_url;
+    return ll_tools_content_route_redirect_target($redirect_url);
 }
 
 function ll_tools_wordset_page_shortcode_maybe_redirect_legacy_page(): void {

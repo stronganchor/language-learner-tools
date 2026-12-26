@@ -12,6 +12,26 @@
     const FlashcardAudio = root.FlashcardAudio;
     const FlashcardLoader = root.FlashcardLoader;
     const STATES = State.STATES || {};
+    let lastListeningConfettiAt = -Infinity;
+    let listeningActivityCredited = false;
+    let listeningPlayedFullRound = false;
+
+    function bindListeningCelebration(surface, isCurrentRound) {
+        surface.addEventListener('click', function (event) {
+            if (!isCurrentRound() || event.target?.closest?.('button, a, input, select, textarea, [role="button"]')) return;
+            const now = root.performance.now();
+            if (now - lastListeningConfettiAt < 350) return;
+            lastListeningConfettiAt = now;
+
+            namespace.Effects?.startConfetti?.({
+                particleCount: 24,
+                angle: 90,
+                spread: 85,
+                duration: 0,
+                origin: {x: event.clientX / root.innerWidth, y: event.clientY / root.innerHeight},
+            });
+        });
+    }
 
     function getProgressTracker() {
         return root.LLFlashcards && root.LLFlashcards.ProgressTracker
@@ -112,6 +132,9 @@
     function getOrderedListeningWordIds() {
         const data = root.llToolsFlashcardsData || {};
         const plan = getLastLaunchPlan();
+        if (plan.mode === 'listening' && plan.details?.curriculum_exact) {
+            return normalizeWordIdList(data.logicalSessionWordIds || plan.session_word_ids || data.sessionWordIds);
+        }
         const explicitOrder = normalizeWordIdList(
             data.orderedWordIds || data.ordered_word_ids || plan.orderedWordIds || plan.ordered_word_ids
         );
@@ -141,8 +164,8 @@
     function compareWordsByOrderedIds(a, b, rankMap, fallbackIndexMap) {
         const aId = parseInt(a && a.id, 10);
         const bId = parseInt(b && b.id, 10);
-        const aRank = aId > 0 && Object.prototype.hasOwnProperty.call(rankMap, aId) ? rankMap[aId] : Number.MAX_SAFE_INTEGER;
-        const bRank = bId > 0 && Object.prototype.hasOwnProperty.call(rankMap, bId) ? rankMap[bId] : Number.MAX_SAFE_INTEGER;
+        const aRank = rankMap[aId] ?? rankMap[a?.progress_word_id] ?? Number.MAX_SAFE_INTEGER;
+        const bRank = rankMap[bId] ?? rankMap[b?.progress_word_id] ?? Number.MAX_SAFE_INTEGER;
         if (aRank !== bRank) {
             return aRank - bRank;
         }
@@ -182,7 +205,12 @@
         return Math.max(250, Math.min(2000, parsed));
     }
 
+    function isChildListening() {
+        return Util.isPreReader?.() || parseBooleanFlag(root.llToolsFlashcardsData?.childListening, false);
+    }
+
     function getInitialRapidListeningMode() {
+        if (isChildListening()) return false;
         const data = root.llToolsFlashcardsData || {};
         const plan = getLastLaunchPlan();
         const raw = (typeof data.listeningRapidMode !== 'undefined')
@@ -231,6 +259,7 @@
     let listeningPrefetchRoundSerial = 0;
     let listeningCategoryOrder = [];
     let listeningCategoryLoadGeneration = 0;
+    let categoryLoadController = null;
 
     function getStarredLookup() {
         const prefs = root.llToolsStudyPrefs || {};
@@ -334,34 +363,6 @@
         return { w: w, h: h, ratio: w / h };
     }
 
-    // Helper: apply a slightly larger, but same-aspect, size for text placeholders
-    function applyTextPlaceholderSizing($ph) {
-        const $jq = getJQuery();
-        if (!$jq || !$ph || !$ph.length) return;
-        const base = getPracticeTextBaseDims();
-        const aspect = base.ratio || (250 / 150);
-
-        // Target a modest scale-up over practice (single-option listening screen)
-        const scale = 1.25; // ~25% larger than practice
-        let targetWidth = Math.round(base.w * scale);
-
-        try {
-            const vw = Math.max(0, (typeof window !== 'undefined' ? window.innerWidth : 0));
-            const vh = Math.max(0, (typeof window !== 'undefined' ? window.innerHeight : 0));
-            // Cap width to viewport and a sensible desktop max, also respect vertical space
-            const maxByVw = Math.floor(vw * 0.92);
-            const isRoomyDesktop = vw >= 900 && vh >= 560;
-            const maxByRule = isRoomyDesktop ? 620 : 520; // match CSS cap used for listening placeholder
-            const heightReserve = isRoomyDesktop ? 190 : 260;
-            const heightAllowance = Math.max(0, vh - heightReserve);
-            const maxByVh = heightAllowance ? Math.floor(aspect * heightAllowance) : Number.POSITIVE_INFINITY;
-            targetWidth = Math.max(1, Math.min(targetWidth, maxByVw || targetWidth, maxByRule, maxByVh));
-        } catch (_) { /* no-op */ }
-
-        // Apply width and fixed aspect ratio inline
-        $ph.css({ width: targetWidth + 'px', 'aspect-ratio': base.w + ' / ' + base.h });
-    }
-
     const LISTENING_RATIO_MIN = 0.55;
     const LISTENING_RATIO_MAX = 2.5;
     const LISTENING_RATIO_DEFAULT = 1;
@@ -378,38 +379,6 @@
         const base = getPracticeTextBaseDims();
         const baseRatio = clampAspectRatio(base.ratio || (250 / 150));
         return baseRatio || LISTENING_RATIO_DEFAULT;
-    }
-
-    function setFlashcardMinHeight(px) {
-        const $jq = getJQuery();
-        const h = Math.max(0, Math.round(px || 0));
-        if ($jq && h > 0) {
-            $jq('#ll-tools-flashcard').css('min-height', h + 'px');
-        }
-    }
-
-    function refreshPlaceholderMetrics($ph) {
-        const $jq = getJQuery();
-        if (!$jq || !$ph || !$ph.length) return;
-        try {
-            const h = Math.round($ph.outerHeight());
-            if (h > 0) {
-                State.listeningLastHeight = h;
-                setFlashcardMinHeight(h);
-            }
-            const w = Math.max(1, Math.round($ph.innerWidth()));
-            const innerH = Math.max(1, Math.round($ph.innerHeight()));
-            const ratio = clampAspectRatio(w && innerH ? (w / innerH) : null);
-            if (ratio) State.listeningLastAspectRatio = ratio;
-        } catch (_) { /* no-op */ }
-    }
-
-    function schedulePlaceholderMetrics($ph) {
-        if (!$ph || !$ph.length) return;
-        const raf = (typeof root !== 'undefined' && root.requestAnimationFrame)
-            ? root.requestAnimationFrame
-            : function (fn) { return setTimeout(fn, 0); };
-        raf(function () { refreshPlaceholderMetrics($ph); });
     }
 
     function resetListeningHistory() {
@@ -576,6 +545,7 @@
 
     // Track in-flight category loads so listening mode can wait for all selected categories
     const pendingCategoryLoads = {};
+    const failedCategoryLoads = new Set();
 
     function hasWordsReady() {
         if (!Array.isArray(State.wordsLinear) || !State.wordsLinear.length) {
@@ -597,32 +567,20 @@
     }
 
     function buildWeightedSequence(words, starredLookup, starMode) {
-        const copies = [];
-        (Array.isArray(words) ? words : []).forEach(function (w) {
-            if (!w) return;
-            const wordId = parseInt(w.id, 10);
-            if (!wordId) return;
-            const isStarred = !!starredLookup[wordId];
-            if (starMode === 'only' && !isStarred) return;
-            const weight = (starMode === 'weighted' && isStarred) ? 2 : 1;
-            for (let i = 0; i < weight; i++) {
-                copies.push(w);
+        // rebuildWordsLinear already filtered and deduplicated the lesson.
+        if (starMode !== 'weighted') return shuffleArray(words);
+        const repeats = words.filter(word => starredLookup[parseInt(word.id, 10)]);
+        const seq = shuffleArray(words.concat(repeats));
+        // Each word occurs at most twice. A duplicate can always trade places
+        // with its next neighbor. At the end, move it to the front instead.
+        for (let i = 1; i < seq.length; i++) {
+            if (seq[i] !== seq[i - 1]) continue;
+            if (i + 1 < seq.length) {
+                [seq[i], seq[i + 1]] = [seq[i + 1], seq[i]];
+            } else {
+                seq.unshift(seq.pop());
             }
-        });
-
-        // Build a sequence that honors weighting but avoids back-to-back duplicates when possible
-        const seq = [];
-        const remaining = copies.slice();
-        while (remaining.length) {
-            const lastId = seq.length ? seq[seq.length - 1].id : null;
-            const nonRepeat = remaining.filter(item => item.id !== lastId);
-            const pickFrom = nonRepeat.length ? nonRepeat : remaining;
-            const chosen = pickFrom[Math.floor(Math.random() * pickFrom.length)];
-            const idx = remaining.indexOf(chosen);
-            if (idx > -1) remaining.splice(idx, 1);
-            seq.push(chosen);
         }
-
         return seq;
     }
 
@@ -656,7 +614,7 @@
             return [];
         }
 
-        if (isRapidListeningMode()) {
+        if (isRapidListeningMode() || getLastLaunchPlan().details?.curriculum_listening_stream) {
             listeningCategoryOrder = names.slice();
             return listeningCategoryOrder.slice();
         }
@@ -705,15 +663,18 @@
         // Preserve already-heard words at the front when rebuilding so new category
         // arrivals cannot push early words back into the future queue.
         const pendingHistoryCounts = {};
+        const historyId = getLastLaunchPlan().details?.curriculum_listening_stream
+            ? word => FlashcardLoader.curriculumProgressWordId(word)
+            : word => parseInt(word && word.id, 10);
         history.forEach(function (word) {
-            const wordId = parseInt(word && word.id, 10);
+            const wordId = historyId(word);
             if (!wordId) { return; }
             pendingHistoryCounts[wordId] = (pendingHistoryCounts[wordId] || 0) + 1;
         });
 
         const remaining = [];
         seq.forEach(function (word) {
-            const wordId = parseInt(word && word.id, 10);
+            const wordId = historyId(word);
             if (wordId && pendingHistoryCounts[wordId] > 0) {
                 pendingHistoryCounts[wordId] -= 1;
                 return;
@@ -730,7 +691,10 @@
             const starredLookup = getStarredLookup();
             const starMode = getStarMode();
             const rapidMode = isRapidListeningMode();
-            const orderedRankMap = rapidMode ? getOrderedListeningWordRankMap() : {};
+            const plan = getLastLaunchPlan();
+            const levelStream = !!plan.details?.curriculum_listening_stream;
+            const orderedSequence = rapidMode || (plan.mode === 'listening' && plan.details?.curriculum_exact);
+            const orderedRankMap = orderedSequence ? getOrderedListeningWordRankMap() : {};
             const globalSeenWordIds = {};
             const categoryOrder = resolveListeningCategoryOrder(false);
 
@@ -747,18 +711,20 @@
                     const wordId = parseInt(w.id, 10);
                     if (!wordId) continue;
                     if (!isPromptEligibleWord(w)) continue;
-                    if (globalSeenWordIds[wordId] || categorySeenWordIds[wordId]) continue;
+                    const targetId = levelStream ? FlashcardLoader.curriculumProgressWordId(w) : wordId;
+                    if (!targetId || (levelStream && !getListeningPromptAudioUrl(w))) continue;
+                    if (globalSeenWordIds[targetId] || categorySeenWordIds[targetId]) continue;
                     if (starMode === 'only' && !starredLookup[wordId]) continue;
                     try { w.__categoryName = name; } catch (_) { /* no-op */ }
-                    categorySeenWordIds[wordId] = true;
-                    globalSeenWordIds[wordId] = true;
+                    categorySeenWordIds[targetId] = true;
+                    globalSeenWordIds[targetId] = true;
                     categoryWords.push(w);
                 }
 
                 if (!categoryWords.length) {
                     continue;
                 }
-                const weightedCategory = rapidMode
+                const weightedCategory = levelStream ? categoryWords : orderedSequence
                     ? sortWordsByOrderedIds(categoryWords, orderedRankMap)
                     : buildWeightedSequence(categoryWords, starredLookup, starMode);
                 if (weightedCategory.length) {
@@ -766,7 +732,11 @@
                 }
             }
 
-            if (rapidMode && Object.keys(orderedRankMap).length > 0 && seq.length > 1) {
+            if (levelStream && plan.details.preserve_category_order) {
+                // While the full level is still cold, prefer the least recent of the available recordings.
+                seq.sort((left, right) => String(left.progress_last_seen_at || '').localeCompare(String(right.progress_last_seen_at || '')));
+            }
+            if (orderedSequence && Object.keys(orderedRankMap).length > 0 && seq.length > 1) {
                 const fallbackIndexMap = {};
                 seq.forEach(function (word, idx) {
                     const wordId = parseInt(word && word.id, 10);
@@ -868,6 +838,8 @@
     }
 
     function isCategoryLoaded(name, loader) {
+        if (loader?.hasPartialListeningPage?.(name)) return false;
+        if (typeof loader?.isCategoryLoaded === 'function') return loader.isCategoryLoaded(name);
         const words = State.wordsByCategory && State.wordsByCategory[name];
         if (Array.isArray(words) && words.length > 0) return true;
         const loaded = loader && Array.isArray(loader.loadedCategories) ? loader.loadedCategories : [];
@@ -882,33 +854,33 @@
         if (isCategoryLoaded(name, loader)) return Promise.resolve(key);
 
         const generation = listeningCategoryLoadGeneration;
-        const promise = new Promise(function (resolve) {
-            let settled = false;
-            const finish = function () {
-                if (settled) return;
-                settled = true;
-                resolve(key);
-            };
+        const promise = (async function () {
+            let result;
             try {
-                const request = loader.loadResourcesForCategory(name, function () {
+                result = await loader.loadResourcesForCategory(name, function () {
                     if (generation === listeningCategoryLoadGeneration && State.isListeningMode && !State.abortAllOperations) {
                         rebuildWordsLinear();
                     }
-                    finish();
                 }, {
                     earlyCallback: true,
                     skipCategoryPreload: true,
+                    signal: categoryLoadController?.signal,
                     isRequestCurrent: function () {
                         return generation === listeningCategoryLoadGeneration
                             && !!State.isListeningMode
                             && !State.abortAllOperations;
                     }
                 });
-                Promise.resolve(request).then(finish).catch(finish);
             } catch (_) {
-                finish();
+                result = {success: false};
             }
-        }).finally(function () {
+            // The loader has already exhausted automatic retries. Keep
+            // playing other lessons and ask once at the end of the queue.
+            if (generation === listeningCategoryLoadGeneration && result?.success === false) {
+                failedCategoryLoads.add(name);
+            }
+            return key;
+        })().finally(function () {
             if (pendingCategoryLoads[key] === promise) {
                 delete pendingCategoryLoads[key];
             }
@@ -929,7 +901,7 @@
         const windowSize = getCategoryLoadWindowSize();
         let occupied = 0;
         for (const name of names) {
-            if (isCategoryLoaded(name, loader)) {
+            if (failedCategoryLoads.has(name) || isCategoryLoaded(name, loader)) {
                 continue;
             }
             const key = getCategoryCacheKey(name);
@@ -946,6 +918,10 @@
 
     function cancelPendingCategoryLoads() {
         listeningCategoryLoadGeneration += 1;
+        failedCategoryLoads.clear();
+        resetListeningPrefetchPlanner();
+        categoryLoadController?.abort();
+        categoryLoadController = null;
         Object.keys(pendingCategoryLoads).forEach(function (key) {
             delete pendingCategoryLoads[key];
         });
@@ -954,15 +930,11 @@
     function hasPendingCategoryLoads(loader) {
         if (pendingCategoryLoads && Object.keys(pendingCategoryLoads).length > 0) return true;
         const names = Array.isArray(State.categoryNames) ? State.categoryNames : [];
-        return names.some(function (name) {
-            const words = State.wordsByCategory && State.wordsByCategory[name];
-            if (Array.isArray(words) && words.length > 0) return false;
-            return !isCategoryLoaded(name, loader);
-        });
+        return names.some(name => !failedCategoryLoads.has(name) && !isCategoryLoaded(name, loader));
     }
 
     // Wait until at least one pending category finishes (or a timeout), instead of waiting for all.
-    function waitForNextAvailableWords(loader, timeoutMs = 2500, options) {
+    function waitForNextAvailableWords(loader, isCurrent, timeoutMs = 2500) {
         queueSelectedCategoryWindow(loader);
         if (hasWordsReady()) return Promise.resolve(true);
 
@@ -971,13 +943,19 @@
 
         return new Promise(function (resolve) {
             let settled = false;
+            const signal = categoryLoadController?.signal;
+            const cancel = () => done(false);
             const done = function (hasWords) {
                 if (settled) return;
                 settled = true;
+                clearTimeout(timer);
+                signal?.removeEventListener('abort', cancel);
                 resolve(!!hasWords);
             };
             const checkNow = function () {
-                rebuildWordsLinear();
+                if (settled) return;
+                if (!isCurrent()) return done(false);
+                if (!hasWordsReady()) rebuildWordsLinear();
                 if (hasWordsReady()) {
                     done(true);
                 } else if (!hasPendingCategoryLoads(loader)) {
@@ -985,18 +963,12 @@
                 }
             };
 
-            pending.forEach(function (p) {
-                Promise.resolve(p).then(checkNow).catch(checkNow);
-            });
-
-            setTimeout(function () {
+            const timer = setTimeout(function () {
                 checkNow();
                 if (!settled) done(hasWordsReady());
             }, Math.max(500, timeoutMs));
-
-            // Safety in case nothing resolves
-            setTimeout(function () { if (!settled) done(hasWordsReady()); }, Math.max(800, timeoutMs + 500));
-            checkNow();
+            signal?.addEventListener('abort', cancel, {once: true});
+            pending.forEach(p => Promise.resolve(p).then(checkNow, checkNow));
         });
     }
 
@@ -1133,14 +1105,16 @@
     }
 
     function initialize() {
+        listeningActivityCredited = false;
+        listeningPlayedFullRound = false;
         cancelPendingCategoryLoads();
+        categoryLoadController = typeof AbortController === 'function' ? new AbortController() : null;
         State.isLearningMode = false;
         State.isListeningMode = true;
         State.listeningPaused = false;
         State.lastWordShownId = null;
         resetListeningHistory();
-        resetListeningPrefetchPlanner();
-        try { ListeningPlayback.clear(); } catch (_) { }
+        ListeningPlayback.startNewRound();
         State.listeningLoop = false;
         State.listeningRapidMode = getInitialRapidListeningMode();
         storeRapidListeningMode(State.listeningRapidMode);
@@ -1162,7 +1136,7 @@
     }
 
     function recordAnswerResult() {
-        // No scoring in passive listening (for now)
+        // Listen has no quiz answers to grade.
         return {};
     }
 
@@ -1265,7 +1239,7 @@
         let pendingLoads = false;
 
         try {
-            pendingLoads = hasPendingCategoryLoads(loader || FlashcardLoader);
+            pendingLoads = failedCategoryLoads.size > 0 || hasPendingCategoryLoads(loader || FlashcardLoader);
         } catch (_) {
             pendingLoads = false;
         }
@@ -1273,7 +1247,8 @@
         // Fast-start listening may only have a subset of categories loaded at first.
         // Use the launch estimate as a temporary denominator so the bar doesn't jump
         // ahead and then move backwards when more categories finish loading.
-        if (categoryCount > 1 && pendingLoads) {
+        const awaitingTotal = pendingLoads && (categoryCount > 1 || !!getLastLaunchPlan().details?.curriculum_listening_stream);
+        if (awaitingTotal) {
             const estimatedTotal = getListeningLaunchEstimatedTotal();
             if (estimatedTotal > total) {
                 total = estimatedTotal;
@@ -1287,7 +1262,7 @@
             index: cur,
             historyLen: historyLen,
             wordsTotal: wordsTotal,
-            deferProgressUi: categoryCount > 1 && pendingLoads
+            deferProgressUi: awaitingTotal
         };
     }
 
@@ -1321,18 +1296,23 @@
         const canFwd = total > 0; // keep next enabled even on the last item
         toggleDisabled($jq, $jq('#ll-listen-back'), !canBack);
         toggleDisabled($jq, $jq('#ll-listen-forward'), !canFwd);
-        const $rapid = $jq('#ll-listen-rapid');
-        if ($rapid && $rapid.length) {
-            $rapid
-                .toggleClass('active', isRapidListeningMode())
-                .attr('aria-pressed', isRapidListeningMode() ? 'true' : 'false');
-        }
+        $jq('#ll-listen-rapid')
+            .toggleClass('active', isRapidListeningMode())
+            .attr('aria-pressed', String(isRapidListeningMode()));
+        $jq('#ll-listen-loop')
+            .toggleClass('active', !!State.listeningLoop)
+            .attr('aria-pressed', String(!!State.listeningLoop));
     }
 
     function ensureControls(utils) {
         const $jq = getJQuery();
         const $content = $jq ? $jq('#ll-tools-flashcard-content') : null;
         if (!$content || !$content.length) return;
+        let $controls = $jq('#ll-tools-listening-controls');
+        if (Util.isPreReader?.()) {
+            $controls.remove();
+            return;
+        }
         const resultsApi = (utils && utils.Results) || Results;
 
         const refreshStarButton = function () {
@@ -1359,39 +1339,29 @@
             try { WakeLock.update(); } catch (_) { }
         };
 
-        let $controls = $jq('#ll-tools-listening-controls');
         if (!$controls.length) {
             $controls = $jq('<div>', { id: 'll-tools-listening-controls', class: 'll-listening-controls' });
             const $starSlot = $jq('<div>', { class: 'll-listening-star-slot', style: 'display:none;' });
 
             const makeBtn = (id, label, svg) => $jq('<button>', {
                 id,
+                type: 'button',
                 class: 'll-listen-btn',
                 'aria-label': label,
                 html: svg
             });
 
-            const ICON_SIZE = 28;
-            const color = '#333';
-
-            const playSVG = `<svg width="${ICON_SIZE}" height="${ICON_SIZE}" viewBox="0 0 32 32" fill="${color}"><path d="M10 6v20l16-10z"/></svg>`;
-            const pauseSVG = `<svg width="${ICON_SIZE}" height="${ICON_SIZE}" viewBox="0 0 32 32" fill="${color}"><rect x="8" y="6" width="6" height="20" rx="2"/><rect x="18" y="6" width="6" height="20" rx="2"/></svg>`;
-            const backSVG = `<svg width="${ICON_SIZE}" height="${ICON_SIZE}" viewBox="0 0 32 32" fill="${color}"><path d="M18 8v16l-10-8 10-8z"/><rect x="22" y="6" width="2" height="20"/></svg>`;
-            const fwdSVG = `<svg width="${ICON_SIZE}" height="${ICON_SIZE}" viewBox="0 0 32 32" fill="${color}"><path d="M14 8v16l10-8-10-8z"/><rect x="8" y="6" width="2" height="20"/></svg>`;
-            const rapidSVG = `<svg width="${ICON_SIZE}" height="${ICON_SIZE}" viewBox="0 0 20 20" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M11.5 2.5 4 11h4l-1 6.5L15.5 9h-4l0-6.5Z"/></svg>`;
-            const loopSVG = `<svg width="${ICON_SIZE}" height="${ICON_SIZE}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>`;
+            const icon = (path) => `<svg class="ll-listen-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
+            const playSVG = icon('M8 5l12 7-12 7V5z');
+            const pauseSVG = icon('M9 5v14M15 5v14');
+            const backSVG = icon('M5 6v12M19 6l-9 6 9 6V6z');
+            const fwdSVG = icon('M19 6v12M5 6l9 6-9 6V6z');
 
             const $pause = makeBtn('ll-listen-toggle', getListeningControlLabel('listeningToggleAria'), pauseSVG).attr('data-state', 'playing');
             const $back = makeBtn('ll-listen-back', getListeningControlLabel('listeningBackAria'), backSVG);
             const $fwd = makeBtn('ll-listen-forward', getListeningControlLabel('listeningForwardAria'), fwdSVG);
-            const $rapid = makeBtn('ll-listen-rapid', getListeningControlLabel('listeningRapidAria'), rapidSVG)
-                .attr('aria-pressed', isRapidListeningMode() ? 'true' : 'false');
-            const $loop = makeBtn('ll-listen-loop', getListeningControlLabel('listeningLoopAria'), loopSVG);
 
-            if (isRapidListeningMode()) $rapid.addClass('active');
-            if (State.listeningLoop) $loop.addClass('active');
-
-            $controls.append($starSlot, $pause, $back, $fwd, $rapid, $loop);
+            $controls.append($starSlot, $pause, $back, $fwd);
             $content.append($controls);
 
             // Events
@@ -1454,10 +1424,11 @@
             $fwd.on('click', function () {
                 try { utils.FlashcardAudio && utils.FlashcardAudio.pauseAllAudio(); } catch (_) {}
                 State.clearActiveTimeouts();
-                // If at the last word and loop is off, do nothing
+                // A streaming lesson can still have more words behind the current page.
                 const total = Array.isArray(State.wordsLinear) ? State.wordsLinear.length : 0;
                 const cur = Math.max(0, Math.min((State.listenIndex || 0) - 1, Math.max(0, total - 1)));
-                if (!State.listeningLoop && cur >= total - 1) {
+                if (!State.listeningLoop && cur >= total - 1 && !failedCategoryLoads.size
+                    && !hasPendingCategoryLoads(utils.FlashcardLoader || FlashcardLoader)) {
                     goToResults('Listening complete via next');
                     updateControlsState();
                     return;
@@ -1469,32 +1440,32 @@
                 try { WakeLock.update(); } catch (_) { }
             });
 
-            $rapid.on('click', function () {
-                try { utils.FlashcardAudio && utils.FlashcardAudio.pauseAllAudio(); } catch (_) {}
-                State.clearActiveTimeouts();
-                ListeningPlayback.clear();
-                State.listeningRapidMode = !isRapidListeningMode();
-                storeRapidListeningMode(State.listeningRapidMode);
-                resetListeningCategoryOrder();
-                resetListeningHistory();
-                resetListeningPrefetchPlanner();
-                State.listenIndex = 0;
-                State.lastWordShownId = null;
-                rebuildWordsLinear();
-                $jq(this)
-                    .toggleClass('active', isRapidListeningMode())
-                    .attr('aria-pressed', isRapidListeningMode() ? 'true' : 'false');
-                State.forceTransitionTo(STATES.QUIZ_READY, isRapidListeningMode() ? 'Rapid listening enabled' : 'Rapid listening disabled');
-                if (typeof utils.runQuizRound === 'function') utils.runQuizRound();
-                updateControlsState();
-                try { WakeLock.update(); } catch (_) { }
-            });
-
-            $loop.on('click', function () {
-                State.listeningLoop = !State.listeningLoop;
-                $jq(this).toggleClass('active', State.listeningLoop);
-                updateControlsState();
-            });
+            if (!isChildListening()) {
+                const rapidSVG = icon('M13 3l-8 10h6l-1 8 9-11h-6V3z');
+                const loopSVG = icon('M16 3l4 4-4 4m4-4H8a4 4 0 0 0-4 4v1M8 21l-4-4 4-4m-4 4h12a4 4 0 0 0 4-4v-1');
+                const $rapid = makeBtn('ll-listen-rapid', getListeningControlLabel('listeningRapidAria'), rapidSVG).on('click', function () {
+                    try { utils.FlashcardAudio && utils.FlashcardAudio.pauseAllAudio(); } catch (_) {}
+                    State.clearActiveTimeouts();
+                    ListeningPlayback.clear();
+                    State.listeningRapidMode = !isRapidListeningMode();
+                    storeRapidListeningMode(State.listeningRapidMode);
+                    resetListeningCategoryOrder();
+                    resetListeningHistory();
+                    resetListeningPrefetchPlanner();
+                    State.listenIndex = 0;
+                    State.lastWordShownId = null;
+                    rebuildWordsLinear();
+                    State.forceTransitionTo(STATES.QUIZ_READY, isRapidListeningMode() ? 'Rapid listening enabled' : 'Rapid listening disabled');
+                    if (typeof utils.runQuizRound === 'function') utils.runQuizRound();
+                    updateControlsState();
+                    try { WakeLock.update(); } catch (_) { }
+                });
+                const $loop = makeBtn('ll-listen-loop', getListeningControlLabel('listeningLoopAria'), loopSVG).on('click', function () {
+                    State.listeningLoop = !State.listeningLoop;
+                    updateControlsState();
+                });
+                $controls.append($rapid, $loop);
+            }
             updateControlsState();
             refreshStarButton();
         } else {
@@ -1514,26 +1485,24 @@
         if (!$container || typeof $container.append !== 'function') return null;
         const options = opts || {};
         const baseClasses = ['flashcard-container', 'listening-placeholder'];
-        // For listening mode, we want a single large, responsive square.
-        // Keep 'text-based' for font styling, but avoid fixed flashcard-size classes.
+        // Keep the aspect ratio on the media row so the frame fits its available height.
         if (options.textBased) { baseClasses.push('text-based'); }
         const $ph = $jq('<div>', {
             class: baseClasses.join(' '),
             css: { display: 'flex' }
         });
-        if (options.aspectRatio) {
-            const ar = clampAspectRatio(options.aspectRatio);
-            if (ar) $ph.css('aspect-ratio', ar);
-        }
-        // For text-only categories, size the placeholder slightly larger than practice,
-        // but maintain the same aspect ratio as the practice text card.
+        const $media = $jq('<div>', { class: 'll-listening-media' });
         if (options.textBased) {
-            applyTextPlaceholderSizing($ph);
+            const base = getPracticeTextBaseDims();
+            $media.css('--ll-listen-width', Math.round(base.w * 1.25) + 'px');
+            $media.css('--ll-listen-ratio', base.ratio);
+        } else {
+            $media.css('--ll-listen-ratio', options.aspectRatio || LISTENING_RATIO_DEFAULT);
         }
         // Overlay to hide visual content until reveal
         const $overlay = $jq('<div>', { class: 'listening-overlay' });
         $ph.append($overlay);
-        $container.append($ph);
+        $container.append($media.append($ph));
         return $ph;
     }
 
@@ -1541,6 +1510,20 @@
     function renderTextIntoPlaceholder($ph, labelText) {
         const $jq = getJQuery();
         if (!$jq || !$ph || !$ph.length) return null;
+        if (Util.isPreReader?.()) {
+            const count = /^\d{1,2}$/.test(labelText) ? Number(labelText) : 0;
+            if (count > 0 && count <= 20) {
+                const $dots = $jq('<div>', { class: 'll-listening-picture-symbol ll-listening-picture-symbol--count', role: 'img', 'aria-label': labelText });
+                $dots.css('--ll-listening-dot-columns', Math.min(count, 5));
+                for (let i = 0; i < count; i += 1) {
+                    $dots.append($jq('<span>', {'aria-hidden': 'true'}));
+                }
+                return $dots.prependTo($ph);
+            }
+            return $jq('<div>', { class: 'll-listening-picture-symbol', 'aria-hidden': 'true' })
+                .append('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 14v-3a9 9 0 1 1 18 0v3M3 14v4a2 2 0 0 0 2 2h2v-8H5a2 2 0 0 0-2 2Zm18 0v4a2 2 0 0 1-2 2h-2v-8h2a2 2 0 0 1 2 2Z"/></svg>')
+                .prependTo($ph);
+        }
         const $label = $jq('<div>', { text: labelText || '', class: 'quiz-text', dir: 'auto' });
         if (Cards && typeof Cards.applyAnswerOptionTextStyle === 'function') {
             Cards.applyAnswerOptionTextStyle($label, labelText || '');
@@ -1595,10 +1578,15 @@
         const $container = utils.flashcardContainer;
         const $jq = getJQuery();
         const roundToken = ListeningPlayback.startNewRound();
+        const generation = listeningCategoryLoadGeneration;
+        const isActiveRound = () => !State.abortAllOperations && State.isListeningMode
+            && generation === listeningCategoryLoadGeneration && roundToken === ListeningPlayback.getToken();
         const isStartupRound = !!State.isFirstRound;
         const rapidMode = isRapidListeningMode();
+        const childListening = isChildListening();
         const setRoundResume = function (fn) { ListeningPlayback.setResume(fn, roundToken); };
         const restartRound = function (reason) {
+            if (!isActiveRound()) return;
             State.forceTransitionTo(STATES.QUIZ_READY, reason || 'Listening retry');
             if (typeof utils.runQuizRound === 'function') {
                 utils.runQuizRound();
@@ -1614,6 +1602,14 @@
             State.addTimeout && State.addTimeout(retryId);
         };
         const tryContinueListeningSequence = function () {
+            if (failedCategoryLoads.size && typeof utils.showCategoryRetry === 'function') {
+                utils.showCategoryRetry(function () {
+                    if (!isActiveRound()) return;
+                    failedCategoryLoads.clear();
+                    restartRound('Retry listening lessons');
+                });
+                return true;
+            }
             if (typeof utils.tryContinueLogicalSession === 'function') {
                 try {
                     if (utils.tryContinueLogicalSession()) {
@@ -1641,10 +1637,6 @@
             $jq('#ll-tools-prompt').hide();
         }
 
-        if ($jq && State.listeningLastHeight > 0) {
-            setFlashcardMinHeight(State.listeningLastHeight);
-        }
-
         if (!loader || typeof loader.loadResourcesForWord !== 'function') {
             console.warn('Listening mode loader unavailable');
             try { WakeLock.update(); } catch (_) { }
@@ -1661,8 +1653,8 @@
 
         if ((!State.wordsLinear || !State.wordsLinear.length) && hasPendingCategoryLoads(loader)) {
             if (Dom && typeof Dom.showLoading === 'function') Dom.showLoading();
-            waitForNextAvailableWords(loader, 2500, { startupOnly: isStartupRound }).then(function (hasWords) {
-                rebuildWordsLinear();
+            waitForNextAvailableWords(loader, isActiveRound).then(function (hasWords) {
+                if (!isActiveRound()) return;
                 const total = Array.isArray(State.wordsLinear) ? State.wordsLinear.length : 0;
                 const hasMore = !!hasWords && total > 0 && (Math.max(0, State.listenIndex || 0) < total);
                 const stillPending = hasPendingCategoryLoads(loader);
@@ -1685,8 +1677,8 @@
         if (!target) {
             if (hasPendingCategoryLoads(loader)) {
                 if (Dom && typeof Dom.showLoading === 'function') Dom.showLoading();
-                waitForNextAvailableWords(loader).then(function (hasWords) {
-                    rebuildWordsLinear();
+                waitForNextAvailableWords(loader, isActiveRound).then(function (hasWords) {
+                    if (!isActiveRound()) return;
                     const total = Array.isArray(State.wordsLinear) ? State.wordsLinear.length : 0;
                     const hasMore = !!hasWords && total > 0 && (Math.max(0, State.listenIndex || 0) < total);
                     const stillPending = hasPendingCategoryLoads(loader);
@@ -1753,23 +1745,21 @@
             } catch (_) { /* no-op */ }
         })();
 
-        try {
-            const tracker = getProgressTracker();
-            if (tracker && typeof tracker.setContext === 'function') {
-                tracker.setContext({
-                    mode: 'listening',
-                    wordsetId: resolveWordsetIdForProgress()
-                });
-            }
-            if (tracker && typeof tracker.trackCategoryStudy === 'function') {
-                tracker.trackCategoryStudy({
-                    mode: 'listening',
-                    categoryName: State.currentCategoryName || '',
-                    wordsetId: resolveWordsetIdForProgress(),
-                    payload: { units: 1 }
-                });
-            }
-        } catch (_) { /* no-op */ }
+        const categoryName = State.currentCategoryName || '';
+        const wordsetId = resolveWordsetIdForProgress();
+        const isCurrentRound = () => isActiveRound() && State.listeningCurrentTarget === target;
+        let trackedTarget = false;
+        function trackPresentedTarget() {
+            if (trackedTarget || !isCurrentRound()) return;
+            trackedTarget = true;
+            getProgressTracker()?.trackCategoryStudy?.({
+                mode: 'listening',
+                wordId: Util.getProgressWordId?.(target) ?? target.id,
+                categoryName,
+                wordsetId,
+                units: 1
+            });
+        }
 
         try { WakeLock.update(); } catch (_) { }
 
@@ -1803,7 +1793,7 @@
         const hasImage = !!(target && target.image);
         const promptIsImage = (Util.promptTypeHasImage ? Util.promptTypeHasImage(promptType) : (promptType === 'image')) && hasImage;
         const optionHasAudio = (optionType === 'audio' || optionType === 'text_audio' || (Util.promptTypeHasAudio ? Util.promptTypeHasAudio(promptType) : (promptType === 'audio')));
-        const showAnswerText = (/^text/.test(String(optionType || '')));
+        const showAnswerText = !Util.isPreReader?.() && /^text/.test(String(optionType || ''));
         const shouldUseVisualizerText = (!optionHasAudio && promptIsImage && showAnswerText);
         const answerLabel = (Util && typeof Util.getEffectiveOptionLabel === 'function')
             ? Util.getEffectiveOptionLabel(target, optionType, promptType, {
@@ -1815,12 +1805,16 @@
         let $stack = null;
         if ($jq) {
             $stack = $jq('<div>', { class: 'listening-stack' });
+            if (childListening) {
+                $stack.addClass('listening-stack--child');
+                bindListeningCelebration($stack[0], isCurrentRound);
+            }
         }
         const $ph = insertPlaceholder(
             $stack || ($container || ($jq && $jq('#ll-tools-flashcard'))),
             { textBased: !hasImage, aspectRatio: placeholderAspect }
         );
-        if ($ph && (promptIsImage || rapidMode)) {
+        if ($ph && ((promptIsImage && !childListening) || rapidMode)) {
             try { $ph.find('.listening-overlay').remove(); } catch (_) { /* no-op */ }
         }
         if (placeholderAspect) {
@@ -1867,7 +1861,6 @@
                 ($ph && typeof $ph.after === 'function') ? $ph.after($viz) : ($jq('#ll-tools-flashcard').append($viz));
             }
         }
-        schedulePlaceholderMetrics($ph);
         // Prepare the visualizer now that the element exists
         try {
             const viz = namespace.AudioVisualizer;
@@ -1883,8 +1876,7 @@
                 // Guard against timing races: re-run shortly after controls settle
                 setTimeout(function () {
                     try {
-                        if (!State || !State.isListeningMode) return;
-                        if (State.listeningCurrentTarget && State.listeningCurrentTarget.id === target.id) {
+                        if (isCurrentRound()) {
                             root.LLFlashcards.StarManager.updateForWord(target, { variant: 'listening', retryAttempt: 1 });
                         }
                     } catch (_) { /* no-op */ }
@@ -1901,42 +1893,36 @@
             skipAudioPreload: skipCurrentWordAudioPreload,
             audioSource: 'prompt'
         }).then(function () {
+            if (!isCurrentRound()) return;
             if (isStartupRound) {
                 const startupBulkQueueId = scheduleTimeout(utils, function () {
-                    queueSelectedCategoryWindow(loader);
+                    if (isCurrentRound()) queueSelectedCategoryWindow(loader);
                 }, 0);
                 State.addTimeout && State.addTimeout(startupBulkQueueId);
             }
             // Pre-render content inside placeholder for zero-layout-shift reveal
             try {
-                if ($jq && $ph && target && !$ph.find('.quiz-image, .quiz-text').length) {
+                if ($jq && $ph && target && !$ph.find('.quiz-image, .quiz-text, .ll-listening-picture-symbol').length) {
                     if (hasImage) {
                         const $img = $jq('<img>', { src: target.image, alt: '', 'aria-hidden': 'true', class: 'quiz-image' });
                         $img.on('load', function () {
+                            if (!isCurrentRound()) return;
                             const fudge = 10;
                             if (this.naturalWidth > this.naturalHeight + fudge) $ph.addClass('landscape');
                             else if (this.naturalWidth + fudge < this.naturalHeight) $ph.addClass('portrait');
 
-                            // Set exact aspect ratio based on the loaded image dimensions
-                            try {
-                                const nw = Math.max(1, this.naturalWidth || 0);
-                                const nh = Math.max(1, this.naturalHeight || 0);
-                                if (nw && nh) {
-                                    const exact = clampAspectRatio(nw / nh);
-                                    if (exact) {
-                                        $ph.css('aspect-ratio', exact);
-                                        State.listeningLastAspectRatio = exact;
-                                    } else {
-                                        $ph.css('aspect-ratio', nw + ' / ' + nh);
-                                    }
-                                }
-                            } catch (_) { /* no-op */ }
-                            schedulePlaceholderMetrics($ph);
+                            const ratio = clampAspectRatio(this.naturalWidth / this.naturalHeight);
+                            if (ratio) {
+                                $ph.parent().css('--ll-listen-ratio', ratio);
+                                State.listeningLastAspectRatio = ratio;
+                            }
+                            if (!optionHasAudio && $ph.hasClass('listening-final') && this.naturalWidth > 0) {
+                                trackPresentedTarget();
+                            }
                         });
                         $ph.prepend($img);
                     } else {
                         renderTextIntoPlaceholder($ph, answerLabel);
-                        schedulePlaceholderMetrics($ph);
                     }
                 }
             } catch (_) {}
@@ -1961,6 +1947,7 @@
             const isImageAudioFlow = hasImage && (optionType === 'audio' || optionType === 'text_audio');
             const isPromptCardImageAudioFlow = isPromptCard(target) && isImageAudioFlow && !!promptIsImage;
             const isAudioPromptFlow = (!promptIsImage && (Util.promptTypeHasAudio ? Util.promptTypeHasAudio(promptType) : (promptType === 'audio')));
+            const recordingGap = isAudioPromptFlow ? REPEAT_GAP_MS : INTRO_GAP_MS;
             if (rapidMode) {
                 const rapidClip = isPromptCard(target)
                     ? (promptCardAnswerAudioUrl || isoUrl || questionUrl || introUrl || (target && target.__runtimePromptAudio) || null)
@@ -2019,22 +2006,46 @@
                 return a;
             };
 
+            let requestedClips = 0;
+            let completedClips = 0;
+            function creditPlayedRound() {
+                if (!completedClips || completedClips !== requestedClips
+                    || !isCurrentRound() || State.is?.(STATES.SHOWING_RESULTS)) return;
+                listeningPlayedFullRound = true;
+                if (!listeningActivityCredited) {
+                    listeningActivityCredited = !!getProgressTracker()?.trackListeningActivity?.({categoryName, wordsetId});
+                }
+            }
+
             const setAndPlayUntilEnd = function (url, playbackOptions) {
                 const playOpts = (playbackOptions && typeof playbackOptions === 'object') ? playbackOptions : {};
+                if (!isCurrentRound()) return Promise.resolve();
+                // A resume during this recording should play the paused media, not repeat the previous gap.
+                setRoundResume(null);
+                requestedClips++;
                 if (playOpts.asPrompt !== false) {
                     target.__runtimePromptAudio = String(url || '').trim();
                 }
                 return Promise.resolve(releaseRoundLoading()).then(function () {
+                    if (!isCurrentRound()) return;
                     const p = (audioApi && typeof audioApi.setTargetWordAudio === 'function')
                         ? audioApi.setTargetWordAudio(target, { autoplay: false, audioUrl: url })
                         : Promise.resolve();
                     return Promise.resolve(p).then(function () {
+                        if (!isCurrentRound()) return;
                         const a = followCurrentTarget();
                         return new Promise(function (resolve) {
                             if (!a) {
                                 resolve();
                                 return;
                             }
+
+                            // The learner can start this clip manually after autoplay is blocked.
+                            let started = false;
+                            a.addEventListener('playing', function () {
+                                started = true;
+                                trackPresentedTarget();
+                            }, { once: true });
 
                             let settled = false;
                             let onEnded = null;
@@ -2056,13 +2067,22 @@
                                 resolve();
                             };
 
-                            onEnded = finish;
+                            onEnded = function () {
+                                if (started) {
+                                    completedClips++;
+                                    if (playOpts.lastClip) creditPlayedRound();
+                                }
+                                finish();
+                            };
                             onError = finish;
                             try { a.addEventListener('ended', onEnded, { once: true }); } catch (_) { /* no-op */ }
                             try { a.addEventListener('error', onError, { once: true }); } catch (_) { /* no-op */ }
 
                             if (audioApi && typeof audioApi.playAudio === 'function') {
-                                Promise.resolve(audioApi.playAudio(a)).catch(function () { finish(); });
+                                Promise.resolve(audioApi.playAudio(a)).catch(function () {
+                                    // Keep this recording in place while the browser waits for a tap to enable sound.
+                                    if (!childListening || rapidMode || !Dom.isSoundGateActive?.()) finish();
+                                });
                                 return;
                             }
 
@@ -2086,13 +2106,32 @@
                 if (!$jq) return;
                 const $overlay = $ph ? $ph.find('.listening-overlay') : $jq('#ll-tools-flashcard .listening-overlay');
                 if ($overlay.length) {
-                    $overlay.fadeOut(200, function () { $jq(this).remove(); });
+                    if (childListening) {
+                        const picture = $ph?.find('.quiz-image')[0];
+                        const fadeIn = () => {
+                            if (isCurrentRound()) $overlay.addClass('listening-overlay--fading');
+                        };
+                        if (picture && !picture.complete) {
+                            $jq(picture).one('load error', fadeIn);
+                        } else {
+                            fadeIn();
+                        }
+                    } else {
+                        $overlay.fadeOut(200, function () { $jq(this).remove(); });
+                    }
                 }
                 try { $ph && $ph.addClass('listening-final'); } catch (_) {}
+                if (!optionHasAudio && ((showAnswerText && String(answerLabel || '').trim()) || $ph?.find('.quiz-image')[0]?.naturalWidth > 0)) {
+                    trackPresentedTarget();
+                }
             };
 
             const scheduleAdvance = function (delayMs) {
+                if (!isCurrentRound()) return;
+                // A prompt-only round also has to reach its answer reveal.
+                creditPlayedRound();
                 const advanceTimeoutId = scheduleTimeout(utils, function () {
+                    if (!isCurrentRound()) return;
                     if (State.listeningPaused) {
                         setRoundResume(function () { scheduleAdvance(delayMs); });
                         return;
@@ -2103,8 +2142,8 @@
 
                     if (atEnd && pending) {
                         if (Dom && typeof Dom.showLoading === 'function') Dom.showLoading();
-                        waitForNextAvailableWords(loader).then(function (hasWords) {
-                            rebuildWordsLinear();
+                        waitForNextAvailableWords(loader, isCurrentRound).then(function (hasWords) {
+                            if (!isCurrentRound()) return;
                             const hasMore = hasWords && (State.wordsLinear || []).length > 0 && (State.listenIndex || 0) < (State.wordsLinear || []).length;
                             const stillPending = hasPendingCategoryLoads(loader);
                             if (!hasMore && stillPending) {
@@ -2153,6 +2192,7 @@
                         if (State.listeningLoop) {
                             const $jq = getJQuery();
                             const doRestart = function () {
+                                if (!isCurrentRound()) return;
                                 try {
                                     rebuildWordsLinear();
                                 } catch (_) {}
@@ -2213,10 +2253,8 @@
                     const existingText = $ph.find('.quiz-text');
                     if (existingText.length) {
                         existingText.text(answerLabel);
-                        schedulePlaceholderMetrics($ph);
                     } else {
                         renderTextIntoPlaceholder($ph, answerLabel);
-                        schedulePlaceholderMetrics($ph);
                     }
                 }
             };
@@ -2224,7 +2262,7 @@
             // Countdown helper: show 3-2-1 to the side of the prompt
             const startCountdown = function () {
                 return new Promise(function (resolve) {
-                    if (!$jq) { resolve(); return; }
+                    if (!$jq || !isCurrentRound()) { resolve(); return; }
                     let $vizEl = ($viz && $viz.length) ? $viz : $jq('#ll-tools-listening-visualizer');
                     if (!$vizEl.length) {
                         $vizEl = $jq('<div>', { id: 'll-tools-listening-visualizer', class: 'll-tools-loading-animation ll-tools-loading-animation--visualizer' });
@@ -2281,7 +2319,19 @@
                 });
             };
 
-            const playSequenceFrom = function (idx) {
+            function scheduleSequenceFrom(idx, delay) {
+                if (!isCurrentRound()) return;
+                const goNext = function () {
+                    if (!State.listeningPaused) playSequenceFrom(idx);
+                };
+                setRoundResume(goNext);
+                if (!State.listeningPaused) {
+                    State.addTimeout(scheduleTimeout(utils, goNext, delay));
+                }
+            }
+
+            function playSequenceFrom(idx) {
+                if (!isCurrentRound()) return;
                 if (!sequence.length || idx >= sequence.length) {
                     const finishSequence = function () {
                         Dom.setRepeatButton && Dom.setRepeatButton('play');
@@ -2295,33 +2345,28 @@
                     });
                     return;
                 }
-                setAndPlayUntilEnd(sequence[idx]).then(function () {
+                setAndPlayUntilEnd(sequence[idx], {
+                    asPrompt: !isPromptCardImageAudioFlow || rapidMode,
+                    lastClip: idx === sequence.length - 1
+                }).then(function () {
                     const isTwoClipImageAudio = (sequence.length === 2 && isImageAudioFlow);
                     const delay = rapidMode
                         ? 0
                         : isTwoClipImageAudio
                         ? INTRO_GAP_MS
-                        : (isAudioPromptFlow && idx === 1) ? REPEAT_GAP_MS
-                            : (idx === 1) ? INTRO_GAP_MS : 150; // default small gap
-                    const goNext = function () {
-                        if (State.listeningPaused) {
-                            setRoundResume(function () { playSequenceFrom(idx + 1); });
-                            return;
-                        }
-                        playSequenceFrom(idx + 1);
-                    };
-                    const t = scheduleTimeout(utils, goNext, delay);
-                    State.addTimeout(t);
-                    setRoundResume(function () { playSequenceFrom(idx + 1); });
+                        : idx === 1 ? recordingGap : 150; // default small gap
+                    scheduleSequenceFrom(idx + 1, delay);
                 }).catch(function () { playSequenceFrom(idx + 1); });
-            };
+            }
 
-            const afterCountdown = function () {
+            const revealAndContinue = function (nextIndex = 0, playedCue = false) {
                 if (State.listeningPaused) {
-                    setRoundResume(function () { afterCountdown(); });
+                    setRoundResume(function () { revealAndContinue(nextIndex, playedCue); });
                     return;
                 }
-                if (showAnswerText && $jq) {
+                if (childListening && optionHasAudio) {
+                    maybeShowAnswerText();
+                } else if (showAnswerText && $jq) {
                     if (shouldUseVisualizerText) {
                         showVisualizerAnswerText();
                     } else {
@@ -2334,7 +2379,11 @@
                     $jq('#ll-tools-listening-visualizer').hide();
                 }
                 if (optionHasAudio && sequence.length) {
-                    playSequenceFrom(0);
+                    if (playedCue && nextIndex < sequence.length) {
+                        scheduleSequenceFrom(nextIndex, recordingGap);
+                    } else {
+                        playSequenceFrom(nextIndex);
+                    }
                 } else {
                     releaseRoundLoading();
                     const finishNoAudio = function () {
@@ -2384,6 +2433,22 @@
                     Dom.setRepeatButton && Dom.setRepeatButton('play');
                     scheduleAdvance(getRapidListeningGapMs());
                 });
+            } else if (childListening) {
+                const promptClip = isPromptCardImageAudioFlow && audioUrl;
+                const cue = promptClip || (optionHasAudio ? sequence[0] : '');
+                const nextIndex = cue && !promptClip ? 1 : 0;
+                const startCue = function () {
+                    if (!isCurrentRound()) return;
+                    if (State.listeningPaused) {
+                        setRoundResume(startCue);
+                        return;
+                    }
+                    const cueFinished = cue ? setAndPlayUntilEnd(cue) : Promise.resolve();
+                    cueFinished.then(function () {
+                        if (isCurrentRound()) revealAndContinue(nextIndex, !!cue);
+                    });
+                };
+                releaseRoundLoading().then(startCue);
             } else if (isPromptCardImageAudioFlow) {
                 const $viz = $jq ? $jq('#ll-tools-listening-visualizer') : null;
                 if ($viz && $viz.length) {
@@ -2406,7 +2471,7 @@
                             return;
                         }
                         if (sequence.length) {
-                            setAndPlayUntilEnd(sequence[0], { asPrompt: false }).then(function () {
+                            setAndPlayUntilEnd(sequence[0], { asPrompt: false, lastClip: true }).then(function () {
                                 const finishPromptCardRound = function () {
                                     Dom.setRepeatButton && Dom.setRepeatButton('play');
                                     scheduleAdvance();
@@ -2438,7 +2503,7 @@
                     setRoundResume(null);
                     Promise.resolve(releaseRoundLoading()).catch(function () { return; }).then(function () {
                         return startCountdown();
-                    }).then(afterCountdown);
+                    }).then(revealAndContinue);
                 };
                 const delayBeforeCountdown = scheduleTimeout(utils, launchCountdown, 700);
                 State.addTimeout && State.addTimeout(delayBeforeCountdown);
@@ -2466,6 +2531,7 @@
                 });
             }
         }).catch(function (err) {
+            if (!isCurrentRound()) return;
             console.error('Error in listening run:', err);
             if (audioVisualizer && typeof audioVisualizer.stop === 'function') {
                 audioVisualizer.stop();
@@ -2484,6 +2550,7 @@
     root.LLFlashcards.Modes.Listening = {
         initialize,
         getChoiceCount,
+        getPromptAudioUrl: getListeningPromptAudioUrl,
         recordAnswerResult,
         selectTargetWord,
         onFirstRoundStart,
@@ -2493,7 +2560,9 @@
         appendBoundedSelectionChunk,
         queueCategoryPrefetch: function (loader) { return queueSelectedCategoryWindow(loader || FlashcardLoader); },
         cancelPendingCategoryLoads,
+        getCategoryLoadSignal: () => categoryLoadController?.signal,
         onStarChange,
+        hasPlayedFullRound: () => listeningPlayedFullRound,
         getTotalCount: function () { return (State.wordsLinear || []).length; },
         getProgressDisplayState: function () { return getProgressDisplayState(FlashcardLoader); }
     };

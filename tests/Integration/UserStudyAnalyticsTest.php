@@ -14,6 +14,322 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_paged_gender_analytics_reuses_catalog_presentation_without_category_recounts(): void
+    {
+        $user_id = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user_id);
+        $fixture = $this->createAnalyticsFixture();
+        $wordset_id = $fixture['wordset_id'];
+        update_term_meta($wordset_id, 'll_wordset_has_gender', 1);
+        update_term_meta($wordset_id, 'll_wordset_gender_options', ['Masculine', 'Feminine']);
+        $noun_id = $this->ensurePartOfSpeechTerm('noun', 'Noun');
+        foreach ($fixture['word_ids'] as $word_id) {
+            wp_set_post_terms($word_id, [$noun_id], 'part_of_speech', false);
+            update_post_meta($word_id, 'll_grammatical_gender', 'Masculine');
+        }
+        $this->completeLlToolsSimulatedRequest();
+
+        $catalog = ll_tools_user_study_categories_for_wordset($wordset_id);
+        $this->assertCount(2, $catalog);
+        $queries_from_config_rebuild = [];
+        $capture = static function (string $query) use (&$queries_from_config_rebuild): string {
+            if (strpos(wp_debug_backtrace_summary(), 'll_tools_user_progress_category_quiz_config_map') !== false) {
+                $queries_from_config_rebuild[] = $query;
+            }
+            return $query;
+        };
+        add_filter('query', $capture);
+        try {
+            $complete = true;
+            $payload = ll_tools_build_user_study_analytics_payload(
+                $user_id, $wordset_id, $fixture['category_ids'], 14, false,
+                ['include_words' => true, 'word_limit' => 2], $complete
+            );
+        } finally {
+            remove_filter('query', $capture);
+        }
+        $this->assertTrue($complete);
+        $this->assertCount(2, $payload['words']);
+        $this->assertSame(10, $payload['summary']['total_words']);
+        $this->assertSame(10, $payload['gender_progress']['tracked_word_total']);
+        $card_metrics = ll_tools_build_user_study_analytics_payload(
+            $user_id, $wordset_id, $fixture['category_ids'], 14, false,
+            ['summary_only' => true, 'card_metrics_only' => true], $complete
+        );
+        $this->assertTrue($complete);
+        $this->assertSame($payload['summary'], $card_metrics['summary']);
+        $this->assertSame(array_column($payload['categories'], 'word_count', 'id'), array_column($card_metrics['categories'], 'word_count', 'id'));
+        $this->assertFalse($card_metrics['gender_progress']['enabled']);
+        $this->assertSame([], $card_metrics['daily_activity']);
+        $this->assertNotEmpty($payload['daily_activity']['days']);
+        $this->assertSame([], $queries_from_config_rebuild,
+            'Gender statistics must reuse the resolved catalog instead of recounting every category.');
+        foreach ($payload['words'] as $word) {
+            $this->assertTrue($word['gender_eligible']);
+        }
+    }
+
+    public function test_flat_wordset_review_uses_site_dates_across_payload_shapes_and_preserves_elapsed_last_seen_filter(): void
+    {
+        update_option('timezone_string', 'Europe/Istanbul');
+        $user_id = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user_id);
+        $fixture = $this->createAnalyticsFixture();
+        [$older, $recent, $future, $boundary] = $fixture['word_ids'];
+        foreach ([$older => -31, $recent => -29, $future => 1] as $word_id => $days) {
+            $this->seedWordProgressRow($user_id, $word_id, $fixture['category_ids'][0], $fixture['wordset_id'], [
+                'total_coverage' => 2,
+                'last_seen_at' => gmdate('Y-m-d H:i:s', time() + $days * DAY_IN_SECONDS),
+            ]);
+        }
+        // Due from midnight today, but the full 30 × 24 hours have not elapsed.
+        $last = current_datetime()->modify('-30 days')->setTime(23, 59, 59);
+        $this->seedWordProgressRow($user_id, $boundary, $fixture['category_ids'][0], $fixture['wordset_id'], [
+            'total_coverage' => 2, 'last_seen_at' => gmdate('Y-m-d H:i:s', $last->getTimestamp()),
+        ]);
+        // The other words have never been studied.
+        $build = static function (array $options) use ($user_id, $fixture): array {
+            return ll_tools_build_user_study_analytics_payload($user_id, $fixture['wordset_id'], $fixture['category_ids'], 14, false, $options);
+        };
+        $summary = $build(['summary_only' => true]);
+        $page = $build(['include_words' => true, 'word_limit' => 1]);
+        $all = $build(['include_words' => false, 'include_word_ids' => true, 'selection_ids_only' => true]);
+        foreach ([$summary, $page, $all] as $payload) {
+            $this->assertSame(2, $payload['summary']['older_words']);
+        }
+        $this->assertCount(1, $page['words']);
+        $this->assertCount(10, $all['word_ids'], 'All must include words beyond the loaded page.');
+        $this->assertSame([], $all['words']);
+        foreach ([
+            [['summary' => 'older'], [$older, $boundary]],
+            [['column_filters' => ['last' => ['older']]], [$older]],
+        ] as [$filter, $expected]) {
+            $selection = $build([
+                'include_words' => false,
+                'include_word_ids' => true,
+                'selection_ids_only' => true,
+                'word_filter' => $filter,
+            ]);
+            $this->assertEqualsCanonicalizing($expected, $selection['word_ids']);
+            $this->assertSame([], $selection['words']);
+            $this->assertSame(2, $selection['summary']['older_words']);
+        }
+    }
+
+    public function test_context_review_pending_success_and_fallback_across_progress_views(): void
+    {
+        global $wpdb;
+        $uid = self::factory()->user->create(['role' => 'administrator']);
+        wp_set_current_user($uid);
+        $f = $this->createAnalyticsFixture();
+        [$cat, $phrase, $hard, $new] = $f['word_ids'];
+        $ws = $f['wordset_id'];
+        $route = '/ll-tools/v1/wordsets/' . $ws . '/context-review';
+        $api = static function ($method, $params = []) use ($route) {
+            $request = new WP_REST_Request($method, $route);
+            foreach ($params as $key => $value) { $request->set_param($key, $value); }
+            return rest_do_request($request);
+        };
+        $initial = $api('GET');
+        $this->assertSame(200, $initial->get_status());
+        $add = ['operation' => 'add', 'edges' => [[$phrase, $cat], [$phrase, $hard], [$phrase, $new]],
+            'expected_revision' => $initial->get_data()['revision']];
+        $this->assertSame(200, $api('POST', $add + ['dry_run' => true])->get_status());
+        $this->assertSame([], $api('GET')->get_data()['edges']);
+        $this->assertSame(200, $api('POST', $add)->get_status());
+        $this->assertSame(409, $api('POST', $add)->get_status());
+        $latest = $api('GET')->get_data()['revision'];
+        foreach ([[[$cat, $phrase]], [[$cat, $cat]], [[$cat, 99999999]]] as $invalid) {
+            $this->assertSame(400, $api('POST', ['operation' => 'add', 'edges' => $invalid, 'expected_revision' => $latest])->get_status());
+        }
+        $old = gmdate('Y-m-d H:i:s', time() - 35 * DAY_IN_SECONDS);
+        $base = ['last_seen_at' => $old, 'total_coverage' => 8, 'correct_clean' => 8, 'stage' => 5];
+        $this->seedWordProgressRow($uid, $cat, $f['category_ids'][0], $ws, $base);
+        $this->seedWordProgressRow($uid, $phrase, $f['category_ids'][0], $ws, $base);
+        $this->seedWordProgressRow($uid, $hard, $f['category_ids'][0], $ws, ['mastery_unlocked' => 1, 'incorrect' => 10] + $base);
+        $hard_progress = ll_tools_get_user_word_progress_rows($uid, [$hard])[$hard];
+        $this->assertSame('mastered', ll_tools_user_progress_word_status($hard_progress));
+        $this->assertTrue(ll_tools_user_progress_word_is_hard($hard_progress));
+        $assert_due = function (array $expected) use ($uid, $ws, $f) {
+            $filter = ['word_filter' => ['summary' => 'older']];
+            foreach ([['summary_only' => true], ['include_words' => true,'word_limit' => 20] + $filter,
+                ['include_words' => false, 'include_word_ids' => true, 'selection_ids_only' => true] + $filter] as $options) {
+                $result = ll_tools_build_user_study_analytics_payload($uid, $ws, $f['category_ids'], 14, false, $options);
+                $this->assertSame(count($expected), $result['summary']['older_words']);
+                if (isset($options['include_words'])) {
+                    $actual = $options['include_words'] ? array_column($result['words'], 'id') : $result['word_ids'];
+                    $this->assertEqualsCanonicalizing($expected, $actual);
+                }
+            }
+        };
+        $assert_due([$phrase, $hard]);
+        $now = gmdate('Y-m-d H:i:s');
+        $this->seedWordProgressRow($uid, $phrase, $f['category_ids'][0], $ws, ['last_seen_at' => $now] + $base);
+        $assert_due([$cat, $hard]); // Exposure alone earns no credit.
+        $tables = ll_tools_user_progress_table_names();
+        $event = ['user_id' => $uid, 'event_uuid' => wp_generate_uuid4(), 'wordset_id' => $ws,
+            'word_id' => $phrase, 'event_type' => 'word_outcome', 'mode' => 'practice', 'is_correct' => 1, 'created_at' => $now];
+        $this->assertNotFalse($wpdb->insert($tables['events'], ['is_correct' => 0, 'event_uuid' => wp_generate_uuid4()] + $event));
+        $assert_due([$cat, $hard]);
+        $this->assertNotFalse($wpdb->insert($tables['events'], $event));
+        $assert_due([$hard]);
+        $this->assertSame($old, ll_tools_get_user_word_progress_rows($uid, [$cat])[$cat]['last_seen_at']);
+        $wpdb->update($tables['events'], ['created_at' => $old], ['event_uuid' => $event['event_uuid']]);
+        $assert_due([$cat, $hard]);
+        $this->assertSame(200, $api('POST', ['operation' => 'remove', 'edges' => $add['edges'], 'expected_revision' => $latest])->get_status());
+        $this->assertSame([], $api('GET')->get_data()['edges']);
+        wp_set_current_user(0);
+        $this->assertGreaterThanOrEqual(401, $api('GET')->get_status());
+    }
+
+    public function test_historical_context_dates_drive_scoped_counts_and_selection_without_changing_direct_history(): void
+    {
+        global $wpdb;
+        $f = $this->createAnalyticsFixture();
+        [$base, $middle, $phrase, $pending] = $f['word_ids'];
+        [$category] = $f['category_ids'];
+        $ws = $f['wordset_id'];
+        $uid = self::factory()->user->create();
+        $other = self::factory()->user->create();
+        $old = gmdate('Y-m-d H:i:s', time() - 60 * DAY_IN_SECONDS);
+        $recent = gmdate('Y-m-d H:i:s', time() - 9 * DAY_IN_SECONDS);
+        $week = gmdate('Y-m-d H:i:s', time() - 3 * DAY_IN_SECONDS);
+        $now = gmdate('Y-m-d H:i:s');
+        foreach ([$uid, $other] as $learner) {
+            foreach ([$base, $middle, $phrase, $pending] as $id) {
+                $this->seedWordProgressRow($learner, $id, $id === $phrase ? $f['category_ids'][1] : $category, $ws,
+                    ['last_seen_at' => $id === $phrase ? $now : $old, 'total_coverage' => 8, 'correct_clean' => 8, 'stage' => 5]);
+            }
+        }
+        $events = ll_tools_user_progress_table_names()['events'];
+        foreach ([[$phrase, $recent, $ws, 1], [$middle, $week, $ws, 1], [$phrase, $now, $ws, 0], [$phrase, $now, $ws + 12345, 1]] as [$source, $when, $wordset, $correct]) {
+            $this->assertNotFalse($wpdb->insert($events, ['user_id' => $uid, 'event_uuid' => wp_generate_uuid4(),
+                'wordset_id' => $wordset, 'word_id' => $source, 'created_at' => $when,
+                'event_type' => 'word_outcome', 'mode' => 'practice', 'is_correct' => $correct]));
+        }
+        $scope = static function (int $learner, string $last, bool $ids_only = false) use ($ws, $category): array {
+            return ll_tools_build_user_study_analytics_payload($learner, $ws, [$category], 14, false, [
+                'include_words' => !$ids_only, 'include_word_ids' => $ids_only, 'selection_ids_only' => $ids_only,
+                'word_filter' => ['column_filters' => ['last' => [$last]]],
+            ]);
+        };
+        $this->assertSame([], $scope($uid, '30d', true)['word_ids']); // Events predate the links.
+        $key = 'll_tools_context_review_' . $ws;
+        update_option($key, wp_json_encode([[$phrase, $middle], [$middle, $base], [$pending, $base]]), false);
+        $page = $scope($uid, '30d');
+        $words = array_column($page['words'], null, 'id');
+        $this->assertEqualsCanonicalizing([$base, $middle], array_keys($words));
+        $this->assertSame(2, $page['word_filter_counts']['last']['30d']);
+        $this->assertSame(1, $page['word_filter_counts']['last']['older']);
+        $this->assertEqualsCanonicalizing([$base, $middle], $scope($uid, '30d', true)['word_ids']);
+        $this->assertSame([$base], $scope($uid, '7d', true)['word_ids']);
+        $this->assertSame([], $scope($uid, '24h', true)['word_ids']);
+        $this->assertSame([$pending], $scope($uid, 'older', true)['word_ids']);
+        $this->assertSame($old, $words[$base]['last_seen_at']);
+        $this->assertSame($week, $words[$base]['last_reviewed_at']);
+        $this->assertSame($recent, $words[$middle]['last_reviewed_at']); // Phrase belongs to another lesson.
+        $this->assertSame([], $scope($other, '30d', true)['word_ids']);
+        $this->assertSame($old, ll_tools_get_user_word_progress_rows($uid, [$base])[$base]['last_seen_at']);
+        delete_option($key);
+        $this->assertSame([], $scope($uid, '30d', true)['word_ids']);
+    }
+
+    public function test_older_backlog_grows_across_cutoff_with_warm_membership_and_only_studied_target_leaves(): void
+    {
+        global $wpdb;
+
+        $user_id = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user_id);
+        $fixture = $this->createAnalyticsFixture();
+        [$studied_target, $unchanged_older, $newly_older] = $fixture['word_ids'];
+        $now = time();
+        $last_seen_by_word = [];
+        foreach ([$studied_target => -35, $unchanged_older => -32, $newly_older => -29] as $word_id => $days) {
+            $last_seen_by_word[$word_id] = gmdate('Y-m-d H:i:s', $now + $days * DAY_IN_SECONDS);
+            $this->seedWordProgressRow($user_id, $word_id, $fixture['category_ids'][0], $fixture['wordset_id'], [
+                'total_coverage' => 2,
+                'last_seen_at' => $last_seen_by_word[$word_id],
+            ]);
+        }
+
+        $build = static function (array $options) use ($user_id, $fixture): array {
+            return ll_tools_build_user_study_analytics_payload($user_id, $fixture['wordset_id'], $fixture['category_ids'], 14, false, $options);
+        };
+        $selection_options = ['include_words' => false, 'include_word_ids' => true, 'selection_ids_only' => true];
+        $payload_options = [
+            ['summary_only' => true],
+            ['include_words' => true, 'word_limit' => 1],
+            $selection_options,
+            array_merge($selection_options, ['word_filter' => ['summary' => 'older']]),
+            array_merge($selection_options, ['word_filter' => ['column_filters' => ['last' => ['older']]]]),
+        ];
+        foreach ($payload_options as $options) {
+            $before = $build($options);
+            $this->assertSame(2, $before['summary']['older_words']);
+            if (isset($options['word_filter'])) {
+                $this->assertEqualsCanonicalizing([$studied_target, $unchanged_older], $before['word_ids']);
+                $this->assertSame(2, $before['words_pagination']['total']);
+            }
+        }
+
+        // Move only the timestamp across the cutoff, equivalent to an aging
+        // word on a later request. Do not send a study event or invalidate the
+        // already-warm content membership cache to make it enter the backlog.
+        $last_seen_by_word[$newly_older] = gmdate('Y-m-d H:i:s', $now - 31 * DAY_IN_SECONDS);
+        $updated = $wpdb->update(
+            ll_tools_user_progress_table_names()['words'],
+            ['last_seen_at' => $last_seen_by_word[$newly_older]],
+            ['user_id' => $user_id, 'word_id' => $newly_older],
+            ['%s'],
+            ['%d', '%d']
+        );
+        $this->assertSame(1, $updated);
+
+        $cache_events = [];
+        $capture_cache_event = static function ($status) use (&$cache_events): void {
+            $cache_events[] = (string) $status;
+        };
+        add_action('ll_tools_user_progress_analytics_word_ids_cache_status', $capture_cache_event, 10, 1);
+        try {
+            foreach ($payload_options as $options) {
+                $after_aging = $build($options);
+                $this->assertSame(3, $after_aging['summary']['older_words']);
+                if (isset($options['word_filter'])) {
+                    $this->assertEqualsCanonicalizing([$studied_target, $unchanged_older, $newly_older], $after_aging['word_ids']);
+                    $this->assertSame(3, $after_aging['words_pagination']['total']);
+                }
+            }
+        } finally {
+            remove_action('ll_tools_user_progress_analytics_word_ids_cache_status', $capture_cache_event, 10);
+        }
+        $this->assertContains('request_hit', $cache_events);
+        $this->assertNotContains('miss', $cache_events);
+        $this->assertNotContains('store', $cache_events);
+
+        $stats = ll_tools_process_progress_events_batch($user_id, [[
+            'event_uuid' => wp_generate_uuid4(),
+            'event_type' => 'word_exposure',
+            'mode' => 'practice',
+            'word_id' => $studied_target,
+            'category_id' => $fixture['category_ids'][0],
+            'wordset_id' => $fixture['wordset_id'],
+            'payload' => [],
+        ]]);
+        $this->assertSame(1, (int) ($stats['processed'] ?? 0));
+        foreach ($payload_options as $options) {
+            $after_study = $build($options);
+            $this->assertSame(2, $after_study['summary']['older_words']);
+            if (isset($options['word_filter'])) {
+                $this->assertEqualsCanonicalizing([$unchanged_older, $newly_older], $after_study['word_ids']);
+                $this->assertSame(2, $after_study['words_pagination']['total']);
+            }
+        }
+        $progress = ll_tools_get_user_word_progress_summary_rows($user_id, [$studied_target, $unchanged_older, $newly_older]);
+        $this->assertSame($last_seen_by_word[$unchanged_older], $progress[$unchanged_older]['last_seen_at']);
+        $this->assertSame($last_seen_by_word[$newly_older], $progress[$newly_older]['last_seen_at']);
+        $this->assertFalse(ll_tools_user_progress_last_seen_matches_analytics_filter($progress[$studied_target]['last_seen_at'], 'older'));
+    }
+
     public function test_build_analytics_payload_includes_summary_categories_and_words(): void
     {
         $user_id = self::factory()->user->create(['role' => 'subscriber']);
@@ -1275,6 +1591,28 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_paged_analytics_preserves_difficulty_ties_and_puts_long_streaks_before_new_words(): void
+    {
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($uid);
+        $fixture = $this->createAnalyticsFixture();
+        $ids = $fixture['word_ids'];
+        sort($ids, SORT_NUMERIC);
+        foreach ([
+            1 => ['current_correct_streak' => 50],
+            2 => ['incorrect' => 1, 'stage' => 0],
+            3 => ['incorrect' => 2, 'stage' => 2, 'correct_clean' => 1],
+            4 => ['incorrect' => 1, 'stage' => 0],
+        ] as $index => $counters) {
+            $this->seedWordProgressRow($uid, $ids[$index], $fixture['category_ids'][0], $fixture['wordset_id'],
+                $counters + ['total_coverage' => 10]);
+        }
+        $payload = ll_tools_build_user_study_analytics_payload($uid, $fixture['wordset_id'], $fixture['category_ids'],
+            14, false, ['word_limit' => 5], $complete);
+        $this->assertTrue($complete);
+        $this->assertSame([$ids[3], $ids[2], $ids[4], $ids[1], $ids[0]], array_column($payload['words'], 'id'));
+    }
+
     public function test_analytics_ajax_can_return_bounded_word_pages(): void
     {
         $user_id = self::factory()->user->create(['role' => 'subscriber']);
@@ -1489,6 +1827,128 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         $this->assertSame(2, (int) ($category_counts[(string) $cat_b] ?? 0));
     }
 
+    public function test_curriculum_analytics_ajax_resumes_cold_course_before_returning_exact_due_counts(): void
+    {
+        $user_id = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user_id);
+        $fixture = $this->createAnalyticsFixture();
+        [$first_category, $last_category] = $fixture['category_ids'];
+        $wordset_id = $fixture['wordset_id'];
+        $extra_categories = self::factory()->term->create_many(32, ['taxonomy' => 'word-category']);
+        foreach ([$first_category, $last_category, ...$extra_categories] as $category_id) {
+            ll_tools_set_category_wordset_owner($category_id, $wordset_id);
+            update_term_meta($category_id, 'll_quiz_prompt_type', 'audio');
+            update_term_meta($category_id, 'll_quiz_option_type', 'text_title');
+            $lesson = self::factory()->post->create(['post_type' => 'll_vocab_lesson', 'post_status' => 'publish']);
+            update_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_WORDSET_META, (string) $wordset_id);
+            update_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, (string) $category_id);
+        }
+        foreach ([0, 1, 3, 4, 5] as $index) {
+            wp_set_post_terms($fixture['word_ids'][$index], $extra_categories, 'word-category', true);
+        }
+        update_term_meta($wordset_id, 'll_wordset_category_ordering_mode', 'prerequisite');
+        update_term_meta($wordset_id, 'll_wordset_category_prerequisites', [$last_category => [$first_category]]);
+        ll_tools_wordset_level_save_interval($user_id, $wordset_id, 2, 7);
+        $this->seedWordProgressRow($user_id, $fixture['word_ids'][2], $last_category, $wordset_id, [
+            'total_coverage' => 1,
+            'last_seen_at' => gmdate('Y-m-d H:i:s', time() - 14 * DAY_IN_SECONDS),
+        ]);
+        $this->completeLlToolsSimulatedRequest();
+
+        $categories = ll_tools_get_wordset_page_categories($wordset_id, 2, ['defer_previews' => true]);
+        $catalog = ll_tools_wordset_level_page_catalog($wordset_id, $categories, []);
+        $first_level_ids = array_column($catalog['scope'][1], 'id');
+        $this->assertCount(33, $first_level_ids);
+        $this->assertSame([$last_category], array_column($catalog['scope'][2], 'id'));
+        $last_category_key = ll_tools_wordset_level_member_key($wordset_id, $last_category);
+
+        $run = function (int $resume_after = 0) use ($wordset_id): array {
+            $_POST = $_REQUEST = [
+                'nonce' => wp_create_nonce('ll_user_study'), 'wordset_id' => $wordset_id,
+                'curriculum_review' => '1', 'summary_only' => '1', 'curriculum_resume_after' => $resume_after,
+            ];
+            return $this->runJsonEndpoint(static function (): void { ll_tools_user_study_analytics_ajax(); });
+        };
+        $old_post = $_POST;
+        $old_request = $_REQUEST;
+        try {
+            $response = $run();
+            $this->assertFalse($response['success']);
+            $this->assertSame('ll_level_progress_preparing', $response['data']['code']);
+            $this->assertContains($response['data']['resume_after'], $first_level_ids);
+            $this->assertArrayNotHasKey('analytics', $response['data']);
+            $this->assertFalse(get_transient($last_category_key));
+
+            // Try the late lesson first without treating the preceding lesson IDs as complete.
+            $response = $run($first_level_ids[32]);
+            $this->assertIsArray(get_transient($last_category_key));
+            for ($attempt = 0; !$response['success'] && $attempt < 34; ++$attempt) {
+                $this->assertSame('ll_level_progress_preparing', $response['data']['code']);
+                $this->assertArrayNotHasKey('analytics', $response['data']);
+                $response = $run($response['data']['resume_after']);
+            }
+            $this->assertTrue($response['success']);
+            $this->assertSame(1, $response['data']['analytics']['summary']['older_words']);
+        } finally {
+            $_POST = $old_post;
+            $_REQUEST = $old_request;
+        }
+    }
+
+    public function test_curriculum_analytics_ajax_reports_cold_membership_read_error_without_serving_default_counts(): void
+    {
+        global $wpdb;
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($uid);
+        $fixture = $this->createAnalyticsFixture();
+        [$a, $b] = $fixture['category_ids'];
+        $ws = $fixture['wordset_id'];
+        foreach ([$a, $b] as $cid) {
+            $lesson = self::factory()->post->create(['post_type' => 'll_vocab_lesson', 'post_status' => 'publish']);
+            update_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_WORDSET_META, (string) $ws);
+            update_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, (string) $cid);
+        }
+        update_term_meta($ws, 'll_wordset_category_ordering_mode', 'prerequisite');
+        update_term_meta($ws, 'll_wordset_category_prerequisites', [$b => [$a]]);
+        $this->completeLlToolsSimulatedRequest();
+        $query_count = 0;
+        $fail_membership = static function (string $sql) use (&$query_count): string {
+            if (str_contains($sql, 'category_rel.object_id = p.ID') && str_contains($sql, 'LIMIT ' . (LL_TOOLS_LEVEL_INLINE_TARGET_LIMIT + 1))) {
+                ++$query_count;
+                return 'SELECT failed_column FROM ll_test_missing_membership_table';
+            }
+            return $sql;
+        };
+        $old_post = $_POST;
+        $old_request = $_REQUEST;
+        $old_suppressed = $wpdb->suppress_errors(true);
+        add_filter('query', $fail_membership);
+        try {
+            $_POST = $_REQUEST = ['nonce' => wp_create_nonce('ll_user_study'), 'wordset_id' => $ws,
+                'curriculum_review' => '1', 'summary_only' => '1'];
+            $response = $this->runJsonEndpoint(static function (): void { ll_tools_user_study_analytics_ajax(); });
+            $this->assertGreaterThan(0, $query_count);
+            $this->assertFalse($response['success']);
+            $this->assertSame('ll_level_progress_unavailable', $response['data']['code']);
+            $this->assertArrayNotHasKey('analytics', $response['data']);
+        } finally {
+            remove_filter('query', $fail_membership);
+            $wpdb->suppress_errors($old_suppressed);
+            $_POST = $old_post;
+            $_REQUEST = $old_request;
+        }
+        $_POST = $_REQUEST = ['nonce' => wp_create_nonce('ll_user_study'), 'wordset_id' => $ws,
+            'curriculum_review' => '1', 'summary_only' => '1'];
+        try {
+            $response = $this->runJsonEndpoint(static function (): void { ll_tools_user_study_analytics_ajax(); });
+            $this->assertTrue($response['success']);
+            $this->assertSame(0, $response['data']['analytics']['summary']['older_words']);
+        } finally {
+            $_POST = $old_post;
+            $_REQUEST = $old_request;
+        }
+    }
+
     public function test_analytics_ajax_returns_filtered_word_ids_without_hydrating_rows(): void
     {
         $user_id = self::factory()->user->create(['role' => 'subscriber']);
@@ -1687,7 +2147,33 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         $this->assertCount(14, (array) ($analytics['daily_activity']['days'] ?? []));
     }
 
-    public function test_selection_id_analytics_ajax_propagates_membership_query_failure(): void
+    public static function analyticsRequestShapes(): array
+    {
+        return [
+            'selection' => [['include_words' => '0', 'include_word_ids' => '1', 'selection_ids_only' => '1']],
+            'summary' => [['summary_only' => '1']],
+            'word page' => [['word_limit' => '3']],
+        ];
+    }
+
+    public function test_counts_omit_only_their_own_active_filter_and_keep_the_search_scope(): void
+    {
+        $counts = ll_tools_build_user_progress_analytics_word_filter_counts(
+            [1, 2, 3, 4, 5], [3 => ['total_coverage' => 1]],
+            [1 => [10], 2 => [20], 3 => [10], 4 => [10], 5 => [10]],
+            ['category_ids' => [10], 'search' => 'a', 'column_filters' => ['star' => ['starred'], 'status' => ['new']]],
+            [1 => true, 2 => true, 3 => true, 5 => true], [], array_fill_keys([1, 2, 3, 4], true)
+        );
+        $this->assertSame([10 => 1, 20 => 1], $counts['category']);
+        $this->assertSame(1, $counts['status']['studied']);
+        $this->assertSame(1, $counts['status']['new']);
+        $this->assertSame(1, $counts['star']['unstarred']);
+        $this->assertSame(1, $counts['star']['starred']);
+        $this->assertSame(1, $counts['last']['never']);
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('analyticsRequestShapes')]
+    public function test_selection_id_analytics_ajax_propagates_membership_query_failure(array $request): void
     {
         global $wpdb;
 
@@ -1707,10 +2193,7 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
             'nonce' => wp_create_nonce('ll_user_study'),
             'wordset_id' => $fixture['wordset_id'],
             'category_ids' => $fixture['category_ids'],
-            'include_words' => '0',
-            'include_word_ids' => '1',
-            'selection_ids_only' => '1',
-        ];
+        ] + $request;
         $_REQUEST = $_POST;
         $previous_suppress_errors = $wpdb->suppress_errors(true);
         add_filter('query', $break_membership_query);
@@ -1731,7 +2214,8 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         $this->assertSame('selection_query_failed', (string) ($response['data']['code'] ?? ''));
     }
 
-    public function test_selection_id_analytics_ajax_propagates_progress_query_failure(): void
+    #[\PHPUnit\Framework\Attributes\DataProvider('analyticsRequestShapes')]
+    public function test_selection_id_analytics_ajax_propagates_progress_query_failure(array $request): void
     {
         global $wpdb;
 
@@ -1752,10 +2236,7 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
             'nonce' => wp_create_nonce('ll_user_study'),
             'wordset_id' => $fixture['wordset_id'],
             'category_ids' => $fixture['category_ids'],
-            'include_words' => '0',
-            'include_word_ids' => '1',
-            'selection_ids_only' => '1',
-        ];
+        ] + $request;
         $_REQUEST = $_POST;
         $previous_suppress_errors = $wpdb->suppress_errors(true);
         add_filter('query', $break_progress_query);
@@ -1949,7 +2430,7 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         $this->assertSame('learned', (string) ($plan['criteria'] ?? ''));
     }
 
-    public function test_exact_candidate_planner_stays_bounded_at_zazaca_scale(): void
+    public function test_randomized_exact_candidate_planner_stays_bounded_at_zazaca_scale(): void
     {
         $user_id = self::factory()->user->create(['role' => 'subscriber']);
         wp_set_current_user($user_id);
@@ -1999,7 +2480,8 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
                 $category_ids,
                 'new',
                 'practice',
-                $candidate_word_ids
+                $candidate_word_ids,
+                true
             );
         } finally {
             remove_action(
@@ -2019,11 +2501,6 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
 
         $chunks = array_values((array) ($plan['chunks'] ?? []));
         $this->assertNotEmpty($chunks);
-        $this->assertSame(
-            [$category_ids[0]],
-            array_values(array_map('intval', (array) ($chunks[0]['category_ids'] ?? []))),
-            'The first Zazaca-scale chunk should need one category hydration request.'
-        );
         $this->assertLessThanOrEqual(15, count((array) ($chunks[0]['word_ids'] ?? [])));
 
         $planned_word_ids = [];
@@ -2038,6 +2515,23 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         $this->assertCount(2714, array_unique($planned_word_ids));
         sort($planned_word_ids);
         $this->assertSame($candidate_word_ids, $planned_word_ids);
+
+        $next_plan = ll_tools_build_user_study_selection_launch_plan(
+            $user_id,
+            $wordset_id,
+            $category_ids,
+            'new',
+            'practice',
+            $candidate_word_ids,
+            true
+        );
+        $this->assertNotWPError($next_plan);
+        $this->assertEqualsCanonicalizing($candidate_word_ids, array_merge(...array_column($next_plan['chunks'], 'word_ids')));
+        $this->assertNotEqualsCanonicalizing(
+            $plan['word_ids'],
+            $next_plan['word_ids'],
+            'A fresh launch should sample a different opening batch from the same large candidate scope.'
+        );
     }
 
     public function test_selection_launch_plan_ajax_rejects_an_empty_exact_candidate_scope(): void
@@ -2378,6 +2872,41 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
             implode("\n", $queries),
             'Selection planning should use projected progress rows rather than SELECT *.'
         );
+    }
+
+    public function test_new_words_only_selection_launches_the_last_new_word_without_studied_fillers(): void
+    {
+        $user_id = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user_id);
+        $wordset = wp_insert_term('New only ' . wp_generate_password(6, false), 'wordset');
+        $this->assertIsArray($wordset);
+        $wordset_id = (int) $wordset['term_id'];
+        $category = $this->createLearningSelectionCategory($wordset_id, 'New only', 'audio', 'text_title', 8);
+        $category_id = $category['category_id'];
+        $new_id = array_pop($category['word_ids']);
+        $this->prepareSelfCheckReference($new_id);
+        foreach ($category['word_ids'] as $word_id) {
+            $this->seedWordProgressRow($user_id, $word_id, $category_id, $wordset_id, ['total_coverage' => 1]);
+        }
+
+        foreach (['learning', 'practice', 'listening', 'self-check'] as $mode) {
+            $plan = ll_tools_build_user_study_selection_launch_plan($user_id, $wordset_id, [$category_id], 'new', $mode);
+            $this->assertIsArray($plan, $mode);
+            $this->assertSame(1, $plan['matched_count'], $mode);
+            $this->assertSame(1, $plan['planned_count'], $mode);
+            $this->assertSame([[$new_id]], array_column($plan['chunks'], 'word_ids'), $mode);
+            if ($mode === 'learning') {
+                $this->assertSame(1, $plan['minimum_words']);
+                $this->assertSame(0, $plan['expanded_count']);
+                $this->assertSame([$new_id], $plan['target_word_ids']);
+            }
+        }
+
+        // An explicit list from Progress still uses the usual Learn expansion.
+        $exact = ll_tools_build_user_study_selection_launch_plan($user_id, $wordset_id, [$category_id], 'new', 'learning', [$new_id]);
+        $this->assertIsArray($exact);
+        $this->assertSame(8, $exact['minimum_words']);
+        $this->assertSame(7, $exact['expanded_count']);
     }
 
     public function test_learning_selection_launch_plan_separates_compatibility_groups_and_adds_only_compatible_fillers(): void
@@ -2968,6 +3497,228 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         $this->assertSame('no-image|audio->text', (string) ($plan['compatibility_key'] ?? ''));
     }
 
+    public function test_learning_selection_relaunch_rotates_exact_targets_using_only_the_current_users_progress(): void
+    {
+        global $wpdb;
+
+        $user_id = self::factory()->user->create(['role' => 'subscriber']);
+        $other_user_id = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user_id);
+        $wordset = wp_insert_term('Learning Rotation ' . wp_generate_password(6, false), 'wordset');
+        $this->assertIsArray($wordset);
+        $wordset_id = (int) $wordset['term_id'];
+        $category = $this->createLearningSelectionCategory($wordset_id, 'Rotation', 'audio', 'text_title', 44);
+        $candidate_word_ids = array_slice($category['word_ids'], 0, 36);
+        $baseline = ll_tools_build_user_study_selection_launch_plan(
+            $user_id, $wordset_id, [$category['category_id']], 'learned', 'learning', $candidate_word_ids
+        );
+        $this->assertIsArray($baseline);
+        foreach ($baseline['word_ids'] as $word_id) {
+            $this->seedWordProgressRow($other_user_id, $word_id, $category['category_id'], $wordset_id, [
+                'last_mode' => 'learning',
+                'total_coverage' => 1,
+                'coverage_learning' => 1,
+            ]);
+        }
+
+        $progress_table = ll_tools_user_progress_table_names()['words'];
+        $read_word_ids = [];
+        $progress_queries = [];
+        $capture_progress_reads = static function (string $query) use ($progress_table, &$read_word_ids, &$progress_queries): string {
+            if (stripos($query, 'FROM ' . $progress_table) !== false && preg_match('/word_id IN \(([^)]+)\)/', $query, $matches)) {
+                $batch = array_map('intval', explode(',', $matches[1]));
+                $read_word_ids = array_merge($read_word_ids, $batch);
+                $progress_queries[] = preg_replace('/\s+/', ' ', trim($query));
+            }
+            return $query;
+        };
+        add_filter('query', $capture_progress_reads);
+        try {
+            // Exact candidates remain authoritative even though none is learned.
+            $first = ll_tools_build_user_study_selection_launch_plan(
+                $user_id, $wordset_id, [$category['category_id']], 'learned', 'learning', $candidate_word_ids
+            );
+        } finally {
+            remove_filter('query', $capture_progress_reads);
+        }
+        $this->assertIsArray($first);
+        $this->assertCount(12, $first['word_ids']);
+        $this->assertSame($baseline['word_ids'], $first['word_ids'], 'Another learner studying these words must not rotate this learner\'s queue.');
+        $this->assertEqualsCanonicalizing($candidate_word_ids, array_values(array_unique($read_word_ids)));
+        $this->assertCount(1, $progress_queries);
+        $this->assertStringStartsWith('SELECT word_id, last_seen_at FROM ', $progress_queries[0]);
+
+        $studied = [];
+        $current = $first;
+        for ($set_index = 0; $set_index < 2; $set_index++) {
+            $events = [];
+            foreach ($current['word_ids'] as $word_id) {
+                $events[] = [
+                    'event_uuid' => wp_generate_uuid4(),
+                    'event_type' => 'word_exposure',
+                    'mode' => 'learning',
+                    'word_id' => $word_id,
+                    'category_id' => $category['category_id'],
+                    'wordset_id' => $wordset_id,
+                    'payload' => [],
+                ];
+            }
+            $stats = ll_tools_process_progress_events_batch($user_id, $events);
+            $this->assertSame(count($events), (int) ($stats['processed'] ?? 0));
+            $studied = array_merge($studied, $current['word_ids']);
+
+            $current = ll_tools_build_user_study_selection_launch_plan(
+                $user_id, $wordset_id, [$category['category_id']], 'learned', 'learning', $candidate_word_ids
+            );
+            $this->assertIsArray($current);
+            $this->assertSame([], array_values(array_intersect($studied, $current['word_ids'])));
+            $this->assertCount(12, $current['word_ids']);
+            $this->assertSame(36, $current['matched_count']);
+            $planned_targets = array_merge(...array_column($current['chunks'], 'target_word_ids'));
+            $this->assertEqualsCanonicalizing($candidate_word_ids, $planned_targets);
+        }
+
+        // The same recency rule applies when the learner selects all words.
+        $all = ll_tools_build_user_study_selection_launch_plan($user_id, $wordset_id, [$category['category_id']], '', 'learning');
+        $this->assertIsArray($all);
+        $this->assertSame([], array_values(array_intersect($studied, $all['word_ids'])));
+    }
+
+    public function test_learning_selection_relaunch_rotates_across_compatible_categories(): void
+    {
+        $user_id = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user_id);
+        $wordset = wp_insert_term('Mixed Learning Rotation ' . wp_generate_password(6, false), 'wordset');
+        $this->assertIsArray($wordset);
+        $wordset_id = (int) $wordset['term_id'];
+        $left = $this->createLearningSelectionCategory($wordset_id, 'Mixed Left', 'audio', 'text_title', 16);
+        $right = $this->createLearningSelectionCategory($wordset_id, 'Mixed Right', 'audio', 'text_title', 16);
+        $category_ids = [$left['category_id'], $right['category_id']];
+        $candidate_word_ids = array_merge($left['word_ids'], $right['word_ids']);
+        $category_by_word_id = array_replace(
+            array_fill_keys($left['word_ids'], $left['category_id']),
+            array_fill_keys($right['word_ids'], $right['category_id'])
+        );
+        $first = ll_tools_build_user_study_selection_launch_plan(
+            $user_id, $wordset_id, $category_ids, '', 'learning', $candidate_word_ids, true
+        );
+        $this->assertIsArray($first);
+        $events = [];
+        foreach ($first['word_ids'] as $word_id) {
+            $events[] = [
+                'event_uuid' => wp_generate_uuid4(),
+                'event_type' => 'word_exposure',
+                'mode' => 'learning',
+                'word_id' => $word_id,
+                'category_id' => $category_by_word_id[$word_id],
+                'wordset_id' => $wordset_id,
+                'payload' => [],
+            ];
+        }
+        $stats = ll_tools_process_progress_events_batch($user_id, $events);
+        $this->assertSame(count($events), (int) ($stats['processed'] ?? 0));
+
+        $second = ll_tools_build_user_study_selection_launch_plan(
+            $user_id, $wordset_id, $category_ids, '', 'learning', $candidate_word_ids, true
+        );
+        $this->assertIsArray($second);
+        $this->assertSame([], array_values(array_intersect($first['word_ids'], $second['word_ids'])));
+        $this->assertEqualsCanonicalizing(
+            $candidate_word_ids,
+            array_merge(...array_column($second['chunks'], 'target_word_ids'))
+        );
+        foreach ($second['chunks'] as $chunk) {
+            $this->assertGreaterThanOrEqual(8, count($chunk['word_ids']));
+            $this->assertLessThanOrEqual(15, count($chunk['word_ids']));
+            $this->assertSame($first['compatibility_key'], $chunk['compatibility_key']);
+        }
+    }
+
+    public function test_learning_hard_selection_relaunch_rotates_across_presentation_groups(): void
+    {
+        $user_id = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user_id);
+        $wordset = wp_insert_term('Hard Learning Rotation ' . wp_generate_password(6, false), 'wordset');
+        $this->assertIsArray($wordset);
+        $wordset_id = (int) $wordset['term_id'];
+        $audio = $this->createLearningSelectionCategory($wordset_id, 'Hard Audio', 'audio', 'text_title', 8);
+        $text = $this->createLearningSelectionCategory($wordset_id, 'Hard Text', 'text_title', 'text_title', 8);
+        foreach ([$audio, $text] as $category) {
+            foreach ($category['word_ids'] as $word_id) {
+                $this->seedWordProgressRow($user_id, $word_id, $category['category_id'], $wordset_id, [
+                    'last_seen_at' => '2020-01-01 00:00:00',
+                    'total_coverage' => 1,
+                    'coverage_practice' => 1,
+                    'incorrect' => 3,
+                ]);
+            }
+        }
+        $category_ids = [$audio['category_id'], $text['category_id']];
+        $first = ll_tools_build_user_study_selection_launch_plan($user_id, $wordset_id, $category_ids, 'hard', 'learning');
+        $this->assertIsArray($first);
+        $this->assertCount(8, $first['word_ids']);
+        $events = [];
+        foreach ($first['word_ids'] as $word_id) {
+            $events[] = [
+                'event_uuid' => wp_generate_uuid4(),
+                'event_type' => 'word_exposure',
+                'mode' => 'learning',
+                'word_id' => $word_id,
+                'category_id' => $first['category_ids'][0],
+                'wordset_id' => $wordset_id,
+                'payload' => [],
+            ];
+        }
+        $stats = ll_tools_process_progress_events_batch($user_id, $events);
+        $this->assertSame(8, (int) ($stats['processed'] ?? 0));
+
+        $second = ll_tools_build_user_study_selection_launch_plan($user_id, $wordset_id, $category_ids, 'hard', 'learning');
+        $this->assertIsArray($second);
+        $this->assertCount(8, $second['word_ids']);
+        $this->assertSame([], array_values(array_intersect($first['word_ids'], $second['word_ids'])));
+        $this->assertNotSame($first['compatibility_key'], $second['compatibility_key']);
+        $this->assertSame(16, $second['matched_count']);
+        $this->assertEqualsCanonicalizing(
+            array_merge($audio['word_ids'], $text['word_ids']),
+            array_merge(...array_column($second['chunks'], 'target_word_ids'))
+        );
+    }
+
+    public function test_learning_exact_selection_fails_closed_when_recency_progress_read_fails(): void
+    {
+        global $wpdb;
+
+        $user_id = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user_id);
+        $wordset = wp_insert_term('Learning Rotation Failure ' . wp_generate_password(6, false), 'wordset');
+        $this->assertIsArray($wordset);
+        $wordset_id = (int) $wordset['term_id'];
+        $category = $this->createLearningSelectionCategory($wordset_id, 'Rotation Failure', 'audio', 'text_title', 16);
+        $progress_table = ll_tools_user_progress_table_names()['words'];
+        $progress_reads = 0;
+        $break_progress_read = static function (string $query) use ($progress_table, &$progress_reads): string {
+            if (stripos($query, 'FROM ' . $progress_table) === false || stripos($query, 'word_id IN (') === false) {
+                return $query;
+            }
+            $progress_reads++;
+            return 'SELECT word_id FROM ll_tools_missing_learning_rotation_table';
+        };
+        $previous_suppress_errors = $wpdb->suppress_errors(true);
+        add_filter('query', $break_progress_read);
+        try {
+            $plan = ll_tools_build_user_study_selection_launch_plan(
+                $user_id, $wordset_id, [$category['category_id']], '', 'learning', $category['word_ids']
+            );
+        } finally {
+            remove_filter('query', $break_progress_read);
+            $wpdb->suppress_errors($previous_suppress_errors);
+            $wpdb->last_error = '';
+        }
+        $this->assertSame(1, $progress_reads);
+        $this->assertWPError($plan);
+        $this->assertSame('selection_query_failed', $plan->get_error_code());
+    }
+
     public function test_learning_selection_launch_plan_uses_effective_audio_to_text_fallback_metadata(): void
     {
         $user_id = self::factory()->user->create(['role' => 'subscriber']);
@@ -3095,6 +3846,43 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         $this->assertCount(1, $chunks);
         $this->assertSame('no-image|text->text', (string) ($chunks[0]['compatibility_key'] ?? ''));
         $this->assertCount(10, (array) ($chunks[0]['target_word_ids'] ?? []));
+    }
+
+    public function test_unfiltered_learning_plan_reopens_a_five_word_learned_category(): void
+    {
+        $user_id = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user_id);
+        $wordset = wp_insert_term('Analytics Learned Category ' . wp_generate_password(6, false), 'wordset');
+        $this->assertIsArray($wordset);
+        $wordset_id = (int) $wordset['term_id'];
+        $category = $this->createLearningSelectionCategory($wordset_id, 'Learned', 'audio', 'text_title', 5);
+        $category_id = $category['category_id'];
+        $oldest_word_id = $category['word_ids'][4];
+        foreach ($category['word_ids'] as $word_id) {
+            $this->seedWordProgressRow($user_id, $word_id, $category_id, $wordset_id, [
+                'last_seen_at' => $word_id === $oldest_word_id ? '2020-01-01 00:00:00' : '2020-01-02 00:00:00',
+                'total_coverage' => 8,
+                'coverage_learning' => 8,
+                'correct_clean' => 8,
+                'stage' => 5,
+            ]);
+        }
+
+        $plan = ll_tools_build_user_study_selection_launch_plan($user_id, $wordset_id, [$category_id], '', 'learning');
+        $this->assertIsArray($plan);
+        $this->assertSame(5, $plan['minimum_words']);
+        $this->assertSame(0, $plan['expanded_count']);
+        $this->assertCount(1, $plan['chunks']);
+        $this->assertSame([$category_id], $plan['chunks'][0]['category_ids']);
+        $this->assertSame($oldest_word_id, $plan['chunks'][0]['word_ids'][0]);
+        $this->assertEqualsCanonicalizing($category['word_ids'], $plan['chunks'][0]['target_word_ids']);
+        $this->assertSame($plan['chunks'][0]['word_ids'], $plan['chunks'][0]['target_word_ids']);
+
+        $filtered_plan = ll_tools_build_user_study_selection_launch_plan(
+            $user_id, $wordset_id, [$category_id], 'learned', 'learning'
+        );
+        $this->assertWPError($filtered_plan);
+        $this->assertSame('learning_selection_unlaunchable', $filtered_plan->get_error_code());
     }
 
     public function test_learning_selection_launch_plan_fails_closed_when_a_compatibility_group_cannot_reach_eight_words(): void
@@ -3486,6 +4274,7 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
             );
             $category_ids[] = (int) $category['category_id'];
             $candidate_word_ids[] = (int) $category['word_ids'][0];
+            $this->prepareSelfCheckReference((int) $category['word_ids'][0]);
         }
 
         $plan = ll_tools_build_user_study_selection_launch_plan(
@@ -3516,6 +4305,101 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         sort($planned_word_ids);
         $this->assertSame($candidate_word_ids, $planned_word_ids);
         $this->assertCount(9, array_unique($planned_word_ids));
+    }
+
+    public function test_starred_self_check_relaunch_prioritizes_fresh_words_and_preserves_the_selection(): void
+    {
+        $user_id = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user_id);
+        $wordset = wp_insert_term('Starred Self Check Rotation ' . wp_generate_password(6, false), 'wordset');
+        $this->assertIsArray($wordset);
+        $wordset_id = (int) $wordset['term_id'];
+        $category = $this->createLearningSelectionCategory($wordset_id, 'Self Check Rotation', 'audio', 'text_title', 9);
+        $category_id = $category['category_id'];
+        [$saved, $pending, $fresh, $practiced, $older, $unstarred, $awaiting_review, $introduction_only, $sentence] = $category['word_ids'];
+        $eligible_starred = [$saved, $pending, $fresh, $practiced, $older];
+        $starred = [...$eligible_starred, $awaiting_review, $introduction_only, $sentence];
+        foreach ([...$eligible_starred, $unstarred] as $word_id) {
+            $this->prepareSelfCheckReference($word_id);
+        }
+        update_post_meta($this->prepareSelfCheckReference($awaiting_review), 'll_auto_transcription_review_fields', ['recording_text' => true]);
+        $this->prepareSelfCheckReference($introduction_only, 'introduction');
+        update_post_meta($this->prepareSelfCheckReference($sentence), 'recording_text', 'Howk bıdên wışk nibin');
+        ll_tools_save_user_study_state([
+            'wordset_id' => $wordset_id,
+            'category_ids' => [$category_id],
+            'starred_word_ids' => $starred,
+        ], $user_id);
+
+        $seen_at = time();
+        $events = [];
+        foreach ([[$saved, 'self-check', $seen_at], [$practiced, 'practice', $seen_at], [$older, 'self-check', $seen_at - 2 * DAY_IN_SECONDS]] as [$word_id, $mode, $timestamp]) {
+            $events[] = [
+                'event_uuid' => wp_generate_uuid4(),
+                'event_type' => 'word_outcome',
+                'mode' => $mode,
+                'word_id' => $word_id,
+                'category_id' => $category_id,
+                'wordset_id' => $wordset_id,
+                'is_correct' => true,
+                'had_wrong_before' => false,
+                'client_created_at' => gmdate('Y-m-d\TH:i:s\Z', $timestamp),
+                'payload' => [],
+            ];
+        }
+        $stats = ll_tools_process_progress_events_batch($user_id, $events);
+        $this->assertSame(3, (int) ($stats['processed'] ?? 0));
+
+        $_POST = [
+            'nonce' => wp_create_nonce('ll_user_study'),
+            'wordset_id' => $wordset_id,
+            'category_ids' => [$category_id],
+            'criteria' => 'starred',
+            'mode' => 'self-check',
+            'pending_outcome_word_ids' => wp_json_encode([$pending, $unstarred]),
+            'randomize' => '1',
+        ];
+        $_REQUEST = $_POST;
+        try {
+            $response = $this->runJsonEndpoint(static function (): void {
+                ll_tools_user_study_selection_launch_plan_ajax();
+            });
+        } finally {
+            $_POST = [];
+            $_REQUEST = [];
+        }
+        $this->assertTrue((bool) ($response['success'] ?? false));
+        $plan = $response['data']['plan'];
+        $this->assertEqualsCanonicalizing([$fresh, $practiced, $older], $plan['word_ids']);
+        $this->assertEqualsCanonicalizing([$saved, $pending], $plan['chunks'][1]['word_ids']);
+        $this->assertSame([$category_id], $plan['category_ids']);
+        $this->assertSame(count($eligible_starred), $plan['planned_count']);
+        $this->assertEqualsCanonicalizing($eligible_starred, array_merge(...array_column($plan['chunks'], 'word_ids')));
+
+        $exhausted = ll_tools_build_user_study_selection_launch_plan(
+            $user_id,
+            $wordset_id,
+            [$category_id],
+            'starred',
+            'self-check',
+            [],
+            false,
+            [$pending, $fresh, $practiced, $older]
+        );
+        $this->assertIsArray($exhausted);
+        $this->assertEqualsCanonicalizing($eligible_starred, array_merge(...array_column($exhausted['chunks'], 'word_ids')));
+        $this->assertNotEmpty($exhausted['word_ids']);
+
+        $exact = ll_tools_build_user_study_selection_launch_plan(
+            $user_id, $wordset_id, [$category_id], '', 'self-check', [$awaiting_review, $introduction_only, $sentence]
+        );
+        $this->assertIsArray($exact);
+        $this->assertSame([], $exact['chunks']);
+        $this->assertSame(0, $exact['matched_count']);
+
+        $practice = ll_tools_build_user_study_selection_launch_plan($user_id, $wordset_id, [$category_id], 'starred', 'practice');
+        $this->assertIsArray($practice);
+        $this->assertEqualsCanonicalizing($starred, array_merge(...array_column($practice['chunks'], 'word_ids')));
     }
 
     public function test_gender_selection_launch_plan_filters_eligibility_and_uses_persisted_starting_levels(): void
@@ -3628,7 +4512,8 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
 
         $chunks = ll_tools_build_user_study_gender_selection_launch_chunks(
             $matched_by_category,
-            $gender_progress_rows
+            $gender_progress_rows,
+            randomize: true
         );
 
         $this->assertCount(6, $chunks);
@@ -3944,6 +4829,68 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         $this->assertCount(2, (array) ($analytics['categories'] ?? []));
         $this->assertSame([], (array) ($analytics['words'] ?? []));
         $this->assertTrue((bool) ($analytics['words_omitted'] ?? false));
+    }
+
+    public function test_part_of_speech_reads_are_batched_and_do_not_cache_failed_or_stale_assignments(): void
+    {
+        $fixture = $this->createAnalyticsFixture();
+        $id = $fixture['word_ids'][0];
+        $noun = $this->ensurePartOfSpeechTerm('noun', 'Noun');
+        $verb = $this->ensurePartOfSpeechTerm('verb', 'Verb');
+        wp_set_post_terms($id, [$noun], 'part_of_speech', false);
+        $ids = array_merge([$id], range($id + 10000, $id + 10500));
+        $sizes = [];
+        $fail_second = static function ($terms, $objects) use (&$sizes) {
+            $sizes[] = count(explode(',', $objects));
+            return count($sizes) === 2 ? new WP_Error('read_failed') : $terms;
+        };
+        add_filter('wp_get_object_terms', $fail_second, 10, 2);
+        try {
+            $this->assertSame([], ll_tools_get_word_part_of_speech_map($ids, $complete));
+            $this->assertFalse($complete);
+            $this->assertSame([500, 2], $sizes);
+        } finally {
+            remove_filter('wp_get_object_terms', $fail_second);
+        }
+        $this->assertSame('noun', ll_tools_get_word_part_of_speech_map([$id], $complete)[$id]['slug']);
+        $this->assertTrue($complete);
+        wp_set_post_terms($id, [$verb], 'part_of_speech', false);
+        $this->assertSame('verb', ll_tools_get_word_part_of_speech_map([$id])[$id]['slug']);
+    }
+
+    public function test_failed_search_or_normalized_fallback_cannot_return_a_partial_selection(): void
+    {
+        global $wpdb;
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($uid);
+        $fixture = $this->createAnalyticsFixture();
+        $options = ['include_words' => false, 'include_word_ids' => true, 'selection_ids_only' => true,
+            'word_filter' => ['search' => 'no_such_translation']];
+        foreach (['SELECT DISTINCT p.ID', 'AS translation_value'] as $needle) {
+            $failed = false;
+            $interrupt = static function (string $sql) use ($needle, &$failed): string {
+                if (str_contains($sql, 'pm_meaning') && str_contains($sql, $needle)) {
+                    $failed = true;
+                    return 'SELECT * FROM ll_tools_test_missing_analytics_search';
+                }
+                return $sql;
+            };
+            $previous = $wpdb->suppress_errors(true);
+            add_filter('query', $interrupt);
+            try {
+                $result = ll_tools_build_user_study_analytics_payload($uid, $fixture['wordset_id'], $fixture['category_ids'], 14, false, $options, $complete);
+            } finally {
+                remove_filter('query', $interrupt);
+                $wpdb->suppress_errors($previous);
+                $wpdb->last_error = '';
+            }
+            $this->assertTrue($failed, $needle);
+            $this->assertFalse($complete);
+            $this->assertSame([], $result);
+        }
+        $result = ll_tools_build_user_study_analytics_payload($uid, $fixture['wordset_id'], $fixture['category_ids'], 14, false, $options, $complete);
+        $this->assertTrue($complete);
+        $this->assertSame([], $result['word_ids']);
     }
 
     public function test_build_analytics_payload_includes_part_of_speech_details_when_available(): void
@@ -4301,6 +5248,25 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         update_post_meta($audio_post_id, 'audio_file_path', '/wp-content/uploads/' . $audio_file_name);
 
         return (int) $word_id;
+    }
+
+    private function prepareSelfCheckReference(int $word_id, string $recording_type = 'isolation'): int
+    {
+        $recording_ids = get_posts([
+            'fields' => 'ids',
+            'numberposts' => 1,
+            'post_type' => 'word_audio',
+            'post_status' => 'publish',
+            'post_parent' => $word_id,
+        ]);
+        $this->assertCount(1, $recording_ids);
+        $recording_id = (int) $recording_ids[0];
+        $type = term_exists($recording_type, 'recording_type')
+            ?: wp_insert_term(ucfirst($recording_type), 'recording_type', ['slug' => $recording_type]);
+        $this->assertIsArray($type);
+        wp_set_object_terms($recording_id, [(int) $type['term_id']], 'recording_type');
+        update_post_meta($recording_id, 'recording_text', 'Reference ' . $word_id);
+        return $recording_id;
     }
 
     private function createWordWithoutAudio(string $title, int $category_id, int $wordset_id): int

@@ -228,6 +228,42 @@ final class RoleRedirectAccessTest extends LL_Tools_TestCase
         $this->assertSame('', ll_tools_get_limited_role_admin_redirect_target($admin, true, false));
     }
 
+    public function test_learner_redirect_skips_private_default_and_admin_list_results(): void
+    {
+        ll_tools_register_or_refresh_learner_role();
+        $learner = $this->create_user_with_role('ll_tools_learner');
+        $manager = $this->create_user_with_role('administrator');
+        $private = $this->create_wordset('Private Redirect');
+        $public = $this->create_wordset('Managed Public Redirect');
+        update_term_meta($private->term_id, LL_TOOLS_WORDSET_VISIBILITY_META_KEY, 'private');
+        foreach (get_terms(['taxonomy' => 'wordset', 'hide_empty' => false, 'fields' => 'ids']) as $term_id) {
+            if ((int) $term_id !== (int) $private->term_id) {
+                update_term_meta($term_id, 'manager_user_id', $manager->ID);
+            }
+        }
+        update_option('ll_default_wordset_id', (int) $private->term_id);
+        $original_user_id = get_current_user_id();
+        $original_screen = get_current_screen();
+        wp_set_current_user($learner->ID);
+        set_current_screen('dashboard');
+        try {
+            $this->assertTrue(is_admin());
+            $filtered = get_terms(['taxonomy' => 'wordset', 'hide_empty' => false, 'fields' => 'ids']);
+            $this->assertSame([(int) $private->term_id], array_map('intval', $filtered));
+            $this->assertSame(home_url('/'), ll_tools_get_limited_role_admin_redirect_target($learner));
+
+            update_option('ll_default_wordset_id', 0);
+            $this->assertSame(home_url('/'), ll_tools_get_limited_role_admin_redirect_target($learner));
+
+            delete_term_meta($public->term_id, 'manager_user_id');
+            $this->assertSameInternalTarget(ll_tools_get_wordset_page_view_url($public),
+                ll_tools_get_limited_role_admin_redirect_target($learner));
+        } finally {
+            set_current_screen($original_screen);
+            wp_set_current_user($original_user_id);
+        }
+    }
+
     public function test_learner_role_refresh_removes_restricted_caps(): void
     {
         ll_tools_register_or_refresh_learner_role();

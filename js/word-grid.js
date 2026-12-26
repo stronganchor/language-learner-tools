@@ -2,6 +2,7 @@
     'use strict';
 
     const cfg = window.llToolsWordGridData || {};
+    const alphabet = window.LLZazaki;
     const ajaxUrl = cfg.ajaxUrl || '';
     const nonce = cfg.nonce || '';
     const i18n = cfg.i18n || {};
@@ -675,7 +676,7 @@
     function isWordEditDialogIsolationException(element, allowedBackdrop) {
         if (!(element instanceof HTMLElement)) { return true; }
         if (element === allowedBackdrop) { return true; }
-        return element.matches('.media-modal, .media-modal-backdrop, .ui-dialog, .ui-autocomplete, #wp-link-wrap');
+        return element.matches('.media-modal, .media-modal-backdrop, .ui-dialog, .ui-autocomplete, #wp-link-wrap, dialog.ll-word-copy-dialog');
     }
 
     function isolateWordEditDialogBackground(panel, allowedBackdrop) {
@@ -755,7 +756,7 @@
 
     function isWordEditDialogFocusException(target, panel) {
         if (!(target instanceof Element)) { return false; }
-        const secondaryDialog = target.closest('.media-modal, .ui-dialog, .ui-autocomplete, #wp-link-wrap, [role="dialog"][aria-modal="true"]');
+        const secondaryDialog = target.closest('.media-modal, .ui-dialog, .ui-autocomplete, #wp-link-wrap, [role="dialog"][aria-modal="true"], dialog.ll-word-copy-dialog[open]');
         return !!secondaryDialog && secondaryDialog !== panel && !panel.contains(secondaryDialog);
     }
 
@@ -1197,160 +1198,150 @@
         return measureCtx.measureText(text).width || 0;
     }
 
-    function updateTitleWraps() {
-        $grids.find('.word-item').each(function () {
-            const $item = $(this);
-            const item = $item.get(0);
-            const rowEl = $item.find('.ll-word-title-row').get(0);
-            const titleEl = $item.find('.word-title').get(0);
-            const textEl = $item.find('[data-ll-word-text]').get(0);
-            const translationEl = $item.find('[data-ll-word-translation]').get(0);
-            if (!item || !rowEl || !titleEl || !textEl || !translationEl) {
-                $item.removeClass('ll-word-title--stack');
-                if (item) {
-                    item.style.removeProperty('--ll-word-title-width');
-                }
+    function measureTitleWrap(item, contentWidth) {
+        const rowEl = item.querySelector('.ll-word-title-row');
+        if (!rowEl || !contentWidth) { return null; }
+        const titleEl = rowEl.querySelector('.word-title');
+        const textEl = rowEl.querySelector('[data-ll-word-text]');
+        const translationEl = rowEl.querySelector('[data-ll-word-translation]');
+        const translationText = translationEl ? translationEl.textContent.trim() : '';
+        if (!titleEl || !textEl || !translationText) { return null; }
+
+        const rowStyle = window.getComputedStyle(rowEl);
+        const rowGap = parseGapValue(rowStyle.columnGap || rowStyle.gap || '0');
+        const starEl = rowEl.querySelector('.ll-word-star');
+        const editEl = rowEl.querySelector('.ll-word-edit-toggle');
+        const starWidth = starEl ? starEl.getBoundingClientRect().width + rowGap : 0;
+        const editWidth = editEl ? editEl.getBoundingClientRect().width + rowGap : 0;
+        const availableWidth = contentWidth - starWidth - editWidth;
+        if (availableWidth <= 0) { return null; }
+
+        const titleStyle = window.getComputedStyle(titleEl);
+        const titleGap = parseGapValue(titleStyle.columnGap || titleStyle.gap || '0');
+        const textWidth = measureTextWidth(textEl.textContent.trim(), textEl);
+        const translationWidth = measureTextWidth('(' + translationText + ')', translationEl);
+        const combinedWidth = textWidth + translationWidth + titleGap;
+        const stack = combinedWidth > availableWidth;
+        const width = stack ? Math.min(availableWidth, Math.max(textWidth, translationWidth)) : combinedWidth;
+        return { stack, width: (width + 2) + 'px' };
+    }
+
+    function measureRecordingRowWidth(row, contentWidth) {
+        const textWrap = row.querySelector('.ll-word-recording-text');
+        if (!textWrap) { return ''; }
+        const mainEl = textWrap.querySelector('.ll-word-recording-text-main');
+        const translationEl = textWrap.querySelector('.ll-word-recording-text-translation');
+        const ipaEl = textWrap.querySelector('.ll-word-recording-ipa');
+        const mainText = mainEl ? ((mainEl.value || mainEl.textContent || '').trim()) : '';
+        const translationText = translationEl ? (translationEl.textContent || '').trim() : '';
+        const ipaText = ipaEl ? (ipaEl.textContent || '').trim() : '';
+
+        if (!mainText && !translationText && !ipaText) {
+            return '';
+        }
+
+        const rowStyle = window.getComputedStyle(row);
+        const rowGap = parseGapValue(rowStyle.columnGap || rowStyle.gap || '0');
+        const rowPaddingX = parseGapValue(rowStyle.paddingLeft) + parseGapValue(rowStyle.paddingRight);
+        const textStyle = window.getComputedStyle(textWrap);
+        const textGap = parseGapValue(textStyle.columnGap || textStyle.gap || '0');
+        const btnEl = row.querySelector('.ll-study-recording-btn');
+        const btnWidth = btnEl ? btnEl.getBoundingClientRect().width : 0;
+        const availableTextWidth = Math.max(0, contentWidth - btnWidth - rowGap - rowPaddingX);
+
+        let mainWidth = 0;
+        if (mainText) {
+            mainWidth = measureTextWidth(mainText, mainEl || textWrap);
+        }
+        let translationWidth = 0;
+        if (translationText) {
+            translationWidth = measureTextWidth('(' + translationText + ')', translationEl || textWrap);
+        }
+        let ipaWidth = 0;
+        if (ipaText) {
+            ipaWidth = measureTextWidth('[' + ipaText + ']', ipaEl || textWrap);
+        }
+
+        const hasBoth = mainWidth > 0 && translationWidth > 0;
+        const combinedWidth = hasBoth ? (mainWidth + translationWidth + textGap) : Math.max(mainWidth, translationWidth);
+        let lineWidth = combinedWidth;
+        if (combinedWidth > availableTextWidth) {
+            lineWidth = Math.max(mainWidth, translationWidth);
+        }
+        if (ipaWidth > lineWidth) {
+            lineWidth = ipaWidth;
+        }
+        if (availableTextWidth > 0) {
+            lineWidth = Math.min(lineWidth, availableTextWidth);
+        }
+
+        let targetWidth = btnWidth + rowGap + lineWidth + rowPaddingX;
+        if (contentWidth > 0) {
+            targetWidth = Math.min(contentWidth, targetWidth);
+        }
+
+        return targetWidth > 0 ? targetWidth.toFixed(2) + 'px' : '';
+    }
+
+    const canDeferGridLayout = 'oncontentvisibilityautostatechange' in document.documentElement
+        && typeof Element.prototype.checkVisibility === 'function';
+
+    function updateGridLayouts($scope = $grids) {
+        // Read the grid before changing any widths. Interleaving writes with
+        // the next card's measurements forces a layout for every card and row.
+        const titles = [];
+        const recordings = [];
+        $scope.find('.word-item').addBack('.word-item').each(function () {
+            const item = this;
+            // A skipped card still has a box. Measuring its children would
+            // force the browser to lay out the offscreen subtree immediately.
+            const content = item.querySelector('.ll-word-title-row, .ll-word-recording-row');
+            if (!content || (canDeferGridLayout && !content.checkVisibility({ contentVisibilityAuto: true }))) {
                 return;
             }
-            const translationText = (translationEl.textContent || '').trim();
-            if (!translationText) {
-                $item.removeClass('ll-word-title--stack');
-                item.style.removeProperty('--ll-word-title-width');
-                return;
-            }
-
-            $item.removeClass('ll-word-title--stack');
-            item.style.removeProperty('--ll-word-title-width');
-
-            const itemStyle = window.getComputedStyle(item);
             const itemWidth = item.getBoundingClientRect().width;
+            const itemStyle = window.getComputedStyle(item);
             const paddingX = parseGapValue(itemStyle.paddingLeft) + parseGapValue(itemStyle.paddingRight);
             const contentWidth = Math.max(0, itemWidth - paddingX);
-
-            const rowStyle = window.getComputedStyle(rowEl);
-            const rowGap = parseGapValue(rowStyle.columnGap || rowStyle.gap || '0');
-            const starEl = rowEl.querySelector('.ll-word-star');
-            const editEl = rowEl.querySelector('.ll-word-edit-toggle');
-            const starWidth = starEl ? starEl.getBoundingClientRect().width : 0;
-            const editWidth = editEl ? editEl.getBoundingClientRect().width : 0;
-            let gapCount = 0;
-            if (starEl && editEl) {
-                gapCount = 2;
-            } else if (starEl || editEl) {
-                gapCount = 1;
+            titles.push({ item, layout: measureTitleWrap(item, contentWidth) });
+            if (itemWidth) {
+                item.querySelectorAll('.ll-word-recording-row').forEach(function (row) {
+                    recordings.push({ row, width: measureRecordingRowWidth(row, contentWidth) });
+                });
             }
-            const availableWidth = Math.max(0, contentWidth - starWidth - editWidth - (rowGap * gapCount));
-            if (availableWidth <= 0) {
-                return;
-            }
-
-            const titleStyle = window.getComputedStyle(titleEl);
-            const titleGap = parseGapValue(titleStyle.columnGap || titleStyle.gap || '0');
-            const rawText = (textEl.textContent || '').trim();
-            const rawTranslation = translationText;
-            const measuredTextWidth = measureTextWidth(rawText, textEl);
-            const measuredTranslationWidth = measureTextWidth(rawTranslation ? ('(' + rawTranslation + ')') : '', translationEl);
-            const combinedWidth = measuredTextWidth + measuredTranslationWidth + (rawTranslation ? titleGap : 0);
-            const cushion = 2;
-
-            if (combinedWidth <= availableWidth) {
-                $item.removeClass('ll-word-title--stack');
-                item.style.setProperty('--ll-word-title-width', (combinedWidth + cushion) + 'px');
+        });
+        titles.forEach(function ({ item, layout }) {
+            item.classList.toggle('ll-word-title--stack', !!layout && layout.stack);
+            if (layout) {
+                item.style.setProperty('--ll-word-title-width', layout.width);
             } else {
-                $item.addClass('ll-word-title--stack');
-                const widestLine = Math.max(measuredTextWidth, measuredTranslationWidth);
-                const targetWidth = Math.min(availableWidth, widestLine);
-                item.style.setProperty('--ll-word-title-width', (targetWidth + cushion) + 'px');
+                item.style.removeProperty('--ll-word-title-width');
             }
         });
-    }
-
-    function updateRecordingRowWidths() {
-        $grids.find('.word-item').each(function () {
-            const item = this;
-            if (!item) { return; }
-            const itemRect = item.getBoundingClientRect();
-            if (!itemRect.width) { return; }
-            const itemStyle = window.getComputedStyle(item);
-            const paddingX = parseGapValue(itemStyle.paddingLeft) + parseGapValue(itemStyle.paddingRight);
-            const contentWidth = Math.max(0, itemRect.width - paddingX);
-
-            $(item).find('.ll-word-recording-row').each(function () {
-                const row = this;
-                const textWrap = row.querySelector('.ll-word-recording-text');
-                if (!textWrap) {
-                    row.style.removeProperty('width');
-                    return;
-                }
-                const mainEl = textWrap.querySelector('.ll-word-recording-text-main');
-                const translationEl = textWrap.querySelector('.ll-word-recording-text-translation');
-                const ipaEl = textWrap.querySelector('.ll-word-recording-ipa');
-                const mainText = mainEl ? ((mainEl.value || mainEl.textContent || '').trim()) : '';
-                const translationText = translationEl ? (translationEl.textContent || '').trim() : '';
-                const ipaText = ipaEl ? (ipaEl.textContent || '').trim() : '';
-
-                if (!mainText && !translationText && !ipaText) {
-                    row.style.removeProperty('width');
-                    return;
-                }
-
-                const rowStyle = window.getComputedStyle(row);
-                const rowGap = parseGapValue(rowStyle.columnGap || rowStyle.gap || '0');
-                const rowPaddingX = parseGapValue(rowStyle.paddingLeft) + parseGapValue(rowStyle.paddingRight);
-                const textStyle = window.getComputedStyle(textWrap);
-                const textGap = parseGapValue(textStyle.columnGap || textStyle.gap || '0');
-                const btnEl = row.querySelector('.ll-study-recording-btn');
-                const btnWidth = btnEl ? btnEl.getBoundingClientRect().width : 0;
-                const availableTextWidth = Math.max(0, contentWidth - btnWidth - rowGap - rowPaddingX);
-
-                let mainWidth = 0;
-                if (mainText) {
-                    mainWidth = measureTextWidth(mainText, mainEl || textWrap);
-                }
-                let translationWidth = 0;
-                if (translationText) {
-                    translationWidth = measureTextWidth('(' + translationText + ')', translationEl || textWrap);
-                }
-                let ipaWidth = 0;
-                if (ipaText) {
-                    ipaWidth = measureTextWidth('[' + ipaText + ']', ipaEl || textWrap);
-                }
-
-                const hasBoth = mainWidth > 0 && translationWidth > 0;
-                const combinedWidth = hasBoth ? (mainWidth + translationWidth + textGap) : Math.max(mainWidth, translationWidth);
-                let lineWidth = combinedWidth;
-                if (combinedWidth > availableTextWidth) {
-                    lineWidth = Math.max(mainWidth, translationWidth);
-                }
-                if (ipaWidth > lineWidth) {
-                    lineWidth = ipaWidth;
-                }
-                if (availableTextWidth > 0) {
-                    lineWidth = Math.min(lineWidth, availableTextWidth);
-                }
-
-                let targetWidth = btnWidth + rowGap + lineWidth + rowPaddingX;
-                if (contentWidth > 0) {
-                    targetWidth = Math.min(contentWidth, targetWidth);
-                }
-
-                if (targetWidth > 0) {
-                    row.style.width = targetWidth.toFixed(2) + 'px';
-                } else {
-                    row.style.removeProperty('width');
-                }
-            });
+        recordings.forEach(function ({ row, width }) {
+            row.style.width = width;
         });
-    }
-
-    function updateGridLayouts() {
-        updateTitleWraps();
-        updateRecordingRowWidths();
     }
 
     function scheduleTitleWrapUpdate() {
         clearTimeout(titleWrapTimer);
         titleWrapTimer = setTimeout(updateGridLayouts, 50);
+    }
+
+    if (canDeferGridLayout) {
+        const revealed = new Set();
+        $grids.on('contentvisibilityautostatechange', function (event) {
+            const item = event.target;
+            if (event.originalEvent.skipped || !item.matches('.word-item')) { return; }
+            if (!revealed.size) {
+                window.requestAnimationFrame(function () {
+                    const items = Array.from(revealed).filter(node => node.isConnected);
+                    revealed.clear();
+                    updateGridLayouts($(items));
+                });
+            }
+            revealed.add(item);
+        });
     }
 
     updateGridLayouts();
@@ -1361,6 +1352,9 @@
         const $scope = info.scope && info.scope.jquery
             ? info.scope
             : $(info.scope || []);
+        $scope.find('.ll-word-grid-star[data-word-id]').each(function () {
+            updateStarButton($(this), isStarred(Number(this.dataset.wordId)));
+        });
         if ($scope.length) {
             $scope.each(function () {
                 if (this && this.nodeType === 1) {
@@ -1368,14 +1362,12 @@
                 }
             });
         }
-        updateGridLayouts();
+        updateGridLayouts($scope.length ? $scope : $grids);
     });
 
     if (!isLoggedIn) { return; }
 
     let starredIds = normalizeIds(state.starred_word_ids);
-    let saveTimer = null;
-    let internalStarChange = false;
     const $starToggles = $('[data-ll-word-grid-star-toggle]');
     const $starModeButtons = $('.ll-vocab-lesson-star-mode');
     const $lessonSettings = $('.ll-vocab-lesson-settings');
@@ -1579,7 +1571,6 @@
             return true;
         }
         setStarMode(normalized);
-        saveStateDebounced();
         return false;
     }
 
@@ -1723,12 +1714,11 @@
     }
 
     function setStudyPrefsGlobal() {
-        if (!window.llToolsFlashcardsData) { return; }
         const synced = starredIds.slice();
-        window.llToolsFlashcardsData.starredWordIds = synced;
-        window.llToolsFlashcardsData.starred_word_ids = synced;
-        if (window.llToolsFlashcardsData.userStudyState) {
-            window.llToolsFlashcardsData.userStudyState.starred_word_ids = synced;
+        const flash = window.llToolsFlashcardsData;
+        if (flash) {
+            flash.starredWordIds = flash.starred_word_ids = synced;
+            if (flash.userStudyState) flash.userStudyState.starred_word_ids = synced;
         }
         if (window.llToolsStudyPrefs) {
             window.llToolsStudyPrefs.starredWordIds = synced;
@@ -1739,26 +1729,10 @@
         }
     }
 
-    function saveStateDebounced(options) {
-        const opts = (options && typeof options === 'object') ? options : {};
-        if (!ajaxUrl || !nonce) { return; }
-        const saveNow = function () {
-            $.post(ajaxUrl, {
-                action: 'll_user_study_save',
-                nonce: nonce,
-                wordset_id: state.wordset_id,
-                category_ids: state.category_ids,
-                starred_word_ids: state.starred_word_ids,
-                star_mode: state.star_mode,
-                fast_transitions: state.fast_transitions ? 1 : 0
-            });
-        };
-        clearTimeout(saveTimer);
-        if (opts.immediate) {
-            saveNow();
-            return;
-        }
-        saveTimer = setTimeout(saveNow, 300);
+    function saveGridStars(button, changes) {
+        window.LLToolsStarSave.fromButton(button, changes, { ajaxUrl, nonce }, editI18n.error, () => {
+            changes.forEach(change => $(document).trigger('lltools:star-changed', [change]));
+        });
     }
 
     if ($starToggles.length) {
@@ -1775,47 +1749,10 @@
                 return;
             }
 
-            const current = new Set(starredIds);
-            const allStarred = wordIds.every(function (wordId) {
-                return current.has(wordId);
-            });
-            const shouldStar = !allStarred;
-            const changed = [];
-
-            wordIds.forEach(function (wordId) {
-                const hasStar = current.has(wordId);
-                if (shouldStar && !hasStar) {
-                    current.add(wordId);
-                    changed.push({ wordId: wordId, starred: true });
-                } else if (!shouldStar && hasStar) {
-                    current.delete(wordId);
-                    changed.push({ wordId: wordId, starred: false });
-                }
-            });
-
-            if (!changed.length) {
-                updateStarToggle($toggle);
-                return;
-            }
-
-            setStarredIds(Array.from(current));
-            changed.forEach(function (entry) {
-                updateStarButtons(entry.wordId, entry.starred);
-            });
-            setStudyPrefsGlobal();
-            saveStateDebounced({ immediate: true });
-
-            internalStarChange = true;
-            try {
-                changed.forEach(function (entry) {
-                    $(document).trigger('lltools:star-changed', [entry]);
-                });
-            } finally {
-                internalStarChange = false;
-            }
-
-            updateAllStarToggles();
-            updateStarModeButtons();
+            const shouldStar = !wordIds.every(isStarred);
+            const changes = wordIds.filter(id => isStarred(id) !== shouldStar)
+                .map(wordId => ({ wordId, starred: shouldStar }));
+            saveGridStars(this, changes);
         });
     }
 
@@ -1927,29 +1864,10 @@
         const wordId = parseInt($btn.attr('data-word-id'), 10) || 0;
         if (!wordId) { return; }
 
-        const shouldStar = !isStarred(wordId);
-        if (shouldStar) {
-            starredIds.push(wordId);
-        } else {
-            starredIds = starredIds.filter(function (id) { return id !== wordId; });
-        }
-        setStarredIds(starredIds);
-        updateStarButtons(wordId, shouldStar);
-        setStudyPrefsGlobal();
-        saveStateDebounced({ immediate: true });
-        updateAllStarToggles();
-        updateStarModeButtons();
-
-        internalStarChange = true;
-        try {
-            $(document).trigger('lltools:star-changed', [{ wordId: wordId, starred: shouldStar }]);
-        } finally {
-            internalStarChange = false;
-        }
+        saveGridStars(this, [{ wordId, starred: !isStarred(wordId) }]);
     });
 
     $(document).on('lltools:star-changed', function (_evt, detail) {
-        if (internalStarChange) { return; }
         const info = detail || {};
         const wordId = parseInt(info.wordId || info.word_id, 10) || 0;
         if (!wordId) { return; }
@@ -1966,7 +1884,6 @@
         setStarredIds(starredIds);
         updateStarButtons(wordId, shouldStar);
         setStudyPrefsGlobal();
-        saveStateDebounced({ immediate: true });
         updateAllStarToggles();
         updateStarModeButtons();
     });
@@ -2013,7 +1930,6 @@
         secondaryTextModifiers: editI18n.secondaryTextModifiers || editI18n.ipaModifiers || 'Diacritics and signs',
         secondaryTextWordset: editI18n.secondaryTextWordset || editI18n.ipaWordset || 'Wordset symbols'
     };
-    const lessonEditTargetLufs = -18.0;
     let lessonEditAudioContext = null;
 
     function ensureLessonEditAudioContext() {
@@ -2031,39 +1947,6 @@
     function clampLessonEditSample(value, min, max) {
         const numeric = Number.isFinite(value) ? value : min;
         return Math.max(min, Math.min(max, numeric));
-    }
-
-    function detectLessonEditSilenceBoundaries(audioBuffer) {
-        const channelData = audioBuffer.getChannelData(0);
-        const sampleRate = audioBuffer.sampleRate;
-        const threshold = 0.02;
-        const windowSize = Math.max(1, Math.floor(0.01 * sampleRate));
-
-        let startIndex = 0;
-        for (let i = 0; i < channelData.length - windowSize; i++) {
-            let sum = 0;
-            for (let j = 0; j < windowSize; j++) {
-                sum += Math.abs(channelData[i + j]);
-            }
-            if ((sum / windowSize) > threshold) {
-                startIndex = Math.max(0, i - Math.floor(0.1 * sampleRate));
-                break;
-            }
-        }
-
-        let endIndex = channelData.length;
-        for (let i = channelData.length - windowSize; i >= 0; i--) {
-            let sum = 0;
-            for (let j = 0; j < windowSize; j++) {
-                sum += Math.abs(channelData[i + j]);
-            }
-            if ((sum / windowSize) > threshold) {
-                endIndex = Math.min(channelData.length, i + windowSize + Math.floor(0.3 * sampleRate));
-                break;
-            }
-        }
-
-        return { start: startIndex, end: endIndex };
     }
 
     function getLessonEditProcessingSourceUrl($recording) {
@@ -2093,7 +1976,7 @@
     function resetLessonEditProcessingBounds($recording, state) {
         if (!state || !state.originalBuffer) { return; }
         if (isLessonEditAutoTrimEnabled($recording)) {
-            const detected = detectLessonEditSilenceBoundaries(state.originalBuffer);
+            const detected = window.LLRecordingAudio.detectSilenceBoundaries(state.originalBuffer);
             state.trimStart = clampLessonEditSample(detected.start, 0, Math.max(0, state.originalBuffer.length - 1));
             state.trimEnd = clampLessonEditSample(detected.end, state.trimStart + 1, state.originalBuffer.length);
         } else {
@@ -2161,26 +2044,7 @@
         gradient.addColorStop(1, '#2563eb');
         ctx.fillStyle = gradient;
 
-        const samplesPerPixel = Math.max(1, Math.floor(channelData.length / width));
-        const centerY = height / 2;
-
-        for (let x = 0; x < width; x += 1) {
-            const start = x * samplesPerPixel;
-            const end = Math.min(start + samplesPerPixel, channelData.length);
-            let min = 1;
-            let max = -1;
-
-            for (let i = start; i < end; i += 1) {
-                const sample = channelData[i];
-                if (sample < min) { min = sample; }
-                if (sample > max) { max = sample; }
-            }
-
-            const yTop = centerY - (max * centerY * 0.86);
-            const yBottom = centerY - (min * centerY * 0.86);
-            ctx.fillRect(x, yTop, 1, Math.max(1, yBottom - yTop));
-        }
-
+        window.LLRecordingAudio.drawWaveform(ctx, channelData, width, height, 0.86);
         return true;
     }
 
@@ -2456,25 +2320,6 @@
         }
     }
 
-    function trimLessonEditAudioBuffer(ctx, audioBuffer, startIndex, endIndex) {
-        const start = clampLessonEditSample(Math.floor(startIndex), 0, audioBuffer.length);
-        const end = clampLessonEditSample(Math.ceil(endIndex), start + 1, audioBuffer.length);
-        if (end <= start || (start === 0 && end === audioBuffer.length)) {
-            return audioBuffer;
-        }
-
-        const trimmedLength = end - start;
-        const trimmedBuffer = ctx.createBuffer(audioBuffer.numberOfChannels, trimmedLength, audioBuffer.sampleRate);
-        for (let channel = 0; channel < audioBuffer.numberOfChannels; channel++) {
-            const sourceData = audioBuffer.getChannelData(channel);
-            const targetData = trimmedBuffer.getChannelData(channel);
-            for (let i = 0; i < trimmedLength; i++) {
-                targetData[i] = sourceData[start + i];
-            }
-        }
-        return trimmedBuffer;
-    }
-
     async function reduceLessonEditNoise(audioBuffer) {
         const OfflineCtor = window.OfflineAudioContext || window.webkitOfflineAudioContext;
         if (!OfflineCtor) { return audioBuffer; }
@@ -2494,99 +2339,6 @@
         return await offlineContext.startRendering();
     }
 
-    function calculateLessonEditLufs(audioBuffer) {
-        const sampleRate = audioBuffer.sampleRate;
-        const channelData = audioBuffer.getChannelData(0);
-        const blockSize = Math.max(1, Math.floor(0.4 * sampleRate));
-        const hopSize = Math.max(1, Math.floor(0.1 * sampleRate));
-        const gatingThreshold = -70;
-        const relativeThreshold = -10;
-        const blockLoudnesses = [];
-
-        for (let i = 0; i + blockSize < channelData.length; i += hopSize) {
-            let sumSquares = 0;
-            for (let j = 0; j < blockSize; j++) {
-                const sample = channelData[i + j];
-                sumSquares += sample * sample;
-            }
-            const meanSquare = sumSquares / blockSize;
-            if (meanSquare <= 0) { continue; }
-            const loudness = -0.691 + 10 * Math.log10(meanSquare);
-            if (loudness > gatingThreshold) {
-                blockLoudnesses.push(loudness);
-            }
-        }
-
-        if (!blockLoudnesses.length) { return -70; }
-        const avgLoudness = blockLoudnesses.reduce(function (a, b) { return a + b; }, 0) / blockLoudnesses.length;
-        const relThreshold = avgLoudness + relativeThreshold;
-        const gated = blockLoudnesses.filter(function (loudness) { return loudness >= relThreshold; });
-        if (!gated.length) { return avgLoudness; }
-        return gated.reduce(function (a, b) { return a + b; }, 0) / gated.length;
-    }
-
-    function normalizeLessonEditLoudness(ctx, audioBuffer) {
-        const currentLufs = calculateLessonEditLufs(audioBuffer);
-        const targetGain = Math.pow(10, (lessonEditTargetLufs - currentLufs) / 20);
-        const normalizedBuffer = ctx.createBuffer(audioBuffer.numberOfChannels, audioBuffer.length, audioBuffer.sampleRate);
-
-        for (let channel = 0; channel < audioBuffer.numberOfChannels; channel++) {
-            const sourceData = audioBuffer.getChannelData(channel);
-            const targetData = normalizedBuffer.getChannelData(channel);
-            for (let i = 0; i < sourceData.length; i++) {
-                targetData[i] = Math.max(-1, Math.min(1, sourceData[i] * targetGain));
-            }
-        }
-
-        return normalizedBuffer;
-    }
-
-    function lessonEditAudioBufferToWav(audioBuffer) {
-        const numChannels = audioBuffer.numberOfChannels;
-        const sampleRate = audioBuffer.sampleRate;
-        const bitDepth = 16;
-        const bytesPerSample = bitDepth / 8;
-        const blockAlign = numChannels * bytesPerSample;
-        const data = [];
-
-        for (let i = 0; i < audioBuffer.length; i++) {
-            for (let channel = 0; channel < numChannels; channel++) {
-                const sample = Math.max(-1, Math.min(1, audioBuffer.getChannelData(channel)[i]));
-                data.push(sample < 0 ? sample * 0x8000 : sample * 0x7FFF);
-            }
-        }
-
-        const dataLength = data.length * bytesPerSample;
-        const buffer = new ArrayBuffer(44 + dataLength);
-        const view = new DataView(buffer);
-        const writeString = function (offset, string) {
-            for (let i = 0; i < string.length; i++) {
-                view.setUint8(offset + i, string.charCodeAt(i));
-            }
-        };
-
-        writeString(0, 'RIFF');
-        view.setUint32(4, 36 + dataLength, true);
-        writeString(8, 'WAVE');
-        writeString(12, 'fmt ');
-        view.setUint32(16, 16, true);
-        view.setUint16(20, 1, true);
-        view.setUint16(22, numChannels, true);
-        view.setUint32(24, sampleRate, true);
-        view.setUint32(28, sampleRate * blockAlign, true);
-        view.setUint16(32, blockAlign, true);
-        view.setUint16(34, bitDepth, true);
-        writeString(36, 'data');
-        view.setUint32(40, dataLength, true);
-
-        let offset = 44;
-        for (let i = 0; i < data.length; i++) {
-            view.setInt16(offset, data[i], true);
-            offset += 2;
-        }
-
-        return new Blob([buffer], { type: 'audio/wav' });
-    }
     const orderMessages = {
         saving: orderI18n.saving || 'Saving order...',
         saved: orderI18n.saved || 'Order saved.',
@@ -2625,6 +2377,7 @@
         blockedHint: prereqI18n.blockedHint || 'Would create a prerequisite loop.',
         noMatches: prereqI18n.noMatches || 'No matching categories.',
         levelCycle: prereqI18n.levelCycle || 'Cycle',
+        levelNumber: prereqI18n.levelNumber || 'L%d',
         levelUnknown: prereqI18n.levelUnknown || '-'
     };
     const prereqSaveDelayMs = 0;
@@ -3106,7 +2859,74 @@
         $item.toggleClass('ll-word-recordings-open', open);
     }
 
+    // Even a Zazaki wordset may contain Turkish-only prompts. Decide
+    // from the saved pair, never from the converted display or a live draft.
+    function bindWordTitle($item, input, source, translation) {
+        const id = $item.closest('[data-ll-word-grid]').attr('data-ll-wordset-id');
+        if (alphabet && (alphabet.isTargetPair(id, source, translation)
+            || (source === '' && translation.trim() && alphabet.isTargetWordset(id)))) {
+            alphabet.bindInput(input, source);
+        } else {
+            delete input.dataset.llZzaOriginal;
+            input.value = source;
+        }
+    }
+
+    function showWordTitle($item, source, translation) {
+        const $title = $item.find('[data-ll-word-text]');
+        if (alphabet) {
+            const id = $item.closest('[data-ll-word-grid]').attr('data-ll-wordset-id');
+            $title.attr('data-ll-zza', alphabet.isTargetPair(id, source, translation) ? '' : null);
+        }
+        $title.attr('dir', 'auto').text(protectMaqafNoBreak(source));
+    }
+
+    function wordInputForStorage(input) {
+        if (!input) return '';
+        const source = input.dataset.llZzaOriginal;
+        return alphabet && source !== undefined ? alphabet.toSource(input.value, source, '') : input.value;
+    }
+
+    function setWordTitleInputs($item, source, translation = getInlineWordSavedValue($item, 'translation')) {
+        showWordTitle($item, source, translation);
+        syncInlineWordEditorValue($item, 'word', source);
+        $item.find('[data-ll-word-input="word"], [data-ll-inline-word-input="word"]').each(function () {
+            bindWordTitle($item, this, source, translation || '');
+        });
+    }
+
+    function setRecordingText($recording, source) {
+        const $input = $recording.find('[data-ll-recording-input="text"]');
+        if (!alphabet) {
+            $input.val(source);
+            return;
+        }
+        $input.each(function () { alphabet.bindInput(this, source); });
+    }
+
+    function recordingTextForStorage($recording) {
+        const input = $recording.find('[data-ll-recording-input="text"]').get(0);
+        const value = input ? input.value : '';
+        if (!input || !alphabet || !alphabet.isBedirxan()) return value;
+        const source = input.dataset.llZzaOriginal ?? input.defaultValue;
+        if (value === alphabet.display(source)) return source;
+        const $ipa = $recording.find('[data-ll-recording-input="ipa"]').first();
+        const $review = $recording.find('[data-ll-recording-review-toggle][data-review-field="recording_ipa"]').first();
+        const trusted = $review.data('originalPressed') === '0' && $review.attr('aria-pressed') === 'false'
+            && $ipa.length && $ipa.val() === $ipa.data('original');
+        return alphabet.toSource(value, source, trusted ? $ipa.val() : '');
+    }
+
     function cacheOriginalInputs($item) {
+        if (alphabet) {
+            const translation = $item.find('[data-ll-word-input="translation"], [data-ll-inline-word-input="translation"]').first().val() || '';
+            $item.find('[data-ll-word-input="word"], [data-ll-inline-word-input="word"]').each(function () {
+                if (this.dataset.llZzaOriginal === undefined) bindWordTitle($item, this, this.value, translation);
+            });
+            $item.find('[data-ll-recording-input="text"]').each(function () {
+                if (this.dataset.llZzaOriginal === undefined) alphabet.bindInput(this, this.value);
+            });
+        }
         $item.find(EDITABLE_INPUT_SELECTOR).each(function () {
             const $input = $(this);
             if ($input.is(':checkbox')) {
@@ -3152,6 +2972,33 @@
         restoreOriginalImageState($item);
         setMetaFieldState($item);
         syncDictionaryEntrySelectionState($item);
+    }
+
+    // Copy uses persisted content; preserve edits until the editor save succeeds.
+    function wordCopyNeedsSave($item) {
+        let dirty = $item.attr('aria-busy') === 'true'
+            || $item.find('.is-saving, [data-ll-process-recording-audio]:disabled').length > 0;
+        $item.find(EDITABLE_INPUT_SELECTOR).each(function () {
+            const $input = $(this);
+            if ($input.is(':checkbox')) {
+                const original = $input.data('originalChecked');
+                dirty = dirty || (typeof original === 'string' && ($input.prop('checked') ? '1' : '0') !== original);
+            } else {
+                const original = $input.data('original');
+                dirty = dirty || (typeof original === 'string' && String($input.val() || '') !== original);
+            }
+        });
+        $item.find('[data-ll-recording-review-toggle]').each(function () {
+            const original = $(this).data('originalPressed');
+            dirty = dirty || (typeof original === 'string' && (this.getAttribute('aria-pressed') === 'true' ? '1' : '0') !== original);
+        });
+        $item.find('[data-ll-internal-review-note-input]').each(function () {
+            dirty = dirty || String($(this).val() || '') !== getInternalNoteOriginalValue($(this));
+        });
+        const file = $item.find('[data-ll-word-image-input]').get(0);
+        const picker = $item.data('llWordImagePickerState') || {};
+        return dirty || !!file?.files?.length
+            || String($item.find('[data-ll-word-image-existing-id]').first().val() || '') !== String(picker.id || '');
     }
 
     function normalizeWordImageData(imageData) {
@@ -3318,6 +3165,8 @@
             }
         }
 
+        const input = $item.find('[data-ll-word-input="' + fieldName + '"]').get(0);
+        if (input) return input.dataset.llZzaOriginal ?? input.value;
         const selector = fieldName === 'translation' ? '[data-ll-word-translation]' : '[data-ll-word-text]';
         const $display = $item.find(selector).first();
         return ($display.text() || '').toString();
@@ -3372,7 +3221,8 @@
         if (restoreValue) {
             const $input = $editor.find('[data-ll-inline-word-input]').first();
             if ($input.length) {
-                $input.val(($input.attr('value') || '').toString());
+                const original = ($input.attr('value') || '').toString();
+                $input.val(alphabet && $input.get(0).dataset.llZzaOriginal !== undefined ? alphabet.display(original) : original);
             }
         }
 
@@ -3407,7 +3257,7 @@
             return false;
         }
 
-        const editedValue = ($editor.find('[data-ll-inline-word-input]').first().val() || '').toString();
+        const editedValue = wordInputForStorage($editor.find('[data-ll-inline-word-input]').get(0));
         let wordText = getInlineWordSavedValue($item, 'word');
         let wordTranslation = getInlineWordSavedValue($item, 'translation');
         const savedValue = fieldName === 'translation' ? wordTranslation : wordText;
@@ -3450,9 +3300,7 @@
 
             const data = (response.data && typeof response.data === 'object') ? response.data : {};
             if (typeof data.word_text === 'string') {
-                $item.find('[data-ll-word-text]').attr('dir', 'auto').text(protectMaqafNoBreak(data.word_text));
-                $item.find('[data-ll-word-input="word"]').val(data.word_text);
-                syncInlineWordEditorValue($item, 'word', data.word_text);
+                setWordTitleInputs($item, data.word_text, data.word_translation);
             }
             if (typeof data.word_translation === 'string') {
                 $item.find('[data-ll-word-translation]').attr('dir', 'auto').text(protectMaqafNoBreak(data.word_translation));
@@ -3752,7 +3600,7 @@
         }
         const numeric = parseInt(level, 10);
         if (Number.isFinite(numeric) && numeric >= 0) {
-            return 'L' + String(numeric);
+            return prereqMessages.levelNumber.replace('%d', String(numeric + 1));
         }
         return prereqMessages.levelUnknown;
     }
@@ -4100,7 +3948,8 @@
         const $root = ($scope && $scope.jquery) ? $scope : $($scope || []);
         if (!$root.length) { return; }
 
-        $root.find('.word-item').each(function () {
+        // The standalone editor modal sends the item itself as the scope.
+        $root.find('.word-item').addBack('.word-item').each(function () {
             const $item = $(this);
             cacheOriginalInputs($item);
             setMetaFieldState($item);
@@ -4129,7 +3978,7 @@
             const $rec = $(this);
             const recId = parseInt($rec.attr('data-recording-id'), 10) || 0;
             if (!recId) { return; }
-            const text = ($rec.find('[data-ll-recording-input="text"]').val() || '').toString();
+            const text = recordingTextForStorage($rec);
             const translation = ($rec.find('[data-ll-recording-input="translation"]').val() || '').toString();
             const $ipaInput = $rec.find('[data-ll-recording-input="ipa"]').first();
             const type = ($rec.find('[data-ll-recording-input="type"]').val() || $rec.attr('data-recording-type') || '').toString();
@@ -4186,18 +4035,18 @@
         if (options.enableTrim || hasManualTrim) {
             trimStart = clampLessonEditSample(Math.floor(state.trimStart), 0, Math.max(0, originalBuffer.length - 1));
             trimEnd = clampLessonEditSample(Math.ceil(state.trimEnd), trimStart + 1, originalBuffer.length);
-            processedBuffer = trimLessonEditAudioBuffer(ctx, originalBuffer, trimStart, trimEnd);
+            processedBuffer = window.LLRecordingAudio.trim(ctx, originalBuffer, trimStart, trimEnd);
         }
 
         if (options.enableNoise) {
             processedBuffer = await reduceLessonEditNoise(processedBuffer);
         }
         if (options.enableLoudness) {
-            processedBuffer = normalizeLessonEditLoudness(ctx, processedBuffer);
+            processedBuffer = window.llToolsNormalizeLoudness(ctx, processedBuffer);
         }
 
         return {
-            audioBlob: lessonEditAudioBufferToWav(processedBuffer),
+            audioBlob: window.LLRecordingAudio.toWav(processedBuffer),
             trimStart: trimStart,
             trimEnd: trimEnd,
             sourceSamples: originalBuffer.length,
@@ -4657,7 +4506,9 @@
             }
             $main.attr('dir', 'auto');
             $main.toggleClass('ll-word-recording-text-main--needs-review', !!(parts.reviewFields && parts.reviewFields.recording_text));
-            $main.text(protectMaqafNoBreak(parts.text));
+            $main.removeAttr('data-ll-zza');
+            const caption = alphabet && !parts.alreadyDisplayed ? alphabet.display(parts.text) : parts.text;
+            $main.text(protectMaqafNoBreak(caption));
         } else {
             $main.remove();
         }
@@ -5805,28 +5656,8 @@
         const channelData = audioBuffer.getChannelData(0);
         if (!channelData || !channelData.length) { return; }
 
-        const samplesPerPixel = Math.max(1, Math.floor(channelData.length / width));
-        const centerY = height / 2;
-
         ctx.fillStyle = '#2ecc71';
-
-        for (let x = 0; x < width; x++) {
-            const start = x * samplesPerPixel;
-            const end = Math.min(start + samplesPerPixel, channelData.length);
-            let min = 1;
-            let max = -1;
-
-            for (let i = start; i < end; i += 1) {
-                const sample = channelData[i];
-                if (sample < min) { min = sample; }
-                if (sample > max) { max = sample; }
-            }
-
-            const yTop = centerY - (max * centerY);
-            const yBottom = centerY - (min * centerY);
-            const height = yBottom - yTop;
-            ctx.fillRect(x, yTop, 1, height);
-        }
+        window.LLRecordingAudio.drawWaveform(ctx, channelData, width, height);
     }
 
     function renderIpaWaveform($recording) {
@@ -6237,8 +6068,8 @@
         if (!$input || !$input.length) { return state; }
         const $recording = $input.closest('.ll-word-edit-recording');
         if (!$recording.length) { return state; }
-        const textValue = ($recording.find('[data-ll-recording-input="text"]').val() || '').toString();
-        state.textValue = textValue;
+        const textValue = recordingTextForStorage($recording);
+        state.textValue = alphabet ? alphabet.display(textValue) : textValue;
         const letters = getTextLetters(textValue);
         state.letters = letters;
         if (!letters.length) { return state; }
@@ -6659,6 +6490,14 @@
     }
 
     if (canEdit && ajaxUrl && editNonce) {
+        document.addEventListener('lltools:zza-before-switch', function (event) {
+            const $inline = $grids.find('[data-ll-inline-recording-text-input]');
+            if ($inline.toArray().some(input => input.value !== $(input).data('llOriginalValue'))
+                || $grids.find('[data-ll-inline-word-input]').toArray().some(input => wordInputForStorage(input) !== input.defaultValue)
+                || $grids.find('.word-item').toArray().some(item => wordCopyNeedsSave($(item)))) {
+                event.preventDefault();
+            }
+        });
         syncEditModalBodyLock();
         $grids.find('.word-item').each(function () {
             cacheOriginalInputs($(this));
@@ -6727,14 +6566,14 @@
             });
         }
 
-        function insertCreatedLessonWord($grid, html, wordId) {
+        function insertCreatedLessonWord($grid, html, wordId, preserveGridAttributes) {
             const targetGrid = $grid.get(0);
             if (!targetGrid || typeof document === 'undefined') { return $(); }
 
             const wrapper = document.createElement('div');
             wrapper.innerHTML = (html || '').toString();
             const sourceGrid = wrapper.querySelector('[data-ll-word-grid]');
-            if (sourceGrid) {
+            if (sourceGrid && !preserveGridAttributes) {
                 syncCreatedLessonGridAttributes(sourceGrid, targetGrid);
             }
 
@@ -6816,7 +6655,6 @@
 
                 cacheOriginalInputs($item);
                 updateOriginalInputs($item);
-                updateGridLayouts();
                 $(document).trigger('lltools:word-grid-rendered', [{ scope: $item }]);
 
                 const $bulkWrap = $item.closest('[data-ll-vocab-lesson],.ll-vocab-lesson-page').find('[data-ll-word-grid-bulk]').first();
@@ -7568,7 +7406,7 @@
                 if (Number.isFinite(levelRaw) && !state.hasCycle) {
                     $chip.append($('<span>', {
                         class: 'll-vocab-lesson-prereq-chip-level',
-                        text: 'L' + String(levelRaw),
+                        text: formatPrereqLevelText(levelRaw, false),
                         'aria-hidden': 'true'
                     }));
                 }
@@ -7702,7 +7540,7 @@
                 if (Number.isFinite(levelRaw) && !state.hasCycle) {
                     $button.append($('<span>', {
                         class: 'll-vocab-lesson-prereq-option-level',
-                        text: 'L' + String(levelRaw),
+                        text: formatPrereqLevelText(levelRaw, false),
                         'aria-hidden': 'true'
                     }));
                 }
@@ -8700,7 +8538,7 @@
                         return;
                     }
                     if (typeof data.word_text === 'string') {
-                        $item.find('[data-ll-word-text]').attr('dir', 'auto').text(protectMaqafNoBreak(data.word_text));
+                        showWordTitle($item, data.word_text, data.word_translation);
                     }
                     if (typeof data.word_translation === 'string') {
                         $item.find('[data-ll-word-translation]').attr('dir', 'auto').text(protectMaqafNoBreak(data.word_translation));
@@ -9508,8 +9346,67 @@
 
         $(document).on('focusin.llWordEditModalA11y', containWordEditDialogFocus);
 
+        $(document).off('ll-word-copy-before-open.llWordCopy').on('ll-word-copy-before-open.llWordCopy', function (event) {
+            const $item = $(event.target).closest('.word-item');
+            if (!$item.length || !$(event.target).closest('[data-ll-word-edit-panel]').length) { return; }
+            if (wordCopyNeedsSave($item)) {
+                event.preventDefault();
+                setEditStatus($item, editI18n.copySaveFirst, true);
+                return;
+            }
+            setEditStatus($item, '');
+            stopLessonEditProcessingPlayback($item);
+        });
+
+        $(document).off('ll-word-copy-source-updated.llWordCopy').on('ll-word-copy-source-updated.llWordCopy', function (event) {
+            const data = event.originalEvent?.detail || {};
+            const wordId = parseInt(data.wordId, 10) || 0;
+            if (!wordId || !Array.isArray(data.moved_ids)) { return; }
+            $('.word-item[data-word-id="' + wordId + '"]').each(function () {
+                const $item = $(this);
+                data.moved_ids.forEach(function (id) { removeRecordingDom($item, id); });
+                if (data.source_status) {
+                    $item.attr('data-ll-word-status', data.source_status);
+                    $item.toggleClass('ll-word-item--draft', data.source_status === 'draft' || $item.hasClass('ll-word-item--presentation-hidden'));
+                }
+            });
+            clearMoveWordCache();
+        });
+
+        $(document).off('ll-word-copy-completed.llWordCopy').on('ll-word-copy-completed.llWordCopy', function (event) {
+            const data = event.originalEvent?.detail || {};
+            const newWordId = parseInt(data.new_word_id, 10) || 0;
+            const wordsetId = parseInt(data.wordsetId, 10) || 0;
+            if (!newWordId || !wordsetId) { return; }
+            const $sourceItem = $(data.trigger).closest('.word-item');
+            if ($sourceItem.length) { setEditPanelOpen($sourceItem, false); }
+
+            const categoryIds = normalizeIds(data.category_ids || []);
+            let $target = $();
+            $grids.each(function () {
+                const $grid = $(this);
+                if ($grid.is('[data-ll-word-edit-modal-grid]') || $grid.closest('.ll-word-edit-modal-host').length
+                    || parseInt($grid.attr('data-ll-wordset-id'), 10) !== wordsetId) { return; }
+                const categoryId = parseInt($grid.attr('data-ll-category-id'), 10) || 0;
+                if (categoryId && categoryIds.indexOf(categoryId) < 0) { return; }
+                const $item = insertCreatedLessonWord($grid, data.card_html || '', newWordId, true);
+                if (!$item.length) { return; }
+                cacheOriginalInputs($item);
+                updateOriginalInputs($item);
+                $(document).trigger('lltools:word-grid-rendered', [{ scope: $item }]);
+                if (!$target.length && $grid.is(':visible')) { $target = $item; }
+            });
+            if ($target.length) {
+                const target = $target.get(0);
+                target.setAttribute('tabindex', '-1');
+                target.focus({ preventScroll: true });
+                target.scrollIntoView({ block: 'center', behavior: 'instant' });
+            }
+        });
+
         $(document).on('keydown.llWordEditModal', function (event) {
             if (!event) { return; }
+            if (document.querySelector('dialog.ll-word-copy-dialog[open]')) { return; }
             if (event.key === 'Tab' && trapWordEditDialogTab(event)) { return; }
             if (event.key !== 'Escape') { return; }
             if ($('.ui-autocomplete:visible').length) { return; }
@@ -9540,29 +9437,14 @@
             const wordId = parseInt($item.data('word-id'), 10) || 0;
             if (!wordId || $item.hasClass('ll-word-save-pending')) { return; }
 
-            const wordText = ($item.find('[data-ll-word-input="word"]').val() || '').toString();
+            const wordText = wordInputForStorage($item.find('[data-ll-word-input="word"]').get(0));
             const wordTranslation = ($item.find('[data-ll-word-input="translation"]').val() || '').toString();
             const wordNote = ($item.find('[data-ll-word-input="note"]').val() || '').toString();
             const partOfSpeech = ($item.find('[data-ll-word-input="part_of_speech"]').val() || '').toString();
-            const partOfSpeechLabel = partOfSpeech
-                ? (($item.find('[data-ll-word-input="part_of_speech"] option:selected').text() || '').toString().trim())
-                : '';
             const gender = ($item.find('[data-ll-word-input="gender"]').val() || '').toString();
-            const genderLabel = gender
-                ? (($item.find('[data-ll-word-input="gender"] option:selected').text() || '').toString().trim())
-                : '';
             const plurality = ($item.find('[data-ll-word-input="plurality"]').val() || '').toString();
-            const pluralityLabel = plurality
-                ? (($item.find('[data-ll-word-input="plurality"] option:selected').text() || '').toString().trim())
-                : '';
             const verbTense = ($item.find('[data-ll-word-input="verb_tense"]').val() || '').toString();
-            const verbTenseLabel = verbTense
-                ? (($item.find('[data-ll-word-input="verb_tense"] option:selected').text() || '').toString().trim())
-                : '';
             const verbMood = ($item.find('[data-ll-word-input="verb_mood"]').val() || '').toString();
-            const verbMoodLabel = verbMood
-                ? (($item.find('[data-ll-word-input="verb_mood"] option:selected').text() || '').toString().trim())
-                : '';
             const dictionaryEntryId = parseInt($item.find('[data-ll-word-input="dictionary_entry_id"]').val(), 10) || 0;
             const dictionaryEntryTitle = ($item.find('[data-ll-word-input="dictionary_entry_lookup"]').val() || '').toString();
             const $wrongAnswerTextsInput = $item.find('[data-ll-word-input="specific_wrong_answer_texts"]').first();
@@ -9584,7 +9466,7 @@
                 const $rec = $(this);
                 const recId = parseInt($rec.attr('data-recording-id'), 10) || 0;
                 if (!recId) { return; }
-                const text = ($rec.find('[data-ll-recording-input="text"]').val() || '').toString();
+                const text = recordingTextForStorage($rec);
                 const translation = ($rec.find('[data-ll-recording-input="translation"]').val() || '').toString();
                 const $ipaInput = $rec.find('[data-ll-recording-input="ipa"]').first();
                 const type = ($rec.find('[data-ll-recording-input="type"]').val() || $rec.attr('data-recording-type') || '').toString();
@@ -9601,38 +9483,6 @@
             $cancelBtn.prop('disabled', true);
             setEditStatus($item, editMessages.saving, false);
 
-            if (typeof wordText === 'string') {
-                $item.find('[data-ll-word-text]').attr('dir', 'auto').text(protectMaqafNoBreak(wordText));
-            }
-            if (typeof wordTranslation === 'string') {
-                $item.find('[data-ll-word-translation]').attr('dir', 'auto').text(protectMaqafNoBreak(wordTranslation));
-            }
-            setWordNote($item, wordNote);
-            applyDictionaryEntryData($item, {
-                id: dictionaryEntryId,
-                title: dictionaryEntryTitle
-            });
-            applyPosMetaUpdate(
-                $item,
-                { slug: partOfSpeech, label: partOfSpeechLabel },
-                { value: gender, label: genderLabel },
-                { value: plurality, label: pluralityLabel },
-                { value: verbTense, label: verbTenseLabel },
-                { value: verbMood, label: verbMoodLabel }
-            );
-            if (recordings.length) {
-                applyRecordingCaptions($item, recordings.map(function (entry) {
-                    return {
-                        id: entry.id,
-                        recording_text: entry.text,
-                        recording_translation: entry.translation,
-                        recording_ipa: typeof entry.ipa === 'string' ? normalizeIpaOutput(entry.ipa) : '',
-                        recording_type: entry.recording_type,
-                        review_fields: entry.review_fields
-                    };
-                }));
-            }
-            updateGridLayouts();
             setRecordingsPanelOpen($item, true);
             setEditPanelOpen($item, false);
             setEditStatus($item, '', false);
@@ -9674,26 +9524,32 @@
                 requestData.append('existing_word_image_id', String(selectedWordImageId));
             }
 
+            function showWordSaveError(message) {
+                setWordSaveStatus($item, message, 'error');
+                setEditStatus($item, message, true);
+                // Background saves may finish after the editor has started working on a different word.
+                const focus = document.activeElement;
+                if (!wordEditDialogState && (!focus || focus === document.body || $item.get(0).contains(focus))) {
+                    setEditPanelOpen($item, true);
+                }
+            }
+
             $.ajax({
                 url: ajaxUrl,
                 type: 'POST',
                 data: requestData,
                 processData: false,
                 contentType: false,
+                timeout: imageFile ? 600000 : 60000,
                 dataType: 'json'
             }).done(function (response) {
-                if (!response || response.success !== true) {
-                    const message = readResponseErrorMessage(response, editMessages.error);
-                    setWordSaveStatus($item, message, 'error');
-                    setEditStatus($item, message, true);
-                    setEditPanelOpen($item, true);
+                if (!response || response.success !== true || Number(response.data?.word_id) !== wordId) {
+                    showWordSaveError(readResponseErrorMessage(response, editMessages.error));
                     return;
                 }
                 const data = response.data || {};
                 if (typeof data.word_text === 'string') {
-                    $item.find('[data-ll-word-text]').attr('dir', 'auto').text(protectMaqafNoBreak(data.word_text));
-                    $item.find('[data-ll-word-input="word"]').val(data.word_text);
-                    syncInlineWordEditorValue($item, 'word', data.word_text);
+                    setWordTitleInputs($item, data.word_text, data.word_translation);
                 }
                 if (typeof data.word_translation === 'string') {
                     $item.find('[data-ll-word-translation]').attr('dir', 'auto').text(protectMaqafNoBreak(data.word_translation));
@@ -9723,7 +9579,7 @@
                         const $rec = $item.find('.ll-word-edit-recording[data-recording-id="' + recId + '"]');
                         if (!$rec.length) { return; }
                         if (typeof rec.recording_text === 'string') {
-                            $rec.find('[data-ll-recording-input="text"]').val(rec.recording_text);
+                            setRecordingText($rec, rec.recording_text);
                         }
                         if (typeof rec.recording_translation === 'string') {
                             $rec.find('[data-ll-recording-input="translation"]').val(rec.recording_translation);
@@ -9764,10 +9620,7 @@
                 setWordSaveStatus($item, editMessages.saved, 'success');
                 scheduleWordSaveStatusClear($item, 1800);
             }).fail(function (jqXHR) {
-                const message = readAjaxErrorMessage(jqXHR, editMessages.error);
-                setWordSaveStatus($item, message, 'error');
-                setEditStatus($item, message, true);
-                setEditPanelOpen($item, true);
+                showWordSaveError(readAjaxErrorMessage(jqXHR, editMessages.error));
             }).always(function () {
                 $saveBtn.prop('disabled', false);
                 $cancelBtn.prop('disabled', false);
@@ -9803,7 +9656,7 @@
             const $rec = $item.find('.ll-word-edit-recording[data-recording-id="' + recId + '"]');
             if ($rec.length) {
                 if (typeof rec.recording_text === 'string') {
-                    $rec.find('[data-ll-recording-input="text"]').val(rec.recording_text);
+                    setRecordingText($rec, rec.recording_text);
                 }
                 if (typeof rec.recording_translation === 'string') {
                     $rec.find('[data-ll-recording-input="translation"]').val(rec.recording_translation);
@@ -9834,9 +9687,7 @@
             const $item = $grids.find('.word-item[data-word-id="' + wordId + '"]').first();
             if (!$item.length) { return; }
             if (typeof word.word_text === 'string') {
-                $item.find('[data-ll-word-text]').attr('dir', 'auto').text(protectMaqafNoBreak(word.word_text));
-                $item.find('[data-ll-word-input="word"]').val(word.word_text);
-                syncInlineWordEditorValue($item, 'word', word.word_text);
+                setWordTitleInputs($item, word.word_text, word.word_translation);
             }
             if (typeof word.word_translation === 'string') {
                 $item.find('[data-ll-word-translation]').attr('dir', 'auto').text(protectMaqafNoBreak(word.word_translation));
@@ -9932,7 +9783,7 @@
                 if (transcribeTargetField === 'recording_ipa') {
                     $rec.find('[data-ll-recording-input="ipa"]').val('');
                 } else {
-                    $rec.find('[data-ll-recording-input="text"]').val('');
+                    setRecordingText($rec, '');
                     $rec.find('[data-ll-recording-input="translation"]').val('');
                 }
                 const recordings = collectRecordingInputs($item);
@@ -9950,15 +9801,14 @@
                     recording_text: $row.find('.ll-word-recording-text-main--needs-review').length > 0,
                     recording_ipa: $row.find('.ll-word-recording-ipa--needs-review').length > 0
                 };
-                renderRecordingCaption(
-                    $row,
-                    getRecordingCaptionParts(
-                        transcribeTargetField === 'recording_text' ? '' : text,
-                        transcribeTargetField === 'recording_text' ? '' : translation,
-                        transcribeTargetField === 'recording_ipa' ? '' : ipa,
-                        reviewFields
-                    )
+                const parts = getRecordingCaptionParts(
+                    transcribeTargetField === 'recording_text' ? '' : text,
+                    transcribeTargetField === 'recording_text' ? '' : translation,
+                    transcribeTargetField === 'recording_ipa' ? '' : ipa,
+                    reviewFields
                 );
+                parts.alreadyDisplayed = true;
+                renderRecordingCaption($row, parts);
                 updateRecordingRowWidths();
             }
         }
@@ -10069,9 +9919,11 @@
         }
 
         function processLocalTranscription($wrap, lessonId, state, next, recordingId, processNext) {
-            state.localAbortController = new window.AbortController();
-            transcribeRecordingWithLocalService(next, state.localAbortController.signal)
+            const controller = new window.AbortController();
+            state.localAbortController = controller;
+            transcribeRecordingWithLocalService(next, controller.signal)
                 .then(function (localTranscript) {
+                    if (state.localAbortController !== controller) { return; }
                     if (state.cancelled) {
                         finishTranscribe($wrap, transcribeMessages.cancelled, false);
                         return;
@@ -10121,6 +9973,7 @@
                     });
                 })
                 .catch(function (err) {
+                    if (state.localAbortController !== controller) { return; }
                     if (state.cancelled || (err && err.name === 'AbortError')) {
                         finishTranscribe($wrap, transcribeMessages.cancelled, false);
                         return;
@@ -10133,7 +9986,9 @@
                     processNext();
                 })
                 .finally(function () {
-                    state.localAbortController = null;
+                    if (state.localAbortController === controller) {
+                        state.localAbortController = null;
+                    }
                 });
         }
 

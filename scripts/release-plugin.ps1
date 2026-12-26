@@ -139,6 +139,7 @@ function Assert-ReleaseZipContainsRequiredAssets {
             '.github/',
             '.agents/',
             '.codex/',
+            '.codex-attachments/',
             '.codex-remote-attachments/',
             '_codex_temp/',
             '.vscode/',
@@ -158,6 +159,7 @@ function Assert-ReleaseZipContainsRequiredAssets {
             'AGENTS.md',
             'build-offline-app-apk.bat',
             'CODEBASE_ARCHITECTURE.md',
+            'debug.log',
             'MAINTENANCE_BACKLOG.md',
             'RELEASING.md',
             'release-plugin.bat',
@@ -789,9 +791,7 @@ function Build-ReleaseZipFromRef {
     }
 
     $zipPath = Join-Path $distDir "$pluginSlug-$VersionToPublish.zip"
-    if (Test-Path -LiteralPath $zipPath) {
-        Remove-Item -LiteralPath $zipPath -Force
-    }
+    $candidate = Join-Path $distDir ('.ll-tools-release-' + [guid]::NewGuid().ToString('N') + '.zip')
 
     try {
         Invoke-Git -Arguments @(
@@ -800,18 +800,19 @@ function Build-ReleaseZipFromRef {
             'archive',
             '--format=zip',
             "--prefix=$pluginSlug/",
-            "--output=$zipPath",
+            "--output=$candidate",
             $RefName
         ) | Out-Null
 
-        Assert-ReleaseZipContainsRequiredAssets -ZipPath $zipPath
-    }
-    catch {
-        if (Test-Path -LiteralPath $zipPath) {
-            Remove-Item -LiteralPath $zipPath -Force
+        Assert-ReleaseZipContainsRequiredAssets -ZipPath $candidate
+        if ([System.IO.File]::Exists($zipPath)) {
+            [System.IO.File]::Replace($candidate, $zipPath, [System.Management.Automation.Language.NullString]::Value)
+        } else {
+            [System.IO.File]::Move($candidate, $zipPath)
         }
-
-        throw
+    }
+    finally {
+        [System.IO.File]::Delete($candidate)
     }
 
     return $zipPath

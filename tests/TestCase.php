@@ -51,6 +51,19 @@ abstract class LL_Tools_TestCase extends WP_UnitTestCase
         parent::tearDown();
     }
 
+    /** Run a legacy-charset regression and restore every connection charset in finally. */
+    protected function withLatin1Connection(callable $callback): void
+    {
+        global $wpdb;
+        $previous = $wpdb->get_row('SELECT @@character_set_client AS client_charset, @@character_set_connection AS connection_charset, @@character_set_results AS results_charset, @@collation_connection AS connection_collation', ARRAY_A);
+        $wpdb->set_charset($wpdb->dbh, 'latin1', 'latin1_swedish_ci');
+        try { $callback(); }
+        finally {
+            $wpdb->set_charset($wpdb->dbh, $previous['client_charset']);
+            $wpdb->query($wpdb->prepare('SET character_set_connection = %s, character_set_results = %s, collation_connection = %s', $previous['connection_charset'], $previous['results_charset'], $previous['connection_collation']));
+        }
+    }
+
     /**
      * Execute pending coalesced cache/epoch finalizers before another simulated request.
      *
@@ -82,7 +95,7 @@ abstract class LL_Tools_TestCase extends WP_UnitTestCase
         foreach ($recorder_queue_finalizers as $scope => $finalizer) {
             if (
                 is_array($recorder_queue_states)
-                && !empty($recorder_queue_states[$scope]['dirty'])
+                && !empty($recorder_queue_states[$scope])
                 && function_exists($finalizer)
             ) {
                 $finalizer();
@@ -101,6 +114,11 @@ abstract class LL_Tools_TestCase extends WP_UnitTestCase
 
     protected function resetLlToolsRuntimeState(): void
     {
+        // A simulated request starts fresh even when PHPUnit reuses the PHP process.
+        if (!headers_sent() && http_response_code() !== false) {
+            http_response_code(200);
+        }
+
         unset($GLOBALS['ll_tools_active_rest_request']);
         unset($GLOBALS['ll_tools_active_rest_request_depth']);
         unset($GLOBALS['ll_tools_generic_page_cache_bypass_reason']);
@@ -112,7 +130,7 @@ abstract class LL_Tools_TestCase extends WP_UnitTestCase
         // leaving production request behavior untouched.
         $scripts = $GLOBALS['wp_scripts'] ?? null;
         if ($scripts instanceof WP_Scripts) {
-            foreach (['ll-tools-flashcard-audio', 'll-flc-util', 'll-flc-main', 'll-flc-mode-config'] as $handle) {
+            foreach (['ll-tools-flashcard-audio', 'll-flc-util', 'll-flc-main'] as $handle) {
                 if (isset($scripts->registered[$handle]->extra['data'])) {
                     unset($scripts->registered[$handle]->extra['data']);
                 }
@@ -122,8 +140,19 @@ abstract class LL_Tools_TestCase extends WP_UnitTestCase
         if (function_exists('ll_tools_reset_category_maintenance_runtime')) {
             ll_tools_reset_category_maintenance_runtime();
         }
+        if (function_exists('ll_tools_reset_word_practice_recording_types_request_cache')) {
+            ll_tools_reset_word_practice_recording_types_request_cache();
+        }
         if (function_exists('ll_tools_epoch_request_cache_reset')) {
             ll_tools_epoch_request_cache_reset();
+        }
+        // Database fixture cleanup can reuse term IDs with different taxonomy
+        // rows. Production starts these identity caches fresh on each request.
+        if (function_exists('ll_tools_vocab_lesson_reset_term_taxonomy_request_cache')) {
+            ll_tools_vocab_lesson_reset_term_taxonomy_request_cache();
+        }
+        if (function_exists('ll_tools_wordset_page_reset_term_taxonomy_request_cache')) {
+            ll_tools_wordset_page_reset_term_taxonomy_request_cache();
         }
         if (function_exists('ll_tools_public_static_cache_reset_purge_once_state')) {
             ll_tools_public_static_cache_reset_purge_once_state();

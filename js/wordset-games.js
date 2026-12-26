@@ -3,14 +3,37 @@
 
     const api = root.LLWordsetGames = root.LLWordsetGames || {};
     const DEFAULT_GAME_SLUG = 'space-shooter';
+    const SPACE_SHOOTER_FALL_SECONDS = 6.9;
+    const SPACE_SHOOTER_SHIP_CROSS_SECONDS = 1.24;
+    const SPACE_SHOOTER_SHOT_SECONDS = 0.68;
     const BUBBLE_POP_GAME_SLUG = 'bubble-pop';
+    const FROG_POND_GAME_SLUG = 'frog-pond';
+    const DRAGON_GAME_SLUG = 'dragon-hatchery';
+    const MONSTERS_GAME_SLUG = 'hungry-monsters';
+    const WORD_RUSH_GAME_SLUG = 'word-rush';
+    const CHILD_PICTURE_GAMES = [BUBBLE_POP_GAME_SLUG, FROG_POND_GAME_SLUG, DRAGON_GAME_SLUG, MONSTERS_GAME_SLUG];
+    const BUBBLE_POP_CARD_COUNT = 4;
+    const BUBBLE_POP_FIRST_BONUS_LIFE = 60;
+    const BUBBLE_POP_BONUS_LIFE_INTERVAL = 20;
+    const BUBBLE_LEGACY_RECENT_PROMPT_LIMIT = 120;
+    const BUBBLE_CYCLE_FETCH_LIMIT = 3;
     const UNSCRAMBLE_GAME_SLUG = 'unscramble';
     const LINEUP_GAME_SLUG = 'line-up';
     const SPEAKING_PRACTICE_GAME_SLUG = 'speaking-practice';
     const SPEAKING_STACK_GAME_SLUG = 'speaking-stack';
+    const SPEAKING_STACK_RIGHTS_PER_BLAST = 10;
+    const SPEAKING_STACK_QUICK_RESPONSE_MS = 1250;
+    const SPEAKING_STACK_ROLLING_PAUSE_MS = 650;
+    const SPEAKING_STACK_RIGHTS_PER_PACE_STEP = 3;
+    const SPEAKING_STACK_MAX_PACE_STEP = 2;
+    const SPEAKING_STACK_MAX_REFILL_CARDS = 3;
+    const SPEAKING_STACK_DEFAULT_ROWS = 4;
+    const SPEAKING_STACK_REFERENCE_HEIGHT = 600;
     const GAME_LENGTH_ALL = 'all';
     const MODULE_NS = '.llWordsetGames';
     const UNSCRAMBLE_DRAG_NS = '.llWordsetGamesUnscrambleDrag';
+    const UNSCRAMBLE_TILE_SELECTOR = '[data-ll-wordset-unscramble-tile]';
+    const UNSCRAMBLE_MOVE_ANIMATION_ID = 'll-unscramble-tile-move';
     const GAME_PROMPT_RECORDING_TYPES = ['question', 'isolation', 'introduction'];
     const CARD_RATIO_MIN = 0.55;
     const CARD_RATIO_MAX = 2.5;
@@ -18,14 +41,15 @@
     const ASSET_PRELOAD_TIMEOUT_MS = 8000;
     const SHORT_PROMPT_AUTO_REPLAY_MIN_MS = 1400;
     const POST_SAFE_LINE_REPLAY_BUFFER_MS = 80;
-    const INITIAL_LOADING_OVERLAY_MIN_MS = 600;
     const INACTIVITY_ROUND_PAUSE_LIMIT = 3;
     const RESUME_ACTION_NEXT_PROMPT = 'next-prompt';
     const PAUSE_REASON_INACTIVITY = 'inactivity';
-    const BUBBLE_ACTIVE_MAX_SPEED = 84;
+    const PAUSE_REASON_AUDIO = 'prompt-audio';
+    const SILENT_CLIP = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
     const BUBBLE_RELEASE_MAX_SPEED = 116;
     const BUBBLE_CORRECT_RELEASE_MAX_SPEED = 1040;
     const BUBBLE_DECORATIVE_MAX_SPEED = 52;
+    const PROMPT_TIMEOUT_TRANSITION_MS = 220;
     const MATCHER_COMPETITION_DISTRACTOR_LIMIT = 10;
     const MATCHER_VOWEL_CHAR_PATTERN = /[aeiouyıöüâêîôûáàäãåæéèëíìïóòôöõøœúùüəɛɜɞɐɑɒʌɨɯʉʊɪɔɤ]/i;
     const matcherWindowCache = {};
@@ -320,66 +344,11 @@
                 : '');
     }
 
-    function getCatalogCardIconMarkup(slug) {
-        const normalizedSlug = normalizeGameSlug(slug);
-        if (normalizedSlug === BUBBLE_POP_GAME_SLUG) {
-            return '' +
-                '<svg class="ll-wordset-game-card__icon-svg" viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true" focusable="false">' +
-                    '<circle cx="10.8" cy="12" r="5.8" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5"></circle>' +
-                    '<circle cx="8.8" cy="9.9" r="1.4" fill="currentColor" fill-opacity="0.72"></circle>' +
-                    '<circle cx="17.2" cy="7" r="2.6" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.3"></circle>' +
-                    '<circle cx="16.1" cy="6.1" r="0.8" fill="currentColor" fill-opacity="0.64"></circle>' +
-                    '<circle cx="6.5" cy="6.4" r="1.8" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.1"></circle>' +
-                '</svg>';
-        }
-        if (normalizedSlug === LINEUP_GAME_SLUG) {
-            return '' +
-                '<svg class="ll-wordset-game-card__icon-svg" viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true" focusable="false">' +
-                    '<rect x="3.5" y="6.1" width="4.1" height="11.8" rx="1.2" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.4"></rect>' +
-                    '<rect x="9.95" y="6.1" width="4.1" height="11.8" rx="1.2" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.4"></rect>' +
-                    '<rect x="16.4" y="6.1" width="4.1" height="11.8" rx="1.2" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.4"></rect>' +
-                    '<path d="M5.55 4.2H18.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>' +
-                    '<path d="M17.15 3L18.85 4.2L17.15 5.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path>' +
-                '</svg>';
-        }
-        if (normalizedSlug === UNSCRAMBLE_GAME_SLUG) {
-            return '' +
-                '<svg class="ll-wordset-game-card__icon-svg" viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true" focusable="false">' +
-                    '<rect x="3.6" y="5.1" width="5.6" height="5.6" rx="1.4" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.4"></rect>' +
-                    '<rect x="10.4" y="12.7" width="5.6" height="5.6" rx="1.4" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.4"></rect>' +
-                    '<rect x="17.1" y="5.1" width="3.3" height="3.3" rx="1.05" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.2"></rect>' +
-                    '<path d="M9.7 7.9H14.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"></path>' +
-                    '<path d="M13 6.7L14.45 7.9L13 9.1" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"></path>' +
-                '</svg>';
-        }
-        if (normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG) {
-            return '' +
-                '<svg class="ll-wordset-game-card__icon-svg" viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true" focusable="false">' +
-                    '<path d="M12 3.5c-1.93 0-3.5 1.57-3.5 3.5v4.15c0 1.93 1.57 3.5 3.5 3.5s3.5-1.57 3.5-3.5V7c0-1.93-1.57-3.5-3.5-3.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"></path>' +
-                    '<path d="M8.4 11.3c0 1.96 1.64 3.55 3.6 3.55s3.6-1.59 3.6-3.55" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>' +
-                    '<path d="M12 15.1v3.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>' +
-                    '<path d="M9.1 18.5h5.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>' +
-                '</svg>';
-        }
-        if (normalizedSlug === SPEAKING_STACK_GAME_SLUG) {
-            return '' +
-                '<svg class="ll-wordset-game-card__icon-svg" viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true" focusable="false">' +
-                    '<rect x="4.1" y="4.4" width="6.4" height="6" rx="1.35" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.5"></rect>' +
-                    '<rect x="13.5" y="4.4" width="6.4" height="6" rx="1.35" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.5"></rect>' +
-                    '<rect x="4.1" y="13.6" width="6.4" height="6" rx="1.35" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.5"></rect>' +
-                    '<rect x="13.5" y="13.6" width="6.4" height="6" rx="1.35" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.5"></rect>' +
-                '</svg>';
-        }
 
-        return '' +
-            '<svg class="ll-wordset-game-card__icon-svg" viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true" focusable="false">' +
-                '<path d="M12 3.2L17.95 17.9L12 14.65L6.05 17.9L12 3.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"></path>' +
-                '<path d="M12 6.55L14.15 11.9H9.85L12 6.55Z" fill="currentColor"></path>' +
-                '<path d="M9.65 15.1C9.86 16.44 10.74 17.45 12 17.45C13.26 17.45 14.14 16.44 14.35 15.1H9.65Z" fill="currentColor"></path>' +
-                '<path d="M9.25 14.1H14.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>' +
-                '<path d="M8.15 18.05L6.35 20.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>' +
-                '<path d="M15.85 18.05L17.65 20.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>' +
-            '</svg>';
+    function getCatalogCardIconMarkup(slug, icons) {
+        if (!icons) return '';
+        const icon = icons[normalizeGameSlug(slug)];
+        return typeof icon === 'string' ? icon : (icons[DEFAULT_GAME_SLUG] || '');
     }
 
     function buildCatalogCardMarkup(slug, entry, cfg) {
@@ -392,12 +361,19 @@
         const statusText = escapeHtml(String(options.statusText || ''));
         const buttonText = escapeHtml(String(options.buttonText || ''));
         const countLabel = escapeHtml(String(options.countLabel || ''));
+        const previewUrl = options.previewImages?.[normalizedSlug];
+        let preview = typeof previewUrl === 'string' && previewUrl !== ''
+            ? '<img src="' + escapeHtml(previewUrl) + '" width="640" height="400" alt="" loading="lazy" decoding="async">'
+            : getCatalogCardIconMarkup(normalizedSlug, options.icons);
+        const animationUrl = options.previewAnimations?.[normalizedSlug];
+        if (animationUrl && previewUrl) {
+            preview = '<picture><source type="image/webp" media="(prefers-reduced-motion: no-preference)"'
+                + ' data-ll-game-preview-motion="' + escapeHtml(animationUrl) + '">' + preview + '</picture>';
+        }
 
         return '' +
             '<article class="ll-wordset-game-card" data-ll-wordset-game-card data-game-slug="' + escapeHtml(normalizedSlug) + '"' + hiddenAttr + '>' +
-                '<div class="ll-wordset-game-card__icon" aria-hidden="true">' +
-                    getCatalogCardIconMarkup(normalizedSlug) +
-                '</div>' +
+                '<div class="ll-wordset-game-card__preview">' + preview + '</div>' +
                 '<div class="ll-wordset-game-card__body">' +
                     '<h2 class="ll-wordset-game-card__title">' + title + '</h2>' +
                     '<p class="ll-wordset-game-card__description">' + description + '</p>' +
@@ -408,6 +384,18 @@
                     '<button type="button" class="ll-wordset-game-card__launch" data-ll-wordset-game-launch disabled>' + buttonText + '</button>' +
                 '</div>' +
             '</article>';
+    }
+
+    function readCatalogCard($card, slug) {
+        return {
+            slug: slug,
+            $card: $card,
+            nativeShell: $card.is('[data-ll-wordset-game-pending]'),
+            title: String($card.find('.ll-wordset-game-card__title').first().text() || ''),
+            $status: $card.find('[data-ll-wordset-game-status]').first(),
+            $count: $card.find('[data-ll-wordset-game-count]').first(),
+            $launchButton: $card.find('[data-ll-wordset-game-launch]').first()
+        };
     }
 
     function ensureCatalogCardsExist($gamesRoot, gamesCfg, options) {
@@ -436,6 +424,29 @@
             $catalog.append(buildCatalogCardMarkup(normalizedSlug, catalog[slug], options));
             existing[normalizedSlug] = true;
         });
+    }
+
+    function observeCatalogMotion(ctx) {
+        const sourceSelector = 'source[data-ll-game-preview-motion]:not([srcset])';
+        const sources = ctx.$catalog.get(0)?.querySelectorAll(sourceSelector);
+        if (!sources?.length) return;
+
+        const activate = source => { source.srcset = source.dataset.llGamePreviewMotion; };
+        // Start the clip when the learner reaches it, even if its still image loaded earlier.
+        if (typeof root.IntersectionObserver !== 'function') {
+            sources.forEach(activate);
+            return;
+        }
+        const visibility = 0.35;
+        ctx.previewObserver ||= new root.IntersectionObserver((entries, observer) => {
+            for (const entry of entries) {
+                if (entry.intersectionRatio < visibility) continue;
+                const source = entry.target.querySelector(sourceSelector);
+                if (source) activate(source);
+                observer.unobserve(entry.target);
+            }
+        }, { threshold: visibility });
+        sources.forEach(source => ctx.previewObserver.observe(source.parentElement));
     }
 
     function catalogEntryHasStaticData(entry) {
@@ -492,7 +503,7 @@
         return hasStaticData ? catalog : null;
     }
 
-    function segmentDiffGraphemes(text) {
+    function segmentGraphemes(text) {
         const source = String(text || '');
         if (source === '') {
             return [];
@@ -507,8 +518,8 @@
     }
 
     function buildSpeakingDiffMarkup(sourceText, targetText, variant) {
-        const sourceSegments = segmentDiffGraphemes(sourceText);
-        const targetSegments = segmentDiffGraphemes(targetText);
+        const sourceSegments = segmentGraphemes(sourceText);
+        const targetSegments = segmentGraphemes(targetText);
         if (!sourceSegments.length) {
             return '';
         }
@@ -588,8 +599,14 @@
         return buildSpeakingDiffMarkup(displayText, targetText, variant);
     }
 
+    // Shuffle ties, then bring the learner's outstanding goals to the front
+    // even in an uncapped round. Never apply this to answer positions.
+    function byGamePriority(a, b) {
+        return b.game_priority - a.game_priority;
+    }
+
     function buildSpeakingPromptDeck(words, recentWordIds) {
-        const shuffled = shuffle(words);
+        const shuffled = shuffle(words).sort(byGamePriority);
         const recentIds = Array.isArray(recentWordIds) ? recentWordIds.map(toInt).filter(Boolean) : [];
         if (shuffled.length <= 1 || !recentIds.length) {
             return shuffled;
@@ -717,10 +734,35 @@
         return selected.slice(0, cap);
     }
 
+    function selectGameWords(slug, words, count) {
+        if (count <= 0) return [];
+        if (words.length <= count) return words.slice();
+        const preferLearned = slug === SPEAKING_PRACTICE_GAME_SLUG || slug === SPEAKING_STACK_GAME_SLUG;
+        const preferredStatus = preferLearned ? 'mastered' : 'studied';
+        // Keep category rotation within each priority. With no personal
+        // priorities, retain the original speaking and practice preferences.
+        const groups = new Map();
+        for (const word of words) {
+            const rank = word.game_priority > 0 ? word.game_priority + 1 : Number(word.progress_status === preferredStatus);
+            if (!groups.has(rank)) groups.set(rank, []);
+            groups.get(rank).push(word);
+        }
+        const selected = [];
+        for (const rank of Array.from(groups.keys()).sort((a, b) => b - a)) {
+            selected.push(...limitLaunchWords(groups.get(rank), count - selected.length));
+            if (selected.length >= count) break;
+        }
+        return selected;
+    }
+
     function getOptionConflicts() {
         return (root.LLToolsOptionConflicts && typeof root.LLToolsOptionConflicts === 'object')
             ? root.LLToolsOptionConflicts
             : {};
+    }
+
+    function gameWordText(word, text) {
+        return getOptionConflicts().displayWordText?.(word, text) ?? text;
     }
 
     function wordsShareSimilarLink(leftWord, rightWord) {
@@ -733,10 +775,10 @@
             || String(rightWord && rightWord.similar_word_id) === String(leftId);
     }
 
-    function wordsCanShareRound(leftWord, rightWord) {
+    function wordsCanShareRound(leftWord, rightWord, recordingType) {
         const helper = getOptionConflicts();
         const hasConflict = (typeof helper.wordsConflictForOptions === 'function')
-            ? helper.wordsConflictForOptions(leftWord, rightWord)
+            ? helper.wordsConflictForOptions(leftWord, rightWord, { imageOptions: true, promptRecordingType: recordingType })
             : false;
         if (hasConflict) {
             return false;
@@ -766,7 +808,9 @@
                     url: String(file.url || ''),
                     recording_type: normalizeRecordingType(file.recording_type || ''),
                     speaker_user_id: toInt(file.speaker_user_id),
-                    recording_text: String(file.recording_text || '')
+                    recording_text: String(file.recording_text || ''),
+                    option_blocked_ids: uniqueIntList(file.option_blocked_ids || []),
+                    option_blocked_image_keys: Array.isArray(file.option_blocked_image_keys) ? file.option_blocked_image_keys : []
                 };
             });
     }
@@ -806,12 +850,13 @@
             });
     }
 
-    function normalizeWord(rawWord) {
+    function normalizeWord(rawWord, ctx) {
         const word = (rawWord && typeof rawWord === 'object') ? rawWord : {};
         const categoryIds = uniqueIntList(word.category_ids || []);
         const categoryId = toInt(word.category_id) || (categoryIds.length ? categoryIds[0] : 0);
         return {
             id: toInt(word.id),
+            wordset_id: toInt(ctx?.wordsetId || word.wordset_id),
             title: String(word.title || ''),
             label: String(word.label || word.title || ''),
             prompt_label: String(word.prompt_label || word.title || ''),
@@ -826,6 +871,8 @@
             option_blocked_ids: uniqueIntList(word.option_blocked_ids || []),
             option_blocked_ids_by_recording_type: normalizeBlockedIdsByRecordingType(word.option_blocked_ids_by_recording_type),
             option_image_source_word_id: toInt(word.option_image_source_word_id || word.answer_word_id || word.id),
+            option_image_keys: Array.isArray(word.option_image_keys) ? word.option_image_keys : [],
+            option_blocked_image_keys: word.option_blocked_image_keys || {},
             option_image_hash: String(word.option_image_hash || ''),
             option_image_hash_threshold: Math.max(0, toInt(word.option_image_hash_threshold)),
             option_similar_image_allowed_ids: uniqueIntList(word.option_similar_image_allowed_ids || []),
@@ -836,11 +883,14 @@
                 ? word.category_names.map(function (entry) { return String(entry || ''); }).filter(Boolean)
                 : [],
             similar_word_id: String(word.similar_word_id || ''),
+            part_of_speech: uniqueStringList(word.part_of_speech).filter(part => part !== 'other'),
             recording_text: String(word.recording_text || ''),
             recording_ipa: String(word.recording_ipa || ''),
             practice_correct_recording_types: Array.isArray(word.practice_correct_recording_types)
                 ? uniqueStringList(word.practice_correct_recording_types)
                 : [],
+            progress_status: String(word.progress_status || 'new'),
+            game_priority: ctx?.isLoggedIn ? toInt(word.game_priority) : 0,
             practice_exposure_count: toInt(word.practice_exposure_count),
             game_prompt_recording_types: Array.isArray(word.game_prompt_recording_types)
                 ? uniqueStringList(word.game_prompt_recording_types)
@@ -872,15 +922,45 @@
         };
     }
 
+    function lowercaseUnscrambleText(text, locale) {
+        const source = text.normalize('NFC');
+        if (locale) {
+            try {
+                return source.toLocaleLowerCase(locale).normalize('NFC');
+            } catch (_) {
+                // A custom wordset language may not be a valid locale tag.
+            }
+        }
+        return source.toLowerCase().normalize('NFC');
+    }
+
+    function prepareUnscrambleWord(rawWord, locale, ctx) {
+        const word = normalizeWord(rawWord, ctx);
+        // Case the whole answer first so context-sensitive letters such as final sigma stay correct.
+        const zza = root.LLZazaki;
+        const target = zza?.isBedirxan() && getOptionConflicts().isTargetTitle?.({
+            ...word, title: word.unscramble_answer_text
+        });
+        const lower = value => target ? zza.lower(zza.display(value)) : lowercaseUnscrambleText(value, locale);
+        const answer = lower(word.unscramble_answer_text);
+        const letters = segmentGraphemes(answer);
+        const units = word.unscramble_units;
+        units.forEach(function (unit, index) {
+            unit.text = letters.length === units.length ? letters[index] : lower(unit.text);
+        });
+        word.unscramble_answer_text = answer;
+        return word;
+    }
+
     function normalizeLineupDirection(value) {
         const direction = String(value || '').trim().toLowerCase();
         return (direction === 'rtl' || direction === 'ltr') ? direction : 'ltr';
     }
 
-    function normalizeLineupSequence(rawSequence) {
+    function normalizeLineupSequence(rawSequence, ctx) {
         const sequence = (rawSequence && typeof rawSequence === 'object') ? rawSequence : {};
         const words = (Array.isArray(sequence.words) ? sequence.words : [])
-            .map(normalizeWord)
+            .map(raw => normalizeWord(raw, ctx))
             .filter(function (word) {
                 return word.id > 0 && String(word.title || word.label || '').trim() !== '';
             });
@@ -889,6 +969,7 @@
             category_id: toInt(sequence.category_id),
             category_name: String(sequence.category_name || ''),
             category_slug: String(sequence.category_slug || ''),
+            game_priority: ctx.isLoggedIn ? toInt(sequence.game_priority) : 0,
             direction: normalizeLineupDirection(sequence.direction),
             word_count: Math.max(words.length, toInt(sequence.word_count)),
             words: words
@@ -944,6 +1025,64 @@
         } catch (_) {
             /* no-op */
         }
+    }
+
+    function getBubblePromptStorageKey(ctx) {
+        const scope = ctx.progressStorageScope || (ctx.offlineMode ? 'offline' : (!ctx.isLoggedIn ? 'guest' : ''));
+        const lesson = ctx.lessonCategoryId ? ':lesson-' + ctx.lessonCategoryId : '';
+        return ctx.wordsetId && scope ? 'll-wordset-bubble-recent:' + ctx.wordsetId + ':' + scope + lesson : '';
+    }
+
+    function getBubbleCycle(ctx) {
+        if (!ctx.bubblePromptStorageUnavailable) {
+            try {
+                const key = getBubblePromptStorageKey(ctx);
+                const stored = key ? root.localStorage?.getItem(key) : '';
+                if (stored) {
+                    const saved = JSON.parse(stored);
+                    // Preserve the old recent history when upgrading to a full cycle.
+                    return Array.isArray(saved) ? { shown: uniqueIntList(saved), unavailable: [] } : {
+                        shown: uniqueIntList(saved?.shown),
+                        unavailable: uniqueIntList(saved?.unavailable)
+                    };
+                }
+            } catch (_) { /* Use the in-memory cycle when browser storage is unavailable. */ }
+        }
+        return ctx.bubbleCycleHistory || { shown: [], unavailable: [] };
+    }
+
+    function saveBubbleCycle(ctx, cycle) {
+        ctx.bubbleCycleHistory = cycle;
+        try {
+            const key = getBubblePromptStorageKey(ctx);
+            if (key) root.localStorage?.setItem(key, JSON.stringify(cycle));
+        } catch (_) {
+            ctx.bubblePromptStorageUnavailable = true;
+        }
+    }
+
+    function getBubbleCycleExclusions(cycle) {
+        return new Set(cycle.shown.concat(cycle.unavailable));
+    }
+
+    function rememberBubblePrompt(ctx, wordId) {
+        const id = toInt(wordId);
+        if (!id) return;
+        const cycle = getBubbleCycle(ctx);
+        cycle.shown = [id, ...cycle.shown.filter(previous => previous !== id)];
+        saveBubbleCycle(ctx, cycle);
+    }
+
+    function skipUnavailableBubbleWords(ctx, ids) {
+        if (!ids.length) return;
+        const cycle = getBubbleCycle(ctx);
+        cycle.unavailable = uniqueIntList(cycle.unavailable.concat(ids));
+        saveBubbleCycle(ctx, cycle);
+    }
+
+    function hasBubbleCycle(entry) {
+        return entry?.slug === BUBBLE_POP_GAME_SLUG
+            && Number.isSafeInteger(entry.bubble_cycle_remaining) && entry.bubble_cycle_remaining >= 0;
     }
 
     function getSelectedRoundOption(ctx) {
@@ -1023,7 +1162,11 @@
                 ? (Array.isArray(preparedEntry.sequences) ? preparedEntry.sequences.length : toInt(preparedEntry.available_sequence_count || preparedEntry.available_word_count))
             : (Array.isArray(preparedEntry.playableTargets) ? preparedEntry.playableTargets.length : toInt(preparedEntry.available_word_count));
 
-        return resolveRoundGoalCount(getSelectedRoundOption(ctx), maxCount);
+        const roundCap = toInt(preparedEntry.round_word_cap);
+        return resolveRoundGoalCount(
+            isBrowserSpeakingGame(ctx, gameSlug) ? GAME_LENGTH_ALL : getSelectedRoundOption(ctx),
+            roundCap > 0 ? Math.min(roundCap, maxCount) : maxCount
+        );
     }
 
     function getRunTotalRounds(run) {
@@ -1032,7 +1175,7 @@
 
     function runReachedGoal(run) {
         const totalRounds = getRunTotalRounds(run);
-        return totalRounds > 0 && toInt(run && run.promptsResolved) >= totalRounds;
+        return totalRounds > 0 && !run.endless && toInt(run.promptsResolved) >= totalRounds;
     }
 
     function getGameConfig(ctx, slugOrRun) {
@@ -1080,8 +1223,8 @@
         return normalizeGameSlug(run && run.slug) === DEFAULT_GAME_SLUG;
     }
 
-    function getAssetPreloadTimeoutMs(ctx, runOrSlug) {
-        const gameConfig = getGameConfig(ctx, runOrSlug);
+    function getAssetPreloadTimeoutMs(ctx) {
+        const gameConfig = getGameConfig(ctx, ctx.run);
         return Math.max(1000, toInt(gameConfig && gameConfig.assetPreloadTimeoutMs) || ASSET_PRELOAD_TIMEOUT_MS);
     }
 
@@ -1210,25 +1353,171 @@
         };
     }
 
-    function buildStageMetrics(run) {
-        const width = Math.max(280, run.width || 720);
-        const height = Math.max(360, run.height || 720);
-        const laneCount = run.cardCount || 4;
+    function buildSpeakingStackGrid(ctx, run, width) {
+        const baseColumns = Math.max(3, toInt(run.cardCount));
+        const capacity = baseColumns * SPEAKING_STACK_DEFAULT_ROWS;
+        const playHeight = Math.max(1, getSpeakingStackGroundTop(ctx, run) - getSpeakingStackTopDangerY(ctx, run));
+        const usableWidth = width - 2 * Math.min(24, width * 0.045);
+        const preferredGap = (getGameConfig(ctx, run) || {}).stackGapPx || 12;
+        let bestSize = 0;
+        let chosen;
+
+        // Compare the largest square picture each equal-capacity grid can display.
+        // Keeping at least two rows leaves a visible stack on very wide screens.
+        for (let rows = SPEAKING_STACK_DEFAULT_ROWS; rows >= 2; rows--) {
+            if (capacity % rows !== 0) continue;
+            const columns = capacity / rows;
+            const rowHeight = playHeight / rows;
+            const gap = Math.min(preferredGap, rowHeight * 0.18, usableWidth / columns * 0.18);
+            const cellWidth = (usableWidth - (columns - 1) * gap) / columns;
+            const cellHeight = rowHeight - gap;
+            const size = Math.max(1, Math.min(cellWidth, cellHeight));
+            if (size <= bestSize) continue;
+            bestSize = size;
+            chosen = { columns, rows, rowHeight, cellHeight, gap };
+        }
+
+        const { columns, rows, rowHeight, cellHeight, gap } = chosen;
+        const spacing = bestSize + gap;
+        const firstX = (width - (columns - 1) * spacing) / 2;
+        const centers = Array.from({ length: columns }, (_, index) => firstX + index * spacing);
+        return {
+            cardWidth: bestSize,
+            cardHeight: Math.max(1, Math.min(cellHeight, bestSize * 1.28)),
+            stackColumnCount: columns,
+            stackSafeRows: rows,
+            stackRowHeight: rowHeight,
+            stackPlayHeight: playHeight,
+            stackLayout: {
+                bounds: { minX: firstX, maxX: centers[columns - 1] },
+                slotCount: columns,
+                slotCenters: centers,
+                slotSpacing: spacing,
+                centerIndex: (columns - 1) / 2
+            }
+        };
+    }
+
+    function buildBubbleLayout(width, height, optionCount) {
+        const edge = Math.min(18, Math.min(width, height) * 0.04);
+        const gapRatio = 0.24;
+        const entryRatio = 0.18;
+        const travelRatio = 0.82;
+        let layout = { diameter: 0 };
+
+        // Use the largest circular options that fit, including room for entry and rise.
+        for (let columns = 1; columns <= optionCount; columns += 1) {
+            const rows = Math.ceil(optionCount / columns);
+            const widthUnits = columns + (columns - 1) * gapRatio;
+            const heightUnits = rows + (rows - 1) * gapRatio + entryRatio + travelRatio;
+            const diameter = Math.min((width - 2 * edge) / widthUnits, (height - 2 * edge) / heightUnits);
+            if (diameter <= layout.diameter) {
+                continue;
+            }
+            const firstY = (height - heightUnits * diameter) / 2 + diameter * (0.5 + travelRatio);
+            layout = {
+                columns,
+                diameter,
+                pitch: diameter * (1 + gapRatio),
+                firstY,
+                entryDistance: diameter * entryRatio,
+                travelDistance: firstY + diameter / 2 + 1
+            };
+        }
+        return layout;
+    }
+
+    function setBubbleCardPath(run, card) {
+        const { columns, diameter, pitch, firstY, entryDistance, travelDistance } = run.metrics.bubbleLayout;
+        const row = Math.floor(card.laneIndex / columns);
+        const column = card.laneIndex % columns;
+        const rowSize = Math.min(columns, run.metrics.laneCount - row * columns);
+        const side = column - (rowSize - 1) / 2;
+        const centerX = run.width / 2 + side * pitch;
+        const centerY = firstY + row * pitch;
+        card.entryVisibleX = card.entryStartX = centerX;
+        card.entryVisibleY = centerY;
+        card.entryStartY = centerY + entryDistance;
+        card.bubbleSidePath = null;
+        if (row === 0) return;
+
+        // A rounded path lets lower bubbles rise first and then turn toward a side.
+        const exitsLeft = side < 0 || (side === 0 && row % 2 === 1);
+        const sideDistance = (exitsLeft ? centerX : run.width - centerX) + diameter / 2 + 1;
+        const radius = Math.min(sideDistance, diameter * 0.55);
+        const turnLength = radius * Math.PI / 2;
+        const afterTurn = sideDistance - radius;
+        const rise = Math.max(0, travelDistance - turnLength - afterTurn);
+        card.bubbleSidePath = {
+            direction: exitsLeft ? -1 : 1,
+            radius,
+            rise,
+            turnLength,
+            length: rise + turnLength + afterTurn
+        };
+    }
+
+    function getBubbleTravelDistance(run, card) {
+        return card.bubbleSidePath?.length ?? run.metrics.bubbleLayout.travelDistance;
+    }
+
+    function getBubbleTravelProgress(run) {
+        const travelTime = run.prompt?.bubbleTravelTimeMs;
+        return travelTime > 0 ? clamp(1 - run.prompt.bubbleTimeRemainingMs / travelTime, 0, 1) : 0;
+    }
+
+    function updateBubbleTravelPosition(run, card, progress) {
+        const distance = getBubbleTravelDistance(run, card) * progress;
+        const path = card.bubbleSidePath;
+        if (!path) {
+            card.bubbleBaseX = card.entryVisibleX;
+            card.bubbleBaseY = card.entryVisibleY - distance;
+            return;
+        }
+
+        // Advance by distance on the vertical segment, quarter-circle, and horizontal segment.
+        const beforeTurn = Math.min(distance, path.rise);
+        const turning = Math.min(distance - beforeTurn, path.turnLength);
+        const angle = turning / path.radius;
+        const afterTurn = distance - beforeTurn - turning;
+        const outward = path.radius * (1 - Math.cos(angle)) + afterTurn;
+        card.bubbleBaseX = card.entryVisibleX + path.direction * outward;
+        card.bubbleBaseY = card.entryVisibleY - beforeTurn - path.radius * Math.sin(angle);
+    }
+
+    function updateBubbleEntryPosition(run, card) {
+        const elapsed = run.prompt.bubbleRoundTimeMs - run.prompt.bubbleTimeRemainingMs;
+        const progress = easeOutCubic(clamp(elapsed / card.entryRevealMs, 0, 1));
+        card.x = card.entryVisibleX;
+        card.y = lerp(card.entryStartY, card.entryVisibleY, progress);
+    }
+
+    function buildStageMetrics(run, ctx, shooterSpriteScale) {
         const gameSlug = normalizeGameSlug(run && run.slug);
+        const isShooter = gameSlug === DEFAULT_GAME_SLUG;
+        const isBubble = gameSlug === BUBBLE_POP_GAME_SLUG;
+        const useMeasuredSize = isShooter || isBubble || gameSlug === SPEAKING_STACK_GAME_SLUG;
+        const width = Math.max(useMeasuredSize ? 1 : 280, run.width || 720);
+        const height = Math.max(useMeasuredSize ? 1 : 360, run.height || 720);
+        const laneCount = run.cardCount || 4;
         const laneWidth = width / laneCount;
         const defaultCardWidth = clamp(width * 0.185, 84, 132);
-        const useExpandedImageCards = (
-            (gameSlug === DEFAULT_GAME_SLUG || gameSlug === BUBBLE_POP_GAME_SLUG)
-            && laneCount <= 3
-        );
-        const cardWidth = useExpandedImageCards
+        const useExpandedImageCards = isShooter && laneCount <= 3;
+        let cardWidth = useExpandedImageCards
             ? clamp(laneWidth * 0.88, defaultCardWidth, 188)
             : defaultCardWidth;
-        const cardHeight = useExpandedImageCards
+        let cardHeight = useExpandedImageCards
             ? clamp(cardWidth * 1.28, 140, 236)
             : clamp(cardWidth * 1.28, 112, 180);
-        const shipWidth = clamp(width * 0.14, 54, 90);
+        if (isShooter) {
+            cardWidth = Math.min(cardWidth * shooterSpriteScale, laneWidth * 0.92);
+            cardHeight = Math.min(cardHeight * shooterSpriteScale, height * 0.46);
+        }
+        const preferredShipWidth = clamp(width * 0.14, 54, 90);
+        const shipWidth = isShooter ? Math.min(preferredShipWidth * shooterSpriteScale, height * 0.42) : preferredShipWidth;
         const shipHeight = shipWidth * 0.58;
+        const shipY = height - Math.max(44, shipHeight * 0.8);
+        const shotOriginY = shipY - shipHeight * 0.8;
         return {
             width: width,
             height: height,
@@ -1236,11 +1525,14 @@
             laneWidth: laneWidth,
             cardWidth: cardWidth,
             cardHeight: cardHeight,
+            ...(gameSlug === SPEAKING_STACK_GAME_SLUG ? buildSpeakingStackGrid(ctx, run, width) : {}),
+            ...(isBubble ? { bubbleLayout: buildBubbleLayout(width, height, laneCount) } : {}),
             shipWidth: shipWidth,
             shipHeight: shipHeight,
-            shipY: height - Math.max(44, shipHeight * 0.8),
-            bulletSpeed: clamp(height * 1.2, 640, 1020),
-            shipSpeed: clamp(width * 0.78, 320, 580)
+            shipY: shipY,
+            shotOriginY: shotOriginY,
+            bulletSpeed: isShooter ? shotOriginY / SPACE_SHOOTER_SHOT_SECONDS : clamp(height * 1.2, 640, 1020),
+            shipSpeed: isShooter ? (width - shipWidth) / SPACE_SHOOTER_SHIP_CROSS_SECONDS : clamp(width * 0.78, 320, 580)
         };
     }
 
@@ -1262,58 +1554,50 @@
         return stars;
     }
 
-    function scaleBubbleRunLayout(run, widthRatio, heightRatio) {
-        if (!run || !isFinite(widthRatio) || !isFinite(heightRatio)) {
-            return;
-        }
-
-        const decorativeBubbles = Array.isArray(run.decorativeBubbles) ? run.decorativeBubbles : [];
-        if (!Array.isArray(run.decorativeBubbles)) {
-            run.decorativeBubbles = decorativeBubbles;
-        }
+    function resizeBubbleRunLayout(run, previousMetrics) {
+        const widthRatio = run.width / previousMetrics.width;
+        const heightRatio = run.height / previousMetrics.height;
+        const diameterRatio = run.metrics.bubbleLayout.diameter / previousMetrics.bubbleLayout.diameter;
+        const progress = getBubbleTravelProgress(run);
 
         run.cards.forEach(function (card) {
+            if (card.resolvedFalling || card.exploding) {
+                card.x *= widthRatio;
+                card.y *= heightRatio;
+                card.bubbleBaseX *= widthRatio;
+                card.bubbleBaseY *= heightRatio;
+                return;
+            }
+
+            // Rebuild the paths at the same fraction of the round after rotation.
+            setBubbleCardPath(run, card);
+            if (card.entryRevealMs > 0) {
+                updateBubbleEntryPosition(run, card);
+            } else {
+                updateBubbleTravelPosition(run, card, progress);
+            }
+            card.speed = getBubbleTravelDistance(run, card) * 1000 / run.prompt.bubbleTravelTimeMs;
             [
-                'bubbleVisibleX',
-                'bubbleBaseX',
-                'entryVisibleX',
-                'entryStartX',
-                'x'
+                'bubbleFloatAmplitudeXPrimary',
+                'bubbleFloatAmplitudeXSecondary',
+                'bubbleFloatAmplitudeYPrimary',
+                'bubbleFloatAmplitudeYSecondary',
+                'bubbleFloatReferenceX',
+                'bubbleFloatReferenceY',
+                'bubbleImpulseVelocityX',
+                'bubbleImpulseVelocityY'
             ].forEach(function (key) {
-                if (isFinite(Number(card && card[key]))) {
-                    card[key] = Number(card[key]) * widthRatio;
-                }
-            });
-            [
-                'bubbleVisibleY',
-                'bubbleBaseY',
-                'entryVisibleY',
-                'entryStartY',
-                'y'
-            ].forEach(function (key) {
-                if (isFinite(Number(card && card[key]))) {
-                    card[key] = Number(card[key]) * heightRatio;
+                if (Number.isFinite(card[key])) {
+                    card[key] *= diameterRatio;
                 }
             });
         });
 
-        decorativeBubbles.forEach(function (bubble) {
-            [
-                'baseX',
-                'x'
-            ].forEach(function (key) {
-                if (isFinite(Number(bubble && bubble[key]))) {
-                    bubble[key] = Number(bubble[key]) * widthRatio;
-                }
-            });
-            [
-                'baseY',
-                'y'
-            ].forEach(function (key) {
-                if (isFinite(Number(bubble && bubble[key]))) {
-                    bubble[key] = Number(bubble[key]) * heightRatio;
-                }
-            });
+        run.decorativeBubbles.forEach(function (bubble) {
+            bubble.baseX *= widthRatio;
+            bubble.baseY *= heightRatio;
+            bubble.x *= widthRatio;
+            bubble.y *= heightRatio;
         });
     }
 
@@ -1350,15 +1634,47 @@
         }
     }
 
+    function scaleSpaceShooterRunLayout(ctx, run, previousMetrics) {
+        const widthRatio = run.width / previousMetrics.width;
+        const shotRatio = run.metrics.shotOriginY / previousMetrics.shotOriginY;
+        run.shipX *= widthRatio;
+        run.cardSpeed *= shotRatio;
+        if (run.prompt) {
+            run.prompt.cardSpeed *= shotRatio;
+        }
+
+        run.cards.forEach(function (card) {
+            // The top edge passes the ship's firing line at the end of the aiming window.
+            const oldHalfHeight = card.height / 2;
+            applyCardDimensions(ctx, run, card);
+            const newHalfHeight = card.height / 2;
+            card.y = newHalfHeight + (card.y - oldHalfHeight) * shotRatio;
+            card.entryStartY = newHalfHeight + (card.entryStartY - oldHalfHeight) * shotRatio;
+            card.entryVisibleY = newHalfHeight + (card.entryVisibleY - oldHalfHeight) * shotRatio;
+            card.speed *= shotRatio;
+        });
+        run.bullets.forEach(function (bullet) {
+            bullet.x *= widthRatio;
+            bullet.y *= shotRatio;
+            bullet.speed = run.metrics.bulletSpeed;
+        });
+    }
+
     function syncCanvasSize(ctx) {
         if (!ctx || !ctx.canvas || !ctx.canvas.getContext) {
             return;
         }
 
         const run = ctx.run;
+        const previousMetrics = run && run.metrics;
+        const isShooter = isSpaceShooterRun(ctx, run);
+        const isBubble = isBubblePopRun(ctx, run);
         const previousWidth = run ? Math.max(1, Number(run.width) || 1) : 1;
         const previousHeight = run ? Math.max(1, Number(run.height) || 1) : 1;
-        const wrapWidth = Math.max(280, Math.round(ctx.$canvasWrap.innerWidth() || ctx.$stage.innerWidth() || 720));
+        const board = isBubble || (isSpeakingStackRun(ctx, run) && ctx.$speakingStackRecorder?.length)
+            ? ctx.$canvasWrap.get(0) : null;
+        const wrapWidth = Math.max(board || isShooter ? 1 : 280, Math.round(board?.clientWidth
+            || ctx.$canvasWrap.innerWidth() || ctx.$stage.innerWidth() || 720));
         const runModalDialogHeight = isRunModalVisible(ctx) && ctx.$runModalDialog && ctx.$runModalDialog.length
             ? Math.round(ctx.$runModalDialog.innerHeight() || 0)
             : 0;
@@ -1377,17 +1693,19 @@
             ? Math.ceil(ctx.$speakingStage.outerHeight(true) || 0)
             : 0;
         const reservedHeight = Math.ceil(stageVerticalPadding + hudHeight + controlsHeight + speakingHeight + 22);
+        const heightFloor = isShooter ? 120 : 220;
         const viewportCap = runModalDialogHeight > 0
-            ? Math.max(220, runModalDialogHeight - reservedHeight)
-            : (root.innerHeight ? Math.max(220, Math.round(root.innerHeight * 0.68)) : 820);
-        const minCanvasHeight = Math.max(220, Math.min(430, viewportCap));
-        const cssHeight = clamp(Math.round(wrapWidth * 1.18), minCanvasHeight, Math.max(minCanvasHeight, viewportCap));
+            ? Math.max(heightFloor, runModalDialogHeight - reservedHeight)
+            : (root.innerHeight ? Math.max(heightFloor, Math.round(root.innerHeight * 0.68)) : 820);
+        const minCanvasHeight = Math.min(430, viewportCap);
+        const cssHeight = board?.clientHeight
+            || clamp(Math.round(wrapWidth * 1.18), minCanvasHeight, Math.max(minCanvasHeight, viewportCap));
         const dpr = clamp(root.devicePixelRatio || 1, 1, 2);
 
         ctx.canvas.width = Math.round(wrapWidth * dpr);
         ctx.canvas.height = Math.round(cssHeight * dpr);
-        ctx.canvas.style.width = wrapWidth + 'px';
-        ctx.canvas.style.height = cssHeight + 'px';
+        ctx.canvas.style.width = isBubble ? '' : wrapWidth + 'px';
+        ctx.canvas.style.height = isBubble ? '' : cssHeight + 'px';
 
         ctx.canvasContext = ctx.canvas.getContext('2d');
         if (!ctx.canvasContext) {
@@ -1402,8 +1720,14 @@
         run.width = wrapWidth;
         run.height = cssHeight;
         run.dpr = dpr;
-        run.metrics = buildStageMetrics(run);
+        const shooterSpriteScale = parseFloat(stageStyles?.getPropertyValue('--ll-space-shooter-sprite-scale')) || 1;
+        run.metrics = buildStageMetrics(run, ctx, shooterSpriteScale);
         run.shipY = run.metrics.shipY;
+        const rescaledShooter = previousMetrics && isShooter
+            && (run.width !== previousWidth || run.height !== previousHeight);
+        if (rescaledShooter) {
+            scaleSpaceShooterRunLayout(ctx, run, previousMetrics);
+        }
         run.shipX = clamp(run.shipX || (run.width / 2), run.metrics.shipWidth / 2, run.width - (run.metrics.shipWidth / 2));
         run.stars = createStageStars(run);
 
@@ -1411,18 +1735,27 @@
         const bullets = Array.isArray(run.bullets) ? run.bullets : [];
         const explosions = Array.isArray(run.explosions) ? run.explosions : [];
 
-        cards.forEach(function (card) {
-            applyCardDimensions(ctx, run, card);
-        });
-        if (isBubblePopRun(ctx, run)) {
-            scaleBubbleRunLayout(run, run.width / previousWidth, run.height / previousHeight);
+        if (!rescaledShooter) {
+            cards.forEach(function (card) {
+                applyCardDimensions(ctx, run, card);
+            });
+        }
+        if (isBubble) {
+            if (previousMetrics && (run.width !== previousWidth || run.height !== previousHeight)) {
+                resizeBubbleRunLayout(run, previousMetrics);
+            }
             seedDecorativeBubbles(run);
             refreshBubblePromptCardPositions(run, currentTimestamp());
-        } else if (isSpeakingStackRun(ctx, run)) {
+        } else if (isSpeakingStackRun(ctx, run) && (run.width !== previousWidth || run.height !== previousHeight)) {
             scaleSpeakingStackRunLayout(run, run.width / previousWidth, run.height / previousHeight);
             relayoutSpeakingStackCards(ctx, run, {
-                instant: true
+                preserveFallProgress: true,
+                repackColumns: previousMetrics && previousMetrics.stackColumnCount !== run.metrics.stackColumnCount
             });
+            syncSpeakingStackCardSpeeds(ctx, run);
+            if (!getVisibleSpeakingStackCards(run).length) {
+                run.visibleTargetSince = null;
+            }
         }
         bullets.forEach(function (bullet) {
             bullet.x = clamp(bullet.x, 0, run.width);
@@ -1432,6 +1765,7 @@
             explosion.x = clamp(explosion.x, 0, run.width);
             explosion.y = clamp(explosion.y, 0, run.height);
         });
+        if (run.paused) renderRun(ctx, currentTimestamp());
     }
 
     function getTracker() {
@@ -1465,6 +1799,12 @@
         });
     }
 
+    function markGameProgressChanged(ctx) {
+        if (!ctx.isLoggedIn || ctx.offlineMode) return;
+        ctx.gameProgressVersion = (ctx.gameProgressVersion || 0) + 1;
+        ctx.launchEntryCache = {};
+    }
+
     function queueExposureOnce(ctx, prompt, extraPayload) {
         const tracker = setTrackerContext(ctx);
         if (!tracker || !prompt || prompt.exposureTracked || !prompt.target) {
@@ -1472,6 +1812,7 @@
         }
 
         prompt.exposureTracked = true;
+        markGameProgressChanged(ctx);
         return tracker.trackWordExposure({
             mode: 'practice',
             word: prompt.target,
@@ -1488,6 +1829,12 @@
             return null;
         }
 
+        const payload = buildProgressPayload(ctx, prompt, extraPayload || {});
+        const scope = ctx.levelGame;
+        if (isCorrect && scope?.entry?.rotation_turn && scope.slug === payload.game_slug) {
+            payload.level_rotation_turn = scope.entry.rotation_turn;
+        }
+        markGameProgressChanged(ctx);
         return tracker.trackWordOutcome({
             mode: 'practice',
             word: prompt.target,
@@ -1496,7 +1843,7 @@
             categoryName: prompt.target.category_name,
             isCorrect: !!isCorrect,
             hadWrongBefore: !!hadWrongBefore,
-            payload: buildProgressPayload(ctx, prompt, extraPayload || {})
+            payload: payload
         });
     }
 
@@ -1506,6 +1853,35 @@
             return null;
         }
         return tracker.flush({ immediate: true });
+    }
+
+    function flushGameStudy(ctx, launch = null) {
+        const tracker = getTracker();
+        if (!ctx.isLoggedIn || ctx.offlineMode || !tracker?.flush) return null;
+        if (ctx.gameProgressVersion === ctx.syncedGameProgressVersion && tracker.hasPendingWordsetSync?.(ctx.wordsetId)) {
+            markGameProgressChanged(ctx);
+        }
+        const version = ctx.gameProgressVersion;
+        if (!version || ctx.syncedGameProgressVersion === version) return null;
+
+        // Finishing a run may already have sent its answers. Join that request before
+        // opening another activity or returning to the wordset, with a bounded wait.
+        let expired = false;
+        let timer;
+        const timeout = new Promise(resolve => {
+            timer = root.setTimeout(() => { expired = true; resolve(); }, 2000);
+        });
+        const sync = async function () {
+            while (!expired && ctx.pendingLaunch === launch) {
+                const result = await tracker.flush({ immediate: true, waitForInFlight: true });
+                if (result?.failed || result?.partial_failure || result?.deferred || result?.stale_context || result?.in_flight) return;
+                if (!result?.queued) {
+                    ctx.syncedGameProgressVersion = version;
+                    return;
+                }
+            }
+        };
+        return Promise.race([timeout, sync().catch(() => {})]).finally(() => root.clearTimeout(timer));
     }
 
     function updateProgressGlobals(ctx) {
@@ -1576,6 +1952,11 @@
     }
 
     function getCardDimensions(run, aspectRatio) {
+        const bubbleLayout = run.metrics?.bubbleLayout;
+        if (bubbleLayout) {
+            return { width: bubbleLayout.diameter, height: bubbleLayout.diameter, aspectRatio: 1 };
+        }
+
         const ratio = clampAspectRatio(aspectRatio) || CARD_RATIO_DEFAULT;
         const maxWidth = Math.max(1, Number(run && run.metrics && run.metrics.cardWidth) || 1);
         const maxHeight = Math.max(1, Number(run && run.metrics && run.metrics.cardHeight) || 1);
@@ -1607,16 +1988,12 @@
             return;
         }
 
-        const dimensions = getCardDimensions(run, getWordImageAspectRatio(ctx, card.word));
+        const isBubble = isBubblePopRun(ctx, run);
+        const dimensions = getCardDimensions(run, isBubble ? null : getWordImageAspectRatio(ctx, card.word));
         card.width = dimensions.width;
         card.height = dimensions.height;
         card.aspectRatio = dimensions.aspectRatio;
-        if (isBubblePopRun(ctx, run)) {
-            if (isFinite(Number(card.entryStartX))) {
-                card.x = Number(card.entryStartX);
-            } else if (isFinite(Number(card.bubbleVisibleX))) {
-                card.x = Number(card.bubbleVisibleX);
-            }
+        if (isBubble || isSpeakingStackRun(ctx, run)) {
             return;
         }
         card.x = laneCenterX(run, card.laneIndex);
@@ -1644,6 +2021,7 @@
             let timeoutId = 0;
 
             const cleanup = function () {
+                resource.cancel = null;
                 image.removeEventListener('load', onLoad);
                 image.removeEventListener('error', onError);
                 if (timeoutId) {
@@ -1683,11 +2061,13 @@
                 finish(false);
             };
 
+            resource.cancel = function () {
+                finish(false);
+                image.removeAttribute('src');
+            };
             image.addEventListener('load', onLoad);
             image.addEventListener('error', onError);
-            timeoutId = root.setTimeout(function () {
-                finish(false);
-            }, getAssetPreloadTimeoutMs(ctx));
+            timeoutId = root.setTimeout(resource.cancel, getAssetPreloadTimeoutMs(ctx));
 
             try {
                 image.src = url;
@@ -1735,6 +2115,7 @@
             let timeoutId = 0;
 
             const cleanup = function () {
+                resource.cancel = null;
                 audio.removeEventListener('canplaythrough', onReady);
                 audio.removeEventListener('canplay', onReady);
                 audio.removeEventListener('loadeddata', onReady);
@@ -1763,13 +2144,16 @@
                 finish(false);
             };
 
+            resource.cancel = function () {
+                finish(false);
+                audio.removeAttribute('src');
+                audio.load();
+            };
             audio.addEventListener('canplaythrough', onReady);
             audio.addEventListener('canplay', onReady);
             audio.addEventListener('loadeddata', onReady);
             audio.addEventListener('error', onError);
-            timeoutId = root.setTimeout(function () {
-                finish(false);
-            }, getAssetPreloadTimeoutMs(ctx));
+            timeoutId = root.setTimeout(resource.cancel, getAssetPreloadTimeoutMs(ctx));
 
             try {
                 audio.src = source;
@@ -1787,6 +2171,33 @@
 
         ctx.audioPreloadCache[source] = resource;
         return resource;
+    }
+
+    // A Bubble Pop refill can arrive while the previous prompt is still on
+    // screen. Retain that prompt and the new batch, never the whole course.
+    // Passing no run retires even failed resources so a retry can load them.
+    function pruneGamePreloads(ctx, run) {
+        const images = new Set();
+        const audio = new Set();
+        if (run) {
+            for (const card of run.cards) images.add(card.word.image);
+            for (const word of run.words) {
+                images.add(word.image);
+                audio.add(word.audio);
+                for (const file of word.audio_files) audio.add(file.url);
+            }
+            audio.add(run.prompt?.audioUrl);
+            for (const type of ['correct', 'wrong']) {
+                for (const source of getFeedbackAudioSources(ctx, type, run)) audio.add(source);
+            }
+        }
+        for (const [cache, keep] of [[ctx.imageCache, images], [ctx.audioPreloadCache, audio]]) {
+            for (const url of Object.keys(cache)) {
+                if (keep.has(url)) continue;
+                cache[url].cancel?.();
+                delete cache[url];
+            }
+        }
     }
 
     function ensureAudioLoaded(ctx, url) {
@@ -1940,40 +2351,65 @@
         }
     }
 
-    function renderShip(ctx, run) {
-        if (!isSpaceShooterRun(ctx, run)) {
-            return;
+    function createSpaceShipSprite(size) {
+        const sprite = document.createElement('canvas');
+        sprite.width = sprite.height = size;
+        const pen = sprite.getContext('2d');
+        pen.setTransform(size / 100, 0, 0, size / 100, size / 2, size / 2);
+        pen.lineJoin = 'round';
+        function plate(shape, color, outline) {
+            const path = new Path2D(shape);
+            pen.fillStyle = color;
+            pen.fill(path);
+            if (outline) {
+                pen.lineWidth = 1.8;
+                pen.strokeStyle = outline;
+                pen.stroke(path);
+            }
         }
-        const context = ctx.canvasContext;
+
+        const exhaust = pen.createLinearGradient(0, 23, 0, 41);
+        exhaust.addColorStop(0, '#E5FAFF');
+        exhaust.addColorStop(0.4, '#73DBF1');
+        exhaust.addColorStop(1, 'rgba(63, 155, 214, 0.35)');
+        const canopy = pen.createLinearGradient(-6, -24, 6, -3);
+        canopy.addColorStop(0, '#B3ECFA');
+        canopy.addColorStop(0.4, '#56BBD9');
+        canopy.addColorStop(1, '#23567F');
+
+        // Swept wings and two engine nacelles. Mirror their geometry, with light falling from the left.
+        for (const side of [-1, 1]) {
+            pen.save();
+            pen.scale(side, 1);
+            plate('M10 23 H21 Q21 30 15 41 Q11 36 10 23Z', exhaust);
+            plate('M13 24 H18 L15 34Z', '#E2FAFF');
+            plate('M6 -24 L13 -12 L45 11 Q48 13 48 16 V24 L25 19 L19 25 L7 16Z',
+                side < 0 ? '#CFDADF' : '#ABBDC7', '#263C50');
+            plate('M9 -13 L46 15 V21 L25 15 L18 19Z', side < 0 ? '#879FAC' : '#627E90');
+            plate('M31 3 L40 9 L40 13 L31 7Z', '#E5B34F');
+            plate('M11 -10 Q15 -15 18 -9 L22 14 L21 25 H10 L8 11Z', '#516C7D', '#2B4255');
+            plate('M12 -8 Q15 -12 17 -6 L19 10 L12 8Z', side < 0 ? '#E6EEF0' : '#B9CAD0');
+            plate('M11 18 L21 19 V23 H11Z', '#263C50');
+            pen.restore();
+        }
+
+        // The nose meets the shot origin. The inset canopy keeps the direction readable at phone size.
+        plate('M0 -46 Q4 -44 7 -32 L11 -9 L9 12 L5 22 H-5 L-9 12 L-11 -9 L-7 -32 Q-4 -44 0 -46Z',
+            '#E5EBEC', '#293F52');
+        plate('M0 -45 Q5 -40 7 -30 L10 -9 L8 11 L4 20 H0Z', '#A7BBC6');
+        plate('M0 -29 C5 -25 7 -16 6 -10 L3 -3 H-3 L-6 -10 C-7 -17 -5 -25 0 -29Z', canopy, '#29465E');
+        plate('M-4 -18 Q-3 -23 0 -26 L-1 -16 L-4 -11Z', '#C8F3FA');
+        plate('M-3 4 L0 2 L3 4 L2 13 H-2Z', '#657E8B');
+        return sprite;
+    }
+
+    function renderShip(ctx, run) {
+        if (!isSpaceShooterRun(ctx, run)) return;
         const width = run.metrics.shipWidth;
-        const height = run.metrics.shipHeight;
-        const x = run.shipX;
-        const y = run.metrics.shipY;
-
-        context.save();
-        context.translate(x, y);
-        context.fillStyle = '#E2E8F0';
-        context.beginPath();
-        context.moveTo(0, -height);
-        context.lineTo(width * 0.48, height * 0.72);
-        context.lineTo(0, height * 0.3);
-        context.lineTo(-width * 0.48, height * 0.72);
-        context.closePath();
-        context.fill();
-
-        context.fillStyle = '#38BDF8';
-        context.beginPath();
-        context.moveTo(0, -height * 0.6);
-        context.lineTo(width * 0.18, height * 0.34);
-        context.lineTo(-width * 0.18, height * 0.34);
-        context.closePath();
-        context.fill();
-
-        context.fillStyle = 'rgba(15, 118, 110, 0.92)';
-        context.beginPath();
-        context.arc(0, height * 0.38, width * 0.14, 0, Math.PI, false);
-        context.fill();
-        context.restore();
+        // Paint the artwork once at the current backing resolution; moving the ship only blits it.
+        const size = Math.max(1, Math.round(width * ctx.canvas.width / run.width));
+        if (run.shipSprite?.width !== size) run.shipSprite = createSpaceShipSprite(size);
+        ctx.canvasContext.drawImage(run.shipSprite, run.shipX - width / 2, run.metrics.shipY - width / 2, width, width);
     }
 
     function renderBullets(ctx, run) {
@@ -1981,10 +2417,18 @@
             return;
         }
         const context = ctx.canvasContext;
-        context.fillStyle = '#67E8F9';
         run.bullets.forEach(function (bullet) {
+            const radius = bullet.radius;
+            context.fillStyle = '#53AEC8';
             context.beginPath();
-            context.arc(bullet.x, bullet.y, bullet.radius, 0, Math.PI * 2);
+            context.moveTo(bullet.x - radius, bullet.y);
+            context.arc(bullet.x, bullet.y, radius, Math.PI, 2 * Math.PI);
+            context.quadraticCurveTo(bullet.x + radius, bullet.y + radius * 0.7, bullet.x, bullet.y + radius * 2.6);
+            context.quadraticCurveTo(bullet.x - radius, bullet.y + radius * 0.7, bullet.x - radius, bullet.y);
+            context.fill();
+            context.fillStyle = '#E1FBFF';
+            context.beginPath();
+            context.arc(bullet.x, bullet.y, radius * 0.56, 0, Math.PI * 2);
             context.fill();
         });
     }
@@ -2008,7 +2452,14 @@
     }
 
     function getBubbleRadius(card) {
-        return Math.max(28, Math.min(card.width, card.height) * 0.5);
+        return Math.max(1, Math.min(card.width, card.height) * 0.5);
+    }
+
+    function getBubbleAnswerWindowMs(run) {
+        const rampTurns = Math.max(1, toInt(run.speedRampTurns) || 10);
+        const rampProgress = Math.min(run.promptsResolved / rampTurns, 1);
+        const laterSteps = Math.floor(Math.max(0, run.promptsResolved - rampTurns) / 3);
+        return Math.max(3000, 5200 - (1100 * rampProgress) - (180 * laterSteps));
     }
 
     function getFloatingBodyRadius(body) {
@@ -2019,16 +2470,18 @@
         return getBubbleRadius(body);
     }
 
+    function getBubbleMovementPadding(width, height) {
+        return Math.min(12, Math.min(width, height) * 0.025);
+    }
+
     function getBubbleMovementBounds(run, radius) {
-        const bubbleRadius = Math.max(10, Number(radius) || 10);
-        const sidePadding = Math.max(20, run.width * 0.04);
-        const topPadding = Math.max(12, run.height * 0.02);
-        const bottomPadding = Math.max(72, run.height * 0.08);
+        const bubbleRadius = Math.max(1, Number(radius) || 1);
+        const padding = getBubbleMovementPadding(run.width, run.height);
         return {
-            minX: bubbleRadius + sidePadding,
-            maxX: run.width - bubbleRadius - sidePadding,
-            minY: bubbleRadius + topPadding,
-            maxY: run.height - bubbleRadius - bottomPadding
+            minX: bubbleRadius + padding,
+            maxX: run.width - bubbleRadius - padding,
+            minY: bubbleRadius + padding,
+            maxY: run.height - bubbleRadius - padding
         };
     }
 
@@ -2191,65 +2644,13 @@
     }
 
     function placeBubblePromptCards(run, cards) {
-        const promptCards = Array.isArray(cards) ? cards.slice() : [];
-        const orderedCards = promptCards.sort(function (left, right) {
-            return getBubbleRadius(right) - getBubbleRadius(left);
-        });
-        const bandCenters = shuffle([0.61, 0.68, 0.74, 0.8, 0.65, 0.77]);
-        const placed = [];
-
-        orderedCards.forEach(function (card, index) {
-            const radius = getBubbleRadius(card);
-            const bounds = getBubbleMovementBounds(run, radius);
-            const bandCenter = bandCenters[index % bandCenters.length];
-            const bandMin = clamp((run.height * bandCenter) - (run.height * 0.03), bounds.minY, bounds.maxY);
-            const bandMax = clamp((run.height * bandCenter) + (run.height * 0.03), bandMin, bounds.maxY);
-            let bestCandidate = null;
-            let bestClearance = -Infinity;
-
-            for (let attempt = 0; attempt < 90; attempt += 1) {
-                const candidate = {
-                    x: randomBetween(bounds.minX, bounds.maxX),
-                    y: randomBetween(bandMin, bandMax)
-                };
-                let minimumClearance = placed.length ? Infinity : 9999;
-                let overlapping = false;
-
-                placed.forEach(function (existing) {
-                    const distance = Math.sqrt(Math.pow(candidate.x - existing.x, 2) + Math.pow(candidate.y - existing.y, 2));
-                    const clearance = distance - (radius + existing.radius + 18);
-                    minimumClearance = Math.min(minimumClearance, clearance);
-                    if (clearance < 0) {
-                        overlapping = true;
-                    }
-                });
-
-                if (minimumClearance > bestClearance) {
-                    bestCandidate = candidate;
-                    bestClearance = minimumClearance;
-                }
-                if (!overlapping) {
-                    bestCandidate = candidate;
-                    break;
-                }
-            }
-
-            const chosen = bestCandidate || {
-                x: (bounds.minX + bounds.maxX) / 2,
-                y: clamp(run.height * bandCenter, bounds.minY, bounds.maxY)
-            };
-            card.bubbleVisibleX = chosen.x;
-            card.bubbleVisibleY = chosen.y;
-            card.bubbleBaseX = chosen.x;
-            card.bubbleBaseY = chosen.y;
-            card.entryVisibleX = chosen.x;
-            card.entryVisibleY = chosen.y;
-            card.entryStartX = chosen.x;
-            card.bubbleWanderVelocityX = (Math.random() < 0.5 ? -1 : 1) * randomBetween(4, 11);
-            card.bubbleFloatAmplitudeXPrimary = randomBetween(8, 18);
-            card.bubbleFloatAmplitudeXSecondary = randomBetween(3, 8);
-            card.bubbleFloatAmplitudeYPrimary = randomBetween(6, 13);
-            card.bubbleFloatAmplitudeYSecondary = randomBetween(2, 6);
+        const { diameter } = run.metrics.bubbleLayout;
+        cards.forEach(function (card) {
+            setBubbleCardPath(run, card);
+            card.bubbleFloatAmplitudeXPrimary = diameter * randomBetween(0.015, 0.035);
+            card.bubbleFloatAmplitudeXSecondary = diameter * randomBetween(0.005, 0.012);
+            card.bubbleFloatAmplitudeYPrimary = diameter * randomBetween(0.012, 0.024);
+            card.bubbleFloatAmplitudeYSecondary = diameter * randomBetween(0.004, 0.01);
             card.bubbleFloatHzXPrimary = randomBetween(0.08, 0.17);
             card.bubbleFloatHzXSecondary = randomBetween(0.16, 0.28);
             card.bubbleFloatHzYPrimary = randomBetween(0.1, 0.2);
@@ -2258,66 +2659,22 @@
             card.bubbleFloatPhaseXSecondary = randomBetween(0, Math.PI * 2);
             card.bubbleFloatPhaseYPrimary = randomBetween(0, Math.PI * 2);
             card.bubbleFloatPhaseYSecondary = randomBetween(0, Math.PI * 2);
-            card.bubbleFloatReferenceX = null;
-            card.bubbleFloatReferenceY = null;
-            card.releaseDriftX = (Math.random() < 0.5 ? -1 : 1) * randomBetween(12, 28);
-            setFloatingBodyPosition(run, card, chosen.x, chosen.y);
-
-            placed.push({
-                x: chosen.x,
-                y: chosen.y,
-                radius: radius
-            });
-        });
-
-        resolveFloatingBubbleOverlaps(run, orderedCards, 16);
-        orderedCards.forEach(function (card) {
-            if (!card) {
-                return;
-            }
-
-            card.bubbleVisibleX = Number(card.x || card.bubbleVisibleX || 0);
-            card.bubbleVisibleY = Number(card.y || card.bubbleVisibleY || 0);
-            card.bubbleBaseX = Number(card.x || card.bubbleBaseX || 0);
-            card.bubbleBaseY = Number(card.y || card.bubbleBaseY || 0);
-            card.entryVisibleX = Number(card.x || card.entryVisibleX || 0);
-            card.entryVisibleY = Number(card.y || card.entryVisibleY || 0);
-            card.entryStartX = Number(card.x || card.entryStartX || 0);
         });
     }
 
     function refreshBubblePromptCardPositions(run, now) {
-        const activeCards = [];
-        const positionedCards = [];
+        // Fade the small wobble near the edge so it cannot push a bubble past its deadline.
+        const travelWobble = Math.min(1, (1 - getBubbleTravelProgress(run)) * 6);
         run.cards.forEach(function (card) {
             if (!card || card.exploding || card.entryRevealMs > 0) {
                 return;
             }
 
-            const motionStrength = card.resolvedFalling ? 0.32 : 1;
-            const offsets = getRelativeBubbleFloatOffsets(card, now, motionStrength);
-            card._bubbleFrameOffsets = offsets;
-            setFloatingBodyPosition(
-                run,
-                card,
-                Number(card.bubbleBaseX || card.entryVisibleX || card.x) + offsets.x,
-                Number(card.bubbleBaseY || card.entryVisibleY || card.y) + offsets.y,
-                {
-                    clampX: !card.resolvedFalling,
-                    clampY: false
-                }
-            );
-
-            if (!card.resolvedFalling) {
-                activeCards.push(card);
-            }
-            positionedCards.push(card);
-        });
-
-        resolveFloatingBubbleOverlaps(run, activeCards, 12);
-        positionedCards.forEach(function (card) {
-            persistFloatingBodyBasePosition(card, card._bubbleFrameOffsets, 'bubbleBaseX', 'bubbleBaseY');
-            delete card._bubbleFrameOffsets;
+            const strength = card.resolvedFalling ? 0.32 : travelWobble;
+            const offsets = getRelativeBubbleFloatOffsets(card, now, strength);
+            const nudge = card.resolvedFalling ? 0 : strength * 0.04;
+            card.x = card.bubbleBaseX + offsets.x + card.bubbleImpulseVelocityX * nudge;
+            card.y = card.bubbleBaseY + offsets.y + card.bubbleImpulseVelocityY * nudge;
         });
     }
 
@@ -2519,7 +2876,6 @@
             const renderY = card.y;
             const image = loadWordImage(ctx, card.word);
             const isCorrectPop = card.explosionStyle === 'bubble-correct';
-            const isWrongBurst = card.explosionStyle === 'bubble-wrong';
 
             context.save();
             context.translate(renderX, renderY);
@@ -2527,10 +2883,7 @@
             if (exploding) {
                 context.globalAlpha = clamp(1 - progress, 0, 1);
             }
-            if (isWrongBurst) {
-                context.rotate((Math.sin(progress * 24) * 0.08) + (progress * 0.24));
-                context.scale(1 + (progress * 0.52), 1 + (progress * 0.52));
-            } else if (isCorrectPop) {
+            if (isCorrectPop) {
                 context.scale(1 + (progress * 0.18), 1 + (progress * 0.18));
             } else if (!card.resolvedFalling) {
                 context.rotate(ambientMotion.tilt * 0.32);
@@ -2603,25 +2956,6 @@
                 context.lineWidth = 2;
                 context.beginPath();
                 context.arc(0, 0, radius * (0.42 + (progress * 0.62)), 0, Math.PI * 2);
-                context.stroke();
-            } else if (exploding && isWrongBurst) {
-                const rayCount = 12;
-                context.strokeStyle = 'rgba(255, 134, 105, 0.96)';
-                context.lineWidth = 3.4;
-                for (let index = 0; index < rayCount; index += 1) {
-                    const angle = (Math.PI * 2 * index) / rayCount;
-                    const innerRadius = radius * 0.42;
-                    const outerRadius = radius * (0.92 + (progress * 1.18) + ((index % 2) * 0.14));
-                    context.beginPath();
-                    context.moveTo(Math.cos(angle) * innerRadius, Math.sin(angle) * innerRadius);
-                    context.lineTo(Math.cos(angle) * outerRadius, Math.sin(angle) * outerRadius);
-                    context.stroke();
-                }
-
-                context.strokeStyle = 'rgba(255, 241, 236, 0.84)';
-                context.lineWidth = 2.2;
-                context.beginPath();
-                context.arc(0, 0, radius * (0.58 + (progress * 0.9)), 0, Math.PI * 2);
                 context.stroke();
             }
             context.restore();
@@ -2782,25 +3116,6 @@
                     context.arc(Math.cos(angle) * offset, Math.sin(angle) * offset, dotRadius, 0, Math.PI * 2);
                     context.fill();
                 }
-            } else if (explosion.style === 'bubble-ray-burst') {
-                const rayCount = Math.max(10, toInt(explosion.rayCount) || 14);
-                context.strokeStyle = String(explosion.primaryColor || 'rgba(255, 134, 105, 0.96)');
-                context.lineWidth = 2.8 + ((1 - progress) * 3.4);
-                for (let index = 0; index < rayCount; index += 1) {
-                    const angle = (Math.PI * 2 * index) / rayCount;
-                    const innerRadius = radius * 0.14;
-                    const outerRadius = radius * (1 + ((index % 2) * 0.18));
-                    context.beginPath();
-                    context.moveTo(Math.cos(angle) * innerRadius, Math.sin(angle) * innerRadius);
-                    context.lineTo(Math.cos(angle) * outerRadius, Math.sin(angle) * outerRadius);
-                    context.stroke();
-                }
-
-                context.strokeStyle = String(explosion.secondaryColor || 'rgba(255, 241, 236, 0.84)');
-                context.lineWidth = 2.2 + ((1 - progress) * 1.4);
-                context.beginPath();
-                context.arc(0, 0, radius * 0.72, 0, Math.PI * 2);
-                context.stroke();
             } else if (explosion.style === 'burst') {
                 const rayCount = Math.max(6, toInt(explosion.rayCount) || 10);
                 context.strokeStyle = String(explosion.primaryColor || 'rgba(248, 113, 113, 0.96)');
@@ -2827,7 +3142,7 @@
                 context.stroke();
             }
 
-            if (explosion.style !== 'bubble-pop' && explosion.style !== 'bubble-ray-burst') {
+            if (explosion.style !== 'bubble-pop') {
                 context.strokeStyle = String(explosion.primaryColor || explosion.color || 'rgba(255,255,255,0.9)');
                 context.lineWidth = 2 + ((1 - progress) * (explosion.style === 'burst' ? 3.4 : 4));
                 context.beginPath();
@@ -2897,11 +3212,8 @@
             entryStartY: -dimensions.height,
             entryVisibleX: laneCenterX(run, laneIndex),
             entryVisibleY: dimensions.height / 2,
-            bubbleVisibleX: null,
-            bubbleVisibleY: null,
             bubbleBaseX: null,
             bubbleBaseY: null,
-            bubbleWanderVelocityX: 0,
             bubbleFloatAmplitudeXPrimary: 0,
             bubbleFloatAmplitudeXSecondary: 0,
             bubbleFloatAmplitudeYPrimary: 0,
@@ -2962,16 +3274,6 @@
             });
     }
 
-    function getSpeakingStackHorizontalBounds(run, cardWidth) {
-        const width = Math.max(1, Number(cardWidth) || Number(run && run.metrics && run.metrics.cardWidth) || 96);
-        const halfWidth = width / 2;
-        const margin = Math.max(18, (Number(run && run.width) || 0) * 0.045);
-        return {
-            minX: margin + halfWidth,
-            maxX: Math.max(margin + halfWidth, (Number(run && run.width) || 0) - margin - halfWidth)
-        };
-    }
-
     function getSpeakingStackReferenceY(card) {
         if (isFinite(Number(card && card.stackTargetY))) {
             return Number(card.stackTargetY);
@@ -2998,41 +3300,6 @@
             return rightY - leftY;
         }
         return toInt(left && left.promptId) - toInt(right && right.promptId);
-    }
-
-    function getSpeakingStackSlotSpacing(run, cardWidth) {
-        const width = Math.max(1, Number(cardWidth) || Number(run && run.metrics && run.metrics.cardWidth) || 96);
-        return width + Math.max(14, Math.round(width * 0.12));
-    }
-
-    function getSpeakingStackSlotLayout(run) {
-        const baseCardWidth = Math.max(1, Number(run && run.metrics && run.metrics.cardWidth) || 96);
-        const bounds = getSpeakingStackHorizontalBounds(run, baseCardWidth);
-        const preferredSlotCount = Math.max(2, toInt(run && run.cardCount) || 4);
-        const slotSpacing = getSpeakingStackSlotSpacing(run, baseCardWidth);
-        const usableWidth = Math.max(0, bounds.maxX - bounds.minX);
-        const maxSlotCount = usableWidth > 0
-            ? Math.max(1, Math.floor(usableWidth / Math.max(1, slotSpacing)) + 1)
-            : 1;
-        const slotCount = Math.max(1, Math.min(preferredSlotCount, maxSlotCount));
-        const slotCenters = [];
-
-        if (slotCount === 1) {
-            slotCenters.push((bounds.minX + bounds.maxX) / 2);
-        } else {
-            const step = usableWidth / Math.max(1, slotCount - 1);
-            for (let index = 0; index < slotCount; index += 1) {
-                slotCenters.push(bounds.minX + (step * index));
-            }
-        }
-
-        return {
-            bounds: bounds,
-            slotCount: slotCount,
-            slotCenters: slotCenters,
-            slotSpacing: slotCount > 1 ? (usableWidth / Math.max(1, slotCount - 1)) : usableWidth,
-            centerIndex: (slotCount - 1) / 2
-        };
     }
 
     function getSpeakingStackSlotIndexForX(layout, x) {
@@ -3073,38 +3340,31 @@
         return getSpeakingStackSlotIndexForX(layout, referenceX);
     }
 
-    function createSpeakingStackSlotStates(ctx, run, layout) {
-        const groundTop = getSpeakingStackGroundTop(ctx, run);
+    function createSpeakingStackSlotStates(layout) {
         const slotCenters = Array.isArray(layout && layout.slotCenters) ? layout.slotCenters : [];
 
         return slotCenters.map(function (centerX, index) {
             return {
                 index: index,
                 x: Number(centerX) || 0,
-                cardCount: 0,
-                nextSurfaceY: groundTop,
-                stackHeight: 0
+                cardCount: 0
             };
         });
     }
 
     function occupySpeakingStackSlot(ctx, run, slotState, card) {
-        const gameConfig = getGameConfig(ctx, run) || {};
-        const gap = Math.max(0, toInt(gameConfig.stackGapPx) || 12);
-        const groundTop = getSpeakingStackGroundTop(ctx, run);
-        const cardHeight = Math.max(1, Number(card && card.height) || 1);
-        const targetY = (Number(slotState && slotState.nextSurfaceY) || groundTop) - (cardHeight / 2);
-
+        const row = slotState.cardCount;
         slotState.cardCount += 1;
-        slotState.nextSurfaceY = targetY - (cardHeight / 2) - gap;
-        slotState.stackHeight = Math.max(0, groundTop - slotState.nextSurfaceY);
-
-        return targetY;
+        if (row >= run.metrics.stackSafeRows) {
+            // The last card reaches the danger line while its picture is still visible.
+            return getSpeakingStackTopDangerY(ctx, run) + (card.height / 2) - 1;
+        }
+        return getSpeakingStackGroundTop(ctx, run) - (row * run.metrics.stackRowHeight) - (card.height / 2);
     }
 
     function buildSpeakingStackSlotStates(ctx, run, cards, layout) {
-        const slotLayout = layout || getSpeakingStackSlotLayout(run);
-        const slotStates = createSpeakingStackSlotStates(ctx, run, slotLayout);
+        const slotLayout = layout || run.metrics.stackLayout;
+        const slotStates = createSpeakingStackSlotStates(slotLayout);
         const orderedCards = (Array.isArray(cards) ? cards : []).slice().sort(sortSpeakingStackCardsBottomFirst);
 
         orderedCards.forEach(function (card) {
@@ -3125,14 +3385,24 @@
         return slotStates;
     }
 
+    // Fill the shallowest column, keeping it near the previous position when possible.
+    function pickSpeakingStackSlot(slotStates, preferredX, centerX) {
+        return slotStates.reduce(function (best, slot) {
+            if (slot.cardCount !== best.cardCount) return slot.cardCount < best.cardCount ? slot : best;
+            const distance = Math.abs(slot.x - preferredX) - Math.abs(best.x - preferredX);
+            if (Math.abs(distance) > 0.01) return distance < 0 ? slot : best;
+            return Math.abs(slot.x - centerX) < Math.abs(best.x - centerX) ? slot : best;
+        });
+    }
+
     function relayoutSpeakingStackCards(ctx, run, options) {
         if (!run) {
             return;
         }
 
         const opts = (options && typeof options === 'object') ? options : {};
-        const layout = getSpeakingStackSlotLayout(run);
-        const slotStates = createSpeakingStackSlotStates(ctx, run, layout);
+        const layout = run.metrics.stackLayout;
+        const slotStates = createSpeakingStackSlotStates(layout);
         const activeCards = getSpeakingStackActiveCards(run).slice().sort(sortSpeakingStackCardsBottomFirst);
 
         activeCards.forEach(function (card) {
@@ -3140,33 +3410,29 @@
                 return;
             }
 
-            const slotIndex = getSpeakingStackResolvedSlotIndex(run, card, layout);
-            const slotState = slotStates[slotIndex] || slotStates[0];
-            if (!slotState) {
-                return;
-            }
-
-            const targetX = Number(slotState.x) || 0;
-            const previousTargetX = isFinite(Number(card.stackTargetX))
-                ? Number(card.stackTargetX)
-                : (Number(card.x) || targetX);
+            const previousTargetX = Number(card.stackTargetX ?? card.x);
+            const slotState = opts.repackColumns
+                ? pickSpeakingStackSlot(slotStates, previousTargetX, run.width / 2)
+                : slotStates[getSpeakingStackResolvedSlotIndex(run, card, layout)];
+            const targetX = slotState.x;
             const previousTargetY = isFinite(Number(card.stackTargetY))
                 ? Number(card.stackTargetY)
                 : getSpeakingStackReferenceY(card);
             const nextTargetY = occupySpeakingStackSlot(ctx, run, slotState, card);
 
-            card.stackSlotIndex = slotIndex;
+            card.stackSlotIndex = slotState.index;
             card.stackTargetX = targetX;
             card.stackTargetY = nextTargetY;
             if (!isFinite(Number(card.stackRotation))) {
                 card.stackRotation = 0;
             }
 
-            if (opts.instant) {
-                card.x = targetX;
-                card.y = nextTargetY;
-                card.lastSettledX = targetX;
-                card.lastSettledY = nextTargetY;
+            if (opts.preserveFallProgress) {
+                const startY = Number(card.entryStartY);
+                const progress = card.y >= previousTargetY - 0.5 ? 1
+                    : clamp((card.y - startY) / Math.max(1, previousTargetY - startY), 0, 1);
+                card.y = lerp(startY, nextTargetY, progress);
+                card.x = lerp(card.entryStartX, targetX, easeOutCubic(progress));
             } else if (
                 Math.abs(targetX - previousTargetX) > 0.5
                 || Math.abs(nextTargetY - previousTargetY) > 0.5
@@ -3175,55 +3441,14 @@
                 card.entryStartY = Number(card.y) || previousTargetY;
             }
         });
+        if (run.blastTargeting) renderSpeakingStackBlastTargets(ctx, run);
     }
 
     function chooseSpeakingStackPlacement(ctx, run, card) {
-        const layout = getSpeakingStackSlotLayout(run);
+        const layout = run.metrics.stackLayout;
         const slotStates = buildSpeakingStackSlotStates(ctx, run, getSpeakingStackPlacedCards(run), layout);
-        const previousSlotIndex = getSpeakingStackIndex(run && run.lastPlacementSlotIndex);
-        const preferredSlotIndex = previousSlotIndex >= 0 && previousSlotIndex < Math.max(1, Number(layout && layout.slotCount) || 0)
-            ? previousSlotIndex
-            : Math.max(0, Math.min(Math.max(0, (Number(layout && layout.slotCount) || 1) - 1), Math.round(Number(layout && layout.centerIndex) || 0)));
-        const emptySlots = slotStates.filter(function (slotState) {
-            return (Number(slotState && slotState.cardCount) || 0) === 0;
-        });
-        const candidateSlots = emptySlots.length ? emptySlots : slotStates.slice();
-
-        candidateSlots.sort(function (left, right) {
-            if (!emptySlots.length && Math.abs(Number(left && left.stackHeight) - Number(right && right.stackHeight)) > 0.5) {
-                return Number(left && left.stackHeight) - Number(right && right.stackHeight);
-            }
-            if (!emptySlots.length && (Number(left && left.cardCount) || 0) !== (Number(right && right.cardCount) || 0)) {
-                return (Number(left && left.cardCount) || 0) - (Number(right && right.cardCount) || 0);
-            }
-
-            const leftPreferredDistance = Math.abs(getSpeakingStackIndex(left && left.index) - preferredSlotIndex);
-            const rightPreferredDistance = Math.abs(getSpeakingStackIndex(right && right.index) - preferredSlotIndex);
-            if (leftPreferredDistance !== rightPreferredDistance) {
-                return leftPreferredDistance - rightPreferredDistance;
-            }
-
-            const leftCenterDistance = Math.abs(Number(left && left.index) - Number(layout && layout.centerIndex));
-            const rightCenterDistance = Math.abs(Number(right && right.index) - Number(layout && layout.centerIndex));
-            if (Math.abs(leftCenterDistance - rightCenterDistance) > 0.01) {
-                return leftCenterDistance - rightCenterDistance;
-            }
-
-            return getSpeakingStackIndex(left && left.index) - getSpeakingStackIndex(right && right.index);
-        });
-
-        const best = candidateSlots[0] || slotStates[0];
-        if (!best) {
-            const fallbackX = Number(run && run.width) / 2;
-            const fallbackY = getSpeakingStackGroundTop(ctx, run) - ((Number(card && card.height) || 0) / 2);
-            return {
-                slotIndex: 0,
-                x: fallbackX,
-                y: fallbackY,
-                rotation: 0
-            };
-        }
-
+        const centerX = run.width / 2;
+        const best = pickSpeakingStackSlot(slotStates, run.lastPlacementX ?? centerX, centerX);
         return {
             slotIndex: getSpeakingStackIndex(best.index),
             x: Number(best.x) || 0,
@@ -3244,13 +3469,18 @@
         );
     }
 
+    function getSpeakingStackPaceStep(run) {
+        return Math.floor(toInt(run && run.quickRightCount) / SPEAKING_STACK_RIGHTS_PER_PACE_STEP);
+    }
+
     function getSpeakingStackThinkPaddingMs(ctx, run) {
         const gameConfig = getGameConfig(ctx, run) || {};
-        return Math.round(lerp(
+        const padding = lerp(
             Math.max(900, toInt(gameConfig.thinkPaddingStartMs) || 1900),
             Math.max(700, toInt(gameConfig.thinkPaddingEndMs) || 1200),
             getSpeakingStackProgressRatio(run)
-        ));
+        );
+        return Math.max(700, Math.round(padding - 250 * getSpeakingStackPaceStep(run)));
     }
 
     function getSpeakingStackBaseFallSpeed(ctx, run) {
@@ -3268,11 +3498,10 @@
     }
 
     function getSpeakingStackCurrentFallSpeed(ctx, run) {
-        if (run && run.hasStartedFirstTranscriptionAttempt) {
-            return getSpeakingStackBaseFallSpeed(ctx, run);
-        }
-
-        return getSpeakingStackPreFirstAttemptFallSpeed(ctx, run);
+        const speed = run.hasStartedFirstTranscriptionAttempt
+            ? getSpeakingStackBaseFallSpeed(ctx, run) * (1 + 0.1 * getSpeakingStackPaceStep(run))
+            : getSpeakingStackPreFirstAttemptFallSpeed(ctx, run);
+        return speed * (run.metrics.stackPlayHeight / SPEAKING_STACK_REFERENCE_HEIGHT);
     }
 
     function syncSpeakingStackCardSpeeds(ctx, run) {
@@ -3296,7 +3525,8 @@
     function getSpeakingStackSpawnGapMs(ctx, run, options) {
         const gameConfig = getGameConfig(ctx, run) || {};
         const opts = (options && typeof options === 'object') ? options : {};
-        const baseGapMs = Math.max(4000, toInt(gameConfig.spawnGapMs) || 4500);
+        const baseGapMs = Math.round(Math.max(4000, toInt(gameConfig.spawnGapMs) || 4500)
+            * (1 - 0.12 * getSpeakingStackPaceStep(run)));
         const cycleGapMs = Math.max(
             baseGapMs,
             Math.max(0, Number(run && run.lastRecordingDurationMs) || 0)
@@ -3310,23 +3540,34 @@
         return cycleGapMs;
     }
 
-    function isSpeakingStackSpawnBlocked(ctx, run, now) {
+    function hasSpeakingStackAttemptInProgress(ctx) {
         const state = speakingState(ctx);
-        if (Number(run && run.spawnHoldUntil) > Number(now || 0)) {
-            return true;
-        }
-        if (!state) {
-            return false;
-        }
-
-        return !!(
+        return !!(ctx.run?.pendingReferenceAudio?.size || (state && (
             state.transcribing
-            || (
-                state.mediaRecorder
-                && state.mediaRecorder.state !== 'inactive'
-                && state.speechDetected
-            )
+            || ((state.mediaRecorder || state.windowCapture) && state.speechDetected)
+        )));
+    }
+
+    function isSpeakingStackSpawnBlocked(ctx, run, now) {
+        return Number(run && run.spawnHoldUntil) > Number(now || 0) || hasSpeakingStackAttemptInProgress(ctx);
+    }
+
+    function updateSpeakingStackPace(ctx, run, quickRight) {
+        const previousStep = getSpeakingStackPaceStep(run);
+        run.quickRightCount = clamp(
+            run.quickRightCount + (quickRight ? 1 : -SPEAKING_STACK_RIGHTS_PER_PACE_STEP),
+            0,
+            SPEAKING_STACK_RIGHTS_PER_PACE_STEP * SPEAKING_STACK_MAX_PACE_STEP
         );
+        const step = getSpeakingStackPaceStep(run);
+        if (step === previousStep) {
+            return;
+        }
+        syncSpeakingStackCardSpeeds(ctx, run);
+        if (!run.allWordsQueued && run.lastSpawnedAt && run.nextSpawnAt) {
+            const updatedAt = run.lastSpawnedAt + getSpeakingStackSpawnGapMs(ctx, run);
+            run.nextSpawnAt = step > previousStep ? Math.min(run.nextSpawnAt, updatedAt) : Math.max(run.nextSpawnAt, updatedAt);
+        }
     }
 
     function scheduleNextSpeakingStackSpawn(ctx, run, now, options) {
@@ -3348,6 +3589,11 @@
             return null;
         }
 
+        // Let the overflow card land or be cleared before exposing another word.
+        if (getSpeakingStackActiveCards(run).length > run.metrics.stackColumnCount * run.metrics.stackSafeRows) {
+            return null;
+        }
+
         const nextWord = run.wordQueue.shift();
         if (!nextWord) {
             run.allWordsQueued = true;
@@ -3357,7 +3603,7 @@
 
         const card = createCard(run, nextWord, 0, true, 0, 0);
         const placement = chooseSpeakingStackPlacement(ctx, run, card);
-        const layout = getSpeakingStackSlotLayout(run);
+        const layout = run.metrics.stackLayout;
         const bounds = layout.bounds;
         const maxEntryDrift = Math.min(
             Math.max(10, (Number(layout && layout.slotSpacing) || Number(card && card.width) || 96) * 0.18),
@@ -3368,7 +3614,7 @@
             bounds.minX,
             bounds.maxX
         );
-        const startY = -Math.max(card.height, run.metrics && run.metrics.cardHeight ? run.metrics.cardHeight : card.height);
+        const startY = -(card.height / 2) - run.metrics.stackPlayHeight * 0.03;
         card.promptId = toInt(run.spawnedWordCount) + 1;
         card.stackSlotIndex = getSpeakingStackIndex(placement.slotIndex);
         card.stackTargetX = placement.x;
@@ -3388,7 +3634,6 @@
         run.spawnedWordCount += 1;
         run.lastSpawnedAt = Number(now) || currentTimestamp();
         run.lastPlacementX = placement.x;
-        run.lastPlacementSlotIndex = getSpeakingStackIndex(placement.slotIndex);
 
         ensureAudioLoaded(ctx, String(nextWord && nextWord.speaking_best_correct_audio_url || '')).catch(function () {});
 
@@ -3417,23 +3662,21 @@
     }
 
     function getCardEntryVisibleY(ctx, run, card) {
-        if (isBubblePopRun(ctx, run) && isFinite(Number(card && card.bubbleVisibleY))) {
-            return Number(card.bubbleVisibleY);
+        if (isBubblePopRun(ctx, run)) {
+            return card.entryVisibleY;
         }
 
         const cardHeight = Math.max(1, Number(card && card.height) || 1);
-        const metricsCardHeight = Math.max(cardHeight, Number(run && run.metrics && run.metrics.cardHeight) || cardHeight);
         const offsetFactor = Math.max(0, Number(card && card.entryOffsetFactor) || 0);
         const jitter = Number(card && card.entryDepthJitter || 0);
         const depthRatio = clamp(0.06 + (offsetFactor * 0.28) + jitter, 0.05, 0.38);
 
-        if (isBubblePopRun(ctx, run)) {
-            const liftDepth = Math.min(Math.max(48, run.height * 0.24), metricsCardHeight * 1.18);
-            return run.height - (cardHeight / 2) - (liftDepth * depthRatio);
-        }
-
-        const maxDepth = Math.min(Math.max(40, run.height * 0.24), metricsCardHeight * 0.95);
+        const maxDepth = run.metrics.shotOriginY * 0.24;
         return (cardHeight / 2) + (maxDepth * depthRatio);
+    }
+
+    function getSpaceShooterSafeLineY(run, card, ratio) {
+        return (card.height / 2) + run.metrics.shotOriginY * ratio;
     }
 
     function getCardSafeLineCrossDelayMs(ctx, run, card) {
@@ -3448,21 +3691,16 @@
 
         const gameConfig = getGameConfig(ctx, run);
         const safeLineRatio = clamp(Number(gameConfig && gameConfig.audioSafeLineRatio) || 0.6, 0.35, 0.7);
-        const safeLineY = isBubblePopRun(ctx, run)
-            ? Math.max(0, Number(run.height) || 0) * (1 - safeLineRatio)
-            : Math.max(0, Number(run.height) || 0) * safeLineRatio;
-        const visibleY = Number(card.entryVisibleY);
         const entryRevealMs = Math.max(0, toInt(card.entryRevealMs));
-
-        if (!isFinite(visibleY)) {
-            return entryRevealMs;
+        if (isBubblePopRun(ctx, run)) {
+            const distanceToReplay = getBubbleTravelDistance(run, card) * (1 - safeLineRatio);
+            return entryRevealMs + Math.round(distanceToReplay / speed * 1000);
         }
 
-        if (isBubblePopRun(ctx, run)) {
-            if (safeLineY >= visibleY) {
-                return entryRevealMs;
-            }
-            return entryRevealMs + Math.round(((visibleY - safeLineY) / speed) * 1000);
+        const safeLineY = getSpaceShooterSafeLineY(run, card, safeLineRatio);
+        const visibleY = Number(card.entryVisibleY);
+        if (!isFinite(visibleY)) {
+            return entryRevealMs;
         }
 
         if (safeLineY <= visibleY) {
@@ -3493,13 +3731,13 @@
         };
     }
 
-    function buildCompatiblePromptWordSet(targetWord, pool, requiredCount) {
+    function buildCompatiblePromptWordSet(targetWord, pool, requiredCount, recordingType) {
         const selected = [targetWord];
 
         for (let index = 0; index < pool.length; index += 1) {
             const candidate = pool[index];
             const compatible = selected.every(function (existingWord) {
-                return wordsCanShareRound(existingWord, candidate);
+                return wordsCanShareRound(existingWord, candidate, recordingType);
             });
             if (!compatible) {
                 continue;
@@ -3517,13 +3755,69 @@
         return selected;
     }
 
-    function selectCompatiblePromptWords(targetWord, words, requiredCount, strategy) {
+    function selectBubblePromptWords(targetWord, distractors, recordingType, preferMatchingParts = true) {
+        const targetCategoryId = targetWord.category_id;
+        if (!targetCategoryId) return null;
+
+        const targetParts = preferMatchingParts ? targetWord.part_of_speech : [];
+        const rank = function (word) {
+            if (!targetParts.length) return 0;
+            if (word.part_of_speech.some(part => targetParts.includes(part))) return 2;
+            return word.part_of_speech.length ? 0 : 1;
+        };
+        const eligible = distractors.filter(word => word.category_id && word.id !== targetWord.id);
+        if (targetParts.length) eligible.sort((left, right) => rank(right) - rank(left));
+        const sameCategory = [];
+        const byCategory = new Map();
+        for (const word of eligible) {
+            if (word.category_id === targetCategoryId) {
+                sameCategory.push(word);
+                continue;
+            }
+            if (!byCategory.has(word.category_id)) byCategory.set(word.category_id, []);
+            byCategory.get(word.category_id).push(word);
+        }
+
+        // Prefer one category mate and a pair from one different category.
+        // Every pair of options must pass the shared picture and recording restrictions.
+        const highestRank = targetParts.length ? 6 : 0;
+        let best = null;
+        let bestRank = -1;
+        for (const near of sameCategory) {
+            if (!wordsCanShareRound(targetWord, near, recordingType)) continue;
+            for (const group of byCategory.values()) {
+                if (group.length < 2) continue;
+                const compatible = group.filter(word => wordsCanShareRound(targetWord, word, recordingType)
+                    && wordsCanShareRound(near, word, recordingType));
+                for (let i = 0; i < compatible.length - 1; i += 1) {
+                    const first = compatible[i];
+                    for (let j = i + 1; j < compatible.length; j += 1) {
+                        const second = compatible[j];
+                        const combinedRank = rank(near) + rank(first) + rank(second);
+                        if (combinedRank <= bestRank) break;
+                        if (!wordsCanShareRound(first, second, recordingType)) continue;
+                        best = [targetWord, near, first, second];
+                        if (combinedRank === highestRank) return best;
+                        bestRank = combinedRank;
+                        break;
+                    }
+                }
+            }
+        }
+
+        return best;
+    }
+
+    function selectCompatiblePromptWords(targetWord, words, requiredCount, strategy, recordingType) {
         const distractorStrategy = String(strategy || 'mixed');
         const allDistractors = shuffle((Array.isArray(words) ? words : []).filter(function (word) {
             return toInt(word && word.id) !== toInt(targetWord && targetWord.id);
         }));
-        let pool = allDistractors;
+        if (distractorStrategy === 'category-pair') {
+            return selectBubblePromptWords(targetWord, allDistractors, recordingType);
+        }
 
+        let pool = allDistractors;
         if (distractorStrategy === 'same-category') {
             const sameCategory = [];
             const otherCategories = [];
@@ -3538,36 +3832,26 @@
             pool = sameCategory.concat(otherCategories);
         }
 
-        return buildCompatiblePromptWordSet(targetWord, pool, requiredCount);
+        return buildCompatiblePromptWordSet(targetWord, pool, requiredCount, recordingType);
     }
 
-    function hasCompatibleSameCategoryDistractor(targetWord, words) {
+    function hasCompatibleSameCategoryDistractor(targetWord, words, recordingType) {
         return (Array.isArray(words) ? words : []).some(function (candidate) {
             return toInt(candidate && candidate.id) !== toInt(targetWord && targetWord.id)
                 && wordsShareCategory(targetWord, candidate)
-                && wordsCanShareRound(targetWord, candidate);
+                && wordsCanShareRound(targetWord, candidate, recordingType);
         });
     }
 
-    function selectDistractorStrategy(run, targetWord, words) {
-        const sameCategoryAvailable = hasCompatibleSameCategoryDistractor(targetWord, words);
-        const shouldPreferSameCategory = !!(run && run.useSameCategoryDistractorsNext);
-
-        if (!run) {
-            return sameCategoryAvailable ? 'same-category' : 'mixed';
-        }
-
-        if (!sameCategoryAvailable) {
-            run.useSameCategoryDistractorsNext = true;
-            return 'mixed';
-        }
-
-        run.useSameCategoryDistractorsNext = !shouldPreferSameCategory;
-        return shouldPreferSameCategory ? 'same-category' : 'mixed';
+    function selectDistractorStrategy(run, targetWord, words, recordingType) {
+        if (run.slug === BUBBLE_POP_GAME_SLUG) return run.requireCategoryPair ? 'category-pair' : 'same-category';
+        return run.useSameCategoryDistractorsNext && hasCompatibleSameCategoryDistractor(targetWord, words, recordingType)
+            ? 'same-category'
+            : 'mixed';
     }
 
-    function buildPromptCards(ctx, run, targetWord, words, promptId, distractorStrategy) {
-        const selected = selectCompatiblePromptWords(targetWord, words, run.cardCount, distractorStrategy);
+    function buildPromptCards(ctx, run, targetWord, words, promptId, distractorStrategy, recordingType) {
+        const selected = selectCompatiblePromptWords(targetWord, words, run.cardCount, distractorStrategy, recordingType);
         if (!selected) {
             return null;
         }
@@ -3585,12 +3869,6 @@
             applyCardDimensions(ctx, run, card);
             return card;
         });
-
-        assignPromptCardDepths(cards);
-
-        if (isBubblePopRun(ctx, run)) {
-            placeBubblePromptCards(run, cards);
-        }
 
         return cards;
     }
@@ -3619,10 +3897,54 @@
         });
     }
 
-    function findPlayableTargets(words, cardCount) {
-        return (Array.isArray(words) ? words : []).filter(function (word) {
-            return !!selectCompatiblePromptWords(word, words, cardCount);
+    function getPromptOptionPool(targetWord, words, promptAudio) {
+        const conflicts = getOptionConflicts();
+        if (typeof conflicts.findPromptAudioEntry !== 'function') return words;
+        const entry = conflicts.findPromptAudioEntry(targetWord, promptAudio.url, promptAudio.recordingType);
+        if (!entry || (!entry.option_blocked_ids.length && !entry.option_blocked_image_keys.length)) return words;
+        return words.filter(function (word) {
+            return !conflicts.promptAudioBlocksOption(entry, word, true);
         });
+    }
+
+    function findPlayableTargets(words, cardCount, requireCategoryPair = false) {
+        return words.filter(function (word) {
+            return getGamePromptRecordingTypes(word).some(function (recordingType) {
+                const promptAudio = selectPromptAudio(word, [recordingType]);
+                const optionPool = getPromptOptionPool(word, words, promptAudio);
+                return requireCategoryPair
+                    ? !!selectBubblePromptWords(word, optionPool, recordingType, false)
+                    : !!selectCompatiblePromptWords(word, optionPool, cardCount, 'mixed', recordingType);
+            });
+        });
+    }
+
+    function getPictureTargetPlan(slug, words, cardCount, fullBubbleCycle = false) {
+        const paired = slug === BUBBLE_POP_GAME_SLUG ? findPlayableTargets(words, cardCount, true) : [];
+        if (paired.length && !fullBubbleCycle) return { playableTargets: paired, requireCategoryPair: true };
+        const playable = findPlayableTargets(words, cardCount);
+        if (!paired.length) return { playableTargets: playable, requireCategoryPair: false };
+        const pairedIds = new Set(paired.map(word => word.id));
+        return { playableTargets: paired.concat(playable.filter(word => !pairedIds.has(word.id))), requireCategoryPair: true };
+    }
+
+    // Bingöl supplies the reviewed clips as a set. Keep them together through
+    // catalog preparation and repeat launches instead of selecting a new take.
+    function reviewedPictureWord(raw, monsters, ctx) {
+        const word = normalizeWord(raw, ctx);
+        if (word.id <= 0 || !word.image || !word.audio || !raw?.intro || raw.intro === word.audio) return null;
+        word.intro = String(raw.intro);
+        word.question = String(raw.question || '');
+        if (monsters) {
+            if (raw.gender !== 'masculine' && raw.gender !== 'feminine') return null;
+            word.gender = raw.gender;
+        } else {
+            if (!word.question || word.question === word.audio || word.question === word.intro
+                || !word.audio_files.some(clip => clip.recording_type === 'isolation' && clip.url === word.audio)
+                || !word.audio_files.some(clip => clip.recording_type === 'question' && clip.url === word.question)) return null;
+            word.option_image_attachment_id = toInt(raw.image_attachment_id);
+        }
+        return word;
     }
 
     function buildPreparedEntry(ctx, slug, rawEntry) {
@@ -3665,7 +3987,7 @@
                 });
             }
             const eligibleWords = (Array.isArray(entry.words) ? entry.words : [])
-                .map(normalizeWord)
+                .map(word => prepareUnscrambleWord(word, gameConfig?.casingLocale, ctx))
                 .filter(function (word) {
                     const unitCount = Math.max(
                         0,
@@ -3688,7 +4010,7 @@
                         && movableCount >= minTileCount
                         && movableCount <= maxTileCount;
                 });
-            const words = limitLaunchWords(eligibleWords, maxLoadedWords);
+            const words = selectGameWords(normalizedSlug, eligibleWords, maxLoadedWords);
 
             return $.extend({}, entry, {
                 slug: normalizedSlug,
@@ -3714,7 +4036,7 @@
                     || 3
             );
             const eligibleSequences = (Array.isArray(entry.sequences) ? entry.sequences : [])
-                .map(normalizeLineupSequence)
+                .map(raw => normalizeLineupSequence(raw, ctx))
                 .filter(function (sequence) {
                     return Array.isArray(sequence.words) && sequence.words.length >= minimumSequenceLength;
                 });
@@ -3749,7 +4071,8 @@
                     category_ids: uniqueIntList(entry.category_ids || [])
                 });
             }
-            const sequences = eligibleSequences.slice(0, maxLoadedSequences);
+            // Rank whole sequences. Their authored answer order is immutable.
+            const sequences = eligibleSequences.sort(byGamePriority).slice(0, maxLoadedSequences);
 
             return $.extend({}, entry, {
                 slug: normalizedSlug,
@@ -3792,9 +4115,12 @@
                 category_ids: uniqueIntList(entry.category_ids || [])
             });
         }
-        const eligibleWords = (Array.isArray(entry.words) ? entry.words : [])
-            .map(normalizeWord)
-            .filter(function (word) {
+        const rows = Array.isArray(entry.words) ? entry.words : [];
+        const monsters = normalizedSlug === MONSTERS_GAME_SLUG;
+        const reviewedDragon = normalizedSlug === DRAGON_GAME_SLUG && rows.some(row => row?.intro && row?.question);
+        const eligibleWords = monsters || reviewedDragon
+            ? rows.map(raw => reviewedPictureWord(raw, monsters, ctx)).filter(Boolean)
+            : rows.map(raw => normalizeWord(raw, ctx)).filter(function (word) {
                 if (normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG) {
                     return word.id > 0
                         && String(word.speaking_target_text || '').trim() !== ''
@@ -3810,18 +4136,23 @@
                 const audio = selectPromptAudio(word);
                 return word.id > 0 && word.image !== '' && audio.url !== '';
             });
-        const words = limitLaunchWords(eligibleWords, maxLoadedWords);
-        const playableTargets = (normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG || normalizedSlug === SPEAKING_STACK_GAME_SLUG)
-            ? words.slice()
-            : findPlayableTargets(words, Math.max(2, toInt(gameConfig && gameConfig.cardCount) || 4));
-        const prepared = $.extend({}, entry, {
+        const words = selectGameWords(normalizedSlug, eligibleWords, reviewedDragon ? Math.min(maxLoadedWords, 36) : maxLoadedWords);
+        let targetPlan;
+        if (reviewedDragon) {
+            targetPlan = { reviewedDragon: true, playableTargets: words.filter(a => words.some(b => picturePair(a, b))) };
+        } else if (monsters || normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG || normalizedSlug === SPEAKING_STACK_GAME_SLUG) {
+            // Monsters displays one picture at a time, without picture distractors.
+            targetPlan = { playableTargets: words.slice() };
+        } else {
+            targetPlan = getPictureTargetPlan(normalizedSlug, words, Math.max(2, toInt(gameConfig && gameConfig.cardCount) || 4), hasBubbleCycle(entry));
+        }
+        const prepared = $.extend({}, entry, targetPlan, {
             slug: normalizedSlug,
             words: words,
-            playableTargets: playableTargets,
             available_word_count: toInt(entry.available_word_count) || eligibleWords.length,
             launch_word_cap: maxLoadedWords,
             launch_word_count: words.length,
-            launchable: !!entry.launchable && words.length >= minimumCount && playableTargets.length > 0,
+            launchable: !!entry.launchable && words.length >= minimumCount && targetPlan.playableTargets.length > 0,
             minimum_word_count: minimumCount,
             category_ids: uniqueIntList(entry.category_ids || [])
         });
@@ -3834,8 +4165,17 @@
         return prepared;
     }
 
+    function canPlayCatalogCard(ctx, slug) {
+        if (slug === WORD_RUSH_GAME_SLUG) {
+            return !!(ctx.wordRush?.nonce && !ctx.offlineMode && (ctx.isLoggedIn || ctx.publicGamesNonce)
+                && typeof root.LLWordRush?.open === 'function');
+        }
+        return !!(ctx && (ctx.isLoggedIn || ctx.offlineMode || isBrowserSpeakingGame(ctx, slug)
+            || (ctx.publicGamesNonce && [DEFAULT_GAME_SLUG, ...CHILD_PICTURE_GAMES, UNSCRAMBLE_GAME_SLUG, LINEUP_GAME_SLUG].includes(slug))));
+    }
+
     function getCardStatusText(ctx, entry) {
-        if (!(ctx && (ctx.isLoggedIn || ctx.offlineMode))) {
+        if (!canPlayCatalogCard(ctx, normalizeGameSlug(entry && entry.slug))) {
             return String(gameText(ctx, 'gamesLoginRequired'));
         }
         if (!entry) {
@@ -3880,19 +4220,37 @@
         if (!card) {
             return;
         }
-        const shouldHide = (
-            normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG
-            || normalizedSlug === SPEAKING_STACK_GAME_SLUG
-        ) && (isLoading || !entry || entry.hidden);
-        if (shouldHide) {
-            card.$card.attr('hidden', 'hidden');
-        } else {
-            card.$card.removeAttr('hidden');
-        }
-        if (shouldHide) {
+        // This card owns a paged deck. It can launch from the original tap
+        // without waiting for another game's counts or loading a second board.
+        if (normalizedSlug === WORD_RUSH_GAME_SLUG) {
+            const ready = canPlayCatalogCard(ctx, normalizedSlug);
+            card.$card.removeAttr('data-ll-wordset-game-pending aria-busy').toggleClass('is-launchable', ready);
+            card.$count.prop('hidden', true);
+            card.$status.text(ready ? '' : gameText(ctx, 'gamesLoadError'));
+            card.$launchButton.prop('disabled', !ready).attr('aria-haspopup', 'dialog');
             return;
         }
-        const buttonLabel = (entry && entry.launchable)
+        if (card.nativeShell) {
+            if (isLoading) {
+                card.$card.attr('data-ll-wordset-game-pending', '').attr('aria-busy', 'true');
+            } else {
+                card.$card.removeAttr('data-ll-wordset-game-pending aria-busy');
+            }
+        }
+        const speaking = normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG || normalizedSlug === SPEAKING_STACK_GAME_SLUG;
+        const optional = speaking || (card.nativeShell && [UNSCRAMBLE_GAME_SLUG, LINEUP_GAME_SLUG].includes(normalizedSlug));
+        // Preserve the last confirmed visibility while refreshing the catalog.
+        const noLesson = ctx.dragonHatchery && [DEFAULT_GAME_SLUG, BUBBLE_POP_GAME_SLUG].includes(normalizedSlug)
+            && !isLoading && entry && !entry.launchable && !entry.category_ids?.length;
+        const shouldHide = !!noLesson || (optional && (isLoading ? card.$card.prop('hidden') : (!entry || !!entry.hidden)));
+        card.$card.prop('hidden', shouldHide);
+        card.$card.toggleClass('is-loading', !!isLoading);
+        if (shouldHide) {
+            card.$launchButton.prop('disabled', true);
+            card.$card.removeClass('is-launchable');
+            return;
+        }
+        const buttonLabel = (isLoading || (entry && entry.launchable))
             ? String(gameText(ctx, 'gamesPlay'))
             : String(gameText(ctx, 'gamesLocked'));
 
@@ -3905,10 +4263,12 @@
                 ? (toInt(entry.available_sequence_count) || toInt(entry.available_word_count))
                 : toInt(entry.available_word_count)
         ) : '\u2014');
-        card.$launchButton.text((ctx.isLoggedIn || ctx.offlineMode) ? buttonLabel : String(gameText(ctx, 'gamesLocked')));
-        card.$launchButton.prop('disabled', isLoading || !(ctx.isLoggedIn || ctx.offlineMode) || !(entry && entry.launchable));
-        card.$card.toggleClass('is-launchable', !!(entry && entry.launchable));
-        card.$card.toggleClass('is-loading', !!isLoading);
+        const canPlay = canPlayCatalogCard(ctx, normalizedSlug);
+        card.$launchButton.text(canPlay ? buttonLabel : String(gameText(ctx, 'gamesLocked')));
+        const launchable = !isLoading && canPlay && !!(entry && entry.launchable)
+            && !card.$card.is('[data-ll-wordset-zipa-pending]');
+        card.$launchButton.prop('disabled', !launchable);
+        card.$card.toggleClass('is-launchable', launchable);
     }
 
     function normalizeSpeakingNotice(data) {
@@ -3925,7 +4285,7 @@
     }
 
     function getHiddenSpeakingNotice(ctx, entries, isLoading) {
-        if (!ctx || !ctx.canManageSettings) {
+        if (!ctx || !ctx.canManageSettings || ctx.browserSpeakingOnly) {
             return null;
         }
 
@@ -4033,7 +4393,14 @@
     function renderAllCatalogCards(ctx, entries, isLoading) {
         const catalogEntries = (entries && typeof entries === 'object') ? entries : {};
         (Array.isArray(ctx.catalogOrder) ? ctx.catalogOrder : []).forEach(function (slug) {
-            renderCatalogCard(ctx, slug, catalogEntries[slug] || null, !!isLoading);
+            if (isBrowserSpeakingGame(ctx, slug)) {
+                const entry = ctx.browserSpeakingEntries[slug];
+                if (entry || !ctx.catalogCards[slug]?.$card.is('[data-ll-wordset-zipa-catalog-card]')) {
+                    renderCatalogCard(ctx, slug, entry || null, false);
+                }
+            } else {
+                renderCatalogCard(ctx, slug, catalogEntries[slug] || null, !!isLoading);
+            }
         });
         renderSpeakingNotice(ctx, catalogEntries, isLoading);
     }
@@ -4116,6 +4483,22 @@
             : null;
     }
 
+    function isBrowserSpeakingGame(ctx, slug) {
+        return !!(ctx && ctx.browserSpeakingOnly
+            && (slug === SPEAKING_PRACTICE_GAME_SLUG || slug === SPEAKING_STACK_GAME_SLUG));
+    }
+
+    function usesSpeakingBridge(ctx, run) {
+        return !!(ctx && (ctx.offlineMode || (isBrowserSpeakingGame(ctx, run && run.slug) && run.provider === 'embedded_model')));
+    }
+
+    function getSpeakingAttemptBridge(ctx, run) {
+        if (isBrowserSpeakingGame(ctx, run && run.slug)) {
+            return run.provider === 'embedded_model' ? ctx.browserSpeakingBridge : null;
+        }
+        return getOfflineSpeakingBridge(ctx);
+    }
+
     function resolveCatalogEntryAvailability(ctx, slug, entry) {
         const normalizedSlug = normalizeGameSlug(slug);
         if (!entry || [SPEAKING_PRACTICE_GAME_SLUG, SPEAKING_STACK_GAME_SLUG].indexOf(normalizedSlug) === -1) {
@@ -4178,6 +4561,12 @@
 
     function getPreparedCatalogEntry(ctx, slug) {
         const normalizedSlug = normalizeGameSlug(slug || getDefaultCatalogSlug(ctx));
+        if (normalizedSlug === WORD_RUSH_GAME_SLUG && ctx.catalogCards[normalizedSlug]) {
+            return { slug: normalizedSlug, launchable: canPlayCatalogCard(ctx, normalizedSlug) };
+        }
+        if (isBrowserSpeakingGame(ctx, normalizedSlug)) {
+            return ctx.browserSpeakingEntries[normalizedSlug] || null;
+        }
         return ctx.catalogEntries[normalizedSlug]
             || (normalizedSlug === getDefaultCatalogSlug(ctx) ? ctx.catalogEntry : null);
     }
@@ -4260,84 +4649,337 @@
         return wrappedRequest;
     }
 
-    function fetchLaunchEntry(ctx, slug) {
+    function fetchLaunchEntry(ctx, slug, launch, forceFresh = false) {
         const normalizedSlug = normalizeGameSlug(slug || getDefaultCatalogSlug(ctx));
-        const localEntry = getPreparedCatalogEntry(ctx, normalizedSlug);
-        if (!ctx || ctx.offlineMode || !ctx.isLoggedIn || !ctx.ajaxUrl || !ctx.launchAction || !ctx.wordsetId) {
+        const scope = ctx.levelGame;
+        if (scope && (!ctx.isLoggedIn || ctx.offlineMode || !ctx.ajaxUrl || !scope.level || !scope.nonce || !scope.token || scope.slug !== normalizedSlug)) {
+            return Promise.resolve(null);
+        }
+        if (ctx?.offlineMode && typeof ctx.offlineBridge?.getCatalog === 'function') {
+            const entry = ctx.offlineBridge.getCatalog()[normalizedSlug];
+            return Promise.resolve(entry ? buildPreparedEntry(ctx, normalizedSlug, entry) : null);
+        }
+        const localEntry = scope ? scope.entry : getPreparedCatalogEntry(ctx, normalizedSlug);
+        if (scope && localEntry) return Promise.resolve(localEntry);
+        if (!scope && isBrowserSpeakingGame(ctx, normalizedSlug) && ctx.refreshBrowserSpeakingCatalog
+            && ctx.gameProgressVersion && ctx.browserSpeakingVersion !== ctx.gameProgressVersion) {
+            launch.refreshSpeaking = true;
+            const syncedVersion = ctx.syncedGameProgressVersion;
+            return ctx.refreshBrowserSpeakingCatalog(launch).then(() => {
+                ctx.browserSpeakingVersion = syncedVersion;
+                return ctx.browserSpeakingEntries[normalizedSlug] || null;
+            });
+        }
+        if (!ctx || (!scope && isBrowserSpeakingGame(ctx, normalizedSlug))
+            || ctx.offlineMode || !canPlayCatalogCard(ctx, normalizedSlug) || !ctx.ajaxUrl || !ctx.launchAction || !ctx.wordsetId) {
             return Promise.resolve(localEntry);
         }
 
-        if (ctx.launchEntryCache && ctx.launchEntryCache[normalizedSlug]) {
-            return Promise.resolve(ctx.launchEntryCache[normalizedSlug]);
+        const cycle = !scope && ctx.isLoggedIn && normalizedSlug === BUBBLE_POP_GAME_SLUG
+            ? getBubbleCycle(ctx) : null;
+        const excluded = cycle ? getBubbleCycleExclusions(cycle) : null;
+        const cached = !forceFresh && !scope && ctx.launchEntryCache?.[normalizedSlug];
+        if (cached && !excluded?.size) return Promise.resolve(cached);
+        if (cached) {
+            const freshCount = cached.playableTargets.filter(word => !excluded.has(word.id)).length;
+            const hasMoreWords = cached.available_word_count > cached.words.length;
+            if (freshCount >= getEntryRoundGoalCount(ctx, cached)
+                || (!hasBubbleCycle(cached) && !hasMoreWords)) {
+                return Promise.resolve(cached);
+            }
         }
-        if (ctx.launchEntryRequests && ctx.launchEntryRequests[normalizedSlug]) {
-            return ctx.launchEntryRequests[normalizedSlug];
-        }
-
-        ctx.launchEntryRequests = ctx.launchEntryRequests || {};
-        ctx.launchEntryCache = ctx.launchEntryCache || {};
-
-        ctx.launchEntryRequests[normalizedSlug] = new Promise(function (resolve, reject) {
-            postWithDeadline(ctx.ajaxUrl, {
-                action: ctx.launchAction,
-                nonce: ctx.nonce,
-                wordset_id: ctx.wordsetId,
-                game_slug: normalizedSlug
-            }, ctx.launchRequestTimeoutMs).done(function (response) {
-                const entry = response && response.success && response.data && response.data.game && typeof response.data.game === 'object'
-                    ? buildPreparedEntry(ctx, normalizedSlug, response.data.game)
-                    : null;
-                if (!entry) {
-                    reject(new Error('missing_launch_entry'));
-                    return;
-                }
-                ctx.launchEntryCache[normalizedSlug] = entry;
-                resolve(entry);
-            }).fail(function () {
+        const dialog = scope && ctx.rootEl.querySelector('[data-ll-level-game-loading]');
+        const early = dialog && dialog.llLevelGameLaunch;
+        if (early) delete dialog.llLevelGameLaunch;
+        const matches = early && early.hash === root.location.hash && early.wordset === ctx.wordsetId;
+        if (early && !matches) early.request.abort();
+        launch.request = matches ? early.request : postWithDeadline(ctx.ajaxUrl, scope ? {
+            action: 'll_tools_wordset_levels',
+            operation: 'level_game',
+            launch_mode: scope.slug,
+            level: scope.level,
+            nonce: scope.nonce,
+            token: scope.token,
+            wordset_id: ctx.wordsetId
+        } : {
+            action: ctx.launchAction,
+            nonce: ctx.nonce || ctx.publicGamesNonce,
+            wordset_id: ctx.wordsetId,
+            game_slug: normalizedSlug,
+            ...(ctx.lessonCategoryId != null ? { ll_game_category: ctx.lessonCategoryId } : {}),
+            ...(cycle ? {
+                bubble_cycle_word_ids: Array.from(excluded).join(','),
+                ...(cycle.shown.length ? {
+                    bubble_recent_word_ids: cycle.shown.slice(0, BUBBLE_LEGACY_RECENT_PROMPT_LIMIT).join(',')
+                } : {})
+            } : {})
+        }, ctx.launchRequestTimeoutMs);
+        return new Promise(function (resolve, reject) {
+            launch.request.done(resolve).fail(function () {
                 reject(new Error('launch_request_failed'));
             });
-        }).finally(function () {
-            if (ctx.launchEntryRequests) {
-                delete ctx.launchEntryRequests[normalizedSlug];
+        }).then(function (response) {
+            const entry = response && response.success && response.data && response.data.game && typeof response.data.game === 'object'
+                ? buildPreparedEntry(ctx, normalizedSlug, response.data.game)
+                : null;
+            if (!entry || entry.slug !== normalizedSlug) {
+                throw new Error('missing_launch_entry');
             }
-        });
-
-        return ctx.launchEntryRequests[normalizedSlug];
-    }
-
-    function launchGame(ctx, slug) {
-        const normalizedSlug = normalizeGameSlug(slug || getDefaultCatalogSlug(ctx));
-        const fallbackEntry = getPreparedCatalogEntry(ctx, normalizedSlug);
-        if (!fallbackEntry || !fallbackEntry.launchable) {
-            return Promise.resolve(null);
-        }
-        if (ctx.launchPromise && typeof ctx.launchPromise.then === 'function') {
-            return ctx.launchPromise;
-        }
-
-        const launchPromise = fetchLaunchEntry(ctx, normalizedSlug).catch(function () {
-            return entryHasLaunchPayload(fallbackEntry) ? fallbackEntry : null;
-        }).then(function (entry) {
-            if (
-                api.__ctx !== ctx
-                || !entry
-                || !entry.launchable
-                || !entryHasLaunchPayload(entry)
-            ) {
-                return null;
+            if (ctx.pendingLaunch === launch && entry.launchable && entryHasLaunchPayload(entry)) {
+                if (scope) {
+                    scope.entry = entry;
+                    // The phonemic scorer needs the raw IPA variants that playing cards do not retain.
+                    if (entry.provider === 'embedded_model') scope.zipaEntry = response.data.game;
+                    ctx.visibleCategoryIds = entry.category_ids;
+                } else if (!ctx.gameProgressVersion || launch.syncedVersion === ctx.gameProgressVersion) {
+                    ctx.launchEntryCache[normalizedSlug] = entry;
+                }
             }
-
-            startRun(ctx, entry);
             return entry;
         });
-        let trackedLaunchPromise = null;
-        trackedLaunchPromise = launchPromise.finally(function () {
-            if (ctx.launchPromise === trackedLaunchPromise) {
-                ctx.launchPromise = null;
+    }
+
+    function clearPendingLaunch(ctx) {
+        const launch = ctx.pendingLaunch;
+        if (!launch) {
+            return;
+        }
+        ctx.pendingLaunch = null;
+        if (launch.request) {
+            launch.request.abort();
+        }
+        closeSpeakingAudioContext(launch.audioContext);
+    }
+
+    // Any choice can become the next target. Check both its normal prompt and
+    // its Dragon recall question against every picture, in both directions.
+    function picturePair(a, b) {
+        const allowsPrompt = (left, right, prompt) => wordsCanShareRound(left, right, prompt.recordingType)
+            && getPromptOptionPool(left, [right], prompt).length > 0;
+        const allows = (x, y) => {
+            const left = x.source || x;
+            const right = y.source || y;
+            const prompt = x.prompt || {url: x.audio, recordingType: 'isolation'};
+            return allowsPrompt(left, right, prompt)
+                && (!x.question || (x.question !== y.audio && x.question !== y.question
+                    && allowsPrompt(left, right, {url: x.question, recordingType: 'question'})));
+        };
+        return a.id !== b.id && a.image !== b.image && a.audio !== b.audio && allows(a, b) && allows(b, a);
+    }
+
+    function pictureGameWords(ctx, entry, dragon) {
+        // Play Again can lower a completed target's rank in the open game.
+        // Keep the source catalog and its reviewed recordings intact.
+        if (entry.slug === MONSTERS_GAME_SLUG || entry.reviewedDragon) return entry.words.map(word => ({...word}));
+        const images = new Set();
+        const recordings = new Set();
+        const words = [];
+        // Retain the preferred example before de-duplicating shared pictures
+        // and recordings or applying the smaller Dragon Hatchery deck cap.
+        for (const word of entry.words.slice().sort(byGamePriority)) {
+            const types = getGamePromptRecordingTypes(word);
+            const prompt = selectPromptAudio(word, types.includes('isolation') ? ['isolation'] : types);
+            if (!prompt.url || recordings.has(prompt.url) || images.has(word.image)) continue;
+            images.add(word.image);
+            recordings.add(prompt.url);
+            const card = {
+                id: word.id, image: word.image, audio: prompt.url, source: word, prompt,
+                game_priority: word.game_priority,
+                label: ctx.frogPond?.showWords && !ctx.preReader ? gameWordText(word, word.title.trim()) : ''
+            };
+            if (dragon) {
+                // Keep the exact clips for option checks. Courses with only one
+                // recording use it for teaching and recall.
+                const clip = type => types.includes(type)
+                    ? word.audio_files.find(file => file.recording_type === type && file.url !== prompt.url)?.url
+                    : '';
+                card.intro = clip('introduction') || '';
+                card.question = clip('question') || '';
+            }
+            words.push(card);
+            if (dragon && words.length === 36) break;
+        }
+        return words;
+    }
+
+    function openPictureGame(ctx, entry) {
+        const dragon = entry.slug === DRAGON_GAME_SLUG;
+        const monsters = entry.slug === MONSTERS_GAME_SLUG;
+        const cfg = monsters ? ctx.hungryMonsters : dragon ? ctx.dragonHatchery : ctx.frogPond;
+        const game = monsters ? root.LLHungryMonsters : dragon ? root.LLDragonHatchery : root.LLFrogPond;
+        if (!cfg || typeof game?.open !== 'function') throw new Error('picture_game_unavailable');
+        const words = pictureGameWords(ctx, entry, dragon);
+        if (words.length < (dragon || monsters ? 2 : 3)) throw new Error('not_enough_compatible_words');
+        const eventSource = entry.slug.replace(/-/g, '_');
+        let answered = false;
+        const close = game.open({
+            words,
+            preReader: ctx.preReader,
+            mistakeLimit: cfg.mistakeLimit ?? 1,
+            canPair: picturePair,
+            roundSize: monsters ? Math.min(6, words.length) : dragon ? 4 : resolveRoundGoalCount(getSelectedRoundOption(ctx), words.length),
+            text: cfg.text,
+            assets: cfg.assets,
+            onAnswer({ word, correct, firstAttempt, recordingType }) {
+                if (!ctx.isLoggedIn || api.__ctx !== ctx || ctx.closePictureGame !== close) return;
+                // Only scored choices count. Teaching, replays and retries do
+                // not add another exposure, and a miss belongs to the target.
+                const prompt = { target: word.source || word, gameSlug: entry.slug, recordingType };
+                if (firstAttempt) queueExposureOnce(ctx, prompt, { event_source: eventSource });
+                queueOutcome(ctx, prompt, correct, correct && !firstAttempt, {
+                    event_source: eventSource, ...(!correct && { wrong_hit: true })
+                });
+                // Keep still-unanswered goals ahead on the next deal in this game.
+                if (correct) word.game_priority = 0;
+                answered = true;
+            },
+            onClose() {
+                if (answered) flushProgress(ctx);
+                if (ctx.closePictureGame !== close) return;
+                ctx.closePictureGame = null;
+                showCatalog(ctx);
+                ctx.catalogCards[entry.slug]?.$launchButton.get(0)?.focus({ preventScroll: true });
             }
         });
-        ctx.launchPromise = trackedLaunchPromise;
-        return trackedLaunchPromise;
+        ctx.closePictureGame = close;
+        hideOverlay(ctx);
+        ctx.$stage.removeAttr('data-ll-wordset-game-preparing').prop('hidden', true);
+        setRunModalOpen(ctx, false);
+    }
+
+    function launchGame(ctx, slug, fromCatalogShortcut = false) {
+        if (ctx.returningToWordset || ctx.closePictureGame) return Promise.resolve(null);
+        const normalizedSlug = normalizeGameSlug(slug || getDefaultCatalogSlug(ctx));
+        const scope = ctx.levelGame;
+        if (scope && scope.slug !== normalizedSlug) return Promise.resolve(null);
+        const cachedBubble = normalizedSlug === BUBBLE_POP_GAME_SLUG ? ctx.launchEntryCache?.[normalizedSlug] : null;
+        const fallbackEntry = scope ? (scope.entry || { slug: normalizedSlug, launchable: true })
+            : (cachedBubble || getPreparedCatalogEntry(ctx, normalizedSlug));
+        // A home shortcut can request the signed launch while the catalog totals are still loading.
+        const pendingShortcut = fromCatalogShortcut && canPlayCatalogCard(ctx, normalizedSlug)
+            && (ctx.catalogCards[normalizedSlug] || (ctx.directPictureGame && CHILD_PICTURE_GAMES.includes(normalizedSlug)));
+        if ((!pendingShortcut && !fallbackEntry?.launchable) || (
+            !scope && isBrowserSpeakingGame(ctx, normalizedSlug)
+            && (!ctx.browserSpeakingBridge || !ctx.browserSpeakingBridge.isSpeakingReady())
+        )) {
+            return Promise.resolve(null);
+        }
+        if (ctx.pendingLaunch) {
+            return ctx.pendingLaunch.promise;
+        }
+
+        if (normalizedSlug === BUBBLE_POP_GAME_SLUG || normalizedSlug === DEFAULT_GAME_SLUG) {
+            // Use the actual prompt player during the launch gesture, before
+            // waiting for progress, the game payload or any remote media.
+            const audio = ensurePromptAudio(ctx);
+            if (!audio.src) {
+                audio.src = SILENT_CLIP;
+                audio.play()?.catch(() => {});
+            }
+        }
+
+        if (normalizedSlug === WORD_RUSH_GAME_SLUG) {
+            const close = root.LLWordRush.open({
+                ...ctx.wordRush, guest: !ctx.isLoggedIn, wordsetId: ctx.wordsetId, ajaxUrl: ctx.ajaxUrl,
+                onClose() {
+                    if (ctx.closePictureGame !== close) return;
+                    ctx.closePictureGame = null;
+                    showCatalog(ctx);
+                    ctx.catalogCards[normalizedSlug].$launchButton.get(0)?.focus({ preventScroll: true });
+                }
+            });
+            if (typeof close === 'function') {
+                ctx.closePictureGame = close;
+                activateGameInteractionGuard();
+            }
+            return Promise.resolve(null);
+        }
+
+        const audioContext = ensureSpeakingSupported()
+            && (normalizedSlug === SPEAKING_PRACTICE_GAME_SLUG || normalizedSlug === SPEAKING_STACK_GAME_SLUG)
+            ? createSpeakingAudioContext()
+            : null;
+        const launch = { audioContext: audioContext, request: null, promise: null };
+        ctx.pendingLaunch = launch;
+        ctx.activeGameSlug = normalizedSlug;
+        updateStageGameUi(ctx, normalizedSlug);
+        ctx.$stage.attr('data-ll-wordset-game-preparing', '').prop('hidden', false);
+        showOverlay(ctx, String(gameText(ctx, 'gamesPreparingRun')), '', { mode: 'loading', primaryLabel: '' });
+        if (setRunModalOpen(ctx, true) && scope) {
+            const handoff = ctx.rootEl.querySelector('[data-ll-level-game-loading][open]');
+            if (handoff) {
+                if (typeof handoff.close === 'function') handoff.close();
+                else handoff.removeAttribute('open');
+            }
+        }
+        if (ctx.directPictureGame) ctx.$overlaySecondary.trigger('focus');
+        activateGameInteractionGuard();
+
+        const sync = flushGameStudy(ctx, launch);
+        const requestEntry = () => {
+            launch.syncedVersion = ctx.syncedGameProgressVersion;
+            return ctx.pendingLaunch === launch ? fetchLaunchEntry(ctx, normalizedSlug, launch) : null;
+        };
+        const request = sync ? sync.then(requestEntry) : requestEntry();
+        launch.promise = request.catch(function () {
+            if (launch.refreshSpeaking) throw new Error('speaking_catalog_refresh_failed');
+            return entryHasLaunchPayload(fallbackEntry) ? fallbackEntry : null;
+        }).then(async function (entry) {
+            if (api.__ctx !== ctx || ctx.pendingLaunch !== launch) {
+                return null;
+            }
+            const canRefillBubble = hasBubbleCycle(entry) && entry.bubble_cycle_remaining > 0
+                && entry.available_word_count >= entry.minimum_word_count;
+            if (!canRefillBubble && (!entry || !entry.launchable || !entryHasLaunchPayload(entry))) {
+                if (launch.refreshSpeaking) {
+                    showCatalog(ctx);
+                    return null;
+                }
+                throw new Error('game_launch_unavailable');
+            }
+
+            if ([FROG_POND_GAME_SLUG, DRAGON_GAME_SLUG, MONSTERS_GAME_SLUG].includes(normalizedSlug)) {
+                openPictureGame(ctx, entry);
+                return entry;
+            }
+            if (scope && entry.provider === 'embedded_model' && isBrowserSpeakingGame(ctx, normalizedSlug)
+                && !ctx.browserSpeakingBridge?.isSpeakingReady()) {
+                if (!ctx.prepareLevelSpeaking) throw new Error('level_speech_model_unavailable');
+                await ctx.prepareLevelSpeaking(scope.zipaEntry);
+                if (api.__ctx !== ctx || ctx.pendingLaunch !== launch) return null;
+            }
+            startRun(ctx, entry);
+            if (!ctx.run || ctx.run.slug !== normalizedSlug) {
+                throw new Error('game_run_unavailable');
+            }
+            if (launch.audioContext) {
+                speakingState(ctx).audioContext = launch.audioContext;
+                launch.audioContext = null;
+            }
+            return entry;
+        }).catch(function () {
+            if (api.__ctx === ctx && ctx.pendingLaunch === launch) {
+                showLaunchError(ctx, normalizedSlug);
+            }
+            return null;
+        }).finally(function () {
+            if (ctx.pendingLaunch === launch) {
+                clearPendingLaunch(ctx);
+            }
+        });
+        ctx.$overlaySecondary.trigger('focus');
+        return launch.promise;
+    }
+
+    function showLaunchError(ctx, slug) {
+        stopRun(ctx, { flush: true });
+        ctx.activeGameSlug = slug;
+        ctx.$stage.attr('data-ll-wordset-game-preparing', '').prop('hidden', false);
+        showOverlay(ctx, String(gameText(ctx, 'gamesLoadError')), '', {
+            mode: 'launch-error',
+            primaryLabel: String(gameText(ctx, 'gamesRetry'))
+        });
+        ctx.$overlayPrimary.trigger('focus');
     }
 
     function updateAudioButtonUi($button, isPlaying) {
@@ -4395,17 +5037,17 @@
         audioEl.__llWordsetButtonUiBound = true;
     }
 
-    function clearPromptReplayTimer(ctx) {
-        if (!ctx || !ctx.promptReplayTimer) {
+    function clearPromptAudioTimer(ctx) {
+        if (!ctx || !ctx.promptAudioTimer) {
             return;
         }
 
-        root.clearTimeout(ctx.promptReplayTimer);
-        ctx.promptReplayTimer = 0;
+        root.clearTimeout(ctx.promptAudioTimer);
+        ctx.promptAudioTimer = 0;
     }
 
     function cancelQueuedPromptPlayback(ctx) {
-        clearPromptReplayTimer(ctx);
+        clearPromptAudioTimer(ctx);
         ctx.promptPlaybackRequestId = toInt(ctx.promptPlaybackRequestId) + 1;
     }
 
@@ -4673,10 +5315,12 @@
         });
     }
 
-    function waitForFeedbackAudioToFinish(ctx, audio, sequenceVersion, fallbackMs) {
+    function waitForFeedbackAudioToFinish(ctx, audio, sequenceVersion, playback, fallbackMs) {
         return new Promise(function (resolve) {
             let settled = false;
             let timeoutId = 0;
+            let lastPosition = Number(audio.currentTime) || 0;
+            const timeoutMs = getAssetPreloadTimeoutMs(ctx);
 
             const cleanup = function () {
                 if (timeoutId) {
@@ -4686,6 +5330,7 @@
                 audio.removeEventListener('ended', onDone);
                 audio.removeEventListener('error', onDone);
                 audio.removeEventListener('pause', onPause);
+                audio.removeEventListener('timeupdate', onTimeUpdate);
             };
 
             const finish = function () {
@@ -4701,8 +5346,27 @@
                 finish();
             };
             const onPause = function () {
-                if ((ctx.feedbackQueueVersion || 0) !== sequenceVersion) {
+                if ((ctx.feedbackQueueVersion || 0) !== sequenceVersion || (audio.paused && !audio.ended)) {
                     finish();
+                }
+            };
+            const onTimeout = function () {
+                if ((ctx.feedbackQueueVersion || 0) === sequenceVersion && !audio.ended) {
+                    if ((Number(audio.currentTime) || 0) > lastPosition) {
+                        onTimeUpdate();
+                        return;
+                    }
+                    // Do not let buffered feedback start over the next prompt.
+                    try { audio.pause(); } catch (_) { /* no-op */ }
+                }
+                finish();
+            };
+            const onTimeUpdate = function () {
+                const position = Number(audio.currentTime) || 0;
+                if (position > lastPosition) {
+                    lastPosition = position;
+                    root.clearTimeout(timeoutId);
+                    timeoutId = root.setTimeout(onTimeout, timeoutMs);
                 }
             };
 
@@ -4714,7 +5378,18 @@
             audio.addEventListener('ended', onDone);
             audio.addEventListener('error', onDone);
             audio.addEventListener('pause', onPause);
-            timeoutId = root.setTimeout(onDone, Math.max(140, toInt(fallbackMs) || 0) + 80);
+            if (fallbackMs === null) {
+                // Buffering can outlast the reported clip duration, so only time out after a stall.
+                audio.addEventListener('timeupdate', onTimeUpdate);
+            }
+            // Start the watchdog before waiting on play(). Even a preloaded
+            // feedback clip can stall here and block the entire turn queue.
+            timeoutId = root.setTimeout(onTimeout, timeoutMs);
+            playback.then(function () {
+                if (settled || fallbackMs === null) return;
+                root.clearTimeout(timeoutId);
+                timeoutId = root.setTimeout(onTimeout, Math.max(140, toInt(fallbackMs)) + 80);
+            }, finish);
         });
     }
 
@@ -4740,13 +5415,17 @@
                 return;
             }
 
-            return resolveReadyAudioSource(ctx, sourceList, cacheKey).then(function (source) {
+            // A failed preload probe must not stop a known recording from playing.
+            const sourceReady = opts.skipPreload && sourceList.length === 1
+                ? Promise.resolve(sourceList[0])
+                : resolveReadyAudioSource(ctx, sourceList, cacheKey);
+            return sourceReady.then(function (source) {
                 if (!source || (ctx.feedbackQueueVersion || 0) !== sequenceVersion) {
                     return;
                 }
 
                 const feedbackAudio = ensureFeedbackAudio(ctx);
-                const feedbackDurationMs = getLoadedAudioDurationMs(ctx, source);
+                const feedbackDurationMs = opts.waitForPlaybackEnd ? null : getLoadedAudioDurationMs(ctx, source);
 
                 try {
                     feedbackAudio.pause();
@@ -4761,11 +5440,13 @@
                 }
 
                 ctx.feedbackPlaying = true;
-                return Promise.resolve(feedbackAudio.play()).catch(function () {
-                    return false;
-                }).then(function () {
-                    return waitForFeedbackAudioToFinish(ctx, feedbackAudio, sequenceVersion, feedbackDurationMs);
-                }).finally(function () {
+                const playback = Promise.resolve().then(function () {
+                    if ((ctx.feedbackQueueVersion || 0) === sequenceVersion) {
+                        return feedbackAudio.play();
+                    }
+                });
+                const finished = waitForFeedbackAudioToFinish(ctx, feedbackAudio, sequenceVersion, playback, feedbackDurationMs);
+                return finished.finally(function () {
                     if ((ctx.feedbackQueueVersion || 0) === sequenceVersion) {
                         ctx.feedbackPlaying = false;
                     }
@@ -4798,9 +5479,9 @@
             return;
         }
 
-        clearPromptReplayTimer(ctx);
-        ctx.promptReplayTimer = root.setTimeout(function () {
-            ctx.promptReplayTimer = 0;
+        clearPromptAudioTimer(ctx);
+        ctx.promptAudioTimer = root.setTimeout(function () {
+            ctx.promptAudioTimer = 0;
             if ((ctx.promptPlaybackRequestId || 0) !== requestId) {
                 return;
             }
@@ -4824,23 +5505,29 @@
             return Promise.resolve(false);
         }
 
-        const source = String(run.prompt.audioUrl || '');
+        const prompt = run.prompt;
+        const source = String(prompt.audioUrl || '');
         if (!source) {
             return Promise.resolve(false);
         }
 
         const requestId = toInt(ctx.promptPlaybackRequestId) + 1;
         ctx.promptPlaybackRequestId = requestId;
-        clearPromptReplayTimer(ctx);
+        clearPromptAudioTimer(ctx);
+        const current = () => ctx.promptPlaybackRequestId === requestId && ctx.run === run
+            && !run.ended && !run.paused && run.prompt === prompt && !prompt.resolved;
+
+        // Preloading uses a different player. The actual play() request may
+        // stall even after a successful preload, including on a manual retry.
+        if (prompt.waitingForAudio) {
+            ctx.promptAudioTimer = root.setTimeout(() => {
+                if (current()) pauseRun(ctx, { reason: PAUSE_REASON_AUDIO });
+            }, getAssetPreloadTimeoutMs(ctx));
+        }
 
         const playbackGate = opts.ignoreFeedbackQueue ? Promise.resolve() : waitForFeedbackQueue(ctx);
         return playbackGate.then(function () {
-            if ((ctx.promptPlaybackRequestId || 0) !== requestId) {
-                return false;
-            }
-            if (!ctx.run || ctx.run !== run || run.paused || !run.prompt || !run.prompt.target || String(run.prompt.audioUrl || '') !== source) {
-                return false;
-            }
+            if (!current()) return false;
 
             const promptAudio = ensurePromptAudio(ctx);
 
@@ -4859,25 +5546,40 @@
             }
 
             updateReplayAudioUi(ctx, false);
-            const playAttempt = promptAudio.play();
-            if (playAttempt && typeof playAttempt.catch === 'function') {
-                return playAttempt.then(function () {
-                    updateReplayAudioUi(ctx, true);
-                    if (opts.allowAutoReplay) {
-                        schedulePromptAutoReplay(ctx, run, source, requestId);
-                    }
-                    return true;
-                }).catch(function () {
-                    updateReplayAudioUi(ctx, false);
+            return Promise.resolve(promptAudio.play());
+        }).then(function () {
+            if (!current()) return false;
+            if (prompt.waitingForAudio) {
+                clearPromptAudioTimer(ctx);
+                if (ctx.pageHidden || root.document?.visibilityState === 'hidden') {
+                    pauseRun(ctx, { reason: PAUSE_REASON_AUDIO });
                     return false;
-                });
+                }
+                prompt.waitingForAudio = false;
+                run.lastFrameAt = 0;
+                const startedAt = currentTimestamp();
+                for (const card of run.cards) {
+                    if (isActivePromptCard(run, card)) card.entryStartedAt = startedAt;
+                }
+                if (isBubblePopRun(ctx, run)) rememberBubblePrompt(ctx, prompt.target.id);
+                if (ctx.overlayMode === 'loading') hideOverlay(ctx);
+                requestRunFrame(ctx, run);
+                queueNextPreparedPrompt(ctx, run);
             }
-
             updateReplayAudioUi(ctx, true);
             if (opts.allowAutoReplay) {
                 schedulePromptAutoReplay(ctx, run, source, requestId);
             }
             return true;
+        }).catch(function () {
+            if (!current()) return false;
+            updateReplayAudioUi(ctx, false);
+            // A direct link may have no user gesture. Never charge a life or
+            // count a missed answer for a prompt the learner could not hear.
+            if (isBubblePopRun(ctx, run) || isSpaceShooterRun(ctx, run)) {
+                pauseRun(ctx, {reason: PAUSE_REASON_AUDIO});
+            }
+            return false;
         });
     }
 
@@ -4939,10 +5641,6 @@
             gameInteractionGuard.suppressResetTimer = null;
             gameInteractionGuard.suppressNextPopstate = false;
         }, 600);
-    }
-
-    function getGameCloseConfirmMessage(ctx) {
-        return String(gameText(ctx, 'gamesCloseConfirm'));
     }
 
     function pushGameHistoryState() {
@@ -5018,7 +5716,7 @@
     }
 
     function isGameGuardActive(ctx) {
-        return !!gameInteractionGuard.active && isRunModalVisible(ctx);
+        return !!gameInteractionGuard.active && (isRunModalVisible(ctx) || !!ctx?.closePictureGame);
     }
 
     function activateGameInteractionGuard() {
@@ -5028,7 +5726,7 @@
 
         gameInteractionGuard.active = true;
         setGameGuardPageClass(true);
-        if (!gameInteractionGuard.historyActive) {
+        if (!gameInteractionGuard.historyActive && !(api.__ctx && api.__ctx.levelGame)) {
             pushGameHistoryState();
         }
     }
@@ -5049,45 +5747,6 @@
         consumeGameHistoryState();
     }
 
-    function confirmAndCloseGameFromGuard(ctx, options) {
-        const opts = (options && typeof options === 'object') ? options : {};
-        let shouldClose = true;
-
-        try {
-            shouldClose = root.confirm(getGameCloseConfirmMessage(ctx));
-        } catch (_) {
-            shouldClose = true;
-        }
-
-        if (shouldClose) {
-            showCatalog(ctx, {
-                historyAlreadyHandled: !!opts.historyAlreadyHandled
-            });
-            return true;
-        }
-
-        if (opts.rearmHistory) {
-            pushGameHistoryState();
-        }
-
-        return false;
-    }
-
-    function requestCloseGame(ctx, options) {
-        const opts = (options && typeof options === 'object') ? options : {};
-        const run = ctx && ctx.run;
-        const shouldConfirm = !!(run && !run.ended && isGameGuardActive(ctx));
-
-        if (shouldConfirm) {
-            return confirmAndCloseGameFromGuard(ctx, opts);
-        }
-
-        showCatalog(ctx, {
-            historyAlreadyHandled: !!opts.historyAlreadyHandled
-        });
-        return true;
-    }
-
     function toggleRunModalPageLock(isLocked) {
         if (!root.document) {
             return;
@@ -5103,17 +5762,76 @@
         }
     }
 
+    // Leave the dismiss backdrop interactive. Only retire the inert attributes
+    // we added, including when replay replaces the run without closing it.
+    function isolateGameLayer(layer, boundary) {
+        const background = [];
+        for (let branch = layer; branch && branch !== boundary; branch = branch.parentElement) {
+            if (!branch.parentElement) {
+                break;
+            }
+            Array.from(branch.parentElement.children).forEach(function (element) {
+                if (element !== branch && !element.matches('[inert], script, style, link, template')) {
+                    element.setAttribute('inert', '');
+                    background.push(element);
+                }
+            });
+        }
+        return background;
+    }
+
+    function restoreGameLayer(background) {
+        (background || []).forEach(function (element) {
+            element.removeAttribute('inert');
+        });
+    }
+
+    function trapRunTab(ctx, event) {
+        const dialog = ctx.$runModalDialog.get(0);
+        if (!dialog || event.defaultPrevented) {
+            return;
+        }
+        const layer = ctx.$overlay.is(':visible') ? ctx.$overlay.get(0) : dialog;
+        const controls = Array.from(layer.querySelectorAll('button, a[href], [tabindex]')).filter(function (element) {
+            return element.tabIndex >= 0 && !element.disabled && !element.closest('[hidden], [inert]')
+                && element.getClientRects().length && root.getComputedStyle(element).visibility !== 'hidden';
+        });
+        const active = root.document.activeElement;
+        if (controls.indexOf(active) === -1 || active === controls[event.shiftKey ? 0 : controls.length - 1]) {
+            event.preventDefault();
+            (controls[event.shiftKey ? controls.length - 1 : 0] || dialog).focus();
+        }
+    }
+
     function setRunModalOpen(ctx, isOpen) {
         if (!ctx || !ctx.$runModal || !ctx.$runModal.length) {
             return false;
         }
 
+        const wasOpen = isRunModalVisible(ctx);
         ctx.$runModal.prop('hidden', !isOpen);
         toggleRunModalPageLock(!!isOpen);
         if (isOpen) {
+            if (!wasOpen) {
+                const card = ctx.catalogCards[ctx.activeGameSlug];
+                ctx.runOpener = card && card.$launchButton.get(0);
+                ctx.runBackground = isolateGameLayer(ctx.$runModal.get(0), root.document.body);
+            }
+            // Start on the dialog so Space can fire without activating a button.
+            const dialog = ctx.$runModalDialog.attr('tabindex', '-1').get(0);
+            if (dialog) {
+                dialog.focus({ preventScroll: true });
+            }
             root.requestAnimationFrame(function () {
                 syncCanvasSize(ctx);
             });
+        } else if (wasOpen) {
+            restoreGameLayer(ctx.runBackground);
+            ctx.runBackground = null;
+            if (ctx.runOpener && ctx.runOpener.isConnected) {
+                ctx.runOpener.focus({ preventScroll: true });
+            }
+            ctx.runOpener = null;
         }
         return true;
     }
@@ -5239,13 +5957,24 @@
 
     function resetGamesSurface(ctx, options) {
         const opts = (options && typeof options === 'object') ? options : {};
+        if (ctx.closePictureGame) {
+            const close = ctx.closePictureGame;
+            ctx.closePictureGame = null;
+            close();
+        }
+        const shortcut = ctx.directPictureGame && CHILD_PICTURE_GAMES.includes(ctx.activeGameSlug)
+            ? ctx.$page.find('[data-ll-young-' + ctx.activeGameSlug + ']').get(0) : null;
+        if (!opts.keepModalOpen) {
+            clearPendingLaunch(ctx);
+        }
         stopRun(ctx, { flush: true });
         hideOverlay(ctx);
         ctx.activeGameSlug = '';
         updateStageGameUi(ctx, '');
-        ctx.$stage.prop('hidden', true);
+        ctx.$stage.removeAttr('data-ll-wordset-game-preparing').prop('hidden', true);
         if (!opts.keepModalOpen) {
             setRunModalOpen(ctx, false);
+            shortcut?.focus({preventScroll: true});
             deactivateGameInteractionGuard({
                 historyAlreadyHandled: !!opts.historyAlreadyHandled
             });
@@ -5254,7 +5983,8 @@
 
     function setControlState(ctx, control, isActive) {
         const run = ctx.run;
-        if (!run || run.paused || !run.controls || !Object.prototype.hasOwnProperty.call(run.controls, control)) {
+        if (!run || run.paused || (isActive && run.prompt?.waitingForAudio)
+            || !run.controls || !Object.prototype.hasOwnProperty.call(run.controls, control)) {
             return;
         }
         if (isBubblePopRun(ctx, run) || isSpeakingStackRun(ctx, run)) {
@@ -5304,9 +6034,11 @@
         }, run.promptTimerRemainingMs);
     }
 
-    function selectNextTarget(run) {
-        if (!run.promptDeck.length) {
-            run.promptDeck = shuffle(run.playableTargets);
+    function selectNextTarget(ctx, run) {
+        if (!run.promptDeck.length && !run.bubbleCycle) {
+            run.promptDeck = isBubblePopRun(ctx, run)
+                ? selectBubbleRoundTargets(ctx, run.playableTargets)
+                : shuffle(run.playableTargets).sort(byGamePriority);
         }
         while (run.promptDeck.length) {
             const candidate = run.promptDeck.shift();
@@ -5317,11 +6049,15 @@
         return null;
     }
 
-    function refreshRunPlayableTargets(run) {
+    function refreshRunPlayableTargets(ctx, run) {
         if (!run) {
             return;
         }
-        run.playableTargets = findPlayableTargets(run.words, run.cardCount);
+        const { playableTargets: eligible, requireCategoryPair } = getPictureTargetPlan(run.slug, run.words, run.cardCount, run.bubbleCycle);
+        run.requireCategoryPair = requireCategoryPair;
+        run.playableTargets = run.bubbleCycle ? eligible : (isBubblePopRun(ctx, run)
+            ? selectBubbleRoundTargets(ctx, eligible, run.endless ? 0 : run.totalRounds)
+            : selectGameWords(run.slug, eligible, run.totalRounds || eligible.length));
         const playableLookup = {};
         run.playableTargets.forEach(function (word) {
             const wordId = toInt(word && word.id);
@@ -5337,42 +6073,31 @@
         }
     }
 
-    function removeWordFromRun(run, wordId) {
-        const targetId = toInt(wordId);
-        if (!run || !targetId) {
-            return;
-        }
-
-        run.words = run.words.filter(function (word) {
-            return toInt(word && word.id) !== targetId;
-        });
-        run.promptDeck = run.promptDeck.filter(function (word) {
-            return toInt(word && word.id) !== targetId;
-        });
-        refreshRunPlayableTargets(run);
-    }
-
     function buildPromptCandidate(ctx, run, targetWord) {
-        const promptAudio = selectPromptAudio(targetWord, shuffle(getGamePromptRecordingTypes(targetWord)));
-        if (!promptAudio.url) {
-            return null;
-        }
-
         const promptId = run.promptIdCounter + 1;
-        const distractorMode = selectDistractorStrategy(run, targetWord, run.words);
-        const cards = buildPromptCards(ctx, run, targetWord, run.words, promptId, distractorMode);
-        if (!cards) {
-            return null;
-        }
-
-        return {
-            target: targetWord,
-            promptId: promptId,
-            audioUrl: promptAudio.url,
-            recordingType: promptAudio.recordingType,
-            cards: cards,
-            distractorMode: distractorMode
+        const tryRecording = (audio, pool, mode) => {
+            const cards = buildPromptCards(ctx, run, targetWord, pool, promptId, mode, audio.recordingType);
+            return cards ? {
+                target: targetWord, promptId, audioUrl: audio.url, recordingType: audio.recordingType,
+                cards, distractorMode: mode
+            } : null;
         };
+        const fallback = [];
+        for (const type of shuffle(getGamePromptRecordingTypes(targetWord))) {
+            const audio = selectPromptAudio(targetWord, [type]);
+            if (!audio.url) continue;
+            const pool = getPromptOptionPool(targetWord, run.words, audio);
+            const mode = selectDistractorStrategy(run, targetWord, pool, audio.recordingType);
+            const candidate = tryRecording(audio, pool, mode);
+            if (candidate) return candidate;
+            if (run.bubbleCycle) fallback.push({ audio, pool });
+        }
+        // A word without a compatible category pair can still appear once with other safe choices.
+        for (const { audio, pool } of fallback) {
+            const candidate = tryRecording(audio, pool, 'same-category') || tryRecording(audio, pool, 'mixed');
+            if (candidate) return candidate;
+        }
+        return null;
     }
 
     function preloadPromptCandidate(ctx, candidate) {
@@ -5415,47 +6140,98 @@
         });
     }
 
-    function preparePromptCandidate(ctx, run) {
-        const maxAttempts = Math.max(1, run.playableTargets.length);
-        let chain = Promise.resolve(null);
-
-        for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-            chain = chain.then(function (candidate) {
-                if (candidate || !ctx.run || ctx.run !== run || run.ended) {
-                    return candidate;
-                }
-
-                const targetWord = selectNextTarget(run);
-                if (!targetWord) {
-                    return null;
-                }
-
-                const nextCandidate = buildPromptCandidate(ctx, run, targetWord);
-                if (!nextCandidate) {
-                    return null;
-                }
-
-                return preloadPromptCandidate(ctx, nextCandidate).then(function (preload) {
-                    if (preload.ready) {
-                        return nextCandidate;
-                    }
-
-                    preload.failedWordIds.forEach(function (wordId) {
-                        removeWordFromRun(run, wordId);
-                    });
-                    if (preload.failedAudio) {
-                        removeWordFromRun(run, toInt(targetWord && targetWord.id));
-                    }
-                    return null;
-                });
-            });
+    function installBubbleCycleBatch(ctx, run, entry) {
+        let cycle = getBubbleCycle(ctx);
+        let exclusions = getBubbleCycleExclusions(cycle);
+        const fresh = entry.playableTargets.filter(word => !exclusions.has(word.id));
+        if (entry.bubble_cycle_remaining === 0 && !fresh.length) {
+            // The authorized full-course scan exhausted this pass. Reuse its loaded support for the next pass.
+            const last = cycle.shown[0];
+            cycle = { shown: [], unavailable: [] };
+            saveBubbleCycle(ctx, cycle);
+            exclusions = getBubbleCycleExclusions(cycle);
+            run.bubblePreviousCycleLast = last;
         }
+        // A word that can't be prompted may still be a valid picture choice.
+        run.words = entry.words.filter(word => ctx.imageCache[word.image]?.status !== 'error');
+        pruneGamePreloads(ctx, run);
+        const plan = run.words.length === entry.words.length ? entry
+            : getPictureTargetPlan(run.slug, run.words, run.cardCount, true);
+        run.playableTargets = plan.playableTargets;
+        run.requireCategoryPair = plan.requireCategoryPair;
+        const playable = new Set(run.playableTargets.map(word => word.id));
+        const candidates = entry.bubble_cycle_candidate_ids || entry.words.map(word => word.id);
+        skipUnavailableBubbleWords(ctx, uniqueIntList(candidates).filter(id => !exclusions.has(id) && !playable.has(id)));
+        run.promptDeck = shuffle(run.playableTargets.filter(word => !exclusions.has(word.id))).sort(byGamePriority);
+        if (run.promptDeck.length > 1 && run.promptDeck[0].id === run.bubblePreviousCycleLast) {
+            run.promptDeck.push(run.promptDeck.shift());
+        }
+        run.bubblePreviousCycleLast = 0;
+    }
 
-        return chain;
+    async function prepareBubbleCycleCandidate(ctx, run) {
+        for (let attempt = 0; attempt <= BUBBLE_CYCLE_FETCH_LIMIT; attempt += 1) {
+            if (ctx.run !== run || run.ended) return null;
+            if (run.promptDeck.length) {
+                const candidate = await preparePromptFromDeck(ctx, run);
+                if (candidate) return candidate;
+            }
+            if (ctx.run !== run || run.ended) return null;
+            if (attempt === BUBBLE_CYCLE_FETCH_LIMIT) break;
+            if (!run.prompt || (run.prompt.resolved && run.awaitingPrompt && !run.paused)) {
+                showOverlay(ctx, String(gameText(ctx, 'gamesPreparingRun')), '', { mode: 'loading', primaryLabel: '' });
+            }
+            const launch = { request: null };
+            run.bubbleBatchLaunch = launch;
+            try {
+                const entry = await fetchLaunchEntry(ctx, BUBBLE_POP_GAME_SLUG, launch, true);
+                if (ctx.run !== run || run.ended) return null;
+                if (!hasBubbleCycle(entry)) break;
+                installBubbleCycleBatch(ctx, run, entry);
+            } finally {
+                if (run.bubbleBatchLaunch === launch) run.bubbleBatchLaunch = null;
+            }
+        }
+        throw new Error('bubble_cycle_refill_failed');
+    }
+
+    function preparePromptCandidate(ctx, run) {
+        return run.bubbleCycle ? prepareBubbleCycleCandidate(ctx, run) : preparePromptFromDeck(ctx, run);
+    }
+
+    async function preparePromptFromDeck(ctx, run) {
+        const maxAttempts = Math.max(1, run.playableTargets.length);
+        for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+            if (ctx.run !== run || run.ended) return null;
+            const target = selectNextTarget(ctx, run);
+            if (!target) return null;
+            const candidate = buildPromptCandidate(ctx, run, target);
+            if (!candidate) {
+                if (run.bubbleCycle) skipUnavailableBubbleWords(ctx, [target.id]);
+                continue;
+            }
+
+            const preload = await preloadPromptCandidate(ctx, candidate);
+            // A late media error from a dismissed run must not change the
+            // learner's persistent cycle or exclude a word on the next run.
+            if (ctx.run !== run || run.ended) return null;
+            if (preload.ready) return candidate;
+
+            const failed = preload.failedAudio ? preload.failedWordIds.concat(target.id) : preload.failedWordIds;
+            if (run.bubbleCycle) skipUnavailableBubbleWords(ctx, failed);
+            // Audio-only failures can still supply picture choices in a cycle.
+            const remove = new Set(run.bubbleCycle ? preload.failedWordIds : failed);
+            if (remove.size) {
+                run.words = run.words.filter(word => !remove.has(word.id));
+                refreshRunPlayableTargets(ctx, run);
+            }
+        }
+        return null;
     }
 
     function queueNextPreparedPrompt(ctx, run) {
-        if (!run || run.ended || run.nextPreparedPrompt || run.nextPromptPromise) {
+        if (!run || run.ended || run.nextPreparedPrompt || run.nextPromptPromise
+            || (run.bubbleCycle && !run.endless && run.promptsResolved + 1 >= run.totalRounds)) {
             return null;
         }
 
@@ -5465,6 +6241,9 @@
             }
             run.nextPreparedPrompt = candidate;
             return candidate;
+        }).catch(function () {
+            // A failed prefetch is retried when the next prompt is actually requested.
+            return null;
         }).finally(function () {
             if (ctx.run === run) {
                 run.nextPromptPromise = null;
@@ -5481,8 +6260,13 @@
 
         const gameConfig = getGameConfig(ctx, run);
         const isBubbleGame = isBubblePopRun(ctx, run);
+        candidate.cards.forEach(function (card) {
+            applyCardDimensions(ctx, run, card);
+        });
         if (isBubbleGame) {
             placeBubblePromptCards(run, candidate.cards);
+        } else {
+            assignPromptCardDepths(candidate.cards);
         }
         const targetCard = candidate.cards.find(function (card) {
             return !!card && card.isTarget;
@@ -5490,30 +6274,22 @@
         const promptDurationMs = getLoadedAudioDurationMs(ctx, candidate.audioUrl);
         const safeLineRatio = clamp(Number(gameConfig && gameConfig.audioSafeLineRatio) || 0.6, 0.35, 0.7);
         const safeLineBufferMs = Math.max(0, toInt(gameConfig && gameConfig.audioSafeLineBufferMs) || 180);
-        const safeLineY = isBubbleGame
-            ? run.height * (1 - safeLineRatio)
-            : run.height * safeLineRatio;
-        let promptCardSpeed = isBubbleGame ? (run.cardSpeed * 0.9) : run.cardSpeed;
+        let promptCardSpeed = run.cardSpeed;
         const bubbleEntryRevealMs = isBubbleGame
             ? Math.max(220, toInt(gameConfig && gameConfig.cardEntryRevealMs) || 520)
             : 0;
+        const bubbleRoundTimeMs = isBubbleGame
+            ? Math.max(bubbleEntryRevealMs, promptDurationMs) + getBubbleAnswerWindowMs(run)
+            : 0;
+        const bubbleTravelTimeMs = bubbleRoundTimeMs - bubbleEntryRevealMs;
         const targetRevealMs = targetCard
             ? (isBubbleGame ? bubbleEntryRevealMs : getCardEntryRevealMs(ctx, targetCard))
             : 0;
         const targetVisibleY = targetCard ? getCardEntryVisibleY(ctx, run, targetCard) : 0;
-        const bubbleEntryHiddenDistance = isBubbleGame
-            ? candidate.cards.reduce(function (maxDistance, card) {
-                return Math.max(
-                    maxDistance,
-                    Math.max(card.height * 0.9, promptCardSpeed * (bubbleEntryRevealMs / 1000))
-                );
-            }, 0)
-            : 0;
+        const bubbleEntryDistance = isBubbleGame ? run.metrics.bubbleLayout.entryDistance : 0;
 
-        if (targetCard && promptDurationMs > 0) {
-            const distanceToSafeLine = isBubbleGame
-                ? Math.max(48, targetVisibleY - safeLineY)
-                : Math.max(48, safeLineY - targetVisibleY);
+        if (!isBubbleGame && targetCard && promptDurationMs > 0) {
+            const distanceToSafeLine = Math.max(1, getSpaceShooterSafeLineY(run, targetCard, safeLineRatio) - targetVisibleY);
             const minTravelSeconds = Math.max(0.1, ((promptDurationMs + safeLineBufferMs - targetRevealMs) / 1000));
             const maxSafeSpeed = distanceToSafeLine / minTravelSeconds;
             if (isFinite(maxSafeSpeed) && maxSafeSpeed > 0) {
@@ -5526,25 +6302,18 @@
             const entryRevealMs = isBubbleGame ? bubbleEntryRevealMs : getCardEntryRevealMs(ctx, card);
             const entryVisibleY = getCardEntryVisibleY(ctx, run, card);
             const hiddenDistance = isBubbleGame
-                ? bubbleEntryHiddenDistance
+                ? bubbleEntryDistance
                 : Math.max(card.height * 0.9, promptCardSpeed * (entryRevealMs / 1000));
             const availableTravelSeconds = Math.max(0.1, ((promptDurationMs + safeLineBufferMs - entryRevealMs) / 1000));
-            const maxSafeSpeed = isBubbleGame
-                ? Math.max(48, entryVisibleY - safeLineY) / availableTravelSeconds
-                : Math.max(48, safeLineY - entryVisibleY) / availableTravelSeconds;
+            const maxSafeSpeed = isBubbleGame ? Infinity
+                : Math.max(1, getSpaceShooterSafeLineY(run, card, safeLineRatio) - entryVisibleY) / availableTravelSeconds;
             const variedCardSpeed = promptCardSpeed * Math.max(0.86, Number(card.fallSpeedFactor) || 1);
             card.entryRevealMs = entryRevealMs;
             card.entryStartedAt = promptStartedAt;
-            card.entryVisibleX = isBubbleGame
-                ? Number(card.bubbleVisibleX || card.entryVisibleX || card.x)
-                : laneCenterX(run, card.laneIndex);
-            card.entryStartX = isBubbleGame
-                ? clamp(
-                    Number(card.entryVisibleX || card.entryStartX || card.x),
-                    getBubbleMovementBounds(run, getBubbleRadius(card)).minX,
-                    getBubbleMovementBounds(run, getBubbleRadius(card)).maxX
-                )
-                : card.entryVisibleX;
+            if (!isBubbleGame) {
+                card.entryVisibleX = laneCenterX(run, card.laneIndex);
+            }
+            card.entryStartX = card.entryVisibleX;
             card.entryStartY = isBubbleGame
                 ? entryVisibleY + hiddenDistance
                 : entryVisibleY - hiddenDistance;
@@ -5555,14 +6324,18 @@
                 card.x = card.entryStartX;
             }
             card.y = card.entryStartY;
-            card.speed = Math.min(variedCardSpeed, maxSafeSpeed);
+            card.speed = isBubbleGame
+                ? (getBubbleTravelDistance(run, card) * 1000) / bubbleTravelTimeMs
+                : Math.min(variedCardSpeed, maxSafeSpeed);
         });
         const replayTiming = getPromptAutoReplayTiming(ctx, run, promptDurationMs, targetCard);
 
+        run.useSameCategoryDistractorsNext = candidate.distractorMode !== 'same-category';
         run.promptIdCounter = candidate.promptId;
         run.prompt = {
             target: candidate.target,
             promptId: candidate.promptId,
+            waitingForAudio: true,
             audioUrl: candidate.audioUrl,
             recordingType: candidate.recordingType,
             distractorMode: String(candidate.distractorMode || 'mixed'),
@@ -5582,14 +6355,19 @@
             activityFinalized: false,
             resolved: false
         };
-        run.cards = run.cards.concat(candidate.cards);
+        if (isBubbleGame) {
+            run.prompt.bubbleRoundTimeMs = bubbleRoundTimeMs;
+            run.prompt.bubbleTravelTimeMs = bubbleTravelTimeMs;
+            run.prompt.bubbleTimeRemainingMs = bubbleRoundTimeMs;
+        }
+        // Keep exit animations during the transition, then show only the new bubble choices.
+        run.cards = isBubbleGame ? candidate.cards : run.cards.concat(candidate.cards);
         if (isBubbleGame) {
             refreshBubblePromptCardPositions(run, promptStartedAt);
         }
         playPromptAudio(ctx, {
             allowAutoReplay: true
         });
-        queueNextPreparedPrompt(ctx, run);
         return true;
     }
 
@@ -5621,7 +6399,11 @@
         }
 
         run.awaitingPrompt = true;
+        run.readyWhenVisible = false;
         removeResolvedObjects(run, currentTimestamp());
+        if (run.bubbleCycle && run.bubbleBatchLaunch && !run.paused) {
+            showOverlay(ctx, String(gameText(ctx, 'gamesPreparingRun')), '', { mode: 'loading', primaryLabel: '' });
+        }
         const preparedPromptPromise = run.nextPreparedPrompt
             ? Promise.resolve(run.nextPreparedPrompt)
             : (run.nextPromptPromise || preparePromptCandidate(ctx, run));
@@ -5631,36 +6413,37 @@
                 return;
             }
 
-            const applyCandidate = function () {
-                if (!ctx.run || ctx.run !== run || run.ended) {
-                    return;
-                }
-
+            const hidden = ctx.pageHidden || root.document?.visibilityState === 'hidden';
+            if (run.paused || (candidate && hidden)) {
+                run.nextPreparedPrompt = candidate;
                 run.awaitingPrompt = false;
-                run.nextPreparedPrompt = null;
-
-                if (applyPreparedPrompt(ctx, run, candidate)) {
-                    hideOverlay(ctx);
-                    return;
-                }
-
-                endRun(ctx);
-            };
-
-            if (!run.prompt && run.promptsResolved <= 0 && !isBubblePopRun(ctx, run)) {
-                applyInitialPromptWhenReady(ctx, run, applyCandidate);
+                run.readyWhenVisible = !run.paused;
                 return;
             }
-
-            applyCandidate();
+            run.awaitingPrompt = false;
+            run.nextPreparedPrompt = null;
+            if (!applyPreparedPrompt(ctx, run, candidate)) showPromptFailure(ctx, run);
         }).catch(function () {
             if (!ctx.run || ctx.run !== run) {
                 return;
             }
             run.awaitingPrompt = false;
             run.nextPreparedPrompt = null;
-            endRun(ctx);
+            if (!run.paused) showPromptFailure(ctx, run);
         });
+    }
+
+    function showPromptFailure(ctx, run) {
+        if (ctx.run !== run || run.ended) return;
+        if (!run.bubbleCycle) {
+            if (!run.prompt) showLaunchError(ctx, run.slug);
+            else endRun(ctx);
+            return;
+        }
+        showOverlay(ctx, String(gameText(ctx, 'gamesLoadError')), '', {
+            mode: 'bubble-batch-error', primaryLabel: String(gameText(ctx, 'gamesRetry'))
+        });
+        ctx.$overlayPrimary.trigger('focus');
     }
 
     function currentTimestamp() {
@@ -5681,7 +6464,7 @@
 
     function markRunActivity(ctx) {
         const run = ctx && ctx.run;
-        if (!run || run.paused || run.ended || !run.prompt || run.prompt.resolved) {
+        if (!run || run.paused || run.ended || !run.prompt || run.prompt.resolved || run.prompt.waitingForAudio) {
             return false;
         }
 
@@ -5721,7 +6504,7 @@
         }
 
         const inactiveRounds = finalizePromptActivity(run);
-        if (inactiveRounds < INACTIVITY_ROUND_PAUSE_LIMIT) {
+        if (run.endless || inactiveRounds < INACTIVITY_ROUND_PAUSE_LIMIT) {
             return false;
         }
 
@@ -5774,7 +6557,7 @@
         }
         run.bullets.push({
             x: run.shipX,
-            y: run.metrics.shipY - (run.metrics.shipHeight * 0.8),
+            y: run.metrics.shotOriginY,
             radius: 3,
             speed: run.metrics.bulletSpeed
         });
@@ -5784,11 +6567,15 @@
         const resolvedCount = Math.max(0, toInt(promptsResolved));
         const rampTurns = Math.max(1, toInt(run && run.speedRampTurns) || 10);
         const resolvedBeyondRamp = Math.max(0, resolvedCount - rampTurns);
-        return clamp(
+        const isShooter = normalizeGameSlug(run && run.slug) === DEFAULT_GAME_SLUG;
+        const speed = clamp(
             86 + (Math.floor(resolvedBeyondRamp / 3) * 10),
             86,
-            run.width < 480 ? 148 : 178
+            !isShooter && run.width < 480 ? 148 : 178
         );
+        return isShooter
+            ? (run.metrics.shotOriginY / SPACE_SHOOTER_FALL_SECONDS) * (speed / 86)
+            : speed;
     }
 
     function getRunCardSpeed(run) {
@@ -5815,15 +6602,23 @@
         return true;
     }
 
+    function setBubbleReleaseOrigin(card) {
+        // Release can happen while bubbles are still entering the board.
+        card.bubbleBaseX = card.x;
+        card.bubbleBaseY = card.y;
+        card.entryRevealMs = 0;
+    }
+
     function releaseResolvedPromptCards(run, targetCard) {
         const targetPromptId = toInt(targetCard && targetCard.promptId);
         run.cards.forEach(function (entry) {
-            if (!entry || entry === targetCard || entry.exploding || toInt(entry.promptId) !== targetPromptId) {
+            if (!entry || entry === targetCard || entry.exploding || entry.resolvedFalling || toInt(entry.promptId) !== targetPromptId) {
                 return;
             }
             entry.resolvedFalling = true;
             entry.speed = Math.max(entry.speed * 3.3, run.cardSpeed * 3.6);
             if (normalizeGameSlug(run && run.slug) === BUBBLE_POP_GAME_SLUG) {
+                setBubbleReleaseOrigin(entry);
                 entry.releaseDriftX = (Math.random() < 0.5 ? -1 : 1) * randomBetween(18, 44);
             }
         });
@@ -5838,7 +6633,7 @@
         const originX = Number(sourceX) || 0;
         const originY = Number(sourceY) || 0;
         run.cards.forEach(function (entry) {
-            if (!entry || entry.exploding || !entry.resolvedFalling || toInt(entry.promptId) !== targetPromptId) {
+            if (!entry || entry.exploding || !entry.resolvedFalling || Number.isFinite(entry.releaseDriftY) || toInt(entry.promptId) !== targetPromptId) {
                 return;
             }
 
@@ -5858,21 +6653,48 @@
         });
     }
 
-    function releaseTimedOutPromptCards(run) {
-        const promptId = activePromptId(run);
-        if (!run || promptId <= 0) {
-            return;
-        }
+    function showBubbleBonusLife(ctx, run, card) {
+        const stage = ctx.$stage.get(0);
+        const canvas = ctx.canvas?.getBoundingClientRect();
+        if (!stage?.animate || !canvas?.width || !canvas.height) return Promise.resolve();
 
-        run.cards.forEach(function (entry) {
-            if (!entry || entry.exploding || toInt(entry.promptId) !== promptId) {
-                return;
-            }
-            entry.resolvedFalling = true;
-            entry.speed = Math.max((Number(entry.speed) || 0) * 1.28, run.cardSpeed * 1.18);
-            if (normalizeGameSlug(run && run.slug) === BUBBLE_POP_GAME_SLUG) {
-                entry.releaseDriftX = (Math.random() < 0.5 ? -1 : 1) * randomBetween(14, 34);
-            }
+        const bounds = stage.getBoundingClientRect();
+        const lives = ctx.$lives.get(0);
+        const icon = lives?.closest('.ll-wordset-game-stage__stat')?.querySelector('.ll-wordset-game-stage__stat-icon') || lives;
+        const target = icon?.getBoundingClientRect();
+        const counterVisible = target?.width > 0 && target?.height > 0;
+        const reduceMotion = root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const bubbleX = canvas.left + card.x * canvas.width / run.width;
+        const bubbleY = canvas.top + card.y * canvas.height / run.height;
+        const toX = counterVisible ? target.left + target.width / 2 : bubbleX;
+        const toY = counterVisible ? target.top + target.height / 2 : Math.max(bounds.top + 24, bubbleY - 56);
+        const fromX = reduceMotion ? toX : bubbleX;
+        const fromY = reduceMotion ? toY : bubbleY;
+        const dx = toX - fromX;
+        const dy = toY - fromY;
+
+        const heart = stage.ownerDocument.createElement('span');
+        heart.className = 'll-wordset-game-stage__bonus-life';
+        heart.dataset.llWordsetBonusLife = '';
+        heart.setAttribute('aria-hidden', 'true');
+        heart.style.left = (fromX - bounds.left - stage.clientLeft) + 'px';
+        heart.style.top = (fromY - bounds.top - stage.clientTop) + 'px';
+        stage.append(heart);
+
+        const move = (x, y, scale) => 'translate(-50%, -50%) translate(' + x + 'px, ' + y + 'px) scale(' + scale + ')';
+        const frames = reduceMotion ? [{ opacity: 0.45 }, { opacity: 1 }, { opacity: 0 }] : [
+            { transform: move(0, 0, 0.85), opacity: 1, easing: 'ease-out' },
+            { transform: move(dx * 0.35, dy * 0.6, 1.1), offset: 0.47, easing: 'ease-in' },
+            { transform: move(dx, dy, 0.64), offset: 0.78 },
+            { transform: move(dx, dy, 0.85), opacity: 1, offset: 0.9 },
+            { transform: move(dx, dy, 0.68), opacity: 0 }
+        ];
+        run.bonusLifeEffect?.cancel();
+        const effect = heart.animate(frames, { duration: reduceMotion ? 420 : 760, fill: 'both' });
+        run.bonusLifeEffect = effect;
+        return effect.finished.catch(function () { /* Cancelled by a pause or game exit. */ }).finally(function () {
+            heart.remove();
+            if (run.bonusLifeEffect === effect) run.bonusLifeEffect = null;
         });
     }
 
@@ -5883,12 +6705,21 @@
         }
         const gameConfig = getGameConfig(ctx, run);
         const isBubbleGame = isBubblePopRun(ctx, run);
-        const feedbackPlayback = playFeedbackSound(ctx, 'correct');
+        let feedbackPlayback = playFeedbackSound(ctx, 'correct');
 
         queueExposureOnce(ctx, run.prompt);
         queueOutcome(ctx, run.prompt, true, !!run.prompt.hadWrongBefore, { event_source: getRunEventSource(run) });
 
         run.coins += Math.max(1, toInt(gameConfig && gameConfig.correctCoinReward) || 1);
+        let bonusLife = false;
+        if (isBubbleGame) {
+            run.correctAnswers += 1;
+            const beyondFirstBonus = run.correctAnswers - BUBBLE_POP_FIRST_BONUS_LIFE;
+            if (beyondFirstBonus >= 0 && beyondFirstBonus % BUBBLE_POP_BONUS_LIFE_INTERVAL === 0) {
+                run.lives += 1;
+                bonusLife = true;
+            }
+        }
         updateHud(ctx);
         card.exploding = true;
         card.explosionStyle = isBubbleGame ? 'bubble-correct' : 'correct';
@@ -5910,6 +6741,17 @@
         if (isBubbleGame) {
             applyBubbleBlastImpulse(run, card.x, card.y, getBubbleRadius(card), card);
             boostBubbleResolvedPromptExit(run, card.promptId, card.x, card.y);
+        }
+        if (bonusLife) {
+            feedbackPlayback = Promise.all([
+                showBubbleBonusLife(ctx, run, card),
+                playQueuedAudioSources(ctx, gameConfig.bonusLifeAudioSources, {
+                    cacheKey: 'bubble-pop-bonus-life',
+                    volume: 0.26,
+                    skipPreload: true,
+                    waitForPlaybackEnd: true
+                })
+            ]);
         }
         feedbackPlayback.finally(function () {
             if (!ctx.run || ctx.run !== run || run.ended) {
@@ -5941,42 +6783,29 @@
         run.prompt.wrongCount += 1;
         run.prompt.wrongHitRecoveryUntil = now + getWrongHitRecoveryMs(ctx);
 
-        applyPromptLifePenalty(run, Math.max(1, toInt(gameConfig && gameConfig.wrongHitLifePenalty) || 1));
+        if (!run.endless) {
+            applyPromptLifePenalty(run, Math.max(1, toInt(gameConfig && gameConfig.wrongHitLifePenalty) || 1));
+        }
         run.coins = Math.max(0, run.coins - Math.max(0, toInt(gameConfig && gameConfig.wrongHitCoinPenalty)));
         run.bullets.length = 0;
         run.lastFireAt = now;
         setControlState(ctx, 'fire', false);
         updateHud(ctx);
 
-        card.exploding = true;
-        card.explosionStyle = isBubbleGame ? 'bubble-wrong' : 'dramatic';
-        card.explosionDuration = isBubbleGame ? 520 : 420;
-        card.removeAt = now + card.explosionDuration;
         if (isBubbleGame) {
-            spawnExplosion(run, {
-                x: card.x,
-                y: card.y,
-                radius: Math.max(card.width, card.height) * 1.52,
-                primaryColor: 'rgba(255, 134, 105, 0.98)',
-                secondaryColor: 'rgba(255, 241, 236, 0.88)',
-                duration: 560,
-                style: 'bubble-ray-burst',
-                rayCount: 18,
-                spin: 0.16
-            });
-            spawnExplosion(run, {
-                x: card.x,
-                y: card.y,
-                radius: Math.max(card.width, card.height) * 1.9,
-                primaryColor: 'rgba(255, 173, 153, 0.62)',
-                secondaryColor: 'rgba(255, 255, 255, 0.54)',
-                duration: 420,
-                style: 'bubble-ray-burst',
-                rayCount: 10,
-                spin: -0.12
-            });
-            applyBubbleBlastImpulse(run, card.x, card.y, Math.max(card.width, card.height) * 0.92, card);
+            const exitSpeed = Math.max(760, (card.y + getBubbleRadius(card)) / 0.36);
+            setBubbleReleaseOrigin(card);
+            card.resolvedFalling = true;
+            card.releaseMaxSpeed = exitSpeed;
+            card.releaseDriftX = 0;
+            card.releaseDriftY = -exitSpeed;
+            card.bubbleImpulseVelocityX = 0;
+            card.bubbleImpulseVelocityY = 0;
         } else {
+            card.exploding = true;
+            card.explosionStyle = 'dramatic';
+            card.explosionDuration = 420;
+            card.removeAt = now + card.explosionDuration;
             spawnExplosion(run, {
                 x: card.x,
                 y: card.y,
@@ -6022,7 +6851,7 @@
             return;
         }
 
-        root.setTimeout(function () {
+        const replayPrompt = function () {
             if (!ctx.run || ctx.run !== run || run.paused || run.ended || !run.prompt || run.prompt.resolved) {
                 return;
             }
@@ -6031,9 +6860,14 @@
             }
             playPromptAudio(ctx, {
                 allowAutoReplay: true,
-                ignoreFeedbackQueue: true
+                ignoreFeedbackQueue: !isBubbleGame
             });
-        }, 72);
+        };
+        if (isBubbleGame) {
+            feedbackPlayback.then(replayPrompt);
+        } else {
+            root.setTimeout(replayPrompt, 72);
+        }
     }
 
     function handlePromptTimeout(ctx) {
@@ -6045,7 +6879,8 @@
         pausePromptAudio(ctx);
         const untouchedTimeout = !run.prompt.hadWrongBefore;
 
-        if (untouchedTimeout) {
+        // Endless play can continue while unattended. Save practice only for deliberate answers.
+        if (untouchedTimeout && !run.endless) {
             queueExposureOnce(ctx, run.prompt);
             queueOutcome(ctx, run.prompt, false, false, {
                 event_source: getRunEventSource(run),
@@ -6053,16 +6888,12 @@
             });
         }
 
-        run.coins = Math.max(0, run.coins - Math.max(0, toInt(gameConfig && gameConfig.timeoutCoinPenalty) || 1));
+        if (!run.endless) {
+            run.coins = Math.max(0, run.coins - Math.max(0, toInt(gameConfig && gameConfig.timeoutCoinPenalty) || 1));
+        }
         updateHud(ctx);
         markPromptResolved(run);
-        if (isBubblePopRun(ctx, run)) {
-            releaseTimedOutPromptCards(run);
-        } else {
-            run.cards = run.cards.filter(function (card) {
-                return !isActivePromptCard(run, card);
-            });
-        }
+        run.cards = run.cards.filter(card => !isActivePromptCard(run, card));
         if (run.lives <= 0) {
             run.ended = true;
             root.setTimeout(function () {
@@ -6073,7 +6904,7 @@
         if (maybePauseForInactivity(ctx)) {
             return;
         }
-        schedulePrompt(ctx, 220);
+        schedulePrompt(ctx, PROMPT_TIMEOUT_TRANSITION_MS);
     }
 
     function findTargetCard(run) {
@@ -6096,11 +6927,8 @@
         }
 
         const originalEvent = event && event.originalEvent ? event.originalEvent : event;
-        const touch = originalEvent && originalEvent.touches && originalEvent.touches.length
-            ? originalEvent.touches[0]
-            : (originalEvent && originalEvent.changedTouches && originalEvent.changedTouches.length
-                ? originalEvent.changedTouches[0]
-                : originalEvent);
+        // A finger already resting on the tablet can be first in touches.
+        const touch = originalEvent?.changedTouches?.[0] || originalEvent?.touches?.[0] || originalEvent;
         if (!touch) {
             return null;
         }
@@ -6157,15 +6985,31 @@
 
     function handleCanvasPress(ctx, event) {
         const run = ctx.run;
-        if (!run || run.paused || !isBubblePopRun(ctx, run)) {
-            return false;
+        if (!run || run.paused || run.ended || run.prompt?.waitingForAudio || !isBubblePopRun(ctx, run)) {
+            return;
         }
 
+        event.preventDefault();
+        if (shouldIgnoreSyntheticMouseFromTouch(ctx, event, 'canvas')) {
+            return;
+        }
         const point = getCanvasPoint(ctx, event);
         if (!point) {
-            return false;
+            return;
         }
 
+        // A tablet can deliver pointerdown, touchstart and click for one tap.
+        // Match only follow-up events so two fast presses still count separately.
+        const last = run.lastCanvasPress;
+        const now = currentTimestamp();
+        const followUp = last && ((event.type === 'touchstart' && last.type === 'pointerdown')
+            || (event.type === 'click' && last.type !== 'click'));
+        if (followUp && now - last.time < 750 && Math.hypot(point.x - last.x, point.y - last.y) < 12) {
+            last.type = event.type;
+            return;
+        }
+        run.lastCanvasPress = { type: event.type, time: now, x: point.x, y: point.y };
+        markRunActivity(ctx);
         if (run.prompt && !run.prompt.resolved) {
             const card = findBubbleCardAtPoint(run, point);
             if (card) {
@@ -6174,8 +7018,7 @@
                 } else {
                     handleWrongHit(ctx, card);
                 }
-                markRunActivity(ctx);
-                return true;
+                return;
             }
         }
 
@@ -6183,11 +7026,84 @@
         if (decorativeBubble) {
             popDecorativeBubble(run, decorativeBubble);
             playDecorativeBubblePopSound(ctx);
-            markRunActivity(ctx);
-            return true;
+        }
+    }
+
+    function shouldKeepSpeakingStackScreenAwake(ctx) {
+        const run = ctx.run;
+        return isSpeakingStackRun(ctx, run) && !run.paused && !run.ended && !ctx.pageHidden
+            && root.document?.visibilityState === 'visible';
+    }
+
+    async function releaseSpeakingStackWakeLock(sentinel) {
+        if (sentinel && !sentinel.released) {
+            try {
+                await sentinel.release();
+            } catch (_) {
+                // The browser also releases this lock when the document becomes inactive.
+            }
+        }
+    }
+
+    function clearSpeakingStackWakeLock(ctx) {
+        const sentinel = ctx.speakingStackWakeLock;
+        ctx.speakingStackWakeLock = null;
+        ctx.speakingStackWakeLockRequest = null;
+        releaseSpeakingStackWakeLock(sentinel);
+    }
+
+    async function syncSpeakingStackWakeLock(ctx) {
+        if (!shouldKeepSpeakingStackScreenAwake(ctx)) {
+            clearSpeakingStackWakeLock(ctx);
+            return;
         }
 
-        return false;
+        const wakeLock = root.navigator?.wakeLock;
+        if (typeof wakeLock?.request !== 'function' || ctx.speakingStackWakeLockRequest
+            || (ctx.speakingStackWakeLock && !ctx.speakingStackWakeLock.released)) {
+            return;
+        }
+
+        const request = {};
+        ctx.speakingStackWakeLockRequest = request;
+        try {
+            const sentinel = await wakeLock.request('screen');
+            if (ctx.speakingStackWakeLockRequest === request && shouldKeepSpeakingStackScreenAwake(ctx)) {
+                ctx.speakingStackWakeLock = sentinel;
+            } else {
+                releaseSpeakingStackWakeLock(sentinel);
+            }
+        } catch (_) {
+            // Wake-lock availability depends on the browser and device.
+        } finally {
+            if (ctx.speakingStackWakeLockRequest === request) {
+                ctx.speakingStackWakeLockRequest = null;
+            }
+        }
+    }
+
+    function celebrateGameWin(ctx) {
+        if (root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            return;
+        }
+
+        const confetti = root.document.createElement('div');
+        confetti.className = 'll-wordset-game-stage__confetti';
+        confetti.setAttribute('data-ll-wordset-game-confetti', '');
+        confetti.setAttribute('aria-hidden', 'true');
+        const colors = ['#facc15', '#fb7185', '#5eead4', '#60a5fa', '#a78bfa'];
+        const pieceCount = 24;
+        for (let index = 0; index < pieceCount; index++) {
+            const piece = root.document.createElement('span');
+            piece.style.left = ((index + 0.5) * 100 / pieceCount) + '%';
+            piece.style.backgroundColor = colors[index % colors.length];
+            piece.style.animationDelay = (index % 7 * 35) + 'ms';
+            piece.style.setProperty('--ll-confetti-drift', Math.round(randomBetween(-70, 70)) + 'px');
+            piece.style.setProperty('--ll-confetti-turn', Math.round(randomBetween(-640, 640)) + 'deg');
+            confetti.appendChild(piece);
+        }
+        ctx.$overlay.get(0).appendChild(confetti);
+        root.setTimeout(function () { confetti.remove(); }, 1900);
     }
 
     function finishSpeakingStackRun(ctx, reason) {
@@ -6197,6 +7113,8 @@
         }
 
         run.ended = true;
+        clearSpeakingStackWakeLock(ctx);
+        updateSpeakingStackBlastControl(ctx, run);
         teardownSpeaking(ctx);
         flushProgress(ctx);
         pausePromptAudio(ctx);
@@ -6236,15 +7154,28 @@
                 mode: 'game-over',
                 primaryLabel: String(isWin
                     ? (gameText(ctx, 'gamesNewGame'))
-                    : (gameText(ctx, 'gamesReplayRun'))),
-                secondaryLabel: String(gameText(ctx, 'gamesBackToCatalog'))
+                    : (gameText(ctx, 'gamesReplayRun')))
             }
         );
+        if (isWin) {
+            celebrateGameWin(ctx);
+        }
     }
 
     function stepSpeakingStackRun(ctx, now, dtMs) {
         const run = ctx.run;
         if (!run || run.ended) {
+            return;
+        }
+        if (run.blastTargeting || run.blastPlayback) {
+            removeResolvedObjects(run, now);
+            return;
+        }
+        if (canAutoBlastSpeakingStack(run)) {
+            removeResolvedObjects(run, now);
+            if (!hasSpeakingStackAttemptInProgress(ctx) && !run.cards.some(card => card.exploding)) {
+                autoBlastSpeakingStackCard(ctx, run, now);
+            }
             return;
         }
 
@@ -6284,8 +7215,18 @@
             remainingMs -= 40;
         }
 
-        if (run.allWordsQueued && !getSpeakingStackActiveCards(run).length && !run.cards.some(function (card) { return !!(card && card.exploding); })) {
+        if (run.visibleTargetSince === null && getVisibleSpeakingStackCards(run).length) {
+            run.visibleTargetSince = now;
+        }
+        if (isSpeakingStackCleared(run)
+            && !hasSpeakingStackAttemptInProgress(ctx)
+            && !run.cards.some(function (card) { return !!(card && card.exploding); })) {
             finishSpeakingStackRun(ctx, 'win');
+            removeResolvedObjects(run, now);
+            return;
+        }
+        // Finish a word already in the microphone or recognition pipeline before applying a loss.
+        if (hasSpeakingStackAttemptInProgress(ctx)) {
             removeResolvedObjects(run, now);
             return;
         }
@@ -6331,29 +7272,28 @@
 
         const dt = Math.min(40, Math.max(0, dtMs || 0)) / 1000;
         if (isBubblePopRun(ctx, run)) {
+            const stepMs = dt * 1000;
+            const clockStepMs = !run.prompt.resolved && !isWrongHitRecoveryActive(run, now)
+                ? Math.min(stepMs, Math.max(0, run.prompt.bubbleTimeRemainingMs))
+                : 0;
+            run.prompt.bubbleTimeRemainingMs -= clockStepMs;
+            const entryElapsedMs = run.prompt.bubbleRoundTimeMs - run.prompt.bubbleTimeRemainingMs;
+            const progress = getBubbleTravelProgress(run);
             run.cards.forEach(function (card) {
                 if (!card || card.exploding) {
                     return;
                 }
 
                 if (!card.resolvedFalling && card.entryRevealMs > 0) {
-                    const elapsedMs = Math.max(0, now - Number(card.entryStartedAt || 0));
-                    if (elapsedMs < card.entryRevealMs) {
-                        const easedProgress = easeOutCubic(elapsedMs / card.entryRevealMs);
-                        setFloatingBodyPosition(run, card, lerp(card.entryStartX, card.entryVisibleX, easedProgress), lerp(card.entryStartY, card.entryVisibleY, easedProgress), {
-                            clampY: false
-                        });
+                    if (entryElapsedMs < card.entryRevealMs) {
+                        updateBubbleEntryPosition(run, card);
                         return;
                     }
 
                     card.entryRevealMs = 0;
-                    card.bubbleBaseX = Number(card.entryVisibleX);
-                    card.bubbleBaseY = Number(card.entryVisibleY);
                     const floatReference = ensureBubbleFloatReference(card, now);
                     card.bubbleFloatReferenceX = floatReference.x;
                     card.bubbleFloatReferenceY = floatReference.y;
-                    card.x = Number(card.entryVisibleX);
-                    card.y = Number(card.entryVisibleY);
                 }
 
                 const impulseDamping = Math.max(0, 1 - (5.2 * dt));
@@ -6377,18 +7317,7 @@
                     return;
                 }
 
-                const bounds = getBubbleMovementBounds(run, getBubbleRadius(card));
-                const activeVelocity = clampVectorMagnitude(
-                    Number(card.bubbleWanderVelocityX) + (Number(card.bubbleImpulseVelocityX) || 0),
-                    -card.speed + (Number(card.bubbleImpulseVelocityY) || 0),
-                    BUBBLE_ACTIVE_MAX_SPEED
-                );
-                card.bubbleBaseY = Number(card.bubbleBaseY || card.entryVisibleY || card.y) + (activeVelocity.y * dt);
-                card.bubbleBaseX = Number(card.bubbleBaseX || card.entryVisibleX || card.x) + (activeVelocity.x * dt);
-                if (card.bubbleBaseX <= bounds.minX || card.bubbleBaseX >= bounds.maxX) {
-                    card.bubbleWanderVelocityX *= -1;
-                    card.bubbleBaseX = clamp(card.bubbleBaseX, bounds.minX, bounds.maxX);
-                }
+                updateBubbleTravelPosition(run, card, progress);
             });
 
             refreshBubblePromptCardPositions(run, now);
@@ -6474,8 +7403,8 @@
             if (!targetCard) {
                 handlePromptTimeout(ctx);
             } else if (
-                (isBubblePopRun(ctx, run) && (targetCard.y + (targetCard.height / 2)) < 0)
-                || (isSpaceShooterRun(ctx, run) && (targetCard.y - (targetCard.height / 2)) > run.height)
+                (isBubblePopRun(ctx, run) && run.prompt.bubbleTimeRemainingMs <= 0)
+                || (isSpaceShooterRun(ctx, run) && (targetCard.y - (targetCard.height / 2)) > run.metrics.shotOriginY)
             ) {
                 handlePromptTimeout(ctx);
             }
@@ -6484,38 +7413,31 @@
         removeResolvedObjects(run, now);
     }
 
-    function runLoop(ctx, timestamp) {
-        const run = ctx.run;
-        if (!run) {
-            return;
-        }
-
-        if (!run.lastFrameAt) {
-            run.lastFrameAt = timestamp;
-        }
-
-        if (run.paused) {
+    function requestRunFrame(ctx, run) {
+        if (run.rafId || run.ended || run.paused || ctx.run !== run) return;
+        run.rafId = root.requestAnimationFrame(function (timestamp) {
+            run.rafId = 0;
+            if (ctx.run !== run || run.ended || run.paused || run.prompt?.waitingForAudio) return;
+            stepRun(ctx, timestamp, timestamp - (run.lastFrameAt || timestamp));
             renderRun(ctx, timestamp);
             run.lastFrameAt = timestamp;
-            run.rafId = root.requestAnimationFrame(function (nextFrameAt) {
-                runLoop(ctx, nextFrameAt);
-            });
-            return;
-        }
-
-        stepRun(ctx, timestamp, timestamp - run.lastFrameAt);
-        renderRun(ctx, timestamp);
-        run.lastFrameAt = timestamp;
-        if (run.ended) {
-            run.rafId = 0;
-            return;
-        }
-        run.rafId = root.requestAnimationFrame(function (nextFrameAt) {
-            runLoop(ctx, nextFrameAt);
+            requestRunFrame(ctx, run);
         });
     }
 
+    function wordsetExitLink(ctx, overlayMode) {
+        const link = ctx.$catalogBackLink.get(0);
+        if (!link?.getAttribute('href')) return null;
+        if (!ctx.levelGame && (overlayMode !== 'game-over' || !link.getAttribute('aria-label'))) return null;
+
+        if (ctx.offlineMode) return link.getAttribute('href') === '#ll-offline-study-view' ? link : null;
+        if (link.origin !== root.location.origin || !['https:', 'http:'].includes(link.protocol)) return null;
+        if (link.pathname === root.location.pathname && link.search === root.location.search) return null;
+        return link;
+    }
+
     function showOverlay(ctx, title, summary, options) {
+        ctx.$overlay.children('[data-ll-wordset-game-confetti]').remove();
         const opts = options || {};
         const summaryText = String(summary || '');
         const primaryLabel = Object.prototype.hasOwnProperty.call(opts, 'primaryLabel')
@@ -6523,20 +7445,32 @@
             : String(gameText(ctx, 'gamesReplayRun'));
         const secondaryLabel = Object.prototype.hasOwnProperty.call(opts, 'secondaryLabel')
             ? String(opts.secondaryLabel || '')
-            : String(gameText(ctx, 'gamesBackToCatalog'));
+            : (ctx.directPictureGame ? ctx.$overlaySecondary.attr('aria-label')
+                : (wordsetExitLink(ctx, opts.mode)?.getAttribute('aria-label') || String(gameText(ctx, 'gamesBackToCatalog'))));
         const isLoadingMode = String(opts.mode || '') === 'loading';
 
         ctx.overlayMode = String(opts.mode || '');
-        ctx.$overlayTitle.text(title);
+        const badgeIcon = isLoadingMode ? '' : ctx.directPictureGame && opts.mode === 'launch-error'
+            ? '<svg viewBox="0 0 24 24" class="ll-wordset-game-card__icon-svg" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 3 2 21h20L12 3Zm0 6v5m0 3v1"/></svg>'
+            : getCatalogCardIconMarkup(getCurrentGameSlug(ctx), ctx.catalogIcons);
+        ctx.$overlay.find('[data-ll-wordset-game-overlay-icon]').html(badgeIcon).prop('hidden', !badgeIcon);
+        ctx.$overlayTitle.text(title).prop('hidden', isLoadingMode);
         ctx.$overlaySummary.text(summaryText).prop('hidden', summaryText === '');
         if (ctx.$overlayPrimary && ctx.$overlayPrimary.length) {
-            ctx.$overlayPrimary.text(primaryLabel).prop('hidden', primaryLabel === '');
+            ctx.$overlayPrimary.children('.ll-wordset-game-stage__enable-audio').remove();
+            if (ctx.pictorialDirectGame) ctx.$overlayPrimary.attr('aria-label', primaryLabel);
+            else ctx.$overlayPrimary.text(primaryLabel);
+            if (opts.enableAudio) {
+                ctx.$overlayPrimary.prepend('<svg class="ll-wordset-game-stage__enable-audio" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path fill="currentColor" d="M3 9h4l5-4v14l-5-4H3Z"/><path d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg>');
+            }
+            ctx.$overlayPrimary.prop('hidden', primaryLabel === '');
         }
         if (ctx.$overlaySecondary && ctx.$overlaySecondary.length) {
-            ctx.$overlaySecondary.text(secondaryLabel).prop('hidden', secondaryLabel === '');
+            if (!ctx.pictorialDirectGame) ctx.$overlaySecondary.text(secondaryLabel);
+            ctx.$overlaySecondary.prop('hidden', secondaryLabel === '');
         }
         if (ctx.$overlayCard && ctx.$overlayCard.length) {
-            ctx.$overlayCard.prop('hidden', isLoadingMode);
+            ctx.$overlayCard.prop('hidden', isLoadingMode && secondaryLabel === '');
         }
         if (ctx.$overlayLoading && ctx.$overlayLoading.length) {
             ctx.$overlayLoading.prop('hidden', !isLoadingMode);
@@ -6548,9 +7482,20 @@
             .attr('data-ll-wordset-game-overlay-mode', ctx.overlayMode || '')
             .attr('aria-busy', isLoadingMode ? 'true' : 'false')
             .prop('hidden', false);
+        if (!ctx.overlayBackground) {
+            ctx.overlayBackground = isolateGameLayer(ctx.$overlay.get(0), ctx.$stage.get(0));
+        }
+        if (!isLoadingMode && isRunModalVisible(ctx)) {
+            ctx.$overlayPrimary.trigger('focus');
+        }
     }
 
     function hideOverlay(ctx) {
+        const moveFocus = ctx.directPictureGame && ctx.$overlay.get(0)?.contains(root.document.activeElement);
+        ctx.$overlay.children('[data-ll-wordset-game-confetti]').remove();
+        const returnFocus = ctx.run && ctx.$runModalDialog.length && ctx.$overlay.has(root.document.activeElement).length;
+        restoreGameLayer(ctx.overlayBackground);
+        ctx.overlayBackground = null;
         ctx.overlayMode = '';
         if (ctx.$overlayCard && ctx.$overlayCard.length) {
             ctx.$overlayCard.prop('hidden', false);
@@ -6568,32 +7513,10 @@
             .attr('data-ll-wordset-game-overlay-mode', '')
             .removeAttr('aria-busy')
             .prop('hidden', true);
-    }
-
-    function applyInitialPromptWhenReady(ctx, run, onReady) {
-        if (!ctx || !run || !ctx.run || ctx.run !== run) {
-            return;
+        if (moveFocus) ctx.$stage.find('.ll-wordset-game-stage__hud [data-ll-wordset-game-run-dismiss]').trigger('focus');
+        else if (returnFocus) {
+            ctx.$runModalDialog.get(0).focus({ preventScroll: true });
         }
-
-        if (run.loadingHideTimer) {
-            root.clearTimeout(run.loadingHideTimer);
-            run.loadingHideTimer = 0;
-        }
-
-        const shownAt = Number(run.loadingShownAt) || 0;
-        const remainingMs = Math.max(0, INITIAL_LOADING_OVERLAY_MIN_MS - Math.max(0, currentTimestamp() - shownAt));
-        if (remainingMs <= 0) {
-            onReady();
-            return;
-        }
-
-        run.loadingHideTimer = root.setTimeout(function () {
-            run.loadingHideTimer = 0;
-            if (!ctx.run || ctx.run !== run || run.ended) {
-                return;
-            }
-            onReady();
-        }, remainingMs);
     }
 
     function pauseRun(ctx, options) {
@@ -6604,6 +7527,7 @@
         }
 
         run.paused = true;
+        run.bonusLifeEffect?.cancel();
         clearPromptTimer(run, opts.preservePromptTimer !== false);
         pausePromptAudio(ctx);
         stopLineupCardAudio(ctx);
@@ -6616,8 +7540,12 @@
         }
         run.pauseReason = String(opts.reason || 'manual');
         if (isSpeakingStackRun(ctx, run)) {
+            clearSpeakingStackWakeLock(ctx);
+            run.blastTargeting = false;
+            run.blastPlayback = null;
+            updateSpeakingStackBlastControl(ctx, run);
             teardownSpeaking(ctx);
-            setSpeakingStatus(ctx, String(gameText(ctx, 'gamesPaused')));
+            setSpeakingStatus(ctx, String(gameText(ctx, 'gamesPaused')), { state: 'paused' });
         }
         updatePauseUi(ctx);
         showOverlay(
@@ -6630,8 +7558,10 @@
                 : '',
             {
                 mode: 'paused',
-                primaryLabel: String(gameText(ctx, 'gamesResumeRun')),
-                secondaryLabel: String(gameText(ctx, 'gamesBackToCatalog'))
+                enableAudio: run.pauseReason === PAUSE_REASON_AUDIO,
+                primaryLabel: run.pauseReason === PAUSE_REASON_AUDIO
+                    ? gameText(ctx, 'gamesReplayAudio') || gameText(ctx, 'gamesResumeRun')
+                    : gameText(ctx, 'gamesResumeRun')
             }
         );
     }
@@ -6653,10 +7583,37 @@
         }
         hideOverlay(ctx);
         updatePauseUi(ctx);
+        requestRunFrame(ctx, run);
 
         if (isSpeakingStackRun(ctx, run)) {
-            setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackReady')));
-            queueSpeakingStackCaptureRestart(ctx, 40);
+            syncSpeakingStackWakeLock(ctx);
+            updateSpeakingStackBlastControl(ctx, run);
+            const needsCapture = !isSpeakingStackCleared(run) && !canAutoBlastSpeakingStack(run);
+            if (needsCapture) {
+                speakingState(ctx).audioContext = createSpeakingAudioContext();
+            }
+            if (ctx.feedbackAudio) {
+                // Reset the native player after the microphone session was released.
+                try {
+                    ctx.feedbackAudio.removeAttribute?.('src');
+                    ctx.feedbackAudio.load?.();
+                } catch (_) { /* no-op */ }
+            }
+            if (run.pendingReferenceAudio.size) {
+                const version = ctx.feedbackQueueVersion;
+                setSpeakingStatus(ctx, '', { state: 'playback' });
+                run.pendingReferenceAudio.forEach(function (reference) {
+                    playSpeakingStackReference(ctx, run, reference);
+                });
+                waitForFeedbackQueue(ctx).then(function () {
+                    if (ctx.run === run && !run.paused && !run.ended && ctx.feedbackQueueVersion === version) {
+                        queueSpeakingStackCaptureRestart(ctx, 120);
+                    }
+                });
+            } else if (needsCapture) {
+                setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackReady')));
+                queueSpeakingStackCaptureRestart(ctx, 40);
+            }
             return;
         }
 
@@ -6679,22 +7636,19 @@
 
     function endRun(ctx, reason) {
         const run = ctx.run;
-        if (!run) {
+        if (!run || run.ended) {
             return;
         }
         const isWin = String(reason || '') === 'win';
 
         run.ended = true;
+        run.bonusLifeEffect?.cancel();
         run.awaitingPrompt = false;
         run.nextPreparedPrompt = null;
         run.nextPromptPromise = null;
         if (run.rafId) {
             root.cancelAnimationFrame(run.rafId);
             run.rafId = 0;
-        }
-        if (run.loadingHideTimer) {
-            root.clearTimeout(run.loadingHideTimer);
-            run.loadingHideTimer = 0;
         }
         run.paused = false;
         run.resumeAction = '';
@@ -6729,20 +7683,25 @@
                 mode: 'game-over',
                 primaryLabel: String(isWin
                     ? (gameText(ctx, 'gamesNewGame'))
-                    : (gameText(ctx, 'gamesReplayRun'))),
-                secondaryLabel: String(gameText(ctx, 'gamesBackToCatalog'))
+                    : (gameText(ctx, 'gamesReplayRun')))
             }
         );
+        if (isWin && isBubblePopRun(ctx, run) && root.LLToolsChildFeedback) {
+            root.LLToolsChildFeedback.play('victory');
+            celebrateGameWin(ctx);
+        }
     }
 
     function stopRun(ctx, options) {
         const opts = options || {};
         const run = ctx.run;
+        clearSpeakingStackWakeLock(ctx);
         teardownSpeaking(ctx);
         if (!run) {
             return;
         }
 
+        run.bonusLifeEffect?.cancel();
         if (run.rafId) {
             root.cancelAnimationFrame(run.rafId);
             run.rafId = 0;
@@ -6751,6 +7710,8 @@
         run.awaitingPrompt = false;
         run.nextPreparedPrompt = null;
         run.nextPromptPromise = null;
+        run.bubbleBatchLaunch?.request?.abort();
+        run.bubbleBatchLaunch = null;
         run.resumeAction = '';
         run.pauseReason = '';
         clearPromptTimer(run, false);
@@ -6765,12 +7726,41 @@
         }
         resetLineupStage(ctx);
         ctx.run = null;
+        pruneGamePreloads(ctx);
+        updateSpeakingStackBlastControl(ctx, null);
         updatePauseUi(ctx);
     }
 
     function showCatalog(ctx, options) {
+        if (ctx.returningToWordset) return;
+        const back = wordsetExitLink(ctx, options?.overlayMode);
+        if (back) {
+            if (ctx.offlineMode) {
+                resetGamesSurface(ctx, options);
+                back.click();
+                return;
+            }
+            ctx.returningToWordset = true;
+            clearPendingLaunch(ctx);
+            stopRun(ctx, { flush: false });
+            const leave = function () {
+                resetGamesSurface(ctx, { historyAlreadyHandled: true });
+                ctx.returningToWordset = false;
+                root.location.replace(back.href);
+            };
+            const flushed = flushGameStudy(ctx);
+            if (flushed) Promise.resolve(flushed).then(leave, leave);
+            else leave();
+            return;
+        }
         resetGamesSurface(ctx, options);
         syncCanvasSize(ctx);
+        if (ctx.levelGame) {
+            ctx.levelGame = null;
+            bootstrapCatalog(ctx);
+        } else if (ctx.offlineMode && typeof ctx.offlineBridge?.getCatalog === 'function') {
+            bootstrapCatalog(ctx);
+        }
     }
 
     function selectRoundWords(entry, roundGoal) {
@@ -6780,7 +7770,7 @@
             return words;
         }
 
-        return limitLaunchWords(words, desiredCount);
+        return selectGameWords(entry.slug, toInt(entry.round_word_cap) > 0 ? shuffle(words) : words, desiredCount);
     }
 
     function selectShuffledRoundWords(ctx, gameSlug, entry, roundGoal) {
@@ -6796,22 +7786,17 @@
         const historyKey = normalizeGameSlug(gameSlug || '');
         const previousSignature = String(ctx.runWordOrderHistory[historyKey] || '');
         const fallbackSignature = previousSignature || getOrderedIdSignature(words);
-        let shuffledWords = shuffleAvoidingSignatures(words, fallbackSignature, 18);
-        let shuffledSignature = getOrderedIdSignature(shuffledWords);
-
-        if (shuffledSignature === fallbackSignature) {
-            const baseSignature = getOrderedIdSignature(words);
-            if (baseSignature !== fallbackSignature) {
-                shuffledWords = words.slice();
-                shuffledSignature = baseSignature;
-            } else {
-                const rotatedWords = words.slice(1).concat(words.slice(0, 1));
-                shuffledWords = rotatedWords.length === words.length ? rotatedWords : words.slice();
-                shuffledSignature = getOrderedIdSignature(shuffledWords);
+        const shuffledWords = shuffle(words).sort(byGamePriority);
+        if (getOrderedIdSignature(shuffledWords) === fallbackSignature) {
+            // Avoid repeating the last deal without pushing a goal behind
+            // a lower-ranked prompt. A strict ranking has only one order.
+            const tie = shuffledWords.findIndex((word, i) => i > 0 && word.game_priority === shuffledWords[i - 1].game_priority);
+            if (tie > 0) {
+                [shuffledWords[tie - 1], shuffledWords[tie]] = [shuffledWords[tie], shuffledWords[tie - 1]];
             }
         }
 
-        ctx.runWordOrderHistory[historyKey] = shuffledSignature;
+        ctx.runWordOrderHistory[historyKey] = getOrderedIdSignature(shuffledWords);
         return shuffledWords;
     }
 
@@ -6822,7 +7807,18 @@
             return targets;
         }
 
-        return limitLaunchWords(targets, desiredCount);
+        return selectGameWords(entry.slug, targets, desiredCount);
+    }
+
+    function selectBubbleRoundTargets(ctx, words, roundGoal = 0) {
+        const count = Math.min(roundGoal || words.length, words.length);
+        const recency = new Map(getBubbleCycle(ctx).shown.map((id, index) => [id, index]));
+        const fresh = words.filter(word => !recency.has(word.id));
+        const preferred = shuffle(selectGameWords(BUBBLE_POP_GAME_SLUG, fresh, count)).sort(byGamePriority);
+        if (preferred.length === count) return preferred;
+        const older = words.filter(word => recency.has(word.id))
+            .sort((left, right) => recency.get(right.id) - recency.get(left.id));
+        return preferred.concat(older.slice(0, count - preferred.length));
     }
 
     function selectRoundSequences(entry, roundGoal) {
@@ -7022,7 +8018,7 @@
                 continue;
             }
 
-            if (normalizeMatcherText(currentUnit && currentUnit.text) === normalizeMatcherText(targetUnit && targetUnit.text)) {
+            if (currentUnit.text === targetUnit.text) {
                 matchedCount += 1;
             }
         }
@@ -7167,7 +8163,7 @@
             }
 
             movableCount += 1;
-            if (currentId > 0 && normalizeMatcherText(currentUnit && currentUnit.text) === normalizeMatcherText(targetUnit && targetUnit.text)) {
+            if (currentId > 0 && currentUnit.text === targetUnit?.text) {
                 correctUnitIds[currentId] = true;
                 matchedCount += 1;
             } else if (currentId > 0) {
@@ -7210,20 +8206,21 @@
         return run.lineupPromptState[wordId];
     }
 
-    function getLineupCardText(word) {
+    function getLineupCardText(word, allowIpa) {
         const candidates = [
             word && word.title,
             word && word.label,
             word && word.prompt_label,
             word && word.translation,
             word && word.recording_text,
-            word && word.recording_ipa
+            allowIpa && word && word.recording_ipa
         ];
 
         for (let index = 0; index < candidates.length; index += 1) {
             const candidate = String(candidates[index] || '').trim();
             if (candidate) {
-                return candidate;
+                if (index === 4 && root.LLZazaki) return root.LLZazaki.display(candidate);
+                return index < 3 ? gameWordText(word, candidate) : candidate;
             }
         }
 
@@ -7293,7 +8290,7 @@
                 const isIncorrect = !!(checkState && checkState.incorrectWordIds && checkState.incorrectWordIds[wordId]);
                 const canMoveEarlier = !run.sequenceLocked && index > 0;
                 const canMoveLater = !run.sequenceLocked && index < (words.length - 1);
-                const cardText = getLineupCardText(word);
+                const cardText = getLineupCardText(word, ctx.allowIpa);
                 const hasCardAudio = !!selectLineupCardAudioSource(word).url;
 
                 return '' +
@@ -7528,8 +8525,7 @@
             ]),
             {
                 mode: 'game-over',
-                primaryLabel: String(gameText(ctx, 'gamesNewGame')),
-                secondaryLabel: String(gameText(ctx, 'gamesBackToCatalog'))
+                primaryLabel: String(gameText(ctx, 'gamesNewGame'))
             }
         );
     }
@@ -7708,7 +8704,7 @@
         return String(currentWord.audio || '').trim();
     }
 
-    function queueUnscrambleSolvedWordAdvance(ctx, run, word) {
+    function queueUnscrambleSolvedWordAdvance(ctx, run, word, movement) {
         if (!ctx || !run || !word || run.ended || run.unscrambleCompletionQueued) {
             return;
         }
@@ -7735,9 +8731,10 @@
             });
         }
 
-        Promise.resolve(playback).catch(function () {
+        const settledPlayback = Promise.resolve(playback).catch(function () {
             return false;
-        }).then(function () {
+        });
+        Promise.all([settledPlayback, movement]).then(function () {
             if (!ctx.run || ctx.run !== run || run.ended || !run.sequenceLocked || run.currentWord !== solvedWord) {
                 return;
             }
@@ -7752,7 +8749,7 @@
         });
     }
 
-    function syncUnscrambleStatus(ctx) {
+    function syncUnscrambleStatus(ctx, tilePositions) {
         const run = ctx && ctx.run;
         if (!run || !isUnscrambleRun(ctx, run) || !run.currentWord) {
             return;
@@ -7761,7 +8758,8 @@
         const check = evaluateUnscrambleOrder(run);
         run.lineupCheck = check;
 
-        if (check.totalCount > 0 && check.matchedCount >= check.totalCount) {
+        const solved = check.totalCount > 0 && check.matchedCount >= check.totalCount;
+        if (solved) {
             if (!run.sequenceLocked) {
                 const promptState = getLineupPromptState(run, run.currentWord, UNSCRAMBLE_GAME_SLUG);
                 run.sequenceLocked = true;
@@ -7783,24 +8781,68 @@
                         needed_retry: neededRetry ? 1 : 0
                     });
                 }
-
-                queueUnscrambleSolvedWordAdvance(ctx, run, run.currentWord);
             }
 
             setLineupStatus(ctx, String(gameText(ctx, 'gamesUnscrambleCorrect')), 'correct');
-            renderUnscrambleWord(ctx);
+        } else {
+            setLineupStatus(
+                ctx,
+                formatMessage(
+                    gameText(ctx, 'gamesUnscrambleStatus'),
+                    [Math.max(0, check.matchedCount), Math.max(1, check.totalCount)]
+                ),
+                'progress'
+            );
+        }
+
+        renderUnscrambleWord(ctx);
+        const movement = animateUnscrambleTiles(ctx, tilePositions);
+        if (solved) {
+            queueUnscrambleSolvedWordAdvance(ctx, run, run.currentWord, movement);
+        }
+    }
+
+    function captureUnscrambleTilePositions(ctx) {
+        const cards = ctx.$lineupCards.get(0);
+        if (!cards || typeof cards.animate !== 'function'
+            || (root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+            return null;
+        }
+
+        const positions = new Map();
+        for (const tile of cards.querySelectorAll(UNSCRAMBLE_TILE_SELECTOR)) {
+            positions.set(tile.dataset.unitId, {
+                index: tile.dataset.lineupIndex,
+                rect: tile.getBoundingClientRect()
+            });
+        }
+        return positions;
+    }
+
+    function animateUnscrambleTiles(ctx, positions) {
+        if (!positions) {
             return;
         }
 
-        setLineupStatus(
-            ctx,
-            formatMessage(
-                gameText(ctx, 'gamesUnscrambleStatus'),
-                [Math.max(0, check.matchedCount), Math.max(1, check.totalCount)]
-            ),
-            'progress'
-        );
-        renderUnscrambleWord(ctx);
+        const movements = [];
+        for (const tile of ctx.$lineupCards.get(0).querySelectorAll(UNSCRAMBLE_TILE_SELECTOR)) {
+            const previous = positions.get(tile.dataset.unitId);
+            if (!previous || previous.index === tile.dataset.lineupIndex) {
+                continue;
+            }
+            const current = tile.getBoundingClientRect();
+            const x = previous.rect.left - current.left + (previous.rect.width - current.width) / 2;
+            const y = previous.rect.top - current.top + (previous.rect.height - current.height) / 2;
+            if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5) {
+                continue;
+            }
+            const animation = tile.animate([
+                { transform: 'translate(' + String(x) + 'px, ' + String(y) + 'px)' },
+                { transform: 'none' }
+            ], { id: UNSCRAMBLE_MOVE_ANIMATION_ID, duration: 210, easing: 'ease-out' });
+            movements.push(Promise.resolve(animation.finished).catch(function () { return false; }));
+        }
+        return Promise.all(movements);
     }
 
     function moveUnscrambleTile(ctx, index, direction) {
@@ -7837,10 +8879,12 @@
             return false;
         }
 
+        const tilePositions = captureUnscrambleTilePositions(ctx);
+        teardownUnscrambleDrag(ctx);
         run.currentOrder = reorderedUnits;
         run.currentMoveCount = Math.max(0, toInt(run.currentMoveCount)) + 1;
         run.moveCount = Math.max(0, toInt(run.moveCount)) + 1;
-        syncUnscrambleStatus(ctx);
+        syncUnscrambleStatus(ctx, tilePositions);
         return true;
     }
 
@@ -7886,25 +8930,16 @@
         return null;
     }
 
-    function focusUnscrambleTile(ctx, unitId) {
+    function focusUnscrambleTile(ctx, unitId, preventScroll = false) {
         const targetUnitId = toInt(unitId);
         if (!ctx || !targetUnitId || !ctx.$lineupCards || !ctx.$lineupCards.length) {
             return;
         }
 
-        const focusTile = function () {
-            const $tile = ctx.$lineupCards.find('[data-ll-wordset-unscramble-tile][data-unit-id="' + String(targetUnitId) + '"]').first();
-            if ($tile.length) {
-                $tile.trigger('focus');
-            }
-        };
-
-        if (typeof root.requestAnimationFrame === 'function') {
-            root.requestAnimationFrame(focusTile);
-            return;
+        const tile = ctx.$lineupCards.get(0).querySelector(UNSCRAMBLE_TILE_SELECTOR + '[data-unit-id="' + String(targetUnitId) + '"]');
+        if (tile) {
+            tile.focus({ preventScroll: preventScroll });
         }
-
-        focusTile();
     }
 
     function getUnscrambleKeyboardMoveDirection(direction, event) {
@@ -7956,8 +8991,8 @@
     }
 
     function setUnscrambleDragTarget(ctx, target) {
-        const drag = ctx && ctx.unscrambleDrag;
-        if (!drag) {
+        const drag = ctx.unscrambleDrag;
+        if ((drag.$targetTile ? drag.$targetTile.get(0) : null) === target) {
             return;
         }
 
@@ -7965,8 +9000,7 @@
             drag.$targetTile.removeClass('is-drop-target');
         }
 
-        drag.targetIndex = target ? target.index : drag.sourceIndex;
-        drag.$targetTile = target ? $(target.element) : null;
+        drag.$targetTile = target ? $(target) : null;
 
         if (drag.$targetTile && drag.$targetTile.length) {
             drag.$targetTile.addClass('is-drop-target');
@@ -7974,61 +9008,41 @@
     }
 
     function getUnscrambleDragTarget(ctx, drag, point) {
-        if (!ctx || !drag || !point || !ctx.$lineupCards || !ctx.$lineupCards.length) {
+        if (!point) {
             return null;
         }
 
-        const cardsElement = ctx.$lineupCards.get(0);
-        const tileSelector = '[data-ll-wordset-unscramble-tile]';
-        let targetElement = null;
+        const cards = ctx.$lineupCards.get(0);
+        const board = cards.getBoundingClientRect();
+        if (point.x < board.left || point.x > board.right || point.y < board.top || point.y > board.bottom) {
+            return null;
+        }
 
-        if (root.document && typeof root.document.elementFromPoint === 'function') {
-            const hitTarget = root.document.elementFromPoint(point.x, point.y);
-            if (hitTarget && typeof hitTarget.closest === 'function') {
-                targetElement = hitTarget.closest(tileSelector);
+        // Include the original slot and fixed spaces so these locations cannot select a neighboring tile.
+        const sourceLeft = board.left + drag.sourceSlot.left - cards.scrollLeft;
+        const sourceTop = board.top + drag.sourceSlot.top - cards.scrollTop;
+        const source = {
+            left: sourceLeft, top: sourceTop,
+            right: sourceLeft + drag.sourceSlot.width, bottom: sourceTop + drag.sourceSlot.height
+        };
+        let closest = null;
+        let closestDistanceSquared = 6 ** 2;
+        for (const tile of cards.querySelectorAll('[data-ll-wordset-lineup-card]')) {
+            const rect = tile === drag.tile ? source : tile.getBoundingClientRect();
+            const x = Math.max(0, rect.left - point.x, point.x - rect.right);
+            const y = Math.max(0, rect.top - point.y, point.y - rect.bottom);
+            const distanceSquared = x * x + y * y;
+            if (distanceSquared < closestDistanceSquared) {
+                closest = tile;
+                closestDistanceSquared = distanceSquared;
             }
         }
-
-        if (!targetElement || targetElement === drag.tile) {
-            const candidateTiles = cardsElement.querySelectorAll ? cardsElement.querySelectorAll(tileSelector) : [];
-            let closestDistance = Infinity;
-            Array.prototype.forEach.call(candidateTiles, function (candidate) {
-                if (!candidate || candidate === drag.tile || typeof candidate.getBoundingClientRect !== 'function') {
-                    return;
-                }
-
-                const rect = candidate.getBoundingClientRect();
-                const centerX = rect.left + (rect.width / 2);
-                const centerY = rect.top + (rect.height / 2);
-                const dx = centerX - point.x;
-                const dy = centerY - point.y;
-                const distance = Math.sqrt((dx * dx) + (dy * dy));
-
-                if (distance < closestDistance) {
-                    closestDistance = distance;
-                    targetElement = candidate;
-                }
-            });
-        }
-
-        if (!targetElement || targetElement === drag.tile) {
-            return null;
-        }
-
-        const targetIndex = toInt(targetElement.getAttribute('data-lineup-index')) - 1;
-        if (targetIndex < 0 || targetIndex === drag.sourceIndex) {
-            return null;
-        }
-
-        return {
-            element: targetElement,
-            index: targetIndex
-        };
+        return closest && closest !== drag.tile && closest.matches(UNSCRAMBLE_TILE_SELECTOR) ? closest : null;
     }
 
     function startUnscrambleTileDrag(ctx, event, tileElement) {
         const run = ctx && ctx.run;
-        if (!run || !isUnscrambleRun(ctx, run) || run.ended || run.sequenceLocked || !tileElement) {
+        if (!run || !isUnscrambleRun(ctx, run) || run.ended || run.sequenceLocked || ctx.unscrambleDrag || !tileElement) {
             return;
         }
         if (shouldIgnoreSyntheticMouseFromTouch(ctx, event, 'unscramble-drag')) {
@@ -8047,13 +9061,25 @@
             return;
         }
 
-        if (ctx.unscrambleDrag) {
-            teardownUnscrambleDrag(ctx);
+        const cards = ctx.$lineupCards.get(0);
+        if (typeof cards.getAnimations === 'function') {
+            for (const animation of cards.getAnimations({ subtree: true })) {
+                if (animation.id === UNSCRAMBLE_MOVE_ANIMATION_ID) {
+                    animation.cancel();
+                }
+            }
         }
+        const board = cards.getBoundingClientRect();
+        const rect = tileElement.getBoundingClientRect();
 
         ctx.unscrambleDrag = {
             sourceIndex: sourceIndex,
-            targetIndex: sourceIndex,
+            sourceSlot: {
+                left: rect.left - board.left + cards.scrollLeft,
+                top: rect.top - board.top + cards.scrollTop,
+                width: rect.width,
+                height: rect.height
+            },
             unitId: unitId,
             tile: tileElement,
             $tile: $tile,
@@ -8131,16 +9157,17 @@
             return;
         }
 
-        const sourceIndex = drag.sourceIndex;
-        const targetIndex = drag.targetIndex;
-        const unitId = drag.unitId;
-        const shouldMove = !!drag.hasMoved && targetIndex >= 0 && targetIndex !== sourceIndex;
+        if (!drag.hasMoved || !event || event.type === 'pointercancel' || event.type === 'touchcancel') {
+            teardownUnscrambleDrag(ctx);
+            return;
+        }
 
-        teardownUnscrambleDrag(ctx);
-
-        if (shouldMove && moveUnscrambleTileToIndex(ctx, sourceIndex, targetIndex)) {
+        const target = getUnscrambleDragTarget(ctx, drag, getEventClientPoint(event, drag.touchId));
+        if (target && moveUnscrambleTileToIndex(ctx, drag.sourceIndex, toInt(target.dataset.lineupIndex) - 1)) {
             markRunActivity(ctx);
-            focusUnscrambleTile(ctx, unitId);
+            focusUnscrambleTile(ctx, drag.unitId, true);
+        } else {
+            teardownUnscrambleDrag(ctx);
         }
     }
 
@@ -8236,8 +9263,7 @@
             ]),
             {
                 mode: 'game-over',
-                primaryLabel: String(gameText(ctx, 'gamesNewGame')),
-                secondaryLabel: String(gameText(ctx, 'gamesBackToCatalog'))
+                primaryLabel: String(gameText(ctx, 'gamesNewGame'))
             }
         );
     }
@@ -8301,8 +9327,6 @@
             lives: 1,
             promptsResolved: 0,
             totalRounds: selectedWords.length,
-            loadingShownAt: currentTimestamp(),
-            loadingHideTimer: 0,
             paused: false,
             ended: false,
             rafId: 0
@@ -8312,14 +9336,8 @@
         updatePauseUi(ctx);
         resetLineupStage(ctx);
 
-        const run = ctx.run;
-        applyInitialPromptWhenReady(ctx, run, function () {
-            if (!ctx.run || ctx.run !== run || run.ended) {
-                return;
-            }
-            showUnscrambleWord(ctx, 0);
-            hideOverlay(ctx);
-        });
+        showUnscrambleWord(ctx, 0);
+        hideOverlay(ctx);
     }
 
     function startLineupRun(ctx, entry) {
@@ -8366,8 +9384,6 @@
             totalRounds: selectedSequences.length,
             retryCount: 0,
             perfectSequenceCount: 0,
-            loadingShownAt: currentTimestamp(),
-            loadingHideTimer: 0,
             paused: false,
             ended: false,
             rafId: 0,
@@ -8378,14 +9394,8 @@
         updatePauseUi(ctx);
         resetLineupStage(ctx);
 
-        const run = ctx.run;
-        applyInitialPromptWhenReady(ctx, run, function () {
-            if (!ctx.run || ctx.run !== run || run.ended) {
-                return;
-            }
-            showLineupSequence(ctx, 0);
-            hideOverlay(ctx);
-        });
+        showLineupSequence(ctx, 0);
+        hideOverlay(ctx);
     }
 
     function startRun(ctx, entry) {
@@ -8425,13 +9435,22 @@
         setRunModalOpen(ctx, true);
         activateGameInteractionGuard();
 
-        const selectedTargets = selectRoundTargets(entry, getEntryRoundGoalCount(ctx, entry));
+        const bubble = gameSlug === BUBBLE_POP_GAME_SLUG;
+        const endless = bubble && ctx.preReader;
+        const cycle = hasBubbleCycle(entry);
+        const roundGoal = endless ? 0 : (cycle
+            ? resolveRoundGoalCount(getSelectedRoundOption(ctx), entry.available_word_count)
+            : getEntryRoundGoalCount(ctx, entry));
+        const selectedTargets = cycle ? [] : (bubble ? selectBubbleRoundTargets(ctx, entry.playableTargets, roundGoal)
+            : selectRoundTargets(entry, roundGoal));
 
         ctx.run = {
             slug: gameSlug,
             words: entry.words.slice(),
-            playableTargets: shuffle(selectedTargets.slice()),
-            promptDeck: [],
+            playableTargets: bubble ? selectedTargets : shuffle(selectedTargets),
+            requireCategoryPair: entry.requireCategoryPair === true,
+            promptDeck: bubble ? selectedTargets.slice() : [],
+            bubbleCycle: cycle,
             prompt: null,
             cards: [],
             bullets: [],
@@ -8444,6 +9463,7 @@
             },
             coins: 0,
             lives: gameConfig.lives,
+            correctAnswers: 0,
             promptsResolved: 0,
             lastFireAt: 0,
             lastFrameAt: 0,
@@ -8457,13 +9477,12 @@
             cardCount: gameConfig.cardCount,
             cardSpeed: 86,
             promptIdCounter: 0,
-            totalRounds: selectedTargets.length,
+            totalRounds: cycle ? (roundGoal || entry.available_word_count) : selectedTargets.length,
+            endless,
             promptTimer: 0,
             promptTimerReadyAt: 0,
             promptTimerRemainingMs: 0,
             decorativeBubbleIdCounter: 0,
-            loadingShownAt: currentTimestamp(),
-            loadingHideTimer: 0,
             speedRampTurns: gameConfig.introRampTurns,
             speedRampStartFactor: gameConfig.introRampStartFactor,
             useSameCategoryDistractorsNext: false,
@@ -8479,6 +9498,7 @@
             rafId: 0
         };
 
+        if (cycle) installBubbleCycleBatch(ctx, ctx.run, entry);
         syncCanvasSize(ctx);
         ctx.run.cardSpeed = getRunCardSpeed(ctx.run);
         ctx.run.shipX = ctx.run.width / 2;
@@ -8490,52 +9510,51 @@
         scrollStageIntoView(ctx);
         warmFeedbackAudioSources(ctx, gameSlug);
         startNextPrompt(ctx);
-        ctx.run.rafId = root.requestAnimationFrame(function (timestamp) {
-            runLoop(ctx, timestamp);
-        });
+    }
+
+    function setCatalogEntries(ctx, entries) {
+        ctx.catalogEntries = $.extend({}, entries, ctx.browserSpeakingEntries);
+        ctx.catalogEntry = ctx.catalogEntries[getDefaultCatalogSlug(ctx)] || null;
     }
 
     function bootstrapCatalog(ctx) {
+        const generation = ++ctx.catalogGeneration;
+        const isCurrent = () => api.__ctx === ctx && ctx.catalogGeneration === generation;
+        function failed() {
+            if (isCurrent()) renderAllCatalogCards(ctx, null, false);
+        }
+        function populate(games) {
+            if (!isCurrent()) return;
+            const cards = Object.values(ctx.catalogCards).filter(card => !isBrowserSpeakingGame(ctx, card.slug));
+            Promise.all(cards.map(async function (card) {
+                // Missing optional entries are unavailable. Only the server chooses eligible games.
+                let entry = null;
+                if (games[card.slug]) {
+                    try {
+                        const prepared = buildPreparedEntry(ctx, card.slug, games[card.slug]);
+                        entry = await resolveCatalogEntryAvailability(ctx, card.slug, prepared);
+                    } catch (_) { /* This card can fail without blocking the other games. */ }
+                }
+                if (!isCurrent()) return;
+                if (entry) ctx.catalogEntries[card.slug] = entry;
+                if (card.slug === ctx.defaultCatalogSlug) ctx.catalogEntry = entry;
+                renderCatalogCard(ctx, card.slug, entry, false);
+            })).then(function () {
+                if (isCurrent()) renderSpeakingNotice(ctx, ctx.catalogEntries, false);
+            });
+        }
+        if (ctx.offlineMode && typeof ctx.offlineBridge?.getCatalog === 'function') {
+            ctx.staticCatalog = ctx.offlineBridge.getCatalog();
+        }
+        setCatalogEntries(ctx, {});
         renderAllCatalogCards(ctx, null, true);
         if (ctx.staticCatalog && typeof ctx.staticCatalog === 'object') {
-            const entryPromises = Object.keys(ctx.catalogCards || {}).map(function (slug) {
-                if (
-                    !ctx.staticCatalog[slug]
-                    && [SPEAKING_PRACTICE_GAME_SLUG, SPEAKING_STACK_GAME_SLUG].indexOf(normalizeGameSlug(slug)) !== -1
-                ) {
-                    return Promise.resolve({
-                        slug: slug,
-                        entry: null
-                    });
-                }
-                const prepared = buildPreparedEntry(ctx, slug, ctx.staticCatalog[slug] || {});
-                return resolveCatalogEntryAvailability(ctx, slug, prepared).then(function (resolvedEntry) {
-                    return {
-                        slug: slug,
-                        entry: resolvedEntry
-                    };
-                });
-            });
-
-            Promise.all(entryPromises).then(function (results) {
-                const nextEntries = {};
-                results.forEach(function (item) {
-                    if (!item || !item.entry) {
-                        return;
-                    }
-                    nextEntries[item.slug] = item.entry;
-                });
-                ctx.catalogEntries = nextEntries;
-                ctx.catalogEntry = nextEntries[getDefaultCatalogSlug(ctx)] || null;
-                renderAllCatalogCards(ctx, nextEntries, false);
-            }).catch(function () {
-                renderAllCatalogCards(ctx, null, false);
-            });
+            populate(ctx.staticCatalog);
             return;
         }
 
-        if (!(ctx.isLoggedIn || ctx.offlineMode) || !ctx.ajaxUrl || !ctx.wordsetId || !ctx.bootstrapAction) {
-            renderAllCatalogCards(ctx, null, false);
+        if (!(ctx.isLoggedIn || ctx.publicGamesNonce || ctx.offlineMode) || !ctx.ajaxUrl || !ctx.wordsetId || !ctx.bootstrapAction) {
+            failed();
             return;
         }
 
@@ -8545,56 +9564,25 @@
 
         ctx.bootstrapRequest = postWithDeadline(ctx.ajaxUrl, {
             action: ctx.bootstrapAction,
-            nonce: ctx.nonce,
-            wordset_id: ctx.wordsetId
+            nonce: ctx.nonce || ctx.publicGamesNonce,
+            wordset_id: ctx.wordsetId,
+            ...(ctx.lessonCategoryId != null ? { ll_game_category: ctx.lessonCategoryId } : {}),
+            ...(ctx.browserSpeakingOnly ? { browser_speaking_only: '1' } : {})
         }, ctx.catalogRequestTimeoutMs).done(function (response) {
+            if (!isCurrent()) return;
             const payload = response && response.success && response.data && typeof response.data === 'object'
                 ? response.data
                 : null;
             if (!payload || !payload.games || typeof payload.games !== 'object') {
-                renderAllCatalogCards(ctx, null, false);
+                failed();
                 return;
             }
             if (payload.speaking_hidden_notice && typeof payload.speaking_hidden_notice === 'object') {
                 ctx.speakingHiddenNotice = normalizeSpeakingNotice(payload.speaking_hidden_notice);
             }
 
-            const entryPromises = Object.keys(ctx.catalogCards || {}).map(function (slug) {
-                if (
-                    !payload.games[slug]
-                    && [SPEAKING_PRACTICE_GAME_SLUG, SPEAKING_STACK_GAME_SLUG].indexOf(normalizeGameSlug(slug)) !== -1
-                ) {
-                    return Promise.resolve({
-                        slug: slug,
-                        entry: null
-                    });
-                }
-                const prepared = buildPreparedEntry(ctx, slug, payload.games[slug] || {});
-                return resolveCatalogEntryAvailability(ctx, slug, prepared).then(function (resolvedEntry) {
-                    return {
-                        slug: slug,
-                        entry: resolvedEntry
-                    };
-                });
-            });
-
-            Promise.all(entryPromises).then(function (results) {
-                const nextEntries = {};
-                results.forEach(function (item) {
-                    if (!item || !item.entry) {
-                        return;
-                    }
-                    nextEntries[item.slug] = item.entry;
-                });
-                ctx.catalogEntries = nextEntries;
-                ctx.catalogEntry = nextEntries[getDefaultCatalogSlug(ctx)] || null;
-                renderAllCatalogCards(ctx, nextEntries, false);
-            }).catch(function () {
-                renderAllCatalogCards(ctx, null, false);
-            });
-        }).fail(function () {
-            renderAllCatalogCards(ctx, null, false);
-        });
+            populate(payload.games);
+        }).fail(failed);
     }
 
     function speakingState(ctx) {
@@ -8622,9 +9610,7 @@
             return;
         }
 
-        clearSpeakingTimeout(state, 'attemptAudioRevokeTimer');
-        state.attemptAudioRevokeTimer = root.setTimeout(function () {
-            state.attemptAudioRevokeTimer = 0;
+        root.setTimeout(function () {
             if (state.attemptAudioUrl === url) {
                 return;
             }
@@ -8647,7 +9633,17 @@
         const opts = (options && typeof options === 'object') ? options : {};
         if (isSpeakingStackRun(ctx, run)) {
             if (ctx && ctx.$speakingStackStatus && ctx.$speakingStackStatus.length) {
-                if (opts.icon === 'record') {
+                const visualState = opts.state || 'idle';
+                if (ctx.$speakingStackRecorder.length) {
+                    const label = String(text || '');
+                    ctx.$speakingStackRecorder.attr('data-speaking-stack-recorder-state', visualState);
+                    if (ctx.$speakingStackStatus.text() !== label) {
+                        ctx.$speakingStackStatus.text(label);
+                    }
+                    const message = visualState === 'error' ? label : '';
+                    ctx.$speakingStackRecorderMessage.text(message).prop('hidden', !message);
+                    ctx.$speakingStackHeardRow.prop('hidden', !!message || !ctx.$speakingStackHeard.text());
+                } else if (visualState === 'listening') {
                     ctx.$speakingStackStatus
                         .attr('data-speaking-stack-status-kind', 'record')
                         .attr('aria-label', String(text || ''))
@@ -8662,7 +9658,12 @@
             return;
         }
         if (ctx && ctx.$speakingStatus && ctx.$speakingStatus.length) {
-            ctx.$speakingStatus.text(String(text || ''));
+            const label = String(text || '');
+            if (ctx.$speakingStatus.text() !== label) {
+                ctx.$speakingStatus.text(label);
+            }
+            const message = opts.state === 'error' ? label : '';
+            ctx.$speakingRecorderMessage.text(message).prop('hidden', !message);
         }
     }
 
@@ -8673,13 +9674,32 @@
         ctx.$speakingStackProgress.text(String(text || ''));
     }
 
-    function setSpeakingStackHeard(ctx, text, options) {
+    function usesIpaComparison(ctx, result) {
+        return result?.comparison_mode === 'recording_ipa'
+            || (result?.target_field || ctx.run?.targetField) === 'recording_ipa';
+    }
+
+    function getSpeakingDisplayTranscript(ctx, result, transcript) {
+        // Speech providers can send a separate orthographic display alongside their raw IPA.
+        if (typeof result?.display_transcript_text === 'string') {
+            return root.LLZazaki?.display(result.display_transcript_text) ?? result.display_transcript_text;
+        }
+        const text = String(transcript || '');
+        if (usesIpaComparison(ctx, result)) return ctx.allowIpa ? text : '';
+        return root.LLZazaki?.display(text) ?? text;
+    }
+
+    function setSpeakingStackHeard(ctx, text, comparisons = []) {
         if (!ctx || !ctx.$speakingStackHeard || !ctx.$speakingStackHeard.length) {
             return;
         }
 
-        const opts = (options && typeof options === 'object') ? options : {};
         const heardText = String(text || '').trim();
+        const corrections = heardText ? comparisons : [];
+        ctx.$speakingStackCorrection.prop('hidden', corrections.length === 0);
+        ctx.$speakingStackCorrectSpelling.html(corrections.map(function ({ heard, target }) {
+            return '<bdi>' + buildSpeakingDiffMarkup(target, heard, 'target') + '</bdi>';
+        }).join(' · '));
         if (ctx.$speakingStackHeardRow && ctx.$speakingStackHeardRow.length) {
             ctx.$speakingStackHeardRow.prop('hidden', heardText === '');
         }
@@ -8688,12 +9708,79 @@
             return;
         }
 
-        ctx.$speakingStackHeard.html(renderSpeakingComparedText(
-            heardText,
-            String(opts.targetText || ''),
-            clamp(Number(opts.score) || 0, 0, 100),
-            'heard'
-        ));
+        const comparison = corrections.length === 1 && corrections[0].heard === heardText ? corrections[0] : null;
+        ctx.$speakingStackHeard.html(comparison
+            ? buildSpeakingDiffMarkup(heardText, comparison.target, 'heard')
+            : escapeHtml(heardText));
+    }
+
+    function normalizeSpeakingStackSpelling(spelling) {
+        return spelling.normalize('NFC').toLowerCase().replace(/[‘’ʼ]/gu, "'").replace(/\s+/gu, '');
+    }
+
+    function getSpeakingStackCandidateMap(run) {
+        return new Map(getVisibleSpeakingStackCards(run).map(function (card) {
+            return [toInt(card.word.id), card];
+        }));
+    }
+
+    function countSpeakingStackRights(result) {
+        const replies = Array.isArray(result?.matches) ? result.matches : [result];
+        return new Set(replies.filter(reply => reply?.matched && reply.bucket === 'right').map(reply => reply.word_id)).size;
+    }
+
+    function isCurrentSpeakingStackWindow(ctx, run, windowCapture) {
+        return ctx.run === run && !run.ended && !run.paused && !ctx.pageHidden
+            && root.document?.visibilityState !== 'hidden'
+            && !run.blastTargeting && !run.blastPlayback && !ctx.feedbackPlaying
+            && speakingState(ctx)?.windowCapture === windowCapture && !windowCapture.finishing;
+    }
+
+    async function previewSpeakingStackWindow(ctx, run, windowCapture, transcript, timing) {
+        if (!isCurrentSpeakingStackWindow(ctx, run, windowCapture)) return;
+        const result = await scoreSpeakingStackTranscript(ctx, run, transcript, getSpeakingStackCandidateMap(run));
+        if (!isCurrentSpeakingStackWindow(ctx, run, windowCapture)) return;
+        const rights = countSpeakingStackRights(result);
+        const reviewCount = Array.isArray(result?.matches) ? result.matches.length : 1;
+        if (!rights || rights !== reviewCount) {
+            windowCapture.latest = null;
+            return;
+        }
+        const candidate = { result, transcript, rights, capturedAt: timing?.capturedAt };
+        windowCapture.latest = candidate;
+        if (rights > (windowCapture.best?.rights || 0)) {
+            windowCapture.best = candidate;
+        }
+        tryFinishSpeakingStackWindowCapture(ctx, run, windowCapture, currentTimestamp());
+    }
+
+    function tryFinishSpeakingStackWindowCapture(ctx, run, windowCapture, now) {
+        const state = speakingState(ctx);
+        const latest = windowCapture.latest;
+        // Leave room for natural gaps between words before committing an early match.
+        if (!isCurrentSpeakingStackWindow(ctx, run, windowCapture) || !state.silenceStartedAt
+            || now - state.silenceStartedAt < SPEAKING_STACK_ROLLING_PAUSE_MS || !latest?.rights
+            || !(latest.capturedAt >= state.silenceStartedAt)) return false;
+        finishSpeakingStackWindowCapture(ctx, run, windowCapture, latest);
+        return true;
+    }
+
+    function finishSpeakingStackWindowCapture(ctx, run, windowCapture, accepted) {
+        const state = speakingState(ctx);
+        if (!isCurrentSpeakingStackWindow(ctx, run, windowCapture)) return;
+        windowCapture.finishing = true;
+        windowCapture.accepted = accepted;
+        clearSpeakingTimeout(state, 'maxStopTimer');
+        stopSpeakingMeterMonitoring(ctx);
+        if (accepted) windowCapture.capture.stop();
+        processSpeakingStackAttempt(ctx, null, windowCapture);
+    }
+
+    function fallbackSpeakingStackWindowCapture(ctx, run, windowCapture) {
+        if (!isCurrentSpeakingStackWindow(ctx, run, windowCapture)) return;
+        run.rollingCaptureUnavailable = true;
+        cancelSpeakingCapture(ctx);
+        queueSpeakingStackCaptureRestart(ctx, 0);
     }
 
     function resetSpeakingMeter(ctx) {
@@ -8734,9 +9821,6 @@
             .attr('aria-label', text)
             .attr('title', text)
             .attr('data-speaking-state', visualState);
-        if (ctx.$speakingRecordLabel && ctx.$speakingRecordLabel.length) {
-            ctx.$speakingRecordLabel.text(text);
-        }
     }
 
     function showSpeakingResult(ctx, isVisible) {
@@ -8747,24 +9831,6 @@
         if (ctx.$speakingActions && ctx.$speakingActions.length) {
             ctx.$speakingActions.prop('hidden', !!isVisible);
         }
-    }
-
-    function scrollSpeakingElementIntoView(ctx, $element) {
-        const element = $element && $element.length ? $element.get(0) : null;
-        if (!element || typeof element.scrollIntoView !== 'function') {
-            return;
-        }
-        root.requestAnimationFrame(function () {
-            try {
-                element.scrollIntoView({
-                    block: 'nearest',
-                    inline: 'nearest',
-                    behavior: 'smooth'
-                });
-            } catch (_) {
-                element.scrollIntoView(false);
-            }
-        });
     }
 
     function setSpeakingReferenceAudioSource(ctx, audioUrl) {
@@ -8851,23 +9917,8 @@
         if (ctx && ctx.$speakingTargetRow && ctx.$speakingTargetRow.length) {
             ctx.$speakingTargetRow.prop('hidden', true);
         }
-        if (ctx && ctx.$speakingTargetLabel && ctx.$speakingTargetLabel.length) {
-            ctx.$speakingTargetLabel.text(String(gameText(ctx, 'gamesSpeakingTargetLabel')));
-        }
         if (ctx && ctx.$speakingTarget && ctx.$speakingTarget.length) {
             ctx.$speakingTarget.text('');
-        }
-        if (ctx && ctx.$speakingTitle && ctx.$speakingTitle.length) {
-            ctx.$speakingTitle.text('');
-        }
-        if (ctx && ctx.$speakingIpa && ctx.$speakingIpa.length) {
-            ctx.$speakingIpa.text('');
-        }
-        if (ctx && ctx.$speakingTitleRow && ctx.$speakingTitleRow.length) {
-            ctx.$speakingTitleRow.prop('hidden', true);
-        }
-        if (ctx && ctx.$speakingIpaRow && ctx.$speakingIpaRow.length) {
-            ctx.$speakingIpaRow.prop('hidden', true);
         }
         if (ctx && ctx.$speakingPlayCorrect && ctx.$speakingPlayCorrect.length) {
             ctx.$speakingPlayCorrect.prop('hidden', true);
@@ -8889,7 +9940,8 @@
                 return translation;
             }
         }
-        return String(source.speaking_prompt_text || source.translation || source.prompt_label || source.label || source.title || '').trim();
+        const prompt = String(source.speaking_prompt_text || source.translation || source.prompt_label || source.label || source.title || '').trim();
+        return gameWordText(word, prompt);
     }
 
     function setSpeakingStackProgressFromRun(ctx, run) {
@@ -8900,46 +9952,63 @@
 
         setSpeakingStackProgress(ctx, formatMessage(
             gameText(ctx, 'gamesSpeakingStackProgress'),
-            [Math.max(0, toInt(run.totalWordCount) - toInt(run.clearedCount))]
+            [getSpeakingStackRemainingCount(run)]
         ));
     }
 
-    function renderSpeakingPrompt(ctx, run, word) {
-        const promptText = getSpeakingPromptText(word);
-        const hasImage = String(word && word.image || '').trim() !== '';
-        if (ctx.$speakingRound && ctx.$speakingRound.length) {
-            ctx.$speakingRound.text(formatMessage(
-                gameText(ctx, 'gamesSpeakingRound'),
-                [Math.min(run.promptsResolved + 1, run.words.length), run.words.length]
-            ));
-        }
-        if (ctx.$speakingImageWrap && ctx.$speakingImageWrap.length) {
-            ctx.$speakingImageWrap.prop('hidden', !hasImage);
-        }
-        if (ctx.$speakingTextWrap && ctx.$speakingTextWrap.length) {
-            ctx.$speakingTextWrap.prop('hidden', hasImage);
-        }
-        if (ctx.$speakingImage && ctx.$speakingImage.length) {
-            ctx.$speakingImage.attr('src', hasImage ? String(word.image || '') : '').attr('alt', promptText);
-        }
-        if (ctx.$speakingText && ctx.$speakingText.length) {
-            ctx.$speakingText.text(promptText);
-        }
-        if (ctx.$speakingPromptCard && ctx.$speakingPromptCard.length) {
-            const promptCard = ctx.$speakingPromptCard.get(0);
-            ctx.$speakingPromptCard
-                .removeClass('is-entering')
-                .toggleClass('has-image', hasImage)
-                .toggleClass('has-text', !hasImage);
-            if (promptCard) {
-                void promptCard.offsetWidth;
+    function setSpeakingRoundProgress(ctx, run) {
+        const total = run.words.length;
+        ctx.$speakingRound
+            .prop('max', Math.max(1, total))
+            .prop('value', Math.min(run.promptsResolved, total))
+            .attr('aria-valuetext', formatMessage(gameText(ctx, 'gamesSpeakingRound'), [
+                Math.min(run.promptsResolved + 1, total), total
+            ]));
+    }
+
+    function renderSpeakingPrompt(ctx, prompt, onReady) {
+        const run = ctx.run;
+        const word = prompt.target;
+        const resource = getImageResource(ctx, word);
+        const $frame = ctx.$speakingImageWrap;
+        const $card = ctx.$speakingPromptCard;
+        const isCurrent = () => ctx.run === run && run.prompt === prompt && !run.ended;
+        $card.removeClass('is-entering');
+
+        const reveal = function (hasImage) {
+            if (!isCurrent()) {
+                return;
             }
+            $frame.removeClass('is-loading').removeAttr('aria-busy').prop('hidden', !hasImage);
+            const promptText = getSpeakingPromptText(hasImage ? word : {...word, image: ''});
+            if (hasImage) {
+                // Reveal the loaded element so even an uncached image needs only one request.
+                const $image = $(resource.image).addClass('ll-wordset-speaking-stage__image')
+                    .attr({'data-ll-wordset-speaking-image': '', alt: promptText}).prop('hidden', false);
+                if (ctx.$speakingImage.get(0) !== resource.image) {
+                    ctx.$speakingImage.replaceWith($image);
+                    ctx.$speakingImage = $image;
+                }
+            }
+            ctx.$speakingTextWrap.prop('hidden', hasImage);
+            ctx.$speakingText.text(hasImage ? '' : promptText);
+            $card.toggleClass('has-image', hasImage).toggleClass('has-text', !hasImage);
             root.requestAnimationFrame(function () {
-                ctx.$speakingPromptCard.addClass('is-entering');
+                if (isCurrent()) $card.addClass('is-entering');
             });
+            setSpeakingReferenceAudioSource(ctx, String(word.speaking_best_correct_audio_url || ''));
+            onReady(hasImage);
+        };
+
+        if (resource?.status === 'loading') {
+            ctx.$speakingImage.prop('hidden', true);
+            ctx.$speakingTextWrap.prop('hidden', true);
+            $frame.prop('hidden', false).addClass('is-loading').attr('aria-busy', 'true');
+            $card.addClass('has-image').removeClass('has-text');
+            resource.promise.then(reveal);
+        } else {
+            reveal(resource?.status === 'loaded');
         }
-        setSpeakingReferenceAudioSource(ctx, String(word && word.speaking_best_correct_audio_url || ''));
-        scrollSpeakingElementIntoView(ctx, ctx.$speakingPromptCard);
     }
 
     function stopSpeakingMeterMonitoring(ctx) {
@@ -8957,34 +10026,78 @@
         state.analyser = null;
     }
 
-    function stopSpeakingAudioContext(ctx) {
-        const state = speakingState(ctx);
-        if (!state || !state.audioContext) {
-            return;
-        }
+    function resumeSpeakingAudioContext(context) {
         try {
-            state.audioContext.close();
+            if (context && (context.state === 'suspended' || context.state === 'interrupted')) {
+                context.resume().catch(function () {});
+            }
         } catch (_) { /* no-op */ }
-        state.audioContext = null;
     }
 
-    function stopSpeakingStream(ctx) {
-        const state = speakingState(ctx);
-        if (!state || !state.mediaStream) {
-            return;
-        }
+    function createSpeakingAudioContext() {
         try {
-            state.mediaStream.getTracks().forEach(function (track) {
+            const context = new (root.AudioContext || root.webkitAudioContext)();
+            resumeSpeakingAudioContext(context);
+            return context;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function closeSpeakingAudioContext(context) {
+        try {
+            if (context && context.state !== 'closed') {
+                context.close().catch(function () {});
+            }
+        } catch (_) { /* no-op */ }
+    }
+
+    function stopSpeakingStream(stream) {
+        try {
+            stream.getTracks().forEach(function (track) {
                 if (track && typeof track.stop === 'function') {
                     track.stop();
                 }
             });
         } catch (_) { /* no-op */ }
-        state.mediaStream = null;
     }
 
     function clearSpeakingAutoStart(ctx) {
         clearSpeakingTimeout(speakingState(ctx), 'autoStartTimer');
+    }
+
+    function cancelSpeakingCapture(ctx) {
+        const state = speakingState(ctx);
+        if (!state) {
+            return;
+        }
+        state.captureGeneration += 1;
+        (state.transportRequests || []).slice().forEach(function (request) {
+            request.abort();
+        });
+        clearSpeakingAutoStart(ctx);
+        clearSpeakingTimeout(state, 'restartTimer');
+        clearSpeakingTimeout(state, 'maxStopTimer');
+        stopSpeakingMeterMonitoring(ctx);
+        const recorder = state.mediaRecorder;
+        state.mediaRecorder = null;
+        state.windowCapture?.capture.stop();
+        state.windowCapture = null;
+        state.captureRequest = null;
+        if (recorder && recorder.state !== 'inactive') {
+            try {
+                recorder.stop();
+            } catch (_) { /* no-op */ }
+        }
+        state.audioChunks = [];
+        state.practiceAttempt = null;
+        state.transcribing = false;
+        state.speechDetected = false;
+        state.speechStartedAt = 0;
+        state.captureStartedAt = null;
+        state.stackQuickResponse = null;
+        state.silenceStartedAt = 0;
+        resetSpeakingMeter(ctx);
     }
 
     function teardownSpeaking(ctx) {
@@ -8992,27 +10105,14 @@
         if (!state) {
             return;
         }
-        clearSpeakingAutoStart(ctx);
-        clearSpeakingTimeout(state, 'restartTimer');
-        clearSpeakingTimeout(state, 'maxStopTimer');
-        stopSpeakingMeterMonitoring(ctx);
-        if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
-            try {
-                state.mediaRecorder.stop();
-            } catch (_) { /* no-op */ }
-        }
-        state.mediaRecorder = null;
-        state.audioChunks = [];
-        state.currentBlob = null;
+        cancelSpeakingCapture(ctx);
         clearSpeakingAttemptAudioSource(ctx);
-        state.stopPromise = null;
-        state.transcribing = false;
-        state.speechDetected = false;
-        state.speechStartedAt = 0;
-        state.silenceStartedAt = 0;
-        stopSpeakingStream(ctx);
-        stopSpeakingAudioContext(ctx);
-        resetSpeakingMeter(ctx);
+        if (state.mediaStream) {
+            stopSpeakingStream(state.mediaStream);
+            state.mediaStream = null;
+        }
+        closeSpeakingAudioContext(state.audioContext);
+        state.audioContext = null;
         setSpeakingStackHeard(ctx, '');
     }
 
@@ -9030,13 +10130,23 @@
         if (!state) {
             return Promise.reject(new Error('missing_state'));
         }
-        if (state.mediaStream) {
+        if (state.mediaStream && state.mediaStream.active !== false) {
             return Promise.resolve(state.mediaStream);
         }
-        return root.navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
-            state.mediaStream = stream;
-            return stream;
-        });
+        const devices = root.navigator.mediaDevices;
+        const config = getGameConfig(ctx, ctx.run);
+        if (!isSpeakingStackRun(ctx, ctx.run) || !config?.closeMic) {
+            return devices.getUserMedia({ audio: true });
+        }
+        const audio = {
+            echoCancellation: { ideal: true },
+            noiseSuppression: { ideal: true },
+            autoGainControl: { ideal: false }
+        };
+        if (devices.getSupportedConstraints?.().voiceIsolation === true) {
+            audio.voiceIsolation = { ideal: true };
+        }
+        return devices.getUserMedia({ audio });
     }
 
     function chooseRecordingMimeType() {
@@ -9057,46 +10167,64 @@
         return '';
     }
 
-    function stopSpeakingCapture(ctx) {
+    function finishSpeakingCapture(ctx, run, recorder, error) {
         const state = speakingState(ctx);
-        if (!state) {
-            return Promise.resolve(null);
+        if (!state || state.mediaRecorder !== recorder || ctx.run !== run || run.ended || run.paused) {
+            return;
         }
+        state.mediaRecorder = null;
         clearSpeakingTimeout(state, 'maxStopTimer');
         clearSpeakingAutoStart(ctx);
+        stopSpeakingMeterMonitoring(ctx);
 
-        if (!state.mediaRecorder) {
-            return Promise.resolve(state.currentBlob);
-        }
-        if (state.mediaRecorder.state === 'inactive') {
-            return Promise.resolve(state.currentBlob);
-        }
-        if (state.stopPromise) {
-            return state.stopPromise;
+        const blob = !error && state.audioChunks.length
+            ? new Blob(state.audioChunks, { type: recorder.mimeType || 'audio/webm' })
+            : null;
+        state.audioChunks = [];
+        if (blob && blob.size) {
+            processSpeakingAttempt(ctx, blob);
+            return;
         }
 
-        state.stopPromise = new Promise(function (resolve) {
-            const recorder = state.mediaRecorder;
-            const finalize = function () {
-                stopSpeakingMeterMonitoring(ctx);
-                const blob = state.audioChunks.length
-                    ? new Blob(state.audioChunks.slice(), { type: recorder.mimeType || 'audio/webm' })
-                    : null;
-                state.currentBlob = blob;
-                state.stopPromise = null;
-                state.mediaRecorder = null;
-                resolve(blob);
-            };
-
-            recorder.addEventListener('stop', finalize, { once: true });
+        if (recorder.state !== 'inactive') {
             try {
                 recorder.stop();
-            } catch (_) {
-                finalize();
+            } catch (_) { /* no-op */ }
+        }
+        if (isSpeakingStackRun(ctx, run)) {
+            if (!error && run.visibleTargetSince !== null && !ctx.feedbackPlaying) {
+                updateSpeakingStackPace(ctx, run, false);
             }
-        });
+            setSpeakingStatus(ctx, String(gameText(ctx, error ? 'gamesSpeakingStackMicError' : 'gamesSpeakingStackTooQuiet')),
+                { state: error ? 'error' : 'idle' });
+            queueSpeakingStackCaptureRestart(ctx, getSpeakingStackFeedbackHoldMs(ctx));
+            return;
+        }
+        resetSpeakingMeter(ctx);
+        setSpeakingStatus(ctx, String(gameText(ctx, error ? 'gamesSpeakingMicError' : 'gamesSpeakingTooQuiet')), { state: 'error' });
+        setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingRetry')), false, 'retry');
+    }
 
-        return state.stopPromise;
+    function stopSpeakingCapture(ctx, run, recorder) {
+        const state = speakingState(ctx);
+        if (!state || state.mediaRecorder !== recorder) {
+            return;
+        }
+        stopSpeakingMeterMonitoring(ctx);
+        clearSpeakingTimeout(state, 'maxStopTimer');
+        if (recorder.state !== 'inactive') {
+            try {
+                recorder.stop();
+            } catch (error) {
+                finishSpeakingCapture(ctx, run, recorder, error);
+                return;
+            }
+        }
+        if (state.mediaRecorder === recorder) {
+            state.maxStopTimer = root.setTimeout(function () {
+                finishSpeakingCapture(ctx, run, recorder, true);
+            }, 1000);
+        }
     }
 
     function startSpeakingMeterMonitoring(ctx) {
@@ -9107,7 +10235,8 @@
 
         stopSpeakingMeterMonitoring(ctx);
         try {
-            state.audioContext = state.audioContext || new (root.AudioContext || root.webkitAudioContext)();
+            state.audioContext = state.audioContext || createSpeakingAudioContext();
+            resumeSpeakingAudioContext(state.audioContext);
             state.analyser = state.audioContext.createAnalyser();
             state.analyser.fftSize = 2048;
             state.micSource = state.audioContext.createMediaStreamSource(state.mediaStream);
@@ -9115,11 +10244,17 @@
         } catch (_) {
             state.analyser = null;
             state.micSource = null;
+            if (state.windowCapture) {
+                fallbackSpeakingStackWindowCapture(ctx, ctx.run, state.windowCapture);
+            }
             return;
         }
 
         const run = ctx.run;
         const gameConfig = getGameConfig(ctx, run) || {};
+        if (isSpeakingStackRun(ctx, run)) {
+            setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackListening')), { state: 'listening' });
+        }
         const dataArray = new Uint8Array(state.analyser.fftSize);
         state.meterTimer = root.setInterval(function () {
             if (!ctx.run || ctx.run !== run || !state.analyser) {
@@ -9141,26 +10276,41 @@
                 state.speechDetected = true;
                 state.speechStartedAt = now;
                 state.silenceStartedAt = 0;
+                if (state.windowCapture) {
+                    const windowCapture = state.windowCapture;
+                    windowCapture.capture.markSpeech();
+                    state.maxStopTimer = root.setTimeout(function () {
+                        finishSpeakingStackWindowCapture(ctx, run, windowCapture);
+                    }, Math.max(1500, toInt(gameConfig.maxRecordingMs) || 6000));
+                }
                 if (isSpeakingStackRun(ctx, run)) {
                     run.lastSpeechAt = now;
+                    if (state.captureStartedAt !== null && run.visibleTargetSince !== null && !ctx.feedbackPlaying) {
+                        // Time the learner from the later of microphone and visible prompt readiness.
+                        const readyAt = Math.max(state.captureStartedAt, run.visibleTargetSince);
+                        state.stackQuickResponse = now - readyAt <= SPEAKING_STACK_QUICK_RESPONSE_MS;
+                    }
                 }
             } else if (state.speechDetected) {
                 if (rms >= Number(gameConfig.silenceThreshold || 0.034)) {
                     state.silenceStartedAt = 0;
+                    state.windowCapture?.capture.markSpeech();
                     if (isSpeakingStackRun(ctx, run)) {
                         run.lastSpeechAt = now;
                     }
                 } else if (!state.silenceStartedAt) {
                     state.silenceStartedAt = now;
+                } else if (state.windowCapture && tryFinishSpeakingStackWindowCapture(ctx, run, state.windowCapture, now)) {
+                    return;
                 } else if (
                     (now - state.silenceStartedAt) >= Math.max(400, toInt(gameConfig.silenceWindowMs) || 1050)
                     && (now - state.speechStartedAt) >= Math.max(100, toInt(gameConfig.minSpeechMs) || 160)
                 ) {
-                    stopSpeakingCapture(ctx).then(function (blob) {
-                        if (blob) {
-                            processSpeakingAttempt(ctx, blob);
-                        }
-                    });
+                    if (state.mediaRecorder) {
+                        stopSpeakingCapture(ctx, run, state.mediaRecorder);
+                    } else if (state.windowCapture) {
+                        finishSpeakingStackWindowCapture(ctx, run, state.windowCapture);
+                    }
                 }
             }
         }, 70);
@@ -9172,50 +10322,108 @@
         if (!run || !state) {
             return Promise.reject(new Error('missing_state'));
         }
+        const stack = isSpeakingStackRun(ctx, run);
+        const bridge = stack && !run.rollingCaptureUnavailable ? getSpeakingAttemptBridge(ctx, run) : null;
+        const rolling = typeof bridge?.startSpeakingWindowCapture === 'function';
+        if (run.blastTargeting || run.blastPlayback || (stack && (ctx.feedbackPlaying || canAutoBlastSpeakingStack(run)))
+            || (rolling && (ctx.pageHidden || root.document?.visibilityState === 'hidden'))) {
+            return Promise.resolve();
+        }
         if (!ensureSpeakingSupported()) {
             return Promise.reject(new Error(String(gameText(ctx, 'gamesSpeakingNotSupported'))));
         }
-        if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
+        if ((state.mediaRecorder && state.mediaRecorder.state !== 'inactive') || state.windowCapture || state.transcribing) {
             return Promise.resolve();
+        }
+        if (state.captureRequest) {
+            return state.captureRequest;
         }
 
         if (isSpeakingPracticeRun(ctx, run)) {
-            resetSpeakingResultUi(ctx);
-            setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingListening')), true, 'listening');
-        } else if (isSpeakingStackRun(ctx, run)) {
-            setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackListening')), {
-                icon: 'record'
-            });
+            clearSpeakingAutoStart(ctx);
+            clearSpeakingAttemptAudioSource(ctx);
+            state.practiceAttempt = null;
+            const listening = String(gameText(ctx, 'gamesSpeakingListening'));
+            setSpeakingStatus(ctx, listening);
+            setSpeakingRecordButton(ctx, listening, true, 'listening');
         }
 
-        return ensureSpeakingStream(ctx).then(function (stream) {
+        const stillStarting = () => state.captureRequest === captureRequest && ctx.run === run && !run.ended && !run.paused;
+        const captureRequest = ensureSpeakingStream(ctx).then(async function (stream) {
+            if (state.captureRequest !== captureRequest || ctx.run !== run || run.ended || run.paused) {
+                if (state.mediaStream !== stream) {
+                    stopSpeakingStream(stream);
+                }
+                return;
+            }
+            state.mediaStream = stream;
             state.audioChunks = [];
-            state.currentBlob = null;
-            state.stopPromise = null;
             state.speechDetected = false;
             state.speechStartedAt = 0;
+            state.stackQuickResponse = null;
             state.silenceStartedAt = 0;
 
+            if (rolling) {
+                const windowCapture = { capture: null, best: null, latest: null, finishing: false };
+                state.audioContext ||= createSpeakingAudioContext();
+                let capture;
+                try {
+                    capture = await bridge.startSpeakingWindowCapture(stream, state.audioContext, {
+                        onTranscript: (text, timing) => previewSpeakingStackWindow(ctx, run, windowCapture, text, timing),
+                        onError: () => fallbackSpeakingStackWindowCapture(ctx, run, windowCapture)
+                    });
+                } catch (_) { /* Continue with the normal recorder. */ }
+                if (!stillStarting()) {
+                    capture?.stop();
+                    return;
+                }
+                if (capture) {
+                    windowCapture.capture = capture;
+                    state.windowCapture = windowCapture;
+                    state.captureStartedAt = currentTimestamp();
+                    startSpeakingMeterMonitoring(ctx);
+                    return;
+                }
+                run.rollingCaptureUnavailable = true;
+            }
+
             const mimeType = chooseRecordingMimeType();
-            state.mediaRecorder = mimeType
+            const recorder = mimeType
                 ? new root.MediaRecorder(stream, { mimeType: mimeType })
                 : new root.MediaRecorder(stream);
-            state.mediaRecorder.addEventListener('dataavailable', function (event) {
-                if (event && event.data && event.data.size > 0) {
+            recorder.addEventListener('dataavailable', function (event) {
+                if (state.mediaRecorder === recorder && event && event.data && event.data.size > 0) {
                     state.audioChunks.push(event.data);
                 }
             });
-            state.mediaRecorder.start();
+            recorder.addEventListener('stop', function () {
+                finishSpeakingCapture(ctx, run, recorder);
+            }, { once: true });
+            recorder.addEventListener('error', function (event) {
+                finishSpeakingCapture(ctx, run, recorder, event);
+            }, { once: true });
+            state.mediaRecorder = recorder;
+            recorder.start();
+            if (state.mediaRecorder !== recorder) {
+                return;
+            }
+            state.captureStartedAt = currentTimestamp();
             startSpeakingMeterMonitoring(ctx);
             clearSpeakingTimeout(state, 'maxStopTimer');
             state.maxStopTimer = root.setTimeout(function () {
-                stopSpeakingCapture(ctx).then(function (blob) {
-                    if (blob) {
-                        processSpeakingAttempt(ctx, blob);
-                    }
-                });
+                stopSpeakingCapture(ctx, run, recorder);
             }, Math.max(1500, toInt((getGameConfig(ctx, run) || {}).maxRecordingMs) || 8000));
+        }).catch(function (error) {
+            if (state.captureRequest === captureRequest && ctx.run === run && !run.ended && !run.paused) {
+                throw error;
+            }
+        }).finally(function () {
+            if (state.captureRequest === captureRequest) {
+                state.captureRequest = null;
+            }
         });
+        state.captureRequest = captureRequest;
+        return captureRequest;
     }
 
     function buildFetchJsonError(message, response, payload) {
@@ -9226,30 +10434,81 @@
         return error;
     }
 
-    function fetchJsonForm(url, formData, options) {
-        const request = root.fetch(url, $.extend({
-            method: 'POST',
-            body: formData,
-            credentials: 'same-origin'
-        }, (options && typeof options === 'object') ? options : {})).catch(function (error) {
-            throw buildFetchJsonError(error && error.message || 'request_failed', null, null);
-        });
+    function isCurrentSpeakingAttempt(ctx, run, generation) {
+        const state = speakingState(ctx);
+        return !!(state && run && ctx.run === run && !run.ended && !run.paused && state.captureGeneration === generation);
+    }
 
-        return request.then(function (response) {
-            return response.json().catch(function () {
-                return {};
-            }).then(function (payload) {
-                if (!response.ok) {
-                    throw buildFetchJsonError(
-                        payload && payload.data && payload.data.message
-                            || payload && payload.message
-                            || response.statusText
-                            || 'request_failed',
-                        response,
-                        payload
-                    );
+    function runSpeakingRequest(ctx, run, work, maxTimeoutMs = 120000) {
+        const state = speakingState(ctx);
+        const generation = state && state.captureGeneration;
+        const controller = typeof root.AbortController === 'function' ? new root.AbortController() : null;
+        const timeoutMs = Math.min(maxTimeoutMs, clampRequestTimeoutMs(ctx.speakingRequestTimeoutMs, 120000));
+        const owner = { abort: null };
+        if (state) {
+            if (!Array.isArray(state.transportRequests)) state.transportRequests = [];
+            state.transportRequests.push(owner);
+        }
+        return new Promise(function (resolve, reject) {
+            let settled = false;
+            let timeoutId = 0;
+            const finish = function (error, payload) {
+                if (settled) return;
+                settled = true;
+                root.clearTimeout(timeoutId);
+                if (state && Array.isArray(state.transportRequests)) {
+                    const index = state.transportRequests.indexOf(owner);
+                    if (index !== -1) state.transportRequests.splice(index, 1);
                 }
-                return payload;
+                if (error) reject(error);
+                else resolve(payload);
+            };
+            owner.abort = function () {
+                if (settled) return;
+                const error = buildFetchJsonError('request_cancelled', null, null);
+                error.llToolsRequestCancelled = true;
+                finish(error);
+                if (controller) controller.abort();
+            };
+            timeoutId = root.setTimeout(function () {
+                // Bound body reads and native promises even if they ignore abort.
+                finish(buildFetchJsonError('request_timeout', null, null));
+                if (controller) controller.abort();
+            }, timeoutMs);
+            const isPending = function () {
+                return !settled && isCurrentSpeakingAttempt(ctx, run, generation);
+            };
+            Promise.resolve().then(function () {
+                if (!isPending()) { owner.abort(); return; }
+                return work(controller ? controller.signal : undefined, isPending);
+            }).then(function (result) {
+                if (!isPending()) { owner.abort(); return; }
+                finish(null, result);
+            }).catch(function (error) {
+                if (!isPending()) { owner.abort(); return; }
+                finish(error && error.llToolsRequestFailed ? error : buildFetchJsonError(error && error.message || 'request_failed', null, null));
+            });
+        });
+    }
+
+    function fetchJsonForm(ctx, run, url, formData, options) {
+        return runSpeakingRequest(ctx, run, function (signal, isPending) {
+            const requestOptions = $.extend({
+                method: 'POST', body: formData, credentials: 'same-origin'
+            }, (options && typeof options === 'object') ? options : {});
+            if (signal) requestOptions.signal = signal;
+            return root.fetch(url, requestOptions).then(function (response) {
+                if (!isPending()) return;
+                return response.json().catch(function () { return {}; }).then(function (payload) {
+                    if (!response.ok) {
+                        throw buildFetchJsonError(
+                            payload && payload.data && payload.data.message
+                                || payload && payload.message || response.statusText || 'request_failed',
+                            response, payload
+                        );
+                    }
+                    return payload;
+                });
             });
         });
     }
@@ -9967,7 +11226,7 @@
         return Math.round(calibrated * 100) / 100;
     }
 
-    function loadSourceArrayBuffer(source, options) {
+    function loadSourceArrayBuffer(source, signal, isPending) {
         if (source instanceof Blob) {
             return source.arrayBuffer();
         }
@@ -9975,11 +11234,13 @@
         if (!url) {
             return Promise.reject(new Error('missing_audio_source'));
         }
-        return root.fetch(url, $.extend({
+        return root.fetch(url, {
             method: 'GET',
             credentials: 'same-origin',
-            cache: 'force-cache'
-        }, (options && typeof options === 'object') ? options : {})).then(function (response) {
+            cache: 'force-cache',
+            signal: signal
+        }).then(function (response) {
+            if (!isPending()) return;
             if (!response || !response.ok) {
                 throw new Error('audio_fetch_failed');
             }
@@ -9987,9 +11248,7 @@
         });
     }
 
-    function getMatcherFeaturesFromSource(ctx, source, options) {
-        const opts = (options && typeof options === 'object') ? options : {};
-        const cacheKey = opts.cacheKey ? String(opts.cacheKey) : '';
+    function getMatcherFeaturesFromSource(ctx, run, source, cacheKey = '') {
         const matcher = getSpeakingMatcherState(ctx);
         if (!matcher) {
             return Promise.reject(new Error('missing_matcher_state'));
@@ -10002,20 +11261,24 @@
             return matcher.referenceFeaturePromises[cacheKey];
         }
 
-        const request = loadSourceArrayBuffer(source, opts.fetchOptions).then(function (arrayBuffer) {
-            return decodeAudioArrayBuffer(ctx, arrayBuffer);
-        }).then(function (audioBuffer) {
-            const samples = audioBufferToMonoSamples(audioBuffer);
-            const features = extractMatcherFeatures(samples, Number(audioBuffer && audioBuffer.sampleRate) || 16000);
-            if (!features) {
-                throw new Error('audio_too_short');
-            }
+        const request = runSpeakingRequest(ctx, run, function (signal, isPending) {
+            return loadSourceArrayBuffer(source, signal, isPending).then(function (arrayBuffer) {
+                if (!isPending()) return;
+                return decodeAudioArrayBuffer(ctx, arrayBuffer);
+            }).then(function (audioBuffer) {
+                if (!isPending()) return;
+                const samples = audioBufferToMonoSamples(audioBuffer);
+                const features = extractMatcherFeatures(samples, Number(audioBuffer && audioBuffer.sampleRate) || 16000);
+                if (!features) throw new Error('audio_too_short');
+                return features;
+            });
+        }, 30000).then(function (features) {
             if (cacheKey) {
                 matcher.referenceFeatureCache[cacheKey] = features;
             }
             return features;
         }).finally(function () {
-            if (cacheKey) {
+            if (cacheKey && matcher.referenceFeaturePromises[cacheKey] === request) {
                 delete matcher.referenceFeaturePromises[cacheKey];
             }
         });
@@ -10082,7 +11345,7 @@
     function extractMatcherTextProfile(word, run) {
         const displayData = getWordSpeakingDisplayData(word, run);
         const normalizedText = normalizeMatcherText(displayData.targetText || word && word.title || '');
-        const graphemes = segmentDiffGraphemes(normalizedText);
+        const graphemes = segmentGraphemes(normalizedText);
         let vowelCount = 0;
         let priorWasVowel = false;
 
@@ -10293,16 +11556,17 @@
         }
 
         const opts = (options && typeof options === 'object') ? options : {};
-        return getMatcherFeaturesFromSource(ctx, blob).then(function (attemptFeatures) {
+        const generation = speakingState(ctx).captureGeneration;
+        return getMatcherFeaturesFromSource(ctx, run, blob).then(function (attemptFeatures) {
+            if (!isCurrentSpeakingAttempt(ctx, run, generation)) throw new Error('request_cancelled');
             return Promise.all(words.map(function (word) {
                 const audioUrl = String(word && word.speaking_best_correct_audio_url || '').trim();
                 if (!audioUrl) {
                     return null;
                 }
 
-                return getMatcherFeaturesFromSource(ctx, audioUrl, {
-                    cacheKey: audioUrl
-                }).then(function (referenceFeatures) {
+                return getMatcherFeaturesFromSource(ctx, run, audioUrl, audioUrl).then(function (referenceFeatures) {
+                    if (!isCurrentSpeakingAttempt(ctx, run, generation)) return null;
                     return {
                         word: word,
                         score: matcherSimilarityScore(referenceFeatures, attemptFeatures)
@@ -10345,14 +11609,6 @@
         });
     }
 
-    function resolveSpeakingMatcherErrorMessage(ctx, error, fallbackMessage) {
-        const rawMessage = String(error && error.message || '').trim();
-        if (rawMessage !== '' && rawMessage.indexOf('_') === -1 && rawMessage.length <= 140) {
-            return rawMessage;
-        }
-        return String(fallbackMessage || gameText(ctx, 'gamesSpeakingSttError'));
-    }
-
     function resolveSpeakingMicErrorMessage(ctx, error, fallbackKey) {
         const fallback = String(gameText(ctx, fallbackKey || 'gamesSpeakingMicError'));
         const errorName = String(error && error.name || '');
@@ -10392,17 +11648,27 @@
         return rawMessage;
     }
 
+    function resolveSpeakingMatcherErrorMessage(ctx, error, fallbackMessage) {
+        const rawMessage = String(error && error.message || '').trim();
+        if (rawMessage !== '' && rawMessage.indexOf('_') === -1 && rawMessage.length <= 140) {
+            return rawMessage;
+        }
+        return String(fallbackMessage || gameText(ctx, 'gamesSpeakingSttError'));
+    }
+
     function transcribeSpeakingBlob(ctx, run, blob) {
         if (!blob || !run) {
             return Promise.reject(new Error('missing_blob'));
         }
 
-        if (ctx && ctx.offlineMode) {
-            const bridge = getOfflineSpeakingBridge(ctx);
+        if (usesSpeakingBridge(ctx, run)) {
+            const bridge = getSpeakingAttemptBridge(ctx, run);
             if (!bridge || typeof bridge.transcribeSpeakingAttempt !== 'function') {
                 return Promise.reject(new Error(String(gameText(ctx, 'gamesSpeakingApiUnavailable'))));
             }
-            return Promise.resolve(bridge.transcribeSpeakingAttempt(blob, run, ctx)).then(function (payload) {
+            return runSpeakingRequest(ctx, run, function () {
+                return bridge.transcribeSpeakingAttempt(blob, run, ctx);
+            }).then(function (payload) {
                 const transcript = typeof payload === 'string'
                     ? String(payload).trim()
                     : extractTranscriptFromLocalPayload(payload);
@@ -10426,7 +11692,7 @@
                 formData.append('word_title', String(run.prompt.target.title));
             }
             formData.append('audio', blob, 'speaking-attempt.webm');
-            return fetchJsonForm(ctx.ajaxUrl, formData).then(function (payload) {
+            return fetchJsonForm(ctx, run, ctx.ajaxUrl, formData).then(function (payload) {
                 if (!payload || !payload.success || !payload.data) {
                     throw new Error(String(gameText(ctx, 'gamesSpeakingSttError')));
                 }
@@ -10443,7 +11709,7 @@
         if (run && run.prompt && run.prompt.target && run.prompt.target.title) {
             localFormData.append('word_title', String(run.prompt.target.title));
         }
-        return fetchJsonForm(String(run.localEndpoint || ''), localFormData, {
+        return fetchJsonForm(ctx, run, String(run.localEndpoint || ''), localFormData, {
             credentials: 'omit',
             mode: 'cors'
         }).then(function (payload) {
@@ -10456,12 +11722,14 @@
     }
 
     function scoreSpeakingTranscript(ctx, run, transcript) {
-        if (ctx && ctx.offlineMode) {
-            const bridge = getOfflineSpeakingBridge(ctx);
+        if (usesSpeakingBridge(ctx, run)) {
+            const bridge = getSpeakingAttemptBridge(ctx, run);
             if (!bridge || typeof bridge.scoreSpeakingAttempt !== 'function') {
                 return Promise.reject(new Error(String(gameText(ctx, 'gamesSpeakingSttError'))));
             }
-            return Promise.resolve(bridge.scoreSpeakingAttempt(run, transcript, ctx));
+            return runSpeakingRequest(ctx, run, function () {
+                return bridge.scoreSpeakingAttempt(run, transcript, ctx);
+            });
         }
 
         const formData = new FormData();
@@ -10471,7 +11739,7 @@
         formData.append('word_id', String(toInt(run && run.prompt && run.prompt.target && run.prompt.target.id)));
         formData.append('target_field', String(run && run.targetField || ''));
         formData.append('transcript', String(transcript || ''));
-        return fetchJsonForm(ctx.ajaxUrl, formData).then(function (payload) {
+        return fetchJsonForm(ctx, run, ctx.ajaxUrl, formData).then(function (payload) {
             if (!payload || !payload.success || !payload.data) {
                 throw new Error(String(gameText(ctx, 'gamesSpeakingSttError')));
             }
@@ -10483,6 +11751,19 @@
         return (Array.isArray(run && run.cards) ? run.cards : []).filter(function (card) {
             return !!card && !card.exploding && !card.removedFromStack && toInt(card.word && card.word.id) > 0;
         });
+    }
+
+    function isSpeakingStackCleared(run) {
+        return run.allWordsQueued && !getSpeakingStackActiveCards(run).length;
+    }
+
+    function getSpeakingStackRemainingCount(run) {
+        return Math.max(0, toInt(run.totalWordCount) - toInt(run.clearedCount));
+    }
+
+    function canAutoBlastSpeakingStack(run) {
+        const remaining = getSpeakingStackRemainingCount(run);
+        return remaining > 0 && run.blastCharges >= remaining;
     }
 
     function pickBestSpeakingStackMatch(results) {
@@ -10530,11 +11811,8 @@
         }, best);
     }
 
-    function scoreSpeakingStackTranscript(ctx, run, transcript) {
-        const activeCards = getSpeakingStackActiveCards(run);
-        const activeWordIds = uniqueIntList(activeCards.map(function (card) {
-            return toInt(card.word && card.word.id);
-        }));
+    function scoreSpeakingStackTranscript(ctx, run, transcript, activeCards) {
+        const activeWordIds = Array.from(activeCards.keys());
         if (!activeWordIds.length) {
             return Promise.resolve({
                 matched: false,
@@ -10544,33 +11822,25 @@
             });
         }
 
-        if (ctx && ctx.offlineMode) {
-            const bridge = getOfflineSpeakingBridge(ctx);
+        if (usesSpeakingBridge(ctx, run)) {
+            const bridge = getSpeakingAttemptBridge(ctx, run);
             if (bridge && typeof bridge.scoreSpeakingMatchAttempt === 'function') {
-                return Promise.resolve(bridge.scoreSpeakingMatchAttempt(run, transcript, activeWordIds, ctx));
+                return runSpeakingRequest(ctx, run, function () {
+                    return bridge.scoreSpeakingMatchAttempt(run, transcript, activeWordIds, ctx);
+                });
             }
             if (!bridge || typeof bridge.scoreSpeakingAttempt !== 'function') {
                 return Promise.reject(new Error(String(gameText(ctx, 'gamesSpeakingApiUnavailable'))));
             }
 
-            return Promise.all(activeCards.map(function (card) {
-                const candidateRun = $.extend({}, run, {
-                    prompt: {
-                        target: card.word
-                    }
-                });
-                return Promise.resolve(bridge.scoreSpeakingAttempt(candidateRun, transcript, ctx)).then(function (result) {
-                    if (!result || typeof result !== 'object') {
-                        return null;
-                    }
-                    return $.extend({}, result, {
-                        word_id: toInt(result.word_id) || toInt(card.word && card.word.id)
-                    });
-                }).catch(function () {
-                    return null;
-                });
-            })).then(function (results) {
-                return pickBestSpeakingStackMatch(results);
+            return runSpeakingRequest(ctx, run, function () {
+                return Promise.all(Array.from(activeCards.values(), function (card) {
+                    const candidateRun = $.extend({}, run, { prompt: { target: card.word } });
+                    return Promise.resolve(bridge.scoreSpeakingAttempt(candidateRun, transcript, ctx)).then(function (result) {
+                        if (!result || typeof result !== 'object') return null;
+                        return $.extend({}, result, { word_id: toInt(result.word_id) || toInt(card.word && card.word.id) });
+                    }).catch(function () { return null; });
+                })).then(pickBestSpeakingStackMatch);
             });
         }
 
@@ -10584,7 +11854,7 @@
             formData.append('word_ids[]', String(wordId));
         });
 
-        return fetchJsonForm(ctx.ajaxUrl, formData).then(function (payload) {
+        return fetchJsonForm(ctx, run, ctx.ajaxUrl, formData).then(function (payload) {
             if (!payload || !payload.success || !payload.data) {
                 throw new Error(String(gameText(ctx, 'gamesSpeakingSttError')));
             }
@@ -10634,14 +11904,18 @@
         const displayTexts = (result && result.display_texts && typeof result.display_texts === 'object')
             ? result.display_texts
             : {};
-        const title = String(displayTexts.title || '');
-        const ipa = String(displayTexts.ipa || '');
-        const targetLabel = String(result && result.target_label || displayTexts.target_label || gameText(ctx, 'gamesSpeakingTargetLabel'));
-        const targetText = String(result && result.target_text || displayTexts.target_text || '');
+        const targetWord = ctx.run?.prompt?.target;
+        const targetField = String(result?.target_field || displayTexts.target_field || ctx.run?.targetField || '');
+        const title = String(displayTexts.title || targetWord?.title || '');
+        const reportedTarget = String(result?.target_text || displayTexts.target_text || '');
+        const showOrthography = targetField === 'recording_ipa' || (displayTexts.ipa && reportedTarget === displayTexts.ipa)
+            || (!ctx.allowIpa && usesIpaComparison(ctx, result));
+        const rawTarget = showOrthography ? title : String(result?.display_target_text || reportedTarget || title);
+        // The comparison and scoring paths continue to use the original transcript.
+        const targetText = !showOrthography && targetField === 'recording_text' && reportedTarget && !result?.display_target_text
+            ? (root.LLZazaki?.display(rawTarget) ?? rawTarget) : gameWordText(targetWord, rawTarget);
         const correctAudioUrl = String(result && result.best_correct_audio_url || '');
-        const transcriptText = String(transcript || result && result.normalized_transcript_text || '');
-        const showTitle = title !== '' && title !== targetText;
-        const showIpa = ipa !== '' && ipa !== targetText;
+        const transcriptText = getSpeakingDisplayTranscript(ctx, result, transcript || result && result.normalized_transcript_text);
         const bucketLabelMap = {
             right: String(gameText(ctx, 'gamesSpeakingResultRight')),
             close: String(gameText(ctx, 'gamesSpeakingResultClose')),
@@ -10668,25 +11942,10 @@
             ctx.$speakingTranscript.html(renderSpeakingComparedText(transcriptText, targetText, score, 'heard'));
         }
         if (ctx.$speakingTargetRow && ctx.$speakingTargetRow.length) {
-            ctx.$speakingTargetRow.prop('hidden', targetText === '' && title === '' && ipa === '');
-        }
-        if (ctx.$speakingTargetLabel && ctx.$speakingTargetLabel.length) {
-            ctx.$speakingTargetLabel.text(targetLabel);
+            ctx.$speakingTargetRow.prop('hidden', targetText === '' && correctAudioUrl === '');
         }
         if (ctx.$speakingTarget && ctx.$speakingTarget.length) {
             ctx.$speakingTarget.html(renderSpeakingComparedText(targetText, transcriptText, score, 'target'));
-        }
-        if (ctx.$speakingTitleRow && ctx.$speakingTitleRow.length) {
-            ctx.$speakingTitleRow.prop('hidden', !showTitle);
-        }
-        if (ctx.$speakingTitle && ctx.$speakingTitle.length) {
-            ctx.$speakingTitle.text(title);
-        }
-        if (ctx.$speakingIpaRow && ctx.$speakingIpaRow.length) {
-            ctx.$speakingIpaRow.prop('hidden', !showIpa);
-        }
-        if (ctx.$speakingIpa && ctx.$speakingIpa.length) {
-            ctx.$speakingIpa.text(ipa);
         }
         setSpeakingReferenceAudioSource(ctx, correctAudioUrl);
         if (ctx.$speakingPlayCorrect && ctx.$speakingPlayCorrect.length) {
@@ -10699,10 +11958,9 @@
             ctx.$speakingPlayAttempt.prop('hidden', !ctx.speakingAttemptAudio || !ctx.speakingAttemptAudio.getAttribute('src'));
             updateAudioButtonUi(ctx.$speakingPlayAttempt, false);
         }
-        scrollSpeakingElementIntoView(ctx, ctx.$speakingResult);
     }
 
-    function handleSpeakingScoredAttempt(ctx, result, transcript) {
+    function handleSpeakingScoredAttempt(ctx, result, transcript, isCurrentAttempt) {
         const run = ctx.run;
         if (!run || !run.prompt) {
             return;
@@ -10732,29 +11990,15 @@
             ? Promise.resolve()
             : playFeedbackSound(ctx, bucket === 'right' ? 'correct' : 'wrong');
         feedbackPromise.finally(function () {
-            if (String(result && result.best_correct_audio_url || '') !== '') {
+            if (isCurrentAttempt() && String(result && result.best_correct_audio_url || '') !== '') {
                 playSpeakingCorrectAudio(ctx);
             }
         });
     }
 
-    function findSpeakingStackCardByWordId(run, wordId) {
-        const targetId = toInt(wordId);
-        if (!targetId) {
-            return null;
-        }
-
-        for (let index = 0; index < run.cards.length; index += 1) {
-            const card = run.cards[index];
-            if (!card || card.exploding || card.removedFromStack) {
-                continue;
-            }
-            if (toInt(card.word && card.word.id) === targetId) {
-                return card;
-            }
-        }
-
-        return null;
+    function getSpeakingStackFeedbackHoldMs(ctx) {
+        const config = getGameConfig(ctx, SPEAKING_STACK_GAME_SLUG);
+        return Math.max(120, toInt(config && config.feedbackHoldMs));
     }
 
     function queueSpeakingStackCaptureRestart(ctx, delayMs, error) {
@@ -10765,7 +12009,8 @@
         }
 
         clearSpeakingTimeout(state, 'restartTimer');
-        if (!run || run.ended || run.paused || !isSpeakingStackRun(ctx, run)) {
+        if (!run || run.ended || run.paused || !isSpeakingStackRun(ctx, run)
+            || isSpeakingStackCleared(run) || canAutoBlastSpeakingStack(run)) {
             return;
         }
 
@@ -10774,80 +12019,301 @@
                 return;
             }
             startSpeakingCapture(ctx).catch(function (captureError) {
+                if (ctx.run !== run || run.ended || run.paused) {
+                    return;
+                }
                 setSpeakingStatus(ctx, resolveSpeakingMicErrorMessage(
                     ctx,
                     captureError || error,
                     'gamesSpeakingStackMicError'
-                ));
+                ), { state: 'error' });
             });
         }, Math.max(0, toInt(delayMs) || 0));
     }
 
-    function handleSpeakingStackMatch(ctx, run, result, transcript) {
-        const card = findSpeakingStackCardByWordId(run, toInt(result && result.word_id));
-        if (!card) {
-            setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackNoMatch')));
+    function updateSpeakingStackBlastControl(ctx, run) {
+        const available = !!(run && !run.paused && !run.ended && run.blastCharges && !canAutoBlastSpeakingStack(run));
+        const targeting = available && run.blastTargeting;
+        ctx.$speakingStackBlast
+            .prop('hidden', !available)
+            .prop('disabled', !!(run && run.blastPlayback))
+            .attr('aria-pressed', targeting ? 'true' : 'false');
+        if (available) {
+            ctx.$speakingStackBlast.attr('aria-label', formatMessage(gameText(ctx, 'gamesSpeakingStackBlastCharges'), [run.blastCharges]));
+            ctx.$speakingStackBlastCount.text(run.blastCharges);
+        }
+        ctx.$canvasWrap.toggleClass('ll-wordset-speaking-stack-aiming', !!targeting);
+        ctx.$speakingStackBlastTargets.prop('hidden', !targeting);
+        if (!targeting) {
+            ctx.$speakingStackBlastTargets.empty();
+        }
+    }
+
+    function getVisibleSpeakingStackCards(run) {
+        return getSpeakingStackActiveCards(run).filter(function (card) {
+            return card.y + card.height / 2 > 0 && card.y - card.height / 2 < run.height
+                && card.x + card.width / 2 > 0 && card.x - card.width / 2 < run.width;
+        });
+    }
+
+    function renderSpeakingStackBlastTargets(ctx, run) {
+        const layer = ctx.$speakingStackBlastTargets.get(0);
+        if (!layer) {
+            return;
+        }
+        const targetAttribute = 'data-ll-wordset-speaking-stack-blast-target';
+        const focused = layer.contains(root.document.activeElement) ? root.document.activeElement.getAttribute(targetAttribute) : null;
+        const targets = getVisibleSpeakingStackCards(run).map(function (card, index) {
+            const target = root.document.createElement('button');
+            target.type = 'button';
+            target.className = 'll-wordset-speaking-stack-blast-target';
+            target.setAttribute(targetAttribute, String(card.word.id));
+            target.setAttribute('aria-label', formatMessage(gameText(ctx, 'gamesSpeakingStackBlastTarget'), [index + 1]));
+            target.style.left = (card.x - card.width / 2) + 'px';
+            target.style.top = (card.y - card.height / 2) + 'px';
+            target.style.width = card.width + 'px';
+            target.style.height = card.height + 'px';
+            return target;
+        });
+        layer.replaceChildren(...targets);
+        if (focused) {
+            const target = targets.find(function (button) { return button.getAttribute(targetAttribute) === focused; });
+            (target || targets[0] || ctx.$speakingStackBlast.get(0)).focus({ preventScroll: true });
+        }
+    }
+
+    function resumeSpeakingStackAfterBlast(ctx, run) {
+        const now = currentTimestamp();
+        run.lastSpeechAt = now;
+        run.spawnHoldUntil = Math.max(Number(run.spawnHoldUntil) || 0, now + getSpeakingStackThinkPaddingMs(ctx, run));
+        queueSpeakingStackCaptureRestart(ctx, 120);
+    }
+
+    function cancelSpeakingStackBlastAim(ctx) {
+        const run = ctx.run;
+        if (!run || !run.blastTargeting) {
             return false;
         }
+        run.blastTargeting = false;
+        updateSpeakingStackBlastControl(ctx, run);
+        ctx.$speakingStackBlast.get(0).focus({ preventScroll: true });
+        setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackReady')));
+        resumeSpeakingStackAfterBlast(ctx, run);
+        return true;
+    }
 
-        const bucket = String(result && result.bucket || 'right');
-        const score = clamp(Number(result && result.score) || 0, 0, 100);
+    function toggleSpeakingStackBlast(ctx) {
+        const run = ctx.run;
+        if (!run || !isSpeakingStackRun(ctx, run) || run.ended || run.paused || !run.blastCharges
+            || run.blastPlayback || canAutoBlastSpeakingStack(run)) {
+            return;
+        }
+        if (cancelSpeakingStackBlastAim(ctx) || !getVisibleSpeakingStackCards(run).length) {
+            return;
+        }
+        run.blastTargeting = true;
+        // End the current attempt before choosing a box or playing its reference.
+        cancelSpeakingCapture(ctx);
+        updateSpeakingStackBlastControl(ctx, run);
+        renderSpeakingStackBlastTargets(ctx, run);
+        ctx.$speakingStackBlastTargets.children().first().get(0).focus({ preventScroll: true });
+        setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackBlastAim')));
+    }
+
+    function playSpeakingStackReference(ctx, run, reference) {
+        const version = ctx.feedbackQueueVersion;
+        return playQueuedAudioSources(ctx, [reference.url], {
+            cacheKey: 'speaking-stack-word:' + reference.wordId,
+            volume: getPromptAudioVolume(ctx, run),
+            pausePrompt: false,
+            skipPreload: true,
+            waitForPlaybackEnd: true
+        }).finally(function () {
+            if (ctx.feedbackQueueVersion === version) {
+                run.pendingReferenceAudio.delete(reference);
+            }
+        });
+    }
+
+    function clearSpeakingStackCard(ctx, run, card, correctAudioUrl, blasted) {
         const now = currentTimestamp();
-        const correctAudioUrl = String(result && result.best_correct_audio_url || card.word && card.word.speaking_best_correct_audio_url || '');
         run.clearedCount += 1;
-        run.lastCorrectAudioDurationMs = correctAudioUrl ? getLoadedAudioDurationMs(ctx, correctAudioUrl) : 0;
         card.removedFromStack = true;
         card.exploding = true;
-        card.explosionStyle = 'correct';
-        card.explosionDuration = 220;
+        card.explosionStyle = blasted ? 'dramatic' : 'correct';
+        card.explosionDuration = blasted ? 320 : 220;
         card.removeAt = now + card.explosionDuration;
 
         spawnExplosion(run, {
             x: card.x,
             y: card.y,
             radius: Math.max(card.width, card.height) * 0.74,
-            primaryColor: 'rgba(16, 185, 129, 0.96)',
-            secondaryColor: 'rgba(103, 232, 249, 0.78)',
+            primaryColor: blasted ? 'rgba(245, 158, 11, 0.96)' : 'rgba(16, 185, 129, 0.96)',
+            secondaryColor: blasted ? 'rgba(255, 239, 156, 0.90)' : 'rgba(103, 232, 249, 0.78)',
             duration: 300,
             style: 'ring'
         });
-        relayoutSpeakingStackCards(ctx, run);
-        setSpeakingStackProgressFromRun(ctx, run);
-        setSpeakingStatus(ctx, String({
-            right: gameText(ctx, 'gamesSpeakingResultRight'),
-            close: gameText(ctx, 'gamesSpeakingResultClose')
-        }[bucket] || gameText(ctx, 'gamesSpeakingResultRight')));
-        setSpeakingStackHeard(ctx, String(transcript || ''), {
-            targetText: String(result && result.target_text || result && result.normalized_target_text || ''),
-            score: score
-        });
-
-        queueOutcome(ctx, {
-            target: card.word,
-            recordingType: 'isolation',
-            gameSlug: SPEAKING_STACK_GAME_SLUG
-        }, true, bucket === 'close', {
-            event_source: 'speaking_stack',
-            speaking_game_bucket: bucket,
-            speaking_score: score,
-            stt_provider: String(run.provider || ''),
-            speaking_target_field: String(run.targetField || '')
-        });
-
-        if (correctAudioUrl) {
-            playQueuedAudioSources(ctx, [correctAudioUrl], {
-                cacheKey: 'speaking-stack-word:' + String(toInt(card.word && card.word.id)),
-                volume: getPromptAudioVolume(ctx, run),
-                pausePrompt: false
-            });
+        if (!correctAudioUrl) {
+            return Promise.resolve();
         }
-        return true;
+        const reference = { url: correctAudioUrl, wordId: toInt(card.word && card.word.id) };
+        run.pendingReferenceAudio.add(reference);
+        return playSpeakingStackReference(ctx, run, reference);
     }
 
-    function processSpeakingStackAttempt(ctx, blob) {
+    function refreshSpeakingStackAfterClear(ctx, run) {
+        relayoutSpeakingStackCards(ctx, run);
+        if (!getVisibleSpeakingStackCards(run).length) {
+            run.visibleTargetSince = null;
+            const now = currentTimestamp();
+            const enteringCards = getSpeakingStackActiveCards(run).slice(0, 1);
+            if (!enteringCards.length && !run.allWordsQueued) {
+                const refillCount = run.hasRefilledClearedStack ? SPEAKING_STACK_MAX_REFILL_CARDS : 2;
+                while (enteringCards.length < refillCount && !run.allWordsQueued) {
+                    const card = spawnSpeakingStackCard(ctx, run, now);
+                    if (!card) {
+                        break;
+                    }
+                    card.x = card.stackTargetX;
+                    enteringCards.push(card);
+                }
+                run.hasRefilledClearedStack = true;
+                scheduleNextSpeakingStackSpawn(ctx, run, now);
+            }
+            // Bring the next prompts into view during feedback when the screen would be empty.
+            for (const card of enteringCards) {
+                card.y = Math.min(card.stackTargetY, card.height / 2);
+                card.entryStartX = card.x;
+                card.entryStartY = card.y;
+            }
+            if (enteringCards.length) {
+                run.visibleTargetSince = now;
+            }
+        }
+        setSpeakingStackProgressFromRun(ctx, run);
+    }
+
+    function useSpeakingStackBlast(ctx, wordId) {
+        const run = ctx.run;
+        if (!run || !run.blastTargeting || run.paused || run.ended || !run.blastCharges) {
+            return;
+        }
+        const card = getVisibleSpeakingStackCards(run).find(function (target) {
+            return toInt(target.word.id) === wordId;
+        });
+        if (!card) {
+            return;
+        }
+        run.blastTargeting = false;
+        run.pendingReferenceAudio.clear();
+        stopFeedbackAudio(ctx);
+        playSpeakingStackBlast(ctx, run, card);
+        ctx.$pauseButton.get(0)?.focus({ preventScroll: true });
+    }
+
+    function autoBlastSpeakingStackCard(ctx, run, now) {
+        const card = getVisibleSpeakingStackCards(run)[0]
+            || getSpeakingStackActiveCards(run)[0]
+            || spawnSpeakingStackCard(ctx, run, now);
+        if (!card) {
+            return;
+        }
+        // Unspawned words can count toward the final blasts. Bring them onto the board first.
+        if (card.y + card.height / 2 <= 0) {
+            card.x = card.stackTargetX;
+            card.y = card.stackTargetY;
+        }
+        teardownSpeaking(ctx);
+        playSpeakingStackBlast(ctx, run, card);
+    }
+
+    function playSpeakingStackBlast(ctx, run, card) {
+        run.blastCharges -= 1;
+        setSpeakingStackHeard(ctx, '');
+        setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackBlastUsed')), { state: 'playback' });
+        const playback = clearSpeakingStackCard(ctx, run, card, String(card.word.speaking_best_correct_audio_url || ''), true);
+        refreshSpeakingStackAfterClear(ctx, run);
+        run.blastPlayback = playback;
+        updateSpeakingStackBlastControl(ctx, run);
+        playback.finally(function () {
+            if (ctx.run !== run || run.blastPlayback !== playback || run.ended) {
+                return;
+            }
+            run.blastPlayback = null;
+            updateSpeakingStackBlastControl(ctx, run);
+            resumeSpeakingStackAfterBlast(ctx, run);
+        });
+    }
+
+    function handleSpeakingStackMatches(ctx, run, activeCards, result, transcript) {
+        const hasSpans = Array.isArray(result?.matches);
+        const replies = hasSpans ? result.matches : (result?.matched ? [result] : []);
+        const corrections = [];
+        const stillActive = new Set(getSpeakingStackActiveCards(run));
+        const targets = new Map(activeCards);
+        let cleared = 0;
+        let right = 0;
+        for (const reply of replies) {
+            const id = Number(reply && reply.word_id);
+            const card = targets.get(id);
+            const bucket = String(reply && reply.bucket || 'wrong');
+            if (!card || !stillActive.has(card) || toInt(card.word.id) !== id
+                || reply.matched === false || (bucket !== 'right' && bucket !== 'close')) {
+                continue;
+            }
+
+            targets.delete(id);
+            const correctAudioUrl = String(reply.best_correct_audio_url || card.word.speaking_best_correct_audio_url || '');
+            if (correctAudioUrl) {
+                run.lastCorrectAudioDurationMs += getLoadedAudioDurationMs(ctx, correctAudioUrl);
+            }
+            clearSpeakingStackCard(ctx, run, card, correctAudioUrl, false);
+            cleared += 1;
+            if (bucket === 'right') {
+                right += 1;
+            } else {
+                const target = gameWordText(card.word, String(card.word.title || '').trim());
+                const targetField = reply.target_field || run.targetField;
+                const fallback = !hasSpans && targetField !== 'recording_ipa' ? transcript : '';
+                const heard = getSpeakingDisplayTranscript(ctx, reply, fallback).trim();
+                if (heard && target && normalizeSpeakingStackSpelling(heard) !== normalizeSpeakingStackSpelling(target)) {
+                    corrections.push({ heard, target });
+                }
+            }
+            queueOutcome(ctx, {
+                target: card.word,
+                recordingType: 'isolation',
+                gameSlug: SPEAKING_STACK_GAME_SLUG
+            }, true, bucket === 'close', {
+                event_source: 'speaking_stack',
+                speaking_game_bucket: bucket,
+                speaking_score: clamp(Number(reply.score) || 0, 0, 100),
+                stt_provider: String(run.provider || ''),
+                speaking_target_field: String(run.targetField || '')
+            });
+        }
+
+        setSpeakingStackHeard(ctx, getSpeakingDisplayTranscript(ctx, result, transcript), corrections);
+        if (cleared) {
+            refreshSpeakingStackAfterClear(ctx, run);
+            const previousCharges = Math.floor(run.spokenCorrectCount / SPEAKING_STACK_RIGHTS_PER_BLAST);
+            run.spokenCorrectCount += right;
+            const earned = Math.floor(run.spokenCorrectCount / SPEAKING_STACK_RIGHTS_PER_BLAST) - previousCharges;
+            if (earned) {
+                run.blastCharges += earned;
+                updateSpeakingStackBlastControl(ctx, run);
+            }
+        }
+        setSpeakingStatus(ctx, String(gameText(ctx, right ? 'gamesSpeakingResultRight'
+            : cleared ? 'gamesSpeakingResultClose' : 'gamesSpeakingStackNoMatch')),
+            { state: cleared ? 'playback' : 'idle' });
+        return {cleared, right};
+    }
+
+    function processSpeakingStackAttempt(ctx, blob, windowCapture) {
         const run = ctx.run;
         const state = speakingState(ctx);
-        if (!run || !blob || !state) {
+        if (!run || run.paused || run.ended || (!blob && !windowCapture) || !state) {
             return;
         }
 
@@ -10865,46 +12331,81 @@
                 processingStartedAt - Math.max(0, Number(state.speechStartedAt) || processingStartedAt)
             );
         }
-        state.transcribing = true;
-        setSpeakingStackHeard(ctx, '');
-
         if (!state.speechDetected) {
-            state.transcribing = false;
+            windowCapture?.capture.stop();
+            state.windowCapture = null;
+            if (run.visibleTargetSince !== null && !ctx.feedbackPlaying) {
+                updateSpeakingStackPace(ctx, run, false);
+            }
             setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackTooQuiet')));
-            queueSpeakingStackCaptureRestart(ctx, 120);
+            queueSpeakingStackCaptureRestart(ctx, getSpeakingStackFeedbackHoldMs(ctx));
             return;
         }
 
+        const attempt = {};
+        const activeCards = new Map(getSpeakingStackActiveCards(run).map(function (card) {
+            return [toInt(card.word.id), card];
+        }));
+        state.transcribing = attempt;
+        const quickResponse = state.stackQuickResponse;
+        let holdFeedback = false;
+        let quickRight = false;
+        const isCurrentAttempt = function () {
+            return ctx.run === run && !run.ended && !run.paused && state.transcribing === attempt;
+        };
+        const applyResult = function (result, transcript) {
+            if (!isCurrentAttempt()) {
+                return;
+            }
+            const outcome = handleSpeakingStackMatches(ctx, run, activeCards, result, transcript);
+            holdFeedback = !outcome.cleared;
+            quickRight = outcome.right > 0 && quickResponse === true;
+            // Keep the recorder and end-of-round checks waiting through the pronunciation clips.
+            if (outcome.cleared > 0) {
+                return waitForFeedbackQueue(ctx);
+            }
+        };
+        const finishAttempt = function () {
+            if (windowCapture && state.windowCapture === windowCapture) {
+                windowCapture.capture.stop();
+                state.windowCapture = null;
+            }
+            if (!isCurrentAttempt()) {
+                return;
+            }
+            const completedAt = currentTimestamp();
+            const restartDelayMs = holdFeedback ? getSpeakingStackFeedbackHoldMs(ctx) : 120;
+            if (quickResponse !== null) {
+                updateSpeakingStackPace(ctx, run, quickRight);
+            }
+            run.lastSpeechAt = completedAt;
+            run.spawnHoldUntil = Math.max(
+                Number(run.spawnHoldUntil) || 0,
+                completedAt + getSpeakingStackThinkPaddingMs(ctx, run)
+            );
+            state.transcribing = false;
+            queueSpeakingStackCaptureRestart(ctx, restartDelayMs);
+        };
         const stackProcessingLabel = isAudioMatcherProvider(run.provider)
             ? String(gameText(ctx, 'gamesSpeakingStackMatching'))
             : String(gameText(ctx, 'gamesSpeakingStackProcessing'));
-        setSpeakingStatus(ctx, stackProcessingLabel);
+        setSpeakingStatus(ctx, stackProcessingLabel, { state: 'processing' });
         if (isAudioMatcherProvider(run.provider)) {
-            const activeCards = getSpeakingStackActiveCards(run);
-            const candidateWords = activeCards.map(function (card) {
-                return card && card.word ? card.word : null;
-            }).filter(Boolean);
+            const candidateWords = Array.from(activeCards.values(), function (card) {
+                return card.word;
+            });
 
             scoreSpeakingAudioMatcher(ctx, run, blob, candidateWords).then(function (result) {
-                if (!ctx.run || ctx.run !== run || run.ended) {
+                if (!isCurrentAttempt()) {
                     return;
                 }
                 run.lastTranscribeDurationMs = Math.max(0, currentTimestamp() - transcribeStartedAt);
-
-                setSpeakingStackHeard(ctx, String(result && result.transcript_text || ''), {
-                    targetText: String(result && result.target_text || result && result.normalized_target_text || ''),
-                    score: clamp(Number(result && result.score) || 0, 0, 100)
-                });
-                const matched = !!(result && result.matched && String(result.bucket || 'wrong') !== 'wrong');
-                if (!matched) {
-                    setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackNoMatch')));
-                    return;
-                }
-                handleSpeakingStackMatch(ctx, run, result, String(result && result.transcript_text || ''));
+                return applyResult(result, String(result && result.transcript_text || ''));
             }).catch(function (error) {
-                if (!ctx.run || ctx.run !== run || run.ended) {
+                if (!isCurrentAttempt()) {
                     return;
                 }
+                holdFeedback = true;
                 run.lastTranscribeDurationMs = Math.max(0, currentTimestamp() - transcribeStartedAt);
                 setSpeakingStatus(
                     ctx,
@@ -10912,71 +12413,42 @@
                         ctx,
                         error,
                         String(gameText(ctx, 'gamesSpeakingStackMicError') || gameText(ctx, 'gamesSpeakingSttError'))
-                    )
+                    ),
+                    { state: 'error' }
                 );
-            }).finally(function () {
-                const completedAt = currentTimestamp();
-                const playbackCooldownMs = Math.max(0, Number(run.lastCorrectAudioDurationMs) || 0);
-                const restartDelayMs = Math.max(120, playbackCooldownMs + (playbackCooldownMs > 0 ? 180 : 120));
-                run.lastSpeechAt = completedAt;
-                run.spawnHoldUntil = Math.max(
-                    Number(run.spawnHoldUntil) || 0,
-                    completedAt + getSpeakingStackThinkPaddingMs(ctx, run) + playbackCooldownMs
-                );
-                state.transcribing = false;
-                if (ctx.run === run && !run.ended && !run.paused) {
-                    queueSpeakingStackCaptureRestart(ctx, restartDelayMs);
-                }
-            });
+            }).finally(finishAttempt);
             return;
         }
 
-        transcribeSpeakingBlob(ctx, run, blob).then(function (transcript) {
-            if (!ctx.run || ctx.run !== run || run.ended) {
+        const readTranscript = windowCapture
+            ? () => windowCapture.accepted ? windowCapture.accepted.transcript : windowCapture.capture.finish()
+            : () => transcribeSpeakingBlob(ctx, run, blob);
+        Promise.resolve().then(readTranscript).then(async function (transcript) {
+            if (!isCurrentAttempt()) {
                 return null;
             }
             run.lastTranscribeDurationMs = Math.max(0, currentTimestamp() - transcribeStartedAt);
 
             const transcriptText = String(transcript || '').trim();
-            if (!transcriptText) {
+            if (!transcriptText && !windowCapture) {
                 throw new Error(String(gameText(ctx, 'gamesSpeakingStackTooQuiet')));
             }
-            return scoreSpeakingStackTranscript(ctx, run, transcriptText).then(function (result) {
-                if (!ctx.run || ctx.run !== run || run.ended) {
-                    return;
-                }
-
-                setSpeakingStackHeard(ctx, transcriptText, {
-                    targetText: String(result && result.target_text || result && result.normalized_target_text || ''),
-                    score: clamp(Number(result && result.score) || 0, 0, 100)
-                });
-                const matched = !!(result && result.matched && String(result.bucket || 'wrong') !== 'wrong');
-                if (!matched) {
-                    setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackNoMatch')));
-                    return;
-                }
-                handleSpeakingStackMatch(ctx, run, result, transcriptText);
-            });
+            const result = windowCapture?.accepted?.result
+                || (transcriptText && await scoreSpeakingStackTranscript(ctx, run, transcriptText, activeCards));
+            const best = windowCapture?.best;
+            // A longer burst can run past the last window. Retain stronger exact evidence read earlier.
+            return best && best.rights > countSpeakingStackRights(result)
+                ? applyResult(best.result, best.transcript)
+                : applyResult(result, transcriptText);
         }).catch(function (error) {
-            if (!ctx.run || ctx.run !== run || run.ended) {
+            if (!isCurrentAttempt()) {
                 return;
             }
+            if (windowCapture) run.rollingCaptureUnavailable = true;
+            holdFeedback = true;
             run.lastTranscribeDurationMs = Math.max(0, currentTimestamp() - transcribeStartedAt);
-            setSpeakingStatus(ctx, resolveSpeakingServiceErrorMessage(ctx, error, 'gamesSpeakingSttError'));
-        }).finally(function () {
-            const completedAt = currentTimestamp();
-            const playbackCooldownMs = Math.max(0, Number(run.lastCorrectAudioDurationMs) || 0);
-            const restartDelayMs = Math.max(120, playbackCooldownMs + (playbackCooldownMs > 0 ? 180 : 120));
-            run.lastSpeechAt = completedAt;
-            run.spawnHoldUntil = Math.max(
-                Number(run.spawnHoldUntil) || 0,
-                completedAt + getSpeakingStackThinkPaddingMs(ctx, run) + playbackCooldownMs
-            );
-            state.transcribing = false;
-            if (ctx.run === run && !run.ended && !run.paused) {
-                queueSpeakingStackCaptureRestart(ctx, restartDelayMs);
-            }
-        });
+            setSpeakingStatus(ctx, resolveSpeakingServiceErrorMessage(ctx, error, 'gamesSpeakingSttError'), { state: 'error' });
+        }).finally(finishAttempt);
     }
 
     function processSpeakingAttempt(ctx, blob) {
@@ -10992,95 +12464,118 @@
             processSpeakingStackAttempt(ctx, blob);
             return;
         }
+        if (run.paused || run.ended) return;
+        resetSpeakingMeter(ctx);
         if (!state.speechDetected) {
-            setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingTooQuiet')));
+            setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingTooQuiet')), { state: 'error' });
             setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingRetry')), false, 'retry');
             return;
         }
 
-        const speakingProcessingLabel = isAudioMatcherProvider(run.provider)
+        const prompt = run.prompt;
+        const attempt = {};
+        const isCurrentAttempt = () => ctx.run === run && run.prompt === prompt && !run.ended && !run.paused
+            && state.practiceAttempt === attempt;
+        state.practiceAttempt = attempt;
+        state.transcribing = attempt;
+        const matchesAudio = isAudioMatcherProvider(run.provider);
+        const speakingProcessingLabel = matchesAudio
             ? String(gameText(ctx, 'gamesSpeakingMatching'))
             : String(gameText(ctx, 'gamesSpeakingProcessing'));
         setSpeakingStatus(ctx, speakingProcessingLabel);
         setSpeakingRecordButton(ctx, speakingProcessingLabel, true, 'processing');
         setSpeakingAttemptAudioSource(ctx, blob);
-        if (isAudioMatcherProvider(run.provider)) {
-            const practiceCandidates = buildMatcherPracticeCandidatePool(run, run.prompt.target, {
-                limit: MATCHER_COMPETITION_DISTRACTOR_LIMIT
-            });
-            scoreSpeakingAudioMatcher(ctx, run, blob, practiceCandidates, {
-                expectedWordId: toInt(run.prompt && run.prompt.target && run.prompt.target.id)
-            }).then(function (result) {
-                if (!ctx.run || ctx.run !== run || run.ended) {
-                    return;
-                }
-                handleSpeakingScoredAttempt(ctx, result, String(result && result.transcript_text || ''));
-            }).catch(function (error) {
-                if (!ctx.run || ctx.run !== run || run.ended) {
-                    return;
-                }
-                setSpeakingStatus(
-                    ctx,
-                    resolveSpeakingMatcherErrorMessage(ctx, error, String(gameText(ctx, 'gamesSpeakingSttError')))
-                );
-                setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingRetry')), false, 'retry');
-            });
-            return;
-        }
 
-        transcribeSpeakingBlob(ctx, run, blob).then(function (transcript) {
-            if (!ctx.run || ctx.run !== run || run.ended) {
-                return null;
-            }
-            if (!String(transcript || '').trim()) {
-                throw new Error(String(gameText(ctx, 'gamesSpeakingTooQuiet')));
-            }
-            return scoreSpeakingTranscript(ctx, run, transcript).then(function (result) {
-                if (!ctx.run || ctx.run !== run || run.ended) {
-                    return;
-                }
-                handleSpeakingScoredAttempt(ctx, result, transcript);
-            });
-        }).catch(function (error) {
-            if (!ctx.run || ctx.run !== run || run.ended) {
+        Promise.resolve().then(function () {
+            if (!isCurrentAttempt()) {
                 return;
             }
-            setSpeakingStatus(ctx, resolveSpeakingServiceErrorMessage(ctx, error, 'gamesSpeakingSttError'));
+            if (matchesAudio) {
+                const candidates = buildMatcherPracticeCandidatePool(run, prompt.target, {
+                    limit: MATCHER_COMPETITION_DISTRACTOR_LIMIT
+                });
+                return scoreSpeakingAudioMatcher(ctx, run, blob, candidates, {
+                    expectedWordId: toInt(prompt.target?.id)
+                }).then(result => ({ result, transcript: String(result?.transcript_text || '') }));
+            }
+            return transcribeSpeakingBlob(ctx, run, blob).then(function (transcript) {
+                if (!isCurrentAttempt()) {
+                    return;
+                }
+                if (!String(transcript || '').trim()) {
+                    throw new Error(String(gameText(ctx, 'gamesSpeakingTooQuiet')));
+                }
+                return scoreSpeakingTranscript(ctx, run, transcript).then(result => ({ result, transcript }));
+            });
+        }).then(function (answer) {
+            if (answer && isCurrentAttempt()) {
+                handleSpeakingScoredAttempt(ctx, answer.result, answer.transcript, isCurrentAttempt);
+            }
+        }).catch(function (error) {
+            if (!isCurrentAttempt()) {
+                return;
+            }
+            const message = matchesAudio
+                ? resolveSpeakingMatcherErrorMessage(ctx, error, String(gameText(ctx, 'gamesSpeakingSttError')))
+                : resolveSpeakingServiceErrorMessage(ctx, error, 'gamesSpeakingSttError');
+            setSpeakingStatus(ctx, message, { state: 'error' });
+            setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingRetry')), false, 'retry');
+        }).finally(function () {
+            if (state.transcribing === attempt) {
+                state.transcribing = false;
+            }
+        });
+    }
+
+    function startSpeakingPracticeCapture(ctx) {
+        const run = ctx.run;
+        const prompt = run?.prompt;
+        if (!prompt || prompt.visualPending || run.ended || run.paused) {
+            return;
+        }
+        startSpeakingCapture(ctx).catch(function (error) {
+            if (ctx.run !== run || run.prompt !== prompt || run.ended || run.paused) {
+                return;
+            }
+            setSpeakingStatus(ctx, resolveSpeakingMicErrorMessage(ctx, error, 'gamesSpeakingMicError'), { state: 'error' });
             setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingRetry')), false, 'retry');
         });
     }
 
     function queueSpeakingPromptAutoStart(ctx) {
         const run = ctx.run;
+        const prompt = run?.prompt;
         const state = speakingState(ctx);
-        if (!run || !state) {
+        if (!prompt || !state) {
             return;
         }
         clearSpeakingAutoStart(ctx);
         state.autoStartTimer = root.setTimeout(function () {
-            startSpeakingCapture(ctx).catch(function (error) {
-                setSpeakingStatus(ctx, resolveSpeakingMicErrorMessage(ctx, error, 'gamesSpeakingMicError'));
-                setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingRetry')), false, 'retry');
-            });
+            state.autoStartTimer = 0;
+            if (ctx.run === run && run.prompt === prompt) {
+                startSpeakingPracticeCapture(ctx);
+            }
         }, Math.max(0, toInt(ctx.speakingPractice && ctx.speakingPractice.autoStartDelayMs) || 280));
     }
 
     function advanceSpeakingPrompt(ctx, options) {
         const opts = (options && typeof options === 'object') ? options : {};
         const run = ctx.run;
-        if (!run || run.ended) {
+        if (!run || run.ended || (opts.retryCurrent && !run.prompt)) {
             return;
         }
 
+        cancelSpeakingCapture(ctx);
+        stopFeedbackAudio(ctx);
         resetSpeakingResultUi(ctx);
-        clearSpeakingAutoStart(ctx);
         setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingReady')));
-        setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingStartButton')), false, 'idle');
+        setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingStartButton')), true, 'idle');
 
         if (!opts.retryCurrent) {
             if (run.prompt && run.prompt.target) {
                 run.promptsResolved += 1;
             }
+            setSpeakingRoundProgress(ctx, run);
             const nextWord = run.promptDeck.shift();
             if (!nextWord) {
                 endSpeakingRun(ctx);
@@ -11103,13 +12598,18 @@
             });
         }
 
-        renderSpeakingPrompt(ctx, run, run.prompt.target);
-        setSpeakingStatus(ctx, String(
-            run.prompt.target && run.prompt.target.image
-                ? (gameText(ctx, 'gamesSpeakingPromptImage'))
-                : (gameText(ctx, 'gamesSpeakingPromptText'))
-        ));
-        queueSpeakingPromptAutoStart(ctx);
+        const prompt = run.prompt;
+        prompt.visualPending = true;
+        renderSpeakingPrompt(ctx, prompt, function (hasImage) {
+            prompt.visualPending = false;
+            setSpeakingStatus(ctx, String(gameText(ctx, hasImage ? 'gamesSpeakingPromptImage' : 'gamesSpeakingPromptText')));
+            setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingStartButton')), false, 'idle');
+            if (opts.retryCurrent) {
+                startSpeakingPracticeCapture(ctx);
+            } else {
+                queueSpeakingPromptAutoStart(ctx);
+            }
+        });
     }
 
     function endSpeakingRun(ctx) {
@@ -11130,8 +12630,7 @@
             ]),
             {
                 mode: 'game-over',
-                primaryLabel: String(gameText(ctx, 'gamesNewGame')),
-                secondaryLabel: String(gameText(ctx, 'gamesBackToCatalog'))
+                primaryLabel: String(gameText(ctx, 'gamesNewGame'))
             }
         );
     }
@@ -11139,7 +12638,7 @@
     function startSpeakingStackRun(ctx, entry) {
         const keepModalOpen = isRunModalVisible(ctx);
         const selectedWords = selectRoundWords(entry, getEntryRoundGoalCount(ctx, entry));
-        const shuffledWords = shuffle(selectedWords.slice());
+        const shuffledWords = shuffle(selectedWords).sort(byGamePriority);
         const launchedAt = currentTimestamp();
         const speakingStackConfig = getGameConfig(ctx, SPEAKING_STACK_GAME_SLUG) || {};
         const initialSpawnCount = Math.max(1, toInt(speakingStackConfig.initialSpawnCount) || 3);
@@ -11160,7 +12659,14 @@
             wordQueue: shuffledWords.slice(),
             totalWordCount: shuffledWords.length,
             clearedCount: 0,
+            quickRightCount: 0,
+            visibleTargetSince: null,
+            spokenCorrectCount: 0,
+            blastCharges: 0,
+            blastTargeting: false,
+            blastPlayback: null,
             spawnedWordCount: 0,
+            hasRefilledClearedStack: false,
             promptDeck: [],
             prompt: null,
             cards: [],
@@ -11184,7 +12690,7 @@
             dpr: 1,
             metrics: null,
             stars: [],
-            cardCount: Math.max(2, toInt((getGameConfig(ctx, SPEAKING_STACK_GAME_SLUG) || {}).cardCount) || 4),
+            cardCount: Math.max(3, toInt(speakingStackConfig.cardCount)),
             cardSpeed: Math.max(80, toInt((getGameConfig(ctx, SPEAKING_STACK_GAME_SLUG) || {}).fallSpeed) || 176),
             promptIdCounter: 0,
             promptTimer: 0,
@@ -11216,13 +12722,13 @@
             lastRecordingDurationMs: 0,
             lastTranscribeDurationMs: 0,
             lastCorrectAudioDurationMs: 0,
+            pendingReferenceAudio: new Set(),
             finalSpawnedAt: 0,
             allWordsQueued: false,
             nextSpawnAt: launchedAt,
             spawnHoldUntil: launchedAt,
             hasStartedFirstTranscriptionAttempt: false,
-            lastPlacementX: null,
-            lastPlacementSlotIndex: -1
+            lastPlacementX: null
         };
 
         syncCanvasSize(ctx);
@@ -11245,10 +12751,9 @@
         setSpeakingStatus(ctx, String(gameText(ctx, 'gamesSpeakingStackReady')));
         setSpeakingStackHeard(ctx, '');
         scrollStageIntoView(ctx);
+        syncSpeakingStackWakeLock(ctx);
         queueSpeakingStackCaptureRestart(ctx, 40);
-        ctx.run.rafId = root.requestAnimationFrame(function (timestamp) {
-            runLoop(ctx, timestamp);
-        });
+        requestRunFrame(ctx, ctx.run);
     }
 
     function startSpeakingRun(ctx, entry) {
@@ -11307,9 +12812,42 @@
             return;
         }
 
+        let interruptedWindowRun = null;
+        const suspendSpeakingWindow = function () {
+            const run = ctx.run;
+            if (run && run !== interruptedWindowRun && !run.paused && !run.ended && !run.rollingCaptureUnavailable
+                && isSpeakingStackRun(ctx, run)
+                && typeof getSpeakingAttemptBridge(ctx, run)?.startSpeakingWindowCapture === 'function') {
+                interruptedWindowRun = run;
+                teardownSpeaking(ctx);
+            }
+        };
+        const resumeSpeakingWindow = function () {
+            const run = interruptedWindowRun;
+            if (!run || ctx.pageHidden || root.document?.visibilityState === 'hidden') return;
+            interruptedWindowRun = null;
+            if (ctx.run === run && !run.ended && !run.paused) {
+                waitForFeedbackQueue(ctx).then(function () {
+                    if (ctx.run === run && !ctx.pageHidden && root.document?.visibilityState !== 'hidden') {
+                        queueSpeakingStackCaptureRestart(ctx, 120);
+                    }
+                });
+            }
+        };
+
+        const resumePreparedPrompt = function () {
+            if (ctx.run?.readyWhenVisible && !ctx.run.paused && !ctx.pageHidden
+                && root.document?.visibilityState !== 'hidden') startNextPrompt(ctx);
+        };
+
         ctx.onVisibilityChange = function () {
+            syncSpeakingStackWakeLock(ctx);
             if (root.document && root.document.visibilityState === 'hidden') {
+                suspendSpeakingWindow();
                 flushProgress(ctx);
+            } else {
+                resumePreparedPrompt();
+                resumeSpeakingWindow();
             }
         };
         ctx.onPopState = function () {
@@ -11323,18 +12861,33 @@
                 return;
             }
 
-            confirmAndCloseGameFromGuard(ctx, {
-                historyAlreadyHandled: true,
-                rearmHistory: true
-            });
+            if (ctx.preReader) {
+                pushGameHistoryState();
+                return;
+            }
+
+            showCatalog(ctx, { historyAlreadyHandled: true });
         };
         ctx.onPageHide = function () {
+            ctx.pageHidden = true;
+            clearSpeakingStackWakeLock(ctx);
+            suspendSpeakingWindow();
             flushProgress(ctx);
+        };
+        ctx.onPageShow = function () {
+            ctx.pageHidden = false;
+            syncSpeakingStackWakeLock(ctx);
+            resumePreparedPrompt();
+            resumeSpeakingWindow();
         };
         ctx.onResize = function () {
             syncCanvasSize(ctx);
         };
         ctx.onKeyDown = function (event) {
+            if (event.key === 'Tab' && isRunModalVisible(ctx)) {
+                trapRunTab(ctx, event);
+                return;
+            }
             if (matchesKey(event, ['backspace'], ['backspace']) && isGameGuardActive(ctx) && !event.defaultPrevented) {
                 if (isEditableEventTarget(event.target)) {
                     return;
@@ -11342,16 +12895,20 @@
 
                 event.preventDefault();
                 event.stopPropagation();
-                confirmAndCloseGameFromGuard(ctx);
+                if (!ctx.preReader) showCatalog(ctx);
                 return;
             }
 
             if (matchesKey(event, ['escape'], ['escape']) && isRunModalVisible(ctx)) {
                 event.preventDefault();
-                requestCloseGame(ctx);
+                if (cancelSpeakingStackBlastAim(ctx)) {
+                    return;
+                }
+                showCatalog(ctx);
                 return;
             }
-            if (!ctx.run || ctx.run.paused || ctx.$stage.prop('hidden') || isBubblePopRun(ctx, ctx.run) || isSpeakingStackRun(ctx, ctx.run)) {
+            if (!ctx.run || ctx.run.paused || ctx.run.ended || ctx.overlayMode || ctx.$stage.prop('hidden')
+                || !isSpaceShooterRun(ctx, ctx.run) || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) {
                 return;
             }
             if (matchesKey(event, ['arrowleft', 'a'], ['arrowleft', 'keya'])) {
@@ -11367,6 +12924,9 @@
                 }
                 setControlState(ctx, 'right', true);
             } else if (matchesKey(event, [' ', 'space', 'spacebar'], ['space'])) {
+                if (event.target.closest && event.target.closest('button, a[href]')) {
+                    return;
+                }
                 event.preventDefault();
                 if (!event.repeat) {
                     markRunActivity(ctx);
@@ -11375,7 +12935,7 @@
             }
         };
         ctx.onKeyUp = function (event) {
-            if (!ctx.run || ctx.run.paused || isBubblePopRun(ctx, ctx.run) || isSpeakingStackRun(ctx, ctx.run)) {
+            if (!ctx.run || ctx.run.paused || !isSpaceShooterRun(ctx, ctx.run)) {
                 return;
             }
             if (matchesKey(event, ['arrowleft', 'a'], ['arrowleft', 'keya'])) {
@@ -11469,9 +13029,21 @@
         if (root.addEventListener) {
             root.addEventListener('popstate', ctx.onPopState);
             root.addEventListener('pagehide', ctx.onPageHide);
+            root.addEventListener('pageshow', ctx.onPageShow);
             root.addEventListener('resize', ctx.onResize);
             root.addEventListener('keydown', ctx.onKeyDown);
             root.addEventListener('keyup', ctx.onKeyUp);
+        }
+        if (typeof root.ResizeObserver === 'function' && ctx.$canvasWrap.length) {
+            const board = ctx.$canvasWrap.get(0);
+            ctx.bubbleBoardObserver = new root.ResizeObserver(function () {
+                const run = ctx.run;
+                if (isBubblePopRun(ctx, run) && board.clientWidth && board.clientHeight
+                    && (run.width !== board.clientWidth || run.height !== board.clientHeight)) {
+                    syncCanvasSize(ctx);
+                }
+            });
+            ctx.bubbleBoardObserver.observe(board);
         }
         ctx.boundLifecycle = true;
     }
@@ -11511,6 +13083,9 @@
             if (ctx.onPageHide) {
                 root.removeEventListener('pagehide', ctx.onPageHide);
             }
+            if (ctx.onPageShow) {
+                root.removeEventListener('pageshow', ctx.onPageShow);
+            }
             if (ctx.onResize) {
                 root.removeEventListener('resize', ctx.onResize);
             }
@@ -11520,6 +13095,10 @@
             if (ctx.onKeyUp) {
                 root.removeEventListener('keyup', ctx.onKeyUp);
             }
+        }
+        if (ctx.bubbleBoardObserver) {
+            ctx.bubbleBoardObserver.disconnect();
+            ctx.bubbleBoardObserver = null;
         }
         ctx.boundLifecycle = false;
     }
@@ -11569,6 +13148,25 @@
 
     function bindDom(ctx) {
         ctx.$page.off(MODULE_NS);
+        if (ctx.directPictureGame) {
+            for (const slug of CHILD_PICTURE_GAMES) {
+                ctx.$page.on('click' + MODULE_NS, '[data-ll-young-' + slug + ']', function () {
+                    launchGame(ctx, slug, true);
+                });
+            }
+        }
+        ctx.$page.on('change' + MODULE_NS, '[data-ll-game-lesson]', function () {
+            // Navigation keeps the choice shareable and starts with fresh launch and replay state.
+            const url = new URL(root.location.href);
+            url.hash = '';
+            url.searchParams.delete('ll_game');
+            url.searchParams.delete('ll_demo');
+            if (this.value) url.searchParams.set('ll_game_category', this.value);
+            else url.searchParams.delete('ll_game_category');
+            // Back may restore this document from memory with its old deck.
+            this.selectedIndex = Math.max(0, Array.from(this.options).findIndex(option => option.defaultSelected));
+            root.location.assign(url.href);
+        });
         ctx.$page.on('click' + MODULE_NS, '[data-ll-wordset-game-launch]', function (event) {
             event.preventDefault();
             const slug = normalizeGameSlug($(this).closest('[data-ll-wordset-game-card]').attr('data-game-slug') || '');
@@ -11586,7 +13184,7 @@
 
         ctx.$page.on('click' + MODULE_NS, '[data-ll-wordset-game-run-dismiss]', function (event) {
             event.preventDefault();
-            requestCloseGame(ctx);
+            showCatalog(ctx);
         });
 
         ctx.$page.on('click' + MODULE_NS, '[data-ll-wordset-game-run-dialog]', function (event) {
@@ -11594,16 +13192,12 @@
                 return;
             }
             event.preventDefault();
-            requestCloseGame(ctx);
+            showCatalog(ctx);
         });
 
         ctx.$page.on('click' + MODULE_NS, '[data-ll-wordset-game-return]', function (event) {
             event.preventDefault();
-            if (ctx.run && !ctx.run.ended && ctx.overlayMode !== 'game-over') {
-                requestCloseGame(ctx);
-                return;
-            }
-            showCatalog(ctx);
+            showCatalog(ctx, { overlayMode: ctx.overlayMode });
         });
 
         ctx.$page.on('click' + MODULE_NS, '[data-ll-wordset-game-replay]', function (event) {
@@ -11612,13 +13206,19 @@
                 resumeRun(ctx);
                 return;
             }
+            if (ctx.overlayMode === 'bubble-batch-error') {
+                pruneGamePreloads(ctx);
+                showOverlay(ctx, String(gameText(ctx, 'gamesPreparingRun')), '', { mode: 'loading', primaryLabel: '' });
+                startNextPrompt(ctx);
+                return;
+            }
             const replaySlug = normalizeGameSlug(ctx.activeGameSlug || getDefaultCatalogSlug(ctx));
             const entry = getPreparedCatalogEntry(ctx, replaySlug);
-            if (!entry || !entry.launchable) {
+            if (!ctx.directPictureGame && (!ctx.levelGame || ctx.levelGame.slug !== replaySlug) && (!entry || !entry.launchable)) {
                 return;
             }
             stopRun(ctx, { flush: true });
-            launchGame(ctx, replaySlug);
+            launchGame(ctx, replaySlug, ctx.directPictureGame);
         });
 
         ctx.$page.on('click' + MODULE_NS, '[data-ll-wordset-game-replay-audio]', function (event) {
@@ -11654,15 +13254,20 @@
             pauseRun(ctx);
         });
 
+        ctx.$page.on('click' + MODULE_NS, '[data-ll-wordset-speaking-stack-blast]', function () {
+            toggleSpeakingStackBlast(ctx);
+        });
+
+        ctx.$page.on('click' + MODULE_NS, '[data-ll-wordset-speaking-stack-blast-target]', function () {
+            useSpeakingStackBlast(ctx, toInt(this.getAttribute('data-ll-wordset-speaking-stack-blast-target')));
+        });
+
         ctx.$page.on('click' + MODULE_NS, '[data-ll-wordset-speaking-record]', function (event) {
             event.preventDefault();
             if (!ctx.run || !isSpeakingPracticeRun(ctx, ctx.run) || ctx.run.ended) {
                 return;
             }
-            startSpeakingCapture(ctx).catch(function (error) {
-                setSpeakingStatus(ctx, resolveSpeakingMicErrorMessage(ctx, error, 'gamesSpeakingMicError'));
-                setSpeakingRecordButton(ctx, String(gameText(ctx, 'gamesSpeakingRetry')), false, 'retry');
-            });
+            startSpeakingPracticeCapture(ctx);
         });
 
         ctx.$page.on('click' + MODULE_NS, '[data-ll-wordset-speaking-retry]', function (event) {
@@ -11774,8 +13379,8 @@
             }
         });
 
-        ctx.$page.on('keydown' + MODULE_NS, '[data-ll-wordset-unscramble-tile]', function (event) {
-            if (!ctx.run || !isUnscrambleRun(ctx, ctx.run) || ctx.run.ended || ctx.run.sequenceLocked) {
+        ctx.$page.on('keydown' + MODULE_NS, UNSCRAMBLE_TILE_SELECTOR, function (event) {
+            if (!ctx.run || !isUnscrambleRun(ctx, ctx.run) || ctx.run.ended || ctx.run.sequenceLocked || ctx.unscrambleDrag) {
                 return;
             }
 
@@ -11808,11 +13413,25 @@
             ? 'pointerup' + UNSCRAMBLE_DRAG_NS + ' pointercancel' + UNSCRAMBLE_DRAG_NS
             : 'mouseup' + UNSCRAMBLE_DRAG_NS + ' touchend' + UNSCRAMBLE_DRAG_NS + ' touchcancel' + UNSCRAMBLE_DRAG_NS;
 
-        ctx.$page.on(pointerControls, '[data-ll-wordset-unscramble-tile]', function (event) {
+        ctx.$page.on(pointerControls, UNSCRAMBLE_TILE_SELECTOR, function (event) {
             if (!ctx.run || !isUnscrambleRun(ctx, ctx.run) || ctx.run.ended || ctx.run.sequenceLocked) {
                 return;
             }
             startUnscrambleTileDrag(ctx, event.originalEvent || event, this);
+        });
+
+        ctx.$page.on('keydown' + MODULE_NS + ' keyup' + MODULE_NS + ' focusout' + MODULE_NS, '[data-ll-wordset-game-control]', function (event) {
+            if (event.type !== 'focusout' && (event.key !== ' ' && event.key !== 'Enter')) {
+                return;
+            }
+            if (event.type !== 'focusout') {
+                event.preventDefault();
+            }
+            const pressed = event.type === 'keydown';
+            if (pressed && !event.repeat) {
+                markRunActivity(ctx);
+            }
+            setControlState(ctx, this.getAttribute('data-ll-wordset-game-control'), pressed);
         });
 
         ctx.$page.on(pointerControls, '[data-ll-wordset-game-control]', function (event) {
@@ -11836,18 +13455,11 @@
             setControlState(ctx, control, false);
         });
 
-        ctx.$page.on(pointerControls, '[data-ll-wordset-game-canvas]', function (event) {
-            if (shouldIgnoreSyntheticMouseFromTouch(ctx, event, 'canvas')) {
-                event.preventDefault();
-                return;
-            }
-            if (!ctx.run || ctx.run.paused || !isBubblePopRun(ctx, ctx.run)) {
-                return;
-            }
-            markRunActivity(ctx);
-            if (handleCanvasPress(ctx, event)) {
-                event.preventDefault();
-            }
+        // Listen on the board itself. Some touch browsers expose PointerEvent
+        // but only deliver touchstart or a click to the game.
+        const canvasPress = pointerControls + (root.PointerEvent ? ' touchstart' + MODULE_NS : '') + ' click' + MODULE_NS;
+        ctx.$canvas.off(MODULE_NS).on(canvasPress, function (event) {
+            handleCanvasPress(ctx, event);
         });
 
         $(root.document).off(documentPointerRelease).on(
@@ -11941,12 +13553,16 @@
         );
         const runtimeMode = String(cfg.runtimeMode || gamesCfg.runtimeMode || '').trim().toLowerCase();
         const offlineMode = runtimeMode === 'offline';
+        const directPictureGame = $gamesRoot.is('[data-ll-young-game-run]');
         const staticCatalog = resolveStaticCatalog(gamesCfg, offlineMode);
         ensureCatalogCardsExist($gamesRoot, gamesCfg, {
-            statusText: (cfg.isLoggedIn || offlineMode)
+            icons: gamesCfg.icons,
+            previewImages: gamesCfg.previewImages,
+            previewAnimations: gamesCfg.previewAnimations,
+            statusText: (cfg.isLoggedIn || cfg.publicGamesNonce || offlineMode)
                 ? String((gameTextFromConfig(cfg, 'gamesLoading')))
                 : String((gameTextFromConfig(cfg, 'gamesLoginRequired'))),
-            buttonText: (cfg.isLoggedIn || offlineMode)
+            buttonText: (cfg.isLoggedIn || cfg.publicGamesNonce || offlineMode)
                 ? String((gameTextFromConfig(cfg, 'gamesPlay')))
                 : String((gameTextFromConfig(cfg, 'gamesLocked'))),
             countLabel: String((gameTextFromConfig(cfg, 'gamesEligibleWords')))
@@ -11961,14 +13577,7 @@
                 return;
             }
             catalogOrder.push(slug);
-            catalogCards[slug] = {
-                slug: slug,
-                $card: $card,
-                title: String($card.find('.ll-wordset-game-card__title').first().text() || ''),
-                $status: $card.find('[data-ll-wordset-game-status]').first(),
-                $count: $card.find('[data-ll-wordset-game-count]').first(),
-                $launchButton: $card.find('[data-ll-wordset-game-launch]').first()
-            };
+            catalogCards[slug] = readCatalogCard($card, slug);
         });
         const defaultCatalogSlug = catalogCards[DEFAULT_GAME_SLUG]
             ? DEFAULT_GAME_SLUG
@@ -11998,10 +13607,12 @@
             correctHitVolume: 0.28,
             wrongHitVolume: 0.2
         });
-        gameConfigs[BUBBLE_POP_GAME_SLUG] = buildGameConfig(bubblePop, {
+        gameConfigs[FROG_POND_GAME_SLUG] = { slug: FROG_POND_GAME_SLUG, cardCount: 3 };
+        gameConfigs[DRAGON_GAME_SLUG] = { slug: DRAGON_GAME_SLUG, cardCount: 2 };
+        gameConfigs[MONSTERS_GAME_SLUG] = { slug: MONSTERS_GAME_SLUG, cardCount: 2, maxLoadedWords: 36 };
+        gameConfigs[BUBBLE_POP_GAME_SLUG] = buildGameConfig({ ...bubblePop, cardCount: BUBBLE_POP_CARD_COUNT }, {
             slug: BUBBLE_POP_GAME_SLUG,
             lives: 3,
-            cardCount: 4,
             maxLoadedWords: 60,
             introRampTurns: 10,
             introRampStartFactor: 0.5,
@@ -12019,6 +13630,7 @@
             correctHitVolume: 0.28,
             wrongHitVolume: 0.2
         });
+        gameConfigs[BUBBLE_POP_GAME_SLUG].bonusLifeAudioSources = normalizeUrlList(bubblePop.bonusLifeAudioSources);
         gameConfigs[LINEUP_GAME_SLUG] = {
             slug: LINEUP_GAME_SLUG,
             minimumSequenceLength: Math.max(2, toInt(lineUp.minimumSequenceLength) || 3),
@@ -12027,6 +13639,7 @@
         };
         gameConfigs[UNSCRAMBLE_GAME_SLUG] = {
             slug: UNSCRAMBLE_GAME_SLUG,
+            casingLocale: String(unscramble.casingLocale || ''),
             minTileCount: Math.max(2, toInt(unscramble.minTileCount) || 3),
             maxTileCount: Math.max(2, toInt(unscramble.maxTileCount) || 18),
             maxUnitCount: Math.max(2, toInt(unscramble.maxUnitCount) || 14),
@@ -12059,7 +13672,7 @@
         gameConfigs[SPEAKING_STACK_GAME_SLUG] = $.extend({}, buildGameConfig(speakingStack, {
             slug: SPEAKING_STACK_GAME_SLUG,
             lives: 1,
-            cardCount: 4,
+            cardCount: 3,
             maxLoadedWords: 60,
             correctCoinReward: 0,
             wrongHitLifePenalty: 0,
@@ -12086,6 +13699,7 @@
             silenceThreshold: clamp(Number(speakingStack.silenceThreshold) || 0.03, 0.005, 0.2),
             speechStartThreshold: clamp(Number(speakingStack.speechStartThreshold) || 0.055, 0.005, 0.3),
             minSpeechMs: Math.max(100, toInt(speakingStack.minSpeechMs) || 120),
+            feedbackHoldMs: clamp(toInt(speakingStack.feedbackHoldMs) || 120, 120, 5000),
             apiCheckTimeoutMs: Math.max(500, toInt(speakingStack.apiCheckTimeoutMs) || 1500),
             thinkPaddingStartMs: Math.max(900, toInt(speakingStack.thinkPaddingStartMs) || 1900),
             thinkPaddingEndMs: Math.max(700, toInt(speakingStack.thinkPaddingEndMs) || 1200)
@@ -12095,6 +13709,11 @@
             rootEl: rootEl,
             $page: $page,
             $gamesRoot: $gamesRoot,
+            lessonCategoryId: gamesCfg.lessonCategoryId ?? null,
+            directPictureGame: directPictureGame,
+            preReader: gamesCfg.preReader === true,
+            allowIpa: gamesCfg.allowIpa !== false,
+            pictorialDirectGame: directPictureGame && $gamesRoot.attr('data-ll-young-game-run') !== 'text',
             $runModal: $gamesRoot.find('[data-ll-wordset-game-run-modal]').first(),
             $runModalDialog: $gamesRoot.find('[data-ll-wordset-game-run-dialog]').first(),
             $catalogBackLink: $page.find('[data-ll-wordset-games-back]').first(),
@@ -12107,11 +13726,15 @@
             catalogCards: catalogCards,
             catalogOrder: catalogOrder,
             catalogBackDefaultLabel: String($page.find('[data-ll-wordset-games-back-label]').first().text() || ''),
-            catalogBackDefaultAriaLabel: String($page.find('[data-ll-wordset-games-back]').first().attr('aria-label') || ''),
             catalogPageDefaultTitle: String($page.find('[data-ll-wordset-games-page-title]').first().text() || ''),
             defaultCatalogSlug: defaultCatalogSlug,
             catalogEntries: {},
             activeGameSlug: '',
+            frogPond: gamesCfg.frogPond,
+            wordRush: gamesCfg.wordRush,
+            dragonHatchery: gamesCfg.dragonHatchery,
+            hungryMonsters: gamesCfg.hungryMonsters,
+            closePictureGame: null,
             $card: defaultCard ? defaultCard.$card : $(),
             $cardStatus: defaultCard ? defaultCard.$status : $(),
             $cardCount: defaultCard ? defaultCard.$count : $(),
@@ -12127,6 +13750,7 @@
             $speakingStage: $gamesRoot.find('[data-ll-wordset-speaking-stage]').first(),
             $speakingRound: $gamesRoot.find('[data-ll-wordset-speaking-round]').first(),
             $speakingStatus: $gamesRoot.find('[data-ll-wordset-speaking-status]').first(),
+            $speakingRecorderMessage: $gamesRoot.find('[data-ll-wordset-speaking-recorder-message]').first(),
             $speakingPromptCard: $gamesRoot.find('[data-ll-wordset-speaking-prompt-card]').first(),
             $speakingImageWrap: $gamesRoot.find('[data-ll-wordset-speaking-image-wrap]').first(),
             $speakingImage: $gamesRoot.find('[data-ll-wordset-speaking-image]').first(),
@@ -12136,19 +13760,13 @@
             $speakingMeterBars: $gamesRoot.find('.ll-wordset-speaking-stage__meter-bar'),
             $speakingActions: $gamesRoot.find('[data-ll-wordset-speaking-actions]').first(),
             $speakingRecord: $gamesRoot.find('[data-ll-wordset-speaking-record]').first(),
-            $speakingRecordLabel: $gamesRoot.find('[data-ll-wordset-speaking-record-label]').first(),
             $speakingResult: $gamesRoot.find('[data-ll-wordset-speaking-result]').first(),
             $speakingBucket: $gamesRoot.find('[data-ll-wordset-speaking-bucket]').first(),
             $speakingScore: $gamesRoot.find('[data-ll-wordset-speaking-score]').first(),
             $speakingBar: $gamesRoot.find('[data-ll-wordset-speaking-bar]').first(),
             $speakingTranscript: $gamesRoot.find('[data-ll-wordset-speaking-transcript]').first(),
             $speakingTargetRow: $gamesRoot.find('[data-ll-wordset-speaking-target-row]').first(),
-            $speakingTargetLabel: $gamesRoot.find('[data-ll-wordset-speaking-target-label]').first(),
             $speakingTarget: $gamesRoot.find('[data-ll-wordset-speaking-target]').first(),
-            $speakingTitleRow: $gamesRoot.find('[data-ll-wordset-speaking-title-row]').first(),
-            $speakingTitle: $gamesRoot.find('[data-ll-wordset-speaking-title]').first(),
-            $speakingIpaRow: $gamesRoot.find('[data-ll-wordset-speaking-ipa-row]').first(),
-            $speakingIpa: $gamesRoot.find('[data-ll-wordset-speaking-ipa]').first(),
             $speakingPlayAttempt: $gamesRoot.find('[data-ll-wordset-speaking-play-attempt]').first(),
             $speakingPlayCorrect: $gamesRoot.find('[data-ll-wordset-speaking-play-correct]').first(),
             $speakingRetry: $gamesRoot.find('[data-ll-wordset-speaking-retry]').first(),
@@ -12156,8 +13774,15 @@
             $speakingStackStage: $gamesRoot.find('[data-ll-wordset-speaking-stack-stage]').first(),
             $speakingStackProgress: $gamesRoot.find('[data-ll-wordset-speaking-stack-progress]').first(),
             $speakingStackStatus: $gamesRoot.find('[data-ll-wordset-speaking-stack-status]').first(),
+            $speakingStackRecorder: $gamesRoot.find('[data-ll-wordset-speaking-stack-recorder]').first(),
+            $speakingStackRecorderMessage: $gamesRoot.find('[data-ll-wordset-speaking-stack-recorder-message]').first(),
+            $speakingStackBlast: $gamesRoot.find('[data-ll-wordset-speaking-stack-blast]').first(),
+            $speakingStackBlastCount: $gamesRoot.find('[data-ll-wordset-speaking-stack-blast-count]').first(),
+            $speakingStackBlastTargets: $gamesRoot.find('[data-ll-wordset-speaking-stack-blast-targets]').first(),
             $speakingStackHeardRow: $gamesRoot.find('[data-ll-wordset-speaking-stack-heard-row]').first(),
             $speakingStackHeard: $gamesRoot.find('[data-ll-wordset-speaking-stack-heard]').first(),
+            $speakingStackCorrection: $gamesRoot.find('[data-ll-wordset-speaking-stack-correction]').first(),
+            $speakingStackCorrectSpelling: $gamesRoot.find('[data-ll-wordset-speaking-stack-correct-spelling]').first(),
             $speakingStackMeter: $gamesRoot.find('[data-ll-wordset-speaking-stack-meter]').first(),
             $speakingStackMeterBars: $gamesRoot.find('.ll-wordset-speaking-stack-stage__meter-bar'),
             $lineupStage: $gamesRoot.find('[data-ll-wordset-lineup-stage]').first(),
@@ -12194,6 +13819,7 @@
             $pauseIcon: $gamesRoot.find('[data-ll-wordset-game-pause-icon]').first(),
             ajaxUrl: String(cfg.ajaxUrl || ''),
             nonce: String(cfg.nonce || ''),
+            publicGamesNonce: String(cfg.publicGamesNonce || ''),
             isLoggedIn: !!cfg.isLoggedIn || offlineMode,
             progressStorageScope: String(cfg.progressStorageScope || cfg.progress_storage_scope || ''),
             wordsetId: toInt(cfg.wordsetId),
@@ -12206,22 +13832,29 @@
             matchAttemptAction: String(gamesCfg.matchAttemptAction || ''),
             catalogRequestTimeoutMs: clampRequestTimeoutMs(gamesCfg.catalogRequestTimeoutMs, 30000),
             launchRequestTimeoutMs: clampRequestTimeoutMs(gamesCfg.launchRequestTimeoutMs, 30000),
+            speakingRequestTimeoutMs: clampRequestTimeoutMs(gamesCfg.speakingRequestTimeoutMs, 120000),
             minimumWordCount: Math.max(1, toInt(gamesCfg.minimumWordCount) || 5),
             roundOptions: configuredRoundOptions,
             defaultRoundOption: defaultRoundOption,
             selectedRoundOption: selectedRoundOption,
             canManageSettings: !!gamesCfg.canManageSettings,
+            catalogIcons: gamesCfg.icons,
+            catalogPreviewImages: gamesCfg.previewImages,
+            catalogPreviewAnimations: gamesCfg.previewAnimations,
             speakingSettingsUrl: String(gamesCfg.speakingSettingsUrl || (((cfg.links || {}).settings) || '') || ''),
             speakingHiddenNotice: normalizeSpeakingNotice(gamesCfg.speakingHiddenNotice || null),
             runtimeMode: runtimeMode,
             offlineMode: offlineMode,
+            browserSpeakingOnly: !offlineMode && gamesCfg.browserSpeakingOnly === true,
+            browserSpeakingEntries: {},
+            browserSpeakingBridge: null,
             staticCatalog: staticCatalog,
             offlineBridge: (cfg.offlineBridge && typeof cfg.offlineBridge === 'object')
                 ? cfg.offlineBridge
                 : ((gamesCfg.offlineBridge && typeof gamesCfg.offlineBridge === 'object') ? gamesCfg.offlineBridge : null),
             catalogEntry: null,
-            imageCache: {},
-            audioPreloadCache: {},
+            imageCache: Object.create(null),
+            audioPreloadCache: Object.create(null),
             promptAudio: null,
             feedbackAudio: null,
             lineupCardAudio: null,
@@ -12232,12 +13865,16 @@
             feedbackAudioSourceCache: {},
             transientAudioInstances: [],
             promptPlaybackRequestId: 0,
-            promptReplayTimer: 0,
+            promptAudioTimer: 0,
             bootstrapRequest: null,
+            catalogGeneration: 0,
             launchEntryCache: {},
-            launchEntryRequests: {},
-            launchPromise: null,
+            pendingLaunch: null,
+            returningToWordset: false,
             run: null,
+            pageHidden: false,
+            speakingStackWakeLock: null,
+            speakingStackWakeLockRequest: null,
             overlayMode: '',
             boundLifecycle: false,
             gameConfigs: gameConfigs,
@@ -12251,6 +13888,7 @@
                 availabilityChecks: {},
                 mediaStream: null,
                 mediaRecorder: null,
+                windowCapture: null,
                 audioChunks: [],
                 audioContext: null,
                 analyser: null,
@@ -12258,19 +13896,68 @@
                 meterTimer: 0,
                 speechDetected: false,
                 speechStartedAt: 0,
+                captureStartedAt: null,
+                stackQuickResponse: null,
                 silenceStartedAt: 0,
                 maxStopTimer: 0,
                 autoStartTimer: 0,
                 restartTimer: 0,
-                stopPromise: null,
-                currentBlob: null,
+                captureRequest: null,
                 attemptAudioUrl: '',
-                attemptAudioRevokeTimer: 0,
+                practiceAttempt: null,
+                captureGeneration: 0,
                 recentLaunchWordIds: [],
                 transcribing: false
             }
         };
     }
+
+    api.refreshOfflineCatalog = function () {
+        const ctx = api.__ctx;
+        if (ctx && ctx.offlineMode && !ctx.run) bootstrapCatalog(ctx);
+    };
+
+    // Word Rush can have several spoken targets pending. The game owns their
+    // individual attempts. Use the same study queue and cache invalidation as
+    // public picture games, with no outcome for an unanswered target.
+    api.createWordRushProgress = function ({ wordsetId } = {}) {
+        const ctx = api.__ctx;
+        const tracker = getTracker();
+        if (!ctx?.isLoggedIn || ctx.offlineMode || !ctx.wordsetId || ctx.wordsetId !== toInt(wordsetId)
+            || !tracker?.canSyncNow?.()) return null;
+
+        let closed = false;
+        const current = () => !closed && ctx === api.__ctx && tracker === getTracker();
+        const prompt = word => ({ target: word, gameSlug: 'word-rush', recordingType: 'isolation' });
+        const flush = () => current()
+            ? tracker.flush({ immediate: true, waitForInFlight: true })
+            : Promise.resolve({ stale_context: true });
+        return {
+            expose(word) {
+                return current() ? queueExposureOnce(ctx, prompt(word), { event_source: 'word_rush' }) : null;
+            },
+            outcome(word, correct, hadWrongBefore) {
+                return current() ? queueOutcome(ctx, prompt(word), correct, correct && hadWrongBefore, {
+                    event_source: 'word_rush', ...(!correct && { wrong_hit: true })
+                }) : null;
+            },
+            // A final flush can resolve while another batch is still queued.
+            // Keep the results indicator in sync until the player leaves.
+            watchPending(update) {
+                const event = 'lltools:offline-sync-state-changed';
+                const check = () => update(tracker.hasPendingWordsetSync(ctx.wordsetId, { includeDeferred: true }));
+                $(document).on(event, check);
+                check();
+                return () => $(document).off(event, check);
+            },
+            flush,
+            destroy() {
+                const pending = flush();
+                closed = true;
+                return pending;
+            }
+        };
+    };
 
     api.init = function (rootEl, cfg) {
         if (!rootEl) {
@@ -12278,6 +13965,7 @@
         }
 
         if (api.__ctx) {
+            api.__ctx.previewObserver?.disconnect();
             resetGamesSurface(api.__ctx);
             unbindLifecycle(api.__ctx);
         }
@@ -12288,6 +13976,7 @@
         }
 
         api.__ctx = ctx;
+        observeCatalogMotion(ctx);
         updateProgressGlobals(ctx);
         bindAudioElementButtonUi(ctx.speakingAttemptAudio, ctx.$speakingPlayAttempt);
         bindAudioElementButtonUi(ctx.speakingCorrectAudio, ctx.$speakingPlayCorrect);
@@ -12298,15 +13987,136 @@
         setGameGuardPageClass(false);
         syncCanvasSize(ctx);
         updateStageGameUi(ctx, '');
-        renderAllCatalogCards(ctx, null, !!(ctx.isLoggedIn || ctx.offlineMode));
 
-        if (ctx.isLoggedIn || ctx.offlineMode || ctx.staticCatalog) {
+        const handoff = new URLSearchParams(root.location.hash.slice(1));
+        if (ctx.directPictureGame) {
+            const shortcut = handoff.get('ll_game');
+            if (CHILD_PICTURE_GAMES.includes(shortcut) && ctx.$page.find('[data-ll-young-' + shortcut + ']').length) {
+                root.history.replaceState(root.history.state, '', root.location.pathname + root.location.search);
+                launchGame(ctx, shortcut, true);
+            }
+            return ctx;
+        }
+        renderAllCatalogCards(ctx, null, !!(ctx.isLoggedIn || ctx.publicGamesNonce || ctx.offlineMode));
+
+        const slug = ctx.lessonCategoryId == null ? handoff.get('ll_level_game') : null;
+        if (slug === SPEAKING_PRACTICE_GAME_SLUG) {
+            const back = wordsetExitLink(ctx, 'game-over');
+            if (back && !ctx.offlineMode) {
+                root.location.replace(back.href);
+                return ctx;
+            }
+            root.history.replaceState(root.history.state, '', root.location.pathname + root.location.search);
+        }
+        if (['bubble-pop', 'space-shooter', UNSCRAMBLE_GAME_SLUG, LINEUP_GAME_SLUG, SPEAKING_STACK_GAME_SLUG].includes(slug)) {
+            ctx.levelGame = { slug: slug, level: toInt(handoff.get('level')), nonce: handoff.get('nonce'), token: handoff.get('token') };
+            launchGame(ctx, slug);
+        } else if (ctx.isLoggedIn || ctx.publicGamesNonce || ctx.offlineMode || ctx.staticCatalog) {
             bootstrapCatalog(ctx);
+            const url = new URL(root.location.href);
+            const legacyRush = url.searchParams.get('ll_demo') === WORD_RUSH_GAME_SLUG && !handoff.has('ll_level_game');
+            const pictureSlug = url.searchParams.get('ll_game') || handoff.get('ll_game')
+                || (legacyRush ? WORD_RUSH_GAME_SLUG : '');
+            if (((pictureSlug === FROG_POND_GAME_SLUG && ctx.frogPond)
+                || (pictureSlug === DRAGON_GAME_SLUG && ctx.dragonHatchery)
+                || (pictureSlug === WORD_RUSH_GAME_SLUG && canPlayCatalogCard(ctx, pictureSlug))
+                || (pictureSlug === MONSTERS_GAME_SLUG && ctx.hungryMonsters)) && ctx.catalogCards[pictureSlug]) {
+                url.searchParams.delete('ll_game');
+                url.searchParams.delete('ll_demo');
+                if (handoff.get('ll_game') === pictureSlug) {
+                    handoff.delete('ll_game');
+                    url.hash = handoff.toString();
+                }
+                root.history.replaceState(root.history.state, '', url.href);
+                launchGame(ctx, pictureSlug, true);
+            } else if (handoff.get('ll_game') === 'bubble-pop' && ctx.catalogCards['bubble-pop']) {
+                root.history.replaceState(root.history.state, '', root.location.pathname + root.location.search);
+                launchGame(ctx, 'bubble-pop', true);
+            }
         } else {
             renderAllCatalogCards(ctx, null, false);
         }
 
         return ctx;
+    };
+
+    api.useBrowserSpeakingCatalog = function (ctx, entries, bridge, stackOptions, replacePrevious) {
+        const bridgeMethods = ['isSpeakingReady', 'transcribeSpeakingAttempt', 'scoreSpeakingAttempt', 'scoreSpeakingMatchAttempt'];
+        if (!ctx || api.__ctx !== ctx || !ctx.browserSpeakingOnly || !ctx.$catalog.length
+            || !bridge || bridgeMethods.some(function (method) { return typeof bridge[method] !== 'function'; })) {
+            return false;
+        }
+
+        const slugs = [SPEAKING_PRACTICE_GAME_SLUG, SPEAKING_STACK_GAME_SLUG];
+        const prepared = {};
+        for (const slug of slugs) {
+            const entry = entries && entries[slug];
+            if (!entry || entry.provider !== 'embedded_model' || entry.hidden) {
+                continue;
+            }
+            const localEntry = buildPreparedEntry(ctx, slug, entry);
+            if (!localEntry || !localEntry.launchable || !entryHasLaunchPayload(localEntry)) {
+                continue;
+            }
+            prepared[slug] = localEntry;
+        }
+        if (!Object.keys(prepared).length && !replacePrevious) return false;
+
+        if (stackOptions) {
+            const stack = ctx.gameConfigs[SPEAKING_STACK_GAME_SLUG];
+            stack.closeMic = stackOptions.closeMic === true;
+            [
+                ['speechStartThreshold', 0.005, 0.3],
+                ['silenceThreshold', 0.005, 0.2],
+                ['feedbackHoldMs', 120, 5000]
+            ].forEach(function ([key, min, max]) {
+                if (Number.isFinite(stackOptions[key])) {
+                    stack[key] = clamp(stackOptions[key], min, max);
+                }
+            });
+        }
+
+        ctx.browserSpeakingBridge = bridge;
+        if (replacePrevious) {
+            for (const slug of Object.keys(ctx.browserSpeakingEntries || {})) {
+                delete ctx.catalogEntries[slug];
+                if (!prepared[slug] && ctx.catalogCards[slug]) ctx.catalogCards[slug].$card.prop('hidden', true);
+            }
+        }
+        ctx.browserSpeakingEntries = prepared;
+        setCatalogEntries(ctx, ctx.catalogEntries);
+        Object.keys(prepared).forEach(function (slug) {
+            const entry = prepared[slug];
+            let card = ctx.catalogCards[slug];
+            if (!card) {
+                const $card = $(buildCatalogCardMarkup(slug, entry, {
+                    icons: ctx.catalogIcons,
+                    previewImages: ctx.catalogPreviewImages,
+                    previewAnimations: ctx.catalogPreviewAnimations,
+                    countLabel: gameText(ctx, 'gamesEligibleWords')
+                })).appendTo(ctx.$catalog);
+                card = ctx.catalogCards[slug] = readCatalogCard($card, slug);
+                ctx.catalogOrder.push(slug);
+            }
+
+            if (!card.$launchButton.length) {
+                const $button = $('<button type="button" class="ll-wordset-game-card__launch" data-ll-wordset-game-launch></button>');
+                const $loginLink = card.$card.find('.ll-wordset-game-card__launch--login').first();
+                if ($loginLink.length) {
+                    $loginLink.replaceWith($button);
+                } else {
+                    card.$card.find('.ll-wordset-game-card__actions').first().append($button);
+                }
+                card.$launchButton = $button;
+            }
+            card.title = String(entry.title || card.title);
+            card.$card.find('.ll-wordset-game-card__title').first().text(card.title);
+            card.$card.find('.ll-wordset-game-card__description').first().text(String(entry.description || ''));
+            renderCatalogCard(ctx, slug, entry, false);
+        });
+        observeCatalogMotion(ctx);
+        renderSpeakingNotice(ctx, ctx.catalogEntries, false);
+        return true;
     };
 
     api.__debug = {
@@ -12345,7 +14155,7 @@
                 paused: !!run.paused,
                 pauseReason: String(run.pauseReason || ''),
                 resumeAction: String(run.resumeAction || ''),
-                awaitingPrompt: !!run.awaitingPrompt,
+                awaitingPrompt: !!(run.awaitingPrompt || run.prompt?.waitingForAudio),
                 currentPromptHadUserActivity: !!(run.prompt && run.prompt.hadUserActivity),
                 lastResolvedPromptHadUserActivity: !!run.lastResolvedPromptHadUserActivity,
                 cardSpeed: Math.round(Number(run.cardSpeed) || 0),
@@ -12419,8 +14229,7 @@
                 return;
             }
             const requestedSlug = normalizeGameSlug(slug || getDefaultCatalogSlug(api.__ctx));
-            const entry = api.__ctx.catalogEntries[requestedSlug]
-                || (requestedSlug === getDefaultCatalogSlug(api.__ctx) ? api.__ctx.catalogEntry : null);
+            const entry = getPreparedCatalogEntry(api.__ctx, requestedSlug);
             if (entry && entry.launchable) {
                 launchGame(api.__ctx, requestedSlug);
             }
@@ -12455,8 +14264,9 @@
             if (type === 'wrong') {
                 markRunActivity(ctx);
                 for (let index = 0; index < run.cards.length; index += 1) {
-                    if (!run.cards[index].isTarget && !run.cards[index].exploding && isActivePromptCard(run, run.cards[index])) {
-                        handleWrongHit(ctx, run.cards[index]);
+                    const card = run.cards[index];
+                    if (!card.isTarget && !card.exploding && !card.resolvedFalling && isActivePromptCard(run, card)) {
+                        handleWrongHit(ctx, card);
                         return true;
                     }
                 }

@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
+const { fillWordsetSearchAndWait } = require('../live-smoke/ui-readiness');
 
 const jquerySource = fs.readFileSync(require.resolve('jquery'), 'utf8');
 const wordsetScriptSource = fs.readFileSync(
@@ -37,7 +38,6 @@ function buildMarkup() {
           </button>
           <span class="ll-wordset-progress-search__loading" data-ll-wordset-page-search-loading hidden aria-hidden="true"></span>
         </div>
-        <button type="button" class="ll-wordset-select-all ll-wordset-progress-select-all" data-ll-wordset-select-all aria-pressed="false">Select all</button>
       </div>
 
       <div class="ll-wordset-grid" role="list">
@@ -134,6 +134,7 @@ function buildMarkup() {
 
       <div data-ll-wordset-selection-bar hidden>
         <span data-ll-wordset-selection-text>Select categories to study together</span>
+        <button type="button" class="ll-wordset-select-all" data-ll-wordset-select-all hidden>Select all</button>
         <label class="ll-wordset-selection-bar__starred-toggle" hidden>
           <input type="checkbox" data-ll-wordset-selection-starred-only />
           <span data-ll-wordset-selection-starred-icon>☆</span>
@@ -313,6 +314,13 @@ async function mountWordsetPage(page, options = {}) {
   await page.addScriptTag({ content: jquerySource });
 
   const config = buildConfig();
+  (options.categoryOverrides || []).forEach((override) => {
+    const category = config.categories.find((row) => row.id === override.id);
+    if (category) {
+      Object.assign(category, override);
+    }
+  });
+  config.categorySearch.testWordMatchesByQuery = options.wordMatchesByQuery || {};
   config.categorySearch.testWarmFailures = Math.max(
     0,
     Number(options.warmFailures || (options.warmOnce ? 1 : 0)) || 0
@@ -502,7 +510,10 @@ async function mountWordsetPage(page, options = {}) {
 
         let categoryIds = [];
         let wordMatches = {};
-        if (
+        if (Object.prototype.hasOwnProperty.call(config.categorySearch.testWordMatchesByQuery, query)) {
+          wordMatches = config.categorySearch.testWordMatchesByQuery[query];
+          categoryIds = Object.keys(wordMatches).map(Number);
+        } else if (
           query.indexOf('app') !== -1
           || query.indexOf('elma') !== -1
           || query === config.categorySearch.testWarmQuery
@@ -577,6 +588,7 @@ async function mountReloadableStaleSearchPage(page, options = {}) {
   let documentLoads = 0;
   const documentUrls = [];
   const documentTokens = [];
+  const backgroundRecoveryUrls = [];
 
   await page.route('https://wordset-search-recovery.test/**', async (route) => {
     const requestUrl = new URL(route.request().url());
@@ -594,11 +606,28 @@ async function mountReloadableStaleSearchPage(page, options = {}) {
       return;
     }
 
-    documentLoads += 1;
-    documentUrls.push(pathname + requestUrl.search);
     const config = buildConfig();
     const isRecoveryRequest = requestUrl.searchParams.get('ll_category_search_recovery') === '1';
     config.categorySearch.token = isRecoveryRequest ? 'fresh-search-token' : 'stale-search-token';
+    config.categorySearch.nonce = isRecoveryRequest ? 'fresh-search-nonce' : 'stale-search-nonce';
+    if (!route.request().isNavigationRequest()) {
+      backgroundRecoveryUrls.push(pathname + requestUrl.search);
+      if (options.backgroundRecoveryGate) {
+        await options.backgroundRecoveryGate;
+      }
+      const { wordsetId, nonce, token } = config.categorySearch;
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: isRecoveryRequest && options.supportsBackgroundRecovery
+          ? `<script type="application/json" data-ll-wordset-page-search-credentials>${JSON.stringify({ wordsetId, nonce, token })}</script>`
+          : '<p>Missing refresh credentials</p>'
+      });
+      return;
+    }
+
+    documentLoads += 1;
+    documentUrls.push(pathname + requestUrl.search);
     documentTokens.push(config.categorySearch.token);
     await route.fulfill({
       status: 200,
@@ -632,9 +661,9 @@ async function mountReloadableStaleSearchPage(page, options = {}) {
                 queries.push(String(data.query || ''));
                 window.sessionStorage.setItem('__staleSearchQueries', JSON.stringify(queries));
                 window.setTimeout(function () {
-                  if (String(data.token || '') !== 'fresh-search-token' || ${persistentFreshFailure ? 'true' : 'false'}) {
+                  if (data.token !== 'fresh-search-token' || data.nonce !== 'fresh-search-nonce' || ${persistentFreshFailure ? 'true' : 'false'}) {
                     deferred.reject({
-                      status: 410,
+                      status: ${options.staleStatus || 410},
                       responseJSON: { success: false, data: { message: 'Expired search scope' } },
                       getResponseHeader: function () { return null; }
                     }, 'error');
@@ -662,7 +691,8 @@ async function mountReloadableStaleSearchPage(page, options = {}) {
   return {
     documentLoads: () => documentLoads,
     documentUrls: () => documentUrls.slice(),
-    documentTokens: () => documentTokens.slice()
+    documentTokens: () => documentTokens.slice(),
+    backgroundRecoveryUrls: () => backgroundRecoveryUrls.slice()
   };
 }
 
@@ -682,7 +712,7 @@ async function mountStorageUnavailableStaleSearchPage(page) {
       await route.fulfill({ status: 200, contentType: 'application/javascript', body: wordsetScriptSource });
       return;
     }
-    if (pathname !== '/genc/') {
+    if (pathname !== '/genc/' || !route.request().isNavigationRequest()) {
       await route.fulfill({ status: 404, body: 'Not found' });
       return;
     }
@@ -750,13 +780,65 @@ async function setSearchValue(page, value) {
   }, value);
 }
 
+test('live smoke finishes the positive durable search before no-match and clear transitions', async ({ page }) => {
+  await mountWordsetPage(page);
+  await page.evaluate(() => {
+    const $ = window.jQuery;
+    const originalAjax = $.ajax;
+    window.__smokeProbePending = false;
+    window.__smokeProbeAborts = 0;
+    $.ajax = function (options) {
+      if (options.data.action !== 'll_tools_wordset_page_category_search' || options.data.query !== 'Fruit') {
+        return originalAjax(options);
+      }
+      const deferred = $.Deferred();
+      const request = deferred.promise();
+      request.abort = () => {
+        window.__smokeProbeAborts += 1;
+        deferred.reject(request, 'abort');
+      };
+      window.__smokeProbePending = true;
+      window.__completeSmokeProbe = () => deferred.resolve({
+        success: true,
+        data: { query: 'Fruit', categoryIds: [11], wordMatches: {} }
+      });
+      return request;
+    };
+  });
+  let probeFinished = false;
+  const sequence = (async () => {
+    await fillWordsetSearchAndWait(page, 'Fruit');
+    probeFinished = true;
+    await fillWordsetSearchAndWait(page, '__codex_live_smoke_no_match__');
+    await expect(page.locator('[data-ll-wordset-page-search-empty]')).toBeVisible();
+    await fillWordsetSearchAndWait(page, '');
+  })();
+  // Observe rejection immediately even if an intermediate assertion fails.
+  sequence.catch(() => {});
+  try {
+    await expect.poll(() => page.evaluate(() => window.__smokeProbePending)).toBe(true);
+    await expect(page.locator('.ll-wordset-card[data-cat-id="11"]')).toBeVisible();
+    expect(probeFinished).toBe(false);
+    await page.evaluate(() => window.__completeSmokeProbe());
+    await sequence;
+    expect(await page.evaluate(() => window.__smokeProbeAborts)).toBe(0);
+    await expect(page.locator('.ll-wordset-card[data-cat-id="33"]')).toBeVisible();
+  } finally {
+    await page.evaluate(() => {
+      if (window.__completeSmokeProbe) { window.__completeSmokeProbe(); }
+    }).catch(() => {});
+    await sequence.catch(() => {});
+  }
+});
+
 test('main wordset search filters category cards by matching words and clears hidden selections', async ({ page }) => {
   await mountWordsetPage(page);
+  const selectionBar = page.locator('[data-ll-wordset-selection-bar]');
 
   await expect(page.locator('.ll-wordset-card[data-cat-id]')).toHaveCount(4);
 
   await page.locator('[data-ll-wordset-select][value="22"]').check();
-  await expect(page.locator('[data-ll-wordset-selection-bar]')).toBeVisible();
+  await expect(selectionBar).toBeVisible();
 
   await setSearchValue(page, 'app');
 
@@ -781,8 +863,14 @@ test('main wordset search filters category cards by matching words and clears hi
   });
 
   await expect(page.locator('[data-ll-wordset-select][value="22"]')).not.toBeChecked();
-  await expect(page.locator('[data-ll-wordset-selection-bar]')).toBeHidden();
+  await expect(selectionBar).toBeHidden();
   await expect(page.locator('[data-ll-wordset-page-search-empty]')).toBeHidden();
+
+  const onlyMatch = page.locator('[data-ll-wordset-select][value="11"]');
+  await onlyMatch.check();
+  await selectionBar.getByRole('button', { name: 'Deselect all', exact: true }).click();
+  await expect(onlyMatch).not.toBeChecked();
+  await expect(selectionBar).toBeHidden();
 
   await setSearchValue(page, 'zzz');
 
@@ -1061,6 +1149,100 @@ test('main wordset search does not automatically repeat a deterministic client f
     (window.__categorySearchRequests || []).filter((request) => request.query === 'denied').length
   ))).toBe(2);
   await expect(errorState).toBeHidden();
+});
+
+for (const staleStatus of [403, 410]) {
+  test(`main wordset search automatically renews credentials after ${staleStatus} without reloading`, async ({ page }) => {
+    const initialUrl = 'https://wordset-search-recovery.test/genc/?view=compact';
+    const recovery = await mountReloadableStaleSearchPage(page, {
+      pageUrl: initialUrl,
+      staleStatus,
+      supportsBackgroundRecovery: true
+    });
+
+    const searchInput = page.locator('[data-ll-wordset-page-search]');
+    await searchInput.fill('qalem');
+
+    await expect.poll(recovery.backgroundRecoveryUrls).toEqual(['/genc/?ll_category_search_recovery=1']);
+    await expect(page.locator('.ll-wordset-card[data-cat-id="11"] [data-ll-wordset-search-match]')).toContainText('qalem');
+    await expect(page.locator('[data-ll-wordset-page-search-error]')).toBeHidden();
+    await expect(searchInput).toHaveValue('qalem');
+    await expect(searchInput).toBeFocused();
+    await expect(page).toHaveURL(initialUrl);
+    expect(recovery.documentLoads()).toBe(1);
+    expect(await page.evaluate(() => JSON.parse(window.sessionStorage.getItem('__staleSearchQueries')))).toEqual(['qalem', 'qalem']);
+  });
+}
+
+test('main wordset search stops automatic credential renewal if the replay still fails', async ({ page }) => {
+  const recovery = await mountReloadableStaleSearchPage(page, {
+    persistentFreshFailure: true,
+    supportsBackgroundRecovery: true
+  });
+
+  await setSearchValue(page, 'qalem');
+
+  await expect(page.locator('[data-ll-wordset-page-search-error]')).toBeVisible();
+  await expect(page.locator('[data-ll-wordset-page-search-retry]')).toBeVisible();
+  expect(recovery.backgroundRecoveryUrls()).toEqual(['/genc/?ll_category_search_recovery=1']);
+  expect(recovery.documentLoads()).toBe(1);
+  expect(await page.evaluate(() => JSON.parse(window.sessionStorage.getItem('__staleSearchQueries')))).toEqual(['qalem', 'qalem']);
+});
+
+test('main wordset search uses pending credential renewal for the latest query', async ({ page }) => {
+  let releaseRecovery;
+  const backgroundRecoveryGate = new Promise((resolve) => {
+    releaseRecovery = resolve;
+  });
+  const recovery = await mountReloadableStaleSearchPage(page, {
+    backgroundRecoveryGate,
+    supportsBackgroundRecovery: true
+  });
+
+  try {
+    await setSearchValue(page, 'stale query');
+    await expect.poll(recovery.backgroundRecoveryUrls).toEqual(['/genc/?ll_category_search_recovery=1']);
+    await setSearchValue(page, 'qalem');
+  } finally {
+    releaseRecovery();
+  }
+
+  await expect(page.locator('.ll-wordset-card[data-cat-id="11"] [data-ll-wordset-search-match]')).toContainText('qalem');
+  await expect(page.locator('[data-ll-wordset-page-search-error]')).toBeHidden();
+  await expect(page.locator('[data-ll-wordset-page-search]')).toHaveValue('qalem');
+  expect(recovery.backgroundRecoveryUrls()).toEqual(['/genc/?ll_category_search_recovery=1']);
+  expect(recovery.documentLoads()).toBe(1);
+  expect(await page.evaluate(() => JSON.parse(window.sessionStorage.getItem('__staleSearchQueries')))).toEqual(['stale query', 'qalem']);
+});
+
+test('main wordset search aborts credential renewal when the query is cleared', async ({ page }) => {
+  let releaseRecovery;
+  const backgroundRecoveryGate = new Promise((resolve) => {
+    releaseRecovery = resolve;
+  });
+  const recovery = await mountReloadableStaleSearchPage(page, {
+    backgroundRecoveryGate,
+    supportsBackgroundRecovery: true
+  });
+  const searchInput = page.locator('[data-ll-wordset-page-search]');
+
+  try {
+    await searchInput.fill('qalem');
+    await expect.poll(recovery.backgroundRecoveryUrls).toEqual(['/genc/?ll_category_search_recovery=1']);
+    const abortedRecovery = page.waitForEvent('requestfailed', {
+      predicate: (request) => request.url().endsWith('?ll_category_search_recovery=1'),
+      timeout: 5000
+    });
+    await page.locator('[data-ll-wordset-page-search-clear]').click();
+    await abortedRecovery;
+  } finally {
+    releaseRecovery();
+  }
+
+  await expect(searchInput).toHaveValue('');
+  await expect(page.locator('[data-ll-wordset-page-search-error]')).toBeHidden();
+  expect(recovery.documentLoads()).toBe(1);
+  expect(await page.evaluate(() => JSON.parse(window.sessionStorage.getItem('__staleSearchQueries')))).toEqual(['qalem']);
 });
 
 test('main wordset search reloads stale credentials once, restores the query, and fences a persistent 410', async ({ page }) => {
@@ -1443,7 +1625,7 @@ test('main wordset search hides the add category card while filtering', async ({
   await expect(addCategoryCard).toBeVisible();
 });
 
-test('main wordset search ranks category title matches above word matches and shows matched word context', async ({ page }) => {
+test('main wordset search ranks stronger category title matches above weaker word matches and shows matched word context', async ({ page }) => {
   await mountWordsetPage(page);
 
   await setSearchValue(page, 'din');
@@ -1457,6 +1639,98 @@ test('main wordset search ranks category title matches above word matches and sh
   await expect(page.locator('.ll-wordset-card[data-cat-id="44"] [data-ll-wordset-search-match]')).toHaveCount(0);
   await expect(page.locator('.ll-wordset-card[data-cat-id="33"] [data-ll-wordset-search-match]')).toContainText('dinner');
   await expect(page.locator('.ll-wordset-card[data-cat-id="33"] [data-ll-wordset-search-match] mark')).toHaveText('din');
+
+  const selectionBar = page.locator('[data-ll-wordset-selection-bar]');
+  await page.locator('[data-ll-wordset-select][value="44"]').check();
+  await selectionBar.getByRole('button', { name: 'Select all', exact: true }).click();
+  expect(await page.locator('[data-ll-wordset-select]:checked').evaluateAll(boxes => boxes.map(box => Number(box.value)))).toEqual([44, 33, 11]);
+});
+
+test('main wordset search puts an exact base word before partial category labels', async ({ page }) => {
+  await mountWordsetPage(page, {
+    categoryOverrides: [
+      { id: 11, name: 'Güzel şeyler', translation: '' },
+      { id: 22, name: 'Elbiseler', translation: '' },
+      { id: 33, name: 'El ve ayak', translation: '' },
+      { id: 44, name: 'Eller', translation: '' }
+    ],
+    wordMatchesByQuery: {
+      el: { 44: [{ id: 4401, title: 'el', translation: 'hand', match_rank: 400 }] }
+    }
+  });
+
+  await setSearchValue(page, 'el');
+
+  await expect.poll(() => page.locator('.ll-wordset-card[data-cat-id]').evaluateAll((cards) => cards
+    .filter((card) => !card.hidden)
+    .map((card) => Number(card.dataset.catId)))).toEqual([44, 33, 22, 11]);
+  await expect(page.locator('.ll-wordset-card[data-cat-id="44"] [data-ll-wordset-search-match] mark')).toHaveText('el');
+});
+
+test('main wordset search separates whole word translations from phrase tokens and partial words', async ({ page }) => {
+  await mountWordsetPage(page, {
+    wordMatchesByQuery: {
+      el: {
+        11: [{ id: 1101, title: 'güzel', translation: 'beautiful', match_rank: 100 }],
+        22: [{ id: 2201, title: 'elma', translation: 'apple', match_rank: 200 }],
+        33: [{ id: 3301, title: 'el ele', translation: 'hand in hand', match_rank: 300 }],
+        44: [{ id: 4401, title: 'hand', translation: 'el' }]
+      }
+    }
+  });
+
+  await setSearchValue(page, 'el');
+
+  await expect.poll(() => page.locator('.ll-wordset-card[data-cat-id]').evaluateAll((cards) => cards
+    .filter((card) => !card.hidden)
+    .map((card) => Number(card.dataset.catId)))).toEqual([44, 33, 22, 11]);
+  await expect(page.locator('.ll-wordset-card[data-cat-id="44"] [data-ll-wordset-search-match] mark')).toHaveText('el');
+});
+
+test('main wordset search prefers equally strong category labels and preserves normal order after clearing', async ({ page }) => {
+  await mountWordsetPage(page, {
+    categoryOverrides: [
+      { id: 11, name: 'EL', translation: '' },
+      { id: 33, name: 'Hands', translation: 'el' }
+    ],
+    wordMatchesByQuery: {
+      el: {
+        22: [{ id: 2201, title: 'el', translation: 'hand', match_rank: 400 }],
+        44: [{ id: 4401, title: 'hand', translation: 'el', match_rank: 400 }]
+      }
+    }
+  });
+
+  await setSearchValue(page, 'el');
+
+  await expect.poll(() => page.locator('.ll-wordset-card[data-cat-id]').evaluateAll((cards) => cards
+    .filter((card) => !card.hidden)
+    .map((card) => Number(card.dataset.catId)))).toEqual([11, 33, 22, 44]);
+
+  await setSearchValue(page, '');
+
+  await expect.poll(() => page.locator('.ll-wordset-card[data-cat-id]').evaluateAll((cards) => cards
+    .filter((card) => !card.hidden)
+    .map((card) => Number(card.dataset.catId)))).toEqual([11, 22, 33, 44]);
+});
+
+test('main wordset search normalizes repeated whitespace in multiword queries and category text', async ({ page }) => {
+  await mountWordsetPage(page, {
+    categoryOverrides: [
+      { id: 11, search_text: '  él   ele  ' },
+      { id: 22, name: 'ÉL   ELE', translation: '' },
+      { id: 44, name: 'El ele phrase', translation: '' }
+    ],
+    wordMatchesByQuery: {
+      'el   ele': { 33: [{ id: 3301, title: 'el ele', translation: 'hand in hand', match_rank: 400 }] }
+    }
+  });
+
+  await setSearchValue(page, '  EL   ELE  ');
+
+  await expect.poll(() => page.locator('.ll-wordset-card[data-cat-id]').evaluateAll((cards) => cards
+    .filter((card) => !card.hidden)
+    .map((card) => Number(card.dataset.catId)))).toEqual([22, 11, 33, 44]);
 });
 
 test('main wordset search clear button appears only for active filters and resets visible cards', async ({ page }) => {

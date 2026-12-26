@@ -11,15 +11,20 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_LIBXML_OPTIONS') && defined('LIBXML_VERSION')) {
+if (!defined('LLTools_GETID3_LIBXML_OPTIONS') && defined('LIBXML_VERSION')) {
 	if (LIBXML_VERSION >= 20621) {
-		define('GETID3_LIBXML_OPTIONS', LIBXML_NOENT | LIBXML_NONET | LIBXML_NOWARNING | LIBXML_COMPACT);
+		define('LLTools_GETID3_LIBXML_OPTIONS', LIBXML_NONET | LIBXML_NOWARNING | LIBXML_COMPACT);
 	} else {
-		define('GETID3_LIBXML_OPTIONS', LIBXML_NOENT | LIBXML_NONET | LIBXML_NOWARNING);
+		define('LLTools_GETID3_LIBXML_OPTIONS', LIBXML_NONET | LIBXML_NOWARNING);
 	}
 }
 
-class getid3_lib
+// Available since PHP 7.0 (2015-Dec-03 https://www.php.net/ChangeLog-7.php)
+if (!defined('PHP_INT_MIN')) {
+	define('PHP_INT_MIN', ~PHP_INT_MAX);
+}
+
+class LLTools_getid3_lib
 {
 	/**
 	 * @param string      $string
@@ -73,6 +78,7 @@ class getid3_lib
 
 	/**
 	 * @param int|null $variable
+	 * @param-out int  $variable
 	 * @param int      $increment
 	 *
 	 * @return bool
@@ -112,21 +118,8 @@ class getid3_lib
 	 * @return bool
 	 */
 	public static function intValueSupported($num) {
-		// check if integers are 64-bit
-		static $hasINT64 = null;
-		if ($hasINT64 === null) { // 10x faster than is_null()
-			/** @var int|float|false $bigInt */
-			$bigInt = pow(2, 31);
-			$hasINT64 = is_int($bigInt); // 32-bit int are limited to (2^31)-1
-			if (!$hasINT64 && !defined('PHP_INT_MIN')) {
-				define('PHP_INT_MIN', ~PHP_INT_MAX);
-			}
-		}
-		// if integers are 64-bit - no other check required
-		if ($hasINT64 || (($num <= PHP_INT_MAX) && ($num >= PHP_INT_MIN))) {
-			return true;
-		}
-		return false;
+		// really should be <= and >= but trying "(int)9.2233720368548E+18" results in PHP warning "The float 9.2233720368548E+18 is not representable as an int, cast occurred"
+		return (($num < PHP_INT_MAX) && ($num > PHP_INT_MIN));
 	}
 
 	/**
@@ -142,12 +135,25 @@ class getid3_lib
 	}
 
 	/**
+	 * Maximum output length for gzuncompress()/gzinflate() to avoid decompression bombs.
+	 * Uses 1/4 of PHP memory_limit when known, otherwise a 32 MiB hard cap
+	 * (same policy as the ID3v2 GHSA-c2xw-vp6w-gpph fix).
+	 *
+	 * @param int|float $memory_limit PHP memory_limit in bytes, or <= 0 if unlimited/unknown
+	 *
+	 * @return int
+	 */
+	public static function DecompressionLimit($memory_limit) {
+		return ($memory_limit > 0) ? (int) round($memory_limit / 4) : 32*1024*1024;
+	}
+
+	/**
 	 * @param string $fraction
 	 *
 	 * @return float
 	 */
 	public static function DecimalizeFraction($fraction) {
-		list($numerator, $denominator) = explode('/', $fraction);
+		[$numerator, $denominator] = explode('/', $fraction);
 		return (int) $numerator / ($denominator ? $denominator : 1);
 	}
 
@@ -442,7 +448,7 @@ class getid3_lib
 	}
 
 	/**
-	 * @param int $number
+	 * @param int|string $number
 	 *
 	 * @return string
 	 */
@@ -753,10 +759,14 @@ class getid3_lib
 					// https://core.trac.wordpress.org/changeset/29378
 					// This function has been deprecated in PHP 8.0 because in libxml 2.9.0, external entity loading is
 					// disabled by default, but is still needed when LIBXML_NOENT is used.
-					$loader = @libxml_disable_entity_loader(true);
-					$XMLobject = simplexml_load_string($XMLstring, 'SimpleXMLElement', GETID3_LIBXML_OPTIONS);
+					$loader = libxml_disable_entity_loader(true);
+					if ($loader === false && !libxml_disable_entity_loader(true)) {
+						// Failed to disable external entity loading — refuse to parse to prevent XXE
+						return false;
+					}
+					$XMLobject = simplexml_load_string($XMLstring, 'SimpleXMLElement', LLTools_GETID3_LIBXML_OPTIONS);
 					$return = self::SimpleXMLelement2array($XMLobject);
-					@libxml_disable_entity_loader($loader);
+					libxml_disable_entity_loader($loader);
 					return $return;
 				}
 			} else {
@@ -771,7 +781,7 @@ class getid3_lib
 					$allow = true;
 				}
 				if ($allow) {
-					$XMLobject = simplexml_load_string($XMLstring, 'SimpleXMLElement', GETID3_LIBXML_OPTIONS);
+					$XMLobject = simplexml_load_string($XMLstring, 'SimpleXMLElement', LLTools_GETID3_LIBXML_OPTIONS);
 					$return = self::SimpleXMLelement2array($XMLobject);
 					return $return;
 				}
@@ -812,7 +822,7 @@ class getid3_lib
 			return false;
 		}
 		if (!in_array($algorithm, array('md5', 'sha1'))) {
-			throw new getid3_exception('Invalid algorithm ('.$algorithm.') in self::hash_data()');
+			throw new LLTools_getid3_exception('Invalid algorithm ('.$algorithm.') in self::hash_data()');
 		}
 
 		$size = $end - $offset;
@@ -821,9 +831,9 @@ class getid3_lib
 		fseek($fp, $offset);
 		$ctx = hash_init($algorithm);
 		while ($size > 0) {
-			$buffer = fread($fp, min($size, getID3::FREAD_BUFFER_SIZE));
+			$buffer = fread($fp, min($size, LLTools_getID3::FREAD_BUFFER_SIZE));
 			hash_update($ctx, $buffer);
-			$size -= getID3::FREAD_BUFFER_SIZE;
+			$size -= LLTools_getID3::FREAD_BUFFER_SIZE;
 		}
 		$hash = hash_final($ctx);
 		fclose($fp);
@@ -850,7 +860,7 @@ class getid3_lib
 			if (($fp_dest = fopen($filename_dest, 'wb'))) {
 				if (fseek($fp_src, $offset) == 0) {
 					$byteslefttowrite = $length;
-					while (($byteslefttowrite > 0) && ($buffer = fread($fp_src, min($byteslefttowrite, getID3::FREAD_BUFFER_SIZE)))) {
+					while (($byteslefttowrite > 0) && ($buffer = fread($fp_src, min($byteslefttowrite, LLTools_getID3::FREAD_BUFFER_SIZE)))) {
 						$byteswritten = fwrite($fp_dest, $buffer, $byteslefttowrite);
 						$byteslefttowrite -= $byteswritten;
 					}
@@ -1262,7 +1272,7 @@ class getid3_lib
 					return '';
 				}
 			}
-			if ($converted_string = @mb_convert_encoding($string, $out_charset, $in_charset)) {
+			if (($converted_string = @mb_convert_encoding($string, $out_charset, $in_charset)) !== false) {
 				switch ($out_charset) {
 					case 'ISO-8859-1':
 						$converted_string = rtrim($converted_string, "\x00");
@@ -1274,7 +1284,7 @@ class getid3_lib
 
 		// iconv() available
 		} elseif (function_exists('iconv')) {
-			if ($converted_string = @iconv($in_charset, $out_charset.'//TRANSLIT', $string)) {
+			if (($converted_string = @iconv($in_charset, $out_charset.'//TRANSLIT', $string)) !== false) {
 				switch ($out_charset) {
 					case 'ISO-8859-1':
 						$converted_string = rtrim($converted_string, "\x00");
@@ -1407,7 +1417,7 @@ class getid3_lib
 				for ($i = 0; $i < strlen($string); $i += 2) {
 					$charval = self::LittleEndian2Int(substr($string, $i, 2));
 					if (($charval >= 32) && ($charval <= 127)) {
-						$HTMLstring .= chr($charval);
+						$HTMLstring .= htmlentities(chr($charval));
 					} else {
 						$HTMLstring .= '&#'.$charval.';';
 					}
@@ -1418,7 +1428,7 @@ class getid3_lib
 				for ($i = 0; $i < strlen($string); $i += 2) {
 					$charval = self::BigEndian2Int(substr($string, $i, 2));
 					if (($charval >= 32) && ($charval <= 127)) {
-						$HTMLstring .= chr($charval);
+						$HTMLstring .= htmlentities(chr($charval));
 					} else {
 						$HTMLstring .= '&#'.$charval.';';
 					}
@@ -1534,7 +1544,7 @@ class getid3_lib
 
 			// yes this is ugly, feel free to suggest a better way
 			if (include_once(dirname(__FILE__).'/getid3.php')) {
-				$getid3_temp = new getID3();
+				$getid3_temp = new LLTools_getID3();
 				if ($getid3_temp_tempdir = $getid3_temp->tempdir) {
 					$tempdir = $getid3_temp_tempdir;
 				}
@@ -1596,7 +1606,7 @@ class getid3_lib
 			foreach ($ThisFileInfo['tags'] as $tagtype => $tagarray) {
 				foreach ($tagarray as $tagname => $tagdata) {
 					foreach ($tagdata as $key => $value) {
-						if (!empty($value)) {
+						if (strlen($value) > 0) { // comments may include falsey values like "0"
 							if (empty($ThisFileInfo['comments'][$tagname])) {
 
 								// fall through and append value
@@ -1627,7 +1637,7 @@ class getid3_lib
 								foreach ($ThisFileInfo['comments'][$tagname] as $existingkey => $existingvalue) {
 									$oldvaluelength   =    strlen(trim($existingvalue));
 									$oldvaluelengthMB = mb_strlen(trim($existingvalue));
-									if (($newvaluelengthMB == $oldvaluelengthMB) && ($existingvalue == getid3_lib::iconv_fallback('UTF-8', 'ASCII', $value))) {
+									if (($newvaluelengthMB == $oldvaluelengthMB) && ($existingvalue == LLTools_getid3_lib::iconv_fallback('UTF-8', 'ASCII', $value))) {
 										// https://github.com/JamesHeinrich/getID3/issues/338
 										// check for tags containing extended characters that may have been forced into limited-character storage (e.g. UTF8 values into ASCII)
 										// which will usually display unrepresentable characters as "?"
@@ -1741,7 +1751,7 @@ class getid3_lib
 			// METHOD B: cache all keys in this lookup - more memory but faster on next lookup of not-previously-looked-up key
 			//$cache[$file][$name][substr($line, 0, $keylength)] = trim(substr($line, $keylength + 1));
 			$explodedLine = explode("\t", $line, 2);
-			$ThisKey   = (isset($explodedLine[0]) ? $explodedLine[0] : '');
+			$ThisKey   = $explodedLine[0];
 			$ThisValue = (isset($explodedLine[1]) ? $explodedLine[1] : '');
 			$cache[$file][$name][$ThisKey] = trim($ThisValue);
 		}
@@ -1760,7 +1770,7 @@ class getid3_lib
 	 * @throws Exception
 	 */
 	public static function IncludeDependency($filename, $sourcefile, $DieOnFailure=false) {
-		global $GETID3_ERRORARRAY;
+		global $LLTools_GETID3_ERRORARRAY;
 
 		if (file_exists($filename)) {
 			if (include_once($filename)) {
@@ -1774,7 +1784,7 @@ class getid3_lib
 		if ($DieOnFailure) {
 			throw new Exception($diemessage);
 		} else {
-			$GETID3_ERRORARRAY[] = $diemessage;
+			$LLTools_GETID3_ERRORARRAY[] = $diemessage;
 		}
 		return false;
 	}
@@ -1797,7 +1807,7 @@ class getid3_lib
 		$commandline = null;
 		$filesize = false;
 
-		if (GETID3_OS_ISWINDOWS) {
+		if (LLTools_GETID3_OS_ISWINDOWS) {
 			if (class_exists('COM')) { // From PHP 5.3.15 and 5.4.5, COM and DOTNET is no longer built into the php core.you have to add COM support in php.ini:
 				$filesystem = new COM('Scripting.FileSystemObject');
 				$file = $filesystem->GetFile($path);
@@ -1810,7 +1820,7 @@ class getid3_lib
 			$commandline = 'ls -l '.escapeshellarg($path).' | awk \'{print $5}\'';
 		}
 		if (isset($commandline)) {
-			$output = trim(`$commandline`);
+			$output = trim(shell_exec($commandline));
 			if (ctype_digit($output)) {
 				$filesize = (float) $output;
 			}

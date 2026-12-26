@@ -51,6 +51,7 @@
     syncWordsetFromDataset();
 
     function warmupVisualizerContext() {
+        if ((window.llToolsFlashcardsData || {}).quiz_mode !== 'listening') return;
         try {
             var ll = window.LLFlashcards || {};
             var viz = ll.AudioVisualizer;
@@ -94,7 +95,7 @@
         try {
             $('#ll-tools-loading-animation').hide();
             $('#ll-tools-category-selection-popup').hide();
-            $('#ll-tools-flashcard-quiz-popup').hide();
+            $('#ll-tools-flashcard-quiz-popup').hide().removeAttr('data-ll-active-quiz-mode');
             $('#ll-tools-flashcard-popup').hide();
             $('body').removeClass('ll-tools-flashcard-open ll-qpg-popup-active').css('overflow', '');
             $('html').css('overflow', '');
@@ -112,6 +113,7 @@
 
     // ---- tiny shim: safely call init no matter load order ----
     function startWidget(selectedCategories, mode) {  // ADD mode parameter
+        $('#ll-tools-flashcard-quiz-popup').attr('data-ll-active-quiz-mode', mode || 'practice');
         // Return and internally handle the async result so callers that launch from
         // click/embed handlers cannot leak an unhandled initializer rejection.
         return new Promise(function (resolve, reject) {
@@ -216,13 +218,45 @@
             }
             return category.slug || category.name;
         }).filter(Boolean);
-        if (!categories.length) return;
+        if (!categories.length) { notifyEmbedState('ll-embed-error'); return; }
 
+        var presented = false;
+        var unsubscribeState = null;
+        var presentationFrame = null;
+        function finishPresentation(state) {
+            if (presented) return;
+            presented = true;
+            if (unsubscribeState) { unsubscribeState(); unsubscribeState = null; }
+            if (presentationFrame !== null) { window.cancelAnimationFrame(presentationFrame); presentationFrame = null; }
+            $(document).off('lltools:flashcard-content-presented.llEmbedStartup', checkPresentation);
+            notifyEmbedState(state === 'error' ? 'll-embed-error' : 'll-embed-ready');
+        }
+        function checkPresentation() {
+            if (presented) return;
+            var dom = window.LLFlashcards && window.LLFlashcards.Dom;
+            var state = dom && typeof dom.getEmbedPresentationState === 'function'
+                ? dom.getEmbedPresentationState() : '';
+            if (state) finishPresentation(state);
+        }
+        // Initialization starts asynchronous first-round rendering. Keep the host
+        // loading state until a usable card/question or an explicit error is shown.
+        $(document).on('lltools:flashcard-content-presented.llEmbedStartup', checkPresentation);
+        var stateApi = window.LLFlashcards && window.LLFlashcards.State;
+        if (stateApi && typeof stateApi.onStateChange === 'function') {
+            unsubscribeState = stateApi.onStateChange(function () {
+                if (presented || presentationFrame !== null) return;
+                presentationFrame = window.requestAnimationFrame(function () {
+                    presentationFrame = null;
+                    checkPresentation();
+                });
+            });
+        }
         showEmbedAutoplayOverlay();
         startWidget(categories, data.quiz_mode).then(function (result) {
-            notifyEmbedState(result === false ? 'll-embed-error' : 'll-embed-ready');
+            if (result === false) { finishPresentation('error'); }
+            else { checkPresentation(); }
         }).catch(function () {
-            notifyEmbedState('ll-embed-error');
+            finishPresentation('error');
         });
     }
 
@@ -443,7 +477,7 @@
         } catch (_) {}
 
         try { $('#ll-tools-category-selection-popup').hide(); } catch (_) {}
-        try { $('#ll-tools-flashcard-quiz-popup').hide(); } catch (_) {}
+        try { $('#ll-tools-flashcard-quiz-popup').hide().removeAttr('data-ll-active-quiz-mode'); } catch (_) {}
         try { $('#ll-tools-flashcard-popup').hide(); } catch (_) {}
         try {
             $('body').removeClass('ll-tools-flashcard-open ll-qpg-popup-active').css('overflow', '');

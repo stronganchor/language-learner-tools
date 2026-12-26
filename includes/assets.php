@@ -9,7 +9,7 @@ function ll_tools_get_locked_viewport_content(): string {
     return ll_tools_get_viewport_content();
 }
 
-function ll_enqueue_asset_by_timestamp($relative_path, $handle, $deps = [], $in_footer = false) {
+function ll_enqueue_asset_by_timestamp($relative_path, $handle, $deps = [], $in_footer = false, $register_only = false) {
     static $version_cache = [];
 
     $file = LL_TOOLS_BASE_PATH . ltrim($relative_path, '/');
@@ -20,6 +20,11 @@ function ll_enqueue_asset_by_timestamp($relative_path, $handle, $deps = [], $in_
     $ver  = $version_cache[$file];
     $url  = plugins_url(ltrim($relative_path, '/'), LL_TOOLS_MAIN_FILE);
     $ext  = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+    if ($register_only) {
+        if ($ext === 'js') wp_register_script($handle, $url, $deps, $ver, $in_footer);
+        if ($ext === 'css') wp_register_style($handle, $url, $deps, $ver);
+        return;
+    }
     if ($ext === 'js')  wp_enqueue_script($handle, $url, $deps, $ver, $in_footer);
     if ($ext === 'css') wp_enqueue_style($handle, $url, $deps, $ver);
 }
@@ -396,11 +401,12 @@ function ll_tools_maybe_prevent_generic_page_cache(): void {
 add_action('template_redirect', 'll_tools_maybe_prevent_generic_page_cache', 0);
 
 function ll_tools_maybe_enqueue_public_assets() {
-    if (!ll_tools_request_needs_public_assets()) {
-        return;
+    if (ll_tools_request_needs_public_assets()) {
+        ll_tools_enqueue_public_assets();
+    } elseif (ll_tools_is_young_child_profile()) {
+        // Ordinary pages can still be visited while the youngest profile is active.
+        ll_enqueue_asset_by_timestamp('/js/public-viewport-guard.js', 'll-tools-public-viewport-guard');
     }
-
-    ll_tools_enqueue_public_assets();
 }
 add_action('wp_enqueue_scripts', 'll_tools_maybe_enqueue_public_assets', 100);
 
@@ -451,17 +457,12 @@ function ll_tools_enqueue_jquery_ui_autocomplete_assets() {
  * Enqueue canvas-confetti only for experiences that use it.
  */
 function ll_tools_enqueue_confetti_asset() {
-    static $enqueued = false;
-    if ($enqueued) {
-        return;
-    }
-    $enqueued = true;
-
+    // WordPress deduplicates handles in the current queue, even after a registry reset.
     wp_enqueue_script(
         'll-confetti',
-        'https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js',
+        'https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.4/dist/confetti.browser.min.js',
         [],
-        '1.5.1',
+        '1.9.4',
         true
     );
 }

@@ -15,13 +15,13 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
-getid3_lib::IncludeDependency(GETID3_INCLUDEPATH.'module.audio.mp3.php', __FILE__, true);
-getid3_lib::IncludeDependency(GETID3_INCLUDEPATH.'module.tag.id3v2.php', __FILE__, true); // needed for ISO 639-2 language code lookup
+LLTools_getid3_lib::IncludeDependency(LLTools_GETID3_INCLUDEPATH.'module.audio.mp3.php', __FILE__, true);
+LLTools_getid3_lib::IncludeDependency(LLTools_GETID3_INCLUDEPATH.'module.tag.id3v2.php', __FILE__, true); // needed for ISO 639-2 language code lookup
 
-class getid3_quicktime extends getid3_handler
+class LLTools_getid3_quicktime extends LLTools_getid3_handler
 {
 
 	/** audio-video.quicktime
@@ -63,7 +63,7 @@ class getid3_quicktime extends getid3_handler
 		$atomcounter = 0;
 		$atom_data_read_buffer_size = $info['php_memory_limit'] ? round($info['php_memory_limit'] / 4) : $this->getid3->option_fread_buffer_size * 1024; // set read buffer to 25% of PHP memory limit (if one is specified), otherwise use option_fread_buffer_size [default: 32MB]
 		while ($offset < $info['avdataend']) {
-			if (!getid3_lib::intValueSupported($offset)) {
+			if (!LLTools_getid3_lib::intValueSupported($offset)) {
 				$this->error('Unable to parse atom at offset '.$offset.' because beyond '.round(PHP_INT_MAX / 1073741824).'GB limit of PHP filesystem functions');
 				break;
 			}
@@ -75,11 +75,11 @@ class getid3_quicktime extends getid3_handler
 			// a 64-bit value is required, in which case the normal 32-bit size field is set to 0x00000001
 			// and the 64-bit "real" size value is the next 8 bytes.
 			$atom_size_extended_bytes = 0;
-			$atomsize = getid3_lib::BigEndian2Int(substr($AtomHeader, 0, 4));
+			$atomsize = LLTools_getid3_lib::BigEndian2Int(substr($AtomHeader, 0, 4));
 			$atomname = substr($AtomHeader, 4, 4);
 			if ($atomsize == 1) {
 				$atom_size_extended_bytes = 8;
-				$atomsize = getid3_lib::BigEndian2Int($this->fread($atom_size_extended_bytes));
+				$atomsize = LLTools_getid3_lib::BigEndian2Int($this->fread($atom_size_extended_bytes));
 			}
 
 			if (($offset + $atomsize) > $info['avdataend']) {
@@ -153,7 +153,7 @@ class getid3_quicktime extends getid3_handler
 			foreach ($info['quicktime']['comments']['location.ISO6709'] as $ISO6709string) {
 				$ISO6709parsed = array('latitude'=>false, 'longitude'=>false, 'altitude'=>false);
 				if (preg_match('#^([\\+\\-])([0-9]{2}|[0-9]{4}|[0-9]{6})(\\.[0-9]+)?([\\+\\-])([0-9]{3}|[0-9]{5}|[0-9]{7})(\\.[0-9]+)?(([\\+\\-])([0-9]{3}|[0-9]{5}|[0-9]{7})(\\.[0-9]+)?)?/$#', $ISO6709string, $matches)) {
-					@list($dummy, $lat_sign, $lat_deg, $lat_deg_dec, $lon_sign, $lon_deg, $lon_deg_dec, $dummy, $alt_sign, $alt_deg, $alt_deg_dec) = $matches;
+					[$dummy, $lat_sign, $lat_deg, $lat_deg_dec, $lon_sign, $lon_deg, $lon_deg_dec, $dummy, $alt_sign, $alt_deg, $alt_deg_dec] = array_pad($matches, 11, '');
 
 					if (strlen($lat_deg) == 2) {        // [+-]DD.D
 						$ISO6709parsed['latitude'] = (($lat_sign == '-') ? -1 : 1) * (float) (ltrim($lat_deg, '0').$lat_deg_dec);
@@ -190,6 +190,7 @@ class getid3_quicktime extends getid3_handler
 				}
 				if ($ISO6709parsed['latitude'] === false) {
 					$this->warning('location.ISO6709 string not parsed correctly: "'.$ISO6709string.'", please submit as a bug');
+					unset($info['quicktime']['comments']['location.ISO6709']);
 				}
 				break;
 			}
@@ -222,6 +223,26 @@ class getid3_quicktime extends getid3_handler
 				unset($info['video']['dataformat']);
 			} else {
 				$info['mime_type']  = 'video/mp4';
+			}
+		}
+		if (!empty($info['quicktime']['ftyp']['signature']) && in_array($info['quicktime']['ftyp']['signature'], array('heic','heix','hevc','hevx','heim','heis','hevm','hevs'))) {
+			if ($info['mime_type'] == 'video/quicktime') { // default value, as we
+				// https://en.wikipedia.org/wiki/High_Efficiency_Image_File_Format
+$this->error('HEIF files not currently supported');
+				switch ($info['quicktime']['ftyp']['signature']) {
+					// https://github.com/strukturag/libheif/issues/83 (comment by Dirk Farin 2018-09-14)
+					case 'heic': // the usual HEIF images
+					case 'heix': // 10bit images, or anything that uses h265 with range extension
+					case 'hevc': // brands for image sequences
+					case 'hevx': // brands for image sequences
+					case 'heim': // multiview
+					case 'heis': // scalable
+					case 'hevm': // multiview sequence
+					case 'hevs': // scalable sequence
+						$info['fileformat'] = 'heif';
+						$info['mime_type'] = 'image/heif';
+						break;
+				}
 			}
 		}
 
@@ -267,7 +288,7 @@ class getid3_quicktime extends getid3_handler
 		$atom_structure['offset']    = $baseoffset;
 		if (substr($atomname, 0, 3) == "\x00\x00\x00") {
 			// https://github.com/JamesHeinrich/getID3/issues/139
-			$atomname = getid3_lib::BigEndian2Int($atomname);
+			$atomname = LLTools_getid3_lib::BigEndian2Int($atomname);
 			$atom_structure['name'] = $atomname;
 			$atom_structure['subatoms'] = $this->QuicktimeParseContainerAtom($atom_data, $baseoffset + 8, $atomHierarchy, $ParseAllPossibleAtoms);
 		} else {
@@ -297,7 +318,7 @@ class getid3_quicktime extends getid3_handler
 						// some "ilst" atoms contain data atoms that have a numeric name, and the data is far more accessible if the returned array is compacted
 						$allnumericnames = true;
 						foreach ($atom_structure['subatoms'] as $subatomarray) {
-							if (!is_integer($subatomarray['name']) || (count($subatomarray['subatoms']) != 1)) {
+							if (!is_int($subatomarray['name']) || (count($subatomarray['subatoms']) != 1)) {
 								$allnumericnames = false;
 								break;
 							}
@@ -441,8 +462,8 @@ class getid3_quicktime extends getid3_handler
 				case 'tvsn': // TV SeasoN
 					if ($atom_parent == 'udta') {
 						// User data atom handler
-						$atom_structure['data_length'] = getid3_lib::BigEndian2Int(substr($atom_data, 0, 2));
-						$atom_structure['language_id'] = getid3_lib::BigEndian2Int(substr($atom_data, 2, 2));
+						$atom_structure['data_length'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 0, 2));
+						$atom_structure['language_id'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 2, 2));
 						$atom_structure['data']        =                           substr($atom_data, 4);
 
 						$atom_structure['language']    = $this->QuicktimeLanguageLookup($atom_structure['language_id']);
@@ -452,11 +473,14 @@ class getid3_quicktime extends getid3_handler
 					} else {
 						// Apple item list box atom handler
 						$atomoffset = 0;
+// todo (2025-10-16): 0x10B5 is probably Packed ISO639-2/T language code so this code block is likely incorrect
+// need to locate sample file to figure out what is going on here and why this code was written as such
+// https://developer.apple.com/documentation/quicktime-file-format/language_code_values
 						if (substr($atom_data, 2, 2) == "\x10\xB5") {
 							// not sure what it means, but observed on iPhone4 data.
 							// Each $atom_data has 2 bytes of datasize, plus 0x10B5, then data
 							while ($atomoffset < strlen($atom_data)) {
-								$boxsmallsize = getid3_lib::BigEndian2Int(substr($atom_data, $atomoffset,     2));
+								$boxsmallsize = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $atomoffset,     2));
 								$boxsmalltype =                           substr($atom_data, $atomoffset + 2, 2);
 								$boxsmalldata =                           substr($atom_data, $atomoffset + 4, $boxsmallsize);
 								if ($boxsmallsize <= 1) {
@@ -470,7 +494,7 @@ class getid3_quicktime extends getid3_handler
 										$atom_structure['data'] = $boxsmalldata;
 										break;
 									default:
-										$this->warning('Unknown QuickTime smallbox type: "'.preg_replace('#[^a-zA-Z0-9 _\\-]#', '?', $boxsmalltype).'" ('.trim(getid3_lib::PrintHexBytes($boxsmalltype)).') at offset '.$baseoffset);
+										$this->warning('Unknown QuickTime smallbox type: "'.preg_replace('#[^a-zA-Z0-9 _\\-]#', '?', $boxsmalltype).'" ('.trim(LLTools_getid3_lib::PrintHexBytes($boxsmalltype)).') at offset '.$baseoffset);
 										$atom_structure['data'] = $atom_data;
 										break;
 								}
@@ -478,7 +502,7 @@ class getid3_quicktime extends getid3_handler
 							}
 						} else {
 							while ($atomoffset < strlen($atom_data)) {
-								$boxsize = getid3_lib::BigEndian2Int(substr($atom_data, $atomoffset, 4));
+								$boxsize = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $atomoffset, 4));
 								$boxtype =                           substr($atom_data, $atomoffset + 4, 4);
 								$boxdata =                           substr($atom_data, $atomoffset + 8, $boxsize - 8);
 								if ($boxsize <= 1) {
@@ -496,8 +520,8 @@ class getid3_quicktime extends getid3_handler
 										break;
 
 									case 'data':
-										$atom_structure['version']   = getid3_lib::BigEndian2Int(substr($boxdata,  0, 1));
-										$atom_structure['flags_raw'] = getid3_lib::BigEndian2Int(substr($boxdata,  1, 3));
+										$atom_structure['version']   = LLTools_getid3_lib::BigEndian2Int(substr($boxdata,  0, 1));
+										$atom_structure['flags_raw'] = LLTools_getid3_lib::BigEndian2Int(substr($boxdata,  1, 3));
 										switch ($atom_structure['flags_raw']) {
 											case  0: // data flag
 											case 21: // tmpo/cpil flag
@@ -507,44 +531,44 @@ class getid3_quicktime extends getid3_handler
 													case 'pcst':
 													case 'pgap':
 														// 8-bit integer (boolean)
-														$atom_structure['data'] = getid3_lib::BigEndian2Int(substr($boxdata, 8, 1));
+														$atom_structure['data'] = LLTools_getid3_lib::BigEndian2Int(substr($boxdata, 8, 1));
 														break;
 
 													case 'tmpo':
 														// 16-bit integer
-														$atom_structure['data'] = getid3_lib::BigEndian2Int(substr($boxdata, 8, 2));
+														$atom_structure['data'] = LLTools_getid3_lib::BigEndian2Int(substr($boxdata, 8, 2));
 														break;
 
 													case 'disk':
 													case 'trkn':
 														// binary
-														$num       = getid3_lib::BigEndian2Int(substr($boxdata, 10, 2));
-														$num_total = getid3_lib::BigEndian2Int(substr($boxdata, 12, 2));
+														$num       = LLTools_getid3_lib::BigEndian2Int(substr($boxdata, 10, 2));
+														$num_total = LLTools_getid3_lib::BigEndian2Int(substr($boxdata, 12, 2));
 														$atom_structure['data']  = empty($num) ? '' : $num;
 														$atom_structure['data'] .= empty($num_total) ? '' : '/'.$num_total;
 														break;
 
 													case 'gnre':
 														// enum
-														$GenreID = getid3_lib::BigEndian2Int(substr($boxdata, 8, 4));
-														$atom_structure['data']    = getid3_id3v1::LookupGenreName($GenreID - 1);
+														$GenreID = LLTools_getid3_lib::BigEndian2Int(substr($boxdata, 8, 4));
+														$atom_structure['data']    = LLTools_getid3_id3v1::LookupGenreName($GenreID - 1);
 														break;
 
 													case 'rtng':
 														// 8-bit integer
-														$atom_structure[$atomname] = getid3_lib::BigEndian2Int(substr($boxdata, 8, 1));
+														$atom_structure[$atomname] = LLTools_getid3_lib::BigEndian2Int(substr($boxdata, 8, 1));
 														$atom_structure['data']    = $this->QuicktimeContentRatingLookup($atom_structure[$atomname]);
 														break;
 
 													case 'stik':
 														// 8-bit integer (enum)
-														$atom_structure[$atomname] = getid3_lib::BigEndian2Int(substr($boxdata, 8, 1));
+														$atom_structure[$atomname] = LLTools_getid3_lib::BigEndian2Int(substr($boxdata, 8, 1));
 														$atom_structure['data']    = $this->QuicktimeSTIKLookup($atom_structure[$atomname]);
 														break;
 
 													case 'sfID':
 														// 32-bit integer
-														$atom_structure[$atomname] = getid3_lib::BigEndian2Int(substr($boxdata, 8, 4));
+														$atom_structure[$atomname] = LLTools_getid3_lib::BigEndian2Int(substr($boxdata, 8, 4));
 														$atom_structure['data']    = $this->QuicktimeStoreFrontCodeLookup($atom_structure[$atomname]);
 														break;
 
@@ -555,11 +579,12 @@ class getid3_quicktime extends getid3_handler
 
 													case 'plID':
 														// 64-bit integer
-														$atom_structure['data'] = getid3_lib::BigEndian2Int(substr($boxdata, 8, 8));
+														$atom_structure['data'] = LLTools_getid3_lib::BigEndian2Int(substr($boxdata, 8, 8));
 														break;
 
 													case 'covr':
 														$atom_structure['data'] = substr($boxdata, 8);
+														$atom_structure['image_mime'] = 'image/unknown'; // provide default MIME type to ensure array keys exist
 														// not a foolproof check, but better than nothing
 														if (preg_match('#^\\xFF\\xD8\\xFF#', $atom_structure['data'])) {
 															$atom_structure['image_mime'] = 'image/jpeg';
@@ -578,7 +603,7 @@ class getid3_quicktime extends getid3_handler
 													case 'tvsn':
 													default:
 														// 32-bit integer
-														$atom_structure['data'] = getid3_lib::BigEndian2Int(substr($boxdata, 8, 4));
+														$atom_structure['data'] = LLTools_getid3_lib::BigEndian2Int(substr($boxdata, 8, 4));
 												}
 												break;
 
@@ -616,34 +641,36 @@ class getid3_quicktime extends getid3_handler
 										break;
 
 									default:
-										$this->warning('Unknown QuickTime box type: "'.preg_replace('#[^a-zA-Z0-9 _\\-]#', '?', $boxtype).'" ('.trim(getid3_lib::PrintHexBytes($boxtype)).') at offset '.$baseoffset);
+										$this->warning('Unknown QuickTime box type: "'.preg_replace('#[^a-zA-Z0-9 _\\-]#', '?', $boxtype).'" ('.trim(LLTools_getid3_lib::PrintHexBytes($boxtype)).') at offset '.$baseoffset);
 										$atom_structure['data'] = $atom_data;
 
 								}
 							}
 						}
 					}
-					$this->CopyToAppropriateCommentsSection($atomname, $atom_structure['data'], $atom_structure['name']);
+					if (!empty($atom_structure['data'])) { // https://github.com/JamesHeinrich/getID3/issues/477#issuecomment-3723356688
+						$this->CopyToAppropriateCommentsSection($atomname, $atom_structure['data'], $atom_structure['name']);
+					}
 					break;
 
 
 				case 'play': // auto-PLAY atom
-					$atom_structure['autoplay'] = (bool) getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+					$atom_structure['autoplay'] = (bool) LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
 
 					$info['quicktime']['autoplay'] = $atom_structure['autoplay'];
 					break;
 
 
 				case 'WLOC': // Window LOCation atom
-					$atom_structure['location_x']  = getid3_lib::BigEndian2Int(substr($atom_data,  0, 2));
-					$atom_structure['location_y']  = getid3_lib::BigEndian2Int(substr($atom_data,  2, 2));
+					$atom_structure['location_x']  = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 2));
+					$atom_structure['location_y']  = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  2, 2));
 					break;
 
 
 				case 'LOOP': // LOOPing atom
 				case 'SelO': // play SELection Only atom
 				case 'AllF': // play ALL Frames atom
-					$atom_structure['data'] = getid3_lib::BigEndian2Int($atom_data);
+					$atom_structure['data'] = LLTools_getid3_lib::BigEndian2Int($atom_data);
 					break;
 
 
@@ -658,13 +685,19 @@ class getid3_quicktime extends getid3_handler
 				case 'cmvd': // Compressed MooV Data atom
 					// Code by ubergeekØubergeek*tv based on information from
 					// http://developer.apple.com/quicktime/icefloe/dispatch012.html
-					$atom_structure['unCompressedSize'] = getid3_lib::BigEndian2Int(substr($atom_data, 0, 4));
+					$atom_structure['unCompressedSize'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 0, 4));
+
+					$decompression_limit = LLTools_getid3_lib::DecompressionLimit($this->getid3->memory_limit);
+					if ($atom_structure['unCompressedSize'] > $decompression_limit) {
+						$this->warning('Compressed MOV atom at offset '.$atom_structure['offset'].' claims uncompressed size of '.$atom_structure['unCompressedSize'].' bytes, which exceeds the decompression limit of '.$decompression_limit.' bytes');
+						break;
+					}
 
 					$CompressedFileData = substr($atom_data, 4);
-					if ($UncompressedHeader = @gzuncompress($CompressedFileData)) {
-						$atom_structure['subatoms'] = $this->QuicktimeParseContainerAtom($UncompressedHeader, 0, $atomHierarchy, $ParseAllPossibleAtoms);
-					} else {
+					if (($UncompressedHeader = @gzuncompress($CompressedFileData, $decompression_limit)) === false) {
 						$this->warning('Error decompressing compressed MOV atom at offset '.$atom_structure['offset']);
+					} else {
+						$atom_structure['subatoms'] = $this->QuicktimeParseContainerAtom($UncompressedHeader, 0, $atomHierarchy, $ParseAllPossibleAtoms);
 					}
 					break;
 
@@ -676,12 +709,12 @@ class getid3_quicktime extends getid3_handler
 
 
 				case 'rdrf': // Reference movie Data ReFerence atom
-					$atom_structure['version']                = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-					$atom_structure['flags_raw']              = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3));
+					$atom_structure['version']                = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+					$atom_structure['flags_raw']              = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3));
 					$atom_structure['flags']['internal_data'] = (bool) ($atom_structure['flags_raw'] & 0x000001);
 
 					$atom_structure['reference_type_name']    =                           substr($atom_data,  4, 4);
-					$atom_structure['reference_length']       = getid3_lib::BigEndian2Int(substr($atom_data,  8, 4));
+					$atom_structure['reference_length']       = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  8, 4));
 					switch ($atom_structure['reference_type_name']) {
 						case 'url ':
 							$atom_structure['url']            =       $this->NoNullString(substr($atom_data, 12));
@@ -703,52 +736,52 @@ class getid3_quicktime extends getid3_handler
 
 
 				case 'rmqu': // Reference Movie QUality atom
-					$atom_structure['movie_quality'] = getid3_lib::BigEndian2Int($atom_data);
+					$atom_structure['movie_quality'] = LLTools_getid3_lib::BigEndian2Int($atom_data);
 					break;
 
 
 				case 'rmcs': // Reference Movie Cpu Speed atom
-					$atom_structure['version']          = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-					$atom_structure['flags_raw']        = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
-					$atom_structure['cpu_speed_rating'] = getid3_lib::BigEndian2Int(substr($atom_data,  4, 2));
+					$atom_structure['version']          = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+					$atom_structure['flags_raw']        = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
+					$atom_structure['cpu_speed_rating'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, 2));
 					break;
 
 
 				case 'rmvc': // Reference Movie Version Check atom
-					$atom_structure['version']            = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-					$atom_structure['flags_raw']          = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
+					$atom_structure['version']            = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+					$atom_structure['flags_raw']          = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
 					$atom_structure['gestalt_selector']   =                           substr($atom_data,  4, 4);
-					$atom_structure['gestalt_value_mask'] = getid3_lib::BigEndian2Int(substr($atom_data,  8, 4));
-					$atom_structure['gestalt_value']      = getid3_lib::BigEndian2Int(substr($atom_data, 12, 4));
-					$atom_structure['gestalt_check_type'] = getid3_lib::BigEndian2Int(substr($atom_data, 14, 2));
+					$atom_structure['gestalt_value_mask'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  8, 4));
+					$atom_structure['gestalt_value']      = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 12, 4));
+					$atom_structure['gestalt_check_type'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 14, 2));
 					break;
 
 
 				case 'rmcd': // Reference Movie Component check atom
-					$atom_structure['version']                = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-					$atom_structure['flags_raw']              = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
+					$atom_structure['version']                = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+					$atom_structure['flags_raw']              = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
 					$atom_structure['component_type']         =                           substr($atom_data,  4, 4);
 					$atom_structure['component_subtype']      =                           substr($atom_data,  8, 4);
 					$atom_structure['component_manufacturer'] =                           substr($atom_data, 12, 4);
-					$atom_structure['component_flags_raw']    = getid3_lib::BigEndian2Int(substr($atom_data, 16, 4));
-					$atom_structure['component_flags_mask']   = getid3_lib::BigEndian2Int(substr($atom_data, 20, 4));
-					$atom_structure['component_min_version']  = getid3_lib::BigEndian2Int(substr($atom_data, 24, 4));
+					$atom_structure['component_flags_raw']    = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 16, 4));
+					$atom_structure['component_flags_mask']   = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 20, 4));
+					$atom_structure['component_min_version']  = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 24, 4));
 					break;
 
 
 				case 'rmdr': // Reference Movie Data Rate atom
-					$atom_structure['version']       = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-					$atom_structure['flags_raw']     = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
-					$atom_structure['data_rate']     = getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
+					$atom_structure['version']       = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+					$atom_structure['flags_raw']     = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
+					$atom_structure['data_rate']     = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
 
 					$atom_structure['data_rate_bps'] = $atom_structure['data_rate'] * 10;
 					break;
 
 
 				case 'rmla': // Reference Movie Language Atom
-					$atom_structure['version']     = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-					$atom_structure['flags_raw']   = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
-					$atom_structure['language_id'] = getid3_lib::BigEndian2Int(substr($atom_data,  4, 2));
+					$atom_structure['version']     = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+					$atom_structure['flags_raw']   = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
+					$atom_structure['language_id'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, 2));
 
 					$atom_structure['language']    = $this->QuicktimeLanguageLookup($atom_structure['language_id']);
 					if (empty($info['comments']['language']) || (!in_array($atom_structure['language'], $info['comments']['language']))) {
@@ -759,11 +792,11 @@ class getid3_quicktime extends getid3_handler
 
 				case 'ptv ': // Print To Video - defines a movie's full screen mode
 					// http://developer.apple.com/documentation/QuickTime/APIREF/SOURCESIV/at_ptv-_pg.htm
-					$atom_structure['display_size_raw']  = getid3_lib::BigEndian2Int(substr($atom_data, 0, 2));
-					$atom_structure['reserved_1']        = getid3_lib::BigEndian2Int(substr($atom_data, 2, 2)); // hardcoded: 0x0000
-					$atom_structure['reserved_2']        = getid3_lib::BigEndian2Int(substr($atom_data, 4, 2)); // hardcoded: 0x0000
-					$atom_structure['slide_show_flag']   = getid3_lib::BigEndian2Int(substr($atom_data, 6, 1));
-					$atom_structure['play_on_open_flag'] = getid3_lib::BigEndian2Int(substr($atom_data, 7, 1));
+					$atom_structure['display_size_raw']  = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 0, 2));
+					$atom_structure['reserved_1']        = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 2, 2)); // hardcoded: 0x0000
+					$atom_structure['reserved_2']        = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 4, 2)); // hardcoded: 0x0000
+					$atom_structure['slide_show_flag']   = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 6, 1));
+					$atom_structure['play_on_open_flag'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 7, 1));
 
 					$atom_structure['flags']['play_on_open'] = (bool) $atom_structure['play_on_open_flag'];
 					$atom_structure['flags']['slide_show']   = (bool) $atom_structure['slide_show_flag'];
@@ -784,9 +817,9 @@ class getid3_quicktime extends getid3_handler
 
 
 				case 'stsd': // Sample Table Sample Description atom
-					$atom_structure['version']        = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1)); // hardcoded: 0x00
-					$atom_structure['flags_raw']      = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x000000
-					$atom_structure['number_entries'] = getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
+					$atom_structure['version']        = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1)); // hardcoded: 0x00
+					$atom_structure['flags_raw']      = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x000000
+					$atom_structure['number_entries'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
 
 					// see: https://github.com/JamesHeinrich/getID3/issues/111
 					// Some corrupt files have been known to have high bits set in the number_entries field
@@ -794,22 +827,28 @@ class getid3_quicktime extends getid3_handler
 					// Workaround: mask off the upper byte and throw a warning if it's nonzero
 					if ($atom_structure['number_entries'] > 0x000FFFFF) {
 						if ($atom_structure['number_entries'] > 0x00FFFFFF) {
-							$this->warning('"stsd" atom contains improbably large number_entries (0x'.getid3_lib::PrintHexBytes(substr($atom_data, 4, 4), true, false).' = '.$atom_structure['number_entries'].'), probably in error. Ignoring upper byte and interpreting this as 0x'.getid3_lib::PrintHexBytes(substr($atom_data, 5, 3), true, false).' = '.($atom_structure['number_entries'] & 0x00FFFFFF));
+							$this->warning('"stsd" atom contains improbably large number_entries (0x'.LLTools_getid3_lib::PrintHexBytes(substr($atom_data, 4, 4), true, false).' = '.$atom_structure['number_entries'].'), probably in error. Ignoring upper byte and interpreting this as 0x'.LLTools_getid3_lib::PrintHexBytes(substr($atom_data, 5, 3), true, false).' = '.($atom_structure['number_entries'] & 0x00FFFFFF));
 							$atom_structure['number_entries'] = ($atom_structure['number_entries'] & 0x00FFFFFF);
 						} else {
-							$this->warning('"stsd" atom contains improbably large number_entries (0x'.getid3_lib::PrintHexBytes(substr($atom_data, 4, 4), true, false).' = '.$atom_structure['number_entries'].'), probably in error. Please report this to info@getid3.org referencing bug report #111');
+							$this->warning('"stsd" atom contains improbably large number_entries (0x'.LLTools_getid3_lib::PrintHexBytes(substr($atom_data, 4, 4), true, false).' = '.$atom_structure['number_entries'].'), probably in error. Please report this to info@getid3.org referencing bug report #111');
 						}
 					}
 
+					// prevent memory exhaustion from crafted files: each "stsd" entry is at least 16 bytes (4 size + 4 data_format + 6 reserved + 2 reference_index)
+					$max_entries = (int) floor(max(0, strlen($atom_data) - 8) / 16);
+					if ($atom_structure['number_entries'] > $max_entries) {
+						$this->warning('QuickTime atom "stsd" claims '.$atom_structure['number_entries'].' entries but only has data for '.$max_entries.', truncating');
+						$atom_structure['number_entries'] = $max_entries;
+					}
 					$stsdEntriesDataOffset = 8;
 					for ($i = 0; $i < (int) $atom_structure['number_entries']; $i++) {
-						$atom_structure['sample_description_table'][$i]['size']             = getid3_lib::BigEndian2Int(substr($atom_data, $stsdEntriesDataOffset, 4));
+						$atom_structure['sample_description_table'][$i]['size']             = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $stsdEntriesDataOffset, 4));
 						$stsdEntriesDataOffset += 4;
 						$atom_structure['sample_description_table'][$i]['data_format']      =                           substr($atom_data, $stsdEntriesDataOffset, 4);
 						$stsdEntriesDataOffset += 4;
-						$atom_structure['sample_description_table'][$i]['reserved']         = getid3_lib::BigEndian2Int(substr($atom_data, $stsdEntriesDataOffset, 6));
+						$atom_structure['sample_description_table'][$i]['reserved']         = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $stsdEntriesDataOffset, 6));
 						$stsdEntriesDataOffset += 6;
-						$atom_structure['sample_description_table'][$i]['reference_index']  = getid3_lib::BigEndian2Int(substr($atom_data, $stsdEntriesDataOffset, 2));
+						$atom_structure['sample_description_table'][$i]['reference_index']  = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $stsdEntriesDataOffset, 2));
 						$stsdEntriesDataOffset += 2;
 						$atom_structure['sample_description_table'][$i]['data']             =                           substr($atom_data, $stsdEntriesDataOffset, ($atom_structure['sample_description_table'][$i]['size'] - 4 - 4 - 6 - 2));
 						$stsdEntriesDataOffset += ($atom_structure['sample_description_table'][$i]['size'] - 4 - 4 - 6 - 2);
@@ -822,33 +861,36 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 							continue;
 						}
 
-						$atom_structure['sample_description_table'][$i]['encoder_version']  = getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'],  0, 2));
-						$atom_structure['sample_description_table'][$i]['encoder_revision'] = getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'],  2, 2));
+						$atom_structure['sample_description_table'][$i]['encoder_version']  = LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'],  0, 2));
+						$atom_structure['sample_description_table'][$i]['encoder_revision'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'],  2, 2));
 						$atom_structure['sample_description_table'][$i]['encoder_vendor']   =                           substr($atom_structure['sample_description_table'][$i]['data'],  4, 4);
 
 						switch ($atom_structure['sample_description_table'][$i]['encoder_vendor']) {
 
 							case "\x00\x00\x00\x00":
 								// audio tracks
-								$atom_structure['sample_description_table'][$i]['audio_channels']       =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'],  8,  2));
-								$atom_structure['sample_description_table'][$i]['audio_bit_depth']      =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 10,  2));
-								$atom_structure['sample_description_table'][$i]['audio_compression_id'] =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 12,  2));
-								$atom_structure['sample_description_table'][$i]['audio_packet_size']    =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 14,  2));
-								$atom_structure['sample_description_table'][$i]['audio_sample_rate']    = getid3_lib::FixedPoint16_16(substr($atom_structure['sample_description_table'][$i]['data'], 16,  4));
+								$atom_structure['sample_description_table'][$i]['audio_channels']       =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'],  8,  2));
+								$atom_structure['sample_description_table'][$i]['audio_bit_depth']      =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 10,  2));
+								$atom_structure['sample_description_table'][$i]['audio_compression_id'] =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 12,  2));
+								$atom_structure['sample_description_table'][$i]['audio_packet_size']    =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 14,  2));
+								$atom_structure['sample_description_table'][$i]['audio_sample_rate']    = LLTools_getid3_lib::FixedPoint16_16(substr($atom_structure['sample_description_table'][$i]['data'], 16,  4));
 
 								// video tracks
 								// http://developer.apple.com/library/mac/#documentation/QuickTime/QTFF/QTFFChap3/qtff3.html
-								$atom_structure['sample_description_table'][$i]['temporal_quality'] =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'],  8,  4));
-								$atom_structure['sample_description_table'][$i]['spatial_quality']  =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 12,  4));
-								$atom_structure['sample_description_table'][$i]['width']            =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 16,  2));
-								$atom_structure['sample_description_table'][$i]['height']           =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 18,  2));
-								$atom_structure['sample_description_table'][$i]['resolution_x']     = getid3_lib::FixedPoint16_16(substr($atom_structure['sample_description_table'][$i]['data'], 24,  4));
-								$atom_structure['sample_description_table'][$i]['resolution_y']     = getid3_lib::FixedPoint16_16(substr($atom_structure['sample_description_table'][$i]['data'], 28,  4));
-								$atom_structure['sample_description_table'][$i]['data_size']        =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 32,  4));
-								$atom_structure['sample_description_table'][$i]['frame_count']      =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 36,  2));
-								$atom_structure['sample_description_table'][$i]['compressor_name']  =                             substr($atom_structure['sample_description_table'][$i]['data'], 38,  4);
-								$atom_structure['sample_description_table'][$i]['pixel_depth']      =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 42,  2));
-								$atom_structure['sample_description_table'][$i]['color_table_id']   =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 44,  2));
+								// https://developer.apple.com/documentation/quicktime-file-format
+								$STSDvOffset = 8;
+								$atom_structure['sample_description_table'][$i]['temporal_quality'] =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], $STSDvOffset,  4)); $STSDvOffset +=  4;
+								$atom_structure['sample_description_table'][$i]['spatial_quality']  =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], $STSDvOffset,  4)); $STSDvOffset +=  4;
+								$atom_structure['sample_description_table'][$i]['width']            =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], $STSDvOffset,  2)); $STSDvOffset +=  2;
+								$atom_structure['sample_description_table'][$i]['height']           =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], $STSDvOffset,  2)); $STSDvOffset +=  2;
+								$atom_structure['sample_description_table'][$i]['resolution_x']     = LLTools_getid3_lib::FixedPoint16_16(substr($atom_structure['sample_description_table'][$i]['data'], $STSDvOffset,  4)); $STSDvOffset +=  4;
+								$atom_structure['sample_description_table'][$i]['resolution_y']     = LLTools_getid3_lib::FixedPoint16_16(substr($atom_structure['sample_description_table'][$i]['data'], $STSDvOffset,  4)); $STSDvOffset +=  4;
+								$atom_structure['sample_description_table'][$i]['data_size']        =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], $STSDvOffset,  4)); $STSDvOffset +=  4;
+								$atom_structure['sample_description_table'][$i]['frame_count']      =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], $STSDvOffset,  2)); $STSDvOffset +=  2;
+								$atom_structure['sample_description_table'][$i]['compressor_name']  =                             substr($atom_structure['sample_description_table'][$i]['data'], $STSDvOffset, 32) ; $STSDvOffset += 32;
+								$atom_structure['sample_description_table'][$i]['compressor_name'] = $this->MaybePascal2String(rtrim($atom_structure['sample_description_table'][$i]['compressor_name'], "\x00")); // https://github.com/JamesHeinrich/getID3/issues/452
+								$atom_structure['sample_description_table'][$i]['pixel_depth']      =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], $STSDvOffset,  2)); $STSDvOffset +=  2;
+								$atom_structure['sample_description_table'][$i]['color_table_id']   =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], $STSDvOffset,  2)); $STSDvOffset +=  2;
 
 								switch ($atom_structure['sample_description_table'][$i]['data_format']) {
 									case '2vuY':
@@ -881,7 +923,7 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 										$info['fileformat'] = 'mp4';
 										$info['video']['fourcc'] = $atom_structure['sample_description_table'][$i]['data_format'];
 										if ($this->QuicktimeVideoCodecLookup($info['video']['fourcc'])) {
-											$info['video']['fourcc_lookup'] = $this->QuicktimeVideoCodecLookup($info['video']['fourcc']);
+											$info['video']['codec'] = $this->QuicktimeVideoCodecLookup($info['video']['fourcc']);
 										}
 
 										// https://www.getid3.org/phpBB3/viewtopic.php?t=1550
@@ -900,7 +942,16 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 										break;
 
 									case 'mp4a':
+									case 'alac':
 										$atom_structure['sample_description_table'][$i]['subatoms'] = $this->QuicktimeParseContainerAtom(substr($atom_structure['sample_description_table'][$i]['data'], 20), $baseoffset + $stsdEntriesDataOffset - 20 - 16, $atomHierarchy, $ParseAllPossibleAtoms);
+										if (($atom_structure['sample_description_table'][$i]['data_format'] == 'alac') && empty($atom_structure['sample_description_table'][$i]['audio_sample_rate'])) {
+											// rates above 65535 Hz do not fit the 16.16 field; the ALACSpecificConfig cookie ends with the 32-bit sample rate
+											foreach ((array) $atom_structure['sample_description_table'][$i]['subatoms'] as $subatom) {
+												if (isset($subatom['name'], $subatom['data']) && ($subatom['name'] == 'alac') && (strlen($subatom['data']) >= 28)) {
+													$atom_structure['sample_description_table'][$i]['audio_sample_rate'] = LLTools_getid3_lib::BigEndian2Int(substr($subatom['data'], -4));
+												}
+											}
+										}
 
 										$info['quicktime']['audio']['codec']       = $this->QuicktimeAudioCodecLookup($atom_structure['sample_description_table'][$i]['data_format']);
 										$info['quicktime']['audio']['sample_rate'] = $atom_structure['sample_description_table'][$i]['audio_sample_rate'];
@@ -933,6 +984,11 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 								}
 								break;
 
+							case 'keys':
+								// 2025-Oct-17 probably something to do with this but I haven't found clear documentation explaining what I'm seeing, ignoring for now
+								// https://developer.apple.com/documentation/quicktime-file-format/metadata_key_declaration_atom/
+								break;
+
 							default:
 								switch ($atom_structure['sample_description_table'][$i]['data_format']) {
 									case 'mp4s':
@@ -941,18 +997,18 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 
 									default:
 										// video atom
-										$atom_structure['sample_description_table'][$i]['video_temporal_quality']  =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'],  8,  4));
-										$atom_structure['sample_description_table'][$i]['video_spatial_quality']   =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 12,  4));
-										$atom_structure['sample_description_table'][$i]['video_frame_width']       =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 16,  2));
-										$atom_structure['sample_description_table'][$i]['video_frame_height']      =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 18,  2));
-										$atom_structure['sample_description_table'][$i]['video_resolution_x']      = getid3_lib::FixedPoint16_16(substr($atom_structure['sample_description_table'][$i]['data'], 20,  4));
-										$atom_structure['sample_description_table'][$i]['video_resolution_y']      = getid3_lib::FixedPoint16_16(substr($atom_structure['sample_description_table'][$i]['data'], 24,  4));
-										$atom_structure['sample_description_table'][$i]['video_data_size']         =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 28,  4));
-										$atom_structure['sample_description_table'][$i]['video_frame_count']       =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 32,  2));
-										$atom_structure['sample_description_table'][$i]['video_encoder_name_len']  =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 34,  1));
+										$atom_structure['sample_description_table'][$i]['video_temporal_quality']  =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'],  8,  4));
+										$atom_structure['sample_description_table'][$i]['video_spatial_quality']   =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 12,  4));
+										$atom_structure['sample_description_table'][$i]['video_frame_width']       =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 16,  2));
+										$atom_structure['sample_description_table'][$i]['video_frame_height']      =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 18,  2));
+										$atom_structure['sample_description_table'][$i]['video_resolution_x']      = LLTools_getid3_lib::FixedPoint16_16(substr($atom_structure['sample_description_table'][$i]['data'], 20,  4));
+										$atom_structure['sample_description_table'][$i]['video_resolution_y']      = LLTools_getid3_lib::FixedPoint16_16(substr($atom_structure['sample_description_table'][$i]['data'], 24,  4));
+										$atom_structure['sample_description_table'][$i]['video_data_size']         =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 28,  4));
+										$atom_structure['sample_description_table'][$i]['video_frame_count']       =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 32,  2));
+										$atom_structure['sample_description_table'][$i]['video_encoder_name_len']  =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 34,  1));
 										$atom_structure['sample_description_table'][$i]['video_encoder_name']      =                             substr($atom_structure['sample_description_table'][$i]['data'], 35, $atom_structure['sample_description_table'][$i]['video_encoder_name_len']);
-										$atom_structure['sample_description_table'][$i]['video_pixel_color_depth'] =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 66,  2));
-										$atom_structure['sample_description_table'][$i]['video_color_table_id']    =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 68,  2));
+										$atom_structure['sample_description_table'][$i]['video_pixel_color_depth'] =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 66,  2));
+										$atom_structure['sample_description_table'][$i]['video_color_table_id']    =   LLTools_getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 68,  2));
 
 										$atom_structure['sample_description_table'][$i]['video_pixel_color_type']  = (((int) $atom_structure['sample_description_table'][$i]['video_pixel_color_depth'] > 32) ? 'grayscale' : 'color');
 										$atom_structure['sample_description_table'][$i]['video_pixel_color_name']  = $this->QuicktimeColorNameLookup($atom_structure['sample_description_table'][$i]['video_pixel_color_depth']);
@@ -977,6 +1033,10 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 							case 'mp4a':
 								$info['audio']['dataformat']         = 'mp4';
 								$info['quicktime']['audio']['codec'] = 'mp4';
+								break;
+
+							case 'alac':
+								$info['audio']['dataformat'] = 'mp4';
 								break;
 
 							case '3ivx':
@@ -1013,9 +1073,9 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 
 
 				case 'stts': // Sample Table Time-to-Sample atom
-					$atom_structure['version']        = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-					$atom_structure['flags_raw']      = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
-					$atom_structure['number_entries'] = getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
+					$atom_structure['version']        = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+					$atom_structure['flags_raw']      = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
+					$atom_structure['number_entries'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
 					$sttsEntriesDataOffset = 8;
 					//$FrameRateCalculatorArray = array();
 					$frames_count = 0;
@@ -1025,9 +1085,9 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 						$this->warning('QuickTime atom "stts" has '.$atom_structure['number_entries'].' but only scanning the first '.$max_stts_entries_to_scan.' entries due to limited PHP memory available ('.floor($this->getid3->memory_limit / 1048576).'MB).');
 					}
 					for ($i = 0; $i < $max_stts_entries_to_scan; $i++) {
-						$atom_structure['time_to_sample_table'][$i]['sample_count']    = getid3_lib::BigEndian2Int(substr($atom_data, $sttsEntriesDataOffset, 4));
+						$atom_structure['time_to_sample_table'][$i]['sample_count']    = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $sttsEntriesDataOffset, 4));
 						$sttsEntriesDataOffset += 4;
-						$atom_structure['time_to_sample_table'][$i]['sample_duration'] = getid3_lib::BigEndian2Int(substr($atom_data, $sttsEntriesDataOffset, 4));
+						$atom_structure['time_to_sample_table'][$i]['sample_duration'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $sttsEntriesDataOffset, 4));
 						$sttsEntriesDataOffset += 4;
 
 						$frames_count += $atom_structure['time_to_sample_table'][$i]['sample_count'];
@@ -1066,12 +1126,12 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 
 				case 'stss': // Sample Table Sync Sample (key frames) atom
 					if ($ParseAllPossibleAtoms) {
-						$atom_structure['version']        = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-						$atom_structure['flags_raw']      = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
-						$atom_structure['number_entries'] = getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
+						$atom_structure['version']        = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+						$atom_structure['flags_raw']      = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
+						$atom_structure['number_entries'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
 						$stssEntriesDataOffset = 8;
 						for ($i = 0; $i < $atom_structure['number_entries']; $i++) {
-							$atom_structure['time_to_sample_table'][$i] = getid3_lib::BigEndian2Int(substr($atom_data, $stssEntriesDataOffset, 4));
+							$atom_structure['time_to_sample_table'][$i] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $stssEntriesDataOffset, 4));
 							$stssEntriesDataOffset += 4;
 						}
 					}
@@ -1080,16 +1140,16 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 
 				case 'stsc': // Sample Table Sample-to-Chunk atom
 					if ($ParseAllPossibleAtoms) {
-						$atom_structure['version']        = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-						$atom_structure['flags_raw']      = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
-						$atom_structure['number_entries'] = getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
+						$atom_structure['version']        = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+						$atom_structure['flags_raw']      = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
+						$atom_structure['number_entries'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
 						$stscEntriesDataOffset = 8;
 						for ($i = 0; $i < $atom_structure['number_entries']; $i++) {
-							$atom_structure['sample_to_chunk_table'][$i]['first_chunk']        = getid3_lib::BigEndian2Int(substr($atom_data, $stscEntriesDataOffset, 4));
+							$atom_structure['sample_to_chunk_table'][$i]['first_chunk']        = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $stscEntriesDataOffset, 4));
 							$stscEntriesDataOffset += 4;
-							$atom_structure['sample_to_chunk_table'][$i]['samples_per_chunk']  = getid3_lib::BigEndian2Int(substr($atom_data, $stscEntriesDataOffset, 4));
+							$atom_structure['sample_to_chunk_table'][$i]['samples_per_chunk']  = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $stscEntriesDataOffset, 4));
 							$stscEntriesDataOffset += 4;
-							$atom_structure['sample_to_chunk_table'][$i]['sample_description'] = getid3_lib::BigEndian2Int(substr($atom_data, $stscEntriesDataOffset, 4));
+							$atom_structure['sample_to_chunk_table'][$i]['sample_description'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $stscEntriesDataOffset, 4));
 							$stscEntriesDataOffset += 4;
 						}
 					}
@@ -1098,14 +1158,14 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 
 				case 'stsz': // Sample Table SiZe atom
 					if ($ParseAllPossibleAtoms) {
-						$atom_structure['version']        = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-						$atom_structure['flags_raw']      = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
-						$atom_structure['sample_size']    = getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
-						$atom_structure['number_entries'] = getid3_lib::BigEndian2Int(substr($atom_data,  8, 4));
+						$atom_structure['version']        = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+						$atom_structure['flags_raw']      = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
+						$atom_structure['sample_size']    = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
+						$atom_structure['number_entries'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  8, 4));
 						$stszEntriesDataOffset = 12;
 						if ($atom_structure['sample_size'] == 0) {
 							for ($i = 0; $i < $atom_structure['number_entries']; $i++) {
-								$atom_structure['sample_size_table'][$i] = getid3_lib::BigEndian2Int(substr($atom_data, $stszEntriesDataOffset, 4));
+								$atom_structure['sample_size_table'][$i] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $stszEntriesDataOffset, 4));
 								$stszEntriesDataOffset += 4;
 							}
 						}
@@ -1116,12 +1176,12 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 				case 'stco': // Sample Table Chunk Offset atom
 //					if (true) {
 					if ($ParseAllPossibleAtoms) {
-						$atom_structure['version']        = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-						$atom_structure['flags_raw']      = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
-						$atom_structure['number_entries'] = getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
+						$atom_structure['version']        = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+						$atom_structure['flags_raw']      = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
+						$atom_structure['number_entries'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
 						$stcoEntriesDataOffset = 8;
 						for ($i = 0; $i < $atom_structure['number_entries']; $i++) {
-							$atom_structure['chunk_offset_table'][$i] = getid3_lib::BigEndian2Int(substr($atom_data, $stcoEntriesDataOffset, 4));
+							$atom_structure['chunk_offset_table'][$i] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $stcoEntriesDataOffset, 4));
 							$stcoEntriesDataOffset += 4;
 						}
 					}
@@ -1130,12 +1190,12 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 
 				case 'co64': // Chunk Offset 64-bit (version of "stco" that supports > 2GB files)
 					if ($ParseAllPossibleAtoms) {
-						$atom_structure['version']        = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-						$atom_structure['flags_raw']      = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
-						$atom_structure['number_entries'] = getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
+						$atom_structure['version']        = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+						$atom_structure['flags_raw']      = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
+						$atom_structure['number_entries'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
 						$stcoEntriesDataOffset = 8;
 						for ($i = 0; $i < $atom_structure['number_entries']; $i++) {
-							$atom_structure['chunk_offset_table'][$i] = getid3_lib::BigEndian2Int(substr($atom_data, $stcoEntriesDataOffset, 8));
+							$atom_structure['chunk_offset_table'][$i] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $stcoEntriesDataOffset, 8));
 							$stcoEntriesDataOffset += 8;
 						}
 					}
@@ -1143,18 +1203,24 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 
 
 				case 'dref': // Data REFerence atom
-					$atom_structure['version']        = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-					$atom_structure['flags_raw']      = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
-					$atom_structure['number_entries'] = getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
+					$atom_structure['version']        = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+					$atom_structure['flags_raw']      = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
+					$atom_structure['number_entries'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
+					// prevent memory exhaustion from crafted files: each "dref" entry is at least 12 bytes (4 size + 4 type + 1 version + 3 flags)
+					$max_entries = (int) floor(max(0, strlen($atom_data) - 8) / 12);
+					if ($atom_structure['number_entries'] > $max_entries) {
+						$this->warning('QuickTime atom "dref" claims '.$atom_structure['number_entries'].' entries but only has data for '.$max_entries.', truncating');
+						$atom_structure['number_entries'] = $max_entries;
+					}
 					$drefDataOffset = 8;
 					for ($i = 0; $i < $atom_structure['number_entries']; $i++) {
-						$atom_structure['data_references'][$i]['size']                    = getid3_lib::BigEndian2Int(substr($atom_data, $drefDataOffset, 4));
+						$atom_structure['data_references'][$i]['size']                    = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $drefDataOffset, 4));
 						$drefDataOffset += 4;
 						$atom_structure['data_references'][$i]['type']                    =                           substr($atom_data, $drefDataOffset, 4);
 						$drefDataOffset += 4;
-						$atom_structure['data_references'][$i]['version']                 = getid3_lib::BigEndian2Int(substr($atom_data,  $drefDataOffset, 1));
+						$atom_structure['data_references'][$i]['version']                 = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  $drefDataOffset, 1));
 						$drefDataOffset += 1;
-						$atom_structure['data_references'][$i]['flags_raw']               = getid3_lib::BigEndian2Int(substr($atom_data,  $drefDataOffset, 3)); // hardcoded: 0x0000
+						$atom_structure['data_references'][$i]['flags_raw']               = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  $drefDataOffset, 3)); // hardcoded: 0x0000
 						$drefDataOffset += 3;
 						$atom_structure['data_references'][$i]['data']                    =                           substr($atom_data, $drefDataOffset, ($atom_structure['data_references'][$i]['size'] - 4 - 4 - 1 - 3));
 						$drefDataOffset += ($atom_structure['data_references'][$i]['size'] - 4 - 4 - 1 - 3);
@@ -1165,45 +1231,45 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 
 
 				case 'gmin': // base Media INformation atom
-					$atom_structure['version']                = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-					$atom_structure['flags_raw']              = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
-					$atom_structure['graphics_mode']          = getid3_lib::BigEndian2Int(substr($atom_data,  4, 2));
-					$atom_structure['opcolor_red']            = getid3_lib::BigEndian2Int(substr($atom_data,  6, 2));
-					$atom_structure['opcolor_green']          = getid3_lib::BigEndian2Int(substr($atom_data,  8, 2));
-					$atom_structure['opcolor_blue']           = getid3_lib::BigEndian2Int(substr($atom_data, 10, 2));
-					$atom_structure['balance']                = getid3_lib::BigEndian2Int(substr($atom_data, 12, 2));
-					$atom_structure['reserved']               = getid3_lib::BigEndian2Int(substr($atom_data, 14, 2));
+					$atom_structure['version']                = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+					$atom_structure['flags_raw']              = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
+					$atom_structure['graphics_mode']          = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, 2));
+					$atom_structure['opcolor_red']            = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  6, 2));
+					$atom_structure['opcolor_green']          = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  8, 2));
+					$atom_structure['opcolor_blue']           = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 10, 2));
+					$atom_structure['balance']                = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 12, 2));
+					$atom_structure['reserved']               = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 14, 2));
 					break;
 
 
 				case 'smhd': // Sound Media information HeaDer atom
-					$atom_structure['version']                = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-					$atom_structure['flags_raw']              = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
-					$atom_structure['balance']                = getid3_lib::BigEndian2Int(substr($atom_data,  4, 2));
-					$atom_structure['reserved']               = getid3_lib::BigEndian2Int(substr($atom_data,  6, 2));
+					$atom_structure['version']                = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+					$atom_structure['flags_raw']              = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
+					$atom_structure['balance']                = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, 2));
+					$atom_structure['reserved']               = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  6, 2));
 					break;
 
 
 				case 'vmhd': // Video Media information HeaDer atom
-					$atom_structure['version']                = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-					$atom_structure['flags_raw']              = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3));
-					$atom_structure['graphics_mode']          = getid3_lib::BigEndian2Int(substr($atom_data,  4, 2));
-					$atom_structure['opcolor_red']            = getid3_lib::BigEndian2Int(substr($atom_data,  6, 2));
-					$atom_structure['opcolor_green']          = getid3_lib::BigEndian2Int(substr($atom_data,  8, 2));
-					$atom_structure['opcolor_blue']           = getid3_lib::BigEndian2Int(substr($atom_data, 10, 2));
+					$atom_structure['version']                = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+					$atom_structure['flags_raw']              = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3));
+					$atom_structure['graphics_mode']          = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, 2));
+					$atom_structure['opcolor_red']            = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  6, 2));
+					$atom_structure['opcolor_green']          = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  8, 2));
+					$atom_structure['opcolor_blue']           = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 10, 2));
 
 					$atom_structure['flags']['no_lean_ahead'] = (bool) ($atom_structure['flags_raw'] & 0x001);
 					break;
 
 
 				case 'hdlr': // HanDLeR reference atom
-					$atom_structure['version']                = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-					$atom_structure['flags_raw']              = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
+					$atom_structure['version']                = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+					$atom_structure['flags_raw']              = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
 					$atom_structure['component_type']         =                           substr($atom_data,  4, 4);
 					$atom_structure['component_subtype']      =                           substr($atom_data,  8, 4);
 					$atom_structure['component_manufacturer'] =                           substr($atom_data, 12, 4);
-					$atom_structure['component_flags_raw']    = getid3_lib::BigEndian2Int(substr($atom_data, 16, 4));
-					$atom_structure['component_flags_mask']   = getid3_lib::BigEndian2Int(substr($atom_data, 20, 4));
+					$atom_structure['component_flags_raw']    = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 16, 4));
+					$atom_structure['component_flags_mask']   = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 20, 4));
 					$atom_structure['component_name']         = $this->MaybePascal2String(substr($atom_data, 24));
 
 					if (($atom_structure['component_subtype'] == 'STpn') && ($atom_structure['component_manufacturer'] == 'zzzz')) {
@@ -1213,14 +1279,16 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 
 
 				case 'mdhd': // MeDia HeaDer atom
-					$atom_structure['version']               = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-					$atom_structure['flags_raw']             = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
-					$atom_structure['creation_time']         = getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
-					$atom_structure['modify_time']           = getid3_lib::BigEndian2Int(substr($atom_data,  8, 4));
-					$atom_structure['time_scale']            = getid3_lib::BigEndian2Int(substr($atom_data, 12, 4));
-					$atom_structure['duration']              = getid3_lib::BigEndian2Int(substr($atom_data, 16, 4));
-					$atom_structure['language_id']           = getid3_lib::BigEndian2Int(substr($atom_data, 20, 2));
-					$atom_structure['quality']               = getid3_lib::BigEndian2Int(substr($atom_data, 22, 2));
+					$atom_structure['version']               = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+					$atom_structure['flags_raw']             = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
+					$timeLength   = (($atom_structure['version'] == 1) ? 8 : 4); // version 1 uses 64-bit creation_time, modify_time and duration
+					$versionShift = (($atom_structure['version'] == 1) ? 12 : 0);
+					$atom_structure['creation_time']         = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, $timeLength));
+					$atom_structure['modify_time']           = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4 + $timeLength, $timeLength));
+					$atom_structure['time_scale']            = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4 + ($timeLength * 2), 4));
+					$atom_structure['duration']              = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  8 + ($timeLength * 2), $timeLength));
+					$atom_structure['language_id']           = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 20 + $versionShift, 2));
+					$atom_structure['quality']               = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 22 + $versionShift, 2));
 
 					if ($atom_structure['time_scale'] == 0) {
 						$this->error('Corrupt Quicktime file: mdhd.time_scale == zero');
@@ -1228,8 +1296,8 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 					}
 					$info['quicktime']['time_scale'] = ((isset($info['quicktime']['time_scale']) && ($info['quicktime']['time_scale'] < 1000)) ? max($info['quicktime']['time_scale'], $atom_structure['time_scale']) : $atom_structure['time_scale']);
 
-					$atom_structure['creation_time_unix']    = getid3_lib::DateMac2Unix($atom_structure['creation_time']);
-					$atom_structure['modify_time_unix']      = getid3_lib::DateMac2Unix($atom_structure['modify_time']);
+					$atom_structure['creation_time_unix']    = LLTools_getid3_lib::DateMac2Unix($atom_structure['creation_time']);
+					$atom_structure['modify_time_unix']      = LLTools_getid3_lib::DateMac2Unix($atom_structure['modify_time']);
 					$atom_structure['playtime_seconds']      = $atom_structure['duration'] / $atom_structure['time_scale'];
 					$atom_structure['language']              = $this->QuicktimeLanguageLookup($atom_structure['language_id']);
 					if (empty($info['comments']['language']) || (!in_array($atom_structure['language'], $info['comments']['language']))) {
@@ -1241,28 +1309,28 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 
 
 				case 'pnot': // Preview atom
-					$atom_structure['modification_date']      = getid3_lib::BigEndian2Int(substr($atom_data,  0, 4)); // "standard Macintosh format"
-					$atom_structure['version_number']         = getid3_lib::BigEndian2Int(substr($atom_data,  4, 2)); // hardcoded: 0x00
+					$atom_structure['modification_date']      = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 4)); // "standard Macintosh format"
+					$atom_structure['version_number']         = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, 2)); // hardcoded: 0x00
 					$atom_structure['atom_type']              =                           substr($atom_data,  6, 4);        // usually: 'PICT'
-					$atom_structure['atom_index']             = getid3_lib::BigEndian2Int(substr($atom_data, 10, 2)); // usually: 0x01
+					$atom_structure['atom_index']             = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 10, 2)); // usually: 0x01
 
-					$atom_structure['modification_date_unix'] = getid3_lib::DateMac2Unix($atom_structure['modification_date']);
+					$atom_structure['modification_date_unix'] = LLTools_getid3_lib::DateMac2Unix($atom_structure['modification_date']);
 					$info['quicktime']['timestamps_unix']['modify'][$atom_structure['hierarchy']] = $atom_structure['modification_date_unix'];
 					break;
 
 
 				case 'crgn': // Clipping ReGioN atom
-					$atom_structure['region_size']   = getid3_lib::BigEndian2Int(substr($atom_data,  0, 2)); // The Region size, Region boundary box,
-					$atom_structure['boundary_box']  = getid3_lib::BigEndian2Int(substr($atom_data,  2, 8)); // and Clipping region data fields
+					$atom_structure['region_size']   = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 2)); // The Region size, Region boundary box,
+					$atom_structure['boundary_box']  = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  2, 8)); // and Clipping region data fields
 					$atom_structure['clipping_data'] =                           substr($atom_data, 10);           // constitute a QuickDraw region.
 					break;
 
 
 				case 'load': // track LOAD settings atom
-					$atom_structure['preload_start_time'] = getid3_lib::BigEndian2Int(substr($atom_data,  0, 4));
-					$atom_structure['preload_duration']   = getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
-					$atom_structure['preload_flags_raw']  = getid3_lib::BigEndian2Int(substr($atom_data,  8, 4));
-					$atom_structure['default_hints_raw']  = getid3_lib::BigEndian2Int(substr($atom_data, 12, 4));
+					$atom_structure['preload_start_time'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 4));
+					$atom_structure['preload_duration']   = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
+					$atom_structure['preload_flags_raw']  = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  8, 4));
+					$atom_structure['default_hints_raw']  = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 12, 4));
 
 					$atom_structure['default_hints']['double_buffer'] = (bool) ($atom_structure['default_hints_raw'] & 0x0020);
 					$atom_structure['default_hints']['high_quality']  = (bool) ($atom_structure['default_hints_raw'] & 0x0100);
@@ -1275,76 +1343,84 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 				case 'scpt': // tranSCriPT atom
 				case 'ssrc': // non-primary SouRCe atom
 					for ($i = 0; $i < strlen($atom_data); $i += 4) {
-						@$atom_structure['track_id'][] = getid3_lib::BigEndian2Int(substr($atom_data, $i, 4));
+						@$atom_structure['track_id'][] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $i, 4));
 					}
 					break;
 
 
 				case 'elst': // Edit LiST atom
-					$atom_structure['version']        = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-					$atom_structure['flags_raw']      = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
-					$atom_structure['number_entries'] = getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
+					$atom_structure['version']        = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+					$atom_structure['flags_raw']      = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
+					$atom_structure['number_entries'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
+					// prevent memory exhaustion from crafted files: each "elst" entry is at least 12 bytes (4 track_duration + 4 media_time + 4 media_rate)
+					$max_entries = (int) floor(max(0, strlen($atom_data) - 8) / 12);
+					if ($atom_structure['number_entries'] > $max_entries) {
+						$this->warning('QuickTime atom "elst" claims '.$atom_structure['number_entries'].' entries but only has data for '.$max_entries.', truncating');
+						$atom_structure['number_entries'] = $max_entries;
+					}
 					for ($i = 0; $i < $atom_structure['number_entries']; $i++ ) {
-						$atom_structure['edit_list'][$i]['track_duration'] =   getid3_lib::BigEndian2Int(substr($atom_data, 8 + ($i * 12) + 0, 4));
-						$atom_structure['edit_list'][$i]['media_time']     =   getid3_lib::BigEndian2Int(substr($atom_data, 8 + ($i * 12) + 4, 4));
-						$atom_structure['edit_list'][$i]['media_rate']     = getid3_lib::FixedPoint16_16(substr($atom_data, 8 + ($i * 12) + 8, 4));
+						$atom_structure['edit_list'][$i]['track_duration'] =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 8 + ($i * 12) + 0, 4));
+						$atom_structure['edit_list'][$i]['media_time']     =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 8 + ($i * 12) + 4, 4));
+						$atom_structure['edit_list'][$i]['media_rate']     = LLTools_getid3_lib::FixedPoint16_16(substr($atom_data, 8 + ($i * 12) + 8, 4));
 					}
 					break;
 
 
 				case 'kmat': // compressed MATte atom
-					$atom_structure['version']        = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-					$atom_structure['flags_raw']      = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
+					$atom_structure['version']        = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+					$atom_structure['flags_raw']      = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x0000
 					$atom_structure['matte_data_raw'] =               substr($atom_data,  4);
 					break;
 
 
 				case 'ctab': // Color TABle atom
-					$atom_structure['color_table_seed']   = getid3_lib::BigEndian2Int(substr($atom_data,  0, 4)); // hardcoded: 0x00000000
-					$atom_structure['color_table_flags']  = getid3_lib::BigEndian2Int(substr($atom_data,  4, 2)); // hardcoded: 0x8000
-					$atom_structure['color_table_size']   = getid3_lib::BigEndian2Int(substr($atom_data,  6, 2)) + 1;
+					$atom_structure['color_table_seed']   = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 4)); // hardcoded: 0x00000000
+					$atom_structure['color_table_flags']  = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, 2)); // hardcoded: 0x8000
+					$atom_structure['color_table_size']   = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  6, 2)) + 1;
 					for ($colortableentry = 0; $colortableentry < $atom_structure['color_table_size']; $colortableentry++) {
-						$atom_structure['color_table'][$colortableentry]['alpha'] = getid3_lib::BigEndian2Int(substr($atom_data, 8 + ($colortableentry * 8) + 0, 2));
-						$atom_structure['color_table'][$colortableentry]['red']   = getid3_lib::BigEndian2Int(substr($atom_data, 8 + ($colortableentry * 8) + 2, 2));
-						$atom_structure['color_table'][$colortableentry]['green'] = getid3_lib::BigEndian2Int(substr($atom_data, 8 + ($colortableentry * 8) + 4, 2));
-						$atom_structure['color_table'][$colortableentry]['blue']  = getid3_lib::BigEndian2Int(substr($atom_data, 8 + ($colortableentry * 8) + 6, 2));
+						$atom_structure['color_table'][$colortableentry]['alpha'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 8 + ($colortableentry * 8) + 0, 2));
+						$atom_structure['color_table'][$colortableentry]['red']   = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 8 + ($colortableentry * 8) + 2, 2));
+						$atom_structure['color_table'][$colortableentry]['green'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 8 + ($colortableentry * 8) + 4, 2));
+						$atom_structure['color_table'][$colortableentry]['blue']  = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 8 + ($colortableentry * 8) + 6, 2));
 					}
 					break;
 
 
 				case 'mvhd': // MoVie HeaDer atom
-					$atom_structure['version']            =   getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-					$atom_structure['flags_raw']          =   getid3_lib::BigEndian2Int(substr($atom_data,  1, 3));
-					$atom_structure['creation_time']      =   getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
-					$atom_structure['modify_time']        =   getid3_lib::BigEndian2Int(substr($atom_data,  8, 4));
-					$atom_structure['time_scale']         =   getid3_lib::BigEndian2Int(substr($atom_data, 12, 4));
-					$atom_structure['duration']           =   getid3_lib::BigEndian2Int(substr($atom_data, 16, 4));
-					$atom_structure['preferred_rate']     = getid3_lib::FixedPoint16_16(substr($atom_data, 20, 4));
-					$atom_structure['preferred_volume']   =   getid3_lib::FixedPoint8_8(substr($atom_data, 24, 2));
-					$atom_structure['reserved']           =                             substr($atom_data, 26, 10);
-					$atom_structure['matrix_a']           = getid3_lib::FixedPoint16_16(substr($atom_data, 36, 4));
-					$atom_structure['matrix_b']           = getid3_lib::FixedPoint16_16(substr($atom_data, 40, 4));
-					$atom_structure['matrix_u']           =  getid3_lib::FixedPoint2_30(substr($atom_data, 44, 4));
-					$atom_structure['matrix_c']           = getid3_lib::FixedPoint16_16(substr($atom_data, 48, 4));
-					$atom_structure['matrix_d']           = getid3_lib::FixedPoint16_16(substr($atom_data, 52, 4));
-					$atom_structure['matrix_v']           =  getid3_lib::FixedPoint2_30(substr($atom_data, 56, 4));
-					$atom_structure['matrix_x']           = getid3_lib::FixedPoint16_16(substr($atom_data, 60, 4));
-					$atom_structure['matrix_y']           = getid3_lib::FixedPoint16_16(substr($atom_data, 64, 4));
-					$atom_structure['matrix_w']           =  getid3_lib::FixedPoint2_30(substr($atom_data, 68, 4));
-					$atom_structure['preview_time']       =   getid3_lib::BigEndian2Int(substr($atom_data, 72, 4));
-					$atom_structure['preview_duration']   =   getid3_lib::BigEndian2Int(substr($atom_data, 76, 4));
-					$atom_structure['poster_time']        =   getid3_lib::BigEndian2Int(substr($atom_data, 80, 4));
-					$atom_structure['selection_time']     =   getid3_lib::BigEndian2Int(substr($atom_data, 84, 4));
-					$atom_structure['selection_duration'] =   getid3_lib::BigEndian2Int(substr($atom_data, 88, 4));
-					$atom_structure['current_time']       =   getid3_lib::BigEndian2Int(substr($atom_data, 92, 4));
-					$atom_structure['next_track_id']      =   getid3_lib::BigEndian2Int(substr($atom_data, 96, 4));
+					$atom_structure['version']            =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+					$atom_structure['flags_raw']          =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3));
+					$timeLength   = (($atom_structure['version'] == 1) ? 8 : 4); // version 1 uses 64-bit creation_time, modify_time and duration
+					$versionShift = (($atom_structure['version'] == 1) ? 12 : 0);
+					$atom_structure['creation_time']      =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, $timeLength));
+					$atom_structure['modify_time']        =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4 + $timeLength, $timeLength));
+					$atom_structure['time_scale']         =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4 + ($timeLength * 2), 4));
+					$atom_structure['duration']           =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  8 + ($timeLength * 2), $timeLength));
+					$atom_structure['preferred_rate']     = LLTools_getid3_lib::FixedPoint16_16(substr($atom_data, 20 + $versionShift, 4));
+					$atom_structure['preferred_volume']   =   LLTools_getid3_lib::FixedPoint8_8(substr($atom_data, 24 + $versionShift, 2));
+					$atom_structure['reserved']           =                             substr($atom_data, 26 + $versionShift, 10);
+					$atom_structure['matrix_a']           = LLTools_getid3_lib::FixedPoint16_16(substr($atom_data, 36 + $versionShift, 4));
+					$atom_structure['matrix_b']           = LLTools_getid3_lib::FixedPoint16_16(substr($atom_data, 40 + $versionShift, 4));
+					$atom_structure['matrix_u']           =  LLTools_getid3_lib::FixedPoint2_30(substr($atom_data, 44 + $versionShift, 4));
+					$atom_structure['matrix_c']           = LLTools_getid3_lib::FixedPoint16_16(substr($atom_data, 48 + $versionShift, 4));
+					$atom_structure['matrix_d']           = LLTools_getid3_lib::FixedPoint16_16(substr($atom_data, 52 + $versionShift, 4));
+					$atom_structure['matrix_v']           =  LLTools_getid3_lib::FixedPoint2_30(substr($atom_data, 56 + $versionShift, 4));
+					$atom_structure['matrix_x']           = LLTools_getid3_lib::FixedPoint16_16(substr($atom_data, 60 + $versionShift, 4));
+					$atom_structure['matrix_y']           = LLTools_getid3_lib::FixedPoint16_16(substr($atom_data, 64 + $versionShift, 4));
+					$atom_structure['matrix_w']           =  LLTools_getid3_lib::FixedPoint2_30(substr($atom_data, 68 + $versionShift, 4));
+					$atom_structure['preview_time']       =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 72 + $versionShift, 4));
+					$atom_structure['preview_duration']   =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 76 + $versionShift, 4));
+					$atom_structure['poster_time']        =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 80 + $versionShift, 4));
+					$atom_structure['selection_time']     =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 84 + $versionShift, 4));
+					$atom_structure['selection_duration'] =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 88 + $versionShift, 4));
+					$atom_structure['current_time']       =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 92 + $versionShift, 4));
+					$atom_structure['next_track_id']      =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 96 + $versionShift, 4));
 
 					if ($atom_structure['time_scale'] == 0) {
 						$this->error('Corrupt Quicktime file: mvhd.time_scale == zero');
 						return false;
 					}
-					$atom_structure['creation_time_unix']        = getid3_lib::DateMac2Unix($atom_structure['creation_time']);
-					$atom_structure['modify_time_unix']          = getid3_lib::DateMac2Unix($atom_structure['modify_time']);
+					$atom_structure['creation_time_unix']        = LLTools_getid3_lib::DateMac2Unix($atom_structure['creation_time']);
+					$atom_structure['modify_time_unix']          = LLTools_getid3_lib::DateMac2Unix($atom_structure['modify_time']);
 					$info['quicktime']['timestamps_unix']['create'][$atom_structure['hierarchy']] = $atom_structure['creation_time_unix'];
 					$info['quicktime']['timestamps_unix']['modify'][$atom_structure['hierarchy']] = $atom_structure['modify_time_unix'];
 					$info['quicktime']['time_scale']    = ((isset($info['quicktime']['time_scale']) && ($info['quicktime']['time_scale'] < 1000)) ? max($info['quicktime']['time_scale'], $atom_structure['time_scale']) : $atom_structure['time_scale']);
@@ -1354,37 +1430,39 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 
 
 				case 'tkhd': // TracK HeaDer atom
-					$atom_structure['version']             =   getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-					$atom_structure['flags_raw']           =   getid3_lib::BigEndian2Int(substr($atom_data,  1, 3));
-					$atom_structure['creation_time']       =   getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
-					$atom_structure['modify_time']         =   getid3_lib::BigEndian2Int(substr($atom_data,  8, 4));
-					$atom_structure['trackid']             =   getid3_lib::BigEndian2Int(substr($atom_data, 12, 4));
-					$atom_structure['reserved1']           =   getid3_lib::BigEndian2Int(substr($atom_data, 16, 4));
-					$atom_structure['duration']            =   getid3_lib::BigEndian2Int(substr($atom_data, 20, 4));
-					$atom_structure['reserved2']           =   getid3_lib::BigEndian2Int(substr($atom_data, 24, 8));
-					$atom_structure['layer']               =   getid3_lib::BigEndian2Int(substr($atom_data, 32, 2));
-					$atom_structure['alternate_group']     =   getid3_lib::BigEndian2Int(substr($atom_data, 34, 2));
-					$atom_structure['volume']              =   getid3_lib::FixedPoint8_8(substr($atom_data, 36, 2));
-					$atom_structure['reserved3']           =   getid3_lib::BigEndian2Int(substr($atom_data, 38, 2));
+					$atom_structure['version']             =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+					$atom_structure['flags_raw']           =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3));
+					$timeLength   = (($atom_structure['version'] == 1) ? 8 : 4); // version 1 uses 64-bit creation_time, modify_time and duration
+					$versionShift = (($atom_structure['version'] == 1) ? 12 : 0);
+					$atom_structure['creation_time']       =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, $timeLength));
+					$atom_structure['modify_time']         =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4 + $timeLength, $timeLength));
+					$atom_structure['trackid']             =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 4 + ($timeLength * 2), 4));
+					$atom_structure['reserved1']           =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 8 + ($timeLength * 2), 4));
+					$atom_structure['duration']            =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 12 + ($timeLength * 2), $timeLength));
+					$atom_structure['reserved2']           =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 24 + $versionShift, 8));
+					$atom_structure['layer']               =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 32 + $versionShift, 2));
+					$atom_structure['alternate_group']     =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 34 + $versionShift, 2));
+					$atom_structure['volume']              =   LLTools_getid3_lib::FixedPoint8_8(substr($atom_data, 36 + $versionShift, 2));
+					$atom_structure['reserved3']           =   LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 38 + $versionShift, 2));
 					// http://developer.apple.com/library/mac/#documentation/QuickTime/RM/MovieBasics/MTEditing/K-Chapter/11MatrixFunctions.html
 					// http://developer.apple.com/library/mac/#documentation/QuickTime/qtff/QTFFChap4/qtff4.html#//apple_ref/doc/uid/TP40000939-CH206-18737
-					$atom_structure['matrix_a']            = getid3_lib::FixedPoint16_16(substr($atom_data, 40, 4));
-					$atom_structure['matrix_b']            = getid3_lib::FixedPoint16_16(substr($atom_data, 44, 4));
-					$atom_structure['matrix_u']            =  getid3_lib::FixedPoint2_30(substr($atom_data, 48, 4));
-					$atom_structure['matrix_c']            = getid3_lib::FixedPoint16_16(substr($atom_data, 52, 4));
-					$atom_structure['matrix_d']            = getid3_lib::FixedPoint16_16(substr($atom_data, 56, 4));
-					$atom_structure['matrix_v']            =  getid3_lib::FixedPoint2_30(substr($atom_data, 60, 4));
-					$atom_structure['matrix_x']            = getid3_lib::FixedPoint16_16(substr($atom_data, 64, 4));
-					$atom_structure['matrix_y']            = getid3_lib::FixedPoint16_16(substr($atom_data, 68, 4));
-					$atom_structure['matrix_w']            =  getid3_lib::FixedPoint2_30(substr($atom_data, 72, 4));
-					$atom_structure['width']               = getid3_lib::FixedPoint16_16(substr($atom_data, 76, 4));
-					$atom_structure['height']              = getid3_lib::FixedPoint16_16(substr($atom_data, 80, 4));
+					$atom_structure['matrix_a']            = LLTools_getid3_lib::FixedPoint16_16(substr($atom_data, 40 + $versionShift, 4));
+					$atom_structure['matrix_b']            = LLTools_getid3_lib::FixedPoint16_16(substr($atom_data, 44 + $versionShift, 4));
+					$atom_structure['matrix_u']            =  LLTools_getid3_lib::FixedPoint2_30(substr($atom_data, 48 + $versionShift, 4));
+					$atom_structure['matrix_c']            = LLTools_getid3_lib::FixedPoint16_16(substr($atom_data, 52 + $versionShift, 4));
+					$atom_structure['matrix_d']            = LLTools_getid3_lib::FixedPoint16_16(substr($atom_data, 56 + $versionShift, 4));
+					$atom_structure['matrix_v']            =  LLTools_getid3_lib::FixedPoint2_30(substr($atom_data, 60 + $versionShift, 4));
+					$atom_structure['matrix_x']            = LLTools_getid3_lib::FixedPoint16_16(substr($atom_data, 64 + $versionShift, 4));
+					$atom_structure['matrix_y']            = LLTools_getid3_lib::FixedPoint16_16(substr($atom_data, 68 + $versionShift, 4));
+					$atom_structure['matrix_w']            =  LLTools_getid3_lib::FixedPoint2_30(substr($atom_data, 72 + $versionShift, 4));
+					$atom_structure['width']               = LLTools_getid3_lib::FixedPoint16_16(substr($atom_data, 76 + $versionShift, 4));
+					$atom_structure['height']              = LLTools_getid3_lib::FixedPoint16_16(substr($atom_data, 80 + $versionShift, 4));
 					$atom_structure['flags']['enabled']    = (bool) ($atom_structure['flags_raw'] & 0x0001);
 					$atom_structure['flags']['in_movie']   = (bool) ($atom_structure['flags_raw'] & 0x0002);
 					$atom_structure['flags']['in_preview'] = (bool) ($atom_structure['flags_raw'] & 0x0004);
 					$atom_structure['flags']['in_poster']  = (bool) ($atom_structure['flags_raw'] & 0x0008);
-					$atom_structure['creation_time_unix']  = getid3_lib::DateMac2Unix($atom_structure['creation_time']);
-					$atom_structure['modify_time_unix']    = getid3_lib::DateMac2Unix($atom_structure['modify_time']);
+					$atom_structure['creation_time_unix']  = LLTools_getid3_lib::DateMac2Unix($atom_structure['creation_time']);
+					$atom_structure['modify_time_unix']    = LLTools_getid3_lib::DateMac2Unix($atom_structure['modify_time']);
 					$info['quicktime']['timestamps_unix']['create'][$atom_structure['hierarchy']] = $atom_structure['creation_time_unix'];
 					$info['quicktime']['timestamps_unix']['modify'][$atom_structure['hierarchy']] = $atom_structure['modify_time_unix'];
 
@@ -1436,34 +1514,40 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 					// http://www.koders.com/c/fid1FAB3E762903DC482D8A246D4A4BF9F28E049594.aspx?s=windows.h
 					// http://libquicktime.sourcearchive.com/documentation/1.0.2plus-pdebian/iods_8c-source.html
 					$offset = 0;
-					$atom_structure['version']                =       getid3_lib::BigEndian2Int(substr($atom_data, $offset, 1));
+					$atom_structure['version']                =       LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $offset, 1));
 					$offset += 1;
-					$atom_structure['flags_raw']              =       getid3_lib::BigEndian2Int(substr($atom_data, $offset, 3));
+					$atom_structure['flags_raw']              =       LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $offset, 3));
 					$offset += 3;
-					$atom_structure['mp4_iod_tag']            =       getid3_lib::BigEndian2Int(substr($atom_data, $offset, 1));
+					$atom_structure['mp4_iod_tag']            =       LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $offset, 1));
 					$offset += 1;
 					$atom_structure['length']                 = $this->quicktime_read_mp4_descr_length($atom_data, $offset);
 					//$offset already adjusted by quicktime_read_mp4_descr_length()
-					$atom_structure['object_descriptor_id']   =       getid3_lib::BigEndian2Int(substr($atom_data, $offset, 2));
+					$atom_structure['object_descriptor_id']   =       LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $offset, 2));
 					$offset += 2;
-					$atom_structure['od_profile_level']       =       getid3_lib::BigEndian2Int(substr($atom_data, $offset, 1));
+					$atom_structure['od_profile_level']       =       LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $offset, 1));
 					$offset += 1;
-					$atom_structure['scene_profile_level']    =       getid3_lib::BigEndian2Int(substr($atom_data, $offset, 1));
+					$atom_structure['scene_profile_level']    =       LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $offset, 1));
 					$offset += 1;
-					$atom_structure['audio_profile_id']       =       getid3_lib::BigEndian2Int(substr($atom_data, $offset, 1));
+					$atom_structure['audio_profile_id']       =       LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $offset, 1));
 					$offset += 1;
-					$atom_structure['video_profile_id']       =       getid3_lib::BigEndian2Int(substr($atom_data, $offset, 1));
+					$atom_structure['video_profile_id']       =       LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $offset, 1));
 					$offset += 1;
-					$atom_structure['graphics_profile_level'] =       getid3_lib::BigEndian2Int(substr($atom_data, $offset, 1));
+					$atom_structure['graphics_profile_level'] =       LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $offset, 1));
 					$offset += 1;
 
 					$atom_structure['num_iods_tracks'] = ($atom_structure['length'] - 7) / 6; // 6 bytes would only be right if all tracks use 1-byte length fields
+					// prevent memory exhaustion from crafted files: each track entry is at least 6 bytes (1 ES_ID_IncTag + 1 length + 4 track_id)
+					$max_iods_tracks = (int) floor(max(0, strlen($atom_data) - $offset) / 6);
+					if ($atom_structure['num_iods_tracks'] > $max_iods_tracks) {
+						$this->warning('QuickTime atom "iods" claims '.(int) ceil($atom_structure['num_iods_tracks']).' tracks but only has data for '.$max_iods_tracks.', truncating');
+						$atom_structure['num_iods_tracks'] = $max_iods_tracks;
+					}
 					for ($i = 0; $i < $atom_structure['num_iods_tracks']; $i++) {
-						$atom_structure['track'][$i]['ES_ID_IncTag'] =       getid3_lib::BigEndian2Int(substr($atom_data, $offset, 1));
+						$atom_structure['track'][$i]['ES_ID_IncTag'] =       LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $offset, 1));
 						$offset += 1;
 						$atom_structure['track'][$i]['length']       = $this->quicktime_read_mp4_descr_length($atom_data, $offset);
 						//$offset already adjusted by quicktime_read_mp4_descr_length()
-						$atom_structure['track'][$i]['track_id']     =       getid3_lib::BigEndian2Int(substr($atom_data, $offset, 4));
+						$atom_structure['track'][$i]['track_id']     =       LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $offset, 4));
 						$offset += 4;
 					}
 
@@ -1473,7 +1557,7 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 
 				case 'ftyp': // FileTYPe (?) atom (for MP4 it seems)
 					$atom_structure['signature'] =                           substr($atom_data,  0, 4);
-					$atom_structure['unknown_1'] = getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
+					$atom_structure['unknown_1'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
 					$atom_structure['fourcc']    =                           substr($atom_data,  8, 4);
 					break;
 
@@ -1494,7 +1578,7 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 						}
 					}
 					if (substr($atom_data, $mdat_offset, 4) == 'GPRO') {
-						$GOPRO_chunk_length = getid3_lib::LittleEndian2Int(substr($atom_data, $mdat_offset + 4, 4));
+						$GOPRO_chunk_length = LLTools_getid3_lib::LittleEndian2Int(substr($atom_data, $mdat_offset + 4, 4));
 						$GOPRO_offset = 8;
 						$atom_structure['GPRO']['raw'] = substr($atom_data, $mdat_offset + 8, $GOPRO_chunk_length - 8);
 						$atom_structure['GPRO']['firmware'] = substr($atom_structure['GPRO']['raw'],  0, 15);
@@ -1507,11 +1591,11 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 
 					// check to see if it looks like chapter titles, in the form of unterminated strings with a leading 16-bit size field
 					while (($mdat_offset < (strlen($atom_data) - 8))
-						&& ($chapter_string_length = getid3_lib::BigEndian2Int(substr($atom_data, $mdat_offset, 2)))
+						&& ($chapter_string_length = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $mdat_offset, 2)))
 						&& ($chapter_string_length < 1000)
 						&& ($chapter_string_length <= (strlen($atom_data) - $mdat_offset - 2))
 						&& preg_match('#^([\x00-\xFF]{2})([\x20-\xFF]+)$#', substr($atom_data, $mdat_offset, $chapter_string_length + 2), $chapter_matches)) {
-							list($dummy, $chapter_string_length_hex, $chapter_string) = $chapter_matches;
+							[$dummy, $chapter_string_length_hex, $chapter_string] = $chapter_matches;
 							$mdat_offset += (2 + $chapter_string_length);
 							@$info['quicktime']['comments']['chapters'][] = $chapter_string;
 
@@ -1527,11 +1611,11 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 						$OldAVDataEnd         = $info['avdataend'];
 						$info['avdataend']    = $atom_structure['offset'] + $atom_structure['size']; // $info['quicktime'][$atomname]['offset'] + $info['quicktime'][$atomname]['size'];
 
-						$getid3_temp = new getID3();
+						$getid3_temp = new LLTools_getID3();
 						$getid3_temp->openfile($this->getid3->filename, $this->getid3->info['filesize'], $this->getid3->fp);
 						$getid3_temp->info['avdataoffset'] = $info['avdataoffset'];
 						$getid3_temp->info['avdataend']    = $info['avdataend'];
-						$getid3_mp3 = new getid3_mp3($getid3_temp);
+						$getid3_mp3 = new LLTools_getid3_mp3($getid3_temp);
 						if ($getid3_mp3->MPEGaudioHeaderValid($getid3_mp3->MPEGaudioHeaderDecode($this->fread(4)))) {
 							$getid3_mp3->getOnlyMPEGaudioInfo($getid3_temp->info['avdataoffset'], false);
 							if (!empty($getid3_temp->info['warning'])) {
@@ -1562,11 +1646,11 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 					break;
 
 				case 'ID32': // ID3v2
-					getid3_lib::IncludeDependency(GETID3_INCLUDEPATH.'module.tag.id3v2.php', __FILE__, true);
+					LLTools_getid3_lib::IncludeDependency(LLTools_GETID3_INCLUDEPATH.'module.tag.id3v2.php', __FILE__, true);
 
-					$getid3_temp = new getID3();
+					$getid3_temp = new LLTools_getID3();
 					$getid3_temp->openfile($this->getid3->filename, $this->getid3->info['filesize'], $this->getid3->fp);
-					$getid3_id3v2 = new getid3_id3v2($getid3_temp);
+					$getid3_id3v2 = new LLTools_getid3_id3v2($getid3_temp);
 					$getid3_id3v2->StartingOffset = $atom_structure['offset'] + 14; // framelength(4)+framename(4)+flags(4)+??(2)
 					if ($atom_structure['valid'] = $getid3_id3v2->Analyze()) {
 						$atom_structure['id3v2'] = $getid3_temp->info['id3v2'];
@@ -1593,7 +1677,7 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 
 				case 'nsav': // NoSAVe atom
 					// http://developer.apple.com/technotes/tn/tn2038.html
-					$atom_structure['data'] = getid3_lib::BigEndian2Int(substr($atom_data,  0, 4));
+					$atom_structure['data'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 4));
 					break;
 
 				case 'ctyp': // Controller TYPe atom (seen on QTVR)
@@ -1611,7 +1695,7 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 					break;
 
 				case 'pano': // PANOrama track (seen on QTVR)
-					$atom_structure['pano'] = getid3_lib::BigEndian2Int(substr($atom_data,  0, 4));
+					$atom_structure['pano'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 4));
 					break;
 
 				case 'hint': // HINT track
@@ -1623,7 +1707,7 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 
 				case 'imgt': // IMaGe Track reference (kQTVRImageTrackRefType) (seen on QTVR)
 					for ($i = 0; $i < ($atom_structure['size'] - 8); $i += 4) {
-						$atom_structure['imgt'][] = getid3_lib::BigEndian2Int(substr($atom_data, $i, 4));
+						$atom_structure['imgt'][] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $i, 4));
 					}
 					break;
 
@@ -1647,7 +1731,7 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 				case "\xA9".'xyz':  // GPS latitude+longitude+altitude
 					$atom_structure['data'] = $atom_data;
 					if (preg_match('#([\\+\\-][0-9\\.]+)([\\+\\-][0-9\\.]+)([\\+\\-][0-9\\.]+)?/$#i', $atom_data, $matches)) {
-						@list($all, $latitude, $longitude, $altitude) = $matches;
+						[$all, $latitude, $longitude, $altitude] = array_pad($matches, 4, '');
 						$info['quicktime']['comments']['gps_latitude'][]  = floatval($latitude);
 						$info['quicktime']['comments']['gps_longitude'][] = floatval($longitude);
 						if (!empty($altitude)) {
@@ -1686,8 +1770,8 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 					}
 					break;
 				case 'NCTG': // Nikon - https://exiftool.org/TagNames/Nikon.html#NCTG
-					getid3_lib::IncludeDependency(GETID3_INCLUDEPATH.'module.tag.nikon-nctg.php', __FILE__, true);
-					$nikonNCTG = new getid3_tag_nikon_nctg($this->getid3);
+					LLTools_getid3_lib::IncludeDependency(LLTools_GETID3_INCLUDEPATH.'module.tag.nikon-nctg.php', __FILE__, true);
+					$nikonNCTG = new LLTools_getid3_tag_nikon_nctg($this->getid3);
 
 					$atom_structure['data'] = $nikonNCTG->parse($atom_data);
 					break;
@@ -1715,8 +1799,8 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 					// mdta keys \005 mdtacom.apple.quicktime.make (mdtacom.apple.quicktime.creationdate ,mdtacom.apple.quicktime.location.ISO6709 $mdtacom.apple.quicktime.software !mdtacom.apple.quicktime.model ilst \01D \001 \015data \001DE\010Apple 0 \002 (data \001DE\0102011-05-11T17:54:04+0200 2 \003 *data \001DE\010+52.4936+013.3897+040.247/ \01D \004 \015data \001DE\0104.3.1 \005 \018data \001DE\010iPhone 4
 					// https://xhelmboyx.tripod.com/formats/qti-layout.txt
 
-					$atom_structure['version']   =          getid3_lib::BigEndian2Int(substr($atom_data, 0, 1));
-					$atom_structure['flags_raw'] =          getid3_lib::BigEndian2Int(substr($atom_data, 1, 3));
+					$atom_structure['version']   =          LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 0, 1));
+					$atom_structure['flags_raw'] =          LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 1, 3));
 					$atom_structure['subatoms']  = $this->QuicktimeParseContainerAtom(substr($atom_data, 4), $baseoffset + 8, $atomHierarchy, $ParseAllPossibleAtoms);
 					//$atom_structure['subatoms']  = $this->QuicktimeParseContainerAtom($atom_data, $baseoffset + 8, $atomHierarchy, $ParseAllPossibleAtoms);
 					break;
@@ -1724,21 +1808,38 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 				case 'meta': // METAdata atom
 					// https://developer.apple.com/library/mac/documentation/QuickTime/QTFF/Metadata/Metadata.html
 
-					$atom_structure['version']   =          getid3_lib::BigEndian2Int(substr($atom_data, 0, 1));
-					$atom_structure['flags_raw'] =          getid3_lib::BigEndian2Int(substr($atom_data, 1, 3));
+					$atom_structure['version']   =          LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 0, 1));
+					$atom_structure['flags_raw'] =          LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 1, 3));
 					$atom_structure['subatoms']  = $this->QuicktimeParseContainerAtom($atom_data, $baseoffset + 8, $atomHierarchy, $ParseAllPossibleAtoms);
 					break;
 
 				case 'data': // metaDATA atom
-					// seems to be 2 bytes language code (ASCII), 2 bytes unknown (set to 0x10B5 in sample I have), remainder is useful data
-					$atom_structure['language'] =                           substr($atom_data, 4 + 0, 2);
-					$atom_structure['unknown']  = getid3_lib::BigEndian2Int(substr($atom_data, 4 + 2, 2));
-					$atom_structure['data']     =                           substr($atom_data, 4 + 4);
+					// seems to be 2 bytes language code (ASCII), 2 bytes language code (probably packed ISO639-2/T), remainder is useful data
+					$atom_structure['lang2']    =                                                          substr($atom_data, 4 + 0, 2);
+					$atom_structure['lang3']    = $this->QuicktimeLanguageLookup(LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 4 + 2, 2)));
+					$atom_structure['data']     =                                                          substr($atom_data, 4 + 4);
 					$atom_structure['key_name'] = (isset($info['quicktime']['temp_meta_key_names'][$this->metaDATAkey]) ? $info['quicktime']['temp_meta_key_names'][$this->metaDATAkey] : '');
 					$this->metaDATAkey++;
 
+					switch ($atom_structure['key_name']) {
+						case 'com.android.capture.fps':
+						case 'com.apple.quicktime.live-photo.vitality-score':
+							$atom_structure['data'] = LLTools_getid3_lib::BigEndian2Float($atom_structure['data']);
+							break;
+						case 'com.apple.quicktime.camera.focal_length.35mm_equivalent':
+						case 'com.apple.quicktime.live-photo.auto':
+						case 'com.apple.quicktime.live-photo.vitality-scoring-version':
+						case 'com.apple.quicktime.full-frame-rate-playback-intent':
+							$atom_structure['data'] = LLTools_getid3_lib::BigEndian2Int($atom_structure['data']);
+							break;
+
+						case 'com.apple.quicktime.location.accuracy.horizontal':
+							$atom_structure['data'] = (float) $atom_structure['data']; // string representing float value e.g. "14.989691"
+							break;
+					}
+
 					if ($atom_structure['key_name'] && $atom_structure['data']) {
-						@$info['quicktime']['comments'][str_replace('com.apple.quicktime.', '', $atom_structure['key_name'])][] = $atom_structure['data'];
+						@$info['quicktime']['comments'][str_replace('com.android.', '', str_replace('com.apple.quicktime.', '', $atom_structure['key_name']))][] = $atom_structure['data'];
 					}
 					break;
 
@@ -1746,17 +1847,25 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 					// https://developer.apple.com/library/mac/documentation/QuickTime/QTFF/Metadata/Metadata.html#//apple_ref/doc/uid/TP40000939-CH1-SW21
 					// The metadata item keys atom holds a list of the metadata keys that may be present in the metadata atom.
 					// This list is indexed starting with 1; 0 is a reserved index value. The metadata item keys atom is a full atom with an atom type of "keys".
-					$atom_structure['version']       = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
-					$atom_structure['flags_raw']     = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3));
-					$atom_structure['entry_count']   = getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
+					$atom_structure['version']       = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1));
+					$atom_structure['flags_raw']     = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3));
+					$atom_structure['entry_count']   = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  4, 4));
+					// prevent memory exhaustion from crafted files: each "keys" entry is at least 8 bytes (4 key_size + 4 key_namespace)
+					$max_entries = (int) floor(max(0, strlen($atom_data) - 8) / 8);
+					if ($atom_structure['entry_count'] > $max_entries) {
+						$this->warning('QuickTime atom "keys" claims '.$atom_structure['entry_count'].' entries but only has data for '.$max_entries.', truncating');
+						$atom_structure['entry_count'] = $max_entries;
+					}
 					$keys_atom_offset = 8;
-					for ($i = 1; $i <= $atom_structure['entry_count']; $i++) {
-						$atom_structure['keys'][$i]['key_size']      = getid3_lib::BigEndian2Int(substr($atom_data, $keys_atom_offset + 0, 4));
-						$atom_structure['keys'][$i]['key_namespace'] =                           substr($atom_data, $keys_atom_offset + 4, 4);
-						$atom_structure['keys'][$i]['key_value']     =                           substr($atom_data, $keys_atom_offset + 8, $atom_structure['keys'][$i]['key_size'] - 8);
-						$keys_atom_offset += $atom_structure['keys'][$i]['key_size']; // key_size includes the 4+4 bytes for key_size and key_namespace
 
-						$info['quicktime']['temp_meta_key_names'][$i] = $atom_structure['keys'][$i]['key_value'];
+					$keys_index_base = (!empty($info['quicktime']['temp_meta_key_names']) ? count($info['quicktime']['temp_meta_key_names']) : 0); // file may contain multiple "keys" entries, starting index should be culmulative not reset to 1 on each set; https://github.com/JamesHeinrich/getID3/issues/452
+					for ($i = 1; $i <= $atom_structure['entry_count']; $i++) {
+						$atom_structure['keys'][($keys_index_base + $i)]['key_size']      = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $keys_atom_offset + 0, 4));
+						$atom_structure['keys'][($keys_index_base + $i)]['key_namespace'] =                           substr($atom_data, $keys_atom_offset + 4, 4);
+						$atom_structure['keys'][($keys_index_base + $i)]['key_value']     =                           substr($atom_data, $keys_atom_offset + 8, $atom_structure['keys'][($keys_index_base + $i)]['key_size'] - 8);
+						$keys_atom_offset += $atom_structure['keys'][($keys_index_base + $i)]['key_size']; // key_size includes the 4+4 bytes for key_size and key_namespace
+
+						$info['quicktime']['temp_meta_key_names'][($keys_index_base + $i)] = $atom_structure['keys'][($keys_index_base + $i)]['key_value'];
 					}
 					break;
 
@@ -1946,7 +2055,7 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 								if (preg_match('#\\$GPRMC,([0-9\\.]*),([AV]),([0-9\\.]*),([NS]),([0-9\\.]*),([EW]),([0-9\\.]*),([0-9\\.]*),([0-9]*),([0-9\\.]*),([EW]?)(,[A])?(\\*[0-9A-F]{2})#', $GPS_free_data, $matches)) {
 									$GPS_this_GPRMC = array();
 									$GPS_this_GPRMC_raw = array();
-									list(
+									[
 										$GPS_this_GPRMC_raw['gprmc'],
 										$GPS_this_GPRMC_raw['timestamp'],
 										$GPS_this_GPRMC_raw['status'],
@@ -1961,7 +2070,7 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 										$GPS_this_GPRMC_raw['variation_direction'],
 										$dummy,
 										$GPS_this_GPRMC_raw['checksum'],
-									) = $matches;
+									] = $matches;
 									$GPS_this_GPRMC['raw'] = $GPS_this_GPRMC_raw;
 
 									$hour   = substr($GPS_this_GPRMC['raw']['timestamp'], 0, 2);
@@ -1978,7 +2087,7 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 
 									foreach (array('latitude','longitude') as $latlon) {
 										preg_match('#^([0-9]{1,3})([0-9]{2}\\.[0-9]+)$#', $GPS_this_GPRMC['raw'][$latlon], $matches);
-										list($dummy, $deg, $min) = $matches;
+										[$dummy, $deg, $min] = $matches;
 										$GPS_this_GPRMC[$latlon] = (int) $deg + ((float) $min / 60);
 									}
 									$GPS_this_GPRMC['latitude']  *= (($GPS_this_GPRMC['raw']['latitude_direction']  == 'S') ? -1 : 1);
@@ -2017,32 +2126,32 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 
 				case 'loci':// 3GP location (El Loco)
 					$loffset = 0;
-					$info['quicktime']['comments']['gps_flags']     = array(  getid3_lib::BigEndian2Int(substr($atom_data, 0, 4)));
-					$info['quicktime']['comments']['gps_lang']      = array(  getid3_lib::BigEndian2Int(substr($atom_data, 4, 2)));
+					$info['quicktime']['comments']['gps_flags']     = array(  LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 0, 4)));
+					$info['quicktime']['comments']['gps_lang']      = array(  LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 4, 2)));
 					$info['quicktime']['comments']['gps_location']  = array(          $this->LociString(substr($atom_data, 6), $loffset));
 					$loci_data = substr($atom_data, 6 + $loffset);
-					$info['quicktime']['comments']['gps_role']      = array(  getid3_lib::BigEndian2Int(substr($loci_data, 0, 1)));
-					$info['quicktime']['comments']['gps_longitude'] = array(getid3_lib::FixedPoint16_16(substr($loci_data, 1, 4)));
-					$info['quicktime']['comments']['gps_latitude']  = array(getid3_lib::FixedPoint16_16(substr($loci_data, 5, 4)));
-					$info['quicktime']['comments']['gps_altitude']  = array(getid3_lib::FixedPoint16_16(substr($loci_data, 9, 4)));
+					$info['quicktime']['comments']['gps_role']      = array(  LLTools_getid3_lib::BigEndian2Int(substr($loci_data, 0, 1)));
+					$info['quicktime']['comments']['gps_longitude'] = array(LLTools_getid3_lib::FixedPoint16_16(substr($loci_data, 1, 4)));
+					$info['quicktime']['comments']['gps_latitude']  = array(LLTools_getid3_lib::FixedPoint16_16(substr($loci_data, 5, 4)));
+					$info['quicktime']['comments']['gps_altitude']  = array(LLTools_getid3_lib::FixedPoint16_16(substr($loci_data, 9, 4)));
 					$info['quicktime']['comments']['gps_body']      = array(          $this->LociString(substr($loci_data, 13           ), $loffset));
 					$info['quicktime']['comments']['gps_notes']     = array(          $this->LociString(substr($loci_data, 13 + $loffset), $loffset));
 					break;
 
 				case 'chpl': // CHaPter List
 					// https://www.adobe.com/content/dam/Adobe/en/devnet/flv/pdfs/video_file_format_spec_v10.pdf
-					$chpl_version = getid3_lib::BigEndian2Int(substr($atom_data, 4, 1)); // Expected to be 0
-					$chpl_flags   = getid3_lib::BigEndian2Int(substr($atom_data, 5, 3)); // Reserved, set to 0
-					$chpl_count   = getid3_lib::BigEndian2Int(substr($atom_data, 8, 1));
+					$chpl_version = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 4, 1)); // Expected to be 0
+					$chpl_flags   = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 5, 3)); // Reserved, set to 0
+					$chpl_count   = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, 8, 1));
 					$chpl_offset = 9;
 					for ($i = 0; $i < $chpl_count; $i++) {
 						if (($chpl_offset + 9) >= strlen($atom_data)) {
 							$this->warning('QuickTime chapter '.$i.' extends beyond end of "chpl" atom');
 							break;
 						}
-						$info['quicktime']['chapters'][$i]['timestamp'] = getid3_lib::BigEndian2Int(substr($atom_data, $chpl_offset, 8)) / 10000000; // timestamps are stored as 100-nanosecond units
+						$info['quicktime']['chapters'][$i]['timestamp'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $chpl_offset, 8)) / 10000000; // timestamps are stored as 100-nanosecond units
 						$chpl_offset += 8;
-						$chpl_title_size = getid3_lib::BigEndian2Int(substr($atom_data, $chpl_offset, 1));
+						$chpl_title_size = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $chpl_offset, 1));
 						$chpl_offset += 1;
 						$info['quicktime']['chapters'][$i]['title']     =                           substr($atom_data, $chpl_offset, $chpl_title_size);
 						$chpl_offset += $chpl_title_size;
@@ -2072,7 +2181,7 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 						}
 						unset($json_decoded);
 					} else {
-						$this->warning('Expecting 55 C4 7B at start of atom "'.$atomname.'", found '.getid3_lib::PrintHexBytes(substr($atom_data, 4, 3)).' instead');
+						$this->warning('Expecting 55 C4 7B at start of atom "'.$atomname.'", found '.LLTools_getid3_lib::PrintHexBytes(substr($atom_data, 4, 3)).' instead');
 						$atom_structure['data'] = $atom_data;
 					}
 					break;
@@ -2107,7 +2216,7 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 				case 'cdsc': // timed metadata reference
 					// A QuickTime movie can contain none, one, or several timed metadata tracks. Timed metadata tracks can refer to multiple tracks.
 					// Metadata tracks are linked to the tracks they describe using a track-reference of type 'cdsc'. The metadata track holds the 'cdsc' track reference.
-					$atom_structure['track_number'] = getid3_lib::BigEndian2Int($atom_data);
+					$atom_structure['track_number'] = LLTools_getid3_lib::BigEndian2Int($atom_data);
 					break;
 
 
@@ -2115,21 +2224,21 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 					// https://github.com/JamesHeinrich/getID3/issues/414
 					// https://chromium.googlesource.com/chromium/src/media/+/refs/heads/main/formats/mp4/es_descriptor.cc
 					// https://chromium.googlesource.com/chromium/src/media/+/refs/heads/main/formats/mp4/es_descriptor.h
-					$atom_structure['version']   = getid3_lib::BigEndian2Int(substr($atom_data,  0, 1)); // hardcoded: 0x00
-					$atom_structure['flags_raw'] = getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x000000
+					$atom_structure['version']   = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1)); // hardcoded: 0x00
+					$atom_structure['flags_raw'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x000000
 					$esds_offset = 4;
 
-					$atom_structure['ES_DescrTag'] = getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 1));
+					$atom_structure['ES_DescrTag'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 1));
 					$esds_offset += 1;
 					if ($atom_structure['ES_DescrTag'] != 0x03) {
-						$this->warning('expecting esds.ES_DescrTag = 0x03, found 0x'.getid3_lib::PrintHexBytes($atom_structure['ES_DescrTag']).'), at offset '.$atom_structure['offset']);
+						$this->warning('expecting esds.ES_DescrTag = 0x03, found 0x'.sprintf('%02X', $atom_structure['ES_DescrTag']).', at offset '.$atom_structure['offset']);
 						break;
 					}
 					$atom_structure['ES_DescrSize'] = $this->quicktime_read_mp4_descr_length($atom_data, $esds_offset);
 
-					$atom_structure['ES_ID'] = getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 2));
+					$atom_structure['ES_ID'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 2));
 					$esds_offset += 2;
-					$atom_structure['ES_flagsraw'] = getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 1));
+					$atom_structure['ES_flagsraw'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 1));
 					$esds_offset += 1;
 					$atom_structure['ES_flags']['stream_dependency'] = (bool) ($atom_structure['ES_flagsraw'] & 0x80);
 					$atom_structure['ES_flags']['url_flag']          = (bool) ($atom_structure['ES_flagsraw'] & 0x40);
@@ -2140,23 +2249,23 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 						break;
 					}
 					if ($atom_structure['ES_flags']['stream_dependency']) {
-						$atom_structure['ES_dependsOn_ES_ID'] = getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 2));
+						$atom_structure['ES_dependsOn_ES_ID'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 2));
 						$esds_offset += 2;
 					}
 					if ($atom_structure['ES_flags']['ocr_stream']) {
-						$atom_structure['ES_OCR_ES_Id'] = getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 2));
+						$atom_structure['ES_OCR_ES_Id'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 2));
 						$esds_offset += 2;
 					}
 
-					$atom_structure['ES_DecoderConfigDescrTag'] = getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 1));
+					$atom_structure['ES_DecoderConfigDescrTag'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 1));
 					$esds_offset += 1;
 					if ($atom_structure['ES_DecoderConfigDescrTag'] != 0x04) {
-						$this->warning('expecting esds.ES_DecoderConfigDescrTag = 0x04, found 0x'.getid3_lib::PrintHexBytes($atom_structure['ES_DecoderConfigDescrTag']).'), at offset '.$atom_structure['offset']);
+						$this->warning('expecting esds.ES_DecoderConfigDescrTag = 0x04, found 0x'.sprintf('%02X', $atom_structure['ES_DecoderConfigDescrTag']).', at offset '.$atom_structure['offset']);
 						break;
 					}
 					$atom_structure['ES_DecoderConfigDescrTagSize'] = $this->quicktime_read_mp4_descr_length($atom_data, $esds_offset);
 
-					$atom_structure['ES_objectTypeIndication'] = getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 1));
+					$atom_structure['ES_objectTypeIndication'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 1));
 					$esds_offset += 1;
 					// https://stackoverflow.com/questions/3987850
 					// 0x40 = "Audio ISO/IEC 14496-3"                       = MPEG-4 Audio
@@ -2164,42 +2273,70 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 					// 0x69 = "Audio ISO/IEC 13818-3"                       = MPEG-2 Backward Compatible Audio (MPEG-2 Layers 1, 2, and 3)
 					// 0x6B = "Audio ISO/IEC 11172-3"                       = MPEG-1 Audio (MPEG-1 Layers 1, 2, and 3)
 
-					$streamTypePlusFlags = getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 1));
+					$streamTypePlusFlags = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 1));
 					$esds_offset += 1;
 					$atom_structure['ES_streamType'] =        ($streamTypePlusFlags & 0xFC) >> 2;
 					$atom_structure['ES_upStream']   = (bool) ($streamTypePlusFlags & 0x02) >> 1;
-					$atom_structure['ES_bufferSizeDB'] = getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 3));
+					$atom_structure['ES_bufferSizeDB'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 3));
 					$esds_offset += 3;
-					$atom_structure['ES_maxBitrate'] = getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 4));
+					$atom_structure['ES_maxBitrate'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 4));
 					$esds_offset += 4;
-					$atom_structure['ES_avgBitrate'] = getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 4));
+					$atom_structure['ES_avgBitrate'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 4));
 					$esds_offset += 4;
 					if ($atom_structure['ES_avgBitrate']) {
 						$info['quicktime']['audio']['bitrate'] = $atom_structure['ES_avgBitrate'];
 						$info['audio']['bitrate']              = $atom_structure['ES_avgBitrate'];
 					}
 
-					$atom_structure['ES_DecSpecificInfoTag'] = getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 1));
+					$atom_structure['ES_DecSpecificInfoTag'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 1));
 					$esds_offset += 1;
 					if ($atom_structure['ES_DecSpecificInfoTag'] != 0x05) {
-						$this->warning('expecting esds.ES_DecSpecificInfoTag = 0x05, found 0x'.getid3_lib::PrintHexBytes($atom_structure['ES_DecSpecificInfoTag']).'), at offset '.$atom_structure['offset']);
+						$this->warning('expecting esds.ES_DecSpecificInfoTag = 0x05, found 0x'.sprintf('%02X', $atom_structure['ES_DecSpecificInfoTag']).', at offset '.$atom_structure['offset']);
 						break;
 					}
 					$atom_structure['ES_DecSpecificInfoTagSize'] = $this->quicktime_read_mp4_descr_length($atom_data, $esds_offset);
 
-					$atom_structure['ES_DecSpecificInfo'] = getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, $atom_structure['ES_DecSpecificInfoTagSize']));
+					$atom_structure['ES_DecSpecificInfo'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, $atom_structure['ES_DecSpecificInfoTagSize']));
 					$esds_offset += $atom_structure['ES_DecSpecificInfoTagSize'];
 
-					$atom_structure['ES_SLConfigDescrTag'] = getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 1));
+					$atom_structure['ES_SLConfigDescrTag'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, 1));
 					$esds_offset += 1;
 					if ($atom_structure['ES_SLConfigDescrTag'] != 0x06) {
-						$this->warning('expecting esds.ES_SLConfigDescrTag = 0x05, found 0x'.getid3_lib::PrintHexBytes($atom_structure['ES_SLConfigDescrTag']).'), at offset '.$atom_structure['offset']);
+						$this->warning('expecting esds.ES_SLConfigDescrTag = 0x05, found 0x'.sprintf('%02X', $atom_structure['ES_SLConfigDescrTag']).', at offset '.$atom_structure['offset']);
 						break;
 					}
 					$atom_structure['ES_SLConfigDescrTagSize'] = $this->quicktime_read_mp4_descr_length($atom_data, $esds_offset);
 
-					$atom_structure['ES_SLConfigDescr'] = getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, $atom_structure['ES_SLConfigDescrTagSize']));
+					$atom_structure['ES_SLConfigDescr'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $esds_offset, $atom_structure['ES_SLConfigDescrTagSize']));
 					$esds_offset += $atom_structure['ES_SLConfigDescrTagSize'];
+					break;
+
+				case 'sgpd': // https://developer.apple.com/documentation/quicktime-file-format/sample_group_description_atom
+					$atom_structure['version']   = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1)); // hardcoded: 0x00
+					$atom_structure['flags_raw'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x000000
+					$sgpd_offset = 4;
+
+					$atom_structure['grouping_type'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $sgpd_offset, 4));
+					$sgpd_offset += 4;
+					$atom_structure['default_length'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $sgpd_offset, 4));
+					$sgpd_offset += 4;
+					$atom_structure['entry_count'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $sgpd_offset, 4));
+					$sgpd_offset += 4;
+					$atom_structure['payload_data_raw'] = substr($atom_data, $sgpd_offset);
+					break;
+
+				case 'sbgp': // https://developer.apple.com/documentation/quicktime-file-format/sample-to-group_atom
+					$atom_structure['version']   = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  0, 1)); // hardcoded: 0x00
+					$atom_structure['flags_raw'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data,  1, 3)); // hardcoded: 0x000000
+					$sbgp_offset = 4;
+
+					$atom_structure['grouping_type'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $sbgp_offset, 4));
+					$sbgp_offset += 4;
+					$atom_structure['default_length'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $sbgp_offset, 4));
+					$sbgp_offset += 4;
+					$atom_structure['entry_count'] = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $sbgp_offset, 4));
+					$sbgp_offset += 4;
+					$atom_structure['table_data_raw'] = substr($atom_data, $sbgp_offset);
 					break;
 
 // AVIF-related - https://docs.rs/avif-parse/0.13.2/src/avif_parse/boxes.rs.html
@@ -2224,7 +2361,7 @@ $this->error('fragmented mp4 files not currently supported');
 				case 'pssh': // Protection System Specific Header box
 				case 'sidx': // Segment InDeX box
 				default:
-					$this->warning('Unknown QuickTime atom type: "'.preg_replace('#[^a-zA-Z0-9 _\\-]#', '?', $atomname).'" ('.trim(getid3_lib::PrintHexBytes($atomname)).'), '.$atomsize.' bytes at offset '.$baseoffset);
+					$this->warning('Unknown QuickTime atom type: "'.preg_replace('#[^a-zA-Z0-9 _\\-]#', '?', $atomname).'" ('.trim(LLTools_getid3_lib::PrintHexBytes($atomname)).'), '.$atomsize.' bytes at offset '.$baseoffset);
 					$atom_structure['data'] = $atom_data;
 					break;
 			}
@@ -2245,13 +2382,12 @@ $this->error('fragmented mp4 files not currently supported');
 		$atom_structure = array();
 		$subatomoffset  = 0;
 		$subatomcounter = 0;
-		if ((strlen($atom_data) == 4) && (getid3_lib::BigEndian2Int($atom_data) == 0x00000000)) {
+		if ((strlen($atom_data) == 4) && (LLTools_getid3_lib::BigEndian2Int($atom_data) == 0x00000000)) {
 			return false;
 		}
 		while ($subatomoffset < strlen($atom_data)) {
-			$subatomsize = getid3_lib::BigEndian2Int(substr($atom_data, $subatomoffset + 0, 4));
+			$subatomsize = LLTools_getid3_lib::BigEndian2Int(substr($atom_data, $subatomoffset + 0, 4));
 			$subatomname =                           substr($atom_data, $subatomoffset + 4, 4);
-			$subatomdata =                           substr($atom_data, $subatomoffset + 8, $subatomsize - 8);
 			if ($subatomsize == 0) {
 				// Furthermore, for historical reasons the list of atoms is optionally
 				// terminated by a 32-bit integer set to 0. If you are writing a program
@@ -2262,6 +2398,11 @@ $this->error('fragmented mp4 files not currently supported');
 				}
 				break;
 			}
+			if ($subatomsize < 8) {
+				$this->warning('Invalid QuickTime subatom size "'.$subatomsize.'" in atom "'.preg_replace('#[^a-zA-Z0-9 _\\-]#', '?', $subatomname).'" at offset: '.($baseoffset + $subatomoffset));
+				break;
+			}
+			$subatomdata = substr($atom_data, $subatomoffset + 8, $subatomsize - 8);
 			if (strlen($subatomdata) < ($subatomsize - 8)) {
 			    // we don't have enough data to decode the subatom.
 			    // this may be because we are refusing to parse large subatoms, or it may be because this atom had its size set too large
@@ -2290,6 +2431,9 @@ $this->error('fragmented mp4 files not currently supported');
 		$num_bytes = 0;
 		$length    = 0;
 		do {
+			if ($offset >= strlen($data)) { // https://github.com/JamesHeinrich/getID3/issues/477#issuecomment-4351311805
+				break;
+			}
 			$b = ord(substr($data, $offset++, 1));
 			$length = ($length << 7) | ($b & 0x7F);
 		} while (($b & 0x80) && ($num_bytes++ < 4));
@@ -2303,6 +2447,7 @@ $this->error('fragmented mp4 files not currently supported');
 	 */
 	public function QuicktimeLanguageLookup($languageid) {
 		// http://developer.apple.com/library/mac/#documentation/QuickTime/QTFF/QTFFChap4/qtff4.html#//apple_ref/doc/uid/TP40000939-CH206-34353
+		// https://developer.apple.com/documentation/quicktime-file-format/language_code_values
 		static $QuicktimeLanguageLookup = array();
 		if (empty($QuicktimeLanguageLookup)) {
 			$QuicktimeLanguageLookup[0]     = 'English';
@@ -2433,7 +2578,7 @@ $this->error('fragmented mp4 files not currently supported');
 			$iso_language_id .= chr((($languageid & 0x7C00) >> 10) + 0x60);
 			$iso_language_id .= chr((($languageid & 0x03E0) >>  5) + 0x60);
 			$iso_language_id .= chr((($languageid & 0x001F) >>  0) + 0x60);
-			$QuicktimeLanguageLookup[$languageid] = getid3_id3v2::LanguageLookup($iso_language_id);
+			$QuicktimeLanguageLookup[$languageid] = LLTools_getid3_id3v2::LanguageLookup($iso_language_id);
 		}
 		return (isset($QuicktimeLanguageLookup[$languageid]) ? $QuicktimeLanguageLookup[$languageid] : 'invalid');
 	}
@@ -2974,7 +3119,7 @@ $this->error('fragmented mp4 files not currently supported');
 			// UTF-16
 			if (preg_match('/(.*)\x00/', $lstring, $lmatches)) {
 				$count = strlen($lmatches[1]) * 2 + 2; //account for 2 byte characters and trailing \x0000
-				return getid3_lib::iconv_fallback_utf16_utf8($lmatches[1]);
+				return LLTools_getid3_lib::iconv_fallback_utf16_utf8($lmatches[1]);
 			} else {
 				return '';
 			}
@@ -3018,11 +3163,13 @@ $this->error('fragmented mp4 files not currently supported');
 	public function MaybePascal2String($pascalstring) {
 		// Pascal strings have 1 unsigned byte at the beginning saying how many chars (1-255) are in the string
 		// Check if string actually is in this format or written incorrectly, straight string, or null-terminated string
-		if (ord(substr($pascalstring, 0, 1)) == (strlen($pascalstring) - 1)) {
-			return substr($pascalstring, 1);
-		} elseif (substr($pascalstring, -1, 1) == "\x00") {
-			// appears to be null-terminated instead of Pascal-style
-			return substr($pascalstring, 0, -1);
+		if (strlen($pascalstring) > 0) {
+			if (ord(substr($pascalstring, 0, 1)) == (strlen($pascalstring) - 1)) {
+				return substr($pascalstring, 1);
+			} elseif (substr($pascalstring, -1, 1) == "\x00") {
+				// appears to be null-terminated instead of Pascal-style
+				return substr($pascalstring, 0, -1);
+			}
 		}
 		return $pascalstring;
 	}

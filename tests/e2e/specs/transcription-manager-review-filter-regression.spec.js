@@ -88,6 +88,364 @@ function buildSummaryMarkup() {
   `;
 }
 
+async function mountSearchTransitionFixture(page, options = {}) {
+  await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body: '<html><body></body></html>' }));
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.unroute('**/*');
+  await page.setContent(buildMarkup()
+    .replace('</select>', '<option value="8">Other wordset</option></select>')
+    .replace('<section data-ll-tab-panel="search">', '<button data-ll-tab-trigger="symbols">Symbols</button><section data-ll-tab-panel="symbols" hidden><div id="ll-ipa-symbols"></div></section><section data-ll-tab-panel="search">'));
+  await page.addStyleTag({ content: ipaKeyboardAdminCss });
+  await page.addScriptTag({ content: jquerySource });
+  await page.evaluate(options => {
+    localStorage.clear();
+    window.llIpaKeyboardAdmin = {
+      ajaxUrl: '/fake-admin-ajax.php', nonce: 'nonce', selectedWordsetId: 7, initialTab: 'search',
+      searchReadTimeoutMs: options.timeoutMs || 60000,
+      internalNotes: { enabled: true, action: 'll_tools_save_internal_review_note', nonce: 'note-nonce', saveDelayMs: 3000, i18n: {} },
+      i18n: { searchRetry: 'Retry' }
+    };
+    const mock = window.__llSearchTransitions = { calls: [], reads: [], writes: [], holdReads: false,
+      text: options.initialText || 'Original', ipa: options.initialIpa || 'original ipa', note: '',
+      reviewFields: { recording_text: true, recording_ipa: !!options.pendingIpa } };
+    const recording = (wordsetId = 7) => ({
+      recording_id: wordsetId === 7 ? 101 : 201, word_id: wordsetId === 7 ? 55 : 65,
+      word_text: options.title ?? ('Word ' + wordsetId), word_translation: options.translation,
+      recording_text: mock.text, recording_ipa: mock.ipa,
+      categories: [], ignored_issues: [], image: {},
+      issues: options.suggestion && options.suggestion !== mock.text ? [{
+        code: 'orthography_mismatch', rule_key: 'builtin:orthography_mismatch', type: 'builtin',
+        orthography_mismatch: { actual_text: mock.text, suggested_text: options.suggestion,
+          canonical_suggested_text: options.suggestion, ipa_text: mock.ipa, matches: false }
+      }] : [],
+      review_fields: { ...mock.reviewFields }, needs_review: Object.values(mock.reviewFields).some(Boolean),
+      internal_review_note: mock.note, can_manage_internal_review_note: true
+    });
+    window.jQuery.post = (_url, data) => {
+      const deferred = window.jQuery.Deferred();
+      const request = { data: { ...data }, aborted: false, fail: () => { deferred.reject({}, 'error'); } };
+      mock.calls.push(request);
+      const promise = deferred.promise();
+      // Deliberately let a cancelled transport deliver a late response so the
+      // regression verifies ownership fencing as well as abort initiation.
+      promise.abort = () => { request.aborted = true; };
+      const base = () => ({ can_edit: true, wordset: { id: Number(data.wordset_id) }, transcription: { mode: 'ipa' } });
+      if (data.action === 'll_tools_search_ipa_keyboard_recordings') {
+        request.finish = label => deferred.resolve({ success: true, data: {
+          ...base(), results: [{ ...recording(Number(data.wordset_id)), ...(label ? { recording_text: label } : {}) }],
+          total_matches: 2, shown_count: 1, current_page: Number(data.search_page), total_pages: 2,
+          has_more: Number(data.search_page) === 1, next_page: 2, per_page: 1, page_start: 1, page_end: 1,
+          validation_config: { supports_rules: true, builtin_rules: [], custom_rules: [] }
+        } });
+        mock.reads.push(request);
+        if (!mock.holdReads) window.setTimeout(() => request.finish(), 0);
+      } else if (data.action === 'll_tools_get_ipa_keyboard_symbols') {
+        window.setTimeout(() => deferred.resolve({ success: true, data: { ...base(), symbols: [] } }), 0);
+      } else {
+        request.finish = () => {
+          if (data.action === 'll_tools_update_ipa_keyboard_recording') { mock.text = data.recording_text; mock.ipa = data.recording_ipa; }
+          if (data.action === 'll_tools_set_ipa_keyboard_transcription_review_state') mock.reviewFields[data.review_field] = !!Number(data.needs_review);
+          if (data.action === 'll_tools_save_internal_review_note') mock.note = data.note;
+          deferred.resolve({ success: true, data: { ...base(), recording: recording(), note: mock.note, keyboard_symbols: [] } });
+        };
+        mock.writes.push(request);
+      }
+      return promise;
+    };
+  }, options);
+  if (options.bedirxan) {
+    await page.evaluate(() => {
+      window.llZzaConfig = { stored: 'bedirxan', account: true, admin: true, targetSets: [7, 7970],
+        i18n: { label: 'Zazaki alphabet', busy: 'Busy' } };
+    });
+    await page.addScriptTag({ content: fs.readFileSync(path.resolve(__dirname, '../../../js/zazaki-alphabet.js'), 'utf8') });
+  }
+  await page.addScriptTag({ content: ipaKeyboardAdminSource });
+  await expect(page.locator('.ll-ipa-search-text-input')).toHaveValue(options.displayedText || options.initialText || 'Original');
+}
+
+test('search navigation preserves the newest queued transcription and captures its destination', async ({ page }) => {
+  await mountSearchTransitionFixture(page);
+  const input = page.locator('.ll-ipa-search-text-input');
+  await input.fill('First edit');
+  await page.locator('#ll-ipa-search-btn').focus();
+  await expect.poll(() => page.evaluate(() => window.__llSearchTransitions.writes.length)).toBe(1);
+  await input.fill('Newest edit');
+  await page.locator('#ll-ipa-search-query').fill('first destination');
+  await page.locator('#ll-ipa-search-btn').click();
+  await page.locator('#ll-ipa-search-query').fill('latest destination');
+  await page.locator('#ll-ipa-search-btn').click();
+  await page.locator('#ll-ipa-search-query').fill('unsubmitted text');
+  await expect(input).toHaveValue('Newest edit');
+  expect(await page.evaluate(() => window.__llSearchTransitions.reads.length)).toBe(1);
+  await page.evaluate(() => window.__llSearchTransitions.writes[0].finish());
+  await expect.poll(() => page.evaluate(() => window.__llSearchTransitions.writes.length)).toBe(2);
+  expect(await page.evaluate(() => window.__llSearchTransitions.reads.length)).toBe(1);
+  await page.evaluate(() => window.__llSearchTransitions.writes[1].finish());
+  await expect.poll(() => page.evaluate(() => window.__llSearchTransitions.reads.length)).toBe(2);
+  await expect(input).toHaveValue('Newest edit');
+  expect(await page.evaluate(() => ({ text: window.__llSearchTransitions.text,
+    query: window.__llSearchTransitions.reads[1].data.query,
+    scopes: window.__llSearchTransitions.writes.map(request => request.data.wordset_id) })))
+    .toEqual({ text: 'Newest edit', query: 'latest destination', scopes: [7, 7] });
+});
+
+test('failed autosave retains drafts and cancels queued search instead of retrying a mutation', async ({ page }) => {
+  await mountSearchTransitionFixture(page);
+  await page.locator('.ll-ipa-search-text-input').fill('Earlier submitted value');
+  await page.locator('#ll-ipa-search-btn').focus();
+  await expect.poll(() => page.evaluate(() => window.__llSearchTransitions.writes.length)).toBe(1);
+  await page.locator('.ll-ipa-search-text-input').fill('Keep this draft');
+  await page.locator('#ll-ipa-search-btn').click();
+  await expect.poll(() => page.evaluate(() => window.__llSearchTransitions.writes.length)).toBe(1);
+  await page.evaluate(() => window.__llSearchTransitions.writes[0].fail());
+  await expect(page.locator('#ll-ipa-admin-status')).toHaveText('Save failed');
+  await expect(page.locator('.ll-ipa-search-text-input')).toHaveValue('Keep this draft');
+  expect(await page.evaluate(() => ({ reads: window.__llSearchTransitions.reads.length, writes: window.__llSearchTransitions.writes.length })))
+    .toEqual({ reads: 1, writes: 1 });
+});
+
+test('wordset and tab changes wait for drafts with the latest transition winning', async ({ page }) => {
+  await mountSearchTransitionFixture(page);
+  await page.locator('.ll-ipa-search-text-input').fill('Saved in the original wordset');
+  await page.locator('#ll-ipa-wordset').selectOption('8');
+  await expect(page.locator('#ll-ipa-wordset')).toHaveValue('7');
+  await page.locator('[data-ll-tab-trigger="symbols"]').click();
+  await expect(page.locator('[data-ll-tab-panel="search"]')).toBeVisible();
+  await page.evaluate(() => window.__llSearchTransitions.writes[0].finish());
+  await expect(page.locator('[data-ll-tab-panel="symbols"]')).toBeVisible();
+  await expect(page.locator('#ll-ipa-wordset')).toHaveValue('7');
+  expect(await page.evaluate(() => window.__llSearchTransitions.writes[0].data.wordset_id)).toBe(7);
+  await page.locator('[data-ll-tab-trigger="search"]').click();
+  await expect(page.locator('.ll-ipa-search-text-input')).toHaveValue('Saved in the original wordset');
+  await page.locator('[data-ll-tab-trigger="symbols"]').click();
+  // Hidden search rows remain part of the barrier (for example after a plugin
+  // switches visibility while an editor still owns its draft).
+  await page.evaluate(() => window.jQuery('.ll-ipa-search-text-input').val('Hidden draft').trigger('input'));
+  await page.locator('#ll-ipa-wordset').selectOption('8');
+  await expect(page.locator('#ll-ipa-wordset')).toHaveValue('7');
+  await expect.poll(() => page.evaluate(() => window.__llSearchTransitions.writes.length)).toBe(2);
+  await page.evaluate(() => window.__llSearchTransitions.writes[1].finish());
+  await expect(page.locator('#ll-ipa-wordset')).toHaveValue('8');
+  expect(await page.evaluate(() => window.__llSearchTransitions.writes.map(request => request.data.wordset_id))).toEqual([7, 7]);
+});
+
+for (const field of ['text', 'ipa']) {
+  test(`clicking the ${field} review flag saves the latest edit before changing review state`, async ({ page }) => {
+    await mountSearchTransitionFixture(page);
+    const key = 'recording_' + field;
+    const input = page.locator(`.ll-ipa-search-${field}-input`);
+    const toggle = page.locator(`.ll-ipa-review-toggle[data-review-field="${key}"]`);
+    const writes = () => page.evaluate(() => window.__llSearchTransitions.writes.map(request => request.data));
+
+    await input.fill('First edit');
+    // Click directly from the input, without triggering a separate blur save.
+    await toggle.click();
+    await expect.poll(writes).toEqual([
+      expect.objectContaining({ action: 'll_tools_update_ipa_keyboard_recording', [key]: 'First edit' })
+    ]);
+
+    await input.fill('Newest edit');
+    await page.evaluate(() => window.__llSearchTransitions.writes[0].finish());
+    await expect.poll(writes).toEqual([
+      expect.anything(),
+      expect.objectContaining({ action: 'll_tools_update_ipa_keyboard_recording', [key]: 'Newest edit' })
+    ]);
+    await page.evaluate(() => window.__llSearchTransitions.writes[1].finish());
+    await expect.poll(writes).toEqual([
+      expect.anything(), expect.anything(),
+      expect.objectContaining({
+        action: 'll_tools_set_ipa_keyboard_transcription_review_state',
+        recording_id: 101, review_field: key, needs_review: field === 'text' ? 0 : 1
+      })
+    ]);
+    await page.evaluate(() => window.__llSearchTransitions.writes[2].finish());
+    await expect(input).toHaveValue('Newest edit');
+    await expect(toggle).toBeEnabled();
+    await expect(page.locator('tr[data-recording-id="101"]')).toHaveAttribute('data-review-' + field, field === 'text' ? '0' : '1');
+    expect(await writes()).toHaveLength(3);
+  });
+}
+
+for (const field of ['text', 'ipa']) {
+  test(`restoring the original ${field} during a save still commits the revert before the review flag`, async ({ page }) => {
+    await mountSearchTransitionFixture(page);
+    const input = page.locator(`.ll-ipa-search-${field}-input`);
+    const original = await input.inputValue();
+    const key = 'recording_' + field;
+    await input.fill('Temporary');
+    await page.locator(`.ll-ipa-review-toggle[data-review-field="${key}"]`).click();
+    await expect.poll(() => page.evaluate(() => window.__llSearchTransitions.writes.length)).toBe(1);
+    await input.fill(original);
+    await page.evaluate(() => window.__llSearchTransitions.writes[0].finish());
+    await expect.poll(() => page.evaluate(() => window.__llSearchTransitions.writes.length)).toBe(2);
+    expect(await page.evaluate(key => window.__llSearchTransitions.writes[1].data[key], key)).toBe(original);
+    await page.evaluate(() => window.__llSearchTransitions.writes[1].finish());
+    await expect.poll(() => page.evaluate(() => window.__llSearchTransitions.writes[2]?.data.review_field)).toBe(key);
+    await page.evaluate(() => window.__llSearchTransitions.writes[2].finish());
+    await expect(input).toHaveValue(original);
+    await expect(page.locator('tr[data-recording-id="101"]')).not.toHaveClass(/is-review-saving/);
+  });
+}
+
+for (const [title, translation, label] of [
+  ['İyi', '', 'İyi'],
+  ['İyi', 'İyi', 'İyi'],
+  ['', 'İyi', '(Untitled)'],
+  ['ğele xiyar', 'İyi', 'xele xîyar']
+]) {
+  test('manager title in a mixed wordset uses the saved pair ' + JSON.stringify([title, translation]), async ({ page }) => {
+    await mountSearchTransitionFixture(page, {
+      bedirxan: true, title, translation, initialText: 'ğele xiyar', displayedText: 'xele xîyar'
+    });
+    await expect(page.locator('.ll-ipa-search-word-link')).toHaveText(label);
+    if (translation) await expect(page.locator('.ll-ipa-search-meta-word .ll-ipa-translation')).toHaveText(translation);
+  });
+}
+
+for (const initialText of ['abc', 'axa']) {
+  test(`an accepted canonical suggestion preserves ğ even when replacing ${initialText}`, async ({ page }) => {
+    await mountSearchTransitionFixture(page, {
+      bedirxan: true, initialText, pendingIpa: true, suggestion: 'ağa'
+    });
+    const suggestion = page.locator('.ll-ipa-search-orthography-apply');
+    await expect(suggestion).toContainText('axa');
+    await suggestion.click();
+    await expect.poll(() => page.evaluate(() => window.__llSearchTransitions.writes.length)).toBe(1);
+    expect(await page.evaluate(() => window.__llSearchTransitions.writes[0].data.recording_text)).toBe('ağa');
+    await page.evaluate(() => window.__llSearchTransitions.writes[0].finish());
+    await expect(page.locator('.ll-ipa-search-text-input')).toHaveValue('axa');
+    expect(await page.evaluate(() => document.dispatchEvent(new Event('lltools:zza-before-switch', { cancelable: true })))).toBe(true);
+  });
+}
+
+for (const mode of ['reviewed', 'pending', 'edited']) {
+  test(`Bedirxan review accepts only saved, reviewed IPA for a new x (${mode})`, async ({ page }) => {
+    await mountSearchTransitionFixture(page, {
+      bedirxan: true, initialText: 'ele', initialIpa: 'ʁɛlɪ', pendingIpa: mode === 'pending'
+    });
+    const text = page.locator('.ll-ipa-search-text-input');
+    await text.fill('xele');
+    if (mode === 'edited') {
+      await page.locator('.ll-ipa-search-ipa-input').evaluate(input => {
+        input.value = 'ʁɛlɛ';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    await page.locator('.ll-ipa-review-toggle[data-review-field="recording_text"]').click();
+    await expect.poll(() => page.evaluate(() => window.__llSearchTransitions.writes.length)).toBe(1);
+    const state = await page.evaluate(() => ({
+      data: window.__llSearchTransitions.writes[0].data,
+      maySwitch: document.dispatchEvent(new Event('lltools:zza-before-switch', { cancelable: true }))
+    }));
+    expect(state.data).toMatchObject({
+      recording_text: mode === 'reviewed' ? 'ğele' : 'xele',
+      recording_ipa: mode === 'edited' ? 'ʁɛlɛ' : 'ʁɛlɪ'
+    });
+    expect(state.maySwitch).toBe(false);
+    await page.evaluate(() => window.__llSearchTransitions.writes[0].finish());
+    await page.evaluate(() => window.__llSearchTransitions.writes[1].finish());
+    await expect(text).toHaveValue('xele');
+    expect(await page.evaluate(() => document.dispatchEvent(new Event('lltools:zza-before-switch', { cancelable: true })))).toBe(true);
+  });
+}
+
+test('restoring displayed x while a save is pending keeps the original ğ and x distinct', async ({ page }) => {
+  await mountSearchTransitionFixture(page, {
+    bedirxan: true, initialText: 'ğele xiyar', displayedText: 'xele xîyar', pendingIpa: true
+  });
+  const text = page.locator('.ll-ipa-search-text-input');
+  await text.fill('ele xîyar');
+  await page.locator('.ll-ipa-review-toggle[data-review-field="recording_text"]').click();
+  await expect.poll(() => page.evaluate(() => window.__llSearchTransitions.writes.length)).toBe(1);
+  await text.fill('xele xîyar');
+  await page.evaluate(() => window.__llSearchTransitions.writes[0].finish());
+  await expect.poll(() => page.evaluate(() => window.__llSearchTransitions.writes[1]?.data.recording_text)).toBe('ğele xiyar');
+  await page.evaluate(() => window.__llSearchTransitions.writes[1].finish());
+  await page.evaluate(() => window.__llSearchTransitions.writes[2].finish());
+  await expect(text).toHaveValue('xele xîyar');
+});
+
+for (const kind of ['review flag', 'internal note']) {
+  test(`search waits for a pending ${kind} before replacing recording rows`, async ({ page }) => {
+    await mountSearchTransitionFixture(page);
+    if (kind === 'review flag') {
+      await page.locator('.ll-ipa-review-toggle[data-review-field="recording_text"]').click();
+    } else {
+      await page.locator('[data-ll-search-word-review-note] summary').click();
+      await page.locator('[data-ll-internal-review-note-input]').fill('Keep this note');
+    }
+    await page.locator('#ll-ipa-search-btn').click();
+    await expect.poll(() => page.evaluate(() => window.__llSearchTransitions.writes.length)).toBe(1);
+    expect(await page.evaluate(() => window.__llSearchTransitions.reads.length)).toBe(1);
+    await page.evaluate(() => window.__llSearchTransitions.writes[0].finish());
+    await expect.poll(() => page.evaluate(() => window.__llSearchTransitions.reads.length)).toBe(2);
+    if (kind === 'internal note') expect(await page.evaluate(() => window.__llSearchTransitions.note)).toBe('Keep this note');
+  });
+}
+
+test('superseded search success and failure cannot replace current rows or status', async ({ page }) => {
+  await mountSearchTransitionFixture(page);
+  await page.evaluate(() => { window.__llSearchTransitions.holdReads = true; });
+  for (const query of ['old success', 'old failure', 'current']) {
+    await page.locator('#ll-ipa-search-query').fill(query);
+    await page.locator('#ll-ipa-search-btn').click();
+  }
+  expect(await page.evaluate(() => window.__llSearchTransitions.reads.slice(1).map(request => request.aborted))).toEqual([true, true, false]);
+  await page.evaluate(() => window.__llSearchTransitions.reads[3].finish('Current result'));
+  await expect(page.locator('.ll-ipa-search-text-input')).toHaveValue('Current result');
+  await page.evaluate(() => { window.__llSearchTransitions.reads[1].finish('Stale result'); window.__llSearchTransitions.reads[2].fail(); });
+  await expect(page.locator('.ll-ipa-search-text-input')).toHaveValue('Current result');
+  await expect(page.locator('#ll-ipa-admin-status')).toBeEmpty();
+});
+
+test('wordset changes fence old search and append responses', async ({ page }) => {
+  await mountSearchTransitionFixture(page);
+  await page.evaluate(() => { window.__llSearchTransitions.holdReads = true; });
+  await page.locator('.ll-ipa-search-load-more').click();
+  await page.locator('#ll-ipa-search-btn').click();
+  await page.locator('#ll-ipa-wordset').selectOption('8');
+  await page.evaluate(() => window.__llSearchTransitions.reads[3].finish('Other wordset'));
+  await expect(page.locator('.ll-ipa-search-text-input')).toHaveValue('Other wordset');
+  await page.evaluate(() => { window.__llSearchTransitions.reads[1].finish('Stale append'); window.__llSearchTransitions.reads[2].finish('Stale search'); });
+  await expect(page.locator('.ll-ipa-search-text-input')).toHaveValue('Other wordset');
+  await expect(page.locator('tr[data-recording-id="101"]')).toHaveCount(0);
+  await expect(page.locator('#ll-ipa-wordset')).toHaveValue('8');
+});
+
+test('search read deadline exposes explicit retry for the same query and fences late data', async ({ page }) => {
+  await mountSearchTransitionFixture(page, { timeoutMs: 100 });
+  await page.evaluate(() => { window.__llSearchTransitions.holdReads = true; });
+  await page.locator('#ll-ipa-search-query').fill('Captured query');
+  await page.locator('#ll-ipa-search-btn').click();
+  await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
+  await expect(page.locator('.ll-ipa-search-loading')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__llSearchTransitions.reads[1].aborted)).toBe(true);
+  await page.locator('#ll-ipa-search-query').fill('Unsubmitted query');
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  expect(await page.evaluate(() => window.__llSearchTransitions.reads[2].data.query)).toBe('Captured query');
+  await page.evaluate(() => window.__llSearchTransitions.reads[2].finish('Retried result'));
+  await page.evaluate(() => window.__llSearchTransitions.reads[1].finish('Late timed-out result'));
+  await expect(page.locator('.ll-ipa-search-text-input')).toHaveValue('Retried result');
+  expect(await page.evaluate(() => window.__llSearchTransitions.writes.length)).toBe(0);
+});
+
+test('beforeunload protects dirty and pending transcription work only', async ({ page }) => {
+  await mountSearchTransitionFixture(page);
+  const prevented = () => page.evaluate(() => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event); return event.defaultPrevented;
+  });
+  expect(await prevented()).toBe(false);
+  await page.locator('.ll-ipa-search-text-input').fill('Draft');
+  expect(await prevented()).toBe(true);
+  await page.locator('#ll-ipa-search-btn').focus();
+  expect(await prevented()).toBe(true);
+  await page.evaluate(() => window.__llSearchTransitions.writes[0].finish());
+  await expect(page.locator('.ll-ipa-search-save-state')).toHaveText('Saved.');
+  expect(await prevented()).toBe(false);
+});
+
 async function getOrthographySuggestionLayout(page) {
   return page.evaluate(() => {
     function roundedRect(element) {
@@ -2927,7 +3285,7 @@ test('detached word editor times out a stalled request and permits a clean retry
   await expect(page.locator('[data-ll-word-edit-modal-loading-shell]')).toBeHidden();
 });
 
-test('transcription autosave keeps fields editable and preserves newer edits', async ({ page }) => {
+test('transcription autosave keeps fields editable and preserves newer edits through save failures', async ({ page }) => {
   await page.route('**/*', route => route.fulfill({
     status: 200,
     contentType: 'text/html',
@@ -3051,6 +3409,9 @@ test('transcription autosave keeps fields editable and preserves newer edits', a
 
         if (requestData.action === 'll_tools_update_ipa_keyboard_recording') {
           mock.pendingUpdateRequests.push({
+            fail(status, response) {
+              deferred.reject({ status, responseJSON: response }, 'error');
+            },
             finish() {
               mock.recording = Object.assign({}, mock.recording, {
                 recording_text: String(requestData.recording_text || ''),
@@ -3179,6 +3540,45 @@ test('transcription autosave keeps fields editable and preserves newer edits', a
       recording_ipa: 'ipa edited'
     }
   ]);
+
+  const failures = [
+    { status: 429, data: 'This job is already processing. Wait and retry.' },
+    { status: 503, data: { message: 'The save could not be verified. Reload this recording before editing again.' } }
+  ];
+  for (const failure of failures) {
+    const unsavedText = 'Unsaved text ' + failure.status;
+    const message = typeof failure.data === 'string' ? failure.data : failure.data.message;
+    await textInput.fill(unsavedText);
+    await page.locator('#ll-ipa-search-btn').focus();
+    await expect.poll(() => page.evaluate(() => window.__llAutosaveResponsivenessMock.pendingUpdateRequests.length)).toBe(1);
+    await page.evaluate((failure) => {
+      window.__llAutosaveResponsivenessMock.pendingUpdateRequests.shift().fail(failure.status, {
+        success: false,
+        data: failure.data
+      });
+    }, failure);
+
+    await expect(row.locator('.ll-ipa-search-save-state')).toHaveText(message);
+    await expect(page.locator('#ll-ipa-admin-status')).toHaveText(message);
+    await expect(textInput).toHaveValue(unsavedText);
+    await expect(textInput).toHaveAttribute('data-saved-value', 'alpha edited');
+    await expect(ipaInput).toHaveValue('ipa edited');
+    await expect(textInput).toBeEnabled();
+    await expect(ipaInput).toBeEnabled();
+    expect(await page.evaluate(() => window.__llAutosaveResponsivenessMock.recording.recording_text)).toBe('alpha edited');
+    expect(await row.locator('.ll-ipa-search-save-state').evaluate((element) => (
+      element.getBoundingClientRect().width <= element.closest('td').getBoundingClientRect().width
+    ))).toBe(true);
+  }
+
+  // A later blur retries the retained edit and advances the baseline only on acknowledgement.
+  await textInput.focus();
+  await page.locator('#ll-ipa-search-btn').focus();
+  await expect.poll(() => page.evaluate(() => window.__llAutosaveResponsivenessMock.pendingUpdateRequests.length)).toBe(1);
+  await page.evaluate(() => window.__llAutosaveResponsivenessMock.pendingUpdateRequests.shift().finish());
+  await expect(row.locator('.ll-ipa-search-save-state')).toHaveText('Saved.');
+  await expect(textInput).toHaveValue('Unsaved text 503');
+  await expect(textInput).toHaveAttribute('data-saved-value', 'Unsaved text 503');
 });
 
 test('orthography suggestion chips update the field and autosave inline', async ({ page }) => {

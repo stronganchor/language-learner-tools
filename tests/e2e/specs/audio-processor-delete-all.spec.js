@@ -3,6 +3,11 @@ const path = require('path');
 
 const audioProcessorJsPath = path.resolve(__dirname, '../../../js/audio-processor.js');
 
+async function loadAudioProcessor(page) {
+  await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/audio-loudness.js') });
+  await page.addScriptTag({ path: audioProcessorJsPath });
+}
+
 function buildMarkup(recordingCount) {
   const cards = Array.from({length: recordingCount}, (_, index) => {
     const id = index + 1;
@@ -33,6 +38,7 @@ function buildMarkup(recordingCount) {
     </div>
     <div class="ll-recordings-list is-active" data-tab="queue">${cards}</div>
     <div id="ll-review-interface" style="display:none">
+      <p id="ll-save-status" role="status"></p>
       <div id="ll-review-files-container"></div>
       <button id="ll-save-all" type="button">Save All Changes</button>
       <button id="ll-delete-all-review" type="button">Delete All</button>
@@ -40,6 +46,105 @@ function buildMarkup(recordingCount) {
     </div>
   </div>`;
 }
+
+test('audio review retains only failed or unconfirmed saves and retries their exact uploads', async ({ page }) => {
+  await page.goto('about:blank');
+  await page.setContent(buildMarkup(4));
+  await page.evaluate(() => {
+    class FakeAudioBuffer {
+      constructor(length = 1000, sampleRate = 1000) {
+        this.length = length;
+        this.sampleRate = sampleRate;
+        this.numberOfChannels = 1;
+        this.data = new Float32Array(length);
+      }
+      getChannelData() { return this.data; }
+    }
+    window.AudioContext = class {
+      decodeAudioData() { return Promise.resolve(new FakeAudioBuffer()); }
+      createBuffer(channels, length, sampleRate) { return new FakeAudioBuffer(length, sampleRate); }
+    };
+    window.__saveCalls = [];
+    window.llAudioProcessor = {
+      ajaxUrl: '/wp-admin/admin-ajax.php',
+      nonce: 'save-nonce',
+      recordings: Array.from({length: 4}, (_, index) => ({
+        id: index + 1,
+        title: `Recording ${index + 1}`,
+        audioUrl: `/audio-${index + 1}.wav`,
+        saveBase: 'b'.repeat(64)
+      }))
+    };
+
+    window.fetch = async (url, options = {}) => {
+      if (options.method !== 'POST') {
+        return {arrayBuffer: async () => new ArrayBuffer(16)};
+      }
+      const id = Number(options.body.get('post_id'));
+      const token = options.body.get('save_request_id');
+      const base = options.body.get('save_base');
+      const attempt = window.__saveCalls.filter(call => call.id === id).length + 1;
+      window.__saveCalls.push({id, token, base});
+
+      if (id === 2 && attempt === 1) {
+        return Response.json({success: false, data: {message: 'Invalid audio.', definitive: true}}, {status: 400});
+      }
+      if (id === 3 && attempt === 1) {
+        return {ok: true, json: () => new Promise(resolve => { window.finishStalledSave = resolve; })};
+      }
+      const receiptId = id === 4 ? 3 : id;
+      return Response.json({success: true, data: {
+        audio_post_id: receiptId, file_path: `/uploads/${id}.wav`, save_request_id: token
+      }});
+    };
+  });
+
+  const confirmations = [];
+  page.on('dialog', async (dialog) => {
+    confirmations.push(dialog.message());
+    await dialog.accept();
+  });
+  await loadAudioProcessor(page);
+  await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', {bubbles: true})));
+  await page.locator('#ll-enable-trim').setChecked(false);
+  await page.locator('#ll-enable-noise').setChecked(false);
+  await page.locator('#ll-enable-loudness').setChecked(false);
+  await page.locator('#ll-select-all').click();
+  await page.locator('#ll-process-selected').click();
+  const rows = page.locator('.ll-review-file');
+  const save = page.locator('#ll-save-all');
+  await expect(rows).toHaveCount(4);
+  await page.clock.install();
+  await save.click();
+  await expect.poll(() => page.evaluate(() => typeof window.finishStalledSave)).toBe('function');
+  await page.clock.fastForward(45001);
+
+  await expect(save).toHaveText('Retry remaining (3)');
+  await expect(page.locator('#ll-save-status')).toHaveText('1 of 4 recordings confirmed saved. 3 need attention.');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.filter({hasText: 'Recording 2'}).locator('.ll-review-save-error')).toHaveText('Invalid audio.');
+  await expect(rows.filter({hasText: 'Recording 2'}).locator('.ll-file-trim')).toBeEnabled();
+  await expect(rows.filter({hasText: 'Recording 3'}).locator('.ll-review-save-error')).toContainText('could not confirm');
+  await expect(rows.filter({hasText: 'Recording 3'}).locator('.ll-file-trim')).toBeDisabled();
+  await expect(rows.filter({hasText: 'Recording 4'}).locator('.ll-review-save-error')).toContainText('could not confirm');
+
+  await save.click();
+  await expect(page.locator('#ll-save-status')).toHaveText('2 of 3 recordings confirmed saved. 1 need attention.');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toHaveAttribute('data-post-id', '4');
+  await page.evaluate(() => window.finishStalledSave({success: false, data: 'Late failure'}));
+  await expect(rows).toHaveCount(1);
+  expect(confirmations).toEqual([
+    'Save 4 processed audio file(s)?',
+    'Save 3 processed audio file(s)?'
+  ]);
+  const calls = await page.evaluate(() => window.__saveCalls);
+  expect(calls.map(call => call.id)).toEqual([1, 2, 3, 4, 2, 3, 4]);
+  expect(calls.every(call => /^[a-f0-9]{32}$/.test(call.token) && call.base === 'b'.repeat(64))).toBe(true);
+  expect(calls[1].token).not.toBe(calls[4].token);
+  expect(calls[2].token).toBe(calls[5].token);
+  expect(calls[3].token).toBe(calls[6].token);
+});
 
 test('audio review Delete All bounds concurrency and retries only failed recordings', async ({ page }) => {
   const recordingCount = 5;
@@ -121,7 +226,7 @@ test('audio review Delete All bounds concurrency and retries only failed recordi
   }, recordingCount);
 
   page.on('dialog', (dialog) => dialog.accept());
-  await page.addScriptTag({path: audioProcessorJsPath});
+  await loadAudioProcessor(page);
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', {bubbles: true})));
   await page.locator('#ll-enable-trim').setChecked(false);
   await page.locator('#ll-enable-noise').setChecked(false);
@@ -188,7 +293,7 @@ test('individual queue deletion moves focus to the next surviving recording acti
   }, recordingCount);
 
   page.on('dialog', (dialog) => dialog.accept());
-  await page.addScriptTag({path: audioProcessorJsPath});
+  await loadAudioProcessor(page);
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', {bubbles: true})));
 
   await page.locator('.ll-delete-recording[data-post-id="1"]').click();
@@ -242,7 +347,7 @@ test('removing a review card skips its slide-and-fade delay under reduced motion
     window.fetch = () => Promise.resolve({arrayBuffer: async () => new ArrayBuffer(16)});
   }, recordingCount);
 
-  await page.addScriptTag({path: audioProcessorJsPath});
+  await loadAudioProcessor(page);
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', {bubbles: true})));
   await page.locator('#ll-enable-trim').setChecked(false);
   await page.locator('#ll-enable-noise').setChecked(false);
@@ -357,7 +462,7 @@ test('remove is synchronous and individual deletion holds the shared delete mute
   }, recordingCount);
 
   page.on('dialog', (dialog) => dialog.accept());
-  await page.addScriptTag({path: audioProcessorJsPath});
+  await loadAudioProcessor(page);
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', {bubbles: true})));
   await page.locator('#ll-enable-trim').setChecked(false);
   await page.locator('#ll-enable-noise').setChecked(false);
@@ -463,7 +568,7 @@ test('individual deletion stays fenced while audio processing is in flight', asy
   });
 
   page.on('dialog', (dialog) => dialog.accept());
-  await page.addScriptTag({path: audioProcessorJsPath});
+  await loadAudioProcessor(page);
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', {bubbles: true})));
   await page.locator('#ll-enable-trim').setChecked(false);
   await page.locator('#ll-enable-noise').setChecked(false);

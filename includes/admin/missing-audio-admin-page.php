@@ -433,28 +433,29 @@ function ll_render_missing_audio_admin_page() {
                 $missing_audio_instances = get_option('ll_missing_audio_instances', array());
                 $missing_audio_instances = ll_missing_audio_sanitize_cache_keys($missing_audio_instances);
 
-                $removed_from_cache = false;
-                if (isset($missing_audio_instances[$clean_key])) {
-                    unset($missing_audio_instances[$clean_key]);
-                    update_option('ll_missing_audio_instances', $missing_audio_instances);
-                    $removed_from_cache = true;
-                }
-
                 $removed_shortcode = false;
-                $updated_post = false;
                 if ($post_id && current_user_can('edit_post', $post_id)) {
-                    $content = get_post_field('post_content', $post_id);
+                    $content = get_post_field('post_content', $post_id, 'raw');
                     if ($content !== null) {
                         $new_content = ll_missing_audio_remove_word_audio_shortcode($content, $clean_key);
                         if ($new_content !== $content) {
-                            wp_update_post(array(
+                            $updated = wp_update_post(array(
                                 'ID'           => $post_id,
-                                'post_content' => $new_content,
-                            ));
+                                'post_content' => wp_slash($new_content),
+                            ), true);
+                            if (is_wp_error($updated)) {
+                                echo '<div class="notice notice-error"><p>' . esc_html($updated->get_error_message()) . '</p></div>';
+                                break;
+                            }
                             $removed_shortcode = true;
-                            $updated_post = true;
                         }
                     }
+                }
+
+                $removed_from_cache = false;
+                if (isset($missing_audio_instances[$clean_key]) && $missing_audio_instances[$clean_key] === $post_id) {
+                    unset($missing_audio_instances[$clean_key]);
+                    $removed_from_cache = update_option('ll_missing_audio_instances', $missing_audio_instances);
                 }
 
                 if ($removed_from_cache || $removed_shortcode) {
@@ -1063,7 +1064,7 @@ function ll_run_missing_audio_scan($post_ids = null, $missing_audio_instances = 
 
     if (!empty($post_ids)) {
         foreach ($post_ids as $post_id) {
-            $content = get_post_field('post_content', $post_id);
+            $content = get_post_field('post_content', $post_id, 'raw');
             if (empty($content) || stripos($content, '[word_audio') === false) {
                 continue;
             }
@@ -1093,14 +1094,14 @@ function ll_run_missing_audio_scan($post_ids = null, $missing_audio_instances = 
  */
 function ll_extract_missing_audio_from_content($content, $post_id) {
     $missing = array();
-    $shortcode_regex = get_shortcode_regex();
+    $shortcode_regex = get_shortcode_regex(array('word_audio'));
 
     if (!preg_match_all('/' . $shortcode_regex . '/s', $content, $matches, PREG_SET_ORDER)) {
         return $missing;
     }
 
     foreach ($matches as $shortcode) {
-        if ($shortcode[2] !== 'word_audio') {
+        if ($shortcode[1] === '[' && $shortcode[6] === ']') {
             continue;
         }
 
@@ -1292,7 +1293,7 @@ function ll_missing_audio_preg_match_all($pattern, $content, &$found) {
  */
 function ll_get_word_audio_shortcode_spans($content) {
     $spans = array();
-    $shortcode_regex = get_shortcode_regex();
+    $shortcode_regex = get_shortcode_regex(array('word_audio'));
 
     if (preg_match_all('/' . $shortcode_regex . '/s', $content, $matches, PREG_OFFSET_CAPTURE)) {
         foreach ($matches[0] as $idx => $full_match) {
@@ -1309,15 +1310,16 @@ function ll_get_word_audio_shortcode_spans($content) {
 }
 
 /**
- * Determine if an offset sits inside any existing shortcode span.
+ * Determine if a byte range overlaps an existing shortcode span.
  *
  * @param int $offset
  * @param array $spans
+ * @param int $length
  * @return bool
  */
-function ll_is_offset_inside_spans($offset, $spans) {
+function ll_is_offset_inside_spans($offset, $spans, $length = 1) {
     foreach ($spans as $span) {
-        if ($offset >= $span[0] && $offset < $span[1]) {
+        if ($offset < $span[1] && $offset + $length > $span[0]) {
             return true;
         }
     }
@@ -1379,7 +1381,7 @@ function ll_find_word_audio_regex_matches($pattern, $post_ids = null, $results =
                 continue;
             }
 
-            $content = get_post_field('post_content', $post_id);
+            $content = get_post_field('post_content', $post_id, 'raw');
             if ($content === '') {
                 continue;
             }
@@ -1405,7 +1407,7 @@ function ll_find_word_audio_regex_matches($pattern, $post_ids = null, $results =
                 if ($text === '') {
                     continue;
                 }
-                if (ll_is_offset_inside_spans($offset, $spans)) {
+                if (ll_is_offset_inside_spans($offset, $spans, strlen($text))) {
                     continue;
                 }
 
@@ -1470,7 +1472,7 @@ function ll_apply_word_audio_insertions($pattern, $exclusions = array(), $post_i
                 continue;
             }
 
-            $content = get_post_field('post_content', $post_id);
+            $content = get_post_field('post_content', $post_id, 'raw');
             if ($content === '') {
                 continue;
             }
@@ -1501,7 +1503,7 @@ function ll_apply_word_audio_insertions($pattern, $exclusions = array(), $post_i
                 if ($text === '') {
                     continue;
                 }
-                if (ll_is_offset_inside_spans($offset, $spans)) {
+                if (ll_is_offset_inside_spans($offset, $spans, strlen($text))) {
                     continue;
                 }
 
@@ -1539,7 +1541,7 @@ function ll_apply_word_audio_insertions($pattern, $exclusions = array(), $post_i
             if ($updated_content !== $content) {
                 $update_result = wp_update_post(array(
                     'ID' => $post_id,
-                    'post_content' => $updated_content,
+                    'post_content' => wp_slash($updated_content),
                 ), true);
                 if (is_wp_error($update_result)) {
                     $summary['errors'][] = sprintf(
@@ -1722,7 +1724,7 @@ function ll_missing_audio_collect_table_headers($post_ids = null, $headers = arr
                 continue;
             }
 
-            $content = get_post_field('post_content', $post_id);
+            $content = get_post_field('post_content', $post_id, 'raw');
             if ($content === '') {
                 continue;
             }
@@ -1869,7 +1871,7 @@ function ll_find_table_column_word_audio_matches($header_targets, $post_ids = nu
                 continue;
             }
 
-            $content = get_post_field('post_content', $post_id);
+            $content = get_post_field('post_content', $post_id, 'raw');
             if ($content === '') {
                 continue;
             }
@@ -1998,7 +2000,7 @@ function ll_apply_table_column_word_audio_insertions($header_targets, $exclusion
                 continue;
             }
 
-            $content = get_post_field('post_content', $post_id);
+            $content = get_post_field('post_content', $post_id, 'raw');
             if ($content === '') {
                 continue;
             }
@@ -2019,6 +2021,7 @@ function ll_apply_table_column_word_audio_insertions($header_targets, $exclusion
             }
 
             $post_log_cells = array();
+            $words_to_cache = array();
             $inserted_here = 0;
 
             foreach ($tables as $table_index => $table) {
@@ -2067,19 +2070,18 @@ function ll_apply_table_column_word_audio_insertions($header_targets, $exclusion
                             continue;
                         }
 
-                        ll_missing_audio_wrap_cell_with_split_support($cells[$target_idx]);
-                        $preview_parts = ll_missing_audio_extract_normalized_segments($cell_html);
-                        $display_string = !empty($preview_parts) ? implode(' / ', $preview_parts) : $text_value;
+                        $wrapped_words = ll_missing_audio_wrap_cell_with_split_support($cells[$target_idx]);
+                        if (empty($wrapped_words)) {
+                            continue;
+                        }
+                        $display_string = implode(' / ', $wrapped_words);
                         $post_log_cells[] = array(
                             'context_html' => '<strong>' . esc_html($display_string) . '</strong>',
                             'id' => $cell_id,
                         );
-                        $inserted_here++;
-
-                        $normalized_parts = !empty($preview_parts) ? $preview_parts : array($text_value);
-                        foreach ($normalized_parts as $part) {
-                            $normalized = function_exists('ll_normalize_case') ? ll_normalize_case($part) : $part;
-                            ll_cache_missing_audio_instance($normalized, $post_id);
+                        $inserted_here += count($wrapped_words);
+                        foreach ($wrapped_words as $word) {
+                            $words_to_cache[ll_normalize_case($word)] = true;
                         }
                     }
                 }
@@ -2096,7 +2098,7 @@ function ll_apply_table_column_word_audio_insertions($header_targets, $exclusion
                 if ($new_content !== $content) {
                     $update_result = wp_update_post(array(
                         'ID' => $post_id,
-                        'post_content' => $new_content,
+                        'post_content' => wp_slash($new_content),
                     ), true);
                     if (is_wp_error($update_result)) {
                         $summary['errors'][] = sprintf(
@@ -2105,6 +2107,9 @@ function ll_apply_table_column_word_audio_insertions($header_targets, $exclusion
                             $update_result->get_error_message()
                         );
                         continue;
+                    }
+                    foreach (array_keys($words_to_cache) as $word) {
+                        ll_cache_missing_audio_instance($word, $post_id);
                     }
                     $summary['posts_updated']++;
                     $summary['shortcodes_inserted'] += $inserted_here;
@@ -2179,13 +2184,13 @@ function ll_missing_audio_replace_cell_html($cell, $html) {
  * Falls back to wrapping the entire cell if splitting fails.
  *
  * @param DOMElement $cell
- * @return void
+ * @return string[] Words actually wrapped, including repeated occurrences.
  */
 function ll_missing_audio_wrap_cell_with_split_support($cell) {
     $cell_html = ll_dom_inner_html($cell);
     if (strpos($cell_html, '/') === false && strpos($cell_html, ',') === false) {
         ll_wrap_table_cell_with_shortcode($cell);
-        return;
+        return array(ll_missing_audio_sanitize_word_text($cell_html));
     }
 
     $segments = ll_missing_audio_split_outside_markup($cell_html);
@@ -2198,10 +2203,11 @@ function ll_missing_audio_wrap_cell_with_split_support($cell) {
     }
     if (!$has_delim) {
         ll_wrap_table_cell_with_shortcode($cell);
-        return;
+        return array(ll_missing_audio_sanitize_word_text($cell_html));
     }
 
     $rebuilt = array();
+    $wrapped_words = array();
     foreach ($segments as $seg) {
         if ($seg['type'] === 'delim') {
             $rebuilt[] = $seg['value'];
@@ -2224,13 +2230,16 @@ function ll_missing_audio_wrap_cell_with_split_support($cell) {
             continue;
         }
 
+        $wrapped_words[] = $core_normalized;
         $rebuilt[] = $leading . '[word_audio]' . $core . '[/word_audio]' . $trailing;
     }
 
     $new_html = implode('', $rebuilt);
     if (!ll_missing_audio_replace_cell_html($cell, $new_html)) {
         ll_wrap_table_cell_with_shortcode($cell);
+        return array(ll_missing_audio_sanitize_word_text($cell_html));
     }
+    return $wrapped_words;
 }
 
 /**
@@ -2422,11 +2431,14 @@ function ll_missing_audio_remove_word_audio_shortcode($content, $target_word) {
         return $content;
     }
 
-    $pattern = '/\[word_audio([^\]]*)\](.*?)\[\/word_audio\]/is';
+    $pattern = '/' . get_shortcode_regex(array('word_audio')) . '/s';
     $replaced = preg_replace_callback($pattern, function ($m) use ($normalized_target) {
-        $inner = isset($m[2]) ? $m[2] : '';
+        if ($m[1] === '[' && $m[6] === ']') {
+            return $m[0];
+        }
+        $inner = $m[5] ?? '';
         $normalized_inner = ll_missing_audio_sanitize_word_text($inner);
-        if ($normalized_inner === $normalized_target) {
+        if ($normalized_inner === $normalized_target || ll_normalize_case($normalized_inner) === $normalized_target) {
             // Strip shortcode, keep inner content
             return $inner;
         }

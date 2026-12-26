@@ -1028,6 +1028,10 @@ function ll_tools_update_prompt_card_configuration(int $post_id, array $fields):
             LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_ATTACHMENT_ID_META_KEY,
             ll_tools_normalize_prompt_card_audio_attachment_id($fields['prompt_audio_attachment_id'])
         );
+        // An editor replacement cannot acknowledge a retry of the old take.
+        if (in_array('prompt_audio_attachment_id', $changed_keys, true)) {
+            delete_post_meta($post_id, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_UPLOAD_SHA1_META_KEY);
+        }
     }
 
     if (array_key_exists('prompt_audio_url', $fields)) {

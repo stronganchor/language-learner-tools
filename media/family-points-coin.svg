@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <defs>
+    <linearGradient id="edge" x2="0" y2="1">
+      <stop stop-color="#f4b840"/>
+      <stop offset=".65" stop-color="#c17414"/>
+      <stop offset="1" stop-color="#99500f"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".85" y2="1">
+      <stop stop-color="#fff3ad"/>
+      <stop offset=".55" stop-color="#ffdb68"/>
+      <stop offset="1" stop-color="#eb9d22"/>
+    </linearGradient>
+    <linearGradient id="face" x2=".32" y2="1">
+      <stop stop-color="#f4ac34"/>
+      <stop offset=".78" stop-color="#ffce53"/>
+      <stop offset="1" stop-color="#ffdd70"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-14 12 12)">
+    <ellipse cx="13" cy="12.45" rx="8.7" ry="10.35" fill="url(#edge)" stroke="#8e4b13" stroke-width=".85"/>
+    <path d="m19 7.8 1.65.35m-.95 2.65 1.55.35m-1.6 2.65 1.55.35m-2.05 2.65 1.55.35m-3.05 2.4 1.55.35" fill="none" stroke="#a55812" stroke-width=".85" stroke-linecap="round"/>
+    <ellipse cx="10.8" cy="11.65" rx="8.55" ry="10.35" fill="url(#rim)" stroke="#a45a13" stroke-width=".85"/>
+    <ellipse cx="10.8" cy="11.65" rx="6.25" ry="7.85" fill="url(#face)" stroke="#c2801a" stroke-width=".8"/>
+    <path d="M5.05 10.05c.5-3.15 2.25-5.25 4.7-5.85M13.3 18.7c1.6-.8 2.72-2.35 3.14-4.25" fill="none" stroke="#fff2ae" stroke-width="1.1" stroke-linecap="round" opacity=".78"/>
+  </g>
+</svg>

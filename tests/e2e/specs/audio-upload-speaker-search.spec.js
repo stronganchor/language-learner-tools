@@ -61,6 +61,70 @@ async function loadSpeakerSearchFixture(page) {
   await page.addScriptTag({ path: speakerSearchScriptPath });
 }
 
+test('bulk audio sends both files once, then permits retries after cancellation or return', async ({ page }) => {
+  const url = 'https://audio.example.test/upload';
+  await page.route(url, (route) => route.fulfill({ status: 204 }));
+  await page.setContent(`
+    <iframe name="upload-result" hidden></iframe>
+    <form data-ll-audio-upload-form="1" action="${url}" method="post"
+          enctype="multipart/form-data" target="upload-result">
+      <input type="file" name="ll_audio_files[]" accept="audio/*" multiple required>
+      <input type="search" data-ll-speaker-search-input>
+      <input type="hidden" name="action" value="process_audio_files">
+      <input type="submit" value="Bulk Add Audio" data-ll-uploading-label="Uploading…">
+    </form>
+  `);
+  await page.addScriptTag({ path: jqueryPath });
+  await page.addScriptTag({ path: speakerSearchScriptPath });
+  await page.evaluate(() => new Promise((resolve) => window.jQuery(() => resolve())));
+
+  const form = page.locator('form');
+  const submit = form.locator('[type="submit"]');
+  const files = form.locator('[type="file"]');
+  const search = form.locator('[type="search"]');
+  await form.evaluate((node) => {
+    window.uploadBatches = [];
+    node.addEventListener('formdata', ({ formData }) => {
+      window.uploadBatches.push(formData.getAll('ll_audio_files[]').map((file) => file.name));
+    });
+  });
+
+  await submit.click();
+  expect(await files.evaluate((input) => input.validity.valueMissing)).toBe(true);
+  await expect(submit).toBeEnabled();
+  await files.setInputFiles(['one.mp3', 'two.mp3'].map((name) => ({
+    name, mimeType: 'audio/mpeg', buffer: Buffer.from(name),
+  })));
+
+  // A later handler can still cancel the first valid submit.
+  await form.evaluate((node) => node.addEventListener('submit', (event) => event.preventDefault(), { once: true }));
+  await submit.click();
+  await expect(submit).toBeEnabled();
+  await expect(submit).toHaveValue('Bulk Add Audio');
+  expect(await page.evaluate(() => window.uploadBatches)).toEqual([]);
+
+  const request = page.waitForRequest(url);
+  await submit.click();
+  expect((await request).method()).toBe('POST');
+  await expect(submit).toBeDisabled();
+  await expect(submit).toHaveValue('Uploading…');
+  await expect(form).toHaveAttribute('aria-busy', 'true');
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false })));
+  await expect(submit).toBeDisabled();
+  await submit.evaluate((button) => button.click());
+  await search.press('Enter');
+  await form.evaluate((node) => node.requestSubmit());
+  expect(await page.evaluate(() => window.uploadBatches)).toEqual([['one.mp3', 'two.mp3']]);
+
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect(submit).toBeEnabled();
+  await expect(submit).toHaveValue('Bulk Add Audio');
+  await expect(form).not.toHaveAttribute('aria-busy', 'true');
+  await search.press('Enter');
+  await expect(submit).toBeDisabled();
+  expect(await page.evaluate(() => window.uploadBatches)).toHaveLength(2);
+});
+
 test('speaker search keeps wire values and selects a bounded AJAX result', async ({ page }) => {
   await loadSpeakerSearchFixture(page);
 

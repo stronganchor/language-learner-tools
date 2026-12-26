@@ -1,6 +1,13 @@
 (function (root) {
     'use strict';
     const Util = {
+        isPreReader() {
+            return !!(root.llToolsFlashcardsData && root.llToolsFlashcardsData.preReader);
+        },
+        allowsStars() {
+            const data = root.llToolsFlashcardsData || {};
+            return data.allowStars !== false && !data.preReader;
+        },
         getMessage(key, fallback) {
             const messages = (root.llToolsFlashcardsMessages && typeof root.llToolsFlashcardsMessages === 'object')
                 ? root.llToolsFlashcardsMessages
@@ -265,12 +272,25 @@
 
             return '';
         },
+        displayWordText(word, value) {
+            const render = root.LLToolsOptionConflicts?.displayWordText;
+            return render ? render(word, value) : value;
+        },
         getEffectiveOptionLabel(word, optionType, promptType, options) {
             if (!word || typeof word !== 'object') {
                 return '';
             }
 
             const normalizedOptionType = Util.normalizeOptionType(optionType);
+            const usesTranslationLabel = Util.optionTypeUsesTranslationLabel(normalizedOptionType);
+            // Answer choices identify the word; recording translations describe the prompt.
+            if (usesTranslationLabel) {
+                const translation = String(word.translation || '').trim();
+                if (translation) {
+                    return translation;
+                }
+            }
+
             const opts = (options && typeof options === 'object') ? options : {};
             const promptRecordingType = Util.normalizeRecordingTypeKey(
                 opts.promptRecordingType
@@ -281,7 +301,7 @@
 
             if (
                 Util.promptTypeHasAudio(promptType)
-                && Util.optionTypeUsesTranslationLabel(normalizedOptionType)
+                && usesTranslationLabel
                 && promptRecordingType
             ) {
                 const recordingTranslation = Util.getRecordingTranslationForType(word, promptRecordingType);
@@ -290,19 +310,8 @@
                 }
             }
 
-            if (Util.optionTypeUsesTranslationLabel(normalizedOptionType)) {
-                const translation = String(word.translation || '').trim();
-                if (translation) {
-                    return translation;
-                }
-            }
-
-            const label = String(word.label || '').trim();
-            if (label) {
-                return label;
-            }
-
-            return String(word.title || '').trim();
+            const label = String(word.label || '').trim() || String(word.title || '').trim();
+            return Util.displayWordText(word, label);
         },
         getImageOptionCaption(word, optionType) {
             if (!word || typeof word !== 'object') {

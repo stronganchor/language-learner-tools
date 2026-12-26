@@ -190,7 +190,7 @@ final class WordsetRecorderQueueOverviewResourceTest extends LL_Tools_TestCase
             $this->assertTrue((bool) ($scope['complete'] ?? false));
             $manifest = ll_tools_wordset_page_get_recorder_queue_summary_manifest_payload(
                 (string) ($scope['cache_key'] ?? ''),
-                (string) ($scope['generation'] ?? '')
+                (string) $scope['manifest_id']
             );
             $this->assertCount(4, (array) ($manifest['entries'] ?? []));
             $this->assertArrayHasKey((string) $empty_category['slug'], (array) ($manifest['entries'] ?? []));
@@ -306,6 +306,780 @@ final class WordsetRecorderQueueOverviewResourceTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_cached_overview_reads_all_known_categories_and_leaves_one_invalidated_category_pending(): void
+    {
+        $this->ensureRecordingType('Isolation', 'isolation');
+        $fixture = $this->createWordsetWithCategories(5);
+        $wordset_id = (int) $fixture['wordset_id'];
+        $recorder_id = self::factory()->user->create(['role' => 'audio_recorder']);
+
+        $warm_status = [];
+        $warm_states = [];
+        $warm_groups = ll_tools_wordset_page_build_recorder_queue_summary_groups(
+            $fixture['categories'],
+            $wordset_id,
+            $recorder_id,
+            '',
+            '',
+            count($fixture['categories']),
+            $warm_status,
+            $warm_states
+        );
+        $this->assertCount(5, $warm_groups);
+
+        $candidate_queries = 0;
+        $query_watcher = static function (WP_Query $query) use (&$candidate_queries): void {
+            if (
+                $query->get('post_type') === 'words'
+                && $query->get('fields') === 'ids'
+                && (int) $query->get('posts_per_page') === 120
+                && (bool) $query->get('no_found_rows')
+            ) {
+                $candidate_queries++;
+            }
+        };
+        add_action('pre_get_posts', $query_watcher);
+
+        try {
+            $cached = ll_tools_wordset_page_get_recorder_queue_cached_overview(
+                $wordset_id,
+                $recorder_id,
+                $fixture['categories']
+            );
+            $this->assertTrue((bool) $cached['complete']);
+            $this->assertSame(5, count((array) $cached['resolved_slugs']));
+            $this->assertSame([], (array) $cached['pending_slugs']);
+            $this->assertCount(5, (array) $cached['groups']);
+            $this->assertSame(0, $candidate_queries);
+
+            $changed_category = $fixture['categories'][2];
+            $this->assertContains(
+                (int) $changed_category['id'],
+                ll_tools_bump_category_cache_versions_only([(int) $changed_category['id']])
+            );
+            $partially_cached = ll_tools_wordset_page_get_recorder_queue_cached_overview(
+                $wordset_id,
+                $recorder_id,
+                $fixture['categories']
+            );
+
+            $this->assertFalse((bool) $partially_cached['complete']);
+            $this->assertSame([(string) $changed_category['slug']], (array) $partially_cached['pending_slugs']);
+            $this->assertCount(4, (array) $partially_cached['groups']);
+            $this->assertSame(0, $candidate_queries);
+        } finally {
+            remove_action('pre_get_posts', $query_watcher);
+        }
+    }
+
+    public function test_label_edits_and_catalog_reordering_reuse_other_completed_categories(): void
+    {
+        $this->ensureRecordingType('Isolation', 'isolation');
+        $fixture = $this->createWordsetWithCategories(4);
+        $wordset = (int) $fixture['wordset_id'];
+        $recorder = self::factory()->user->create(['role' => 'administrator']);
+        $catalog = $fixture['categories'];
+        $before = ll_tools_wordset_page_build_recorder_queue_summary_manifest_scope($wordset, $recorder, $catalog);
+        $status = $states = [];
+        ll_tools_wordset_page_build_recorder_queue_summary_groups($catalog, $wordset, $recorder, '', '', 4, $status, $states);
+        $this->assertSame(4, $status['fresh']);
+
+        $changed = $catalog[0];
+        $this->assertIsArray(wp_update_term($changed['id'], 'word-category', ['name' => 'Updated category label']));
+        $catalog[0]['name'] = 'Updated category label';
+        $catalog = array_reverse($catalog);
+        $after = ll_tools_wordset_page_get_recorder_queue_cached_overview($wordset, $recorder, $catalog);
+        $this->assertNotSame($before['generation'], $after['generation']);
+        $this->assertSame([$changed['slug']], $after['pending_slugs']);
+        $this->assertSame(array_slice(array_column($catalog, 'slug'), 0, 3), $after['resolved_slugs']);
+        $this->assertSame(0, $after['status']['refreshed']);
+
+        $args = [$wordset, $recorder, '', ''];
+        ll_tools_wordset_page_track_active_recorder_overview(...$args);
+        ll_tools_wordset_page_track_active_recorder_overview(...$args);
+        $hook = 'll_tools_check_active_recorder_overview';
+        $this->assertNotFalse(wp_next_scheduled($hook, $args));
+        $this->assertSame(5 * MINUTE_IN_SECONDS, ll_tools_wordset_page_check_active_recorder_overview($args));
+        $current = ll_tools_wordset_page_get_recorder_queue_summary_categories($wordset, $recorder);
+        $scope = ll_tools_wordset_page_build_recorder_queue_summary_manifest_scope($wordset, $recorder, $current);
+        $warm = array_merge($args, [$scope['generation'], 0, [$changed['slug']]]);
+        $this->assertNotFalse(wp_next_scheduled('ll_tools_wordset_page_warm_recorder_queue_summaries', $warm));
+        do_action('ll_tools_wordset_page_warm_recorder_queue_summaries', ...$warm);
+        $this->assertTrue(ll_tools_wordset_page_get_recorder_queue_cached_overview($wordset, $recorder, $current)['complete']);
+        delete_transient(ll_tools_wordset_page_build_cache_key('active_recorder_overview', $args));
+        $this->assertSame(0, ll_tools_wordset_page_check_active_recorder_overview($args));
+    }
+
+    public function test_targeted_warmup_rebuilds_only_the_changed_category(): void
+    {
+        $this->ensureRecordingType('Isolation', 'isolation');
+        $fixture = $this->createWordsetWithCategories(4);
+        $wordset_id = (int) $fixture['wordset_id'];
+        $recorder_id = self::factory()->user->create(['role' => 'audio_recorder']);
+
+        $warm_status = [];
+        $warm_states = [];
+        ll_tools_wordset_page_build_recorder_queue_summary_groups(
+            $fixture['categories'],
+            $wordset_id,
+            $recorder_id,
+            '',
+            '',
+            count($fixture['categories']),
+            $warm_status,
+            $warm_states
+        );
+        $changed_category = $fixture['categories'][1];
+        $this->assertContains(
+            (int) $changed_category['id'],
+            ll_tools_bump_category_cache_versions_only([(int) $changed_category['id']])
+        );
+
+        $candidate_queries = 0;
+        $query_watcher = static function (WP_Query $query) use (&$candidate_queries): void {
+            if (
+                $query->get('post_type') === 'words'
+                && $query->get('fields') === 'ids'
+                && (int) $query->get('posts_per_page') === 120
+                && (bool) $query->get('no_found_rows')
+            ) {
+                $candidate_queries++;
+            }
+        };
+        add_action('pre_get_posts', $query_watcher);
+
+        $hook = 'll_tools_wordset_page_warm_recorder_queue_summaries';
+        $event_args = [
+            $wordset_id,
+            $recorder_id,
+            '',
+            '',
+            '',
+            0,
+            [(string) $changed_category['slug']],
+        ];
+        try {
+            $this->assertTrue(ll_tools_wordset_page_schedule_recorder_queue_summary_warmup(
+                $wordset_id,
+                $recorder_id,
+                '',
+                '',
+                '',
+                0,
+                [(string) $changed_category['slug']]
+            ));
+            $this->assertNotFalse(wp_next_scheduled($hook, $event_args));
+
+            ll_tools_wordset_page_run_recorder_queue_summary_warmup(...$event_args);
+
+            $cached = ll_tools_wordset_page_get_recorder_queue_cached_overview(
+                $wordset_id,
+                $recorder_id,
+                $fixture['categories']
+            );
+            $this->assertTrue((bool) $cached['complete']);
+            $this->assertSame([], (array) $cached['pending_slugs']);
+            $this->assertCount(4, (array) $cached['groups']);
+            $this->assertSame(1, $candidate_queries);
+        } finally {
+            remove_action('pre_get_posts', $query_watcher);
+            wp_clear_scheduled_hook($hook, $event_args);
+        }
+    }
+
+    public function test_recorder_config_save_schedules_a_bounded_full_summary_prewarm(): void
+    {
+        $this->ensureRecordingType('Isolation', 'isolation');
+        $fixture = $this->createWordsetWithCategories(3);
+        $wordset_id = (int) $fixture['wordset_id'];
+        $wordset_term = get_term($wordset_id, 'wordset');
+        $this->assertInstanceOf(WP_Term::class, $wordset_term);
+        $recorder_id = self::factory()->user->create(['role' => 'audio_recorder']);
+        $hook = 'll_tools_wordset_page_warm_recorder_queue_summaries';
+
+        try {
+            ll_set_user_recording_config($recorder_id, [
+                'wordset' => (string) $wordset_term->slug,
+                'include_recording_types' => 'isolation',
+            ]);
+
+            $catalog_complete = true;
+            $categories = ll_tools_wordset_page_get_recorder_queue_summary_categories(
+                $wordset_id,
+                $recorder_id,
+                $catalog_complete
+            );
+            $this->assertTrue($catalog_complete);
+            $scope = ll_tools_wordset_page_build_recorder_queue_summary_manifest_scope(
+                $wordset_id,
+                $recorder_id,
+                $categories,
+                'isolation',
+                ''
+            );
+            $event_args = [
+                $wordset_id,
+                $recorder_id,
+                'isolation',
+                '',
+                (string) ($scope['generation'] ?? ''),
+                0,
+                [],
+            ];
+
+            $this->assertNotEmpty($event_args[4]);
+            $this->assertNotFalse(wp_next_scheduled($hook, $event_args));
+        } finally {
+            if (isset($event_args) && is_array($event_args)) {
+                wp_clear_scheduled_hook($hook, $event_args);
+            }
+        }
+    }
+
+    public function test_cache_schema_upgrade_prewarms_existing_recorder_configurations(): void
+    {
+        ll_tools_register_or_refresh_audio_recorder_role();
+        $fixture = $this->createWordsetWithCategories(2);
+        $wordset_id = (int) $fixture['wordset_id'];
+        $wordset_term = get_term($wordset_id, 'wordset');
+        $this->assertInstanceOf(WP_Term::class, $wordset_term);
+
+        $recorder_id = self::factory()->user->create([
+            'role' => 'audio_recorder',
+            'display_name' => 'Upgrade Prewarm Recorder',
+        ]);
+        update_user_meta($recorder_id, 'll_recording_config', [
+            'wordset' => (string) $wordset_term->slug,
+        ]);
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+
+        $option_name = 'll_tools_recorder_queue_summary_prewarm_schema';
+        $state_option_name = 'll_tools_recorder_queue_summary_prewarm_state';
+        $missing_option = '__ll_tools_missing_option__';
+        $original_schema = get_option($option_name, $missing_option);
+        $original_state = get_option($state_option_name, $missing_option);
+        delete_option($option_name);
+        delete_option($state_option_name);
+        $upgrade_hook = 'll_tools_wordset_page_prewarm_recorder_queue_summary_users';
+        $upgrade_args = [0];
+        $summary_hook = 'll_tools_wordset_page_warm_recorder_queue_summaries';
+
+        try {
+            $this->assertNotFalse(has_action(
+                'admin_init',
+                'll_tools_wordset_page_schedule_recorder_queue_summary_upgrade_prewarm'
+            ));
+            ll_tools_wordset_page_schedule_recorder_queue_summary_upgrade_prewarm();
+            $this->assertNotFalse(wp_next_scheduled($upgrade_hook, $upgrade_args));
+
+            ll_tools_wordset_page_run_recorder_queue_summary_upgrade_prewarm(0);
+
+            $this->assertSame('7', (string) get_option($option_name));
+            $upgrade_state = ll_tools_wordset_page_read_recorder_queue_summary_upgrade_state();
+            $this->assertSame('completed', (string) $upgrade_state['state']['status']);
+            $this->assertSame($recorder_id, (int) $upgrade_state['state']['last_user_id']);
+            $this->assertSame('', (string) $upgrade_state['state']['owner']);
+            $categories = ll_tools_wordset_page_get_recorder_queue_summary_categories(
+                $wordset_id,
+                $recorder_id,
+                $catalog_complete
+            );
+            $scope = ll_tools_wordset_page_build_recorder_queue_summary_manifest_scope(
+                $wordset_id,
+                $recorder_id,
+                $categories,
+                '',
+                ''
+            );
+            $summary_args = [$wordset_id, $recorder_id, '', '', (string) ($scope['generation'] ?? ''), 0, []];
+            $this->assertTrue($catalog_complete);
+            $this->assertNotEmpty($summary_args[4]);
+            $this->assertNotFalse(wp_next_scheduled($summary_hook, $summary_args));
+        } finally {
+            wp_clear_scheduled_hook($upgrade_hook);
+            if (isset($summary_args) && is_array($summary_args)) {
+                wp_clear_scheduled_hook($summary_hook, $summary_args);
+            }
+            if ($original_schema === $missing_option) {
+                delete_option($option_name);
+            } else {
+                update_option($option_name, $original_schema, false);
+            }
+            if ($original_state === $missing_option) {
+                delete_option($state_option_name);
+            } else {
+                update_option($state_option_name, $original_state, false);
+            }
+        }
+    }
+
+    public function test_recorder_summary_warmup_retry_plan_backs_off_then_pauses(): void
+    {
+        $this->assertSame(['attempts' => 1, 'delay' => 15],
+            ll_tools_wordset_page_recorder_queue_warmup_retry_plan(1));
+        $this->assertSame(['attempts' => 2, 'delay' => 30],
+            ll_tools_wordset_page_recorder_queue_warmup_retry_plan(2));
+        $this->assertSame(['attempts' => 3, 'delay' => 60],
+            ll_tools_wordset_page_recorder_queue_warmup_retry_plan(3));
+        $this->assertSame(['attempts' => 0, 'delay' => 15 * MINUTE_IN_SECONDS],
+            ll_tools_wordset_page_recorder_queue_warmup_retry_plan(4));
+    }
+
+    public function test_failed_summary_cron_insert_persists_and_rearms_a_bounded_intent(): void
+    {
+        $fixture = $this->createWordsetWithCategories(1);
+        $wordset_id = (int) $fixture['wordset_id'];
+        $recorder_id = self::factory()->user->create(['role' => 'audio_recorder']);
+        $hook = 'll_tools_wordset_page_warm_recorder_queue_summaries';
+        $event_args = [$wordset_id, $recorder_id, '', '', '', 0, []];
+        $pending_option = ll_tools_wordset_page_recorder_queue_warmup_pending_option($event_args);
+        $fail_schedule = static function ($pre, $event) use ($hook) {
+            if (is_object($event) && (string) ($event->hook ?? '') === $hook) {
+                return false;
+            }
+            return $pre;
+        };
+        add_filter('pre_schedule_event', $fail_schedule, 10, 2);
+
+        try {
+            $this->assertFalse(ll_tools_wordset_page_schedule_recorder_queue_summary_warmup(
+                $wordset_id,
+                $recorder_id
+            ));
+            $this->assertFalse(wp_next_scheduled($hook, $event_args));
+            $intent = get_option($pending_option, []);
+            $this->assertIsArray($intent);
+            $this->assertSame($event_args, array_values((array) ($intent['args'] ?? [])));
+            $this->assertSame(1, (int) ($intent['attempts'] ?? 0));
+            $this->assertGreaterThan(time(), (int) ($intent['next_attempt_at'] ?? 0));
+
+            remove_filter('pre_schedule_event', $fail_schedule, 10);
+            $intent['next_attempt_at'] = 0;
+            update_option($pending_option, $intent, false);
+            wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+
+            ll_tools_wordset_page_rearm_recorder_queue_warmup_pending_intents();
+
+            $this->assertNotFalse(wp_next_scheduled($hook, $event_args));
+            $this->assertFalse(get_option($pending_option, false));
+        } finally {
+            remove_filter('pre_schedule_event', $fail_schedule, 10);
+            wp_clear_scheduled_hook($hook, $event_args);
+            delete_option($pending_option);
+        }
+    }
+
+    public function test_upgrade_prewarm_cursor_uses_an_exact_owner_lease(): void
+    {
+        $state_option_name = 'll_tools_recorder_queue_summary_prewarm_state';
+        $missing_option = '__ll_tools_missing_option__';
+        $original_state = get_option($state_option_name, $missing_option);
+        delete_option($state_option_name);
+
+        try {
+            $first = ll_tools_wordset_page_acquire_recorder_queue_summary_upgrade_state();
+            $this->assertIsArray($first);
+            $this->assertNotEmpty($first['owner_token']);
+            $this->assertTrue(ll_tools_wordset_page_recorder_queue_summary_upgrade_owner_is_current(
+                (string) $first['owner_token']
+            ));
+            $this->assertFalse(ll_tools_wordset_page_recorder_queue_summary_upgrade_owner_is_current(
+                'not-the-owner'
+            ));
+            $this->assertNull(ll_tools_wordset_page_acquire_recorder_queue_summary_upgrade_state());
+            $this->assertFalse(ll_tools_wordset_page_checkpoint_recorder_queue_summary_upgrade_state(
+                'not-the-owner',
+                ['last_user_id' => 99]
+            ));
+            $this->assertTrue(ll_tools_wordset_page_checkpoint_recorder_queue_summary_upgrade_state(
+                (string) $first['owner_token'],
+                ['last_user_id' => 4, 'status' => 'pending']
+            ));
+
+            $checkpoint = ll_tools_wordset_page_read_recorder_queue_summary_upgrade_state();
+            $this->assertSame(4, (int) $checkpoint['state']['last_user_id']);
+            $this->assertSame('', (string) $checkpoint['state']['owner']);
+            $this->assertFalse(ll_tools_wordset_page_recorder_queue_summary_upgrade_owner_is_current(
+                (string) $first['owner_token']
+            ));
+
+            $second = ll_tools_wordset_page_acquire_recorder_queue_summary_upgrade_state();
+            $this->assertIsArray($second);
+            $this->assertNotSame((string) $first['owner_token'], (string) $second['owner_token']);
+            $this->assertTrue(ll_tools_wordset_page_checkpoint_recorder_queue_summary_upgrade_state(
+                (string) $second['owner_token'],
+                ['last_user_id' => 5, 'status' => 'pending']
+            ));
+
+            $expired = ll_tools_wordset_page_normalize_recorder_queue_summary_upgrade_state([
+                'last_user_id' => 5,
+                'status' => 'pending',
+                'owner' => 'boundary-owner',
+                'owner_expires' => time(),
+            ]);
+            update_option($state_option_name, $expired, false);
+            $this->assertFalse(ll_tools_wordset_page_recorder_queue_summary_upgrade_owner_is_current(
+                'boundary-owner'
+            ));
+            $replacement = ll_tools_wordset_page_acquire_recorder_queue_summary_upgrade_state();
+            $this->assertIsArray($replacement);
+            $this->assertNotSame('boundary-owner', (string) ($replacement['owner_token'] ?? ''));
+        } finally {
+            if ($original_state === $missing_option) {
+                delete_option($state_option_name);
+            } else {
+                update_option($state_option_name, $original_state, false);
+            }
+        }
+    }
+
+    public function test_completed_upgrade_checkpoint_repairs_a_missing_schema_marker(): void
+    {
+        $schema_option_name = 'll_tools_recorder_queue_summary_prewarm_schema';
+        $state_option_name = 'll_tools_recorder_queue_summary_prewarm_state';
+        $missing_option = '__ll_tools_missing_option__';
+        $original_schema = get_option($schema_option_name, $missing_option);
+        $original_state = get_option($state_option_name, $missing_option);
+        delete_option($schema_option_name);
+        update_option(
+            $state_option_name,
+            ll_tools_wordset_page_normalize_recorder_queue_summary_upgrade_state([
+                'last_user_id' => 41,
+                'status' => 'completed',
+                'owner' => '',
+                'owner_expires' => 0,
+            ]),
+            false
+        );
+
+        try {
+            ll_tools_wordset_page_run_recorder_queue_summary_upgrade_prewarm(0);
+
+            $this->assertSame('7', (string) get_option($schema_option_name, ''));
+            $snapshot = ll_tools_wordset_page_read_recorder_queue_summary_upgrade_state();
+            $this->assertSame('completed', (string) $snapshot['state']['status']);
+            $this->assertSame(41, (int) $snapshot['state']['last_user_id']);
+            $this->assertSame('', (string) $snapshot['state']['owner']);
+        } finally {
+            if ($original_schema === $missing_option) {
+                delete_option($schema_option_name);
+            } else {
+                update_option($schema_option_name, $original_schema, false);
+            }
+            if ($original_state === $missing_option) {
+                delete_option($state_option_name);
+            } else {
+                update_option($state_option_name, $original_state, false);
+            }
+        }
+    }
+
+    public function test_stale_upgrade_owner_cannot_publish_the_completion_marker(): void
+    {
+        $schema_option_name = 'll_tools_recorder_queue_summary_prewarm_schema';
+        $state_option_name = 'll_tools_recorder_queue_summary_prewarm_state';
+        $missing_option = '__ll_tools_missing_option__';
+        $original_schema = get_option($schema_option_name, $missing_option);
+        $original_state = get_option($state_option_name, $missing_option);
+        delete_option($schema_option_name);
+        delete_option($state_option_name);
+        $upgrade_hook = 'll_tools_wordset_page_prewarm_recorder_queue_summary_users';
+        $lease_stolen = false;
+        $steal_lease = null;
+        $steal_lease = static function (string $query) use (
+            &$lease_stolen,
+            &$steal_lease,
+            $state_option_name
+        ): string {
+            if (
+                !$lease_stolen
+                && strpos($query, 'SELECT DISTINCT u.ID') !== false
+                && strpos($query, 'ORDER BY u.ID ASC') !== false
+            ) {
+                remove_filter('query', $steal_lease, 10);
+                $snapshot = ll_tools_wordset_page_read_recorder_queue_summary_upgrade_state();
+                $replacement = $snapshot['state'];
+                $replacement['owner'] = 'replacement-owner';
+                $replacement['owner_expires'] = time() + MINUTE_IN_SECONDS;
+                update_option($state_option_name, $replacement, false);
+                $lease_stolen = true;
+            }
+            return $query;
+        };
+        add_filter('query', $steal_lease, 10, 1);
+
+        try {
+            ll_tools_wordset_page_run_recorder_queue_summary_upgrade_prewarm(0);
+
+            $this->assertTrue($lease_stolen);
+            $this->assertNotSame('7', (string) get_option($schema_option_name, ''));
+            $snapshot = ll_tools_wordset_page_read_recorder_queue_summary_upgrade_state();
+            $this->assertSame('replacement-owner', (string) $snapshot['state']['owner']);
+            $this->assertSame('pending', (string) $snapshot['state']['status']);
+            $this->assertNotFalse(wp_next_scheduled($upgrade_hook, [0]));
+        } finally {
+            remove_filter('query', $steal_lease, 10);
+            wp_clear_scheduled_hook($upgrade_hook);
+            if ($original_schema === $missing_option) {
+                delete_option($schema_option_name);
+            } else {
+                update_option($schema_option_name, $original_schema, false);
+            }
+            if ($original_state === $missing_option) {
+                delete_option($state_option_name);
+            } else {
+                update_option($state_option_name, $original_state, false);
+            }
+        }
+    }
+
+    public function test_upgrade_prewarm_does_not_advance_or_complete_when_child_schedule_fails(): void
+    {
+        ll_tools_register_or_refresh_audio_recorder_role();
+        $fixture = $this->createWordsetWithCategories(2);
+        $wordset_term = get_term((int) $fixture['wordset_id'], 'wordset');
+        $this->assertInstanceOf(WP_Term::class, $wordset_term);
+        $recorder_id = self::factory()->user->create(['role' => 'audio_recorder']);
+        update_user_meta($recorder_id, 'll_recording_config', [
+            'wordset' => (string) $wordset_term->slug,
+        ]);
+
+        $schema_option_name = 'll_tools_recorder_queue_summary_prewarm_schema';
+        $state_option_name = 'll_tools_recorder_queue_summary_prewarm_state';
+        $missing_option = '__ll_tools_missing_option__';
+        $original_schema = get_option($schema_option_name, $missing_option);
+        $original_state = get_option($state_option_name, $missing_option);
+        delete_option($schema_option_name);
+        delete_option($state_option_name);
+        $upgrade_hook = 'll_tools_wordset_page_prewarm_recorder_queue_summary_users';
+        $summary_hook = 'll_tools_wordset_page_warm_recorder_queue_summaries';
+        $catalog_complete = true;
+        $categories = ll_tools_wordset_page_get_recorder_queue_summary_categories(
+            (int) $fixture['wordset_id'],
+            $recorder_id,
+            $catalog_complete
+        );
+        $scope = ll_tools_wordset_page_build_recorder_queue_summary_manifest_scope(
+            (int) $fixture['wordset_id'],
+            $recorder_id,
+            $categories,
+            '',
+            ''
+        );
+        $summary_args = [
+            (int) $fixture['wordset_id'],
+            $recorder_id,
+            '',
+            '',
+            (string) ($scope['generation'] ?? ''),
+            0,
+            [],
+        ];
+        $pending_option = ll_tools_wordset_page_recorder_queue_warmup_pending_option($summary_args);
+        $fail_summary_schedule = static function ($pre, $event) use ($summary_hook) {
+            if (is_object($event) && (string) ($event->hook ?? '') === $summary_hook) {
+                return false;
+            }
+            return $pre;
+        };
+        add_filter('pre_schedule_event', $fail_summary_schedule, 10, 2);
+
+        try {
+            ll_tools_wordset_page_run_recorder_queue_summary_upgrade_prewarm(0);
+
+            $this->assertNotSame('7', (string) get_option($schema_option_name, ''));
+            $state = ll_tools_wordset_page_read_recorder_queue_summary_upgrade_state();
+            $this->assertSame(0, (int) $state['state']['last_user_id']);
+            $this->assertSame(1, (int) $state['state']['no_progress_attempts']);
+            $this->assertSame('schedule_failed', (string) $state['state']['last_error']);
+            $this->assertSame('pending', (string) $state['state']['status']);
+            $this->assertSame('', (string) $state['state']['owner']);
+            $this->assertNotFalse(wp_next_scheduled($upgrade_hook, [0]));
+            $this->assertFalse(wp_next_scheduled($summary_hook));
+            $this->assertTrue($catalog_complete);
+            $this->assertNotEmpty($summary_args[4]);
+            $this->assertIsArray(get_option($pending_option, null));
+        } finally {
+            remove_filter('pre_schedule_event', $fail_summary_schedule, 10);
+            wp_clear_scheduled_hook($upgrade_hook);
+            wp_clear_scheduled_hook($summary_hook);
+            delete_option($pending_option);
+            if ($original_schema === $missing_option) {
+                delete_option($schema_option_name);
+            } else {
+                update_option($schema_option_name, $original_schema, false);
+            }
+            if ($original_state === $missing_option) {
+                delete_option($state_option_name);
+            } else {
+                update_option($state_option_name, $original_state, false);
+            }
+        }
+    }
+
+    public function test_upgrade_prewarm_does_not_advance_past_an_incomplete_child_scope(): void
+    {
+        ll_tools_register_or_refresh_audio_recorder_role();
+        $fixture = $this->createWordsetWithCategories(2);
+        $wordset_term = get_term((int) $fixture['wordset_id'], 'wordset');
+        $this->assertInstanceOf(WP_Term::class, $wordset_term);
+        $recorder_id = self::factory()->user->create(['role' => 'audio_recorder']);
+        update_user_meta($recorder_id, 'll_recording_config', [
+            'wordset' => (string) $wordset_term->slug,
+        ]);
+
+        $schema_option_name = 'll_tools_recorder_queue_summary_prewarm_schema';
+        $state_option_name = 'll_tools_recorder_queue_summary_prewarm_state';
+        $missing_option = '__ll_tools_missing_option__';
+        $original_schema = get_option($schema_option_name, $missing_option);
+        $original_state = get_option($state_option_name, $missing_option);
+        delete_option($schema_option_name);
+        delete_option($state_option_name);
+        $upgrade_hook = 'll_tools_wordset_page_prewarm_recorder_queue_summary_users';
+        $injected = false;
+        $term_failure = static function ($terms, array $taxonomies) use (&$injected) {
+            if (!$injected && in_array('word-category', $taxonomies, true)) {
+                $injected = true;
+                return new WP_Error('ll_tools_test_incomplete_upgrade_recorder_catalog');
+            }
+            return $terms;
+        };
+        add_filter('get_terms', $term_failure, 10, 2);
+
+        try {
+            ll_tools_wordset_page_run_recorder_queue_summary_upgrade_prewarm(0);
+
+            $this->assertTrue($injected);
+            $this->assertNotSame('7', (string) get_option($schema_option_name, ''));
+            $state = ll_tools_wordset_page_read_recorder_queue_summary_upgrade_state();
+            $this->assertSame(0, (int) $state['state']['last_user_id']);
+            $this->assertSame(1, (int) $state['state']['no_progress_attempts']);
+            $this->assertSame('incomplete', (string) $state['state']['last_error']);
+            $this->assertSame('pending', (string) $state['state']['status']);
+            $this->assertSame('', (string) $state['state']['owner']);
+            $this->assertNotFalse(wp_next_scheduled($upgrade_hook, [0]));
+        } finally {
+            remove_filter('get_terms', $term_failure, 10);
+            wp_clear_scheduled_hook($upgrade_hook);
+            if ($original_schema === $missing_option) {
+                delete_option($schema_option_name);
+            } else {
+                update_option($schema_option_name, $original_schema, false);
+            }
+            if ($original_state === $missing_option) {
+                delete_option($state_option_name);
+            } else {
+                update_option($state_option_name, $original_state, false);
+            }
+        }
+    }
+
+    public function test_upgrade_prewarm_keyset_does_not_skip_after_an_earlier_user_is_deleted(): void
+    {
+        ll_tools_register_or_refresh_audio_recorder_role();
+        $recorder_ids = [];
+        for ($index = 0; $index < 21; $index++) {
+            $recorder_ids[] = self::factory()->user->create(['role' => 'audio_recorder']);
+        }
+        sort($recorder_ids, SORT_NUMERIC);
+
+        $schema_option_name = 'll_tools_recorder_queue_summary_prewarm_schema';
+        $state_option_name = 'll_tools_recorder_queue_summary_prewarm_state';
+        $missing_option = '__ll_tools_missing_option__';
+        $original_schema = get_option($schema_option_name, $missing_option);
+        $original_state = get_option($state_option_name, $missing_option);
+        delete_option($schema_option_name);
+        delete_option($state_option_name);
+        $upgrade_hook = 'll_tools_wordset_page_prewarm_recorder_queue_summary_users';
+
+        try {
+            ll_tools_wordset_page_run_recorder_queue_summary_upgrade_prewarm(0);
+
+            $first_state = ll_tools_wordset_page_read_recorder_queue_summary_upgrade_state();
+            $this->assertNotSame('7', (string) get_option($schema_option_name, ''));
+            $this->assertSame((int) $recorder_ids[19], (int) $first_state['state']['last_user_id']);
+
+            wp_delete_user((int) $recorder_ids[0]);
+            ll_tools_wordset_page_run_recorder_queue_summary_upgrade_prewarm(0);
+
+            $final_state = ll_tools_wordset_page_read_recorder_queue_summary_upgrade_state();
+            $this->assertSame('7', (string) get_option($schema_option_name, ''));
+            $this->assertSame((int) $recorder_ids[20], (int) $final_state['state']['last_user_id']);
+            $this->assertSame('completed', (string) $final_state['state']['status']);
+        } finally {
+            wp_clear_scheduled_hook($upgrade_hook);
+            if ($original_schema === $missing_option) {
+                delete_option($schema_option_name);
+            } else {
+                update_option($schema_option_name, $original_schema, false);
+            }
+            if ($original_state === $missing_option) {
+                delete_option($state_option_name);
+            } else {
+                update_option($state_option_name, $original_state, false);
+            }
+        }
+    }
+
+    public function test_audio_change_schedules_only_its_recorder_category_summary_refresh(): void
+    {
+        $fixture = $this->createWordsetWithCategories(3);
+        $wordset_id = (int) $fixture['wordset_id'];
+        $wordset_term = get_term($wordset_id, 'wordset');
+        $this->assertInstanceOf(WP_Term::class, $wordset_term);
+        $category = $fixture['categories'][1];
+        $recorder_id = self::factory()->user->create(['role' => 'audio_recorder']);
+        update_user_meta($recorder_id, 'll_recording_config', [
+            'wordset' => (string) $wordset_term->slug,
+        ]);
+
+        $word_id = self::factory()->post->create([
+            'post_type' => 'words',
+            'post_status' => 'publish',
+            'post_title' => 'Changed recorder summary word',
+        ]);
+        wp_set_object_terms($word_id, [$wordset_id], 'wordset', false);
+        wp_set_object_terms($word_id, [(int) $category['id']], 'word-category', false);
+        $audio_id = self::factory()->post->create([
+            'post_type' => 'word_audio',
+            'post_status' => 'publish',
+            'post_parent' => $word_id,
+            'post_author' => $recorder_id,
+        ]);
+
+        $hook = 'll_tools_wordset_page_warm_recorder_queue_summaries';
+        $event_args = [
+            $wordset_id,
+            $recorder_id,
+            '',
+            '',
+            '',
+            0,
+            [(string) $category['slug']],
+        ];
+        try {
+            do_action(
+                'll_tools_word_audio_parent_category_cache_bumped',
+                [(int) $category['id']],
+                $audio_id,
+                $word_id
+            );
+
+            $this->assertNotFalse(wp_next_scheduled($hook, $event_args));
+            $this->assertFalse(wp_next_scheduled($hook, [
+                $wordset_id,
+                $recorder_id,
+                '',
+                '',
+                '',
+                0,
+                [],
+            ]));
+        } finally {
+            wp_clear_scheduled_hook($hook, $event_args);
+        }
+    }
+
     public function test_manifest_merge_compacts_card_data_and_preserves_the_newer_source_fence(): void
     {
         $generation = md5('recorder-manifest-' . wp_generate_uuid4());
@@ -379,6 +1153,42 @@ final class WordsetRecorderQueueOverviewResourceTest extends LL_Tools_TestCase
             $this->assertStringContainsString('Preview label', $card);
         } finally {
             ll_tools_wordset_page_delete_durable_cached_payload($cache_key);
+        }
+    }
+
+    public function test_manifest_survives_precision_changes_between_worker_processes(): void
+    {
+        $generation = md5('precision-' . wp_generate_uuid4());
+        $key = ll_tools_wordset_page_get_recorder_queue_summary_manifest_cache_key($generation);
+        $original_precision = ini_get('serialize_precision');
+        try {
+            foreach ([100, -1] as $index => $precision) {
+                ini_set('serialize_precision', (string) $precision);
+                $slug = 'precision-category-' . $index;
+                $this->assertTrue(ll_tools_wordset_page_merge_recorder_queue_summary_manifest_entries(
+                    $key,
+                    $generation,
+                    [$slug => [
+                        'source_signature' => 'current-source',
+                        'complete' => true,
+                        'group' => null,
+                        'observed_at' => 1791800000.123456,
+                    ]],
+                    HOUR_IN_SECONDS
+                ));
+                // Emulate another request: discard both in-process caches and
+                // read the durable value under the other worker's precision.
+                $cache =& ll_tools_wordset_page_recorder_queue_summary_manifest_request_cache();
+                unset($cache[$key]);
+                wp_cache_delete($key, 'll_tools');
+                ini_set('serialize_precision', $precision === 100 ? '-1' : '100');
+                $manifest = ll_tools_wordset_page_get_recorder_queue_summary_manifest_payload($key, $generation);
+                $this->assertCount($index + 1, $manifest['entries']);
+                $this->assertSame('1791800000.123456', $manifest['entries'][$slug]['observed_at']);
+            }
+        } finally {
+            ini_set('serialize_precision', (string) $original_precision);
+            ll_tools_wordset_page_delete_durable_cached_payload($key);
         }
     }
 
@@ -653,6 +1463,30 @@ final class WordsetRecorderQueueOverviewResourceTest extends LL_Tools_TestCase
         $this->assertStringNotContainsString('5+ words', (string) $card['html']);
         $this->assertStringNotContainsString('href=', (string) $card['html']);
         $this->assertStringNotContainsString('aria-pressed', (string) $card['html']);
+
+        $overview_url = add_query_arg('ll_record_wordset', (string) $wordset_term->slug, home_url('/ses-kaydedici/'));
+        $link_batch = ll_tools_wordset_page_build_recorder_queue_summary_batch(
+            $wordset_id,
+            $wordset_term,
+            $admin_id,
+            [(string) $category['slug']],
+            '',
+            [
+                'card_interaction' => 'link',
+                'category_url_base' => $overview_url,
+                'category_url_query_arg' => 'll_record_category',
+                'category_card_class' => 'll-recorder-category-card',
+            ]
+        );
+        $this->assertCount(1, $link_batch['cards']);
+        $link_html = (string) $link_batch['cards'][0]['html'];
+        $this->assertMatchesRegularExpression('/^<a\s/i', trim($link_html));
+        $this->assertStringContainsString(
+            'href="' . esc_url(add_query_arg('ll_record_category', (string) $category['slug'], $overview_url)) . '"',
+            $link_html
+        );
+        $this->assertStringContainsString('ll-recorder-category-card', $link_html);
+        $this->assertStringNotContainsString('<button', $link_html);
 
         $placeholder = ll_tools_wordset_page_render_recorder_queue_category_placeholder($category);
         $this->assertStringContainsString((string) $category['name'], $placeholder);
@@ -1045,6 +1879,8 @@ final class WordsetRecorderQueueOverviewResourceTest extends LL_Tools_TestCase
             );
 
             update_option('ll_tools_wc_cache_epoch', 102, false);
+            $this->assertSame($signature_a, ll_tools_wordset_page_get_recorder_queue_summary_source_signature(0, $wordset_id, $category_a));
+            ll_tools_wordset_page_bump_recorder_category_eligibility_epoch();
             $eligibility_signature_a = ll_tools_wordset_page_get_recorder_queue_summary_source_signature(0, $wordset_id, $category_a);
             $eligibility_signature_b = ll_tools_wordset_page_get_recorder_queue_summary_source_signature(0, $wordset_id, $category_b);
             $eligibility_other_signature = ll_tools_wordset_page_get_recorder_queue_summary_source_signature(0, $other_wordset_id, $other_category);
@@ -1100,6 +1936,30 @@ final class WordsetRecorderQueueOverviewResourceTest extends LL_Tools_TestCase
                 }
             }
         }
+    }
+
+    public function test_remaining_recordings_count_each_missing_type_once_across_categories(): void
+    {
+        $uid = self::factory()->user->create(['role' => 'administrator']);
+        wp_set_current_user($uid);
+        $this->ensureRecordingType('Isolation', 'isolation');
+        $this->ensureRecordingType('Question', 'question');
+        $fixture = $this->createWordsetWithCategories(2);
+        $wordset = $fixture['wordset_id'];
+        $categories = $fixture['categories'];
+        $ids = array_column($categories, 'id');
+        update_term_meta($ids[0], 'll_desired_recording_types', ['isolation', 'question']);
+        $words = get_objects_in_term($ids[0], 'word-category');
+        $this->assertCount(1, $words);
+        wp_set_post_terms((int) $words[0], $ids, 'word-category');
+        $before = ll_tools_wordset_page_get_recorder_queue_cached_overview($wordset, $uid, $categories);
+        $this->assertNull($before['recording_total']);
+        $status = $states = [];
+        ll_tools_wordset_page_build_recorder_queue_summary_groups($categories, $wordset, $uid, '', '', 2, $status, $states);
+        $overview = ll_tools_wordset_page_get_recorder_queue_cached_overview($wordset, $uid, $categories);
+        // Shared word needs isolation and question. The second word needs isolation.
+        $this->assertTrue($overview['complete']);
+        $this->assertSame(3, $overview['recording_total']);
     }
 
     public function test_summary_exact_count_combines_canonical_legacy_and_prompt_sources(): void
@@ -1169,6 +2029,7 @@ final class WordsetRecorderQueueOverviewResourceTest extends LL_Tools_TestCase
         }
 
         $this->assertTrue((bool) $summary['complete']);
+        $this->assertCount(3, $summary['group']['recording_tasks']);
         $this->assertSame(1, (int) $summary['scan_state']['canonical_total']);
         $this->assertSame(1, (int) $summary['scan_state']['legacy_total']);
         $this->assertSame(1, (int) $summary['scan_state']['prompt_total']);
@@ -1682,7 +2543,118 @@ final class WordsetRecorderQueueOverviewResourceTest extends LL_Tools_TestCase
         }
     }
 
-    public function test_word_eligibility_failure_does_not_advance_candidate_or_summary_cursors_past_the_failed_row(): void
+    public function test_prepared_category_word_eligibility_is_reused_without_changing_exact_summary_counts(): void
+    {
+        $admin_id = self::factory()->user->create(['role' => 'administrator']);
+        wp_set_current_user($admin_id);
+        $this->ensureRecordingType('Isolation', 'isolation');
+
+        $fixture = $this->createWordsetWithCategories(1);
+        $wordset_id = (int) $fixture['wordset_id'];
+        $category = $fixture['categories'][0];
+        $category_id = (int) $category['id'];
+        for ($index = 2; $index <= 5; $index++) {
+            $word_id = self::factory()->post->create([
+                'post_type' => 'words',
+                'post_status' => 'publish',
+                'post_title' => sprintf('Prepared Eligibility Word %02d', $index),
+            ]);
+            wp_set_post_terms($word_id, [$category_id], 'word-category', false);
+            wp_set_post_terms($word_id, [$wordset_id], 'wordset', false);
+        }
+
+        $context = ll_tools_wordset_page_prepare_recorder_queue_category_word_eligibility(
+            $category_id,
+            ['isolation']
+        );
+        $this->assertTrue((bool) ($context['complete'] ?? false));
+        $this->assertFalse((bool) ($context['disabled'] ?? true));
+        $this->assertTrue((bool) ($context['has_desired_types'] ?? false));
+        $this->assertSame(['isolation'], (array) ($context['types'] ?? []));
+
+        $word_ids = get_posts([
+            'post_type' => 'words',
+            'post_status' => 'publish',
+            'fields' => 'ids',
+            'posts_per_page' => -1,
+            'no_found_rows' => true,
+            'tax_query' => [[
+                'taxonomy' => 'word-category',
+                'field' => 'term_id',
+                'terms' => [$category_id],
+            ]],
+        ]);
+        $this->assertCount(5, $word_ids);
+
+        $category_config_reads = 0;
+        $count_category_config_reads = static function ($value, $object_id, $meta_key) use (
+            $category_id,
+            &$category_config_reads
+        ) {
+            if ((int) $object_id === $category_id && (string) $meta_key === 'll_desired_recording_types') {
+                $category_config_reads++;
+            }
+            return $value;
+        };
+        add_filter('get_term_metadata', $count_category_config_reads, 10, 3);
+        try {
+            foreach ($word_ids as $word_id) {
+                $complete = false;
+                $this->assertTrue(ll_tools_wordset_page_word_needs_category_recording(
+                    (int) $word_id,
+                    $category_id,
+                    ['isolation'],
+                    $admin_id,
+                    $complete,
+                    $context
+                ));
+                $this->assertTrue($complete);
+            }
+        } finally {
+            remove_filter('get_term_metadata', $count_category_config_reads, 10);
+        }
+        $this->assertSame(0, $category_config_reads, 'Prepared category config must not be reread for every word.');
+
+        $fallback_context = $context;
+        $fallback_context['has_desired_types'] = false;
+        $fallback_context['types'] = [];
+        $category_config_reads = 0;
+        add_filter('get_term_metadata', $count_category_config_reads, 10, 3);
+        try {
+            $fallback_complete = false;
+            $this->assertTrue(ll_tools_wordset_page_word_needs_category_recording(
+                (int) $word_ids[0],
+                $category_id,
+                ['isolation'],
+                $admin_id,
+                $fallback_complete,
+                $fallback_context
+            ));
+            $this->assertTrue($fallback_complete);
+        } finally {
+            remove_filter('get_term_metadata', $count_category_config_reads, 10);
+        }
+        $this->assertGreaterThan(0, $category_config_reads, 'Categories without explicit types must retain the per-word fallback.');
+
+        $summary = ll_tools_wordset_page_build_recorder_queue_summary_group(
+            $category,
+            $wordset_id,
+            $admin_id,
+            'isolation'
+        );
+        $this->assertTrue((bool) ($summary['complete'] ?? false));
+        $this->assertSame(5, (int) ($summary['group']['count'] ?? 0));
+        $this->assertFalse((bool) ($summary['group']['count_is_lower_bound'] ?? true));
+
+        $focused_source = $this->getFunctionSource('ll_tools_wordset_page_get_recorder_queue_category_candidate_word_page');
+        $summary_source = $this->getFunctionSource('ll_tools_wordset_page_advance_recorder_queue_summary_scan');
+        $this->assertSame(1, substr_count($focused_source, 'll_tools_wordset_page_prepare_recorder_queue_category_word_eligibility('));
+        $this->assertSame(1, substr_count($summary_source, 'll_tools_wordset_page_prepare_recorder_queue_category_word_eligibility('));
+        $this->assertStringContainsString('$category_word_eligibility', $focused_source);
+        $this->assertStringContainsString('$category_word_eligibility', $summary_source);
+    }
+
+    public function test_category_eligibility_failure_does_not_advance_candidate_or_summary_cursors(): void
     {
         global $wpdb;
 
@@ -1715,10 +2687,8 @@ final class WordsetRecorderQueueOverviewResourceTest extends LL_Tools_TestCase
         wp_set_post_terms($word_id, [$category_id], 'word-category', false);
         wp_set_post_terms($word_id, [$wordset_id], 'wordset', false);
 
-        // Prime category scope and configuration before fault injection. The
-        // query filter then evicts only the configuration cache when the raw
-        // candidate query is observed, so the injected failure occurs inside
-        // eligibility evaluation after this word has been discovered.
+        // Prime category scope so the injected error is isolated to the
+        // category eligibility configuration read.
         $category_complete = true;
         $this->assertInstanceOf(
             WP_Term::class,
@@ -1730,50 +2700,23 @@ final class WordsetRecorderQueueOverviewResourceTest extends LL_Tools_TestCase
             )
         );
         $this->assertTrue($category_complete);
-        $configuration_complete = true;
-        $this->assertSame(
-            ['isolation'],
-            ll_tools_wordset_page_get_recorder_queue_category_recording_types(
-                $category_id,
-                ['isolation'],
-                $configuration_complete
-            )
-        );
-        $this->assertTrue($configuration_complete);
-
-        $raw_candidate_seen = false;
         $injected_failures = 0;
-        $break_word_eligibility = static function (string $sql) use (
+        $break_category_eligibility = static function ($value, $object_id, $meta_key, $single) use (
             $wpdb,
             $category_id,
-            &$raw_candidate_seen,
             &$injected_failures
-        ): string {
-            if (
-                !$raw_candidate_seen
-                && stripos($sql, $wpdb->posts) !== false
-                && stripos($sql, $wpdb->term_relationships) !== false
-                && preg_match("/post_type\\s*=\\s*'words'/i", $sql)
-            ) {
-                $raw_candidate_seen = true;
-                wp_cache_delete($category_id, 'term_meta');
-                return $sql;
-            }
-            if (
-                $raw_candidate_seen
-                && stripos($sql, $wpdb->termmeta) !== false
-                && preg_match('/term_id\\s+IN\\s*\\(\\s*' . $category_id . '\\s*\\)/i', $sql)
-            ) {
+        ) {
+            if ((int) $object_id === $category_id && (string) $meta_key === 'll_desired_recording_types') {
                 $injected_failures++;
-                return "SELECT term_id, meta_key, meta_value FROM {$wpdb->termmeta}_ll_tools_missing_word_eligibility";
+                $wpdb->last_error = 'll_tools_test_category_eligibility_failure';
+                return $single ? '' : [];
             }
 
-            return $sql;
+            return $value;
         };
 
-        $previous_suppress_errors = $wpdb->suppress_errors(true);
         try {
-            add_filter('query', $break_word_eligibility);
+            add_filter('get_term_metadata', $break_category_eligibility, 10, 4);
             $failed_page = ll_tools_wordset_page_get_recorder_queue_category_candidate_word_page(
                 $wordset_id,
                 (string) $category_term->slug,
@@ -1783,10 +2726,8 @@ final class WordsetRecorderQueueOverviewResourceTest extends LL_Tools_TestCase
                 '',
                 $admin_id
             );
-            remove_filter('query', $break_word_eligibility);
+            remove_filter('get_term_metadata', $break_category_eligibility, 10);
             $wpdb->last_error = '';
-            wp_cache_delete($category_id, 'term_meta');
-            clean_object_term_cache($word_id, 'words');
 
             $retried_page = ll_tools_wordset_page_get_recorder_queue_category_candidate_word_page(
                 $wordset_id,
@@ -1799,18 +2740,15 @@ final class WordsetRecorderQueueOverviewResourceTest extends LL_Tools_TestCase
                 (array) ($failed_page['cursor'] ?? [])
             );
 
-            $raw_candidate_seen = false;
-            add_filter('query', $break_word_eligibility);
+            add_filter('get_term_metadata', $break_category_eligibility, 10, 4);
             $failed_summary = ll_tools_wordset_page_build_recorder_queue_summary_group(
                 $category_source,
                 $wordset_id,
                 $admin_id,
                 'isolation'
             );
-            remove_filter('query', $break_word_eligibility);
+            remove_filter('get_term_metadata', $break_category_eligibility, 10);
             $wpdb->last_error = '';
-            wp_cache_delete($category_id, 'term_meta');
-            clean_object_term_cache($word_id, 'words');
 
             $retried_summary = ll_tools_wordset_page_build_recorder_queue_summary_group(
                 $category_source,
@@ -1821,12 +2759,10 @@ final class WordsetRecorderQueueOverviewResourceTest extends LL_Tools_TestCase
                 (array) ($failed_summary['scan_state'] ?? [])
             );
         } finally {
-            remove_filter('query', $break_word_eligibility);
-            $wpdb->suppress_errors($previous_suppress_errors);
+            remove_filter('get_term_metadata', $break_category_eligibility, 10);
             $wpdb->last_error = '';
         }
 
-        $this->assertTrue($raw_candidate_seen);
         $this->assertGreaterThanOrEqual(2, $injected_failures, 'Focused and summary scans must both exercise the failed eligibility read.');
         $this->assertFalse((bool) ($failed_page['complete'] ?? true));
         $this->assertTrue((bool) ($failed_page['truncated'] ?? false));
@@ -3151,6 +4087,181 @@ final class WordsetRecorderQueueOverviewResourceTest extends LL_Tools_TestCase
             array_column($fixture['categories'], 'slug'),
             array_column($categories, 'slug')
         );
+    }
+
+    public function test_recorder_category_catalog_bulk_remap_preserves_owned_shared_copy_and_failure_semantics(): void
+    {
+        global $wpdb;
+
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        update_option(LL_TOOLS_WORDSET_ISOLATION_ENABLED_OPTION, '1', false);
+
+        $create_term_id = function (string $taxonomy, string $label): int {
+            $created = wp_insert_term($label . ' ' . wp_generate_password(6, false), $taxonomy);
+            $this->assertIsArray($created);
+            return (int) $created['term_id'];
+        };
+        $attach_word = static function (int $wordset_id, int $category_id, string $label) use ($wpdb): void {
+            $word_id = self::factory()->post->create([
+                'post_type' => 'words',
+                'post_status' => 'publish',
+                'post_title' => $label,
+            ]);
+            foreach ([
+                ['id' => $wordset_id, 'taxonomy' => 'wordset'],
+                ['id' => $category_id, 'taxonomy' => 'word-category'],
+            ] as $relationship) {
+                $term = get_term((int) $relationship['id'], (string) $relationship['taxonomy']);
+                if (!($term instanceof WP_Term)) {
+                    continue;
+                }
+                $wpdb->insert(
+                    $wpdb->term_relationships,
+                    [
+                        'object_id' => $word_id,
+                        'term_taxonomy_id' => (int) $term->term_taxonomy_id,
+                        'term_order' => 0,
+                    ],
+                    ['%d', '%d', '%d']
+                );
+            }
+            clean_object_term_cache($word_id, 'words');
+        };
+        $catalog_ids = static function (int $wordset_id, ?bool &$complete = null): array {
+            return array_map('intval', wp_list_pluck(
+                ll_tools_recorder_get_category_terms_for_wordsets(
+                    [$wordset_id],
+                    get_current_user_id(),
+                    $complete
+                ),
+                'term_id'
+            ));
+        };
+
+        $owned_wordset_id = $create_term_id('wordset', 'Bulk remap owned wordset');
+        $owned_category_id = $create_term_id('word-category', 'Bulk remap owned category');
+        ll_tools_set_category_wordset_owner($owned_category_id, $owned_wordset_id, $owned_category_id);
+        $owned_complete = false;
+        $this->assertSame([$owned_category_id], $catalog_ids($owned_wordset_id, $owned_complete));
+        $this->assertTrue($owned_complete);
+
+        $shared_wordset_id = $create_term_id('wordset', 'Bulk remap shared wordset');
+        $shared_category_id = $create_term_id('word-category', 'Bulk remap shared category');
+        $attach_word($shared_wordset_id, $shared_category_id, 'Bulk remap shared word');
+        $shared_complete = false;
+        $this->assertSame([$shared_category_id], $catalog_ids($shared_wordset_id, $shared_complete));
+        $this->assertTrue($shared_complete);
+
+        $copy_wordset_id = $create_term_id('wordset', 'Bulk remap copy wordset');
+        $copy_source_id = $create_term_id('word-category', 'Bulk remap copy source');
+        $attach_word($copy_wordset_id, $copy_source_id, 'Bulk remap copy word');
+        $copy_category_id = (int) ll_tools_get_or_create_isolated_category_copy($copy_source_id, $copy_wordset_id);
+        $this->assertGreaterThan(0, $copy_category_id);
+        $copy_complete = false;
+        $this->assertSame([$copy_category_id], $catalog_ids($copy_wordset_id, $copy_complete));
+        $this->assertTrue($copy_complete);
+
+        $foreign_owner_wordset_id = $create_term_id('wordset', 'Bulk remap foreign owner wordset');
+        $foreign_target_wordset_id = $create_term_id('wordset', 'Bulk remap foreign target wordset');
+        $foreign_category_id = $create_term_id('word-category', 'Bulk remap foreign category');
+        ll_tools_set_category_wordset_owner(
+            $foreign_category_id,
+            $foreign_owner_wordset_id,
+            $foreign_category_id
+        );
+        $attach_word($foreign_target_wordset_id, $foreign_category_id, 'Bulk remap foreign word');
+        $foreign_complete = false;
+        $this->assertSame([$foreign_category_id], $catalog_ids($foreign_target_wordset_id, $foreign_complete));
+        $this->assertTrue($foreign_complete);
+
+        $failure_wordset_id = $create_term_id('wordset', 'Bulk remap failure wordset');
+        $failure_category_id = $create_term_id('word-category', 'Bulk remap failure category');
+        ll_tools_set_category_wordset_owner($failure_category_id, $failure_wordset_id, $failure_category_id);
+        update_meta_cache('term', [$failure_category_id]);
+        $failure_reads = 0;
+        $break_owner_read = static function ($value, $object_id, $meta_key) use (
+            $wpdb,
+            $failure_category_id,
+            &$failure_reads
+        ) {
+            if (
+                (int) $object_id === $failure_category_id
+                && (string) $meta_key === LL_TOOLS_CATEGORY_WORDSET_OWNER_META_KEY
+            ) {
+                $failure_reads++;
+                $wpdb->last_error = 'll_tools_test_bulk_category_remap_failure';
+            }
+            return $value;
+        };
+        add_filter('get_term_metadata', $break_owner_read, 10, 3);
+        try {
+            $failure_complete = true;
+            $failure_ids = $catalog_ids($failure_wordset_id, $failure_complete);
+        } finally {
+            remove_filter('get_term_metadata', $break_owner_read, 10);
+            $wpdb->last_error = '';
+        }
+        $this->assertGreaterThan(0, $failure_reads);
+        $this->assertFalse($failure_complete);
+        $this->assertContains(
+            $failure_category_id,
+            $failure_ids,
+            'A remap read failure must retain the legacy identity fallback while marking the catalog incomplete.'
+        );
+    }
+
+    public function test_recorder_category_catalog_queries_remain_bounded_as_category_count_grows(): void
+    {
+        global $wpdb;
+
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        update_option(LL_TOOLS_WORDSET_ISOLATION_ENABLED_OPTION, '1', false);
+        $fixture = $this->createWordsetWithCategories(12);
+        $category_ids = array_map('intval', array_column($fixture['categories'], 'id'));
+        foreach ($category_ids as $category_id) {
+            if (function_exists('ll_tools_epoch_request_cache_key')) {
+                unset($GLOBALS['ll_tools_epoch_request_cache'][ll_tools_epoch_request_cache_key(
+                    'term',
+                    $category_id,
+                    '_ll_wc_cache_version'
+                )]);
+            }
+        }
+        wp_cache_flush();
+
+        $queries = [];
+        $capture_queries = static function (string $sql) use (&$queries): string {
+            $queries[] = $sql;
+            return $sql;
+        };
+        add_filter('query', $capture_queries);
+        try {
+            $complete = false;
+            $terms = ll_tools_recorder_get_category_terms_for_wordsets(
+                [(int) $fixture['wordset_id']],
+                get_current_user_id(),
+                $complete
+            );
+        } finally {
+            remove_filter('query', $capture_queries);
+        }
+
+        $term_queries = array_values(array_filter($queries, static function (string $sql) use ($wpdb): bool {
+            return stripos($sql, $wpdb->terms) !== false
+                && stripos($sql, $wpdb->term_taxonomy) !== false;
+        }));
+        $version_queries = array_values(array_filter($queries, static function (string $sql): bool {
+            return stripos($sql, '_ll_wc_cache_version') !== false;
+        }));
+
+        $this->assertTrue($complete);
+        $this->assertCount(12, $terms);
+        $this->assertLessThan(8, count($term_queries), 'Term remapping must stay set-based instead of querying per category.');
+        $this->assertLessThanOrEqual(1, count($version_queries), 'Category cache versions must be primed in one query.');
+        $this->assertLessThan(25, count($queries), 'Recorder category discovery must not grow one SQL query per category.');
+
+        $catalog_source = $this->getFunctionSource('ll_tools_wordset_page_get_recorder_queue_summary_categories');
+        $this->assertStringContainsString('ll_tools_get_category_cache_versions($ordered_category_ids)', $catalog_source);
     }
 
     public function test_overview_category_source_includes_prompt_only_uncategorized_queue(): void

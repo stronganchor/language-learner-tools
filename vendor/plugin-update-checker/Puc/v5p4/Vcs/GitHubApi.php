@@ -1,8 +1,8 @@
 <?php
 
-namespace YahnisElsts\PluginUpdateChecker\v5p4\Vcs;
+namespace LLTools\PluginUpdateChecker\v5p4\Vcs;
 
-use Parsedown;
+use LLTools\PluginUpdateChecker\v5p4\Parsedown;
 
 if ( !class_exists(GitHubApi::class, false) ):
 

@@ -4,9 +4,10 @@
     const DEFAULT_RESULTS_CATEGORY_PREVIEW_LIMIT = 3;
 
     const CHECKMARK_SVG = `
-        <svg class="ll-learning-checkmark" width="80" height="80" viewBox="0 0 52 52" xmlns="http://www.w3.org/2000/svg">
+        <svg class="ll-learning-checkmark" width="80" height="80" viewBox="0 0 52 52" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
             <circle class="ll-checkmark-circle" cx="26" cy="26" r="25" fill="none"/>
             <path class="ll-checkmark-check" fill="none" d="M14.1 27.2l7.1 7.2 16.7-16.8"/>
+            <path class="ll-quiz-results-sparkles" d="M-7 8v8m-4-4h8M59 8v8m-4-4h8M-3 34v6m-3-3h6M55 34v6m-3-3h6" display="none"/>
         </svg>
     `;
 
@@ -22,6 +23,25 @@
 
     function removeCompletionCheckmark() {
         $('.ll-learning-checkmark').remove();
+    }
+
+    function celebrateChildCompletion(feedback, silence, firstShowing) {
+        if (!feedback || !State.widgetActive) return false;
+        const younger = ['0-4', '5-9'].includes(feedback.ageRange);
+        if (younger) {
+            if (!$('#quiz-results .ll-learning-checkmark').length) insertCompletionCheckmark();
+            $('#quiz-results .ll-learning-checkmark')
+                .addClass('ll-learning-checkmark--child')
+                .toggleClass('ll-learning-checkmark--celebrate', firstShowing && feedback.motionAllowed());
+        }
+        if (!firstShowing) return younger;
+        const audioSession = root.FlashcardAudio?.getCurrentSessionId?.();
+        silence.then(() => {
+            if (State.widgetActive && State.is(State.STATES.SHOWING_RESULTS)
+                && root.FlashcardAudio?.getCurrentSessionId?.() === audioSession
+                && $('#quiz-results').is(':visible')) feedback.play('quizComplete');
+        });
+        return younger;
     }
 
     function escapeHtml(value) {
@@ -87,10 +107,33 @@
         return display;
     }
 
+    // Practice prunes completed categories. Mode checks need the original keys,
+    // not the remaining queue or the translated category pills.
+    function getResultCategoryNames() {
+        return State.initialCategoryNames?.length ? State.initialCategoryNames : (State.categoryNames || []);
+    }
+
+    function isResultModeAllowed(mode) {
+        const data = root.llToolsFlashcardsData || {};
+        if (Array.isArray(data.availableModes) && data.availableModes.indexOf(mode) === -1) return false;
+        if (mode === 'self-check') return isSelfCheckSupportedForResults();
+        if (mode === 'listening') {
+            const selection = root.LLFlashcards && root.LLFlashcards.Selection;
+            if (selection && typeof selection.isListeningSupportedForCategories === 'function') {
+                return selection.isListeningSupportedForCategories(getResultCategoryNames());
+            }
+            return (data.categories || []).some(function (cat) {
+                return !!cat.listening_supported && getResultCategoryNames().includes(cat.name);
+            });
+        }
+        return true;
+    }
+
     function isLearningSupportedForResults() {
+        if (!isResultModeAllowed('learning')) return false;
         try {
             const Selection = root.LLFlashcards && root.LLFlashcards.Selection;
-            const categories = State && State.categoryNames;
+            const categories = getResultCategoryNames();
             if (Selection && typeof Selection.isLearningSupportedForCategories === 'function') {
                 return Selection.isLearningSupportedForCategories(categories);
             }
@@ -108,9 +151,17 @@
     function isSelfCheckSupportedForResults() {
         try {
             const Selection = root.LLFlashcards && root.LLFlashcards.Selection;
-            const categories = State && State.categoryNames;
+            const categories = getResultCategoryNames();
             if (Selection && typeof Selection.isSelfCheckSupportedForCategories === 'function') {
-                return Selection.isSelfCheckSupportedForCategories(categories);
+                // A missing reference rules out Self Check only after the whole
+                // target set is known. Switching out of sampled Practice or
+                // streamed Listen can load words that are absent at results.
+                const loader = root.FlashcardLoader;
+                const requireLoadedTarget = categories.every(name =>
+                    Array.isArray(State.wordsByCategory?.[name])
+                    && !loader?.hasPartialListeningPage?.(name)
+                    && !loader?.getQuestionLimit?.(name));
+                return Selection.isSelfCheckSupportedForCategories(categories, { requireLoadedTarget });
             }
             if (Selection && typeof Selection.getCategoryConfig === 'function' &&
                 Array.isArray(categories) && categories.length) {
@@ -124,9 +175,10 @@
     }
 
     function isGenderSupportedForResults() {
+        if (!isResultModeAllowed('gender')) return false;
         try {
             const Selection = root.LLFlashcards && root.LLFlashcards.Selection;
-            const categories = State && State.categoryNames;
+            const categories = getResultCategoryNames();
             if (Selection && typeof Selection.isGenderSupportedForCategories === 'function') {
                 return Selection.isGenderSupportedForCategories(categories);
             }
@@ -362,12 +414,9 @@
         const text = String(ui.resultsButtonText || '').trim();
         if (text) { return text; }
         const key = normalizeProgressMode(mode);
-        if (key === 'learning') { return getMessage('learningModeShort'); }
-        if (key === 'practice') { return getMessage('practiceModeShort'); }
-        if (key === 'listening') { return getMessage('listeningModeShort'); }
-        if (key === 'gender') { return getMessage('genderModeShort'); }
-        if (key === 'self-check') { return getMessage('selfCheckModeShort'); }
-        return getMessage('practiceModeShort');
+        const prefix = key === 'self-check' ? 'selfCheck' : key;
+        const messages = root.llToolsFlashcardsMessages || {};
+        return messages[prefix + 'ModeText'] || getMessage(prefix + 'ModeShort');
     }
 
     function getPracticeResultForProgress(mode) {
@@ -421,6 +470,8 @@
         };
         if (result) {
             event.payload = { result: result };
+            const turn = flashData.lastLaunchPlan?.details?.level_rotation_turn;
+            if (mode === 'practice' && turn) event.payload.level_rotation_turn = turn;
         }
         const eventId = tracker.trackModeSessionComplete(event);
         if (!eventId || typeof tracker.flush !== 'function') {
@@ -453,16 +504,6 @@
         }
     }
 
-    function summarizeCategoryLabel(categoryNames) {
-        const list = Array.isArray(categoryNames)
-            ? categoryNames.map(name => String(name || '').trim()).filter(Boolean)
-            : [];
-        if (!list.length) { return ''; }
-        if (list.length === 1) { return list[0]; }
-        if (list.length === 2) { return list[0] + ', ' + list[1]; }
-        return list[0] + ' +' + String(list.length - 1);
-    }
-
     function buildModeIconElement(mode, fallbackEmoji) {
         const ui = getModeUiConfig(mode);
         const svg = String(ui && ui.svg ? ui.svg : '').trim();
@@ -493,7 +534,7 @@
     function setModeActionButtonContent($button, mode, labelText, fallbackEmoji) {
         if (!$button || !$button.length) { return; }
         styleFollowupButton($button);
-        $button.empty();
+        $button.attr('data-ll-results-mode', normalizeProgressMode(mode) || null).empty();
         const $icon = buildModeIconElement(mode, fallbackEmoji);
         if ($icon) {
             $button.append($icon);
@@ -514,14 +555,24 @@
         return context === 'vocab_lesson';
     }
 
-    function getNextModeInLessonSequence(currentMode, genderAllowed, selfCheckAllowed) {
+    function getNextModeInLessonSequence(currentMode, genderAllowed, practiceAllowed) {
         const key = normalizeProgressMode(currentMode) || 'practice';
-        if (key === 'learning') { return 'practice'; }
-        if (key === 'practice') { return genderAllowed ? 'gender' : 'listening'; }
-        if (key === 'gender') { return 'listening'; }
-        if (key === 'listening') { return selfCheckAllowed ? 'self-check' : 'practice'; }
-        if (key === 'self-check') { return 'practice'; }
-        return 'practice';
+        const nextModes = {
+            learning: ['practice', 'gender', 'listening', 'self-check'],
+            practice: ['gender', 'listening', 'self-check', 'learning'],
+            gender: ['listening', 'self-check', 'practice', 'learning'],
+            listening: ['self-check', 'practice', 'learning', 'gender'],
+            'self-check': ['practice', 'learning', 'gender', 'listening']
+        };
+        const sequence = nextModes[key] || nextModes.practice;
+        for (let step = 0; step < sequence.length; step += 1) {
+            const mode = sequence[step];
+            if (mode === 'practice' && !practiceAllowed) continue;
+            if (mode === 'gender' && !genderAllowed) continue;
+            if (mode === 'learning' && !isLearningSupportedForResults()) continue;
+            if (isResultModeAllowed(mode)) return mode;
+        }
+        return '';
     }
 
     function triggerModeRestart(mode) {
@@ -546,7 +597,7 @@
         }
     }
 
-    function renderVocabLessonResultsActions(currentMode, genderAllowed, categoryNamesForLabel) {
+    function renderVocabLessonResultsActions(currentMode, genderAllowed, practiceAllowed) {
         if (!isVocabLessonLaunchContext()) {
             return false;
         }
@@ -556,8 +607,7 @@
         }
 
         const normalizedCurrentMode = normalizeProgressMode(currentMode) || 'practice';
-        const nextMode = getNextModeInLessonSequence(normalizedCurrentMode, !!genderAllowed, isSelfCheckSupportedForResults());
-        const categoryLabel = summarizeCategoryLabel(categoryNamesForLabel);
+        const nextMode = getNextModeInLessonSequence(normalizedCurrentMode, !!genderAllowed, practiceAllowed);
         const $same = $('#ll-study-results-same-chunk');
         const $different = $('#ll-study-results-different-chunk');
         const $next = $('#ll-study-results-next-chunk');
@@ -574,11 +624,14 @@
             });
         }
 
-        if ($different.length) {
+        if ($different.length && !nextMode) {
+            $different.hide().off('click.llLessonResults');
+        }
+        if ($different.length && nextMode) {
             setModeActionButtonContent(
                 $different,
                 nextMode,
-                categoryLabel || modeLabel(nextMode),
+                modeLabel(nextMode),
                 modeIconFallback(nextMode)
             );
             $different.show().prop('disabled', false);
@@ -603,6 +656,9 @@
     }
 
     function emitResultsShown(extra) {
+        ['practice', 'learning', 'self-check', 'gender', 'listening'].forEach(function (mode) {
+            if (!isResultModeAllowed(mode)) $('#restart-' + mode + '-mode').hide();
+        });
         try {
             const payload = Object.assign(
                 { mode: getCurrentResultsMode() },
@@ -612,7 +668,25 @@
         } catch (_) { /* no-op */ }
     }
 
+    function showGuestLessonAccount() {
+        const account = (root.llWordsetPageData || {}).guestLessonAccount || (root.llToolsFlashcardsData || {}).guestLessonAccount;
+        if (!account || !account.url || !account.label) return;
+        const links = document.createDocumentFragment();
+        function addLink(url, label) {
+            const link = document.createElement('a');
+            link.className = 'll-results-guest-account';
+            link.textContent = label;
+            link.href = url;
+            if (root.self !== root.top) link.target = '_top';
+            links.appendChild(link);
+        }
+        if (account.loginUrl && account.loginLabel) addLink(account.loginUrl, account.loginLabel);
+        addLink(account.url, account.label);
+        $('#quiz-results-message').after(links);
+    }
+
     function hideResults() {
+        $('#quiz-results .ll-results-guest-account').remove();
         $('#ll-tools-flashcard-quiz-popup, #quiz-results').removeClass('ll-tools-error-state');
         $('#quiz-results').hide();
         $('#restart-quiz').hide();
@@ -632,20 +706,23 @@
         $('#quiz-results-categories').hide().empty();
         resetLearningResultsButtonLabel();
         resetGenderResultsButtonLabel();
-        $('#ll-tools-mode-switcher-wrap').show();
     }
 
     function showResults() {
+        $('#quiz-results .ll-results-guest-account').remove();
+        $('#quiz-results').removeClass('ll-pre-reader-results--empty');
         const msgs = root.llToolsFlashcardsMessages || {};
         const State = root.LLFlashcards.State;
+        const firstShowing = !State.modeSessionCompleteTracked;
+        const childFeedback = root.LLToolsChildFeedback;
         $('#ll-tools-flashcard-quiz-popup, #quiz-results').removeClass('ll-tools-error-state');
-        $('#ll-tools-mode-switcher-wrap').hide();
         if (State && !State.modeSessionCompleteTracked && shouldTrackModeSessionCompletionForProgress()) {
             trackModeSessionCompletionForProgress(getCurrentResultsMode());
             State.modeSessionCompleteTracked = true;
         }
         const learningAllowed = isLearningSupportedForResults();
         const genderAllowed = isGenderSupportedForResults();
+        const practiceAllowed = root.LLFlashcards.Selection?.isPracticeSupportedForCategories?.(getResultCategoryNames()) ?? true;
         let categoriesForDisplay = getCategoryNamesForDisplay();
         const previewLimitRaw = Number(root.llToolsFlashcardsData && root.llToolsFlashcardsData.resultsCategoryPreviewLimit);
         const previewLimit = Number.isFinite(previewLimitRaw) && previewLimitRaw > 0
@@ -693,26 +770,26 @@
         $('#ll-study-results-same-chunk, #ll-study-results-different-chunk, #ll-study-results-next-chunk').hide();
         hideGenderResultsProgressSummary();
 
+        let quizSilenced = Promise.resolve();
         if (root.FlashcardAudio) {
             try {
                 const pausePromise = typeof root.FlashcardAudio.pauseAllAudio === 'function'
                     ? root.FlashcardAudio.pauseAllAudio()
                     : null;
-                if (pausePromise && typeof pausePromise.catch === 'function') {
-                    pausePromise.catch(err => console.warn('Audio pause failed during results display:', err));
-                }
+                quizSilenced = Promise.resolve(pausePromise).catch(err => console.warn('Audio pause failed during results display:', err));
             } catch (err) {
                 console.warn('Error pausing audio during results display:', err);
             }
 
             if (typeof root.FlashcardAudio.startNewSession === 'function') {
-                root.FlashcardAudio.startNewSession().catch(err => {
+                const newSession = root.FlashcardAudio.startNewSession().catch(err => {
                     console.warn('Audio cleanup session failed during results display:', err);
                 });
+                quizSilenced = Promise.all([quizSilenced, newSession]);
             }
         }
 
-        // Keep mode switch buttons available during results
+        // Keep results mode buttons available.
 
         if (State.isLearningMode) {
             // Insert checkmark BEFORE the title
@@ -740,7 +817,8 @@
             $('#quiz-results').show();
             $('#restart-quiz').hide();
             $('#quiz-mode-buttons').show();
-            $('#restart-practice-mode, #restart-learning-mode, #restart-self-check-mode').show();
+            $('#restart-learning-mode, #restart-self-check-mode').show();
+            $('#restart-practice-mode').toggle(practiceAllowed);
             if (genderAllowed) {
                 $('#restart-gender-mode').show();
             } else {
@@ -753,18 +831,21 @@
             $('#ll-tools-learning-progress').hide();
             renderCategories(true);
 
-            const totalWords = Object.keys(State.wordCorrectCounts).length;
-            const completedWords = Object.values(State.wordCorrectCounts).filter(count => count >= State.MIN_CORRECT_COUNT).length;
+            const dailyResult = learning?.getDailyLearnResults?.();
+            const totalWords = dailyResult?.total ?? Object.keys(State.wordCorrectCounts).length;
+            const completedWords = dailyResult?.correct ?? Object.values(State.wordCorrectCounts).filter(count => count >= State.MIN_CORRECT_COUNT).length;
+            if (!hasNextSet && totalWords > 0 && completedWords === totalWords) showGuestLessonAccount();
 
             if (completedWords === totalWords) {
-                Effects.startConfetti();
+                const childCelebration = totalWords > 0 && celebrateChildCompletion(childFeedback, quizSilenced, firstShowing);
+                if (!childCelebration) Effects.startConfetti();
             }
-            renderVocabLessonResultsActions('learning', genderAllowed, categoriesForDisplay);
+            renderVocabLessonResultsActions('learning', genderAllowed, practiceAllowed);
             emitResultsShown({ total: totalWords, correct: completedWords });
             return;
         }
 
-        // Listening mode: simple results (no confetti)
+        // Listening rewards follow a fully played round.
         if (State.isListeningMode) {
             const msgs2 = root.llToolsFlashcardsMessages || {};
             $('#quiz-results-title').text(msgs2.listeningComplete || 'Listening Complete');
@@ -786,7 +867,10 @@
             $('#ll-tools-category-stack, #ll-tools-category-display').hide();
             $('#ll-tools-learning-progress').hide();
             renderCategories(true);
-            renderVocabLessonResultsActions('listening', genderAllowed, categoriesForDisplay);
+            renderVocabLessonResultsActions('listening', genderAllowed, practiceAllowed);
+            if (root.LLFlashcards.Modes?.Listening?.hasPlayedFullRound?.()) {
+                celebrateChildCompletion(childFeedback, quizSilenced, firstShowing);
+            }
             emitResultsShown({ total: 0, correct: 0 });
             return;
         }
@@ -852,7 +936,7 @@
             $('#ll-tools-learning-progress').hide();
             renderCategories(true);
             renderGenderResultsProgressSummary(progressSummary);
-            renderVocabLessonResultsActions('gender', genderAllowed, categoriesForDisplay);
+            renderVocabLessonResultsActions('gender', genderAllowed, practiceAllowed);
             emitResultsShown({ total: 0, correct: 0 });
             return;
         }
@@ -879,6 +963,7 @@
             const starredIds = Array.isArray(prefs.starredWordIds) ? prefs.starredWordIds : [];
 
             $('#quiz-results-title').text(msgs.somethingWentWrong || 'Something went wrong');
+            if (Util.isPreReader?.()) $('#quiz-results').addClass('ll-pre-reader-results--empty');
             const fallbackMsg = (starMode === 'only')
                 ? (
                     starredIds.length
@@ -897,7 +982,7 @@
             // Keep the mode buttons available so the user can retry without being stuck.
             $('#restart-quiz').show();
             $('#quiz-mode-buttons').show();
-            $('#restart-practice-mode').show();
+            $('#restart-practice-mode').toggle(practiceAllowed);
             if (learningAllowed) {
                 $('#restart-learning-mode').show();
             } else {
@@ -920,7 +1005,7 @@
                     root.FlashcardAudio.playFeedback(false, null, null);
                 }
             } catch (_) { }
-            renderVocabLessonResultsActions(getCurrentResultsMode(), genderAllowed, categoriesForDisplay);
+            renderVocabLessonResultsActions(getCurrentResultsMode(), genderAllowed, practiceAllowed);
             emitResultsShown({ total: 0, correct: 0 });
             return;
         }
@@ -935,7 +1020,7 @@
         $('#correct-count').parent().show();
         $('#restart-quiz').hide();
         $('#quiz-mode-buttons').show();
-        $('#restart-practice-mode').show();
+        $('#restart-practice-mode').toggle(practiceAllowed);
         if (learningAllowed) {
             $('#restart-learning-mode').show();
         } else {
@@ -948,7 +1033,8 @@
             $('#restart-gender-mode').hide();
         }
         $('#restart-listening-mode').hide();
-        removeCompletionCheckmark();
+        if (Util.isPreReader?.()) insertCompletionCheckmark();
+        else removeCompletionCheckmark();
         renderCategories(true);
 
         const ratio = total > 0 ? (State.quizResults.correctOnFirstTry / total) : 0;
@@ -961,8 +1047,11 @@
             $msg.text(msgs.keepPracticingMessage || "You're on the right track...").css({ fontSize: '14px', marginTop: '10px', color: '#555' }).show();
         }
 
-        if (ratio >= 0.7) Effects.startConfetti();
-        renderVocabLessonResultsActions(getCurrentResultsMode(), genderAllowed, categoriesForDisplay);
+        const childCelebration = getCurrentResultsMode() === 'practice'
+            && celebrateChildCompletion(childFeedback, quizSilenced, firstShowing);
+        if (!childCelebration && ratio >= 0.7) Effects.startConfetti();
+        renderVocabLessonResultsActions(getCurrentResultsMode(), genderAllowed, practiceAllowed);
+        if (total > 0) showGuestLessonAccount();
         emitResultsShown({ total: total, correct: State.quizResults.correctOnFirstTry });
     }
 

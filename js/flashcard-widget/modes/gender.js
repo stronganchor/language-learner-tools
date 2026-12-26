@@ -49,7 +49,7 @@
             deferredPlans: [],
             deferredWordsById: {},
             activeWordsById: {},
-            progressMaxAnsweredCount: 0
+            maxPassedWordCount: 0
         };
     }
 
@@ -93,7 +93,6 @@
             deferredPlans: [],
             deferredWordsById: {},
             boundedActiveWordsById: {},
-            progressMaxAnsweredCount: 0,
             resultsActions: null
         };
     }
@@ -767,10 +766,6 @@
         session.deferredPlans = boundedRuntime.deferredPlans;
         session.deferredWordsById = boundedRuntime.deferredWordsById;
         session.boundedActiveWordsById = boundedRuntime.activeWordsById;
-        session.progressMaxAnsweredCount = Math.max(
-            session.progressMaxAnsweredCount || 0,
-            boundedRuntime.progressMaxAnsweredCount || 0
-        );
     }
 
     function resetBoundedRuntime(signature) {
@@ -784,7 +779,7 @@
         const startsNewBoundedSession = isBoundedTransportPlan(plan) &&
             (!completedBefore.configured || completedBefore.count === 0);
 
-        if (!signature || startsNewBoundedSession || boundedRuntime.signature !== signature) {
+        if (!boundedRuntime.isBoundedSession || !signature || startsNewBoundedSession || boundedRuntime.signature !== signature) {
             resetBoundedRuntime(signature);
             return;
         }
@@ -800,7 +795,6 @@
             session.deferredPlans = [];
             session.deferredWordsById = {};
             session.boundedActiveWordsById = {};
-            session.progressMaxAnsweredCount = 0;
         }
         return true;
     }
@@ -1285,7 +1279,6 @@
                 correctStreak: 0,
                 correctTotal: 0,
                 passed: false,
-                answers: 0,
                 wrong: 0
             };
         });
@@ -1913,7 +1906,8 @@
         } else {
             $('<div>', {
                 class: 'quiz-text',
-                text: word.label || word.title || '',
+                text: root.LLToolsOptionConflicts?.displayWordText?.(word, word.label || word.title || '')
+                    ?? (word.label || word.title || ''),
                 dir: 'auto'
             }).appendTo($card);
         }
@@ -1948,7 +1942,6 @@
             $content.removeClass('audio-line-mode ll-gender-options-mode ll-gender-layout-compact');
             if ($content[0] && $content[0].style) {
                 try { $content[0].style.removeProperty('--ll-gender-layout-scale'); } catch (_) { /* no-op */ }
-                try { $content[0].style.removeProperty('--ll-gender-safe-bottom'); } catch (_) { /* no-op */ }
             }
         }
     }
@@ -2087,7 +2080,6 @@
                 correctStreak: 0,
                 correctTotal: 0,
                 passed: false,
-                answers: 0,
                 wrong: 0
             };
         }
@@ -2102,7 +2094,6 @@
             correctStreak: Math.max(0, parseInt(nextState.correctStreak, 10) || 0),
             correctTotal: Math.max(0, parseInt(nextState.correctTotal, 10) || 0),
             passed: !!nextState.passed,
-            answers: Math.max(0, parseInt(nextState.answers, 10) || 0),
             wrong: Math.max(0, parseInt(nextState.wrong, 10) || 0)
         };
     }
@@ -2249,45 +2240,14 @@
         });
     }
 
-    function countAnsweredWords() {
-        if (!Array.isArray(session.activeWordIds) || !session.activeWordIds.length) {
-            return 0;
-        }
-        let count = 0;
+    function countLogicalPassedWords() {
+        let passedCount = countLogicallyCompletedWords();
         session.activeWordIds.forEach(function (wordId) {
-            const state = getWordState(wordId);
-            if (Math.max(0, parseInt(state && state.answers, 10) || 0) > 0) {
-                count += 1;
+            if (!session.logicalCompletedWordLookup[wordId] && isWordPassed(wordId)) {
+                passedCount += 1;
             }
         });
-        return count;
-    }
-
-    function countPassedWords() {
-        if (!Array.isArray(session.activeWordIds) || !session.activeWordIds.length) {
-            return 0;
-        }
-        let count = 0;
-        session.activeWordIds.forEach(function (wordId) {
-            if (isWordPassed(wordId)) {
-                count += 1;
-            }
-        });
-        return count;
-    }
-
-    function countLogicalProgressedWords() {
-        let progressedCount = countLogicallyCompletedWords();
-        session.activeWordIds.forEach(function (wordId) {
-            const state = getWordState(wordId);
-            if (
-                !session.logicalCompletedWordLookup[wordId] &&
-                (isWordPassed(wordId) || Math.max(0, parseInt(state && state.answers, 10) || 0) > 0)
-            ) {
-                progressedCount += 1;
-            }
-        });
-        return progressedCount;
+        return passedCount;
     }
 
     function updateSessionProgressBar() {
@@ -2295,19 +2255,15 @@
         const activeTotal = Array.isArray(session.activeWordIds) ? session.activeWordIds.length : 0;
         const total = Math.max(activeTotal, session.logicalSessionTotal || 0);
         if (!total) return;
-        const progressedCount = countLogicalProgressedWords();
-        session.progressMaxAnsweredCount = Math.max(
-            0,
-            parseInt(session.progressMaxAnsweredCount, 10) || 0,
-            progressedCount
-        );
-        boundedRuntime.progressMaxAnsweredCount = Math.max(
-            boundedRuntime.progressMaxAnsweredCount || 0,
-            session.progressMaxAnsweredCount
-        );
+        // A missed review of a previously passed word leaves the bar where it was.
+        boundedRuntime.maxPassedWordCount = Math.max(boundedRuntime.maxPassedWordCount, countLogicalPassedWords());
         if (Dom && typeof Dom.updateSimpleProgress === 'function') {
             try {
-                Dom.updateSimpleProgress(session.progressMaxAnsweredCount, total);
+                const messages = getMessages();
+                const levelLabel = messages['genderProgressLevel' + session.level] || ('Level ' + session.level);
+                Dom.updateSimpleProgress(boundedRuntime.maxPassedWordCount, total, {
+                    ariaLabel: (messages.genderProgressTitle || 'Gender progress') + ' · ' + levelLabel
+                });
             } catch (_) { /* no-op */ }
         }
     }
@@ -2459,7 +2415,6 @@
         const state = getWordState(wordId);
         const isLevelOne = session.level === LEVEL_ONE;
         const stillIntroducingLevelOne = isLevelOne && getNotIntroducedWordIds().length > 0;
-        state.answers += 1;
         if (isCorrect) {
             state.correctStreak += 1;
             state.correctTotal += 1;
@@ -2678,122 +2633,58 @@
         });
     }
 
-    function waitForAudioToEnd(audio, maxMs) {
-        const timeoutMs = Math.max(200, parseInt(maxMs, 10) || 1200);
+    // Gender plays its own introduction after a miss. A standalone feedback
+    // clip avoids the standard wrong-answer player's automatic prompt replay.
+    function playFeedbackClip(clip) {
         return new Promise(function (resolve) {
             let finished = false;
-            let timer = null;
-            const done = function () {
-                if (finished) return;
+            let timer;
+            const finish = function () {
                 finished = true;
-                if (timer) {
-                    clearTimeout(timer);
-                    timer = null;
-                }
+                clearTimeout(timer);
+                clip.onended = null;
+                clip.onerror = null;
                 resolve();
             };
-            timer = setTimeout(done, timeoutMs);
-            if (!audio) {
-                done();
-                return;
-            }
+            clip.onended = finish;
+            clip.onerror = finish;
             try {
-                if (typeof audio.addEventListener === 'function') {
-                    audio.addEventListener('ended', done, { once: true });
-                    audio.addEventListener('error', done, { once: true });
-                    return;
-                }
-            } catch (_) { /* no-op */ }
-            try {
-                const prevEnded = audio.onended;
-                audio.onended = function () {
-                    try {
-                        if (typeof prevEnded === 'function') prevEnded.apply(audio, arguments);
-                    } catch (_) { /* no-op */ }
-                    done();
-                };
-                const prevError = audio.onerror;
-                audio.onerror = function () {
-                    try {
-                        if (typeof prevError === 'function') prevError.apply(audio, arguments);
-                    } catch (_) { /* no-op */ }
-                    done();
-                };
+                Promise.resolve(FlashcardAudio.playAudio(clip)).then(function () {
+                    // Allow the clip its full playback window after buffering.
+                    if (!finished) timer = setTimeout(finish, 1800);
+                }, finish);
             } catch (_) {
-                done();
+                finish();
             }
         });
     }
 
-    async function playAnswerFeedback(isCorrect, isDontKnow, waitForFinish) {
-        if (!FlashcardAudio) return;
+    async function playAnswerFeedback(isCorrect, isDontKnow) {
         if (!isCorrect && isDontKnow) return;
 
         if (isCorrect && typeof FlashcardAudio.playFeedback === 'function') {
             try {
-                // Gender level-2 can answer before target-audio bookkeeping flips;
-                // force the gate open so the standard correct ding always fires.
                 if (typeof FlashcardAudio.setTargetAudioHasPlayed === 'function') {
                     FlashcardAudio.setTargetAudioHasPlayed(true);
                 }
-                if (waitForFinish) {
-                    await new Promise(function (resolve) {
-                        let settled = false;
-                        const finish = function () {
-                            if (settled) return;
-                            settled = true;
-                            resolve();
-                        };
-                        try { FlashcardAudio.playFeedback(true, null, finish); } catch (_) { finish(); return; }
-                        setTimeout(finish, 1200);
-                    });
-                } else {
-                    FlashcardAudio.playFeedback(true, null, null);
-                }
-                return;
-            } catch (_) {
-                // Fall through to URL-based fallback below.
-            }
+                return await FlashcardAudio.playFeedback(true, null, null, { waitForEnd: true });
+            } catch (_) { /* Try a standalone clip if the shared player is unavailable. */ }
         }
 
         const url = isCorrect
             ? (typeof FlashcardAudio.getCorrectAudioURL === 'function' ? FlashcardAudio.getCorrectAudioURL() : '')
             : (typeof FlashcardAudio.getWrongAudioURL === 'function' ? FlashcardAudio.getWrongAudioURL() : '');
-
         if (url && typeof FlashcardAudio.createAudio === 'function' && typeof FlashcardAudio.playAudio === 'function') {
             try {
                 const clip = FlashcardAudio.createAudio(url, {
                     type: isCorrect ? 'feedback-correct' : 'feedback-wrong'
                 });
-                if (clip) {
-                    let played = FlashcardAudio.playAudio(clip);
-                    if (played && typeof played.catch === 'function') {
-                        played = played.catch(function () { return null; });
-                    }
-                    await Promise.resolve(played);
-                    if (waitForFinish) {
-                        await waitForAudioToEnd(clip, 1800);
-                    }
-                    return;
-                }
-            } catch (_) { /* no-op */ }
+                if (clip) return await playFeedbackClip(clip);
+            } catch (_) { /* Use the shared player if standalone setup fails. */ }
         }
 
-        if (typeof FlashcardAudio.playFeedback === 'function') {
-            if (waitForFinish) {
-                await new Promise(function (resolve) {
-                    let settled = false;
-                    const finish = function () {
-                        if (settled) return;
-                        settled = true;
-                        resolve();
-                    };
-                    try { FlashcardAudio.playFeedback(!!isCorrect, null, finish); } catch (_) { finish(); return; }
-                    setTimeout(finish, 1200);
-                });
-                return;
-            }
-            try { FlashcardAudio.playFeedback(!!isCorrect, null, null); } catch (_) { /* no-op */ }
+        if (!isCorrect && typeof FlashcardAudio.playFeedback === 'function') {
+            return FlashcardAudio.playFeedback(false, null, null, { waitForEnd: true });
         }
     }
 
@@ -3396,7 +3287,10 @@
             }
         }
 
-        await playAnswerFeedback(isCorrect, isDontKnow, !isCorrect);
+        const feedbackFinished = playAnswerFeedback(isCorrect, isDontKnow).catch(function () {});
+        // A miss replays the spoken introduction after feedback. A correct
+        // answer can be credited immediately while the success chime plays.
+        if (!isCorrect) await feedbackFinished;
 
         const wordState = applyAnswerToWordState(wordId, isCorrect);
         markCategoryChallenge(wordId, categoryName, isCorrect, isDontKnow);
@@ -3413,7 +3307,7 @@
 
         updateSessionProgressBar();
 
-        // Stop any pending L2 sequence and always replay intro before advancing.
+        // Stop any pending L2 sequence before the optional introduction replay.
         resetRoundSequence();
         await playIntroAfterAnswer(targetWord, {
             isCorrect: isCorrect,
@@ -3435,6 +3329,7 @@
             ignored: false,
             isCorrect: isCorrect,
             hadWrongThisTurn: !isCorrect,
+            feedbackFinished: feedbackFinished,
             progressPayload: {
                 gender: normalizeWordProgress(updatedProgress),
                 gender_answer_timing: timing,

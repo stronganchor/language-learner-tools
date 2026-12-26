@@ -4,12 +4,15 @@
     if (window.__LLFlashcardsMainLoaded) { return; }
     window.__LLFlashcardsMainLoaded = true;
 
-    const { Util, State, Dom, Effects, Selection, Cards, Results, StateMachine, ModeConfig } = root.LLFlashcards;
+    const { Util, State, Dom, Effects, Selection, Cards, Results, StateMachine } = root.LLFlashcards;
     const { STATES } = State;
 
     // Timer & Session guards
     let __LLTimers = new Set();
     let __LLSession = 0;
+    let roundMediaGeneration = 0;
+    let loadingRoundMedia = null;
+    let quizPageHidden = false;
     let closingCleanupPromise = null;
     let initInProgressPromise = null; // prevents concurrent initializations
     let __LastWordsetKey = null;
@@ -19,6 +22,8 @@
     let savePrefsInFlightRequest = null;
     let savePrefsRequestToken = 0;
     let savePrefsLatestToken = 0;
+    const pendingOfflinePrefWrites = new Map();
+    let offlineSpeedEdited = false;
     let firstRoundRecoveryAttempts = 0;
     let sessionWordFilterRecoveryAttempts = 0;
     let practiceProgressMinDisplayRatio = 0;
@@ -33,6 +38,26 @@
         suppressResetTimer: null,
         pinchDistance: 0
     };
+
+    function notifyRoundMediaVisibility() {
+        if (!loadingRoundMedia) return;
+        if (document.hidden || quizPageHidden) {
+            loadingRoundMedia.interrupted = true;
+        } else if (loadingRoundMedia.onReturn) {
+            const resume = loadingRoundMedia.onReturn;
+            loadingRoundMedia.onReturn = null;
+            resume();
+        }
+    }
+    document.addEventListener('visibilitychange', notifyRoundMediaVisibility);
+    root.addEventListener('pagehide', function () {
+        quizPageHidden = true;
+        notifyRoundMediaVisibility();
+    });
+    root.addEventListener('pageshow', function () {
+        quizPageHidden = false;
+        notifyRoundMediaVisibility();
+    });
 
     function normalizePromptType(promptType) {
         return String(promptType || '').trim().toLowerCase() || 'audio';
@@ -251,6 +276,13 @@
         } catch (_) {
             return false;
         }
+    }
+
+    function setQuizModePresentation(mode) {
+        const $dialog = $('#ll-tools-flashcard-quiz-popup');
+        $dialog.attr('data-ll-active-quiz-mode', mode || null);
+        $dialog.toggleClass('ll-quiz-pre-reader', !!Util?.isPreReader?.());
+        $dialog.toggleClass('ll-practice-layout', mode === 'practice' && shouldPortalQuizDialog($dialog[0]));
     }
 
     function activateInlineQuizDialog(dialog, options) {
@@ -496,6 +528,11 @@
             return;
         }
 
+        if (Util.isPreReader?.()) {
+            pushFlashcardHistoryState();
+            return;
+        }
+
         confirmAndCloseFlashcardFromGuard({
             historyAlreadyHandled: true,
             rearmHistory: true
@@ -513,7 +550,7 @@
 
         e.preventDefault();
         e.stopPropagation();
-        confirmAndCloseFlashcardFromGuard();
+        if (!Util.isPreReader?.()) confirmAndCloseFlashcardFromGuard();
     }
 
     function onFlashcardGuardContextMenu(e) {
@@ -722,7 +759,7 @@
     }
 
     function setStarModeOverride(mode) {
-        const normalized = mode ? normalizeStarMode(mode) : null;
+        const normalized = mode && Util.allowsStars?.() !== false ? normalizeStarMode(mode) : null;
         State.starModeOverride = normalized;
         if (root.llToolsFlashcardsData) {
             root.llToolsFlashcardsData.starModeOverride = normalized;
@@ -731,6 +768,7 @@
     }
 
     function getSessionStarModeOverride() {
+        if (Util.allowsStars?.() === false) return null;
         const data = root.llToolsFlashcardsData || {};
         const raw = (typeof data.sessionStarModeOverride !== 'undefined')
             ? data.sessionStarModeOverride
@@ -838,6 +876,9 @@
 
     function newSession() {
         __LLSession++;
+        root.FlashcardLoader?.cancelPendingLoads?.();
+        root.LLFlashcards?.Modes?.SelfCheck?.stopActiveRound?.();
+        loadingRoundMedia = null;
         logicalSessionContinuationPromise = null;
         clearInitialCategoryWarmupRetry();
         __LLTimers.forEach(id => clearTimeout(id));
@@ -866,6 +907,7 @@
     // used/completed markers from the prior session.
     function resetRoundStateForLaunch() {
         State.clearActiveTimeouts();
+        State.abortAllOperations = false;
         practiceProgressMinDisplayRatio = 0;
 
         State.usedWordIDs = [];
@@ -910,7 +952,6 @@
         State.learningWordSets = [];
         State.learningWordSetIndex = 0;
         State.learningWordSetSignature = '';
-        State.roundMediaFailureCounts = {};
     }
 
     function roundRequiresAudio(options) {
@@ -1078,7 +1119,8 @@
 
         const flashData = root.llToolsFlashcardsData || {};
         const activeSessionWordIds = getSessionWordIdsFromData(flashData);
-        if (!activeSessionWordIds.length) {
+        const plan = flashData.lastLaunchPlan || flashData.last_launch_plan || {};
+        if (!activeSessionWordIds.length || (plan.details && plan.details.curriculum_exact)) {
             return false;
         }
 
@@ -1185,20 +1227,14 @@
         State.addTimeout && State.addTimeout(fallback);
     }
 
-    function hideLoadingThenPlayPromptAudio(promptType, isStaleRound) {
+    function playPromptAfterReveal(promptType, isStaleRound, loadingHidden) {
+        if (!promptTypeHasAudio(promptType)) return;
         const audioApi = root.FlashcardAudio;
-        const expectedAudio = (promptTypeHasAudio(promptType) && audioApi && typeof audioApi.getCurrentTargetAudio === 'function')
+        const expectedAudio = (audioApi && typeof audioApi.getCurrentTargetAudio === 'function')
             ? audioApi.getCurrentTargetAudio()
             : null;
-        const hidePromise = (Dom && typeof Dom.hideLoading === 'function')
-            ? Promise.resolve(Dom.hideLoading()).catch(function () { return; })
-            : Promise.resolve();
 
-        if (!promptTypeHasAudio(promptType)) {
-            return hidePromise;
-        }
-
-        return hidePromise.then(function () {
+        return loadingHidden.then(function () {
             if (typeof isStaleRound === 'function' && isStaleRound()) {
                 return;
             }
@@ -1325,23 +1361,58 @@
     }
 
     function getOfflineStudyPrefsStoreSnapshot() {
-        if (!isOfflineRuntime() || !root.localStorage) {
+        if (!isOfflineRuntime()) {
             return null;
         }
+        const key = getOfflineStudyPrefsStorageKey();
         try {
-            const raw = root.localStorage.getItem(getOfflineStudyPrefsStorageKey());
-            if (!raw) {
-                return null;
+            const raw = root.localStorage.getItem(key);
+            let snapshot = raw === null ? null : JSON.parse(raw);
+            if (raw !== null && (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot))) {
+                return undefined;
             }
-            const decoded = JSON.parse(raw);
-            return decoded && typeof decoded === 'object' ? decoded : null;
+            if (pendingOfflinePrefWrites.has(key)) {
+                const pending = pendingOfflinePrefWrites.get(key);
+                const tracker = getProgressTracker();
+                // Older bundles can have a progress snapshot without a separate
+                // preference record. Read that baseline before applying a local edit.
+                if (!snapshot && pending.studyState && tracker && tracker.getLocalIdentity) {
+                    if (!tracker.getLocalIdentity().device_id) return undefined;
+                    snapshot = tracker.getStoredStudyState();
+                }
+                const fallback = pending.studyState ? {
+                    starred_word_ids: pending.studyState.starred_word_ids,
+                    fast_transitions: pending.studyState.fast_transitions
+                } : {};
+                snapshot = Object.assign(fallback, snapshot, pending.fields);
+                if (pending.stars.size) {
+                    const starred = new Set(normalizeStudyPrefIds(snapshot.starred_word_ids));
+                    pending.stars.forEach((enabled, id) => {
+                        if (enabled) starred.add(id);
+                        else starred.delete(id);
+                    });
+                    snapshot.starred_word_ids = Array.from(starred);
+                }
+                root.localStorage.setItem(key, JSON.stringify(snapshot));
+                pendingOfflinePrefWrites.delete(key);
+                if (pending.studyState) {
+                    const merged = Object.assign({}, pending.studyState, {
+                        starred_word_ids: snapshot.starred_word_ids,
+                        fast_transitions: snapshot.fast_transitions
+                    });
+                    if (tracker && tracker.saveStudyState) tracker.saveStudyState(merged);
+                    applySavedStudyState(merged);
+                }
+            }
+            return snapshot;
         } catch (_) {
-            return null;
+            // Only a confirmed missing record may be initialized from a remote snapshot.
+            return undefined;
         }
     }
 
     function loadOfflineStudyPrefsState() {
-        if (!isOfflineRuntime() || !root.localStorage) {
+        if (!isOfflineRuntime()) {
             return null;
         }
         try {
@@ -1383,36 +1454,42 @@
         }
     }
 
-    function saveOfflineStudyPrefsState(rawState, options) {
-        if (!isOfflineRuntime() || !root.localStorage) {
+    function saveOfflineStudyPrefsPatch(patch, studyState, starChange) {
+        if (!isOfflineRuntime()) {
             return false;
         }
+        const key = getOfflineStudyPrefsStorageKey();
+        const pending = pendingOfflinePrefWrites.get(key) || { fields: {}, stars: new Map(), studyState: null };
+        Object.assign(pending.fields, patch);
+        if (patch.starred_word_ids) pending.stars.clear();
+        if (studyState) pending.studyState = studyState;
+        if (starChange) pending.stars.set(starChange.wordId, starChange.enabled);
+        pendingOfflinePrefWrites.set(key, pending);
+        return getOfflineStudyPrefsStoreSnapshot() !== undefined;
+    }
+
+    function saveOfflineStudyPrefsState(rawState, options) {
         const state = (rawState && typeof rawState === 'object') ? rawState : {};
         const opts = (options && typeof options === 'object') ? options : {};
-        const existing = getOfflineStudyPrefsStoreSnapshot() || {};
-        const normalized = {
+        if (opts.localEdit && !opts.starChange && !opts.speedEdited && pendingOfflinePrefWrites.has(getOfflineStudyPrefsStorageKey())) {
+            return getOfflineStudyPrefsStoreSnapshot() !== undefined;
+        }
+        const patch = {
             starred_word_ids: normalizeStudyPrefIds(state.starred_word_ids || state.starredWordIds || []),
             star_mode: normalizeStarMode(state.star_mode || state.starMode || 'normal'),
-            fast_transitions: parseBool(state.fast_transitions ?? state.fastTransitions)
-        };
-        const snapshot = Object.assign({}, existing, normalized, {
+            fast_transitions: parseBool(state.fast_transitions ?? state.fastTransitions),
             updated_at: parseTimestampMs(opts.updatedAt, Date.now()),
-            sync_pending: typeof opts.syncPending === 'undefined'
-                ? true
-                : !!opts.syncPending,
-            last_synced_at: (typeof opts.lastSyncedAt !== 'undefined')
-                ? String(opts.lastSyncedAt || '')
-                : String(existing.last_synced_at || ''),
-            last_sync_error: (typeof opts.lastSyncError !== 'undefined')
-                ? String(opts.lastSyncError || '')
-                : String(existing.last_sync_error || '')
-        });
-        try {
-            root.localStorage.setItem(getOfflineStudyPrefsStorageKey(), JSON.stringify(snapshot));
-            return true;
-        } catch (_) {
-            return false;
+            sync_pending: typeof opts.syncPending === 'undefined' || !!opts.syncPending
+        };
+        if (typeof opts.lastSyncedAt !== 'undefined') patch.last_synced_at = String(opts.lastSyncedAt || '');
+        if (typeof opts.lastSyncError !== 'undefined') patch.last_sync_error = String(opts.lastSyncError || '');
+        if (opts.starChange || opts.speedEdited) {
+            // The visible stars/speed can still be export defaults after a failed
+            // initial read. Apply only the learner's edits to the recovered record.
+            delete patch.starred_word_ids;
+            if (!opts.speedEdited) delete patch.fast_transitions;
         }
+        return saveOfflineStudyPrefsPatch(patch, opts.localEdit ? state : null, opts.starChange);
     }
 
     function hasMeaningfulOfflineStudyPrefs(rawState) {
@@ -1439,11 +1516,10 @@
         if (!isOfflineRuntime()) {
             return;
         }
-        const snapshot = getOfflineStudyPrefsStoreSnapshot() || {};
-        saveOfflineStudyPrefsState(snapshot, {
-            syncPending: true,
-            updatedAt: Date.now(),
-            lastSyncError: 'request_failed'
+        saveOfflineStudyPrefsPatch({
+            sync_pending: true,
+            updated_at: Date.now(),
+            last_sync_error: 'request_failed'
         });
     }
 
@@ -1457,6 +1533,32 @@
             ajaxUrl: ajaxUrl,
             nonce: nonce
         };
+    }
+
+    function postStudyPrefs(ajaxContext, payload) {
+        const request = $.Deferred();
+        const data = Object.assign({ action: 'll_user_study_save', nonce: ajaxContext.nonce }, payload);
+
+        function send(attempt) {
+            $.post(ajaxContext.ajaxUrl, data).done(function (response) {
+                request.resolve(response);
+            }).fail(function (xhr) {
+                const error = xhr && xhr.responseJSON && xhr.responseJSON.data;
+                const retryAfter = Math.max(1, Number(error && error.retry_after) || 1);
+                // The shared progress lock can refuse a save before any write occurs.
+                // Retry only that explicit response, in the existing save order.
+                if (xhr && xhr.status === 503 && error && error.retryable === true
+                    && error.code === 'user_data_mutation_lock_unavailable'
+                    && retryAfter <= 5 && attempt < 4) {
+                    root.setTimeout(function () { send(attempt + 1); }, retryAfter * 1000);
+                    return;
+                }
+                request.reject(xhr);
+            });
+        }
+
+        send(1);
+        return request.promise();
     }
 
     function ensureStudyPrefs() {
@@ -1501,6 +1603,11 @@
 
         root.llToolsStudyPrefs = root.llToolsStudyPrefs || {};
         const prefs = root.llToolsStudyPrefs;
+
+        if (Util.allowsStars?.() === false) {
+            prefs.starredWordIds = prefs.starred_word_ids = [];
+            prefs.starMode = prefs.star_mode = 'normal';
+        }
 
         if (!Array.isArray(prefs.starredWordIds)) {
             prefs.starredWordIds = [];
@@ -1804,7 +1911,9 @@
                 return;
             }
             matchedCount += 1;
-            total += count;
+            const limit = root.FlashcardLoader && typeof root.FlashcardLoader.getQuestionLimit === 'function'
+                ? root.FlashcardLoader.getQuestionLimit(name) : 0;
+            total += limit ? Math.min(count, limit) : count;
         });
 
         if (matchedCount !== names.length || total <= 0) {
@@ -1821,6 +1930,14 @@
         }
 
         const loader = root.FlashcardLoader || {};
+        // The loader owns scoped cache keys, including ordered-launch variants.
+        // Reconstructing those keys here can discard complete category data and
+        // fall back to the bootstrap's capped launch-eligibility word count.
+        if (typeof loader.isCategoryLoaded === 'function') {
+            return names.every(function (name) {
+                return !!loader.isCategoryLoaded(name);
+            });
+        }
         const loadedCategories = Array.isArray(loader.loadedCategories) ? loader.loadedCategories : [];
         if (!loadedCategories.length) {
             return false;
@@ -1987,6 +2104,8 @@
         let $listeningSlot = null;
         let listeningSlotObserver = null;
         let delegatedBound = false;
+        const pendingStars = new Map();
+        const failedStars = new Map();
 
         function ensurePrefs() {
             return ensureStudyPrefs();
@@ -2054,6 +2173,51 @@
             try { syncSettingsPanelSelections(); } catch (_) { /* no-op */ }
         }
 
+        function reflectSavedStar(wordId, starred) {
+            if (isStarred(wordId) === starred) return;
+            setStarState(wordId, starred);
+            broadcastStarChange(wordId, starred);
+            if ($starButton && Number($starButton.attr('data-word-id')) === wordId) {
+                $starButton.attr('aria-pressed', String(starred)).text(starred ? '★' : '☆').toggleClass('active', starred);
+            }
+        }
+
+        function renderStarSaveError() {
+            const $notice = $('#ll-quiz-star-save-error');
+            if (!failedStars.size) { $notice.remove(); return; }
+            if ($notice.length) return;
+            const $message = $('<div>', { id: 'll-quiz-star-save-error', role: 'alert' });
+            $('<span>').text(getMessage('starSaveError', 'Unable to save right now.')).appendTo($message);
+            $('<button>', { type: 'button', text: getMessage('retry', 'Retry') }).on('click', function () {
+                for (const [id, desired] of Array.from(failedStars)) {
+                    const previous = isStarred(id);
+                    reflectSavedStar(id, desired);
+                    saveOnlineStar(id, desired, previous);
+                }
+            }).appendTo($message);
+            $message.appendTo(document.body);
+        }
+
+        async function saveOnlineStar(wordId, starred, previous) {
+            const entry = pendingStars.get(wordId) || { confirmed: previous, revision: 0 };
+            const revision = ++entry.revision;
+            pendingStars.set(wordId, entry);
+            failedStars.delete(wordId);
+            renderStarSaveError();
+            try {
+                const savedIds = await root.LLToolsStarSave.save([{ wordId, starred }], getStudyPrefsAjaxContext());
+                entry.confirmed = savedIds.includes(wordId);
+            } catch (_) {
+                if (entry.revision === revision) failedStars.set(wordId, starred);
+            }
+            // A later tap already owns the visible star. Keep the last acknowledged value
+            // so that even two failed toggles can roll back to the original saved state.
+            if (entry.revision !== revision) return;
+            pendingStars.delete(wordId);
+            reflectSavedStar(wordId, entry.confirmed);
+            renderStarSaveError();
+        }
+
         function getStarButton() {
             if ($starButton && $starButton.length) return $starButton;
             $starButton = $('<button>', {
@@ -2074,7 +2238,7 @@
                 const targetId = parseInt($(this).attr('data-word-id'), 10) || (currentWord && currentWord.id) || 0;
                 if (!targetId) return;
                 const found = findWordInState(targetId);
-                const wordObj = found ? found.word : currentWord;
+                const wordObj = found ? found.word : (Number(currentWord?.id) === targetId ? currentWord : null);
                 applyStarChange(wordObj || { id: targetId }, !isStarred(targetId));
             });
         }
@@ -2231,6 +2395,8 @@
         function hide() {
             stopListeningSlotObserver();
             setLoadingState(false);
+            if ($starButton) { $starButton.hide(); }
+            $('#ll-tools-flashcard .ll-study-check-star-slot').prop('hidden', true);
             if ($starRow && $starRow.length) { $starRow.hide(); }
             if ($listeningSlot && $listeningSlot.length) { $listeningSlot.hide(); }
             try {
@@ -2376,10 +2542,11 @@
         }
 
         function applyStarChange(word, desiredState) {
-            if (!canUseStudyPrefsRuntime()) return;
+            if (Util.allowsStars?.() === false || !canUseStudyPrefsRuntime()) return;
             const wordId = word && word.id ? parseInt(word.id, 10) : 0;
             if (!wordId) return;
             currentWord = word;
+            const previouslyStarred = isStarred(wordId);
             const starredNow = setStarState(wordId, desiredState);
             let starMode = getStarMode();
             if (starMode === 'only' && !starredNow) {
@@ -2414,13 +2581,14 @@
                 adjustLearning(wordId, starredNow, starMode);
             }
             broadcastStarChange(wordId, starredNow);
-            persistStudyPrefsDebounced({ immediate: true });
+            if (isOfflineRuntime()) persistStudyPrefsDebounced({ immediate: true, starChange: { wordId, enabled: starredNow } });
+            else saveOnlineStar(wordId, starredNow, previouslyStarred);
             updateForWord(currentWord, { variant: State.isListeningMode ? 'listening' : 'content' });
         }
 
         function updateForWord(word, options) {
             currentWord = word || null;
-            if (!canUseStudyPrefsRuntime()) {
+            if (Util.allowsStars?.() === false || !canUseStudyPrefsRuntime()) {
                 hide();
                 return;
             }
@@ -2458,6 +2626,9 @@
                     return;
                 }
                 stopListeningSlotObserver();
+            } else if (State.isSelfCheckMode) {
+                stopListeningSlotObserver();
+                $container = $('#ll-tools-flashcard .ll-study-check-star-slot').first();
             } else {
                 stopListeningSlotObserver();
                 const promptType = State && State.currentPromptType ? State.currentPromptType : (root.LLFlashcards && root.LLFlashcards.Selection && typeof root.LLFlashcards.Selection.getCategoryPromptType === 'function'
@@ -2487,7 +2658,9 @@
                 .attr('data-word-id', word.id);
             setLoadingState(false);
             $btn.show();
-            if (isListening) {
+            if (State.isSelfCheckMode) {
+                $container.prop('hidden', false);
+            } else if (isListening) {
                 $container.show();
             } else if ($container.hasClass('ll-quiz-star-inline')) {
                 $container.show();
@@ -2514,10 +2687,39 @@
     root.FlashcardLoader.loadAudio(root.FlashcardAudio.getCorrectAudioURL());
     root.FlashcardLoader.loadAudio(root.FlashcardAudio.getWrongAudioURL());
 
-    function updateModeSwitcherButton() { updateModeSwitcherButtons(); }
-    function updateModeSwitcherPanel() { updateModeSwitcherButtons(); }
+
+    function isModeAllowed(mode) {
+        const allowed = (root.llToolsFlashcardsData || {}).availableModes;
+        return !Array.isArray(allowed) || allowed.indexOf(mode) !== -1;
+    }
+
+    function isListeningSupportedForCategories(categoryNames) {
+        if (!isModeAllowed('listening')) return false;
+        if (Selection && typeof Selection.isListeningSupportedForCategories === 'function') {
+            return Selection.isListeningSupportedForCategories(categoryNames);
+        }
+        return (Array.isArray(categoryNames) ? categoryNames : []).some(function (name) {
+            const cfg = findCategoryConfigByName(name);
+            return !!(cfg && cfg.listening_supported);
+        });
+    }
+
+    function resolveAllowedMode(mode, categoryNames, preserveGenderPlan) {
+        const requested = isSelfCheckMode(mode) ? 'self-check' : mode;
+        const supported = function (candidate) {
+            if (!isModeAllowed(candidate)) return false;
+            if (candidate === 'learning') return isLearningSupportedForCategories(categoryNames);
+            if (candidate === 'self-check') return isSelfCheckSupportedForCategories(categoryNames);
+            if (candidate === 'gender') return !!preserveGenderPlan || isGenderSupportedForSelection(categoryNames);
+            if (candidate === 'listening') return isListeningSupportedForCategories(categoryNames);
+            return candidate === 'practice' && (Selection?.isPracticeSupportedForCategories?.(categoryNames) ?? true);
+        };
+        if (supported(requested)) return requested;
+        return ['practice', 'learning', 'self-check', 'gender', 'listening'].find(supported) || '';
+    }
 
     function isLearningSupportedForCategories(categoryNames) {
+        if (!isModeAllowed('learning')) return false;
         const names = Array.isArray(categoryNames) ? categoryNames : [];
         try {
             if (Selection && typeof Selection.isLearningSupportedForCategories === 'function') {
@@ -2539,6 +2741,7 @@
     }
 
     function isSelfCheckSupportedForCategories(categoryNames) {
+        if (!isModeAllowed('self-check')) return false;
         const names = Array.isArray(categoryNames) ? categoryNames : [];
         try {
             if (Selection && typeof Selection.isSelfCheckSupportedForCategories === 'function') {
@@ -2560,6 +2763,7 @@
     }
 
     function isGenderSupportedForSelection(categoryNames) {
+        if (!isModeAllowed('gender')) return false;
         try {
             if (Selection && typeof Selection.isGenderSupportedForCategories === 'function') {
                 return Selection.isGenderSupportedForCategories(categoryNames);
@@ -2906,6 +3110,10 @@
         if (promptCardId > 0) {
             nextPayload.prompt_card_id = promptCardId;
         }
+        if (getCurrentModeKey() === 'learning') {
+            const source = root.LLFlashcards.Modes?.Learning?.dailyOutcomeSource?.(targetWord.id);
+            if (source) nextPayload.event_source = source;
+        }
         if (getCurrentModeKey() === 'practice') {
             const recordingType = normalizePracticeRecordingTypeForProgress(targetWord.__practiceRecordingType);
             const availableRecordingTypes = getPracticeRecordingTypesForProgress(targetWord);
@@ -2953,45 +3161,6 @@
 
 
 
-    const MODE_SWITCH_CONFIG = (ModeConfig && typeof ModeConfig.getSwitchConfig === 'function') ?
-        ModeConfig.getSwitchConfig() : {
-            practice: {
-                label: getMessage('practiceSwitchLabel'),
-                resultsButtonText: getMessage('practiceModeText'),
-                modeLabel: getMessage('practiceModeShort'),
-                icon: '❓',
-                className: 'practice-mode'
-            },
-            learning: {
-                label: getMessage('learningSwitchLabel'),
-                resultsButtonText: getMessage('learningModeText'),
-                modeLabel: getMessage('learningModeShort'),
-                icon: '🎓',
-                className: 'learning-mode'
-            },
-            'self-check': {
-                label: getMessage('selfCheckSwitchLabel'),
-                resultsButtonText: getMessage('selfCheckModeText'),
-                modeLabel: getMessage('selfCheckModeShort'),
-                icon: '',
-                className: 'self-check-mode'
-            },
-            listening: {
-                label: getMessage('listeningSwitchLabel'),
-                resultsButtonText: getMessage('listeningModeText'),
-                modeLabel: getMessage('listeningModeShort'),
-                icon: '🎧',
-                className: 'listening-mode'
-            },
-            gender: {
-                label: getMessage('genderSwitchLabel'),
-                resultsButtonText: getMessage('genderModeText'),
-                modeLabel: getMessage('genderModeShort'),
-                icon: '',
-                className: 'gender-mode'
-            }
-        };
-
     function getActiveModeModule() {
         const Modes = root.LLFlashcards && root.LLFlashcards.Modes;
         if (!Modes) return null;
@@ -3026,7 +3195,7 @@
 
     function getSettingsElements() {
         return {
-            $wrap: $('#ll-tools-mode-switcher-wrap'),
+            $wrap: $('#ll-tools-settings-control'),
             $panel: $('#ll-tools-settings-panel'),
             $button: $('#ll-tools-settings-button')
         };
@@ -3163,11 +3332,10 @@
         }
 
         const prefs = ensureStudyPrefs();
-        const seenIds = {};
-        const normalizedIds = (Array.isArray(savedState.starred_word_ids) ? savedState.starred_word_ids : [])
-            .map(function (val) { return parseInt(val, 10) || 0; })
-            .filter(function (id) { return id > 0 && !seenIds[id] && (seenIds[id] = true); });
-        const normalizedState = Object.assign({}, savedState, { star_mode: 'normal' });
+        // Online star edits have their own acknowledgement. A settings response may
+        // have captured its list before a newer star tap, even on this page.
+        const normalizedIds = normalizeStudyPrefIds(isOfflineRuntime() ? savedState.starred_word_ids : prefs.starredWordIds);
+        const normalizedState = Object.assign({}, savedState, { star_mode: 'normal', starred_word_ids: normalizedIds });
 
         prefs.starredWordIds = normalizedIds;
         prefs.starred_word_ids = normalizedIds.slice();
@@ -3200,7 +3368,7 @@
             return false;
         }
         const existing = getOfflineStudyPrefsStoreSnapshot();
-        if (existing && (parseBool(existing.sync_pending, false) || hasMeaningfulOfflineStudyPrefs(existing))) {
+        if (existing === undefined || (existing && (parseBool(existing.sync_pending, false) || hasMeaningfulOfflineStudyPrefs(existing)))) {
             return false;
         }
 
@@ -3226,6 +3394,9 @@
             return Promise.resolve({ skipped: true });
         }
         const snapshot = getOfflineStudyPrefsStoreSnapshot();
+        if (snapshot === undefined) {
+            return Promise.resolve({ deferred: true, local_storage_failed: true });
+        }
         if (!snapshot) {
             return Promise.resolve({ skipped: true });
         }
@@ -3247,10 +3418,7 @@
         const requestToken = ++savePrefsRequestToken;
         savePrefsLatestToken = requestToken;
 
-        savePrefsInFlightRequest = $.post(ajaxContext.ajaxUrl, Object.assign({
-            action: 'll_user_study_save',
-            nonce: ajaxContext.nonce
-        }, payload)).done(function (res) {
+        savePrefsInFlightRequest = postStudyPrefs(ajaxContext, payload).done(function (res) {
             if (savePrefsQueued || requestToken !== savePrefsLatestToken) {
                 return;
             }
@@ -3277,18 +3445,21 @@
         });
     }
 
-    function queueStudyPrefsSave() {
+    function queueStudyPrefsSave(options) {
         if (isOfflineRuntime()) {
             const payload = buildStudyPrefsPayload();
-            saveOfflineStudyPrefsState(payload, {
+            const saved = saveOfflineStudyPrefsState(payload, {
                 syncPending: true,
                 updatedAt: Date.now(),
-                lastSyncError: ''
+                lastSyncError: '',
+                localEdit: true,
+                starChange: options && options.starChange,
+                speedEdited: offlineSpeedEdited
             });
-            applySavedStudyState(payload);
-            const tracker = getProgressTracker();
-            if (tracker && typeof tracker.saveStudyState === 'function') {
-                tracker.saveStudyState(payload);
+            offlineSpeedEdited = false;
+            if (!saved) {
+                if (savePrefsInFlightRequest) savePrefsQueued = true;
+                return;
             }
             if (!getStudyPrefsAjaxContext()) {
                 return;
@@ -3311,12 +3482,9 @@
             return;
         }
 
-        // Serialize preference saves so an older request cannot overwrite a
-        // newer star change when users toggle several items in one session.
-        savePrefsInFlightRequest = $.post(ajaxContext.ajaxUrl, Object.assign({
-            action: 'll_user_study_save',
-            nonce: ajaxContext.nonce
-        }, payload)).done(function (res) {
+        if (!isOfflineRuntime()) delete payload.starred_word_ids;
+        // Serialize successive changes to the other study preferences.
+        savePrefsInFlightRequest = postStudyPrefs(ajaxContext, payload).done(function (res) {
             if (savePrefsQueued || requestToken !== savePrefsLatestToken) {
                 return;
             }
@@ -3346,7 +3514,7 @@
             savePrefsTimer = null;
         }
         if (opts.immediate) {
-            queueStudyPrefsSave();
+            queueStudyPrefsSave(opts);
             return;
         }
         savePrefsTimer = setTimeout(function () {
@@ -3373,9 +3541,15 @@
         }
         setSettingsOpen($('#ll-tools-settings-panel').attr('aria-hidden') === 'false');
         if (Object.prototype.hasOwnProperty.call(nextUpdates, 'fastTransitions')) {
+            offlineSpeedEdited = isOfflineRuntime();
             persistStudyPrefsDebounced();
         }
         return prefs;
+    }
+
+    function refreshSettingsPanel() {
+        bindSettingsPanel();
+        syncSettingsPanelSelections();
     }
 
     function bindSettingsPanel() {
@@ -3402,7 +3576,6 @@
             e.preventDefault();
             const open = $panel.attr('aria-hidden') === 'false';
             setSettingsOpen(!open);
-            setMenuOpen(false);
         });
 
         $panel.off('.llSettings')
@@ -3430,116 +3603,13 @@
         });
     }
 
-    function setMenuOpen(isOpen) {
-        const $wrap = $('#ll-tools-mode-switcher-wrap');
-        const $toggle = $('#ll-tools-mode-switcher');
-        if (!$wrap.length || !$toggle.length) return;
-        $wrap.attr('aria-expanded', isOpen ? 'true' : 'false');
-        $wrap.attr('data-menu-open', isOpen ? 'true' : 'false');
-        $toggle.attr('aria-expanded', isOpen ? 'true' : 'false');
-        $('#ll-tools-mode-menu').attr('aria-hidden', isOpen ? 'false' : 'true');
-        if (isOpen) {
-            setSettingsOpen(false);
-        }
-    }
-
-    function refreshModeMenuOptions() {
-        const current = getCurrentModeKey();
-        const $wrap = $('#ll-tools-mode-switcher-wrap');
-        const $menu = $('#ll-tools-mode-menu');
-        if (!$wrap.length || !$menu.length) return;
-        const learningAllowed = isLearningSupportedForCurrentSelection();
-        const selfCheckAllowed = isSelfCheckSupportedForCurrentSelection();
-        const genderAllowed = isGenderSupportedForCurrentSelection();
-
-        // Ensure wrapper is visible when widget active
-        $wrap.css('display', 'block');
-
-        // Update icons/labels and active state
-        ['learning', 'practice', 'listening', 'gender', 'self-check'].forEach(function (mode) {
-            const cfg = MODE_SWITCH_CONFIG[mode] || {};
-            const $btn = $menu.find('.ll-tools-mode-option.' + mode);
-            if (!$btn.length) return;
-            // Update icon emoji
-            const $icon = $btn.find('.mode-icon');
-            if ($icon.length) {
-                if (cfg.svg) {
-                    $icon.html(cfg.svg);
-                    $icon.removeAttr('data-emoji');
-                } else if (cfg.icon) {
-                    $icon.empty();
-                    $icon.attr('data-emoji', cfg.icon);
-                } else {
-                    $icon.empty();
-                    $icon.removeAttr('data-emoji');
-                }
-            }
-            const shouldHide = (mode === 'gender' && !genderAllowed);
-            $btn.toggleClass('hidden', shouldHide);
-            if (shouldHide) {
-                $btn.attr('aria-hidden', 'true');
-                $btn.removeClass('active disabled');
-                $btn.removeAttr('disabled').removeAttr('aria-checked').removeAttr('aria-disabled');
-                return;
-            }
-            $btn.removeAttr('aria-hidden');
-            // Active vs inactive
-            const isActive = (mode === current);
-            const isDisabled = (mode === 'learning' && !learningAllowed)
-                || (mode === 'self-check' && !selfCheckAllowed)
-                || (mode === 'gender' && !genderAllowed);
-            $btn.toggleClass('active', isActive);
-            $btn.toggleClass('disabled', isDisabled);
-            if (isActive || isDisabled) { $btn.attr({ 'disabled': 'disabled', 'aria-checked': isActive ? 'true' : 'false', 'aria-disabled': 'true' }); }
-            else { $btn.removeAttr('disabled').attr({ 'aria-checked': 'false' }).removeAttr('aria-disabled'); }
-        });
-    }
-
-    function bindModeMenuHandlers() {
-        const $wrap = $('#ll-tools-mode-switcher-wrap');
-        const $toggle = $('#ll-tools-mode-switcher');
-        const $menu = $('#ll-tools-mode-menu');
-        if (!$wrap.length || !$toggle.length || !$menu.length) return;
-
-        // Toggle open/close
-        $toggle.off('.llModeMenu').on('click.llModeMenu', function (e) {
-            e.preventDefault();
-            const open = $wrap.attr('aria-expanded') === 'true';
-            setMenuOpen(!open);
-        });
-
-        // Select a mode from menu
-        $menu.off('.llModeMenu').on('click.llModeMenu', '.ll-tools-mode-option', function (e) {
-            e.preventDefault();
-            const mode = String($(this).data('mode') || '');
-            if (!mode) return;
-            if ($(this).hasClass('disabled')) { return; }
-            // Keep menu open even after switching; ignore clicks on active option
-            if ($(this).hasClass('active')) { return; }
-            switchMode(mode);
-        });
-
-        // Outside click / Escape closes
-        $(document).off('.llModeMenu').on('pointerdown.llModeMenu', function (e) {
-            const open = $wrap.attr('aria-expanded') === 'true';
-            if (!open) return;
-            if ($(e.target).closest('#ll-tools-mode-switcher-wrap').length) return;
-            setMenuOpen(false);
-        }).on('keydown.llModeMenu', function (e) {
-            if (e.key === 'Escape') { setMenuOpen(false); }
-        });
-    }
-
-    function updateModeSwitcherButtons() {
-        refreshModeMenuOptions();
-        bindModeMenuHandlers();
-        bindSettingsPanel();
-        syncSettingsPanelSelections();
-    }
-
     function switchMode(newMode, options) {
         const opts = (options && typeof options === 'object') ? options : {};
         const preserveGenderPlan = !!opts.preserveGenderPlan;
+        // Validate against the same lesson restoreCategorySelection will restart.
+        const categories = State.initialCategoryNames?.length ? State.initialCategoryNames : State.categoryNames;
+        newMode = resolveAllowedMode(newMode, categories, preserveGenderPlan);
+        if (!newMode) return;
         if (!State.canSwitchMode()) {
             console.warn('Cannot switch mode in state:', State.getState());
             return;
@@ -3547,16 +3617,8 @@
 
         // Mode changes happen from user interaction; use that gesture window to
         // unlock the analyser AudioContext for listen-mode visualizer updates.
-        warmupVisualizerContext();
+        if (newMode === 'listening') warmupVisualizerContext();
 
-        if (newMode === 'learning' && !isLearningSupportedForCurrentSelection()) {
-            console.warn('Learning mode is disabled for the selected categories. Falling back to practice.');
-            newMode = 'practice';
-        }
-        if (isSelfCheckMode(newMode) && !isSelfCheckSupportedForCurrentSelection()) {
-            console.warn('Self-check mode is disabled for the selected categories. Falling back to practice.');
-            newMode = 'practice';
-        }
         if (!preserveGenderPlan) {
             const flashData = root.llToolsFlashcardsData || {};
             try { delete flashData.boundedSessionContinuation; } catch (_) { /* no-op */ }
@@ -3577,15 +3639,11 @@
         }
         if (isSelfCheckMode(newMode)) {
             if (triggerSelfCheckFlowFromFlashcard()) {
-                setMenuOpen(false);
                 return;
             }
             newMode = 'self-check';
         }
-        if (newMode === 'gender' && !preserveGenderPlan && !isGenderSupportedForCurrentSelection()) {
-            console.warn('Gender mode is disabled for the selected categories. Falling back to practice.');
-            newMode = 'practice';
-        }
+        setQuizModePresentation(newMode);
         try {
             const tracker = getProgressTracker();
             if (tracker && typeof tracker.flush === 'function') {
@@ -3599,8 +3657,6 @@
             }
         } catch (_) { /* no-op */ }
 
-        const $btn = $('#ll-tools-mode-switcher');
-        if ($btn.length) $btn.prop('disabled', true).attr('aria-busy', 'true');
 
         // Hide any listening-mode specific UI when switching away
         try {
@@ -3616,9 +3672,11 @@
         State.abortAllOperations = true;
         State.clearActiveTimeouts();
         newSession();
+        const switchSession = __LLSession;
         $('#ll-tools-learning-progress').hide().empty();
 
         root.FlashcardAudio.startNewSession().then(function () {
+            if (switchSession !== __LLSession) return;
             const targetMode = newMode || (State.isLearningMode ? 'practice' : 'learning');
 
             // Full reset for a clean session
@@ -3637,6 +3695,9 @@
             // Self-check should always review all words once, independent of star prefs.
             setStarModeOverride(targetMode === 'self-check' ? 'normal' : getSessionStarModeOverride());
             restoreCategorySelection();
+            if (root.FlashcardLoader && root.FlashcardLoader.beginQuizAttempt) {
+                root.FlashcardLoader.beginQuizAttempt(targetMode);
+            }
             updateProgressTrackerContext(targetMode);
 
             const activeModule = getActiveModeModule();
@@ -3650,21 +3711,16 @@
 
             $('#ll-tools-flashcard').empty();
             Dom.restoreHeaderUI();
-            updateModeSwitcherPanel();
+            refreshSettingsPanel();
 
             // Kick off fresh load
             State.transitionTo(STATES.LOADING, 'Mode switch complete, reloading');
             startQuizRound();
 
-            setTimeout(function () {
-                if ($btn.length) {
-                    $btn.prop('disabled', false).removeAttr('aria-busy');
-                }
-            }, 1500);
         }).catch(function (err) {
+            if (switchSession !== __LLSession) return;
             console.error('Error during mode switch:', err);
             State.forceTransitionTo(STATES.IDLE, 'Mode switch error');
-            if ($btn.length) $btn.prop('disabled', false).removeAttr('aria-busy');
         });
     }
 
@@ -3690,6 +3746,8 @@
         State.transitionTo(STATES.PROCESSING_ANSWER, 'Gender answer');
         State.userClickedCorrectAnswer = true;
 
+        const answerSession = __LLSession;
+        const isCurrentAnswer = () => answerSession === __LLSession && State.is(STATES.PROCESSING_ANSWER);
         const fallbackCategoryName = State.currentCategoryName;
         const selection = (selectionMeta && typeof selectionMeta === 'object') ? selectionMeta : {};
 
@@ -3701,7 +3759,8 @@
             selectedValue: selection.selectedValue || '',
             selectedLabel: selection.selectedLabel || '',
             optionIndex: selection.optionIndex
-        })).then(function (outcome) {
+        })).then(async function (outcome) {
+            if (!isCurrentAnswer()) return;
             if (!outcome || outcome.ignored) {
                 State.userClickedCorrectAnswer = false;
                 State.transitionTo(STATES.SHOWING_QUESTION, 'Gender answer ignored');
@@ -3724,6 +3783,8 @@
             recordWordResult(targetWord.id, hadWrongThisTurn);
             State.isFirstRound = false;
             State.hadWrongAnswerThisTurn = false;
+            await outcome.feedbackFinished;
+            if (!isCurrentAnswer()) return;
             State.userClickedCorrectAnswer = false;
 
             if (outcome.completed) {
@@ -3742,6 +3803,7 @@
             State.transitionTo(STATES.QUIZ_READY, 'Gender next question');
             startQuizRound();
         }).catch(function (err) {
+            if (!isCurrentAnswer()) return;
             console.error('Gender answer handling failed:', err);
             State.userClickedCorrectAnswer = false;
             State.forceTransitionTo(STATES.QUIZ_READY, 'Gender answer error recovery');
@@ -3803,6 +3865,8 @@
 
         if (useFastTransitions) {
             recordResultForWord();
+            const feedbackSession = __LLSession;
+            let feedbackPlayback;
             try {
                 if (root.FlashcardAudio) {
                     if (typeof root.FlashcardAudio.fadeOutAllAudio === 'function') {
@@ -3811,24 +3875,27 @@
                         root.FlashcardAudio.pauseAllAudio();
                     }
                     if (typeof root.FlashcardAudio.playFeedback === 'function') {
-                        root.FlashcardAudio.playFeedback(true, null, null);
-                    }
-                    if (typeof root.FlashcardAudio.fadeOutFeedbackAudio === 'function') {
-                        // Let the ding play a bit longer, then gently fade so the next round starts clean
-                        setGuardedTimeout(function () {
-                            root.FlashcardAudio.fadeOutFeedbackAudio(140, 'correct');
-                        }, 210);
+                        feedbackPlayback = root.FlashcardAudio.playFeedback(true, null, null);
                     }
                 }
             } catch (_) { /* no-op */ }
 
             fadeOtherCards();
-            setGuardedTimeout(function () {
-                $correctCard.addClass('fade-out');
-            }, 120);
-            setGuardedTimeout(function () {
-                goToNextRound();
-            }, 360);
+            const finishFastAnswer = function () {
+                if (feedbackSession !== __LLSession || !State.is(STATES.PROCESSING_ANSWER)) return;
+                // Mobile buffering can outlast the whole fast transition. Start
+                // its timers after playback starts (or the bounded audio fallback).
+                if (root.FlashcardAudio && typeof root.FlashcardAudio.fadeOutFeedbackAudio === 'function') {
+                    setGuardedTimeout(function () {
+                        root.FlashcardAudio.fadeOutFeedbackAudio(140, 'correct');
+                    }, 210);
+                }
+                setGuardedTimeout(function () {
+                    $correctCard.addClass('fade-out');
+                }, 120);
+                setGuardedTimeout(goToNextRound, 360);
+            };
+            Promise.resolve(feedbackPlayback).then(finishFastAnswer, finishFastAnswer);
             return;
         }
 
@@ -3846,8 +3913,15 @@
         const audioApi = root.FlashcardAudio;
         if (audioApi && typeof audioApi.playFeedback === 'function') {
             try {
-                audioApi.playFeedback(true, null, advanceOnce);
-                setGuardedTimeout(advanceOnce, 1000);
+                const feedbackSession = __LLSession;
+                const feedbackPlayback = audioApi.playFeedback(true, null, advanceOnce);
+                Promise.resolve(feedbackPlayback).then(function () {
+                    if (feedbackSession === __LLSession && State.is(STATES.PROCESSING_ANSWER)) {
+                        setGuardedTimeout(advanceOnce, 1000);
+                    }
+                }, function () {
+                    if (feedbackSession === __LLSession && State.is(STATES.PROCESSING_ANSWER)) advanceOnce();
+                });
                 return;
             } catch (_) {
                 // continue to fallback below
@@ -3933,7 +4007,8 @@
                 !State.isListeningMode &&
                 !State.isGenderMode &&
                 !State.isSelfCheckMode;
-            const initialCategoryLimit = isSessionFilteredPracticeBootstrap ? 5 : 3;
+            const streamingLevel = State.isListeningMode && root.llToolsFlashcardsData?.lastLaunchPlan?.details?.curriculum_listening_stream;
+            const initialCategoryLimit = streamingLevel ? 1 : (isSessionFilteredPracticeBootstrap ? 5 : 3);
 
             let initialCategories = State.categoryNames.slice(0, initialCategoryLimit).filter(Boolean);
             if (!initialCategories.length) {
@@ -3978,7 +4053,7 @@
                     numberOfOptions: number_of_options
                 });
 
-                updateModeSwitcherPanel();
+                refreshSettingsPanel();
                 if (!State.is(STATES.QUIZ_READY)) {
                     const ready = State.transitionTo(STATES.QUIZ_READY, 'Resources loaded');
                     if (!ready) {
@@ -4033,7 +4108,11 @@
                 return;
             }
 
-            root.FlashcardLoader.loadResourcesForCategory(initialCategories[0], bootstrapFirstRound, categoryLoadOptions);
+            if (State.isListeningMode && root.FlashcardLoader.hasPartialListeningPage?.(initialCategories[0])) {
+                bootstrapFirstRound();
+            } else {
+                root.FlashcardLoader.loadResourcesForCategory(initialCategories[0], bootstrapFirstRound, categoryLoadOptions);
+            }
 
             for (let i = 1; i < initialCategories.length; i++) {
                 root.FlashcardLoader.loadResourcesForCategory(
@@ -4061,137 +4140,6 @@
         if (Number.isFinite(parsed) && parsed > 0) return parsed;
         if (value === null || typeof value === 'undefined' || value === '') return null;
         return value;
-    }
-
-    function clearRoundMediaFailure(wordId) {
-        const normalized = normalizeRoundWordId(wordId);
-        if (!normalized) return;
-        if (!State.roundMediaFailureCounts || typeof State.roundMediaFailureCounts !== 'object') {
-            State.roundMediaFailureCounts = {};
-        }
-        delete State.roundMediaFailureCounts[String(normalized)];
-    }
-
-    function incrementRoundMediaFailure(wordId) {
-        const normalized = normalizeRoundWordId(wordId);
-        if (!normalized) return 0;
-        if (!State.roundMediaFailureCounts || typeof State.roundMediaFailureCounts !== 'object') {
-            State.roundMediaFailureCounts = {};
-        }
-        const key = String(normalized);
-        State.roundMediaFailureCounts[key] = (State.roundMediaFailureCounts[key] || 0) + 1;
-        return State.roundMediaFailureCounts[key];
-    }
-
-    function removeWordFromListById(list, normalizedWordId) {
-        if (!Array.isArray(list) || !normalizedWordId) return Array.isArray(list) ? list : [];
-        return list.filter(function (item) {
-            const id = normalizeRoundWordId(item && item.id);
-            return String(id) !== String(normalizedWordId);
-        });
-    }
-
-    function removeWordIdFromIdList(list, normalizedWordId) {
-        if (!Array.isArray(list) || !normalizedWordId) return Array.isArray(list) ? list : [];
-        return list.filter(function (value) {
-            const id = normalizeRoundWordId(value);
-            return String(id) !== String(normalizedWordId);
-        });
-    }
-
-    function recomputeWordTotalsAfterSkip() {
-        const seen = {};
-        let count = 0;
-        const byCategory = State.wordsByCategory || {};
-        Object.keys(byCategory).forEach(function (name) {
-            const rows = Array.isArray(byCategory[name]) ? byCategory[name] : [];
-            rows.forEach(function (word) {
-                const id = normalizeRoundWordId(word && word.id);
-                if (!id || seen[id]) return;
-                seen[id] = true;
-                count += 1;
-            });
-        });
-        State.totalWordCount = count;
-    }
-
-    function dropWordFromCurrentSession(wordId) {
-        const normalized = normalizeRoundWordId(wordId);
-        if (!normalized) return false;
-        let removed = false;
-
-        const stripFromMap = function (map) {
-            if (!map || typeof map !== 'object') return;
-            Object.keys(map).forEach(function (key) {
-                const current = map[key];
-                if (!Array.isArray(current)) return;
-                const next = removeWordFromListById(current, normalized);
-                if (next.length !== current.length) {
-                    removed = true;
-                }
-                map[key] = next;
-            });
-        };
-
-        stripFromMap(State.wordsByCategory);
-        stripFromMap(root.wordsByCategory);
-        stripFromMap(root.optionWordsByCategory);
-
-        if (Array.isArray(State.currentCategory)) {
-            State.currentCategory = removeWordFromListById(State.currentCategory, normalized);
-        }
-        if (Array.isArray(State.introducedWordIDs)) {
-            State.introducedWordIDs = removeWordIdFromIdList(State.introducedWordIDs, normalized);
-        }
-        if (Array.isArray(State.wordsToIntroduce)) {
-            State.wordsToIntroduce = removeWordIdFromIdList(State.wordsToIntroduce, normalized);
-        }
-        if (Array.isArray(State.usedWordIDs)) {
-            State.usedWordIDs = removeWordIdFromIdList(State.usedWordIDs, normalized);
-        }
-        if (Array.isArray(State.wordsLinear)) {
-            const before = State.wordsLinear.length;
-            State.wordsLinear = removeWordFromListById(State.wordsLinear, normalized);
-            if (State.wordsLinear.length !== before) {
-                removed = true;
-                State.listenIndex = Math.min(State.listenIndex || 0, State.wordsLinear.length);
-            }
-        }
-        if (Array.isArray(State.listeningHistory)) {
-            State.listeningHistory = removeWordFromListById(State.listeningHistory, normalized);
-            State.listenIndex = Math.max(0, Math.min(State.listenIndex || 0, State.listeningHistory.length));
-        }
-        if (Array.isArray(State.wrongAnswerQueue)) {
-            State.wrongAnswerQueue = State.wrongAnswerQueue.filter(function (entry) {
-                const id = normalizeRoundWordId(entry && typeof entry === 'object' ? entry.id : entry);
-                return String(id) !== String(normalized);
-            });
-        }
-        if (Array.isArray(State.learningWordSets)) {
-            State.learningWordSets = State.learningWordSets
-                .map(function (set) { return removeWordIdFromIdList(set, normalized); })
-                .filter(function (set) { return Array.isArray(set) && set.length > 0; });
-            if (State.learningWordSetIndex >= State.learningWordSets.length) {
-                State.learningWordSetIndex = Math.max(0, State.learningWordSets.length - 1);
-            }
-        }
-        if (State.wordCorrectCounts && typeof State.wordCorrectCounts === 'object') {
-            delete State.wordCorrectCounts[String(normalized)];
-            delete State.wordCorrectCounts[normalized];
-        }
-        if (State.wordIntroductionProgress && typeof State.wordIntroductionProgress === 'object') {
-            delete State.wordIntroductionProgress[String(normalized)];
-            delete State.wordIntroductionProgress[normalized];
-        }
-        if (State.listeningCurrentTarget && String(normalizeRoundWordId(State.listeningCurrentTarget.id)) === String(normalized)) {
-            State.listeningCurrentTarget = null;
-        }
-        if (String(normalizeRoundWordId(State.lastWordShownId)) === String(normalized)) {
-            State.lastWordShownId = null;
-        }
-
-        recomputeWordTotalsAfterSkip();
-        return removed;
     }
 
     function waitForImageElementReady(imageElement, timeoutMs) {
@@ -4288,7 +4236,10 @@
         const targetKey = targetWordId === null ? '' : String(targetWordId);
         const failedCards = [];
         const failedWordIds = [];
-        let distractorOnly = failedImages.length > 0 && !!targetKey;
+        // Only replace images with a completed failure. An unfinished download
+        // keeps its option and uses the same-round Retry UI after the deadline.
+        let distractorOnly = failedImages.length > 0 && !!targetKey
+            && failedImages.every(function (imageElement) { return imageElement.complete; });
 
         failedImages.forEach(function (imageElement, index) {
             const detail = failedDetails[index] || {};
@@ -4467,7 +4418,9 @@
         const audioApi = root.FlashcardAudio;
         if (!audioApi || typeof audioApi.getCurrentTargetAudio !== 'function') return Promise.resolve(false);
         const audio = audioApi.getCurrentTargetAudio();
-        if (!audio) return Promise.resolve(false);
+        // A freshly mounted native element may still be selecting its source.
+        // NETWORK_NO_SOURCE alone is transient until the next browser task.
+        if (!audio || audio.error) return Promise.resolve(false);
         if (audioApi && typeof audioApi.waitForAudioPlayable === 'function') {
             return Promise.resolve(audioApi.waitForAudioPlayable(audio, {
                 minReadyState: 3,
@@ -4551,7 +4504,14 @@
             return Promise.resolve(false);
         }
 
-        const audioOptions = { autoplay: false };
+        const mountedAudio = root.FlashcardAudio.getCurrentTargetAudio
+            ? root.FlashcardAudio.getCurrentTargetAudio()
+            : null;
+        if (mountedAudio && !mountedAudio.error && mountedAudio.networkState !== 3 && mountedAudio.readyState >= 2) {
+            return Promise.resolve(true);
+        }
+
+        const audioOptions = { autoplay: false, retryPrompt: true };
         if (explicitPromptAudioUrl) {
             audioOptions.audioUrl = explicitPromptAudioUrl;
         }
@@ -4571,43 +4531,6 @@
             .catch(function () { return false; });
     }
 
-    function skipWordAfterMediaFailure(targetWord, reason, details) {
-        const normalized = normalizeRoundWordId(targetWord && targetWord.id);
-        if (!normalized) return false;
-        if (isInteractiveQuizRoundState()) {
-            console.warn('Ignoring stale media skip after the question became interactive', {
-                wordId: normalized,
-                reason: reason || '',
-                details: details || {}
-            });
-            return false;
-        }
-        const attempts = incrementRoundMediaFailure(normalized);
-        const shouldDropWord = attempts >= 2;
-        let dropped = false;
-        if (shouldDropWord) {
-            dropped = dropWordFromCurrentSession(normalized);
-        }
-
-        console.warn('Skipping quiz word because media was not ready', {
-            wordId: normalized,
-            reason: reason || '',
-            attempts: attempts,
-            droppedFromSession: dropped || shouldDropWord,
-            details: details || {}
-        });
-
-        const movedToReady = State.transitionTo(STATES.QUIZ_READY, 'Skipping unready media word');
-        if (!movedToReady) {
-            State.forceTransitionTo(STATES.QUIZ_READY, 'Forced skip for unready media word');
-        }
-        setGuardedTimeout(function () {
-            if (!State.widgetActive) return;
-            runQuizRound();
-        }, 120);
-        return true;
-    }
-
     function escapeErrorText(raw) {
         return String(raw === null || raw === undefined ? '' : raw)
             .replace(/&/g, '&amp;')
@@ -4622,6 +4545,8 @@
             console.warn('Cannot start quiz round in state:', State.getState());
             return;
         }
+        const currentRoundGeneration = ++roundMediaGeneration;
+        loadingRoundMedia = null;
 
         updateProgressTrackerContext();
 
@@ -4629,18 +4554,6 @@
         clearPrompt({ preserveStarSlot: true });
         try { StarManager && StarManager.setLoadingState && StarManager.setLoadingState(true); } catch (_) { /* no-op */ }
         const $flashcardContainer = $('#ll-tools-flashcard');
-
-        // Preserve listening-mode footprint between skips to prevent control/button jumps
-        if (State.isListeningMode) {
-            const measuredHeight = Math.max(0, Math.round($flashcardContainer.outerHeight()));
-            const fallbackHeight = measuredHeight || Math.max(0, Math.round(State.listeningLastHeight || 0));
-            if (fallbackHeight > 0) {
-                State.listeningLastHeight = fallbackHeight;
-                $flashcardContainer.css('min-height', fallbackHeight + 'px');
-            }
-        } else {
-            $flashcardContainer.css('min-height', '');
-        }
 
         $flashcardContainer.show();
         $flashcardContainer.empty();
@@ -4662,6 +4575,7 @@
                 startQuizRound,
                 runQuizRound,
                 showLoadingError,
+                showCategoryRetry: retry => showCategoryRetryError(null, __LLSession, retry, true),
                 tryRecoverSessionWordFilter,
                 Dom,
                 Cards,
@@ -4676,7 +4590,9 @@
 
         let target = null;
         if (modeModule && typeof modeModule.selectTargetWord === 'function') {
-            target = modeModule.selectTargetWord();
+            target = modeModule.selectTargetWord({
+                hasLogicalSessionContinuation: !!getLogicalSessionContinuation()
+            });
         } else {
             target = Selection.selectTargetWordAndCategory();
         }
@@ -4736,12 +4652,19 @@
             ? Selection.getTargetCategoryName(categoryTarget)
             : ((categoryTarget && categoryTarget.__categoryName) || State.currentCategoryName);
         const categoryNameForRound = targetCategoryName || State.currentCategoryName;
+        const isPracticeRound = getCurrentModeKey() === 'practice';
         if (categoryNameForRound) {
             if (categoryNameForRound !== State.currentCategoryName) {
                 State.currentCategoryName = categoryNameForRound;
                 State.currentCategory = State.wordsByCategory[categoryNameForRound] || State.currentCategory;
             }
-            try { Dom.updateCategoryNameDisplay(categoryNameForRound); } catch (_) { /* no-op */ }
+            try {
+                // Let fillQuizOptions publish the heading with the mounted choices.
+                // Learning introductions still show their category immediately.
+                Dom.updateCategoryNameDisplay(categoryNameForRound, {
+                    pendingQuestion: (isPracticeRound || State.isLearningMode) && !Array.isArray(target)
+                });
+            } catch (_) { /* no-op */ }
         }
 
         if (modeModule && typeof modeModule.handlePostSelection === 'function') {
@@ -4777,9 +4700,12 @@
             optionType: displayMode
         }));
         const roundSessionToken = __LLSession;
+        const media = { interrupted: document.hidden || quizPageHidden, onReturn: null };
+        loadingRoundMedia = media;
         let distractorRefillGeneration = 0;
         const isStaleRound = function () {
-            return roundSessionToken !== __LLSession || !State.widgetActive;
+            return roundSessionToken !== __LLSession || !State.widgetActive
+                || currentRoundGeneration !== roundMediaGeneration;
         };
 
         if (target && typeof target === 'object') {
@@ -4836,6 +4762,7 @@
                 StarManager.updateForWord(target, { variant: State.isListeningMode ? 'listening' : 'content' });
             } catch (_) { /* no-op */ }
 
+            const promptLoadStartedAt = Date.now();
             if (promptTypeHasAudio(promptType)) {
                 root.FlashcardAudio.setTargetAudioHasPlayed(false);
                 const targetAudioOptions = { autoplay: false };
@@ -4857,10 +4784,87 @@
                 try { Dom.bindRepeatButtonAudio && Dom.bindRepeatButtonAudio(null); } catch (_) { /* no-op */ }
             }
 
+            const needsPromptAudio = promptTypeHasAudio(promptType) && !!(
+                Util && typeof Util.getPromptAudioUrl === 'function'
+                    ? Util.getPromptAudioUrl(target)
+                    : String((target && target.audio) || '').trim()
+            );
+
+            // A background timeout describes the suspended page, not the media a
+            // learner can use now. Recheck the mounted round before any reveal,
+            // distractor replacement or error. Only a new hide can arm it again.
+            function recoverInterruptedMedia() {
+                if (!media.interrupted) return false;
+                if (document.hidden || quizPageHidden) {
+                    media.onReturn = function () {
+                        if (!isStaleRound()) recoverInterruptedMedia();
+                    };
+                } else {
+                    media.interrupted = false;
+                    retryMountedMedia(true);
+                }
+                return true;
+            }
+
+            async function recoverPendingPromptAudio(reason, details) {
+                let ready = false;
+                try {
+                    const audio = root.FlashcardAudio.getCurrentTargetAudio?.();
+                    // Give a slow transfer time to finish before replacing it. Mobile
+                    // browsers can stay in NETWORK_LOADING indefinitely without an error.
+                    if (audio && !audio.error && audio.networkState !== 3 && audio.readyState < 2) {
+                        ready = await waitForTargetAudioReady('audio', 5200);
+                    }
+                    if (isStaleRound() || recoverInterruptedMedia()) return;
+                    const failed = !!audio?.error;
+                    if (!ready) ready = await retryPromptAudioForRound(target);
+                    if (isStaleRound() || recoverInterruptedMedia()) return;
+                    // Two native errors can arrive milliseconds apart during a connection
+                    // change. Give the network time to recover once, without restarting
+                    // a slow download or selecting another question.
+                    if (!ready && failed && root.FlashcardAudio.getCurrentTargetAudio?.()?.error
+                        && Date.now() - promptLoadStartedAt < 5000) {
+                        setGuardedTimeout(function () {
+                            if (isStaleRound() || loadingRoundMedia !== media || recoverInterruptedMedia()) return;
+                            retryMountedMedia(false);
+                        }, 1400);
+                        return;
+                    }
+                } catch (error) {
+                    console.warn('Unable to recover quiz prompt audio', error);
+                }
+                if (ready) finalizeQuestionDisplay();
+                else showRoundMediaRetry(target, reason, details);
+            }
+
+            async function retryMountedMedia(afterInterruption) {
+                try {
+                    if (afterInterruption) {
+                        // Keep an ongoing download for a full foreground readiness
+                        // window. A stalled or failed request can then be remounted.
+                        await waitForRoundMediaReadiness(promptType, { audioTimeoutMs: 5200, imageTimeoutMs: 1200 });
+                        if (isStaleRound() || recoverInterruptedMedia()) return;
+                    }
+                    const ready = await Promise.all([
+                        retryRenderedImagesForRound(6200),
+                        needsPromptAudio ? retryPromptAudioForRound(target) : Promise.resolve(true)
+                    ]);
+                    if (isStaleRound()) return;
+                    if (!ready.every(Boolean)) {
+                        showRoundMediaRetry(target, afterInterruption ? 'foreground-media-retry' : 'explicit-media-retry');
+                        return;
+                    }
+                    if (needsPromptAudio) Dom.enableRepeatButton();
+                    finalizeQuestionDisplay();
+                } catch (_) {
+                    showRoundMediaRetry(target, 'same-round-media-retry-exception');
+                }
+            }
+
             const finalizeQuestionDisplay = function () {
-                if (isStaleRound()) { return; }
-                hideLoadingThenPlayPromptAudio(promptType, isStaleRound);
-                clearRoundMediaFailure(target && target.id);
+                if (isStaleRound() || recoverInterruptedMedia()) return;
+                loadingRoundMedia = null;
+                const loadingHidden = Promise.resolve(Dom.hideLoading?.()).catch(function () {});
                 State.transitionTo(STATES.SHOWING_QUESTION, 'Question displayed');
                 const handledAfterRender = modeModule && typeof modeModule.afterQuestionShown === 'function'
                     ? !!modeModule.afterQuestionShown({
@@ -4874,15 +4878,69 @@
                     })
                     : false;
                 if (!handledAfterRender) {
+                    playPromptAfterReveal(promptType, isStaleRound, loadingHidden);
                     scheduleAutoplayAfterOptionsReady();
                 }
             };
 
-                const needsPromptAudio = promptTypeHasAudio(promptType) && !!(
-                    Util && typeof Util.getPromptAudioUrl === 'function'
-                        ? Util.getPromptAudioUrl(target)
-                        : String((target && target.audio) || '').trim()
-                );
+            const showRoundMediaRetry = function (word, reason, details) {
+                if (isStaleRound() || isInteractiveQuizRoundState() || recoverInterruptedMedia()) return;
+                console.warn('Quiz media unavailable; retaining the current round for Retry', {
+                    wordId: word && word.id, reason: reason, details: details || {}
+                });
+                const messages = root.llToolsFlashcardsMessages || {};
+                const progressWasVisible = $('#ll-tools-learning-progress').is(':visible');
+                const audio = needsPromptAudio ? root.FlashcardAudio.getCurrentTargetAudio?.() : null;
+                const images = getRenderedQuizImages();
+                const audioUnavailable = needsPromptAudio && (!audio || audio.error || audio.readyState < 2)
+                    && images.every(isImageElementReady);
+                showLoadingError({
+                    reason: 'round-media-retry',
+                    preserveRoundMedia: true,
+                    retryMessage: audioUnavailable ? messages.promptAudioError : ''
+                });
+                const $retry = prepareRestartButton(messages);
+                const $retainedMedia = $(images).add(audio);
+                loadingRoundMedia = media;
+
+                function resumeRound() {
+                    if (isStaleRound() || loadingRoundMedia !== media || !State.is(STATES.SHOWING_RESULTS)) return;
+                    $retainedMedia.off('.llRoundMediaReady');
+                    media.onReturn = null;
+                    media.interrupted = false;
+                    $retry.off('.llRoundMediaRetry').prop('disabled', true).hide();
+                    $('#ll-tools-flashcard-quiz-popup, #quiz-results').removeClass('ll-tools-error-state');
+                    $('#quiz-results').hide();
+                    Dom.restoreHeaderUI({ preserveProgress: true });
+                    $('#ll-tools-learning-progress').toggle(progressWasVisible);
+                    if (!isPracticeRound) Dom.updateCategoryNameDisplay(categoryNameForRound);
+                    $('#ll-tools-flashcard').show();
+                    State.forceTransitionTo(STATES.QUIZ_READY, 'Resuming the same round media');
+                    applyRoundSoundRequirement(roundRequiresAudio({ promptType: promptType, optionType: displayMode }));
+                    Dom.showLoading();
+                    retryMountedMedia(false);
+                }
+
+                function resumeWhenReady() {
+                    if (isStaleRound() || loadingRoundMedia !== media) return;
+                    // A late load can arrive with the dialog already open or the phone asleep.
+                    // Check the actual elements together before making the held choices playable.
+                    media.onReturn = resumeWhenReady;
+                    if (document.hidden || quizPageHidden || !images.every(isImageElementReady)) return;
+                    if (needsPromptAudio && !(audio && !audio.error && audio.readyState >= 2)) return;
+                    resumeRound();
+                }
+
+                $retry.on('click.llRoundMediaRetry', function (event) {
+                    event.preventDefault();
+                    resumeRound();
+                });
+                if (reason !== 'same-round-media-retry-exception') {
+                    $retainedMedia.on('load.llRoundMediaReady loadeddata.llRoundMediaReady canplay.llRoundMediaReady', resumeWhenReady);
+                    resumeWhenReady();
+                }
+            };
+
             Promise.all([
                 optionMediaPromise,
                 optionsRenderedPromise.then(function () {
@@ -4913,6 +4971,7 @@
                     });
                     return;
                 }
+                if (recoverInterruptedMedia()) return;
                 const continueAfterImagesReady = function (latestRenderedStatus) {
                     const readyRenderedStatus = latestRenderedStatus || renderedStatus;
                     let mountedTargetAudioReady = false;
@@ -4938,17 +4997,10 @@
                     const promptAudioReady = !needsPromptAudio || targetElementAudioReady;
 
                     if (needsPromptAudio && !promptAudioReady) {
-                        retryPromptAudioForRound(target).then(function (retryReady) {
-                            if (isStaleRound()) { return; }
-                            if (!retryReady) {
-                                skipWordAfterMediaFailure(target, 'prompt-audio-not-ready', {
-                                    targetMediaStatus: targetMediaStatus,
-                                    optionStatus: optionStatus,
-                                    renderedStatus: readyRenderedStatus
-                                });
-                                return;
-                            }
-                            finalizeQuestionDisplay();
+                        recoverPendingPromptAudio('prompt-audio-not-ready', {
+                            targetMediaStatus: targetMediaStatus,
+                            optionStatus: optionStatus,
+                            renderedStatus: readyRenderedStatus
                         });
                         return;
                     }
@@ -4972,11 +5024,10 @@
                     });
                 };
 
-                const showDistractorMinimumOptionsError = function (recovery, errorMessage, errorDetails) {
+                const showDistractorMediaRetry = function (recovery, errorMessage, errorDetails) {
                     const recoveryDetails = (recovery && typeof recovery === 'object') ? recovery : {};
                     const suppliedDetails = (errorDetails && typeof errorDetails === 'object') ? errorDetails : {};
-                    showLoadingError({
-                        reason: 'minimum-options',
+                    showRoundMediaRetry(target, 'distractor-images-not-ready', {
                         errorMessage: errorMessage || '',
                         details: Object.assign({
                             chosenCount: Math.max(0, parseInt(recoveryDetails.remainingCount, 10) || 0),
@@ -4996,7 +5047,21 @@
                     const refillGeneration = ++distractorRefillGeneration;
                     let refillOptionPromise;
 
-                    $flashcardContainer.empty();
+                    // Keep the original complete option set until its replacement
+                    // has passed construction. A failed refill can leave only the
+                    // target mounted; Retry must never reveal that one-card set.
+                    const originalPreparing = $flashcardContainer.hasClass('ll-options-preparing');
+                    const originalRevealToken = $flashcardContainer.attr('data-ll-option-reveal-token');
+                    const $originalOptions = $flashcardContainer.children().detach();
+                    const restoreOriginalOptions = function () {
+                        $flashcardContainer.empty().append($originalOptions)
+                            .toggleClass('ll-options-preparing', originalPreparing);
+                        if (originalRevealToken) {
+                            $flashcardContainer.attr('data-ll-option-reveal-token', originalRevealToken);
+                        } else {
+                            $flashcardContainer.removeAttr('data-ll-option-reveal-token');
+                        }
+                    };
                     Dom.showLoading();
 
                     try {
@@ -5005,7 +5070,8 @@
                         }));
                     } catch (refillBuildError) {
                         if (refillBuildError && refillBuildError.code === 'LL_MINIMUM_OPTIONS_VIOLATION') {
-                            showDistractorMinimumOptionsError(
+                            restoreOriginalOptions();
+                            showDistractorMediaRetry(
                                 recovery,
                                 refillBuildError.message || '',
                                 refillBuildError.details || {}
@@ -5035,7 +5101,8 @@
                         const refillRenderedStatus = refillStatuses[1] || {};
 
                         if (refillOptionStatus && refillOptionStatus.errorCode === 'LL_MINIMUM_OPTIONS_VIOLATION') {
-                            showDistractorMinimumOptionsError(
+                            restoreOriginalOptions();
+                            showDistractorMediaRetry(
                                 recovery,
                                 refillOptionStatus.errorMessage || '',
                                 refillOptionStatus.details || {}
@@ -5050,6 +5117,12 @@
                             });
                             return;
                         }
+                        if (media.interrupted) {
+                            restoreOriginalOptions();
+                            recoverInterruptedMedia();
+                            return;
+                        }
+                        $originalOptions.remove();
                         if (refillRenderedStatus.imagesReady) {
                             continueAfterImageRetry(refillRenderedStatus);
                             return;
@@ -5058,7 +5131,8 @@
                         retryRenderedImagesForRound(6200).then(function (refillImagesReadyAfterRetry) {
                             if (
                                 isStaleRound() ||
-                                refillGeneration !== distractorRefillGeneration
+                                refillGeneration !== distractorRefillGeneration ||
+                                recoverInterruptedMedia()
                             ) {
                                 return;
                             }
@@ -5077,24 +5151,24 @@
                                 return;
                             }
                             if (finalRecovery.distractorOnly) {
-                                showDistractorMinimumOptionsError(finalRecovery);
+                                showDistractorMediaRetry(finalRecovery);
                                 return;
                             }
-                            skipWordAfterMediaFailure(target, 'round-images-not-ready-after-distractor-refill', {
+                            showRoundMediaRetry(target, 'round-images-not-ready-after-distractor-refill', {
                                 initialRecovery: recovery,
                                 optionStatus: refillOptionStatus,
                                 renderedStatus: retriedRefillStatus,
                                 unreadyImages: getUnreadyRenderedImageDetails()
                             });
                         }).catch(function (refillRetryError) {
-                            if (isStaleRound() || refillGeneration !== distractorRefillGeneration) { return; }
+                            if (isStaleRound() || refillGeneration !== distractorRefillGeneration || recoverInterruptedMedia()) return;
                             console.warn('Round distractor refill image retry failed', refillRetryError);
                             const exceptionRecovery = recoverRoundFromUnreadyDistractorImages(target);
                             if (exceptionRecovery.distractorOnly) {
-                                showDistractorMinimumOptionsError(exceptionRecovery);
+                                showDistractorMediaRetry(exceptionRecovery);
                                 return;
                             }
-                            skipWordAfterMediaFailure(target, 'round-distractor-refill-retry-exception', {
+                            showRoundMediaRetry(target, 'round-distractor-refill-retry-exception', {
                                 initialRecovery: recovery,
                                 unreadyImages: getUnreadyRenderedImageDetails()
                             });
@@ -5102,7 +5176,8 @@
                     }).catch(function (refillError) {
                         if (isStaleRound() || refillGeneration !== distractorRefillGeneration) { return; }
                         if (refillError && refillError.code === 'LL_MINIMUM_OPTIONS_VIOLATION') {
-                            showDistractorMinimumOptionsError(
+                            restoreOriginalOptions();
+                            showDistractorMediaRetry(
                                 recovery,
                                 refillError.message || '',
                                 refillError.details || {}
@@ -5122,7 +5197,7 @@
 
                 if (!renderedStatus.imagesReady) {
                     retryRenderedImagesForRound(6200).then(function (imagesReadyAfterRetry) {
-                        if (isStaleRound()) { return; }
+                        if (isStaleRound() || recoverInterruptedMedia()) return;
                         const retryRenderedStatus = Object.assign({}, renderedStatus, {
                             imagesReady: !!imagesReadyAfterRetry
                         });
@@ -5137,7 +5212,7 @@
                                 refillFailedDistractorOptions(distractorRecovery);
                                 return;
                             }
-                            skipWordAfterMediaFailure(target, 'round-images-not-ready', {
+                            showRoundMediaRetry(target, 'round-images-not-ready', {
                                 targetMediaStatus: targetMediaStatus,
                                 optionStatus: optionStatus,
                                 renderedStatus: retryRenderedStatus,
@@ -5152,22 +5227,16 @@
 
                 continueAfterImagesReady(renderedStatus);
             }).catch(function (waitErr) {
-                if (isStaleRound()) { return; }
+                if (isStaleRound() || recoverInterruptedMedia()) return;
                 console.warn('Round media readiness wait failed', waitErr);
                 if (needsPromptAudio) {
-                    retryPromptAudioForRound(target).then(function (retryReady) {
-                        if (isStaleRound()) { return; }
-                        if (!retryReady) {
-                            skipWordAfterMediaFailure(target, 'prompt-audio-readiness-exception');
-                            return;
-                        }
-                        finalizeQuestionDisplay();
-                    });
+                    recoverPendingPromptAudio('prompt-audio-readiness-exception');
                     return;
                 }
                 finalizeQuestionDisplay();
             });
         }).catch(function (err) {
+            if (isStaleRound()) return;
             console.error('Error in runQuizRound:', err);
             showLoadingError({
                 reason: 'round-runtime',
@@ -5178,8 +5247,11 @@
     }
 
     function showLoadingError(options) {
+        loadingRoundMedia = null;
+        if (State.isSelfCheckMode) { root.LLFlashcards?.Modes?.SelfCheck?.stopActiveRound?.(); }
         const opts = (options && typeof options === 'object') ? options : {};
         const reason = String(opts.reason || '').toLowerCase();
+        const isBoundedSessionContinuationError = reason === 'bounded-session-continuation';
         const msgs = root.llToolsFlashcardsMessages || {};
         applyRoundSoundRequirement(false);
         try { State.clearActiveTimeouts(); } catch (_) { /* no-op */ }
@@ -5188,15 +5260,15 @@
                 root.FlashcardAudio.pauseAllAudio();
                 root.FlashcardAudio.pauseAllAudio(-1);
             }
-            if (root.FlashcardAudio && typeof root.FlashcardAudio.setTargetWordAudio === 'function') {
+            if (!opts.preserveRoundMedia && root.FlashcardAudio && typeof root.FlashcardAudio.setTargetWordAudio === 'function') {
                 root.FlashcardAudio.setTargetWordAudio(null);
             }
-            if (root.FlashcardAudio && typeof root.FlashcardAudio.suspendPlayback === 'function') {
+            // Retrying a continuation plays the next prompt in this same audio session.
+            if (!opts.preserveRoundMedia && !isBoundedSessionContinuationError && root.FlashcardAudio && typeof root.FlashcardAudio.suspendPlayback === 'function') {
                 root.FlashcardAudio.suspendPlayback();
             }
         } catch (_) { /* no-op */ }
         const isMinimumOptionsError = reason === 'minimum-options';
-        const isBoundedSessionContinuationError = reason === 'bounded-session-continuation';
         const isInitialCategoryRetryError = reason === 'initial-category-retry';
         const title = isMinimumOptionsError
             ? (msgs.optionsInvariantErrorTitle || msgs.loadingError || 'Loading Error')
@@ -5222,10 +5294,10 @@
                 escapeErrorText(summaryLine) +
                 '<br>' +
                 escapeErrorText(msgs.minimumOptionsInvariantMessage || msgs.noContentAvailable || 'No content available.');
-        } else if (isBoundedSessionContinuationError || isInitialCategoryRetryError) {
+        } else if (isBoundedSessionContinuationError || isInitialCategoryRetryError || reason === 'round-media-retry') {
             errorMessage = detailHtml
                 ? detailHtml.replace(/<br>$/, '')
-                : escapeErrorText(msgs.sessionContinuationError || msgs.somethingWentWrong || 'Please try again.');
+                : escapeErrorText(opts.retryMessage || msgs.sessionContinuationError || msgs.somethingWentWrong || 'Please try again.');
         } else {
             errorMessage = detailHtml +
                 escapeErrorText(msgs.noContentAvailable || msgs.noWordsFound || 'No content available.');
@@ -5241,7 +5313,7 @@
         Dom.hideLoading();
         $('#ll-tools-repeat-flashcard').hide();
         $('#ll-tools-category-stack, #ll-tools-category-display').hide();
-        $('#ll-tools-learning-progress, #ll-tools-mode-switcher-wrap').hide();
+        $('#ll-tools-learning-progress').hide();
         State.forceTransitionTo(STATES.SHOWING_RESULTS, 'Error state');
     }
 
@@ -5252,6 +5324,20 @@
         return typeof continuation === 'function' ? continuation : null;
     }
 
+    // Startup, round media and continuation retries share the Replay button.
+    // Never inherit the previous operation's disabled state, label or listener.
+    function prepareRestartButton(retryMessages) {
+        const $button = $('#restart-quiz');
+        if (!$button.length) return $button;
+        if ($button.data('llReplayLabel') === undefined) {
+            $button.data('llReplayLabel', $button.text());
+        }
+        $button.off('click').prop('disabled', false).removeAttr('aria-busy');
+        return retryMessages
+            ? $button.text(retryMessages.retry || 'Retry').show()
+            : $button.text($button.data('llReplayLabel')).hide();
+    }
+
     function showLogicalSessionContinuationError() {
         const messages = root.llToolsFlashcardsMessages || {};
         showLoadingError({
@@ -5259,14 +5345,7 @@
             errorMessage: messages.sessionContinuationError || messages.somethingWentWrong || ''
         });
 
-        const $retry = $('#restart-quiz');
-        if (!$retry.length) {
-            return;
-        }
-        $retry
-            .text(messages.retry || 'Retry')
-            .show()
-            .off('click')
+        prepareRestartButton(messages)
             .on('click.llLogicalSessionRetry', function (event) {
                 event.preventDefault();
                 $('#ll-tools-flashcard-quiz-popup, #quiz-results').removeClass('ll-tools-error-state');
@@ -5285,15 +5364,18 @@
         const isListeningContinuation = !!State.isListeningMode;
         const isSelfCheckContinuation = !!State.isSelfCheckMode;
         const isGenderContinuation = !!State.isGenderMode;
+        const isDailyLearnContinuation = State.isLearningMode && data.lastLaunchPlan?.details?.daily_goal_reason === 'learn';
 
-        if (!State.widgetActive || State.isLearningMode) {
+        if (!State.widgetActive || (State.isLearningMode && !isDailyLearnContinuation)) {
             return Promise.reject(new Error('A bounded quiz continuation is not active.'));
         }
         if (!names.length || !loader || typeof loader.consumeBoundedPreloadedCategoryData !== 'function') {
             return Promise.reject(new Error('The bounded quiz continuation data is unavailable.'));
         }
 
-        return Promise.resolve(loader.consumeBoundedPreloadedCategoryData(names)).then(function (result) {
+        // Practice can revisit earlier targets after a later batch supplies a bridge round.
+        const keepPracticeOptions = !State.isLearningMode && !isListeningContinuation && !isSelfCheckContinuation && !isGenderContinuation;
+        return Promise.resolve(loader.consumeBoundedPreloadedCategoryData(names, keepPracticeOptions)).then(function (result) {
             if (currentSession !== __LLSession || !State.widgetActive) {
                 const staleError = new Error('The bounded quiz continuation is stale.');
                 staleError.code = 'll_flashcard_stale_continuation';
@@ -5333,7 +5415,10 @@
             State.currentCategoryName = availableNames[0];
             State.currentCategory = State.wordsByCategory[State.currentCategoryName];
             State.currentCategoryRoundCount = 0;
-            try { Dom.updateCategoryNameDisplay(State.currentCategoryName); } catch (_) { /* no-op */ }
+            // The previous Practice choices can still be visible during a bounded handoff.
+            if (!keepPracticeOptions) {
+                try { Dom.updateCategoryNameDisplay(State.currentCategoryName); } catch (_) { /* no-op */ }
+            }
             State.isFirstRound = false;
 
             if (isListeningContinuation) {
@@ -5372,14 +5457,18 @@
                 }
             }
 
-            State.totalWordCount = Math.max(
-                State.totalWordCount || 0,
-                parseInt(data.logicalSessionTotal || data.logical_session_total, 10) || 0
-            );
-            root.categoryNames = State.categoryNames;
-            if (!isListeningContinuation && !isSelfCheckContinuation && !isGenderContinuation) {
-                updatePracticeModeProgress();
+            if (isDailyLearnContinuation) {
+                // Learning introduces and tests one compatible set at a time.
+                State.categoryNames = availableNames;
+                getActiveModeModule().initialize();
+            } else {
+                State.totalWordCount = Math.max(
+                    State.totalWordCount || 0,
+                    parseInt(data.logicalSessionTotal || data.logical_session_total, 10) || 0
+                );
+                if (keepPracticeOptions) updatePracticeModeProgress();
             }
+            root.categoryNames = State.categoryNames;
 
             return {
                 success: true,
@@ -5420,12 +5509,12 @@
             if (!result || result.success !== true) {
                 throw new Error('The bounded quiz continuation did not load.');
             }
-            const ready = State.transitionTo(STATES.QUIZ_READY, 'Bounded practice continuation ready');
+            const ready = State.transitionTo(STATES.QUIZ_READY, 'Bounded quiz continuation ready');
             if (!ready) {
                 State.forceTransitionTo(STATES.QUIZ_READY, 'Forcing bounded quiz continuation ready');
             }
             clearContinuationPromise();
-            $('#ll-tools-mode-switcher-wrap').show();
+
             runQuizRound();
         }).catch(function (error) {
             if (currentSession !== __LLSession || !State.widgetActive) {
@@ -5479,7 +5568,7 @@
         // It also clears launchers that marked the popup busy before main.js ran.
         try {
             $('#ll-tools-flashcard-quiz-popup')
-                .removeClass('ll-round-loading-active ll-round-loading-instant')
+                .removeClass('ll-round-media-pending ll-round-loading-active ll-round-loading-instant')
                 .removeAttr('aria-busy');
             $('#ll-tools-loading-status').prop('hidden', true);
             $('#ll-tools-loading-animation').hide();
@@ -5487,6 +5576,12 @@
     }
 
     function showInitialCategoryRetryError(error, selectedCategories, mode, launchSession) {
+        const retryCategories = normalizeCategoryNameList(selectedCategories);
+        showCategoryRetryError(error, launchSession, () =>
+            initFlashcardWidget(retryCategories, mode, { preserveSample: true }));
+    }
+
+    function showCategoryRetryError(error, launchSession, retryLoad, preserveRoundMedia = false) {
         if (launchSession !== __LLSession || !State.widgetActive || !isFlashcardPopupVisible()) {
             clearInitialCategoryWarmupRetry();
             return;
@@ -5507,25 +5602,14 @@
 
         showLoadingError({
             reason: 'initial-category-retry',
-            errorMessage: errorMessage
+            errorMessage: errorMessage,
+            preserveRoundMedia
         });
         hideInitialCategoryWarmupLoading();
 
-        const retryCategories = normalizeCategoryNameList(selectedCategories);
-        const retryMode = mode;
         const retrySession = __LLSession;
         const retryToken = ++initialCategoryWarmupRetryToken;
-        const $retry = $('#restart-quiz');
-        if (!$retry.length) {
-            return;
-        }
-
-        $retry
-            .text(messages.retry || 'Retry')
-            .prop('disabled', false)
-            .removeAttr('aria-busy')
-            .show()
-            .off('click')
+        prepareRestartButton(messages)
             .on('click.llInitialCategoryWarmupRetry', function (event) {
                 event.preventDefault();
                 if (
@@ -5548,16 +5632,9 @@
                     }
                 } catch (_) { /* no-op */ }
 
-                Promise.resolve().then(function () {
-                    return initFlashcardWidget(retryCategories, retryMode);
-                }).catch(function (retryError) {
-                    console.error('Failed to retry flashcard widget initialization:', retryError);
-                    showInitialCategoryRetryError(
-                        retryError,
-                        retryCategories,
-                        retryMode,
-                        __LLSession
-                    );
+                Promise.resolve().then(retryLoad).catch(function (retryError) {
+                    console.error('Failed to retry flashcard category load:', retryError);
+                    showCategoryRetryError(retryError, __LLSession, retryLoad, preserveRoundMedia);
                 });
             });
     }
@@ -5600,6 +5677,14 @@
         }
 
         return preparation.then(function () {
+            if (State.isListeningMode && data.lastLaunchPlan?.details?.curriculum_listening_stream) {
+                const session = __LLSession;
+                return loader.loadResourcesForCategory(firstCategoryName, null, {
+                    firstListeningPage: true, skipCategoryPreload: true,
+                    signal: root.LLFlashcards?.Modes?.Listening?.getCategoryLoadSignal?.(),
+                    isRequestCurrent: () => session === __LLSession && State.widgetActive
+                });
+            }
             return loader.loadResourcesForCategory(firstCategoryName);
         }).then(function (result) {
             const succeeded = !!(
@@ -5618,10 +5703,10 @@
         });
     }
 
-    function initFlashcardWidget(selectedCategories, mode) {
+    function initFlashcardWidget(selectedCategories, mode, attemptOptions) {
         // Launch is user-initiated (button click). Warm up visualizer AudioContext
         // here so listening autoplay can use analyser data instead of fallback waves.
-        warmupVisualizerContext();
+        if (mode === 'listening') warmupVisualizerContext();
 
         // Deduplicate concurrent init calls; reuse in-flight promise
         if (initInProgressPromise) {
@@ -5629,7 +5714,9 @@
         }
 
         const proceed = () => {
+            const preserveVisibleResults = $('#quiz-results').is(':visible');
             activateInlineQuizDialog('#ll-tools-flashcard-quiz-popup');
+            setQuizModePresentation(mode || 'practice');
             // Protect the visible loading state immediately. Resource hydration
             // may still be in flight, but back navigation, selection, and zoom
             // guards must behave like the active quiz from the moment it opens.
@@ -5638,13 +5725,10 @@
             newSession();
             const launchSession = __LLSession;
 
-            // Clear any leftover overlays/flags from a previous popup session
+            // Clear any leftover overlay from a previous popup session.
             try {
                 if (root.LLFlashcards?.Dom?.hideAutoplayBlockedOverlay) {
                     root.LLFlashcards.Dom.hideAutoplayBlockedOverlay();
-                }
-                if (root.FlashcardAudio?.clearAutoplayBlock) {
-                    root.FlashcardAudio.clearAutoplayBlock();
                 }
             } catch (_) { }
             $('#ll-tools-flashcard').css('pointer-events', 'auto');
@@ -5667,7 +5751,17 @@
                 }
             }
 
+            // A cold category/audio load can take time. Keep the first launch
+            // visibly busy and closable before either asynchronous step starts.
+            // A replacement chunk retains its existing results until ready.
+            State.widgetActive = true;
+            $('#ll-tools-close-flashcard').off('click').on('click', closeFlashcard);
+            if (!preserveVisibleResults) {
+                Dom.showLoading();
+            }
+
             return root.FlashcardAudio.startNewSession().then(function () {
+                if (launchSession !== __LLSession || !State.widgetActive) { return; }
                 const requestedCategoriesRaw = normalizeCategoryNameList(selectedCategories);
                 let requestedMode = mode;
                 if (isSelfCheckMode(requestedMode)) {
@@ -5678,14 +5772,6 @@
                     : filterCategoryNamesByAspectBucket(requestedCategoriesRaw, {
                         preferCategoryName: requestedCategoriesRaw[0] || ''
                     });
-                if (requestedMode === 'learning' && !isLearningSupportedForCategories(requestedCategories)) {
-                    console.warn('Learning mode is disabled for the selected categories. Using practice mode instead.');
-                    requestedMode = 'practice';
-                }
-                if (isSelfCheckMode(requestedMode) && !isSelfCheckSupportedForCategories(requestedCategories)) {
-                    console.warn('Self-check mode is disabled for the selected categories. Using practice mode instead.');
-                    requestedMode = 'practice';
-                }
                 const launchFlashData = root.llToolsFlashcardsData || {};
                 const launchGenderPlan = launchFlashData.genderSessionPlan;
                 const hasArmedGenderPlan = !!(
@@ -5701,14 +5787,12 @@
                     && Array.isArray(launchGenderPlan.word_ids)
                     && launchGenderPlan.word_ids.length > 0
                 );
-                if (
-                    requestedMode === 'gender'
-                    && !hasExplicitGenderPlan
-                    && !isGenderSupportedForSelection(requestedCategories)
-                ) {
-                    console.warn('Gender mode is disabled for the selected categories. Using practice mode instead.');
-                    requestedMode = 'practice';
+                requestedMode = resolveAllowedMode(requestedMode, requestedCategories, hasExplicitGenderPlan);
+                if (!requestedMode) {
+                    closeFlashcard();
+                    return;
                 }
+                setQuizModePresentation(requestedMode);
                 if (requestedMode === 'gender') {
                     const flashData = root.llToolsFlashcardsData || {};
                     const launchSource = String(flashData.genderLaunchSource || 'direct');
@@ -5739,6 +5823,9 @@
                 // Self-check should always review all words once, independent of star prefs.
                 setStarModeOverride(State.isSelfCheckMode ? 'normal' : getSessionStarModeOverride());
                 updateProgressTrackerContext(requestedMode);
+                if (root.FlashcardLoader && root.FlashcardLoader.beginQuizAttempt) {
+                    root.FlashcardLoader.beginQuizAttempt(requestedMode, attemptOptions);
+                }
 
                 if (State.widgetActive) {
                     State.clearActiveTimeouts();
@@ -5768,6 +5855,7 @@
                     try { activeModule.initialize(); } catch (err) { console.error('Mode initialization failed:', err); }
                 }
                 return prepareInitialCategoryLoad(State.categoryNames).then(function () {
+                    if (launchSession !== __LLSession || !State.widgetActive) { return; }
                     // Keep the completed-session results visible until the replacement
                     // chunk is fully validated and ready. If bounded handoff or the first
                     // category load rejects, callers can leave the same retry controls on
@@ -5775,7 +5863,7 @@
                     if (root.LLFlashcards?.Results?.hideResults) {
                         root.LLFlashcards.Results.hideResults();
                     }
-                    Dom.updateCategoryNameDisplay(State.firstCategoryName);
+                    Dom.updateCategoryNameDisplay(State.firstCategoryName, { pendingQuestion: requestedMode === 'practice' });
 
                 $('body').addClass('ll-tools-flashcard-open');
                 activateFlashcardInteractionGuard();
@@ -5806,9 +5894,8 @@
                     }
                 });
 
-                // Initialize mode switcher UI (single toggle + expanding menu)
-                $('#ll-tools-mode-switcher-wrap').show();
-                updateModeSwitcherPanel();
+                // Initialize quiz settings and results actions.
+                refreshSettingsPanel();
                 $('#restart-practice-mode').off('click').on('click', () => switchMode('practice'));
                 $('#restart-learning-mode').off('click').on('click', () => {
                     if (!continueLearningSetIfAvailable()) {
@@ -5847,10 +5934,10 @@
                     switchMode('gender', { preserveGenderPlan: preserveGenderPlan });
                 });
                 $('#restart-listening-mode').off('click').on('click', () => switchMode('listening'));
-                $('#restart-quiz').off('click').on('click', restartQuiz);
+                prepareRestartButton().on('click', restartQuiz);
 
                 Dom.showLoading();
-                updateModeSwitcherPanel();
+                refreshSettingsPanel();
                 startQuizRound();
 
                 // One-time "kick" to start audio on first user gesture if autoplay was blocked
@@ -5858,7 +5945,7 @@
                     .off('.llAutoplayKick')
                     .on('pointerdown.llAutoplayKick keydown.llAutoplayKick', function () {
                         const $content = $('#ll-tools-flashcard-content');
-                        warmupVisualizerContext();
+                        if (State.isListeningMode) warmupVisualizerContext();
                         try {
                             const audioApi = root.FlashcardAudio;
                             const audio = audioApi && typeof audioApi.getCurrentTargetAudio === 'function'
@@ -5895,12 +5982,20 @@
                     });
                 });
             }).catch(function (err) {
+                if (launchSession !== __LLSession || !State.widgetActive) { return; }
                 if (isRetryableInitialCategoryWarmupTimeout(err)) {
                     console.warn('Flashcard category cache is still warming; waiting for user retry.', err.result);
                     showInitialCategoryRetryError(err, selectedCategories, mode, launchSession);
                     return;
                 }
+                if (!preserveVisibleResults && isFlashcardPopupVisible()) {
+                    // First-launch failures have no previous results to fall
+                    // back to. Keep the same scoped launch available for Retry.
+                    showInitialCategoryRetryError(err, selectedCategories, mode, launchSession);
+                    return;
+                }
                 console.error('Failed to initialize flashcard widget:', err);
+                hideInitialCategoryWarmupLoading();
                 State.forceTransitionTo(STATES.IDLE, 'Initialization error');
                 throw err;
             });
@@ -5915,9 +6010,12 @@
         );
 
         // Track in-flight init; clear when finished (success or failure)
-        initInProgressPromise = kickoff.finally(() => {
-            initInProgressPromise = null;
+        const trackedInit = kickoff.finally(() => {
+            if (initInProgressPromise === trackedInit) {
+                initInProgressPromise = null;
+            }
         });
+        initInProgressPromise = trackedInit;
 
         return initInProgressPromise;
     }
@@ -5946,6 +6044,11 @@
         }
 
         const closeOptions = (options && typeof options === 'object') ? options : {};
+        // A pending resource request belongs to the closing session. It must
+        // neither block a new launch nor clear its in-flight promise later.
+        initInProgressPromise = null;
+        root.__LL_QPG_OPEN_IN_PROGRESS = false;
+        root.__LL_QPG_OPEN_PROMISE = null;
 
         try {
             const tracker = getProgressTracker();
@@ -5994,9 +6097,6 @@
         try {
             if (root.LLFlashcards?.Dom?.hideAutoplayBlockedOverlay) {
                 root.LLFlashcards.Dom.hideAutoplayBlockedOverlay();
-            }
-            if (root.FlashcardAudio?.clearAutoplayBlock) {
-                root.FlashcardAudio.clearAutoplayBlock();
             }
         } catch (_) { }
         $('#ll-tools-flashcard-content').off('.llAutoplayKick');
@@ -6086,13 +6186,11 @@
             }
             $('#ll-tools-flashcard').empty();
             $('#ll-tools-flashcard-header').hide();
-            $('#ll-tools-flashcard-quiz-popup').hide();
+            $('#ll-tools-flashcard-quiz-popup').hide().removeAttr('data-ll-active-quiz-mode');
             $('#ll-tools-flashcard-popup').hide();
             $('#ll-tools-listening-controls').remove();
-            // Hide mode switcher and unbind menu handlers
-            $('#ll-tools-mode-switcher-wrap').hide();
+
             setSettingsOpen(false);
-            $(document).off('.llModeMenu');
             $('#ll-tools-learning-progress').hide().empty();
             restorePageScroll();
 
@@ -6134,11 +6232,15 @@
         State.reset();
         // Reset clears widgetActive, but restart stays inside the active popup session.
         State.widgetActive = true;
+        State.abortAllOperations = false;
         State.isLearningMode = wasLearning;
         State.isListeningMode = wasListening;
         State.isGenderMode = wasGender;
         State.isSelfCheckMode = wasSelfCheck;
         restoreCategorySelection();
+        if (root.FlashcardLoader && root.FlashcardLoader.beginQuizAttempt) {
+            root.FlashcardLoader.beginQuizAttempt(wasLearning ? 'learning' : wasListening ? 'listening' : wasGender ? 'gender' : wasSelfCheck ? 'self-check' : 'practice');
+        }
         const module = getActiveModeModule();
         if (module && typeof module.initialize === 'function') {
             try { module.initialize(); } catch (err) { console.error('Mode initialization failed during restart:', err); }
@@ -6146,7 +6248,7 @@
         root.LLFlashcards.Results.hideResults();
         $('#ll-tools-flashcard').empty();
         Dom.restoreHeaderUI();
-        updateModeSwitcherPanel();
+        refreshSettingsPanel();
         State.transitionTo(STATES.QUIZ_READY, 'Quiz restarted');
         startQuizRound();
     }
@@ -6179,7 +6281,7 @@
         }
         $('#ll-tools-flashcard').empty();
         Dom.restoreHeaderUI();
-        updateModeSwitcherPanel();
+        refreshSettingsPanel();
 
         const ready = State.transitionTo(STATES.QUIZ_READY, 'Continue learning set');
         if (!ready) {
@@ -6197,8 +6299,10 @@
     if ($ && typeof $.fn !== 'undefined' && typeof document !== 'undefined') {
         $(document).on('lltools:remote-sync-snapshot', function (_event, payload) {
             const snapshot = (payload && typeof payload === 'object') ? payload : {};
-            mergeOfflineStudyPrefsFromRemoteState(snapshot.state || {});
-            flushOfflineStudyPrefsSync(false);
+            if (snapshot.state && typeof snapshot.state === 'object') {
+                mergeOfflineStudyPrefsFromRemoteState(snapshot.state);
+                flushOfflineStudyPrefsSync(false);
+            }
         });
         $(document).on('lltools:offline-auth-context-updated', function () {
             flushOfflineStudyPrefsSync(false);
@@ -6209,12 +6313,13 @@
     root.LLFlashcards.OfflineStudyPrefsSync = {
         flush: flushOfflineStudyPrefsSync,
         getStatus: function () {
-            const snapshot = getOfflineStudyPrefsStoreSnapshot() || {};
+            const snapshot = getOfflineStudyPrefsStoreSnapshot();
             return {
                 available: isOfflineRuntime(),
-                sync_pending: parseBool(snapshot.sync_pending, false),
-                last_synced_at: String(snapshot.last_synced_at || ''),
-                last_sync_error: String(snapshot.last_sync_error || '')
+                local_storage_failed: snapshot === undefined,
+                sync_pending: parseBool(snapshot && snapshot.sync_pending, false) || pendingOfflinePrefWrites.has(getOfflineStudyPrefsStorageKey()),
+                last_synced_at: String(snapshot && snapshot.last_synced_at || ''),
+                last_sync_error: String(snapshot && snapshot.last_sync_error || '')
             };
         },
         mergeRemoteState: mergeOfflineStudyPrefsFromRemoteState

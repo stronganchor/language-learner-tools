@@ -4,6 +4,11 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TESTS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BASH_RUNNER="${BASH:-bash}"
+# shellcheck source=tests/bin/local-test-runtime.sh
+source "$SCRIPT_DIR/local-test-runtime.sh"
+
+# This wrapper installs the database before forwarding any PHPUnit arguments.
+ll_tools_ensure_local_site db "${WP_TEST_DB_HOST:-}"
 
 eval "$("$BASH_RUNNER" "$SCRIPT_DIR/setup-local-env.sh")"
 

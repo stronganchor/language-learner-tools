@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_tak extends getid3_handler
+class LLTools_getid3_tak extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -41,27 +41,27 @@ class getid3_tak extends getid3_handler
 		$thisfile_takaudio_raw['magic'] = $TAKMetaData;
 		$magic = 'tBaK';
 		if ($thisfile_takaudio_raw['magic'] != $magic) {
-			$this->error('Expecting "'.getid3_lib::PrintHexBytes($magic).'" at offset '.$info['avdataoffset'].', found "'.getid3_lib::PrintHexBytes($thisfile_takaudio_raw['magic']).'"');
+			$this->error('Expecting "'.LLTools_getid3_lib::PrintHexBytes($magic).'" at offset '.$info['avdataoffset'].', found "'.LLTools_getid3_lib::PrintHexBytes($thisfile_takaudio_raw['magic']).'"');
 			unset($info['fileformat']);
 			return false;
 		}
 		$offset = 4; //skip magic
 		$this->fseek($offset);
 		$TAKMetaData = $this->fread(4); //read Metadata Block Header
-		$objtype = getid3_lib::BigEndian2Int(substr($TAKMetaData, 0, 1)); //Metadata Block Object Type
-		$objlength = getid3_lib::LittleEndian2Int(substr($TAKMetaData, 1, 3)); //Metadata Block Object Lenght excluding header
+		$objtype = LLTools_getid3_lib::BigEndian2Int(substr($TAKMetaData, 0, 1)); //Metadata Block Object Type
+		$objlength = LLTools_getid3_lib::LittleEndian2Int(substr($TAKMetaData, 1, 3)); //Metadata Block Object Lenght excluding header
 		if ($objtype == 1) { //The First Metadata Block Object must be of Type 1 (STREAMINFO)
 			$offset += 4; //skip to Metadata Block contents
 			$this->fseek($offset);
 		        $TAKMetaData = $this->fread($objlength); // Get the raw Metadata Block Data
-			$thisfile_takaudio_raw['STREAMINFO'] = getid3_lib::LittleEndian2Bin(substr($TAKMetaData, 0, $objlength - 3));
+			$thisfile_takaudio_raw['STREAMINFO'] = LLTools_getid3_lib::LittleEndian2Bin(substr($TAKMetaData, 0, $objlength - 3));
 			$offset += $objlength; // Move to the next Metadata Block Object
-			$thisfile_takaudio['channels'] = getid3_lib::Bin2Dec(substr($thisfile_takaudio_raw['STREAMINFO'], 1, 4)) + 1;
-			$thisfile_takaudio['bits_per_sample'] = getid3_lib::Bin2Dec(substr($thisfile_takaudio_raw['STREAMINFO'], 5, 5)) + 8;
-			$thisfile_takaudio['sample_rate'] = getid3_lib::Bin2Dec(substr($thisfile_takaudio_raw['STREAMINFO'], 10, 18)) + 6000;
-			$thisfile_takaudio['samples'] = getid3_lib::Bin2Dec(substr($thisfile_takaudio_raw['STREAMINFO'], 31, 35));
-			$thisfile_takaudio['framesize'] = self::TAKFramesizeLookup(getid3_lib::Bin2Dec(substr($thisfile_takaudio_raw['STREAMINFO'], 66, 4)));
-			$thisfile_takaudio['codectype'] = self::TAKCodecTypeLookup(getid3_lib::Bin2Dec(substr($thisfile_takaudio_raw['STREAMINFO'], 74, 6)));
+			$thisfile_takaudio['channels'] = LLTools_getid3_lib::Bin2Dec(substr($thisfile_takaudio_raw['STREAMINFO'], 1, 4)) + 1;
+			$thisfile_takaudio['bits_per_sample'] = LLTools_getid3_lib::Bin2Dec(substr($thisfile_takaudio_raw['STREAMINFO'], 5, 5)) + 8;
+			$thisfile_takaudio['sample_rate'] = LLTools_getid3_lib::Bin2Dec(substr($thisfile_takaudio_raw['STREAMINFO'], 10, 18)) + 6000;
+			$thisfile_takaudio['samples'] = LLTools_getid3_lib::Bin2Dec(substr($thisfile_takaudio_raw['STREAMINFO'], 31, 35));
+			$thisfile_takaudio['framesize'] = self::TAKFramesizeLookup(LLTools_getid3_lib::Bin2Dec(substr($thisfile_takaudio_raw['STREAMINFO'], 66, 4)));
+			$thisfile_takaudio['codectype'] = self::TAKCodecTypeLookup(LLTools_getid3_lib::Bin2Dec(substr($thisfile_takaudio_raw['STREAMINFO'], 74, 6)));
 		} else {
 			$this->error('Expecting Type 1 (STREAMINFO) Metadata Object header, but found Type "'.$objtype.'" Object instead');
 			unset($info['fileformat']);
@@ -69,8 +69,8 @@ class getid3_tak extends getid3_handler
 		}
 		$this->fseek($offset);
 		$TAKMetaData = $this->fread(4);
-		$objtype = getid3_lib::BigEndian2Int(substr($TAKMetaData, 0, 1));
-		$objlength = getid3_lib::LittleEndian2Int(substr($TAKMetaData, 1, 3));
+		$objtype = LLTools_getid3_lib::BigEndian2Int(substr($TAKMetaData, 0, 1));
+		$objlength = LLTools_getid3_lib::LittleEndian2Int(substr($TAKMetaData, 1, 3));
 		while ($objtype != 0) {
 			switch ($objtype) {
 			case 4 :
@@ -78,12 +78,12 @@ class getid3_tak extends getid3_handler
 				$offset += 4;
 				$this->fseek($offset);
 		                $TAKMetaData = $this->fread($objlength);
-				$ver = getid3_lib::LittleEndian2Int(substr($TAKMetaData, 0, 3));
+				$ver = LLTools_getid3_lib::LittleEndian2Int(substr($TAKMetaData, 0, 3));
 				$major = ($ver & 0xff0000) >> 16;
 				$minor = ($ver & 0x00ff00) >> 8;
 				$revision= $ver & 0x0000ff;
 				$thisfile_takaudio['version'] = 'TAK V '.$major.'.'.$minor.'.'.$revision;
-				$thisfile_takaudio['profile'] = self::TAKProfileLookup(getid3_lib::BigEndian2Int(substr($TAKMetaData, 3, 1)));
+				$thisfile_takaudio['profile'] = self::TAKProfileLookup(LLTools_getid3_lib::BigEndian2Int(substr($TAKMetaData, 3, 1)));
 				$offset += $objlength;
 				break;
 			case 6 :
@@ -99,8 +99,8 @@ class getid3_tak extends getid3_handler
 				$offset += 4;
 				$this->fseek($offset);
 		                $TAKMetaData = $this->fread($objlength);
-				$thisfile_takaudio['lastframe_pos'] = getid3_lib::LittleEndian2Int(substr($TAKMetaData, 0, 5));
-				$thisfile_takaudio['last_frame_size'] = getid3_lib::LittleEndian2Int(substr($TAKMetaData, 5, 3));
+				$thisfile_takaudio['lastframe_pos'] = LLTools_getid3_lib::LittleEndian2Int(substr($TAKMetaData, 0, 5));
+				$thisfile_takaudio['last_frame_size'] = LLTools_getid3_lib::LittleEndian2Int(substr($TAKMetaData, 5, 3));
 				$offset += $objlength;
 				break;
 			case 3 :
@@ -108,8 +108,8 @@ class getid3_tak extends getid3_handler
 				$offset += 4;
 				$this->fseek($offset);
 		                $TAKMetaData = $this->fread($objlength);
-				$headersize = getid3_lib::LittleEndian2Int(substr($TAKMetaData, 0, 3));
-				$footersize = getid3_lib::LittleEndian2Int(substr($TAKMetaData, 3, 3));
+				$headersize = LLTools_getid3_lib::LittleEndian2Int(substr($TAKMetaData, 0, 3));
+				$footersize = LLTools_getid3_lib::LittleEndian2Int(substr($TAKMetaData, 3, 3));
 				if ($headersize) $thisfile_takaudio_raw['header_data'] = substr($TAKMetaData, 6, $headersize);
 				if ($footersize) $thisfile_takaudio_raw['footer_data'] = substr($TAKMetaData, $headersize, $footersize);
 				$offset += $objlength;
@@ -124,8 +124,8 @@ class getid3_tak extends getid3_handler
 			}
 			$this->fseek($offset);
 			$TAKMetaData = $this->fread(4);
-			$objtype = getid3_lib::BigEndian2Int(substr($TAKMetaData, 0, 1));
-			$objlength = getid3_lib::LittleEndian2Int(substr($TAKMetaData, 1, 3));
+			$objtype = LLTools_getid3_lib::BigEndian2Int(substr($TAKMetaData, 0, 1));
+			$objlength = LLTools_getid3_lib::LittleEndian2Int(substr($TAKMetaData, 1, 3));
 		}
 		// Finished all Metadata Blocks. So update $info['avdataoffset'] because next block is the first Audio data block
 		$info['avdataoffset'] = $offset;

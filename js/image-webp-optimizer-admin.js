@@ -43,19 +43,13 @@
         if (!action || !ajaxUrl || !nonce) {
             return $.Deferred().reject({ message: 'AJAX unavailable' }).promise();
         }
-        return $.post(ajaxUrl, Object.assign({
-            action: action,
-            nonce: nonce
-        }, payload || {}));
-    }
-
-    function chunkIds(ids, size) {
-        const out = [];
-        const chunkSize = Math.max(1, size || 1);
-        for (let i = 0; i < ids.length; i += chunkSize) {
-            out.push(ids.slice(i, i + chunkSize));
-        }
-        return out;
+        return $.post({
+            url: ajaxUrl,
+            data: Object.assign({ action: action, nonce: nonce }, payload || {}),
+            // Queue requests are read-only. Leave conversions on their existing
+            // contract so a timed-out write cannot invite an ambiguous retry.
+            timeout: actionKey === 'queue' ? 60000 : 0
+        });
     }
 
     function formatBytes(bytes) {
@@ -290,6 +284,7 @@
             totalItems: 0,
             items: [],
             summary: {},
+            appliedFilters: {},
             focusItem: null,
             isBusy: false,
             isQueueLoading: false
@@ -324,17 +319,17 @@
         function setBusy(isBusy) {
             state.isBusy = !!isBusy;
             $root.toggleClass('is-busy', state.isBusy);
-            $applyFilters.prop('disabled', state.isBusy);
-            $refresh.prop('disabled', state.isBusy);
-            $categoryFilter.prop('disabled', state.isBusy);
-            $searchFilter.prop('disabled', state.isBusy);
-            $convertAll.prop('disabled', state.isBusy || !cfg.encodingSupported);
+            const locked = state.isBusy || state.isQueueLoading;
+            $applyFilters.add($refresh).add($categoryFilter).add($searchFilter).prop('disabled', locked);
+            $convertAll.prop('disabled', locked || !cfg.encodingSupported || !state.summary.queued_count);
             $convertAll.toggleClass('is-working', state.isBusy);
         }
 
         function setQueueLoading(isLoading) {
             state.isQueueLoading = !!isLoading;
+            setBusy(state.isBusy);
             if (state.isQueueLoading) {
+                $pagination.empty().prop('hidden', true);
                 $cards.html(''
                     + '<div class="ll-webp-card-skeleton"></div>'
                     + '<div class="ll-webp-card-skeleton"></div>'
@@ -447,6 +442,33 @@
             });
         }
 
+        // Keep a single request in flight. An interrupted scan can resume on
+        // Refresh, but a stalled checkpoint must not cause endless polling.
+        function requestQueue(payload) {
+            const result = $.Deferred();
+            let step = 0;
+            function read() {
+                request('queue', payload).done(function (res) {
+                    if (!res || !res.success || !res.data) {
+                        result.reject();
+                    } else if (!res.data.preparing) {
+                        result.resolve(res);
+                    } else if (payload.selection || !(res.data.step > step)) {
+                        result.reject();
+                    } else {
+                        step = res.data.step;
+                        const label = payload.ids_only ? i18n.loadingIds : i18n.loadingQueue;
+                        setStatus((label || i18n.loadingQueue) + ' (' + res.data.scanned + ')', 'loading');
+                        window.setTimeout(read, 0);
+                    }
+                }).fail(function (xhr) {
+                    result.reject(xhr);
+                });
+            }
+            read();
+            return result.promise();
+        }
+
         function loadQueue(options) {
             const opts = (options && typeof options === 'object') ? options : {};
             const filters = currentFilters();
@@ -459,18 +481,14 @@
                 setStatus(i18n.loadingQueue || 'Loading image queue...', 'loading');
             }
 
-            return request('queue', {
+            return requestQueue({
                 page: page,
                 per_page: state.perPage,
                 category_id: filters.category_id,
                 search: filters.search,
                 focus_word_image_id: focusWordImageId
             }).done(function (res) {
-                if (!res || !res.success || !res.data) {
-                    setStatus(i18n.queueFailed || 'Could not load the WebP optimization queue.', 'error');
-                    return;
-                }
-
+                state.appliedFilters = filters;
                 state.page = Math.max(1, parseInt(res.data.page, 10) || 1);
                 state.totalPages = Math.max(1, parseInt(res.data.total_pages, 10) || 1);
                 state.totalItems = Math.max(0, parseInt(res.data.total_items, 10) || 0);
@@ -494,6 +512,7 @@
                     ? String(xhr.responseJSON.data.message)
                     : (i18n.queueFailed || 'Could not load the WebP optimization queue.');
                 setStatus(message, 'error');
+                state.summary = {};
                 $cards.html('<div class="ll-webp-empty is-error">' + escapeHtml(message) + '</div>');
                 $pagination.empty().prop('hidden', true);
                 $summary.html('');
@@ -502,21 +521,24 @@
             });
         }
 
-        function fetchAllFlaggedIds() {
-            const filters = currentFilters();
-            return request('queue', {
+        function fetchFlaggedBatch(page, selection, total) {
+            return requestQueue({
                 ids_only: 1,
-                category_id: filters.category_id,
-                search: filters.search
+                page: page,
+                per_page: batchSize,
+                selection: selection,
+                category_id: state.appliedFilters.category_id,
+                search: state.appliedFilters.search
             }).then(function (res) {
-                if (!res || !res.success || !res.data || !Array.isArray(res.data.ids)) {
-                    return $.Deferred().reject({ message: i18n.queueFailed || 'Could not load the WebP optimization queue.' }).promise();
+                const data = res.data;
+                const expected = Math.min(batchSize, data.total_items - (page - 1) * batchSize);
+                if (!Array.isArray(data.ids) || data.ids.length !== expected || data.page !== page
+                    || !data.ids.every(function (id) { return Number.isInteger(id) && id > 0; })
+                    || (data.total_items > batchSize && !data.selection)
+                    || (selection && (data.selection !== selection || data.total_items !== total))) {
+                    return $.Deferred().reject().promise();
                 }
-                return res.data.ids.map(function (id) {
-                    return parseInt(id, 10) || 0;
-                }).filter(function (id) {
-                    return id > 0;
-                });
+                return data;
             });
         }
 
@@ -535,8 +557,7 @@
             }
 
             const opts = (options && typeof options === 'object') ? options : {};
-            const chunks = chunkIds(idList, batchSize);
-            const totalChunks = chunks.length;
+            const totalChunks = Math.ceil((opts.totalItems || idList.length) / batchSize);
             const deferred = $.Deferred();
             let chunkIndex = 0;
             let convertedCount = 0;
@@ -544,11 +565,14 @@
             let warningCount = 0;
             let bytesSavedTotal = 0;
             const postReloadFeedbacks = {};
+            const visibleIds = new Set(state.items.concat(state.focusItem || []).map(function (item) {
+                return Number(item.word_image_id);
+            }));
 
             setBusy(true);
             setStatus(i18n.working || 'Optimizing...', 'loading');
 
-            function finish() {
+            function finish(interrupted) {
                 const totalBytesLabel = formatBytes(bytesSavedTotal);
                 const summaryMessage = formatTemplate(
                     i18n.resultSummary || 'Optimized %1$d image(s); %2$d failed; saved %3$s total.',
@@ -557,44 +581,31 @@
                 const warningSuffix = warningCount > 0
                     ? (' ' + formatTemplate(i18n.resultSummaryWarnings || '%d image(s) are still flagged and remain in the queue.', [warningCount]))
                     : '';
-                const finalStatusMessage = summaryMessage + warningSuffix;
-                const finalStatusType = (failedCount > 0 || warningCount > 0) ? 'info' : 'success';
+                const finalStatusMessage = summaryMessage + warningSuffix + (interrupted ? ' ' + i18n.queueFailed : '');
+                const finalStatusType = interrupted ? 'error' : ((failedCount > 0 || warningCount > 0) ? 'info' : 'success');
 
                 setProgress(0, 0, '');
                 setBusy(false);
 
-                if (opts.reloadAfter !== false) {
-                    loadQueue({ page: state.page, includeFocus: false, quietStatus: true }).always(function () {
-                        Object.keys(postReloadFeedbacks).forEach(function (idKey) {
-                            const payload = postReloadFeedbacks[idKey] || {};
-                            setCardFeedback(parseInt(idKey, 10) || 0, String(payload.message || ''), String(payload.type || 'info'));
-                        });
-                        setStatus(finalStatusMessage, finalStatusType);
-                        deferred.resolve({
-                            convertedCount: convertedCount,
-                            failedCount: failedCount,
-                            warningCount: warningCount,
-                            bytesSavedTotal: bytesSavedTotal
-                        });
+                loadQueue({ page: state.page, includeFocus: false, quietStatus: true }).done(function () {
+                    Object.keys(postReloadFeedbacks).forEach(function (idKey) {
+                        const payload = postReloadFeedbacks[idKey];
+                        setCardFeedback(Number(idKey), payload.message, payload.type);
                     });
-                } else {
                     setStatus(finalStatusMessage, finalStatusType);
+                }).fail(function () {
+                    setStatus(summaryMessage + warningSuffix + ' ' + i18n.queueFailed, 'error');
+                }).always(function () {
                     deferred.resolve({
                         convertedCount: convertedCount,
                         failedCount: failedCount,
                         warningCount: warningCount,
                         bytesSavedTotal: bytesSavedTotal
                     });
-                }
+                });
             }
 
-            function processNextChunk() {
-                if (chunkIndex >= totalChunks) {
-                    finish();
-                    return;
-                }
-
-                const currentChunk = chunks[chunkIndex].slice();
+            function processNextChunk(currentChunk) {
                 updateCardButtonsWorking(currentChunk, true);
                 const progressText = formatTemplate(i18n.progressLabel || 'Optimizing batch %1$d of %2$d...', [chunkIndex + 1, totalChunks]);
                 setProgress(chunkIndex, totalChunks, progressText);
@@ -615,7 +626,7 @@
 
                     res.data.results.forEach(function (result) {
                         const id = parseInt(result && result.word_image_id, 10) || 0;
-                        if (!id) {
+                        if (!visibleIds.has(id)) {
                             return;
                         }
                         if (result.item && typeof result.item === 'object' && Object.keys(result.item).length) {
@@ -635,6 +646,9 @@
                         : (i18n.convertFailed || 'Could not optimize this image right now.');
                     failedCount += currentChunk.length;
                     currentChunk.forEach(function (id) {
+                        if (!visibleIds.has(id)) {
+                            return;
+                        }
                         postReloadFeedbacks[id] = {
                             message: message,
                             type: 'error'
@@ -649,11 +663,19 @@
                         ? (i18n.progressDone || 'Batch optimization finished.')
                         : formatTemplate(i18n.progressLabel || 'Optimizing batch %1$d of %2$d...', [processedChunks + 1, totalChunks]);
                     setProgress(processedChunks, totalChunks, doneText);
-                    processNextChunk();
+                    if (chunkIndex >= totalChunks) {
+                        finish(false);
+                        return;
+                    }
+                    fetchFlaggedBatch(chunkIndex + 1, opts.selection, opts.totalItems).done(function (batch) {
+                        processNextChunk(batch.ids);
+                    }).fail(function () {
+                        finish(true);
+                    });
                 });
             }
 
-            processNextChunk();
+            processNextChunk(idList);
             return deferred.promise();
         }
 
@@ -694,7 +716,7 @@
             if (!wordImageId) {
                 return;
             }
-            runConversion([wordImageId], { reloadAfter: true });
+            runConversion([wordImageId]);
         });
 
         $convertAll.on('click', function () {
@@ -714,13 +736,13 @@
 
             setStatus(i18n.loadingIds || 'Building optimization queue...', 'loading');
             setBusy(true);
-            fetchAllFlaggedIds().done(function (ids) {
+            fetchFlaggedBatch(1, '').done(function (batch) {
                 setBusy(false);
-                if (!Array.isArray(ids) || !ids.length) {
+                if (!batch.ids.length) {
                     setStatus(i18n.emptyQueue || 'No word images currently need WebP optimization.', 'info');
                     return;
                 }
-                runConversion(ids, { reloadAfter: true });
+                runConversion(batch.ids, { selection: batch.selection, totalItems: batch.total_items });
             }).fail(function (err) {
                 setBusy(false);
                 const message = (err && err.message) ? String(err.message) : (i18n.queueFailed || 'Could not load the WebP optimization queue.');

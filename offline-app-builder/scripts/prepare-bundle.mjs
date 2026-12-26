@@ -3,12 +3,10 @@ import path from 'node:path';
 import process from 'node:process';
 import AdmZip from 'adm-zip';
 import { fileURLToPath } from 'node:url';
+import { normalizeInputPath } from './input-path.mjs';
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const ROOT_DIR = path.resolve(path.dirname(SCRIPT_PATH), '..');
-const WORKSPACE_DIR = path.join(ROOT_DIR, 'workspace');
-const BUNDLE_DIR = path.join(WORKSPACE_DIR, 'bundle');
-const STATE_PATH = path.join(WORKSPACE_DIR, 'bundle-state.json');
 const CAPACITOR_CONFIG_PATH = path.join(ROOT_DIR, 'capacitor.config.json');
 export const DEFAULT_ARCHIVE_LIMITS = Object.freeze({
   maxArchiveBytes: 2 * 1024 * 1024 * 1024,
@@ -18,47 +16,33 @@ export const DEFAULT_ARCHIVE_LIMITS = Object.freeze({
 });
 const HARD_MAX_ARCHIVE_BYTES = 4 * 1024 * 1024 * 1024;
 
-function repairOfflineShellIndexHtml(webRoot) {
+export function repairOfflineShellIndexHtml(webRoot) {
   const indexPath = path.join(webRoot, 'index.html');
   if (!fs.existsSync(indexPath)) {
     return;
   }
 
   const original = fs.readFileSync(indexPath, 'utf8');
-  const repaired = original
+  let repaired = original
     .replace(/(src=|href=)"https?:\/\/\.\//g, '$1"./')
     .replace(/(src=|href=)'https?:\/\/\.\//g, "$1'./");
+
+  // Earlier exports initialized widget globals in the launcher, after the
+  // options and audio modules had already read them during script evaluation.
+  const dataScript = /<script\s+src=["']\.\/data\/offline-data\.js["']\s*>\s*<\/script>/i.exec(repaired);
+  const widgetStart = repaired.search(/<script\s+src=["']\.\/plugin\/js\/flashcard-widget\//i);
+  if (dataScript && widgetStart > dataScript.index) {
+    const afterData = dataScript.index + dataScript[0].length;
+    if (!/\bllToolsFlashcardsData\s*=/.test(repaired.slice(afterData, widgetStart))) {
+      const initialization = '\n<script>window.llToolsFlashcardsData = window.llToolsOfflineData.flashcards || {};\n'
+        + 'window.llToolsFlashcardsMessages = window.llToolsOfflineData.messages || {};</script>';
+      repaired = repaired.slice(0, afterData) + initialization + repaired.slice(afterData);
+    }
+  }
 
   if (repaired !== original) {
     fs.writeFileSync(indexPath, repaired, 'utf8');
   }
-}
-
-function normalizeInputPath(inputPath) {
-  const raw = String(inputPath || '');
-  if (!raw) {
-    return raw;
-  }
-
-  if (process.platform === 'win32') {
-    const wslMatch = raw.match(/^\/mnt\/([a-z])\/(.*)$/i);
-    if (!wslMatch) {
-      return raw;
-    }
-
-    const driveLetter = wslMatch[1].toUpperCase();
-    const relativePath = wslMatch[2].replace(/\//g, '\\');
-    return `${driveLetter}:\\${relativePath}`;
-  }
-
-  const windowsMatch = raw.match(/^([a-z]):[\\/](.*)$/i);
-  if (!windowsMatch) {
-    return raw;
-  }
-
-  const driveLetter = windowsMatch[1].toLowerCase();
-  const relativePath = windowsMatch[2].replace(/\\/g, '/');
-  return `/mnt/${driveLetter}/${relativePath}`;
 }
 
 export function sanitizeSegment(value, fallback = 'app') {
@@ -78,9 +62,25 @@ export function sanitizeSegment(value, fallback = 'app') {
       if (!trimmed) {
         return fallback;
       }
-      return /^[a-z_]/.test(trimmed) ? trimmed : `app${trimmed}`;
+      return /^[a-z]/.test(trimmed) ? trimmed : `app${trimmed}`;
     })
     .join('.');
+}
+
+export function resolveAndroidApplicationId(manifest) {
+  const sanitized = sanitizeSegment(manifest?.android?.appId, 'com.lltools.offline.app');
+  return sanitized.includes('.') ? sanitized : `com.lltools.offline.${sanitized}`;
+}
+
+export function resolveAndroidVersionCode(manifest) {
+  const value = manifest?.app?.versionCode;
+  if (value == null || value === '') return 1;
+  const digits = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
+  const code = Number(digits);
+  if (!/^\d+$/.test(digits) || !Number.isInteger(code) || code < 1 || code > 2147483647) {
+    throw new Error('Android versionCode must be an integer from 1 to 2147483647.');
+  }
+  return code;
 }
 
 function readManifest(bundleRoot) {
@@ -88,7 +88,12 @@ function readManifest(bundleRoot) {
   if (!fs.existsSync(manifestPath)) {
     throw new Error(`Missing bundle-manifest.json in ${bundleRoot}`);
   }
-  return fs.readJsonSync(manifestPath);
+  const manifest = fs.readJsonSync(manifestPath);
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+    throw new Error(`Invalid bundle-manifest.json in ${bundleRoot}`);
+  }
+  resolveAndroidVersionCode(manifest);
+  return manifest;
 }
 
 function positiveLimit(value, fallback) {
@@ -179,7 +184,7 @@ export function validateArchiveEntries(zip, destinationRoot, limits = {}) {
 
 export function buildCapacitorConfig(manifest, options = {}) {
   const includeSigning = options.includeSigning === true;
-  const appId = sanitizeSegment(manifest?.android?.appId, 'com.lltools.offline.app');
+  const appId = resolveAndroidApplicationId(manifest);
   const appName = String(manifest?.app?.name || 'LL Tools Offline Quiz');
   const config = {
     appId,
@@ -204,6 +209,7 @@ export function buildCapacitorConfig(manifest, options = {}) {
       keystorePassword,
       keystoreAlias,
       keystoreAliasPassword,
+      signingType: 'apksigner',
       releaseType: 'APK'
     };
   }
@@ -214,6 +220,80 @@ export function buildCapacitorConfig(manifest, options = {}) {
 export function writeCapacitorConfig(manifest, options = {}) {
   const config = buildCapacitorConfig(manifest, options);
   fs.writeJsonSync(CAPACITOR_CONFIG_PATH, config, { spaces: 2 });
+  return config;
+}
+
+export function pathContains(parent, candidate) {
+  const normalize = (value) => process.platform === 'win32' ? value.toLowerCase() : value;
+  const base = normalize(path.resolve(parent));
+  const target = normalize(path.resolve(candidate));
+  return target === base || target.startsWith(`${base}${path.sep}`);
+}
+
+export function canonicalPath(candidate) {
+  if (fs.existsSync(candidate)) {
+    return fs.realpathSync(candidate);
+  }
+  return path.join(canonicalPath(path.dirname(candidate)), path.basename(candidate));
+}
+
+// Publish only fully prepared replacements. Keep the previous outputs
+// until every rename succeeds, and restore them together if publication fails.
+export function publishPreparedBundle(stageDir, replacements) {
+  const moved = [];
+  try {
+    for (const [index, replacement] of replacements.entries()) {
+      const { source, target } = replacement;
+      // An output ZIP may live on another volume. Its staged replacement and
+      // backup must stay beside that destination so publication uses renames.
+      const backup = replacement.backup || path.join(stageDir, `previous-${index}`);
+      const entry = { source, target, backup, backedUp: false, installed: false };
+      moved.push(entry);
+      if (fs.existsSync(target)) {
+        fs.renameSync(target, backup);
+        entry.backedUp = true;
+      }
+      fs.renameSync(source, target);
+      entry.installed = true;
+    }
+  } catch (error) {
+    let rollbackError = null;
+    for (const entry of moved.reverse()) {
+      try {
+        if (entry.installed) {
+          fs.removeSync(entry.target);
+        }
+        if (entry.backedUp) {
+          fs.renameSync(entry.backup, entry.target);
+        }
+      } catch (restoreError) {
+        rollbackError = restoreError;
+      }
+    }
+    if (rollbackError) {
+      // Retain backups if the filesystem also refuses restoration.
+      error.preserveStage = true;
+      const backupPaths = moved.filter((entry) => entry.backedUp && fs.existsSync(entry.backup)).map((entry) => entry.backup);
+      error.message += ` Previous preparation backups remain in ${stageDir}: ${rollbackError.message}. Backup paths: ${backupPaths.join(', ')}`;
+    }
+    throw error;
+  }
+}
+
+export function assertBundleInputOutsideWorkspace(resolvedInput, rootDir, sourceLabel = 'source bundle') {
+  const inputStats = fs.statSync(resolvedInput);
+  const inputReal = canonicalPath(resolvedInput);
+  const workspaceReal = canonicalPath(path.join(rootDir, 'workspace'));
+  const preparedOutputs = [
+    path.join(rootDir, 'workspace', 'bundle'),
+    path.join(rootDir, 'workspace', 'bundle-state.json'),
+    path.join(rootDir, 'capacitor.config.json'),
+  ];
+  if (preparedOutputs.some((output) => pathContains(canonicalPath(output), inputReal))
+      || (inputStats.isDirectory() && pathContains(inputReal, workspaceReal))) {
+    throw new Error(`Keep the ${sourceLabel} outside the prepared bundle, state, configuration and workspace ancestors.`);
+  }
+  return inputStats;
 }
 
 export function prepareBundle(inputPath, options = {}) {
@@ -229,7 +309,13 @@ export function prepareBundle(inputPath, options = {}) {
     throw new Error(`Bundle input not found: ${resolvedInput}`);
   }
 
-  const inputStats = fs.statSync(resolvedInput);
+  // A separate root also lets callers prepare independent builder workspaces.
+  const rootDir = path.resolve(options.rootDir || ROOT_DIR);
+  const inputStats = assertBundleInputOutsideWorkspace(resolvedInput, rootDir);
+  const workspaceDir = path.join(rootDir, 'workspace');
+  const bundleDir = path.join(workspaceDir, 'bundle');
+  const statePath = path.join(workspaceDir, 'bundle-state.json');
+  const configPath = path.join(rootDir, 'capacitor.config.json');
   const archiveLimits = options?.archiveLimits && typeof options.archiveLimits === 'object'
     ? options.archiveLimits
     : {};
@@ -240,32 +326,64 @@ export function prepareBundle(inputPath, options = {}) {
     zip = openValidatedArchive(resolvedInput, archiveLimits);
   }
 
-  fs.removeSync(BUNDLE_DIR);
-  fs.ensureDirSync(WORKSPACE_DIR);
+  fs.ensureDirSync(workspaceDir);
+  const stageDir = fs.mkdtempSync(path.join(workspaceDir, '.prepare-'));
+  const stagedBundle = path.join(stageDir, 'bundle');
+  let preserveStage = false;
+  try {
+    if (inputStats.isDirectory()) {
+      fs.copySync(resolvedInput, stagedBundle, {
+        filter(source) {
+          // Otherwise a copied www junction or index.html symlink could let
+          // shell repair modify the previous bundle outside this staged copy.
+          if (fs.lstatSync(source).isSymbolicLink()) {
+            throw new Error(`Extracted bundles cannot contain symbolic links or junctions: ${source}`);
+          }
+          return true;
+        },
+      });
+    } else {
+      validateArchiveEntries(zip, stagedBundle, archiveLimits);
+      zip.extractAllTo(stagedBundle, true);
+    }
 
-  if (inputStats.isDirectory()) {
-    fs.copySync(resolvedInput, BUNDLE_DIR);
-  } else {
-    validateArchiveEntries(zip, BUNDLE_DIR, archiveLimits);
-    zip.extractAllTo(BUNDLE_DIR, true);
+    const manifest = readManifest(stagedBundle);
+    const stagedWebRoot = path.join(stagedBundle, 'www');
+    if (!fs.existsSync(path.join(stagedWebRoot, 'index.html'))
+        || !fs.statSync(path.join(stagedWebRoot, 'index.html')).isFile()) {
+      throw new Error(`Prepared bundle does not contain www/index.html: ${stagedWebRoot}`);
+    }
+    repairOfflineShellIndexHtml(stagedWebRoot);
+    const state = {
+      preparedAt: new Date().toISOString(),
+      bundleRoot: bundleDir,
+      webRoot: path.join(bundleDir, 'www'),
+      manifest
+    };
+    const stagedConfig = path.join(stageDir, 'capacitor.config.json');
+    const stagedState = path.join(stageDir, 'bundle-state.json');
+    fs.writeJsonSync(stagedConfig, buildCapacitorConfig(manifest), { spaces: 2 });
+    fs.writeJsonSync(stagedState, state, { spaces: 2 });
+    publishPreparedBundle(stageDir, [
+      { source: stagedBundle, target: bundleDir },
+      { source: stagedConfig, target: configPath },
+      { source: stagedState, target: statePath },
+    ]);
+    return state;
+  } catch (error) {
+    preserveStage = error.preserveStage === true;
+    throw error;
+  } finally {
+    if (!preserveStage) {
+      try {
+        fs.removeSync(stageDir);
+      } catch (_) {
+        // Cleanup is outside publication: a valid committed preparation must
+        // not be reported as failed just because an old scratch file is busy.
+        process.stderr.write(`Could not remove temporary preparation directory: ${stageDir}\n`);
+      }
+    }
   }
-
-  const manifest = readManifest(BUNDLE_DIR);
-  const webRoot = path.join(BUNDLE_DIR, 'www');
-  if (!fs.existsSync(path.join(webRoot, 'index.html'))) {
-    throw new Error(`Prepared bundle does not contain www/index.html: ${webRoot}`);
-  }
-
-  repairOfflineShellIndexHtml(webRoot);
-  writeCapacitorConfig(manifest);
-  const state = {
-    preparedAt: new Date().toISOString(),
-    bundleRoot: BUNDLE_DIR,
-    webRoot,
-    manifest
-  };
-  fs.writeJsonSync(STATE_PATH, state, { spaces: 2 });
-  return state;
 }
 
 if (path.resolve(process.argv[1] || '') === SCRIPT_PATH) {

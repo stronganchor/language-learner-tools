@@ -21,7 +21,6 @@ function buildMarkup() {
           <button type="button" data-ll-wordset-start-mode data-mode="practice">Practice</button>
           <button type="button" data-ll-wordset-start-mode data-mode="learning">Learn</button>
           <button type="button" data-ll-wordset-start-mode data-mode="listening">Listen</button>
-          <button type="button" data-ll-wordset-select-all>Select all</button>
         </div>
         <div class="ll-wordset-next-wrap">
           <div class="ll-wordset-next-shell" data-ll-wordset-next-shell>
@@ -72,6 +71,7 @@ function buildMarkup() {
 
       <div data-ll-wordset-selection-bar hidden>
         <span data-ll-wordset-selection-text>Select categories to study together</span>
+        <button type="button" class="ll-wordset-select-all" data-ll-wordset-select-all hidden>Select all</button>
         <label class="ll-wordset-selection-bar__starred-toggle">
           <input type="checkbox" data-ll-wordset-selection-starred-only />
           <span data-ll-wordset-selection-starred-icon>☆</span>
@@ -386,6 +386,33 @@ test('text-based category loading preview keeps rectangular option slots', async
   expect(metrics.firstMinHeight).toBe('42px');
   expect(metrics.firstWidth).toBeGreaterThan(metrics.firstHeight * 2);
   expect(metrics.previewHeight).toBeLessThan(metrics.firstWidth * 1.2);
+
+  const loaded = await page.locator('.ll-wordset-card__preview.has-text').evaluate((preview) => {
+    const card = preview.closest('article');
+    const root = card.closest('.ll-wordset-page');
+    root.setAttribute('data-ll-young-lessons', '');
+    const childLoading = preview.getBoundingClientRect().height;
+    root.removeAttribute('data-ll-young-lessons');
+    card.classList.remove('ll-wordset-card--lazy-placeholder');
+    preview.classList.remove('ll-wordset-card__preview--lazy-placeholder');
+    preview.innerHTML = ['One', 'Two', 'Three', 'Four'].map(word =>
+      `<span class="ll-wordset-preview-item ll-wordset-preview-item--text"><span class="ll-wordset-preview-text">${word}</span></span>`
+    ).join('');
+    const full = preview.getBoundingClientRect().height;
+    [...preview.children].slice(2).forEach(slot => {
+      slot.className = 'll-wordset-preview-item ll-wordset-preview-item--empty';
+      slot.replaceChildren();
+    });
+    const sparse = preview.getBoundingClientRect().height;
+    root.setAttribute('data-ll-young-lessons', '');
+    preview.querySelectorAll('.ll-wordset-preview-item--text').forEach(slot => {
+      slot.className = 'll-wordset-preview-item ll-wordset-preview-item--audio';
+    });
+    return { full, sparse, childLoading, childLoaded: preview.getBoundingClientRect().height };
+  });
+  expect(loaded.full).toBe(metrics.previewHeight);
+  expect(loaded.sparse).toBe(metrics.previewHeight);
+  expect(loaded.childLoaded).toBe(loaded.childLoading);
 });
 
 test('main category grid keeps three columns across compact laptop widths', async ({ page }) => {

@@ -145,6 +145,7 @@ $allowed_payload_keys = [
         'speaking_target_field',
     ],
     'category_study' => ['units'],
+    'listening_activity' => [],
     'mode_session_complete' => ['category_ids', 'result'],
     'stt_api_call' => ['source', 'provider', 'target_field'],
 ];

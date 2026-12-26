@@ -1,6 +1,19 @@
 <?php
 if (!defined('WPINC')) { die; }
 
+function ll_tools_is_same_origin_ajax_post(): bool {
+    // The custom header keeps ordinary cross-origin forms from making this request.
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== 'XMLHttpRequest') {
+        return false;
+    }
+    // The browser-controlled header includes port checks. WordPress drops non-default ports in its allowed origins.
+    if (isset($_SERVER['HTTP_SEC_FETCH_SITE'])) {
+        return $_SERVER['HTTP_SEC_FETCH_SITE'] === 'same-origin';
+    }
+    $origin = get_http_origin();
+    return !$origin || is_allowed_http_origin($origin);
+}
+
 /**
  * Normalize a transient-key prefix owned by LL Tools.
  */

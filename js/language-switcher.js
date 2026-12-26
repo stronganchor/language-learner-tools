@@ -34,38 +34,49 @@
         }
     }
 
-    function updateDropdownHeight(switcher) {
-        var details = switcher ? switcher.querySelector('.ll-lang-switcher__details') : null;
-        var list = switcher ? switcher.querySelector('.ll-lang-switcher__list') : null;
-        if (!switcher) {
+    function updateDropdownLayout(switcher) {
+        var details = switcher.querySelector('.ll-lang-switcher__details');
+        var list = switcher.querySelector('.ll-lang-switcher__list');
+        if (!details || !list) {
             return;
         }
-
-        if (details && list) {
-            if (!details.hasAttribute('open')) {
-                list.style.removeProperty('--ll-lang-switcher-dropdown-max-height');
-            }
-
-            if (details.hasAttribute('open')) {
-                setFloatingListHeight(list);
-            }
+        if (!details.open) {
+            list.style.removeProperty('--ll-lang-switcher-dropdown-max-height');
+            list.style.removeProperty('--ll-lang-switcher-header-end');
+            return;
         }
+        setFloatingListHeight(list);
+
+        // In the mobile header, the list is positioned against the whole row, including the account controls.
+        var header = list.offsetParent;
+        var trigger = details.querySelector('summary');
+        if (!trigger || !header || !header.classList.contains('ll-tools-compact-site-header__inner')) {
+            list.style.removeProperty('--ll-lang-switcher-header-end');
+            return;
+        }
+        var left = header.getBoundingClientRect().left + header.clientLeft;
+        var triggerBox = trigger.getBoundingClientRect();
+        var offset = window.getComputedStyle(list).direction === 'rtl'
+            ? triggerBox.left - left
+            : left + header.clientWidth - triggerBox.right;
+        var limit = header.clientWidth - list.getBoundingClientRect().width;
+        list.style.setProperty('--ll-lang-switcher-header-end', Math.max(0, Math.min(offset, limit)) + 'px');
     }
 
-    function updateOpenDropdownHeights() {
+    function updateOpenDropdownLayouts() {
         document.querySelectorAll('[data-ll-language-switcher]').forEach(function (switcher) {
-            updateDropdownHeight(switcher);
+            updateDropdownLayout(switcher);
         });
     }
 
-    function scheduleOpenDropdownHeightUpdate() {
+    function scheduleOpenDropdownLayout() {
         if (dropdownResizeFrame) {
             return;
         }
 
         dropdownResizeFrame = window.requestAnimationFrame(function () {
             dropdownResizeFrame = 0;
-            updateOpenDropdownHeights();
+            updateOpenDropdownLayouts();
         });
     }
 
@@ -126,7 +137,7 @@
 
         switcher.classList.add('ll-lang-switcher--secondary-expanded');
         button.setAttribute('aria-expanded', 'true');
-        scheduleOpenDropdownHeightUpdate();
+        scheduleOpenDropdownLayout();
 
         var firstSecondary = switcher.querySelector('.ll-lang-switcher__secondary-locale .ll-lang-link, .ll-lang-switcher__secondary-locale .ll-lang-current');
         if (firstSecondary && typeof firstSecondary.focus === 'function') {
@@ -180,7 +191,7 @@
         }
 
         if (event.target.closest('.ll-lang-switcher__details > .ll-lang-switcher__summary')) {
-            scheduleOpenDropdownHeightUpdate();
+            scheduleOpenDropdownLayout();
         }
     });
 
@@ -197,11 +208,11 @@
             collapseSecondaryBucket(getSwitcher(event.target));
         }
 
-        scheduleOpenDropdownHeightUpdate();
+        scheduleOpenDropdownLayout();
     }, true);
 
-    window.addEventListener('resize', scheduleOpenDropdownHeightUpdate);
-    window.addEventListener('orientationchange', scheduleOpenDropdownHeightUpdate);
+    window.addEventListener('resize', scheduleOpenDropdownLayout);
+    window.addEventListener('orientationchange', scheduleOpenDropdownLayout);
 
     document.addEventListener('keydown', function (event) {
         if (event.key !== 'Escape') {
@@ -211,7 +222,7 @@
                 && event.target.closest
                 && event.target.closest('.ll-lang-switcher__details > .ll-lang-switcher__summary')
             ) {
-                scheduleOpenDropdownHeightUpdate();
+                scheduleOpenDropdownLayout();
             }
             return;
         }

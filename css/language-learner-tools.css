@@ -1,5 +1,21 @@
 /* language-learner-tools.css */
 
+:root {
+    --ll-study-background: #f8f5ee;
+    --ll-study-learn-tint: #eceff3;
+    --ll-study-practice-tint: #d8e8ff;
+    --ll-study-listen-tint: #ffe2c6;
+    --ll-study-listen-ink: #9a3412;
+    --ll-study-listen-border: rgba(154, 52, 18, 0.24);
+    --ll-study-listen-pad: #f3a055;
+}
+
+.ll-tools-child-learning,
+.ll-wordset-page--child,
+.ll-flashcard-pre-reader {
+    --ll-study-background: #d7edff;
+}
+
 .screen-reader-text {
     position: absolute !important;
     width: 1px !important;
@@ -101,7 +117,7 @@ p:has(.ll-word-audio) {
 /* Styling for the word-grid shortcode (the entire grid) */
 .word-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
     margin-bottom: 20px;
     gap: 0px !important;
 }
@@ -1437,6 +1453,7 @@ body.ll-word-edit-modal-open .word-grid.ll-word-grid .word-item {
 .word-grid.ll-word-grid .ll-word-edit-category-list {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    grid-auto-rows: max-content;
     gap: 6px;
     max-height: 112px;
     overflow-y: auto;
@@ -1528,6 +1545,35 @@ body.ll-word-edit-modal-open .word-grid.ll-word-grid .word-item {
 
 .word-grid.ll-word-grid .ll-word-edit-category-option--not-quizzable .ll-word-edit-category-count {
     color: #dc2626;
+}
+
+.word-grid.ll-word-grid .ll-word-edit-category-meta--published {
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+.word-grid.ll-word-grid .ll-word-edit-category-count.ll-word-edit-category-count--published {
+    color: #475569;
+}
+
+.word-grid.ll-word-grid .ll-word-edit-category-count-label,
+.word-grid.ll-word-grid .ll-word-edit-category-identity {
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.3;
+}
+
+.word-grid.ll-word-grid .ll-word-edit-category-identity {
+    display: block;
+    margin-top: 3px;
+    overflow-wrap: anywhere;
+}
+
+.word-grid.ll-word-grid .ll-word-edit-category-count-label {
+    max-width: 7em;
+    overflow-wrap: anywhere;
+    text-align: right;
 }
 
 .word-grid.ll-word-grid .ll-word-edit-category-empty {
@@ -3009,8 +3055,9 @@ body.ll-word-edit-modal-open .word-grid.ll-word-grid .word-item {
 @supports (content-visibility: auto) {
     .word-grid.ll-word-grid .word-item {
         content-visibility: auto;
-        /* Reserve approximate offscreen card height to reduce scroll jumps before render. */
+        /* Remember the measured size as cards leave the viewport. */
         contain-intrinsic-size: 420px;
+        contain-intrinsic-block-size: auto 420px;
     }
 }
 
@@ -3619,6 +3666,15 @@ body.ll-word-recording-launch-overlay-open {
 }
 
 /* Shared baseline so star toggles keep their shape/colors across aggressive themes. */
+.ll-star-save-error {
+    color: var(--ll-wp-pill-red-text, #8b2f2f);
+    font-size: .875rem;
+}
+button.ll-tools-star-button.ll-tools-star-button[aria-busy="true"],
+[data-ll-word-grid-star-toggle][aria-busy="true"] {
+    opacity: .65 !important;
+    cursor: progress !important;
+}
 button.ll-tools-star-button.ll-tools-star-button {
     all: unset !important;
     box-sizing: border-box !important;

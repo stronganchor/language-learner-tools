@@ -6,11 +6,102 @@
  */
 
 if (!defined('WPINC')) { die; }
+require_once __DIR__ . '/../lib/complete-source-reads.php';
 
 /** ---------------------------
  *  Helpers (small + focused)
  *  ---------------------------
  */
+
+/** Apply the same personal progress and public media fields to AJAX and inline quiz rows. */
+function ll_tools_flashcards_prepare_client_rows(array $rows, array $wordset_ids, WP_Term $term, array $config): array {
+    $rows = ll_tools_child_profile_filter_quiz_rows($rows);
+    if (is_user_logged_in() && function_exists('ll_tools_attach_user_practice_progress_to_words')) {
+        $rows = ll_tools_attach_user_practice_progress_to_words($rows, get_current_user_id(), [
+            'wordset_id' => count($wordset_ids) === 1 ? (int) $wordset_ids[0] : 0,
+            'category_id' => (int) $term->term_id,
+            'category_name' => (string) $term->name,
+            'quiz_config' => $config,
+        ]);
+    }
+    return ll_tools_flashcards_redact_public_speaker_ids($rows);
+}
+
+/** Playable recordings for the target post aliased as w in a prepared query. */
+function ll_tools_flashcards_playable_target_sql(): string {
+    global $wpdb;
+    return "((w.post_type = 'words' AND EXISTS (SELECT 1 FROM {$wpdb->posts} a
+      INNER JOIN {$wpdb->postmeta} am ON am.post_id = a.ID AND am.meta_key = 'audio_file_path'
+      WHERE a.post_parent = w.ID AND a.post_type = 'word_audio' AND a.post_status = 'publish'
+        AND a.post_password = '' AND am.meta_value REGEXP '[^[:space:]]'))
+    OR (w.post_type = 'll_prompt_card' AND EXISTS (SELECT 1 FROM {$wpdb->postmeta} pcm
+      WHERE pcm.post_id = w.ID AND (
+        (pcm.meta_key = '_ll_prompt_card_prompt_audio_url' AND pcm.meta_value REGEXP '[^[:space:]]')
+        OR (pcm.meta_key = '_ll_prompt_card_prompt_audio_attachment_id' AND EXISTS (SELECT 1
+          FROM {$wpdb->posts} attachment INNER JOIN {$wpdb->postmeta} af ON af.post_id = attachment.ID
+          WHERE attachment.ID = CAST(pcm.meta_value AS UNSIGNED) AND attachment.post_type = 'attachment'
+            AND attachment.post_mime_type LIKE 'audio/%%' AND attachment.post_status <> 'trash'
+            AND af.meta_key = '_wp_attached_file' AND af.meta_value REGEXP '[^[:space:]]'))))))";
+}
+
+/**
+ * A bounded existence check for actual published recordings in this exact scope.
+ * No word/audio objects are hydrated, and failures never become cached absence.
+ */
+function ll_tools_category_has_playable_audio(int $category_id, array $wordset_ids = [], ?bool &$complete = null): bool {
+    global $wpdb;
+    $complete = true;
+    $wordset_ids = array_values(array_unique(array_filter(array_map('intval', $wordset_ids), static function (int $id): bool { return $id > 0; })));
+    if ($wordset_ids && function_exists('ll_tools_filter_viewable_wordset_ids')) {
+        $wordset_ids = ll_tools_filter_viewable_wordset_ids($wordset_ids, get_current_user_id(), $complete);
+        if (!$complete || !$wordset_ids) {
+            return false;
+        }
+    }
+    $wpdb->last_error = '';
+    // The caller owns the effective category identity. A read must never create
+    // an isolated category copy or change membership merely to render Listen.
+    $category = get_term($category_id, 'word-category');
+    if ($wpdb->last_error !== '') {
+        $complete = false;
+        return false;
+    }
+    if (!($category instanceof WP_Term) || $category->taxonomy !== 'word-category') {
+        return false;
+    }
+    if (function_exists('ll_tools_user_can_view_category') && !ll_tools_user_can_view_category($category, 0, $complete)) {
+        return false;
+    }
+    if (!$complete) {
+        return false;
+    }
+    $params = [(int) $category->term_id];
+    $wordset_where = '';
+    if ($wordset_ids) {
+        $placeholders = implode(',', array_fill(0, count($wordset_ids), '%d'));
+        $wordset_where = " AND EXISTS (SELECT 1 FROM {$wpdb->term_relationships} wr
+            INNER JOIN {$wpdb->term_taxonomy} wt ON wt.term_taxonomy_id = wr.term_taxonomy_id
+            WHERE wr.object_id = w.ID AND wt.taxonomy = 'wordset' AND wt.term_id IN ({$placeholders}))";
+        $params = array_merge($params, $wordset_ids);
+    } else {
+        // Without an authorized scope, only legacy unassigned content is safe.
+        $wordset_where = " AND NOT EXISTS (SELECT 1 FROM {$wpdb->term_relationships} wr
+            INNER JOIN {$wpdb->term_taxonomy} wt ON wt.term_taxonomy_id = wr.term_taxonomy_id
+            WHERE wr.object_id = w.ID AND wt.taxonomy = 'wordset')";
+    }
+    $sql = $wpdb->prepare("SELECT 1 FROM {$wpdb->term_relationships} cr
+        INNER JOIN {$wpdb->term_taxonomy} ct ON ct.term_taxonomy_id = cr.term_taxonomy_id
+        INNER JOIN {$wpdb->posts} w ON w.ID = cr.object_id
+        WHERE ct.taxonomy = 'word-category' AND ct.term_id = %d
+          AND w.post_status = 'publish' AND w.post_password = ''
+          {$wordset_where}
+          AND " . ll_tools_flashcards_playable_target_sql() . "
+        LIMIT 1", $params);
+    $wpdb->last_error = '';
+    $found = $wpdb->get_var($sql);
+    $complete = $wpdb->last_error === '';
+    return $complete && $found !== null;
+}
 
 /** Normalize and decide if translations should be used */
 function ll_flashcards_should_use_translations(array $wordset_ids = []): bool {
@@ -56,7 +147,7 @@ function ll_tools_log_missing_flashcard_category_once(string $category_ref): voi
  *
  * @param string $wordset_spec Wordset slug|name|id
  * @param bool   $fallback_to_active When true, fall back to the active/default wordset if no spec is provided.
- * @param bool|null $complete Whether visibility resolution completed.
+ * @param bool|null $complete Whether wordset resolution and visibility reads completed.
  * @param int[]|null $requested_ids IDs resolved before viewer filtering.
  * @return int[] Term IDs (unique, >0)
  */
@@ -67,31 +158,44 @@ function ll_flashcards_resolve_wordset_ids(
     ?array &$requested_ids = null
 ): array {
     $complete = true;
+    $requested_ids = [];
     $wordset_spec = trim($wordset_spec);
     $ids = [];
 
-    if ($wordset_spec !== '' && function_exists('ll_raw_resolve_wordset_term_ids')) {
-        $ids = ll_raw_resolve_wordset_term_ids($wordset_spec);
-    } elseif ($fallback_to_active && $wordset_spec === '' && function_exists('ll_tools_get_active_wordset_id')) {
-        $active = (int) ll_tools_get_active_wordset_id();
+    if ($fallback_to_active && $wordset_spec === '' && function_exists('ll_tools_get_active_wordset_id')) {
+        $active = ll_tools_get_active_wordset_id(0, $complete);
+        if (!$complete) {
+            return [];
+        }
         if ($active > 0) {
             $ids = [$active];
         }
     }
 
-    $ids = array_map('intval', (array) $ids);
-    $ids = array_filter($ids, function ($id) { return $id > 0; });
-    $ids = array_values(array_unique($ids));
-    $requested_ids = $ids;
-    if (function_exists('ll_tools_filter_viewable_wordset_ids')) {
-        $ids = ll_tools_filter_viewable_wordset_ids(
-            $ids,
-            (int) get_current_user_id(),
-            $complete
-        );
+    if ($wordset_spec === '' && empty($ids)) {
+        return [];
     }
 
-    return $ids;
+    $result = ll_tools_with_complete_source_reads(
+        static function () use ($wordset_spec, $ids, &$requested_ids) {
+            $source_complete = true;
+            if ($wordset_spec !== '' && function_exists('ll_raw_resolve_wordset_term_ids')) {
+                $ids = ll_raw_resolve_wordset_term_ids($wordset_spec, $source_complete);
+            }
+            if (!$source_complete) {
+                return new WP_Error('source_incomplete');
+            }
+            $requested_ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0)));
+            if (!function_exists('ll_tools_filter_viewable_wordset_ids')) {
+                return $requested_ids;
+            }
+            $visible_ids = ll_tools_filter_viewable_wordset_ids($requested_ids, (int) get_current_user_id(), $source_complete);
+            return $source_complete ? $visible_ids : new WP_Error('source_incomplete');
+        },
+        static fn() => new WP_Error('source_incomplete')
+    );
+    $complete = !is_wp_error($result);
+    return $complete ? $result : [];
 }
 
 /**
@@ -128,8 +232,8 @@ function ll_flashcards_get_processed_categories_cached(
         }
     }
 
-    $structure_epoch = function_exists('ll_tools_get_category_cache_epoch')
-        ? (int) ll_tools_get_category_cache_epoch()
+    $structure_epoch = function_exists('ll_tools_get_category_dependency_epoch')
+        ? (int) ll_tools_get_category_dependency_epoch()
         : 1;
     if ($structure_epoch < 1) {
         $structure_epoch = 1;
@@ -157,7 +261,7 @@ function ll_flashcards_get_processed_categories_cached(
     $content_epoch = function_exists('ll_tools_get_quiz_content_cache_epoch')
         // An empty caller scope is genuinely site-wide; category-owner
         // metadata alone cannot prove every legacy/direct wordset consumer.
-        ? ll_tools_get_quiz_content_cache_epoch($wordset_ids)
+        ? ll_tools_get_category_versioned_content_epoch($wordset_ids, $term_ids)
         : 'qce0:' . $structure_epoch;
 
     $cache_key = 'll_fc_proc_cats_' . md5(wp_json_encode([
@@ -170,11 +274,15 @@ function ll_flashcards_get_processed_categories_cached(
         'structure_epoch' => $structure_epoch,
         'wordset_epoch' => $wordset_epoch,
         'content_epoch' => $content_epoch,
-        'plugin_version' => defined('LL_TOOLS_VERSION') ? (string) LL_TOOLS_VERSION : '',
-        'schema' => 7,
+        'viewer' => (int) get_current_user_id(),
+        'capabilities' => wp_get_current_user()->allcaps,
+        'locale' => get_locale(),
+        'schema' => 10,
     ]));
     $cache_group = 'll_tools_flashcards';
-    $cache_ttl = (int) apply_filters('ll_tools_flashcard_categories_cache_ttl', DAY_IN_SECONDS);
+    // Versioned, bounded pieces are reusable when a different category changes.
+    $default_ttl = count($term_ids) <= 16 && count($wordset_ids) === 1 ? MONTH_IN_SECONDS : DAY_IN_SECONDS;
+    $cache_ttl = (int) apply_filters('ll_tools_flashcard_categories_cache_ttl', $default_ttl);
     if ($cache_ttl < 1) {
         $cache_ttl = 10 * MINUTE_IN_SECONDS;
     }
@@ -194,13 +302,32 @@ function ll_flashcards_get_processed_categories_cached(
     }
 
     $processing_complete = true;
-    $processed = ll_process_categories(
-        $terms,
-        $use_translations,
-        $min_word_count,
-        $wordset_ids,
-        $processing_complete
-    );
+    if (count($term_ids) > 16 && count($wordset_ids) === 1) {
+        // Stable ID ranges survive additions and sorting. Preserve the caller's display order.
+        $batches = [];
+        foreach ($terms as $term) {
+            if ($term instanceof WP_Term) {
+                $batches[intdiv((int) $term->term_id, 16)][$term->term_id] = $term;
+            }
+        }
+        $by_id = [];
+        foreach ($batches as $batch) {
+            ksort($batch, SORT_NUMERIC);
+            $rows = ll_flashcards_get_processed_categories_cached($batch, $use_translations, $min_word_count, $wordset_ids, $batch_complete);
+            $processing_complete = $processing_complete && $batch_complete;
+            foreach ($rows as $row) {
+                $by_id[$row['id']] = $row;
+            }
+        }
+        $processed = [];
+        foreach ($term_ids as $id) {
+            if (isset($by_id[$id])) {
+                $processed[] = $by_id[$id];
+            }
+        }
+    } else {
+        $processed = ll_process_categories($terms, $use_translations, $min_word_count, $wordset_ids, $processing_complete);
+    }
     $processed = is_array($processed) ? $processed : [];
 
     if (!$processing_complete) {
@@ -622,7 +749,6 @@ function ll_flashcards_get_messages(): array {
     }
 
     $messages = [
-        // Results page messages
         'learningComplete'        => __('Learning Complete!', 'll-tools-text-domain'),
         'learningCompleteMessage' => __('✓', 'll-tools-text-domain'),
         'learningContinuePrompt'  => __('Great work. Continue?', 'll-tools-text-domain'),
@@ -647,6 +773,15 @@ function ll_flashcards_get_messages(): array {
         'selfCheckGotWrong'       => __('I got it wrong', 'll-tools-text-domain'),
         'selfCheckGotClose'       => __('I got close', 'll-tools-text-domain'),
         'selfCheckGotRight'       => __('I got it right', 'll-tools-text-domain'),
+        'selfCheckMicPending'     => __('Opening microphone…', 'll-tools-text-domain'),
+        'selfCheckListening'      => __('Listening…', 'll-tools-text-domain'),
+        'selfCheckRecordingUnavailable' => __('Microphone unavailable', 'll-tools-text-domain'),
+        'selfCheckRevealAnswer'   => __('Reveal answer', 'll-tools-text-domain'),
+        'selfCheckPlayAttempt'    => __('Play my recording', 'll-tools-text-domain'),
+        /* translators: %s: numerical percentage. */
+        'selfCheckSpeechSimilarity' => __('%s%% similarity', 'll-tools-text-domain'),
+        'selfCheckSpeechScore'    => __('Similarity', 'll-tools-text-domain'),
+        'selfCheckSpeechChecking' => __('Checking your word…', 'll-tools-text-domain'),
         'selfCheckPlayAudio'      => __('Play audio', 'll-tools-text-domain'),
         'selfCheckMultipleAnswers'=> __('%d answers', 'll-tools-text-domain'),
         'noContentAvailable'      => __('No content available.', 'll-tools-text-domain'),
@@ -657,11 +792,7 @@ function ll_flashcards_get_messages(): array {
         'playOptionAudio'         => __('Play option audio', 'll-tools-text-domain'),
         'pauseAudio'              => __('Pause audio', 'll-tools-text-domain'),
         'starWord'                => __('Star word', 'll-tools-text-domain'),
-        'practiceSwitchLabel'     => __('Practice', 'll-tools-text-domain'),
-        'learningSwitchLabel'     => __('Learn', 'll-tools-text-domain'),
-        'selfCheckSwitchLabel'    => __('Self check', 'll-tools-text-domain'),
-        'listeningSwitchLabel'    => __('Listening', 'll-tools-text-domain'),
-        'genderSwitchLabel'       => __('Gender', 'll-tools-text-domain'),
+        'starSaveError'           => __('Unable to save right now.', 'll-tools-text-domain'),
         'practiceModeText'        => __('Practice', 'll-tools-text-domain'),
         'learningModeText'        => __('Learn', 'll-tools-text-domain'),
         'selfCheckModeText'       => __('Self check', 'll-tools-text-domain'),
@@ -682,6 +813,9 @@ function ll_flashcards_get_messages(): array {
         'genderNextActivity'      => __('Next', 'll-tools-text-domain'),
         'genderNextChunk'         => __('Next Set', 'll-tools-text-domain'),
         'genderProgressTitle'     => __('Gender progress', 'll-tools-text-domain'),
+        'progressLabel'           => __('Progress', 'll-tools-text-domain'),
+        /* translators: 1: completed items, 2: total items. */
+        'progressCount'           => __('%1$d of %2$d', 'll-tools-text-domain'),
         'genderProgressCurrentSet'=> __('Current set', 'll-tools-text-domain'),
         'genderProgressWords'     => __('%d words', 'll-tools-text-domain'),
         'genderProgressLevel1'    => __('Level 1', 'll-tools-text-domain'),
@@ -712,6 +846,7 @@ function ll_flashcards_get_messages(): array {
         'loadingError'            => __('Something went wrong', 'll-tools-text-domain'),
         'somethingWentWrong'      => __('Something went wrong', 'll-tools-text-domain'),
         'sessionContinuationError'=> __('Something went wrong. Please try again.', 'll-tools-text-domain'),
+        'promptAudioError'        => __('Could not play the audio. Check your connection and try again.', 'll-tools-text-domain'),
         'retry'                   => __('Retry', 'll-tools-text-domain'),
         'categoryCatalogLoadMore' => __('Load more', 'll-tools-text-domain'),
         'categoryCatalogLoading'  => __('Loading categories...', 'll-tools-text-domain'),
@@ -757,77 +892,48 @@ function ll_flashcards_get_mode_ui_config(): array {
         return $config;
     }
 
-    $gender_svg = sprintf(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="%1$s">'
-        . '<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="28">'
-        . '<g stroke="#C64545" style="stroke:#C64545!important">'
-        . '<circle cx="184" cy="284" r="92"/>'
-        . '<path d="M184 376 L184 470"/>'
-        . '<path d="M140 430 L228 430"/>'
-        . '</g>'
-        . '<g stroke="#1D4D99" style="stroke:#1D4D99!important">'
-        . '<circle cx="328" cy="292" r="92"/>'
-        . '<path d="M402 218 L480 148"/>'
-        . '<path d="M480 148 L480 196"/>'
-        . '<path d="M480 148 L432 148"/>'
-        . '</g>'
-        . '</g>'
-        . '</svg>',
-        esc_attr__('Female and male symbols icon', 'll-tools-text-domain')
-    );
-    $self_check_svg_path = LL_TOOLS_BASE_PATH . 'media/self-check-symbol.svg';
-    $self_check_svg = '';
-    if (file_exists($self_check_svg_path)) {
-        $self_check_svg = trim((string) file_get_contents($self_check_svg_path));
-    }
-    if ($self_check_svg === '') {
-        $self_check_svg = '<svg viewBox="0 0 96 96" fill="none" aria-hidden="true" focusable="false">'
-            . '<path d="M12 50L31 68L58 22" stroke="#15803D" style="stroke:#15803D!important" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />'
-            . '<path d="M52 43L82 73M82 43L52 73" stroke="#FFFFFF" style="stroke:#FFFFFF!important" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" />'
-            . '<path d="M52 43L82 73M82 43L52 73" stroke="#C64545" style="stroke:#C64545!important" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />'
-            . '</svg>';
-    }
-
     $config = [
         'practice' => [
             'icon'              => '❓',
             'className'         => 'practice-mode',
-            'switchLabel'       => __('Practice', 'll-tools-text-domain'),
             'resultsButtonText' => __('Practice', 'll-tools-text-domain'),
         ],
         'learning' => [
             'icon'              => '🎓',
             'className'         => 'learning-mode',
-            'switchLabel'       => __('Learn', 'll-tools-text-domain'),
             'resultsButtonText' => __('Learn', 'll-tools-text-domain'),
         ],
         'self-check' => [
-            'icon'              => '',
-            'svg'               => $self_check_svg,
+            'icon'              => '✔✖',
             'className'         => 'self-check-mode',
-            'switchLabel'       => __('Self check', 'll-tools-text-domain'),
             'resultsButtonText' => __('Self check', 'll-tools-text-domain'),
         ],
         'listening' => [
             'icon'              => '🎧',
             'className'         => 'listening-mode',
-            'switchLabel'       => __('Listening', 'll-tools-text-domain'),
             'resultsButtonText' => __('Listen', 'll-tools-text-domain'),
         ],
         'gender' => [
-            'icon'              => '',
-            'svg'               => $gender_svg,
+            'icon'              => '⚥',
             'className'         => 'gender-mode',
-            'switchLabel'       => __('Gender', 'll-tools-text-domain'),
             'resultsButtonText' => __('Gender', 'll-tools-text-domain'),
         ],
     ];
+
+    // All mode controls share the same inline artwork.
+    // Older clients use the icon field.
+    foreach (array_keys($config) as $mode) {
+        $path = LL_TOOLS_BASE_PATH . 'media/' . $mode . '-symbol.svg';
+        if (is_readable($path)) {
+            $config[$mode]['svg'] = trim((string) file_get_contents($path));
+        }
+    }
 
     return $config;
 }
 
 /** Enqueue styles/scripts and localize data. Returns the localized data array for per-instance scoping. */
-function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool $preselected, array $initial_words, string $firstCategoryName, array $catalog_page = []): array {
+function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool $preselected, array $initial_words, string $firstCategoryName, array $catalog_page = [], bool $defer_assets = false): array {
     wp_enqueue_script('jquery');
 
     // ---- Robust defaults to avoid "Undefined array key" notices ----
@@ -838,24 +944,32 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
         ? (bool) $atts['wordset_fallback']
         : ($wordset === '');
 
-    ll_enqueue_asset_by_timestamp('/css/flashcard/base.css', 'll-tools-flashcard-style');
-    ll_enqueue_asset_by_timestamp('/css/self-check-shared.css', 'll-tools-self-check-shared', ['ll-tools-flashcard-style']);
-    ll_enqueue_asset_by_timestamp(
+    $styles = [];
+    $asset = static function ($path, $handle, $deps = [], $footer = false) use ($defer_assets, &$styles) {
+        ll_enqueue_asset_by_timestamp($path, $handle, $deps, $footer, $defer_assets);
+        if ($defer_assets && str_ends_with($path, '.css')) {
+            $styles[] = $handle;
+        }
+    };
+
+    $asset('/css/flashcard/base.css', 'll-tools-flashcard-style');
+    $asset('/css/self-check-shared.css', 'll-tools-self-check-shared', ['ll-tools-flashcard-style']);
+    $asset(
         '/css/flashcard/mode-practice.css',
         'll-tools-flashcard-mode-practice',
         ['ll-tools-flashcard-style']
     );
-    ll_enqueue_asset_by_timestamp(
+    $asset(
         '/css/flashcard/mode-learning.css',
         'll-tools-flashcard-mode-learning',
         ['ll-tools-flashcard-style']
     );
-    ll_enqueue_asset_by_timestamp(
+    $asset(
         '/css/flashcard/mode-listening.css',
         'll-tools-flashcard-mode-listening',
         ['ll-tools-flashcard-style']
     );
-    ll_enqueue_asset_by_timestamp(
+    $asset(
         '/css/flashcard/mode-gender.css',
         'll-tools-flashcard-mode-gender',
         ['ll-tools-flashcard-style']
@@ -864,36 +978,37 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
     $shortcode_folder = '/js/flashcard-widget/';
 
     // Core & modules - enqueue in dependency order
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'audio.js',    'll-tools-flashcard-audio',   ['jquery'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'loader.js',   'll-tools-flashcard-loader',  ['jquery', 'll-tools-flashcard-audio'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'options.js',  'll-tools-flashcard-options', ['jquery', 'll-tools-flashcard-audio'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'option-conflicts.js', 'll-tools-option-conflicts', [], true);
+    $asset($shortcode_folder . 'audio.js',    'll-tools-flashcard-audio',   ['jquery'], true);
+    $asset($shortcode_folder . 'loader.js',   'll-tools-flashcard-loader',  ['jquery', 'll-tools-flashcard-audio'], true);
+    $asset($shortcode_folder . 'options.js',  'll-tools-flashcard-options', ['jquery', 'll-tools-flashcard-audio'], true);
+    $asset($shortcode_folder . 'option-conflicts.js', 'll-tools-option-conflicts', [], true);
 
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'util.js',       'll-flc-util',        ['jquery', 'll-tools-flashcard-audio'], true);
-    ll_enqueue_asset_by_timestamp('/js/self-check-shared.js', 'll-tools-self-check-shared-script', ['jquery'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'mode-config.js','ll-flc-mode-config', ['ll-flc-util'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'state.js',      'll-flc-state',       ['ll-flc-mode-config'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'progress-tracker.js', 'll-flc-progress-tracker', ['ll-flc-state'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'dom.js',       'll-flc-dom',       ['ll-flc-state'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'audio-visualizer.js', 'll-flc-audio-visualizer', ['ll-flc-dom'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'effects.js',   'll-flc-effects',   ['ll-flc-dom'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'cards.js',     'll-flc-cards',     ['ll-flc-dom', 'll-flc-state', 'll-flc-effects'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'selection.js', 'll-flc-selection', ['ll-flc-cards', 'll-tools-option-conflicts'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'results.js',   'll-flc-results',   ['ll-flc-state', 'll-flc-dom', 'll-flc-effects'], true);
+    $asset($shortcode_folder . 'util.js',       'll-flc-util',        ['jquery', 'll-tools-flashcard-audio'], true);
+    $asset('/js/self-check-shared.js', 'll-tools-self-check-shared-script', ['jquery'], true);
+    $asset($shortcode_folder . 'state.js',      'll-flc-state',       ['ll-flc-util'], true);
+    $asset($shortcode_folder . 'progress-tracker.js', 'll-flc-progress-tracker', ['ll-flc-state'], true);
+    $asset($shortcode_folder . 'dom.js',       'll-flc-dom',       ['ll-flc-state'], true);
+    $asset($shortcode_folder . 'audio-visualizer.js', 'll-flc-audio-visualizer', ['ll-flc-dom'], true);
+    $asset($shortcode_folder . 'effects.js',   'll-flc-effects',   ['ll-flc-dom'], true);
+    $asset($shortcode_folder . 'cards.js',     'll-flc-cards',     ['ll-flc-dom', 'll-flc-state', 'll-flc-effects'], true);
+    $asset($shortcode_folder . 'selection.js', 'll-flc-selection', ['ll-flc-cards', 'll-tools-option-conflicts'], true);
+    $asset($shortcode_folder . 'results.js',   'll-flc-results',   ['ll-flc-state', 'll-flc-dom', 'll-flc-effects'], true);
 
     // New mode-specific modules (loaded after selection.js)
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'modes/learning.js',  'll-flc-mode-learning',  ['ll-flc-selection', 'll-flc-progress-tracker'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'modes/practice.js',  'll-flc-mode-practice',  ['ll-flc-selection', 'll-flc-progress-tracker'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'modes/self-check.js', 'll-flc-mode-self-check', ['ll-flc-selection', 'll-tools-self-check-shared-script', 'll-flc-progress-tracker'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'modes/listening.js', 'll-flc-mode-listening', ['ll-flc-selection', 'll-flc-audio-visualizer', 'll-flc-progress-tracker'], true);
-    ll_enqueue_asset_by_timestamp($shortcode_folder . 'modes/gender.js',    'll-flc-mode-gender',    ['ll-flc-selection', 'll-flc-progress-tracker'], true);
-    ll_enqueue_asset_by_timestamp('/js/locale-sort.js', 'll-tools-locale-sort', [], true);
+    $asset($shortcode_folder . 'modes/learning.js',  'll-flc-mode-learning',  ['ll-flc-selection', 'll-flc-progress-tracker'], true);
+    $asset($shortcode_folder . 'modes/practice.js',  'll-flc-mode-practice',  ['ll-flc-selection', 'll-flc-progress-tracker'], true);
+    $asset($shortcode_folder . 'modes/self-check.js', 'll-flc-mode-self-check', ['ll-flc-selection', 'll-tools-self-check-shared-script', 'll-flc-progress-tracker'], true);
+    $asset($shortcode_folder . 'modes/listening.js', 'll-flc-mode-listening', ['ll-flc-selection', 'll-flc-audio-visualizer', 'll-flc-progress-tracker'], true);
+    $asset($shortcode_folder . 'modes/gender.js',    'll-flc-mode-gender',    ['ll-flc-selection', 'll-flc-progress-tracker'], true);
+    $asset('/js/locale-sort.js', 'll-tools-locale-sort', [], true);
 
     // Main orchestrator depends on the mode modules as well
-    ll_enqueue_asset_by_timestamp(
+    $asset('/js/star-save.js', 'll-tools-star-save', [], true);
+    $asset(
         $shortcode_folder . 'main.js',
         'll-flc-main',
         [
+            'll-tools-star-save',
             'll-flc-selection',
             'll-flc-results',
             'll-tools-flashcard-audio',
@@ -910,7 +1025,7 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
     );
 
     // Category selector script remains the same
-    ll_enqueue_asset_by_timestamp(
+    $asset(
         $shortcode_folder . 'category-selection.js',
         'll-tools-category-selection-script',
         ['jquery', 'll-flc-main', 'll-tools-locale-sort'],
@@ -939,7 +1054,11 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
     $wordset_ids = array_map('intval', (array) $wordset_ids);
     $wordset_ids = array_values(array_filter(array_unique($wordset_ids), function ($id) { return $id > 0; }));
     $gender_wordset_id = (count($wordset_ids) === 1) ? (int) $wordset_ids[0] : 0;
-    $gender_enabled = ($gender_wordset_id > 0 && function_exists('ll_tools_wordset_has_grammatical_gender'))
+    $allow_advanced_quizzes = ll_tools_child_profile_allows_advanced_quizzes();
+    if ($allow_advanced_quizzes && $gender_wordset_id && function_exists('ll_tools_zipa_enqueue_self_check')) {
+        ll_tools_zipa_enqueue_self_check($gender_wordset_id);
+    }
+    $gender_enabled = ($allow_advanced_quizzes && $gender_wordset_id > 0 && function_exists('ll_tools_wordset_has_grammatical_gender'))
         ? ll_tools_wordset_has_grammatical_gender($gender_wordset_id)
         : false;
     $gender_options = ($gender_enabled && function_exists('ll_tools_wordset_get_gender_options'))
@@ -1008,6 +1127,39 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
     if (!in_array($launch_context, ['vocab_lesson', 'dashboard', 'quiz_pages'], true)) {
         $launch_context = '';
     }
+    $guest_lesson_account = [];
+    if (!is_user_logged_in() && $launch_context === 'vocab_lesson' && count($wordset_ids) === 1) {
+        $lesson_wordset = get_term((int) reset($wordset_ids), 'wordset');
+        if ($lesson_wordset instanceof WP_Term) {
+            $guest_lesson_account = ll_tools_guest_lesson_account_action(ll_tools_get_wordset_page_view_url($lesson_wordset));
+        }
+    }
+
+    $available_modes = null;
+    $lesson_id = absint($atts['lesson_id'] ?? 0);
+    if ($lesson_id > 0) {
+        $category_ids = array_map('intval', array_column($categories, 'id'));
+        $valid_lesson = count($wordset_ids) === 1 && count($category_ids) === 1
+            && function_exists('ll_tools_vocab_lesson_activity_context_is_accessible')
+            && ll_tools_vocab_lesson_activity_context_is_accessible($lesson_id, $category_ids[0], $wordset_ids[0]);
+        $available_modes = $valid_lesson && function_exists('ll_tools_get_vocab_lesson_available_modes')
+            ? ll_tools_get_vocab_lesson_available_modes($lesson_id)
+            : [];
+    }
+    $pre_reader = ll_tools_is_young_child_profile();
+    $profile_option_limit = $pre_reader ? 4 : (ll_tools_is_middle_child_profile() ? 6 : null);
+    $max_options_override = get_option('ll_max_options_override', 9);
+    if ($profile_option_limit !== null) {
+        $profile_option_limit = min($profile_option_limit, ll_tools_site_tools_normalize_max_options_override($max_options_override));
+        $max_options_override = $profile_option_limit;
+    }
+    if (!$allow_advanced_quizzes) {
+        $allowed = ll_tools_get_study_launch_mode_order();
+        $available_modes = $available_modes === null ? $allowed : array_values(array_intersect($available_modes, $allowed));
+    }
+    if ($available_modes && !in_array($quiz_mode, $available_modes, true)) {
+        $quiz_mode = reset($available_modes);
+    }
 
     $is_embed = isset($atts['embed']) && strtolower((string) $atts['embed']) === 'true';
     $preload_tuning_defaults = [
@@ -1047,7 +1199,13 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
         'runtimeMode'           => 'wp',
         'mode'                  => $mode,
         'quiz_mode'             => $quiz_mode,
+        'availableModes'        => $available_modes,
+        'lessonId'              => $lesson_id,
         'isEmbed'               => $is_embed,
+        'preReader'             => $pre_reader,
+        'childListening'        => ll_tools_is_restricted_child_profile(),
+        'allowStars'            => ll_tools_child_profile_allows_stars(),
+        'allowAdvancedQuizzes'  => $allow_advanced_quizzes,
         'debug'                 => (bool) apply_filters('ll_tools_flashcards_debug', false),
         'plugin_dir'            => LL_TOOLS_BASE_URL,
         'ajaxurl'               => admin_url('admin-ajax.php'),
@@ -1059,14 +1217,16 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
             'pageSize' => max(0, (int) ($catalog_page['page_size'] ?? 0)),
         ],
         'isUserLoggedIn'        => is_user_logged_in(),
+        'guestActivityNonce'    => ll_tools_guest_activity_nonce(),
         'progressStorageScope'  => is_user_logged_in() ? ll_tools_user_progress_storage_scope() : '',
         'categoriesPreselected' => $preselected,
-        'firstCategoryData'     => $initial_words,
+        'firstCategoryData'     => ll_tools_add_self_check_references($initial_words),
         'firstCategoryName'     => $firstCategoryName,
         'imageSize'             => get_option('ll_flashcard_image_size', 'small'),
         'quizFont'              => (string) get_option('ll_quiz_font', ''),
         'quiz_font'             => (string) get_option('ll_quiz_font', ''),
-        'maxOptionsOverride'    => get_option('ll_max_options_override', 9),
+        'maxOptionsOverride'    => $max_options_override,
+        'profileOptionLimit'    => $profile_option_limit,
         'wordset'               => $wordset,
         'wordsetFallback'       => $wordset_fallback,
         'wordsetIds'            => $wordset_ids,
@@ -1103,18 +1263,52 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
         'autoplay_text_audio_answer_options' => $autoplay_text_audio_answer_options,
         'genderMinCount'       => (int) apply_filters('ll_tools_quiz_min_words', LL_TOOLS_MIN_WORDS_PER_QUIZ),
         'resultsCategoryPreviewLimit' => (int) apply_filters('ll_tools_results_category_preview_limit', 3),
+        'guestLessonAccount'   => $guest_lesson_account,
         'launchContext'        => $launch_context,
         'launch_context'       => $launch_context,
         'sortLocale'           => get_locale(),
         'preloadTuning'        => $preload_tuning,
     ];
 
-    wp_localize_script('ll-tools-flashcard-audio', 'llToolsFlashcardsData', $localized_data);
-
-    // Messages are also single-owner. The mode/state chain depends on util, so
-    // later modules do not need duplicate assignments on their own handles.
     $messages = ll_flashcards_get_messages();
-    wp_localize_script('ll-flc-util', 'llToolsFlashcardsMessages', $messages);
+    $globals = [
+        'll-tools-flashcard-audio' => ['llToolsFlashcardsData', $localized_data],
+        'll-flc-util' => ['llToolsFlashcardsMessages', $messages],
+    ];
+    // Native dashboard fallbacks already own the popup at footer priority 19.
+    // Progress and child games can use shared dependencies before the quiz opens.
+    // A quiz grid must still give any independent widget first choice of data.
+    $localize_late = $defer_assets && ($atts['launch_context'] ?? '') !== 'dashboard';
+    if (!$localize_late) {
+        foreach ($globals as $handle => [$name, $data]) {
+            wp_localize_script($handle, $name, $data);
+        }
+    }
+    if ($defer_assets) {
+        ll_enqueue_asset_by_timestamp('/js/flashcard-asset-loader.js', 'll-tools-flashcard-asset-loader', [], true);
+        // Let regular widgets and shared dependencies print first, in either shortcode order.
+        // WordPress emits only the remaining handles, with their normal localization and filters.
+        add_action('wp_footer', static function () use ($styles, $globals, $localize_late) {
+            $scripts = wp_scripts();
+            // Launchers can extend the catalog before the learner opens a quiz.
+            foreach ($globals as $handle => [$name, $data]) {
+                if (!wp_script_is($handle, 'done')) {
+                    if ($localize_late) {
+                        wp_localize_script($handle, $name, $data);
+                    }
+                    $scripts->print_extra_script($handle);
+                    $scripts->add_data($handle, 'data', '');
+                }
+            }
+            ob_start();
+            wp_styles()->do_items($styles);
+            $scripts->do_items(['ll-tools-category-selection-script']);
+            $markup = ob_get_clean();
+            if ($markup !== '') {
+                echo '<template data-ll-quiz-assets>' . $markup . '</template>';
+            }
+        }, 100);
+    }
 
     return $localized_data;
 }
@@ -1144,6 +1338,10 @@ ll_tools_flashcard_widget_reset_render_guard();
  * @return string
  */
 function ll_tools_flashcard_widget($atts) {
+    return ll_tools_render_flashcard_widget($atts);
+}
+
+function ll_tools_render_flashcard_widget($atts, bool $defer_assets = false) {
     if (ll_tools_flashcard_widget_is_rendered_once()) {
         // The widget template uses fixed IDs and must only be emitted once per request.
         // Additional launches on the page reuse the same popup container.
@@ -1159,6 +1357,7 @@ function ll_tools_flashcard_widget($atts) {
         'wordset_fallback' => true,
         'quiz_mode' => 'practice',
         'launch_context' => '',
+        'lesson_id' => 0,
     ], $atts);
 
     $atts['wordset'] = isset($atts['wordset']) ? sanitize_text_field((string) $atts['wordset']) : '';
@@ -1214,7 +1413,7 @@ function ll_tools_flashcard_widget($atts) {
     $category_label_text = ll_flashcards_category_label($selected_category_data, $firstCategoryName, $embed, $wordset_ids);
 
     // 5) assets + localized data for JS - NOW INCLUDES WORDSET
-    $localized_data = ll_flashcards_enqueue_and_localize($atts, $categories, $preselected, $words_data, $firstCategoryName, $catalog_page);
+    $localized_data = ll_flashcards_enqueue_and_localize($atts, $categories, $preselected, $words_data, $firstCategoryName, $catalog_page, $defer_assets);
 
     // 6) render the template (single source of truth for markup)
     if (!function_exists('ll_tools_render_template')) {
@@ -1370,6 +1569,9 @@ function ll_tools_resolve_effective_category_quiz_config(
     $config['option_type'] = $option_type;
     $config['learning_supported'] = $learning_supported;
     $config['self_check_supported'] = $self_check_supported;
+    $audio_complete = true;
+    $config['listening_supported'] = ll_tools_category_has_playable_audio((int) $category->term_id, $wordset_ids, $audio_complete);
+    $complete = $complete && $audio_complete;
     $config['word_count'] = (int) $word_count;
 
     return $config;
@@ -1388,7 +1590,7 @@ function ll_process_categories(
     $complete = true;
     $processed = [];
     $gender_wordset_id = (count((array) $wordset_ids) === 1) ? (int) $wordset_ids[0] : 0;
-    $gender_enabled = ($gender_wordset_id > 0 && function_exists('ll_tools_wordset_has_grammatical_gender'))
+    $gender_enabled = (ll_tools_child_profile_allows_advanced_quizzes() && $gender_wordset_id > 0 && function_exists('ll_tools_wordset_has_grammatical_gender'))
         ? ll_tools_wordset_has_grammatical_gender($gender_wordset_id)
         : false;
     $gender_options = ($gender_enabled && function_exists('ll_tools_wordset_get_gender_options'))
@@ -1422,9 +1624,12 @@ function ll_process_categories(
         // Keep legacy name "mode" for frontend compatibility (now represents the option type)
         $mode = $option_type;
 
-        $translation = $use_translations
-            ? ( get_term_meta($category->term_id, 'term_translation', true) ?: $category->name )
-            : $category->name;
+        $label_complete = true;
+        $translation = ll_tools_get_category_display_name($category, [
+            'wordset_ids' => $wordset_ids,
+            'enable_translation' => $use_translations,
+        ], $label_complete);
+        $complete = $complete && $label_complete;
 
         $aspect_bucket = function_exists('ll_tools_get_category_aspect_bucket_key')
             ? (string) ll_tools_get_category_aspect_bucket_key((int) $category->term_id)
@@ -1458,6 +1663,8 @@ function ll_process_categories(
             'learning_option_type' => (string) ($config['learning_option_type'] ?? ''),
             'learning_supported' => $learning_supported,
             'self_check_supported' => $self_check_supported,
+            'listening_supported' => !empty($config['listening_supported']),
+            'question_limit' => (int) ($config['question_limit'] ?? 0),
             'use_titles'  => $config['use_titles'],
             'word_count'  => $word_count,
             'gender_word_count' => $gender_word_count,
@@ -1509,12 +1716,16 @@ function ll_tools_get_flashcard_category_catalog_ajax(): void {
         $wordset_resolution_complete,
         $requested_wordset_ids
     );
+    if (!$wordset_resolution_complete) {
+        ll_tools_flashcards_send_source_incomplete_error(
+            __('The category catalog is temporarily unavailable. Please try again.', 'll-tools-text-domain')
+        );
+    }
     $wordset_ids = array_values(array_unique(array_filter(array_map('intval', (array) $wordset_ids), static function (int $id): bool {
         return $id > 0;
     })));
     if (
-        !$wordset_resolution_complete
-        || (!empty($requested_wordset_ids) && empty($wordset_ids))
+        (!empty($requested_wordset_ids) && empty($wordset_ids))
         || ($wordset_spec !== '' && empty($wordset_ids))
     ) {
         wp_send_json_success([
@@ -2357,7 +2568,7 @@ function ll_tools_flashcards_public_ajax_cache_args(WP_Term $term, array $wordse
         'use_titles' => !empty($base_config['use_titles']),
         'term_id' => (int) $term->term_id,
         'term_slug' => (string) $term->slug,
-        'payload_conflict_schema' => 4,
+        'payload_conflict_schema' => 5,
         'quiz_config' => $base_config,
     ];
 
@@ -2463,6 +2674,9 @@ function ll_tools_flashcards_payload_page_request_locale(array $request) {
     if (function_exists('get_available_languages')) {
         $allowed = array_merge($allowed, (array) get_available_languages());
     }
+    if (function_exists('ll_tools_get_plugin_locales')) {
+        $allowed = array_merge($allowed, (array) ll_tools_get_plugin_locales());
+    }
     $allowed = array_values(array_unique(array_filter(array_map(
         static function ($locale): string {
             return function_exists('ll_tools_flashcard_payload_normalize_locale')
@@ -2566,8 +2780,8 @@ function ll_tools_flashcards_resolve_payload_page_scope(array $request) {
         );
     }
     if (
-        function_exists('ll_tools_user_can_view_category')
-        && !ll_tools_user_can_view_category($term)
+        (function_exists('ll_tools_user_can_view_category') && !ll_tools_user_can_view_category($term))
+        || !ll_tools_child_profile_can_load_quiz_category((int) $term->term_id, $wordset_ids)
     ) {
         return new WP_Error(
             'flashcard_payload_forbidden',
@@ -2576,15 +2790,11 @@ function ll_tools_flashcards_resolve_payload_page_scope(array $request) {
         );
     }
 
-    $locale_switched = false;
+    $restore_locale = ll_tools_flashcard_payload_enter_locale($request_locale);
+    if (is_wp_error($restore_locale)) {
+        return $restore_locale;
+    }
     try {
-        if (
-            $request_locale !== get_locale()
-            && function_exists('switch_to_locale')
-            && function_exists('restore_previous_locale')
-        ) {
-            $locale_switched = switch_to_locale($request_locale);
-        }
         $config = ll_tools_get_category_quiz_config($term);
         if (function_exists('ll_tools_apply_wordset_quiz_presentation_overrides')) {
             $config = ll_tools_apply_wordset_quiz_presentation_overrides(
@@ -2625,9 +2835,7 @@ function ll_tools_flashcards_resolve_payload_page_scope(array $request) {
             ? ll_tools_flashcard_payload_build_scope($term, $wordset_ids, $config)
             : new WP_Error('flashcard_payload_unavailable');
     } finally {
-        if ($locale_switched) {
-            restore_previous_locale();
-        }
+        $restore_locale();
     }
     if (is_wp_error($scope)) {
         return $scope;
@@ -2675,11 +2883,18 @@ function ll_get_flashcard_payload_page_ajax(): void {
         ? max(10, min(200, (int) $_POST['page_size']))
         : 200;
     try {
-        $page = ll_tools_flashcard_payload_read_page(
-            (array) $resolved['scope'],
-            $cursor,
-            $page_size
-        );
+        $sample_seed = isset($_POST['sample_seed']) && is_string($_POST['sample_seed']) ? wp_unslash($_POST['sample_seed']) : '';
+        $sample_limit_complete = true;
+        $sample_limit = ll_tools_get_quiz_question_limit($resolved['term'], $sample_limit_complete);
+        if (array_key_exists('sample_seed', $_POST) && !preg_match('/^[a-f0-9]{32}$/D', $sample_seed)) {
+            $page = new WP_Error('invalid_quiz_sample', __('Invalid request.', 'll-tools-text-domain'), ['status' => 400]);
+        } elseif (!$sample_limit_complete) {
+            $page = new WP_Error('flashcard_payload_read_failed');
+        } elseif ($sample_seed !== '' && $sample_limit > 0) {
+            $page = ll_tools_quiz_sample_read_page((array) $resolved['scope'], $sample_limit, $sample_seed, $cursor);
+        } else {
+            $page = ll_tools_flashcard_payload_read_page((array) $resolved['scope'], $cursor, $page_size);
+        }
         if (is_wp_error($page)) {
             ll_tools_flashcards_public_ajax_release_client_inflight($client_lease);
             ll_tools_flashcards_send_payload_page_error($page);
@@ -2688,21 +2903,9 @@ function ll_get_flashcard_payload_page_ajax(): void {
         $rows = isset($page['rows']) && is_array($page['rows'])
             ? $page['rows']
             : [];
-        if (is_user_logged_in() && function_exists('ll_tools_attach_user_practice_progress_to_words')) {
-            $rows = ll_tools_attach_user_practice_progress_to_words(
-                $rows,
-                get_current_user_id(),
-                [
-                    'wordset_id' => count($resolved['wordset_ids']) === 1
-                        ? (int) $resolved['wordset_ids'][0]
-                        : 0,
-                    'category_id' => (int) $resolved['term']->term_id,
-                    'category_name' => (string) $resolved['term']->name,
-                    'quiz_config' => (array) $resolved['config'],
-                ]
-            );
-        }
-        $page['rows'] = ll_tools_flashcards_redact_public_speaker_ids($rows);
+        $page['rows'] = ll_tools_add_self_check_references(
+            ll_tools_flashcards_prepare_client_rows($rows, $resolved['wordset_ids'], $resolved['term'], $resolved['config'])
+        );
     } finally {
         ll_tools_flashcards_public_ajax_release_client_inflight($client_lease);
     }
@@ -2729,6 +2932,15 @@ function ll_get_words_by_category_ajax() {
     $candidate_word_ids = isset($_POST['candidate_word_ids'])
         ? ll_tools_flashcards_public_ajax_candidate_word_ids($_POST['candidate_word_ids'], $candidate_word_limit)
         : [];
+    if ($candidate_word_ids && ll_tools_child_profile_age_range() !== '') {
+        $candidate_word_ids = ll_tools_child_profile_filter_word_ids($candidate_word_ids, null, $candidate_scope_complete);
+        if (!$candidate_scope_complete) {
+            ll_tools_flashcards_send_source_incomplete_error();
+        }
+        if (!$candidate_word_ids) {
+            wp_send_json_success([]);
+        }
+    }
     $include_option_pool = !empty($candidate_word_ids)
         && isset($_POST['include_option_pool'])
         && ll_tools_flashcards_public_ajax_bool_value($_POST['include_option_pool']);
@@ -2779,7 +2991,7 @@ function ll_get_words_by_category_ajax() {
         if (!$visibility_complete) {
             ll_tools_flashcards_send_source_incomplete_error();
         }
-        if (!$can_view_category) {
+        if (!$can_view_category || !ll_tools_child_profile_can_load_quiz_category((int) $term->term_id, $wordset_ids)) {
             wp_send_json_success([]);
         }
     }
@@ -2820,7 +3032,7 @@ function ll_get_words_by_category_ajax() {
     $cached_words = ll_tools_flashcards_public_ajax_cache_get($public_cache_args);
     if (is_array($cached_words)) {
         ll_tools_flashcards_send_public_ajax_cache_header('HIT');
-        wp_send_json_success($cached_words);
+        wp_send_json_success(ll_tools_add_self_check_references($cached_words));
     }
 
     if (!is_user_logged_in()) {
@@ -2872,7 +3084,7 @@ function ll_get_words_by_category_ajax() {
                 ];
             }
             ll_tools_flashcards_send_public_ajax_cache_header('WAIT_HIT');
-            wp_send_json_success($cached_words);
+            wp_send_json_success(ll_tools_add_self_check_references($cached_words));
         }
     }
 
@@ -2908,7 +3120,6 @@ function ll_get_words_by_category_ajax() {
         $category_ref = $term instanceof WP_Term
             ? $term
             : ($category_slug !== '' ? $category_slug : $category);
-        $category_label = ($term instanceof WP_Term) ? (string) $term->name : $category;
         if (empty($effective_candidate_word_ids) && function_exists('ll_tools_flashcard_payload_read_page')) {
             $canonical_config = ll_tools_flashcard_payload_normalize_config((array) $base_config);
             $scope = ll_tools_flashcard_payload_build_scope(
@@ -2966,6 +3177,9 @@ function ll_get_words_by_category_ajax() {
             }
         }
 
+        if (ll_tools_child_profile_age_range() !== '') {
+            $words = ll_tools_child_profile_filter_quiz_rows((array) $words);
+        }
         if (
             $include_option_pool
             && !empty($candidate_word_ids)
@@ -3015,17 +3229,7 @@ function ll_get_words_by_category_ajax() {
             );
         }
 
-        if (is_user_logged_in() && function_exists('ll_tools_attach_user_practice_progress_to_words')) {
-            $words = ll_tools_attach_user_practice_progress_to_words((array) $words, get_current_user_id(), [
-                'wordset_id' => (count($wordset_ids) === 1) ? (int) $wordset_ids[0] : 0,
-                'category_id' => ($term instanceof WP_Term) ? (int) $term->term_id : 0,
-                'category_name' => $category_label,
-                'quiz_config' => $base_config,
-            ]);
-        }
-
-        // Frontend flashcard payloads should not expose internal speaker user IDs.
-        $words = ll_tools_flashcards_redact_public_speaker_ids((array) $words);
+        $words = ll_tools_flashcards_prepare_client_rows((array) $words, $wordset_ids, $term, $base_config);
 
         if (
             !$include_option_pool
@@ -3045,7 +3249,7 @@ function ll_get_words_by_category_ajax() {
         }
     }
     ll_tools_flashcards_send_public_ajax_cache_header('MISS');
-    wp_send_json_success($words);
+    wp_send_json_success(ll_tools_add_self_check_references($words));
 }
 
 function ll_tools_register_flashcard_widget_shortcode() {

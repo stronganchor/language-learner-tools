@@ -5,6 +5,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TESTS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BASH_RUNNER="${BASH:-bash}"
 PHP_LOCAL=("$BASH_RUNNER" "$SCRIPT_DIR/php-local.sh")
+# shellcheck source=tests/bin/local-test-runtime.sh
+source "$SCRIPT_DIR/local-test-runtime.sh"
+# shellcheck source=tests/bin/wordpress-test-core.sh
+source "$SCRIPT_DIR/wordpress-test-core.sh"
 
 preserve_env=(
     WP_TEST_DB_NAME
@@ -61,6 +65,14 @@ maybe_apply_auto_local_env() {
     eval "$("$BASH_RUNNER" "$setup_script")"
 }
 
+if ll_tools_tests_need_local db "$@"; then
+    startup_db_target="${__LL_TOOLS_PRE_WP_TEST_DB_HOST:-}"
+    if [[ "${LL_TOOLS_SKIP_AUTO_LOCAL_ENV:-0}" == "1" ]]; then
+        startup_db_target="${startup_db_target:-${WP_TEST_DB_HOST:-}}"
+    fi
+    ll_tools_ensure_local_site db "$startup_db_target"
+fi
+
 maybe_apply_auto_local_env
 
 for key in "${preserve_env[@]}"; do
@@ -87,27 +99,8 @@ if [[ -n "${LL_TOOLS_RESET_WP_TEST_DB:-}" ]]; then
     export RESET_DB="${LL_TOOLS_RESET_WP_TEST_DB}"
 fi
 
-has_windows_path_converter() {
-    command -v cygpath >/dev/null 2>&1 || command -v wslpath >/dev/null 2>&1
-}
-
-to_windows_path() {
-    # Git Bash can see Windows' wslpath.exe even when WSL cannot start. Prefer
-    # its native converter there; WSL installations normally have no cygpath.
-    if command -v cygpath >/dev/null 2>&1; then
-        cygpath -w "$1"
-        return
-    fi
-    wslpath -w "$1"
-}
-
-to_posix_path() {
-    if command -v cygpath >/dev/null 2>&1; then
-        cygpath -u "$1"
-        return
-    fi
-    wslpath -u "$1"
-}
+# shellcheck source=tests/bin/windows-php-runtime.sh
+source "$SCRIPT_DIR/windows-php-runtime.sh"
 
 get_windows_temp_dir_for_bootstrap() {
     if ! command -v cmd.exe >/dev/null 2>&1 || ! has_windows_path_converter; then
@@ -192,36 +185,6 @@ detect_runtime_php_binary() {
     return 1
 }
 
-build_windows_php_command() {
-    local runtime_binary="$1"
-    local runtime_binary_win="$runtime_binary"
-    local runtime_binary_unix php_dir_win
-
-    if [[ "$runtime_binary_win" == [A-Za-z]:/* ]]; then
-        runtime_binary_win="${runtime_binary_win//\//\\}"
-    elif [[ "$runtime_binary_win" == /* && "$runtime_binary_win" != //* ]] && has_windows_path_converter; then
-        runtime_binary_win="$(to_windows_path "$runtime_binary_win")"
-    fi
-
-    if [[ "$runtime_binary_win" != [A-Za-z]:\\* ]]; then
-        return 1
-    fi
-
-    if has_windows_path_converter; then
-        runtime_binary_unix="$(to_posix_path "$runtime_binary_win" 2>/dev/null || true)"
-        if [[ -n "$runtime_binary_unix" ]]; then
-            php_dir_win="$(to_windows_path "$(dirname "$runtime_binary_unix")")"
-        fi
-    fi
-    if [[ -z "${php_dir_win:-}" ]]; then
-        php_dir_win="${runtime_binary_win%\\*}"
-    fi
-
-    printf '"%s" -n -d extension_dir="%s\\ext" -d extension=php_openssl.dll -d extension=php_mbstring.dll -d extension=php_curl.dll -d extension=php_fileinfo.dll -d extension=php_zip.dll -d extension=php_mysqli.dll -d extension=php_pdo_mysql.dll\n' \
-        "$runtime_binary_win" \
-        "$php_dir_win"
-}
-
 expected_wp_tests_php_binary() {
     if [[ "$php_family" == "Windows" ]]; then
         local runtime_binary windows_command
@@ -273,8 +236,6 @@ ensure_wordpress_test_framework() {
     local tests_functions="$tests_includes/functions.php"
     local tests_bootstrap="$tests_includes/bootstrap.php"
     local tests_config="$WP_TESTS_DIR/wp-tests-config.php"
-    local core_includes="$WP_CORE_DIR/wp-includes"
-    local core_settings="$WP_CORE_DIR/wp-settings.php"
     local needs_install=0
 
     if [[ ! -f "$tests_functions" ]]; then
@@ -288,15 +249,7 @@ ensure_wordpress_test_framework() {
     elif ! wp_tests_config_matches_env "$tests_config"; then
         needs_install=1
     fi
-    if [[ ! -d "$core_includes" ]]; then
-        needs_install=1
-    fi
-    if [[ ! -f "$core_settings" ]]; then
-        needs_install=1
-    fi
-    # Single-site bootstrap does not touch the network query classes, so an
-    # interrupted core download can look healthy until the first multisite run.
-    if [[ ! -f "$core_includes/class-wp-site-query.php" || ! -f "$core_includes/class-wp-network-query.php" ]]; then
+    if ! ll_tools_tests_core_is_complete "$WP_CORE_DIR"; then
         needs_install=1
     fi
 
@@ -386,44 +339,19 @@ for arg in "$@"; do
     normalized_args+=("$(normalize_phpunit_arg "$arg")")
 done
 
-phpunit_options=()
-phpunit_targets=()
-phpunit_option_expects_value=0
+# PHPUnit 12 accepts multiple paths in one invocation. Pass its complete argv
+# through unchanged instead of maintaining a second, incomplete option parser.
 user_specified_cache_directory=0
 user_specified_configuration=0
-
-phpunit_option_requires_value() {
-    case "$1" in
-        -c|--configuration|--bootstrap|--filter|--testsuite|--group|--exclude-group|--printer|--order-by|--random-order-seed|--cache-directory|--cache-result-file|--coverage-clover|--coverage-cobertura|--coverage-crap4j|--coverage-html|--coverage-php|--coverage-text|--coverage-xml|--log-junit|--testdox-html|--testdox-text)
-            return 0
+for arg in "${normalized_args[@]}"; do
+    case "$arg" in
+        -c|-c?*|--configuration|--configuration=*|--no-configuration)
+            user_specified_configuration=1
             ;;
-        *)
-            return 1
+        --cache-directory|--cache-directory=*)
+            user_specified_cache_directory=1
             ;;
     esac
-}
-
-for arg in "${normalized_args[@]}"; do
-    if [[ "$phpunit_option_expects_value" == "1" ]]; then
-        phpunit_options+=("$arg")
-        phpunit_option_expects_value=0
-        continue
-    fi
-
-    if [[ "$arg" == -* ]]; then
-        phpunit_options+=("$arg")
-        if [[ "$arg" == "-c" || "$arg" == "--configuration" || "$arg" == --configuration=* ]]; then
-            user_specified_configuration=1
-        fi
-        if [[ "$arg" == "--cache-directory" || "$arg" == --cache-directory=* ]]; then
-            user_specified_cache_directory=1
-        fi
-        if [[ "$arg" != *=* ]] && phpunit_option_requires_value "$arg"; then
-            phpunit_option_expects_value=1
-        fi
-    else
-        phpunit_targets+=("$arg")
-    fi
 done
 
 phpunit_runtime_args=()
@@ -485,13 +413,6 @@ if [[ "$needs_install" == "1" ]]; then
     fi
 fi
 
-run_phpunit_once() {
-    local phpunit_bin="$1"
-    local target="$2"
-
-    "${PHP_LOCAL[@]}" "$phpunit_bin" "${phpunit_configuration_args[@]}" "${phpunit_runtime_args[@]}" "${phpunit_options[@]}" "$target"
-}
-
 phpunit_bin=""
 if [[ -f "$TESTS_DIR/vendor/phpunit/phpunit/phpunit" ]]; then
     phpunit_bin="$TESTS_DIR/vendor/phpunit/phpunit/phpunit"
@@ -502,20 +423,6 @@ fi
 if [[ -z "$phpunit_bin" ]]; then
     echo "PHPUnit was not found after dependency install." >&2
     exit 1
-fi
-
-if [[ "${#phpunit_targets[@]}" -gt 1 ]]; then
-    # PHPUnit on this runner only executes the first positional test target when
-    # multiple explicit file paths are passed, so run them serially instead.
-    for target in "${phpunit_targets[@]}"; do
-        if run_phpunit_once "$phpunit_bin" "$target"; then
-            continue
-        else
-            status=$?
-            exit "$status"
-        fi
-    done
-    exit 0
 fi
 
 if "${PHP_LOCAL[@]}" "$phpunit_bin" "${phpunit_configuration_args[@]}" "${phpunit_runtime_args[@]}" "${normalized_args[@]}"; then

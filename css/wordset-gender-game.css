@@ -1,0 +1,736 @@
+:is(#ll-gender-game, .ll-gender-game--fallback-page) {
+    --ll-gender-pad: clamp(.8rem, 3vw, 1.5rem);
+    --ll-gender-quiz-blue: var(--ll-wp-pill-blue-text, #1d4d99);
+    color: var(--ll-wp-text, #2e2a24);
+    background: var(--ll-study-background, var(--ll-wp-bg, #f8f5ee));
+    padding: max(var(--ll-gender-pad), env(safe-area-inset-top, 0px))
+        max(var(--ll-gender-pad), env(safe-area-inset-right, 0px))
+        max(var(--ll-gender-pad), env(safe-area-inset-bottom, 0px))
+        max(var(--ll-gender-pad), env(safe-area-inset-left, 0px));
+}
+
+dialog#ll-gender-game {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: 100vh;
+    block-size: 100dvh;
+    max-inline-size: none;
+    max-block-size: none;
+    margin: 0;
+    border: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+dialog#ll-gender-game::backdrop {
+    background: var(--ll-study-background, var(--ll-wp-bg, #f8f5ee));
+}
+
+.ll-gender-game-categories {
+    grid-area: description;
+    align-self: start;
+    min-inline-size: 0;
+    color: var(--ll-wp-text, #2e2a24);
+}
+
+.ll-gender-game-categories summary {
+    cursor: pointer;
+    min-block-size: 2rem;
+}
+
+.ll-gender-game-categories ul {
+    list-style: none;
+    margin: 0;
+    padding: .25rem;
+    max-block-size: 15rem;
+    overflow-y: auto;
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border-radius: .7rem;
+}
+
+.ll-gender-game-categories a {
+    display: block;
+    padding: .5rem .65rem;
+    border-radius: .4rem;
+    overflow-wrap: anywhere;
+}
+
+.ll-gender-game-categories a:focus-visible,
+.ll-gender-game-categories a:hover {
+    background: var(--ll-wp-bg, #f8f5ee);
+}
+
+.ll-gender-game__shell {
+    position: relative;
+    inline-size: min(100%, 48rem);
+    box-sizing: border-box;
+    margin-inline: auto;
+}
+
+.ll-gender-game__header {
+    position: sticky;
+    z-index: 3;
+    inset-block-start: max(var(--ll-gender-pad), env(safe-area-inset-top, 0px));
+    display: flex;
+    justify-content: flex-end;
+    block-size: 0;
+}
+
+.ll-gender-game__sr {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    padding: 0;
+    margin: -1px;
+    border: 0;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+:is(#ll-gender-game, .ll-gender-game--fallback-page) :is(.ll-gender-game__control, .ll-gender-game__back) {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .6rem;
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    margin: 0;
+    padding: .45rem .65rem;
+    background: var(--ll-wp-card, #fff);
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border-radius: .7rem;
+    color: var(--ll-wp-text, #2e2a24);
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    cursor: pointer;
+}
+
+:is(#ll-gender-game, .ll-gender-game--fallback-page) .ll-gender-game__back {
+    align-self: start;
+    background: var(--ll-wp-card, #fff);
+    border-color: var(--ll-wp-border, #d1d5db);
+    border-radius: 50%;
+    color: var(--ll-wp-text, #111827);
+    box-shadow: 0 3px 12px rgb(15 23 42 / .07);
+}
+
+:is(#ll-gender-game, .ll-gender-game--fallback-page) :is(button, a):focus-visible,
+#ll-gender-game .ll-gender-game__choose:has(.ll-gender-game__radio:focus-visible) {
+    outline: 3px solid var(--ll-gender-quiz-blue);
+    outline-offset: 3px;
+}
+
+:is(#ll-gender-game, .ll-gender-game--fallback-page) svg {
+    flex: 0 0 auto;
+    inline-size: 1.4rem;
+    aspect-ratio: 1;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.8;
+}
+.ll-gender-game__round {
+    position: relative;
+    display: grid;
+    gap: clamp(.7rem, 2vw, 1.25rem);
+}
+
+.ll-gender-game__progress {
+    appearance: none;
+    justify-self: start;
+    inline-size: calc(100% - 3.45rem);
+    block-size: .65rem;
+    margin: 1.06rem 0 .65rem;
+    overflow: hidden;
+    background: var(--ll-wp-bg, #f8f5ee);
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border-radius: 99px;
+}
+.ll-gender-game__progress::-webkit-progress-bar { background: var(--ll-wp-bg, #f8f5ee); }
+.ll-gender-game__progress::-webkit-progress-value { background: var(--ll-gender-quiz-blue); }
+.ll-gender-game__progress::-moz-progress-bar { background: var(--ll-gender-quiz-blue); }
+
+.ll-gender-game__splash {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 1rem;
+    min-block-size: 16rem;
+    padding-block-start: 2.75rem;
+    text-align: center;
+}
+
+#ll-gender-game .ll-gender-game__results {
+    --ll-gender-results-gap: calc(max(var(--ll-gender-pad), env(safe-area-inset-top, 0px)) + 3.15rem);
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: .8rem;
+    box-sizing: border-box;
+    inline-size: min(100%, 34rem);
+    margin: max(var(--ll-gender-results-gap), (100dvh - 23rem) / 2) auto 1rem;
+    padding: clamp(1rem, 4vw, 2rem);
+    background: var(--ll-wp-card, #fff);
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border-radius: 1rem;
+    box-shadow: var(--ll-wp-shadow, 0 18px 35px rgba(35, 29, 21, .12));
+    text-align: center;
+}
+
+#ll-gender-game .ll-gender-game__results-title {
+    margin: 0;
+    color: var(--ll-wp-text, #111827);
+    font: 800 clamp(1.65rem, 4vw, 2.35rem)/1.12 var(--ll-wp-font-sans, system-ui);
+    overflow-wrap: anywhere;
+}
+
+.ll-gender-game__results-category {
+    max-inline-size: 100%;
+    margin: 0;
+    padding: .25rem .7rem;
+    background: var(--ll-wp-bg, #f8f5ee);
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border-radius: 999px;
+    color: var(--ll-wp-text, #111827);
+    font: 600 .82rem/1.4 var(--ll-wp-font-sans, system-ui);
+    overflow-wrap: anywhere;
+}
+
+.ll-gender-game__results-summary {
+    display: grid;
+    justify-items: center;
+    gap: .25rem;
+    min-inline-size: 0;
+    inline-size: min(100%, 20rem);
+}
+
+.ll-gender-game__results-score-label {
+    margin: 0;
+    color: var(--ll-wp-muted, #6b6256);
+    font: 600 .85rem/1.4 var(--ll-wp-font-sans, system-ui);
+}
+
+.ll-gender-game__results-score {
+    margin: 0;
+    color: var(--ll-wp-text, #111827);
+    font: 800 clamp(1.5rem, 5vw, 2rem)/1.25 var(--ll-wp-font-sans, system-ui);
+    font-variant-numeric: tabular-nums;
+}
+
+.ll-gender-game__results-meter {
+    display: grid;
+    grid-template-columns: var(--ll-gender-score-width, 0%) minmax(0, 1fr);
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: .7rem;
+    overflow: hidden;
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border-radius: 999px;
+}
+
+.ll-gender-game__results-correct { background: var(--ll-gender-quiz-blue); }
+.ll-gender-game__results-missed { background: var(--ll-wp-pill-red, #f6d6d6); }
+
+.ll-gender-game__results-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .55rem;
+    max-inline-size: 100%;
+    margin-block-start: .35rem;
+}
+
+#ll-gender-game .ll-gender-game__results-actions .ll-gender-game__control {
+    min-inline-size: min(8rem, 100%);
+    max-inline-size: 100%;
+    padding: .55rem .8rem;
+    font: 650 .95rem/1.25 var(--ll-wp-font-sans, system-ui);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+#ll-gender-game .ll-gender-game__results-actions .ll-gender-game__control:not(.ll-gender-game__primary) {
+    background: var(--ll-wp-card, #fff);
+    border-color: var(--ll-wp-border, #e6ded1);
+    color: var(--ll-wp-text, #111827);
+}
+
+@media (max-width: 600px) {
+    #ll-gender-game .ll-gender-game__results { margin-block-start: var(--ll-gender-results-gap); }
+}
+
+@media (min-width: 32rem) and (max-height: 26rem) {
+    #ll-gender-game .ll-gender-game__results {
+        gap: .55rem;
+        padding: .9rem 1.25rem;
+    }
+}
+
+.ll-gender-game__prompt {
+    display: grid;
+    gap: .65rem;
+    justify-items: center;
+}
+#ll-gender-game .ll-gender-game__prompt-word {
+    margin: 0;
+    padding: .65rem 1.15rem;
+    max-inline-size: 100%;
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border-radius: .7rem;
+    background: var(--ll-wp-card, #fff);
+    font: 650 clamp(1.18rem, 3vw, 1.5rem)/1.3 var(--ll-wp-font-sans, system-ui);
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+.ll-gender-game__prompt-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .45rem;
+    justify-content: center;
+}
+.ll-gender-game__image {
+    display: block;
+    inline-size: 100%;
+    aspect-ratio: 1;
+    background: var(--ll-wp-bg, #f8f5ee);
+    border-radius: .65rem;
+    object-fit: contain;
+}
+.ll-gender-game__prompt > .ll-gender-game__image {
+    inline-size: clamp(9rem, min(54vw, 37vh), 16rem);
+    max-inline-size: 100%;
+}
+#ll-gender-game .ll-gender-game__opening-prompt {
+    position: relative;
+    box-sizing: border-box;
+    inline-size: clamp(9rem, min(54vw, 37vh), 16rem);
+    max-inline-size: 100%;
+    margin: 0;
+    padding: 0;
+    background: var(--ll-wp-bg, #f8f5ee);
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border-radius: .7rem;
+    color: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+.ll-gender-game__opening-badge {
+    position: absolute;
+    inset-block-end: .5rem;
+    inset-inline-end: .5rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .3rem;
+    box-sizing: border-box;
+    min-block-size: 2rem;
+    min-inline-size: 2rem;
+    padding: .24rem;
+    background: var(--ll-wp-card, #fff);
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border-radius: .65rem;
+    color: var(--ll-wp-text, #2e2a24);
+    font: 650 .95rem/1.25 var(--ll-wp-font-sans, system-ui);
+}
+.ll-gender-game__opening-caption { display: none; }
+#ll-gender-game :is([data-ll-gender-pending] .ll-gender-game__opening-badge, [data-ll-gender-pending].ll-gender-game__opening-badge) {
+    inset-inline: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    padding: .35rem .6rem;
+    background: var(--ll-gender-quiz-blue);
+    color: var(--ll-wp-card, #fff);
+}
+#ll-gender-game [data-ll-gender-pending] .ll-gender-game__opening-caption { display: inline; }
+#ll-gender-game .ll-gender-game__opening-prompt[aria-pressed='true'] {
+    outline: 2px solid var(--ll-gender-quiz-blue);
+    outline-offset: 2px;
+}
+
+.ll-gender-game__choices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(.4rem, 2vw, .75rem);
+    min-inline-size: 0;
+    inline-size: 100%;
+    max-inline-size: 32rem;
+    justify-self: center;
+}
+.ll-gender-game__round:not([data-ll-gender-round='picture']) .ll-gender-game__choices {
+    grid-template-columns: minmax(0, 1fr);
+    max-inline-size: 27rem;
+}
+.ll-gender-game__option {
+    position: relative;
+    display: grid;
+    align-content: start;
+    justify-items: stretch;
+    gap: .35rem;
+    min-inline-size: 0;
+    padding: .35rem;
+    background: var(--ll-wp-card, #fff);
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border-radius: .9rem;
+}
+.ll-gender-game__option:has(.ll-gender-game__option-audio) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .45rem;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: .7rem;
+}
+:is(.ll-gender-game__option, [data-ll-gender-replay])[data-gender='masculine'] {
+    --ll-gender-ink: var(--ll-gender-quiz-blue);
+    --ll-gender-tint: #eef4ff;
+    --ll-gender-line: #b4c9e9;
+}
+:is(.ll-gender-game__option, [data-ll-gender-replay])[data-gender='feminine'] {
+    --ll-gender-ink: #9d174d;
+    --ll-gender-tint: #fcecf3;
+    --ll-gender-line: #e9b5ca;
+}
+:is(.ll-gender-game__option, [data-ll-gender-replay])[data-gender='neutral'] {
+    --ll-gender-ink: var(--ll-wp-pill-slate-text, #64748b);
+    --ll-gender-tint: var(--ll-wp-pill-slate, #eceff3);
+    --ll-gender-line: var(--ll-wp-pill-slate-border, #c5cdd7);
+}
+.ll-gender-game__option .ll-gender-game__gender-icon { display: none; }
+.ll-gender-game__option[data-revealed],
+[data-revealed] .ll-gender-game__option {
+    color: var(--ll-gender-ink, var(--ll-wp-text, #2e2a24));
+    background: var(--ll-gender-tint, var(--ll-wp-card, #fff));
+    border-color: var(--ll-gender-line, var(--ll-wp-border, #e6ded1));
+}
+.ll-gender-game__round[data-ll-gender-round='gender'] .ll-gender-game__option .ll-gender-game__gender-icon,
+:is(.ll-gender-game__option[data-revealed], [data-revealed] .ll-gender-game__option) .ll-gender-game__gender-icon {
+    display: inline-flex;
+}
+#ll-gender-game :is(.ll-gender-game__option[data-revealed], [data-revealed] .ll-gender-game__option) :is(.ll-gender-game__control, .ll-gender-game__choose),
+#ll-gender-game [data-ll-gender-replay][data-gender] {
+    color: var(--ll-gender-ink, var(--ll-wp-text, #2e2a24));
+    background: var(--ll-gender-tint, var(--ll-wp-card, #fff));
+    border-color: var(--ll-gender-line, var(--ll-wp-border, #e6ded1));
+}
+#ll-gender-game [data-ll-gender-replay][data-gender][aria-pressed='true'] {
+    box-shadow: inset 0 0 0 2px currentColor;
+}
+.ll-gender-game__option.is-correct {
+    box-shadow: 0 0 0 2px var(--ll-gender-ink);
+}
+.ll-gender-game__option.is-missed {
+    box-shadow: 0 0 0 2px var(--ll-wp-pill-red-text, #8b2f2f);
+}
+
+#ll-gender-game :is(.ll-gender-game__control, .ll-gender-game__back):hover:not(:disabled) {
+    border-color: var(--ll-gender-ink, var(--ll-gender-quiz-blue));
+}
+#ll-gender-game .ll-gender-game__control:is([aria-pressed='true'], [aria-expanded='true']) {
+    box-shadow: inset 0 0 0 2px var(--ll-gender-ink, var(--ll-gender-quiz-blue));
+}
+#ll-gender-game .ll-gender-game__control:disabled { cursor: default; }
+#ll-gender-game .ll-gender-game__option-audio {
+    position: relative;
+    grid-column: 2;
+    grid-row: 1;
+    min-inline-size: 3rem;
+    padding-inline: .55rem;
+    overflow: hidden;
+}
+#ll-gender-game .ll-gender-game__option-audio:not([aria-pressed='true']) .ll-gender-game__wave { display: none; }
+#ll-gender-game .ll-gender-game__option-audio[aria-pressed='true'] .ll-gender-game__wave {
+    position: absolute;
+    inset-inline: 0;
+    justify-content: center;
+}
+#ll-gender-game .ll-gender-game__option-audio[aria-pressed='true'] > svg { visibility: hidden; }
+#ll-gender-game .ll-gender-game__choose {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: .65rem;
+    min-inline-size: 2.75rem;
+    min-block-size: 3.1rem;
+    padding: .5rem .7rem;
+    margin: 0;
+    color: var(--ll-wp-text, #2e2a24);
+    background: var(--ll-wp-card, #fff);
+    border: 1px solid var(--ll-wp-muted, #6b6256);
+    border-radius: .65rem;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+#ll-gender-game .ll-gender-game__option:has(.ll-gender-game__option-audio) .ll-gender-game__choose {
+    grid-column: 1;
+    grid-row: 1;
+}
+#ll-gender-game .ll-gender-game__choose:has(.ll-gender-game__radio:disabled) { cursor: default; }
+#ll-gender-game .ll-gender-game__choose:is(:hover, :active):not(:has(.ll-gender-game__radio:disabled)) {
+    background: var(--ll-wp-bg, #f8f5ee);
+    border-color: var(--ll-gender-quiz-blue);
+}
+#ll-gender-game .ll-gender-game__radio {
+    appearance: auto;
+    accent-color: var(--ll-gender-ink, var(--ll-gender-quiz-blue));
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    margin: 0;
+    cursor: inherit;
+}
+#ll-gender-game .ll-gender-game__radio:disabled { opacity: .55; }
+#ll-gender-game .ll-gender-game__option:is(.is-correct, .is-missed) .ll-gender-game__radio,
+#ll-gender-game :is(.ll-gender-game__option[data-revealed], [data-revealed] .ll-gender-game__option) .ll-gender-game__radio {
+    opacity: 1;
+}
+#ll-gender-game .ll-gender-game__choose-image {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    justify-items: start;
+    gap: .45rem;
+    padding: .35rem;
+}
+#ll-gender-game .ll-gender-game__choose-image .ll-gender-game__image {
+    grid-column: 1 / -1;
+    justify-self: center;
+    max-inline-size: 12rem;
+}
+#ll-gender-game .ll-gender-game__choose-image .ll-gender-game__radio { margin: 0 .25rem .15rem; }
+#ll-gender-game .ll-gender-game__option .ll-gender-game__control:not(.ll-gender-game__option-audio, .ll-gender-game__choose, .ll-gender-game__choose-image) { justify-self: center; }
+#ll-gender-game .ll-gender-game__gender-icon svg,
+#ll-gender-game svg.ll-gender-game__gender-icon { inline-size: 1.2rem; }
+.ll-gender-game__choice-result {
+    position: absolute;
+    inset-block-start: -.25rem;
+    inset-inline-end: -.25rem;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    inline-size: 1.8rem;
+    block-size: 1.8rem;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    opacity: 0;
+    pointer-events: none;
+}
+.ll-gender-game__option.is-correct .ll-gender-game__choice-result {
+    color: var(--ll-gender-ink);
+    background: var(--ll-gender-tint);
+    opacity: 1;
+}
+.ll-gender-game__option.is-missed .ll-gender-game__choice-result {
+    color: var(--ll-wp-pill-red-text, #8b2f2f);
+    background: var(--ll-wp-pill-red, #fde3e4);
+    opacity: 1;
+}
+#ll-gender-game .ll-gender-game__choice-result svg { inline-size: 1.14rem; stroke-width: 2.5; }
+#ll-gender-game .ll-gender-game__choose:has(> .ll-gender-game__correct-mark) {
+    position: relative;
+}
+#ll-gender-game .ll-gender-game__choose:has(> .ll-gender-game__correct-mark)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: rgb(255 255 255 / .4);
+    backdrop-filter: brightness(1.1);
+    border-radius: .65rem;
+    pointer-events: none;
+}
+#ll-gender-game .ll-gender-game__correct-mark {
+    --ll-gender-check-size: 88px;
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    inline-size: min(133.33%, calc(var(--ll-gender-check-size) * 4 / 3));
+    block-size: min(133.33%, calc(var(--ll-gender-check-size) * 4 / 3));
+    margin: auto;
+    color: var(--ll-gender-ink);
+    filter: drop-shadow(0 2px 4px rgb(0 0 0 / .25));
+    pointer-events: none;
+}
+@media (max-height: 500px) {
+    #ll-gender-game .ll-gender-game__correct-mark { --ll-gender-check-size: 54px; }
+}
+#ll-gender-game .ll-gender-game__line {
+    display: block;
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    color: inherit;
+    font: 650 clamp(1rem, 2vw, 1.13rem)/1.35 var(--ll-wp-font-sans, system-ui);
+    text-align: start;
+    overflow-wrap: anywhere;
+}
+.ll-gender-game__blank {
+    display: inline-block;
+    inline-size: 2.65ch;
+    min-block-size: .7em;
+    border-block-end: .12em solid currentColor;
+    vertical-align: baseline;
+}
+
+.ll-gender-game__wave {
+    display: inline-flex;
+    align-items: center;
+    gap: clamp(.12rem, .55vw, .22rem);
+    block-size: 1.45rem;
+}
+.ll-gender-game__wave > i {
+    inline-size: .225rem;
+    block-size: var(--ll-gender-bar-height);
+    background: currentColor;
+    border-radius: 1rem;
+}
+.ll-gender-game__wave > .ll-gender-game__gap {
+    box-sizing: border-box;
+    inline-size: .72rem;
+    background: transparent;
+    border: 1px dashed currentColor;
+    border-radius: .2rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .ll-gender-game__option.is-correct { animation: ll-gender-game-match 300ms ease-out; }
+    .ll-gender-game__control[aria-pressed='true'] .ll-gender-game__wave > i:not(.ll-gender-game__gap) {
+        animation: ll-gender-game-wave .6s ease-in-out infinite alternate;
+    }
+    .ll-gender-game__control[aria-pressed='true'] .ll-gender-game__wave > i:nth-child(even):not(.ll-gender-game__gap) { animation-delay: .12s; }
+}
+@keyframes ll-gender-game-match { 45% { transform: translateY(-.2rem); } }
+@keyframes ll-gender-game-wave { from { transform: scaleY(.55); } to { transform: scaleY(1); } }
+
+.ll-gender-game__feedback {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    justify-content: center;
+}
+.ll-gender-game__feedback-icon {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 2.45rem;
+    block-size: 2.45rem;
+    border-radius: 50%;
+    color: var(--ll-wp-muted, #6b6256);
+}
+.ll-gender-game__feedback[data-result='incorrect'] .ll-gender-game__feedback-icon {
+    color: var(--ll-wp-pill-red-text, #8b2f2f);
+    background: var(--ll-wp-pill-red, #fde3e4);
+}
+#ll-gender-game .ll-gender-game__feedback-icon svg { stroke-width: 2.7; }
+.ll-gender-game__confetti {
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    pointer-events: none;
+}
+.ll-gender-game__confetti > i {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    inline-size: .46rem;
+    block-size: .7rem;
+    border-radius: .1rem;
+    background: var(--ll-gender-ink, var(--ll-gender-quiz-blue));
+    animation: ll-gender-game-confetti .85s cubic-bezier(.2, .75, .35, 1) both;
+}
+.ll-gender-game__confetti > i:nth-child(4n + 1) { background: #c47805; }
+.ll-gender-game__confetti > i:nth-child(4n + 2) { background: #2865b3; }
+.ll-gender-game__confetti > i:nth-child(4n + 3) { background: #ca3c81; }
+.ll-gender-game__confetti > i:nth-child(3n) { block-size: .46rem; border-radius: 50%; }
+@keyframes ll-gender-game-confetti {
+    from { transform: scale(.45); opacity: 1; }
+    70% { opacity: 1; }
+    to { transform: translate(var(--ll-gender-confetti-x, 0), var(--ll-gender-confetti-y, -2rem)) rotate(var(--ll-gender-confetti-rotate, 1turn)); opacity: 0; }
+}
+@media (min-width: 32rem) and (max-height: 31rem) and (orientation: landscape) {
+    :is(#ll-gender-game, .ll-gender-game--fallback-page) { --ll-gender-pad: .8rem; }
+    .ll-gender-game__round { gap: .5rem; }
+    .ll-gender-game__round:not([data-ll-gender-round='picture']) {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        align-items: center;
+    }
+    .ll-gender-game__progress { grid-column: 1 / -1; }
+    .ll-gender-game__round:not([data-ll-gender-round='picture']) .ll-gender-game__prompt {
+        grid-column: 1;
+        grid-row: 2;
+    }
+    .ll-gender-game__round:not([data-ll-gender-round='picture']) .ll-gender-game__choices {
+        grid-column: 2;
+        grid-row: 2;
+    }
+    .ll-gender-game__round:not([data-ll-gender-round='picture']) .ll-gender-game__feedback { grid-column: 2; }
+    .ll-gender-game__prompt > .ll-gender-game__image,
+    #ll-gender-game .ll-gender-game__opening-prompt {
+        inline-size: clamp(7rem, 47vh, 13rem);
+    }
+    .ll-gender-game__round[data-ll-gender-round='picture'] .ll-gender-game__choices {
+        max-inline-size: clamp(17rem, 90vh, 26rem);
+    }
+    #ll-gender-game .ll-gender-game__choose-image .ll-gender-game__image {
+        max-inline-size: clamp(5rem, 28vh, 11rem);
+    }
+}
+#ll-gender-game .ll-gender-game__primary {
+    min-inline-size: 3.35rem;
+    background: var(--ll-gender-quiz-blue);
+    border-color: var(--ll-gender-quiz-blue);
+    color: var(--ll-wp-card, #fff);
+}
+#ll-gender-game .ll-gender-game__audio-retry {
+    display: flex;
+    margin: .65rem auto 0;
+    color: var(--ll-wp-pill-red-text, #8b2f2f);
+    border-color: var(--ll-wp-pill-red-border, #eabbba);
+}
+#ll-gender-game .ll-gender-game__fallback {
+    max-inline-size: 34rem;
+    margin-inline: auto;
+    text-align: center;
+}
+.ll-gender-game__opening-sheen {
+    inline-size: min(18rem, 70vw);
+    block-size: 9rem;
+    border: 1px solid var(--ll-wp-skeleton-border, #dfd3c1);
+    border-radius: .8rem;
+    background: var(--ll-wp-skeleton-sheen, linear-gradient(100deg, #eee5d7 16%, #fdf9f2 34%, #eee5d7 52%));
+    background-size: 225% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .ll-gender-game__opening-sheen { animation: ll-gender-game-sheen 1.45s ease-in-out infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ll-gender-game__confetti { display: none; }
+}
+@media (forced-colors: active) {
+    .ll-gender-game__progress {
+        forced-color-adjust: none;
+        background: Canvas;
+        border-color: CanvasText;
+    }
+    .ll-gender-game__progress::-webkit-progress-bar { background: Canvas; }
+    .ll-gender-game__progress::-webkit-progress-value { background: Highlight; }
+    .ll-gender-game__progress::-moz-progress-bar { background: Highlight; }
+    .ll-gender-game__results-meter {
+        forced-color-adjust: none;
+        border-color: CanvasText;
+    }
+    .ll-gender-game__results-correct { background: Highlight; }
+    .ll-gender-game__results-missed { background: Canvas; }
+    .ll-gender-game__wave > i { forced-color-adjust: none; }
+    #ll-gender-game .ll-gender-game__correct-mark { color: CanvasText; }
+    .ll-gender-game__option.is-correct .ll-gender-game__choice-result,
+    .ll-gender-game__option.is-missed .ll-gender-game__choice-result { border-color: CanvasText; }
+}
+@keyframes ll-gender-game-sheen { from { background-position-x: 100%; } to { background-position-x: -100%; } }
+#ll-gender-game [hidden], #ll-gender-game[hidden], [data-ll-gender-catalogue][hidden] { display: none; }

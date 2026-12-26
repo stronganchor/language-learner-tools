@@ -15,7 +15,7 @@
 /////////////////////////////////////////////////////////////////
 
 
-class getid3_write_lyrics3
+class LLTools_getid3_write_lyrics3
 {
 	/**
 	 * @var string
@@ -58,10 +58,10 @@ class getid3_write_lyrics3
 	 */
 	public function DeleteLyrics3() {
 		// Initialize getID3 engine
-		$getID3 = new getID3;
+		$getID3 = new LLTools_getID3;
 		$ThisFileInfo = $getID3->analyze($this->filename);
 		if (isset($ThisFileInfo['lyrics3']['tag_offset_start']) && isset($ThisFileInfo['lyrics3']['tag_offset_end'])) {
-			if (is_readable($this->filename) && getID3::is_writable($this->filename) && is_file($this->filename) && ($fp = fopen($this->filename, 'a+b'))) {
+			if (is_readable($this->filename) && LLTools_getID3::is_writable($this->filename) && is_file($this->filename) && ($fp = fopen($this->filename, 'a+b'))) {
 
 				flock($fp, LOCK_EX);
 				$oldignoreuserabort = ignore_user_abort(true);

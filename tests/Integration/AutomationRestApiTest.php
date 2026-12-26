@@ -749,6 +749,89 @@ final class AutomationRestApiTest extends LL_Tools_TestCase
         $this->assertSame($exception_entry_id, (int) ($bound_data['orthography_settings']['word_override_entry_ids']['sq'] ?? 0));
     }
 
+    public function test_translation_automation_verifies_partial_writes_and_can_skip_the_full_catalog(): void
+    {
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $wordset = (int) self::factory()->term->create(['taxonomy' => 'wordset', 'slug' => 'confirmed-edits']);
+        $cat = (int) self::factory()->term->create(['taxonomy' => 'word-category']);
+        update_term_meta($cat, LL_TOOLS_CATEGORY_WORDSET_OWNER_META_KEY, (string) $wordset);
+        $payload = [
+            'locale' => 'de_DE', 'include_after' => false,
+            'wordset_translation' => ['name' => 'A\\B'],
+            'categories' => [['id' => $cat, 'name' => 'Kategorie']],
+        ];
+        $route = '/ll-tools/v1/wordsets/confirmed-edits/translations';
+        $deny = static fn($check, $id, $key) => $id === $cat && $key === LL_TOOLS_ENTITY_TRANSLATIONS_META_KEY ? true : $check;
+        add_filter('update_term_metadata', $deny, 10, 3);
+        try {
+            $blocked = $this->dispatch_ll_tools_rest_request('POST', $route, $payload);
+            $this->assertSame(503, $blocked->get_status());
+            $data = $blocked->get_data()['data'];
+            $this->assertSame(1, $data['changed_count']);
+            $this->assertSame([true, false], array_column($data['results'], 'confirmed'));
+            $this->assertSame('A\\B', ll_tools_get_entity_translations('term', $wordset)['de_DE']['name']);
+            $this->assertSame([], ll_tools_get_entity_translations('term', $cat));
+        } finally {
+            remove_filter('update_term_metadata', $deny);
+        }
+        $full_queries = 0;
+        $watch = static function (WP_Query $query) use (&$full_queries) {
+            if ((int) $query->get('posts_per_page') === -1 && in_array('ll_content_lesson', (array) $query->get('post_type'), true)) {
+                $full_queries++;
+            }
+        };
+        add_action('pre_get_posts', $watch);
+        try {
+            $retry = $this->dispatch_ll_tools_rest_request('POST', $route, $payload);
+            $this->assertSame(200, $retry->get_status());
+            $this->assertSame(1, $retry->get_data()['changed_count']);
+            $this->assertNull($retry->get_data()['after']);
+            $this->assertSame(0, $full_queries);
+        } finally {
+            remove_action('pre_get_posts', $watch);
+        }
+    }
+
+    public function test_unconfirmed_translation_invalidates_cached_content_before_an_idempotent_retry(): void
+    {
+        global $wpdb;
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $wordset = $this->ensure_term('wordset', 'Lost readback', 'lost-readback');
+        $route = '/ll-tools/v1/wordsets/lost-readback/translations';
+        $payload = ['locale' => 'de_DE', 'include_after' => false, 'wordset_translation' => ['name' => 'Beispiel']];
+        $epoch = ll_tools_get_wordset_cache_epoch();
+        $written = false;
+        $observe = static function ($meta_id, $id, $key) use ($wordset, &$written) {
+            if ($id === $wordset && $key === LL_TOOLS_ENTITY_TRANSLATIONS_META_KEY) {
+                $written = true;
+            }
+        };
+        $interrupt = static function ($value, $id, $key) use ($wpdb, $wordset, &$written) {
+            if ($written && $id === $wordset && $key === LL_TOOLS_ENTITY_TRANSLATIONS_META_KEY) {
+                $wpdb->last_error = 'Interrupted translation verification';
+                return '';
+            }
+            return $value;
+        };
+        add_action('added_term_meta', $observe, 10, 3);
+        add_filter('get_term_metadata', $interrupt, 10, 3);
+        try {
+            $response = $this->dispatch_ll_tools_rest_request('POST', $route, $payload);
+        } finally {
+            remove_action('added_term_meta', $observe);
+            remove_filter('get_term_metadata', $interrupt);
+            $wpdb->last_error = '';
+        }
+        $this->assertTrue($written);
+        $this->assertSame(503, $response->get_status());
+        $this->assertSame(0, $response->get_data()['data']['changed_count']);
+        $this->assertGreaterThan($epoch, ll_tools_get_wordset_cache_epoch());
+        $retry = $this->dispatch_ll_tools_rest_request('POST', $route, $payload);
+        $this->assertSame(200, $retry->get_status());
+        $this->assertSame(0, $retry->get_data()['changed_count']);
+        $this->assertSame('Beispiel', ll_tools_get_entity_translations('term', $wordset)['de_DE']['name']);
+    }
+
     public function test_create_wordset_route_can_clone_template_and_assign_manager(): void
     {
         $admin_id = self::factory()->user->create(['role' => 'administrator']);
@@ -1163,6 +1246,30 @@ final class AutomationRestApiTest extends LL_Tools_TestCase
         $this->assertNotContains('word_english_meaning', (array) ($data['updated'][0]['changed_keys'] ?? []));
         $this->assertSame('old_value_mismatch', (string) ($data['skipped'][0]['reason'] ?? ''));
         $this->assertSame('not_in_wordset', (string) ($data['skipped'][1]['reason'] ?? ''));
+    }
+
+    public function test_word_helper_update_retries_a_locked_translation_without_reporting_success(): void
+    {
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $wordset = $this->ensure_term('wordset', 'Busy helper', 'busy-helper');
+        update_term_meta($wordset, LL_TOOLS_WORDSET_TRANSLATION_LANGUAGE_META_KEY, 'English');
+        $word = $this->create_word($wordset, [], 'Helper', 'Old');
+        $route = '/ll-tools/v1/wordsets/busy-helper/word-helper-updates';
+        $payload = ['updates' => [['word_id' => $word, 'old_helper_translation' => 'Old', 'helper_translation' => 'New']]];
+        $lease = ll_tools_mutation_job_acquire('word_translation_map', (string) $word);
+        $this->assertNotWPError($lease);
+        try {
+            $blocked = $this->dispatch_ll_tools_rest_request('POST', $route, $payload)->get_data();
+            $this->assertSame(0, $blocked['updated_count']);
+            $this->assertSame($word, $blocked['errors'][0]['word_id']);
+            $this->assertSame('Old', get_post_meta($word, 'word_translation', true));
+        } finally {
+            ll_tools_mutation_job_release($lease);
+        }
+        $retry = $this->dispatch_ll_tools_rest_request('POST', $route, $payload)->get_data();
+        $this->assertSame(1, $retry['updated_count']);
+        $this->assertSame('New', ll_tools_get_word_translation_map($word)['en']);
+        $this->assertSame('New', get_post_meta($word, 'word_translation', true));
     }
 
     public function test_word_helper_updates_route_links_dictionary_entries_by_id(): void
@@ -4658,24 +4765,32 @@ final class AutomationRestApiTest extends LL_Tools_TestCase
             $_SERVER[$key] = $value;
         }
 
-        if ($reset_current_user) {
-            global $current_user;
-            wp_set_current_user(0);
-            $current_user = null;
-            if (function_exists('ll_tools_rest_automation_clear_auth_runtime_state')) {
-                ll_tools_rest_automation_clear_auth_runtime_state();
-            }
-        }
-
         $request = new WP_REST_Request($method, $route);
         foreach ($params as $key => $value) {
             $request->set_param($key, $value);
         }
 
-        $response = rest_get_server()->dispatch($request);
-        $this->assertNotWPError($response);
+        $wp = $GLOBALS['wp'];
+        $query_vars = $wp->query_vars;
+        $wp->query_vars['rest_route'] = $route;
+        try {
+            $server = rest_get_server();
+            if ($reset_current_user) {
+                wp_set_current_user(0);
+                $GLOBALS['current_user'] = null;
+                $authentication = $server->check_authentication();
+                if (is_wp_error($authentication)) {
+                    return rest_convert_error_to_response($authentication);
+                }
+            }
 
-        return rest_ensure_response($response);
+            $response = $server->dispatch($request);
+            $this->assertNotWPError($response);
+
+            return rest_ensure_response($response);
+        } finally {
+            $wp->query_vars = $query_vars;
+        }
     }
 
     /**

@@ -73,11 +73,12 @@ final class FlashcardWidgetFlowTest extends LL_Tools_TestCase
             $this->assertStringContainsString('playOptionAudio', $localized_messages);
             $this->assertStringContainsString('pauseAudio', $localized_messages);
             $this->assertStringContainsString('starWord', $localized_messages);
-            $this->assertStringContainsString('practiceSwitchLabel', $localized_messages);
+            $this->assertStringContainsString('practiceModeText', $localized_messages);
             $this->assertStringContainsString('learningModeText', $localized_messages);
             $this->assertStringContainsString('practiceModeShort', $localized_messages);
 
-            $this->assertStringContainsString('selfCheckSwitchLabel', $localized_messages);
+            $this->assertStringContainsString('selfCheckModeText', $localized_messages);
+            $this->assertStringNotContainsString('SwitchLabel', $localized_messages);
 
             $scripts = wp_scripts();
             foreach (['ll-tools-flashcard-loader', 'll-tools-flashcard-options', 'll-flc-util'] as $handle) {
@@ -97,9 +98,46 @@ final class FlashcardWidgetFlowTest extends LL_Tools_TestCase
             $this->assertSame(1, substr_count($registered_data, 'var llToolsFlashcardsData ='));
             $this->assertSame(1, substr_count($registered_data, 'var llToolsFlashcardsMessages ='));
             $this->assertFalse($scripts->get_data('ll-flc-main', 'data'));
-            $this->assertFalse($scripts->get_data('ll-flc-mode-config', 'data'));
+            $this->assertFalse(wp_script_is('ll-flc-mode-config', 'registered'));
+            $this->assertFalse(wp_script_is('ll-flc-mode-config', 'enqueued'));
         } finally {
             remove_filter('ll_tools_quiz_min_words', $min_words_filter);
+        }
+    }
+
+    public function test_widget_localizes_answer_limits_for_child_age_ranges_and_the_site(): void
+    {
+        $parent_id = self::factory()->user->create(['role' => 'subscriber']);
+        $child_id = self::factory()->user->create(['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent_id, $child_id));
+        $age_key = ll_tools_family_age_range_meta_key();
+        $original_user_id = get_current_user_id();
+
+        try {
+            update_option('ll_max_options_override', 9);
+            wp_set_current_user($child_id);
+            foreach (['0-4' => 4, '5-9' => 6, '10+' => 9] as $age_range => $expected) {
+                update_user_meta($child_id, $age_key, $age_range);
+                $localized = ll_flashcards_enqueue_and_localize(['wordset' => ''], [], false, [], '');
+                $this->assertSame($expected, (int) $localized['maxOptionsOverride'], $age_range);
+                $this->assertSame($age_range === '10+' ? null : $expected, $localized['profileOptionLimit']);
+            }
+
+            update_option('ll_max_options_override', 3);
+            foreach (['0-4', '5-9'] as $age_range) {
+                update_user_meta($child_id, $age_key, $age_range);
+                $localized = ll_flashcards_enqueue_and_localize(['wordset' => ''], [], false, [], '');
+                $this->assertSame(3, (int) $localized['maxOptionsOverride'], $age_range);
+                $this->assertSame(3, $localized['profileOptionLimit']);
+            }
+
+            update_option('ll_max_options_override', 9);
+            wp_set_current_user($parent_id);
+            $localized = ll_flashcards_enqueue_and_localize(['wordset' => ''], [], false, [], '');
+            $this->assertSame(9, (int) $localized['maxOptionsOverride']);
+            $this->assertNull($localized['profileOptionLimit']);
+        } finally {
+            wp_set_current_user($original_user_id);
         }
     }
 

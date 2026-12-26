@@ -53,6 +53,7 @@
     let soundGateWatchedListeners = [];
     let soundGateResumeAudio = null;
     let soundGateOverlayTransition = 0;
+    let categoryDisplaySuppressedForQuestion = false;
 
     function getMessages() {
         return (root && root.llToolsFlashcardsMessages && typeof root.llToolsFlashcardsMessages === 'object')
@@ -153,7 +154,8 @@
 
         $overlay = $('<div>', {
             id: 'll-tools-autoplay-overlay',
-            class: 'll-tools-autoplay-overlay ll-tools-sound-gate-overlay',
+            class: 'll-tools-autoplay-overlay ll-tools-sound-gate-overlay'
+                + (Util?.isPreReader?.() ? ' ll-tools-sound-gate-overlay--pre-reader' : ''),
             role: 'presentation'
         });
 
@@ -200,10 +202,6 @@
             event.preventDefault();
             event.stopPropagation();
 
-            if (audioApi && typeof audioApi.clearAutoplayBlock === 'function') {
-                audioApi.clearAutoplayBlock();
-            }
-
             if (!audio) {
                 return;
             }
@@ -220,19 +218,18 @@
                 }
             } catch (_) { /* no-op */ }
 
+            const transition = soundGateOverlayTransition;
             const playRequest = (audioApi && typeof audioApi.playAudio === 'function')
-                ? audioApi.playAudio(audio)
+                ? audioApi.playAudio(audio, { immediate: true })
                 : audio.play();
 
             Promise.resolve(playRequest)
                 .then(function () {
-                    if (!isSoundGateAudioMuted(audio)) {
+                    if (transition === soundGateOverlayTransition && !isSoundGateAudioMuted(audio)) {
                         Dom.hideAutoplayBlockedOverlay();
                     }
                 })
-                .catch(function () {
-                    setSoundGateState(true);
-                });
+                .catch(function () { /* Leave the current gate available for another tap. */ });
         };
 
         $overlay.on('pointerdown.llAutoOverlay keydown.llAutoOverlay', haltPropagation);
@@ -260,6 +257,9 @@
             // that animation's removal callback before fadeIn(), leaving the
             // gate active and the answers inert while its overlay is detached.
             $overlay.stop(true, false).fadeIn(180);
+            if ((root.llToolsFlashcardsData || {}).isEmbed) {
+                waitForNextPaint().then(notifyEmbedPresentation);
+            }
             return;
         }
 
@@ -372,15 +372,27 @@
         return !!($popup.length && $popup.is(':visible'));
     }
 
-    function shouldHideCategoryDisplay() {
-        const flashData = (root.llToolsFlashcardsData && typeof root.llToolsFlashcardsData === 'object')
-            ? root.llToolsFlashcardsData
-            : {};
+    function applyCategoryDisplayVisibility($label, flashData) {
         const override = String(flashData.categoryDisplayOverride || flashData.category_display_override || '').trim();
-        if (override) {
+        const hiddenBySettings = !override && (flashData.hideCategoryDisplay || flashData.hide_category_display);
+        const isPractice = !(State.isLearningMode || State.isListeningMode || State.isGenderMode || State.isSelfCheckMode);
+        const placeholderAttr = 'data-ll-category-placeholder';
+
+        if (categoryDisplaySuppressedForQuestion && isPractice && !hiddenBySettings) {
+            // Preserve the previous heading's wrapping while the next question loads.
+            const placeholder = $label.text().trim() || $label.attr(placeholderAttr) || '\u00a0';
+            $label.attr(placeholderAttr, placeholder).text('').show();
             return false;
         }
-        return !!(flashData.hideCategoryDisplay || flashData.hide_category_display);
+
+        $label.removeAttr(placeholderAttr);
+        if (categoryDisplaySuppressedForQuestion || hiddenBySettings) {
+            $label.text('').hide();
+            return false;
+        }
+
+        $label.show();
+        return true;
     }
 
     function applyLoadingVisibility(visible, options) {
@@ -436,7 +448,7 @@
             return;
         }
 
-        $popup.removeClass('ll-round-loading-active ll-round-loading-instant').removeAttr('aria-busy');
+        $popup.removeClass('ll-round-media-pending ll-round-loading-active ll-round-loading-instant').removeAttr('aria-busy');
         $content.removeClass('ll-round-loading');
         $status.prop('hidden', true);
         $el.hide();
@@ -450,6 +462,27 @@
             }
             setTimeout(resolve, 16);
         });
+    }
+
+    function getEmbedPresentationState() {
+        if (!(root.llToolsFlashcardsData || {}).isEmbed || !State.widgetActive) return '';
+        const $popup = $('#ll-tools-flashcard-quiz-popup');
+        if (!$popup.is(':visible') || loadingRequested || loadingVisible) return '';
+        if ($popup.hasClass('ll-tools-error-state')) return 'error';
+        // A real blocked-audio control is itself usable first content. Do not
+        // reveal the generic startup overlay until it has audio to resume.
+        if (State.soundGateActive && getSoundGateAudioForResume() && $('#ll-tools-autoplay-overlay .ll-tools-autoplay-button').is(':visible')) return 'ready';
+        const state = typeof State.getState === 'function' ? State.getState() : State.currentFlowState;
+        if (state === 'showing_results') return $('#quiz-results').is(':visible') ? 'ready' : '';
+        if (state !== 'showing_question' && state !== 'introducing_words') return '';
+        const $cards = $('#ll-tools-flashcard');
+        return $cards.is(':visible') && $cards.children().length ? 'ready' : '';
+    }
+
+    function notifyEmbedPresentation() {
+        if (getEmbedPresentationState()) {
+            $(document).trigger('lltools:flashcard-content-presented');
+        }
     }
 
     function hideLoadingInternal(options) {
@@ -467,7 +500,12 @@
             const settle = function () {
                 if (settled) return;
                 settled = true;
-                waitForNextPaint().then(resolve);
+                waitForNextPaint().then(function () {
+                    // Init can finish before the first cards/media render. Embeds
+                    // become presentable only after the shared loader has released.
+                    notifyEmbedPresentation();
+                    resolve();
+                });
             };
 
             const finishHide = function () {
@@ -537,7 +575,7 @@
         if (!State) {
             return false;
         }
-        if (State.isListeningMode) {
+        if (State.isListeningMode || State.isSelfCheckMode) {
             return true;
         }
         const promptType = State.currentPromptType || '';
@@ -640,15 +678,14 @@
 
         if (enabled) {
             $('#ll-tools-flashcard, #ll-tools-flashcard-content').removeClass('audio-line-layout audio-line-mode');
-        }
-
-        if (enabled) {
-            $('#ll-tools-category-stack, #ll-tools-category-display').hide();
+            $('#ll-tools-category-stack').show();
             $('#ll-tools-repeat-flashcard').hide();
+            updateStackForRepeat(false);
         }
     }
 
     const Dom = {
+        getEmbedPresentationState: getEmbedPresentationState,
         setRepeatButton: setRepeatButtonInternal,
         disableRepeatButton: disableRepeatButton,
         enableRepeatButton: enableRepeatButton,
@@ -694,28 +731,19 @@
                 $('#ll-tools-learning-progress').hide();
             }
             const selfCheckActive = !!(State && State.isSelfCheckMode);
+            $('#ll-tools-category-stack').show();
+            applyCategoryDisplayVisibility($('#ll-tools-category-display'), root.llToolsFlashcardsData || {});
             if (!selfCheckActive) {
-                $('#ll-tools-category-stack').show();
-                if (shouldHideCategoryDisplay()) {
-                    $('#ll-tools-category-display').hide().text('');
-                } else {
-                    $('#ll-tools-category-display').show();
-                }
                 Dom.setRepeatButton('play');
             }
             setSelfCheckLayout(selfCheckActive);
         },
-        updateCategoryNameDisplay(name) {
+        updateCategoryNameDisplay(name, options) {
+            categoryDisplaySuppressedForQuestion = !!(options && (options.hasMixedCategoryOptions || options.pendingQuestion));
             const $el = $('#ll-tools-category-display');
             if (!$el.length) return;
-            if (shouldHideCategoryDisplay()) {
-                $el.text('').hide();
-                return;
-            }
-            $el.show();
-            const flashData = (root.llToolsFlashcardsData && typeof root.llToolsFlashcardsData === 'object')
-                ? root.llToolsFlashcardsData
-                : {};
+            const flashData = root.llToolsFlashcardsData || {};
+            if (!applyCategoryDisplayVisibility($el, flashData)) return;
             const override = String(flashData.categoryDisplayOverride || flashData.category_display_override || '').trim();
             const concreteName = String(name || '').trim();
             const displayName = concreteName
@@ -732,6 +760,7 @@
             if (viz && typeof viz.reset === 'function') viz.reset();
 
             loadingRequested = true;
+            $('#ll-tools-flashcard-quiz-popup').addClass('ll-round-media-pending');
             clearLoadingHideTimer();
 
             if (loadingVisible) {
@@ -774,26 +803,34 @@
         hideLoadingImmediately() {
             return hideLoadingInternal({ forceImmediate: true });
         },
-        updateLearningProgress(introducedCount, totalCount, wordCorrectCounts, wordIntroductionProgress) {
+        updateLearningProgress(introducedCount, totalCount, wordCorrectCounts, wordIntroductionProgress, completedBefore = 0) {
             const $progress = $('#ll-tools-learning-progress');
             if (!$progress.length) return;
 
-            // Calculate granular completion based on total correct answers (capped at 3 per word)
-            const totalCorrectAnswers = Object.values(wordCorrectCounts).reduce((sum, count) => sum + Math.min(count, 3), 0);
-            const maxPossibleAnswers = totalCount * 3;
-            const completedPercentage = maxPossibleAnswers > 0 ? Math.round((totalCorrectAnswers / maxPossibleAnswers) * 100) : 0;
+            const required = State.MIN_CORRECT_COUNT || 3;
+            const totalCorrectAnswers = Object.values(wordCorrectCounts).reduce((sum, count) => sum + Math.min(count, required), completedBefore * required);
+            const maxPossibleAnswers = totalCount * required;
+            const completedPercentage = maxPossibleAnswers > 0 ? Math.min(100, (totalCorrectAnswers / maxPossibleAnswers) * 100) : 0;
 
-            // Calculate granular introduction progress (3 repetitions per word)
-            const totalIntroductionRepetitions = Object.values(wordIntroductionProgress || {}).reduce((sum, count) => sum + Math.min(count, 3), 0);
-            const maxPossibleIntroductions = totalCount * 3;
-            const introducedPercentage = maxPossibleIntroductions > 0 ? Math.round((totalIntroductionRepetitions / maxPossibleIntroductions) * 100) : 0;
+            const repetitions = State.AUDIO_REPETITIONS || 3;
+            const totalIntroductionRepetitions = Object.values(wordIntroductionProgress || {}).reduce((sum, count) => sum + Math.min(count, repetitions), completedBefore * repetitions);
+            const maxPossibleIntroductions = totalCount * repetitions;
+            const introducedPercentage = maxPossibleIntroductions > 0 ? (totalIntroductionRepetitions / maxPossibleIntroductions) * 100 : 0;
 
-            $progress.html(`
-                <div class="learning-progress-bar">
-                    <div class="learning-progress-fill introduced-fill" style="width: ${introducedPercentage}%"></div>
-                    <div class="learning-progress-fill completed-fill" style="width: ${completedPercentage}%"></div>
-                </div>
-            `).show();
+            if (!$progress.find('.completed-fill').length) {
+                $progress.html(`
+                    <div class="learning-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+                        <div class="learning-progress-fill introduced-fill"></div>
+                        <div class="learning-progress-fill completed-fill"></div>
+                    </div>
+                `);
+            }
+            $progress.find('.learning-progress-bar')
+                .attr('aria-label', getMessages().learningModeShort || 'Learning')
+                .attr('aria-valuenow', String(completedPercentage));
+            $progress.find('.introduced-fill').css('width', introducedPercentage + '%');
+            $progress.find('.completed-fill').css('width', completedPercentage + '%');
+            $progress.show();
         },
         updateSimpleProgress(currentCount, totalCount, options) {
             const $progress = $('#ll-tools-learning-progress');
@@ -828,10 +865,14 @@
                 $fill = $bar.find('.learning-progress-fill.simple-fill');
             }
 
+            const progressText = String(getMessages().progressCount || '%1$d / %2$d')
+                .replaceAll('%1$d', String(clampedCurrent))
+                .replaceAll('%2$d', String(total));
             $bar
-                .attr('aria-valuemax', String(total || 0))
+                .attr('aria-label', opts.ariaLabel || getMessages().progressLabel || 'Progress')
+                .attr('aria-valuemax', String(total || 1))
                 .attr('aria-valuenow', String(clampedCurrent))
-                .attr('aria-valuetext', total > 0 ? (String(clampedCurrent) + ' of ' + String(total)) : '0');
+                .attr('aria-valuetext', total > 0 ? progressText : '0');
 
             $fill.css('width', widthValue);
             $progress.show();
@@ -866,4 +907,7 @@
 
     root.LLFlashcards = root.LLFlashcards || {};
     root.LLFlashcards.Dom = Dom;
+    if (typeof document !== 'undefined' && typeof document.dispatchEvent === 'function' && typeof Event === 'function') {
+        document.dispatchEvent(new Event('lltools:flashcard-dom-ready'));
+    }
 })(window, jQuery);

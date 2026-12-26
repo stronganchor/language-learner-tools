@@ -51,6 +51,7 @@ final class WordsetGrammarRewriteJobTest extends LL_Tools_TestCase
         $queued_state = ll_tools_wordset_get_grammar_rewrite_state($wordset_id);
         $this->assertSame('queued', (string) ($queued_state['status'] ?? ''));
         $this->assertCount(1, (array) ($queued_state['tasks'] ?? []));
+        $this->assertNotFalse(wp_next_scheduled(LL_TOOLS_WORDSET_GRAMMAR_REWRITE_HOOK));
         $this->assertSame([], $candidate_queries);
         foreach ($word_ids as $word_id) {
             $this->assertSame('Old label', (string) get_post_meta($word_id, 'll_grammatical_gender', true));
@@ -62,7 +63,9 @@ final class WordsetGrammarRewriteJobTest extends LL_Tools_TestCase
         add_filter('ll_tools_wordset_grammar_rewrite_batch_size', $batch_filter);
         add_filter('query', $query_filter);
         try {
-            $first = ll_tools_wordset_run_grammar_rewrite_batch();
+            // Exercise the registered cron entry point, not only direct helper calls.
+            do_action(LL_TOOLS_WORDSET_GRAMMAR_REWRITE_HOOK);
+            $first = ll_tools_wordset_get_grammar_rewrite_state($wordset_id);
             $second = ll_tools_wordset_run_grammar_rewrite_batch();
             $third = ll_tools_wordset_run_grammar_rewrite_batch();
         } finally {

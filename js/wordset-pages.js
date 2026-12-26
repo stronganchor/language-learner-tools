@@ -12,6 +12,11 @@
     const ajaxUrl = String(cfg.ajaxUrl || '');
     const nonce = String(cfg.nonce || '');
     const isLoggedIn = !!cfg.isLoggedIn;
+    // Earned progress stars are independent of bookmarking individual words.
+    const useProgressStars = cfg.youngChildHome || cfg.middleChildProfile;
+    const allowStars = cfg.allowStars !== false && !cfg.youngChildHome;
+    const allowDueReview = cfg.allowDueReview !== false && !cfg.youngChildHome;
+    const allowAdvancedQuizzes = cfg.allowAdvancedQuizzes !== false && !cfg.youngChildHome;
     const wordsetId = parseInt(cfg.wordsetId, 10) || 0;
     const wordsetSlug = String(cfg.wordsetSlug || '');
     const initialMainCategorySort = String(cfg.initialMainCategorySort || '');
@@ -55,6 +60,8 @@
         250,
         Math.min(120000, parseInt(cfg.progressAnalyticsRequestTimeoutMs, 10) || 30000)
     );
+    const PROGRESS_ANALYTICS_IDLE_REFRESH_MS = 60 * 60 * 1000;
+    const PROGRESS_ANALYTICS_RETURN_REFRESH_MS = 60 * 1000;
     const LARGE_PROGRESS_SELECTION_WORD_COUNT = 1000;
     const PROGRESS_WORD_AUTOLOAD_VIEWPORT_OFFSET_PX = 360;
     const RESULTS_FOLLOWUP_PREFETCH_PROGRESS_RATIO = 0.8;
@@ -72,6 +79,7 @@
     let wordsByCategory = {};
     let candidateScopedWordsByCategory = {};
     let categories = normalizeCategories(cfg.categories || []);
+    const cardSelfCheckSupport = new Map();
     let categoryOrderLookup = {};
     rebuildCategoryOrderLookup();
     let goals = normalizeGoals(cfg.goals || {});
@@ -88,9 +96,8 @@
     let progressAnalyticsFailed = false;
     let cardProgressInitialLoading = (view === 'main' && summaryMetricsLoading);
     let selectedCategoryIds = [];
-    let selectionPriorityOnly = false;
-    let selectionStarredOnly = false;
-    let selectionHardOnly = false;
+    let selectionFilter = '';
+    let curriculum = null;
     let mainCategorySearchQuery = '';
     let mainCategorySearchRenderTimer = null;
     let mainCategorySearchLoadingTimer = null;
@@ -98,6 +105,8 @@
     let mainCategorySearchRequest = null;
     let mainCategorySearchRequestToken = 0;
     let mainCategorySearchPendingQuery = '';
+    let mainCategorySearchRefreshingCredentials = false;
+    let mainCategorySearchCredentialReplayQuery = '';
     let mainCategorySearchRetryTimer = null;
     let mainCategorySearchRetryQuery = '';
     let mainCategorySearchPausedForFlashcardLaunch = false;
@@ -119,13 +128,23 @@
     let stateSaveQueued = false;
     let stateSaveRequestToken = 0;
     let stateSaveLatestToken = 0;
+    let stateSaveDraftRevision = 0;
+    let stateSaveDirty = false;
+    let stateSaveStatusTimer = null;
     let goalsSaveRequestToken = 0;
+    const studyMutationQueue = [];
+    let studyMutationRunning = false;
     let analyticsTimer = null;
     let analyticsTimerOptions = null;
     let analyticsRequestToken = 0;
+    let progressPreparationDeadline = 0;
+    let progressPreparationResumeAfter = 0;
     let analyticsInFlightRequest = null;
     let analyticsInFlightOptions = null;
     let queuedAnalyticsRefreshOptions = null;
+    let progressAnalyticsFreshnessTimer = null;
+    let progressAnalyticsLastSuccessfulRequestAt = null;
+    let progressAnalyticsLastFreshnessAttemptAt = null;
     let analyticsTab = 'categories';
     const progressTabStorageKey = 'llToolsWordsetProgressTab:' + String(wordsetId || 0);
     let analyticsWordSearchQuery = '';
@@ -148,6 +167,9 @@
     let progressSelectedAllWordFilterKey = '';
     let progressSelectedAllWordCount = 0;
     let progressSelectedAllWordCountIsExact = false;
+    let progressSelectedAllWordCountPending = false;
+    let progressPendingSelectionFilterKey = null;
+    const ALL_PROGRESS_WORDS_FILTER_KEY = '__all_words__';
     let progressSelectionLaunchBusy = false;
     let progressSelectionLaunchMode = '';
     let progressSelectionLaunchStage = '';
@@ -159,6 +181,7 @@
     let progressSelectionLaunchDismissClickHandler = null;
     let progressSelectionLaunchDismissKeyHandler = null;
     let flashcardLaunchRequest = null;
+    let pendingFlashcardAssetUi = null;
     let flashcardLaunchToken = 0;
     let flashcardLaunchOwner = '';
     let analyticsWordRenderTimer = null;
@@ -167,11 +190,13 @@
     let progressWordChunkTask = null;
     let progressWordPagination = null;
     let progressWordPageLoading = false;
+    let progressWordPageFailed = false;
     let progressWordPageRequestToken = 0;
     let progressWordRequestFilterKey = '';
     let progressWordPendingFilterKey = null;
     let progressWordIdsSnapshotSignature = '';
     let progressWordIdsSnapshotGeneration = 0;
+    let progressWordIdsSnapshotRequestedAt = null;
     let progressWordAutoLoadTimer = 0;
     let analyticsCategoryRenderTimer = null;
     let analyticsCategoryLoadingTimer = null;
@@ -180,6 +205,7 @@
     let pendingProgressAnalyticsRefreshAfterClose = false;
     let pendingProgressAnalyticsRefreshOptions = null;
     let chunkSession = null;
+    let curriculumFilterSession = null;
     let lastFlashcardLaunch = null;
     let resultsFollowupPrefetchState = null;
     let resultsFollowupRefreshToken = 0;
@@ -282,8 +308,15 @@
         return 'isolation';
     }
 
+    function progressWordTitle(row) {
+        const title = String(row?.title || '').trim();
+        const translation = String(row?.translation || '').trim();
+        return translation && translation !== title && window.LLZazaki?.isTargetWordset(wordsetId)
+            ? window.LLZazaki.display(title) : title;
+    }
+
     function buildProgressWordAudioLabel(row) {
-        const wordLabel = String(row && (row.title || row.translation) || '').trim();
+        const wordLabel = progressWordTitle(row) || String(row?.translation || '').trim();
         const playAudioFor = String(i18n.analyticsPlayAudioFor || '').trim();
         const playAudio = String(i18n.analyticsPlayAudio || '').trim();
         if (wordLabel) {
@@ -605,8 +638,8 @@
     const lazyContentCardShells = normalizeLazyCardShells(lazyCardsCfg.contentShells).filter(function (shell) {
         return shell && String(shell.type || '').toLowerCase() === 'content';
     });
-    const categorySearchNonce = String(categorySearchCfg.nonce || '');
-    const categorySearchToken = String(categorySearchCfg.token || '');
+    let categorySearchNonce = String(categorySearchCfg.nonce || '');
+    let categorySearchToken = String(categorySearchCfg.token || '');
     const categorySearchWordsetId = Math.max(0, parseInt(categorySearchCfg.wordsetId, 10) || wordsetId || 0);
     const categorySearchMinQueryLength = Math.max(1, parseInt(categorySearchCfg.minQueryLength, 10) || 1);
     const categorySearchMaxRetries = Math.max(1, Math.min(120, parseInt(categorySearchCfg.maxRetries, 10) || 120));
@@ -694,10 +727,18 @@
 
     function warmupFlashcardVisualizerContext() {
         try {
-            const ll = window.LLFlashcards || {};
+            const ll = window.LLFlashcards || (window.LLFlashcards = {});
             const viz = ll.AudioVisualizer;
-            if (!viz || typeof viz.warmup !== 'function') { return; }
-            const p = viz.warmup();
+            let p;
+            if (viz && typeof viz.warmup === 'function') {
+                p = viz.warmup();
+            } else if (document.querySelector('template[data-ll-quiz-assets]')) {
+                // Mobile browsers need the listening context resumed in the original gesture.
+                const Context = window.AudioContext || window.webkitAudioContext;
+                if (!Context) return;
+                const ctx = ll.pendingVisualizerContext || (ll.pendingVisualizerContext = new Context());
+                if (ctx.state !== 'running') p = ctx.resume();
+            }
             if (p && typeof p.catch === 'function') {
                 p.catch(function () { return false; });
             }
@@ -747,6 +788,8 @@
     const $recorderQueueSummarySentinel = $recorderQueueSummaryRoot.find('[data-ll-recorder-queue-summary-sentinel]').first();
     const $selectionBar = $root.find('[data-ll-wordset-selection-bar]');
     const $selectionText = $root.find('[data-ll-wordset-selection-text]');
+    const $selectionNewToggle = $selectionBar.find('[data-ll-wordset-selection-new-only]');
+    const $selectionNewWrap = $selectionNewToggle.closest('.ll-wordset-selection-bar__priority-toggle');
     const $selectionPriorityToggle = $root.find('[data-ll-wordset-selection-priority-only]');
     const $selectionPriorityIcon = $root.find('[data-ll-wordset-selection-priority-icon]');
     const $selectionPriorityLabel = $root.find('[data-ll-wordset-selection-priority-label]');
@@ -764,6 +807,7 @@
     const $miniNew = $root.find('[data-ll-progress-mini-new]');
     const $miniStarred = $root.find('[data-ll-progress-mini-starred]');
     const $miniHard = $root.find('[data-ll-progress-mini-hard]');
+    const $miniDue = $root.find('[data-ll-progress-mini-due]');
     const $progressMiniChip = $root.find('[data-ll-wordset-progress-mini-root]').first();
     const $hiddenCount = $root.find('[data-ll-wordset-hidden-count]');
     const $hiddenLink = $root.find('[data-ll-wordset-hidden-link]');
@@ -788,7 +832,7 @@
     const $progressWordSearchInput = $root.find('[data-ll-wordset-progress-search]');
     const $progressWordSearchLoading = $root.find('[data-ll-wordset-progress-search-loading]');
     const $progressClearFiltersButton = $root.find('[data-ll-wordset-progress-clear-filters]');
-    const $progressSelectAllButton = $root.find('[data-ll-wordset-progress-select-all]');
+    const $progressSelectionSelect = $root.find('[data-ll-wordset-progress-select-all]');
     const $progressCategorySearchInput = $root.find('[data-ll-wordset-progress-category-search]');
     const $progressCategorySearchLoading = $root.find('[data-ll-wordset-progress-category-search-loading]');
     const $progressWordColumnFilterOptions = $root.find('[data-ll-wordset-progress-column-filter-options]');
@@ -1330,7 +1374,7 @@
 
     function shouldUseInlineSortedMainCategoryPlaceholders() {
         const currentSort = normalizeMainCategorySort(mainCategorySort);
-        if (currentSort === 'default' || isMainCategorySearchActive() || !hasPendingLazyCards()) {
+        if (currentSort === 'default' || isMainCategorySearchActive() || (curriculum && curriculum.isScoped()) || !hasPendingLazyCards()) {
             return false;
         }
         if (mainCategorySortRequiresMetrics(currentSort) && !mainCategoryMetricsReady) {
@@ -1347,8 +1391,8 @@
         if (inline && !categoryId) {
             return '';
         }
-        const catName = String(cat.name || cat.translation || '').trim();
-        const previewAspectRatio = String(cat.preview_aspect_ratio || '').trim();
+        const catName = categoryDisplayLabel(cat);
+        const previewAspectRatio = wordsetCategoryPreviewAspect(cat);
         const previewStyle = previewAspectRatio
             ? ' style="--ll-wordset-preview-aspect: ' + escapeHtml(previewAspectRatio) + ';"'
             : '';
@@ -1377,9 +1421,7 @@
             + '  <div class="ll-wordset-card__preview ll-wordset-card__preview--lazy-placeholder ' + previewClass + '"' + previewStyle + ' aria-hidden="true">'
             + buildWordsetCategoryPreviewLoadingSlotsMarkup(cat, getWordsetCategoryPreviewSlotCount(cat))
             + '  </div>'
-            + '  <div class="ll-wordset-card__progress" aria-hidden="true">'
-            + '    <span class="ll-wordset-card__progress-track ll-wordset-card__progress-track--lazy-skeleton"></span>'
-            + '  </div>'
+            + buildWordsetCardProgressPlaceholderMarkup()
             + '  <div class="ll-wordset-card__quiz-actions" aria-hidden="true">'
             + buildWordsetCategoryLoadingQuizActionsMarkup(cat)
             + '  </div>'
@@ -1541,7 +1583,8 @@
         }
 
         const currentSort = normalizeMainCategorySort(mainCategorySort);
-        const waitingForMetrics = mainCategorySortRequiresMetrics(currentSort) && isLoggedIn && !mainCategoryMetricsReady;
+        const waitingForMetrics = mainCategorySortRequiresMetrics(currentSort) && isLoggedIn
+            && !mainCategoryMetricsReady && summaryMetricsLoading;
         const busy = waitingForMetrics || mainCategorySortLoading;
         $mainCategorySortRoot
             .toggleClass('is-open', mainCategorySortMenuOpen)
@@ -1576,7 +1619,7 @@
 
     function refreshMainCategoryOrdering(options) {
         const opts = (options && typeof options === 'object') ? options : {};
-        const shouldEnsureAllLoaded = !!opts.ensureAllLoaded && hasPendingLazyCards();
+        const shouldEnsureAllLoaded = !!opts.ensureAllLoaded && hasPendingLazyCards() && !(curriculum && curriculum.isScoped());
         const renderOrdering = function () {
             sortMainCategoriesInMemory();
             renderMainCategorySearch();
@@ -1628,6 +1671,10 @@
             writeMainCategorySortPreference(mainCategorySort);
         }
 
+        // A previous request may have timed out before the first metrics arrived.
+        if (isLoggedIn && mainCategorySortRequiresMetrics(nextSort) && !mainCategoryMetricsReady && !summaryMetricsLoading) {
+            refreshSummaryCounts({animate: false, syncAllCategoryProgressImmediately: true});
+        }
         syncMainCategorySortUi();
         if (opts.closeMenu !== false) {
             closeMainCategorySortMenu();
@@ -1696,6 +1743,14 @@
         });
 
         mainCategoryMetricsReady = !!isLoggedIn;
+        $root.find('[data-ll-level-preview-category]').each(function () {
+            const cat = getCategoryById(Number(this.dataset.llLevelPreviewCategory));
+            if (!cat) return;
+            const values = buildWordsetCardProgressPercentsFromAnalyticsRow(Object.assign({word_count:cat.count}, cat));
+            const $card = $(this);
+            setWordsetCardProgressPercents($card, values, {animate:false});
+            setWordsetCardProgressResolvedState($card, true);
+        });
         syncMainCategorySortUi();
 
         return changed || !wasReady;
@@ -1740,6 +1795,7 @@
                 mode: String((cat && cat.mode) || 'image'),
                 prompt_type: String((cat && cat.prompt_type) || 'audio'),
                 option_type: String((cat && cat.option_type) || 'image'),
+                question_limit: Math.max(0, parseInt(cat && cat.question_limit, 10) || 0),
                 learning_prompt_type: String((cat && cat.learning_prompt_type) || ''),
                 learning_option_type: String((cat && cat.learning_option_type) || ''),
                 learning_supported: cat && Object.prototype.hasOwnProperty.call(cat, 'learning_supported')
@@ -1748,6 +1804,7 @@
                 self_check_supported: cat && Object.prototype.hasOwnProperty.call(cat, 'self_check_supported')
                     ? normalizeBooleanFlag(cat.self_check_supported)
                     : true,
+                listening_supported: normalizeBooleanFlag(cat && cat.listening_supported),
                 sign_language_mode: normalizeBooleanFlag(cat && cat.sign_language_mode),
                 gender_supported: normalizeBooleanFlag(cat && cat.gender_supported),
                 is_public: cat && Object.prototype.hasOwnProperty.call(cat, 'is_public')
@@ -1871,6 +1928,7 @@
 
     function normalizePriorityFocus(value) {
         const key = String(value || '').trim().toLowerCase();
+        if (key === 'starred' && !allowStars) { return ''; }
         if (key === 'new' || key === 'studied' || key === 'learned' || key === 'starred' || key === 'hard') {
             return key;
         }
@@ -2105,6 +2163,9 @@
                 incorrect: Math.max(0, parseInt(row.incorrect, 10) || 0),
                 lapse_count: Math.max(0, parseInt(row.lapse_count, 10) || 0),
                 last_seen_at: String(row.last_seen_at || ''),
+                last_reviewed_at: String(row.last_reviewed_at || row.last_seen_at || ''),
+                review_in_context: !!row.review_in_context,
+                review_due: typeof row.review_due === 'boolean' ? row.review_due : null,
                 is_starred: !!row.is_starred,
                 prompt_blocked: !!row.prompt_blocked,
                 normalized_grammatical_gender: String(row.normalized_grammatical_gender || ''),
@@ -2156,7 +2217,8 @@
                 studied_words: Math.max(0, parseInt(summaryRaw.studied_words, 10) || 0),
                 new_words: Math.max(0, parseInt(summaryRaw.new_words, 10) || 0),
                 hard_words: Math.max(0, parseInt(summaryRaw.hard_words, 10) || 0),
-                starred_words: Math.max(0, parseInt(summaryRaw.starred_words, 10) || 0)
+                starred_words: Math.max(0, parseInt(summaryRaw.starred_words, 10) || 0),
+                older_words: Math.max(0, parseInt(summaryRaw.older_words, 10) || 0)
             },
             daily_activity: {
                 days: dailyDays,
@@ -2169,7 +2231,7 @@
             words: words,
             wordIds: uniqueIntList(src.word_ids || src.wordIds || []),
             wordFilterCounts: normalizeProgressWordFilterCounts(wordFilterCountsRaw),
-            wordsOmitted: !!src.words_omitted,
+            wordsOmitted: normalizeBooleanFlag(src.words_omitted),
             wordsPagination: normalizeProgressWordPagination(wordsPaginationRaw, words.length)
         };
     }
@@ -2411,12 +2473,13 @@
         return !!(key && Array.isArray(candidateScopedWordsByCategory[key]));
     }
 
-    function setCandidateScopedWords(categoryId, candidateWordIds, rows) {
+    function setCandidateScopedWords(categoryId, candidateWordIds, rows, includesOptionPool = true) {
         const key = candidateScopedWordsKey(categoryId, candidateWordIds);
         if (!key) {
             return;
         }
         candidateScopedWordsByCategory[key] = Array.isArray(rows) ? rows.slice() : [];
+        candidateScopedWordsByCategory[key].includesOptionPool = includesOptionPool;
     }
 
     function chunkIntList(values, chunkSize) {
@@ -2705,6 +2768,7 @@
     }
 
     function hasGenderProgressTableData() {
+        if (!allowAdvancedQuizzes) { return false; }
         const genderProgress = (analytics.gender_progress && typeof analytics.gender_progress === 'object')
             ? analytics.gender_progress
             : {};
@@ -3225,6 +3289,9 @@
         if (key === 'hard') {
             return '<span class="' + escapeHtml(cls) + '" aria-hidden="true">' + progressHardIconSvgMarkup() + '</span>';
         }
+        if (key === 'older') {
+            return '<span class="' + escapeHtml(cls) + '" aria-hidden="true"><svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><circle cx="32" cy="32" r="24" fill="none" stroke="currentColor" stroke-width="5"></circle><path d="M32 17v16l11 7" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>';
+        }
         return '';
     }
 
@@ -3278,7 +3345,8 @@
             studiedTotal: studiedTotal,
             newWords: newWords,
             starred: starred,
-            hard: hard
+            hard: hard,
+            older: Math.max(0, parseInt(summary.older_words, 10) || 0)
         };
     }
 
@@ -3305,7 +3373,7 @@
             if ((parseInt(cat.id, 10) || 0) === cid) {
                 return {
                     id: cid,
-                    label: String(cat.translation || cat.name || ''),
+                    label: categoryDisplayLabel(cat),
                     name: String(cat.name || ''),
                     url: String(cat.url || ''),
                     preview: Array.isArray(cat.preview) ? cat.preview.slice(0, 2) : []
@@ -3406,7 +3474,7 @@
 
     function analyticsWordIsDifficult(row) {
         const status = analyticsWordStatus(row);
-        if (status !== 'studied') { return false; }
+        if (status === 'new') { return false; }
         return analyticsWordDifficulty(row) >= HARD_WORD_DIFFICULTY_THRESHOLD;
     }
 
@@ -3427,7 +3495,7 @@
     }
 
     function analyticsWordLastTimestamp(row) {
-        const parsed = parseMysqlUtcDate(row && row.last_seen_at);
+        const parsed = parseMysqlUtcDate(row && (row.last_reviewed_at || row.last_seen_at));
         return parsed ? parsed.getTime() : 0;
     }
 
@@ -3556,7 +3624,8 @@
 
     function normalizeSummaryFilter(value) {
         const key = String(value || '').trim().toLowerCase();
-        if (key === 'mastered' || key === 'studied' || key === 'new' || key === 'starred' || key === 'hard') {
+        if ((key === 'starred' && !allowStars) || (key === 'older' && !allowDueReview)) { return ''; }
+        if (['mastered', 'studied', 'new', 'starred', 'hard', 'older'].indexOf(key) !== -1) {
             return key;
         }
         return '';
@@ -3572,6 +3641,7 @@
         const categoryIds = uniqueIntList(analyticsWordCategoryFilterIds || []);
         const columnFilters = {};
         ['star', 'part_of_speech', 'status', 'last', 'difficulty', 'seen', 'wrong'].forEach(function (key) {
+            if (key === 'star' && !allowStars) { return; }
             const values = normalizeFilterSelectionList(analyticsWordColumnFilters[key] || []);
             if (values.length) {
                 columnFilters[key] = values;
@@ -3604,12 +3674,11 @@
     }
 
     function progressAllFilteredSelectionIsActive() {
-        const currentKey = getCurrentProgressWordRequestFilterKey();
+        const currentKey = getCurrentProgressSelectionFilterKey();
         return !!(
             currentKey &&
             progressSelectedAllWordFilterKey &&
-            progressSelectedAllWordFilterKey === currentKey &&
-            progressSelectedAllWordCount > 0
+            progressSelectedAllWordFilterKey === currentKey
         );
     }
 
@@ -3621,6 +3690,7 @@
         progressSelectedAllWordFilterKey = '';
         progressSelectedAllWordCount = 0;
         progressSelectedAllWordCountIsExact = false;
+        progressSelectedAllWordCountPending = false;
     }
 
     function progressSelectionLaunchSpecSignature(spec) {
@@ -3649,6 +3719,22 @@
             !!value.includeHidden,
             value.requestCategoryIds || []
         );
+    }
+
+    function progressWordFilterDependsOnTime(filterPayload) {
+        const filter = (filterPayload && typeof filterPayload === 'object') ? filterPayload : {};
+        if (normalizeSummaryFilter(filter.summary) === 'older') { return true; }
+        const lastFilters = filter.column_filters && filter.column_filters.last;
+        return normalizeFilterSelectionList(lastFilters || []).some(function (value) {
+            return ['24h', '7d', '30d', 'older'].indexOf(value) !== -1;
+        });
+    }
+
+    function progressWordIdsSnapshotIsFresh(filterPayload) {
+        if (!progressWordFilterDependsOnTime(filterPayload)) { return true; }
+        if (progressWordIdsSnapshotRequestedAt === null) { return false; }
+        const age = Date.now() - progressWordIdsSnapshotRequestedAt;
+        return age >= 0 && age < PROGRESS_ANALYTICS_RETURN_REFRESH_MS;
     }
 
     function progressSelectionLaunchSpecIsCurrent(spec) {
@@ -3736,6 +3822,7 @@
     function invalidateProgressWordIdsSnapshot() {
         progressWordIdsSnapshotSignature = '';
         progressWordIdsSnapshotGeneration += 1;
+        progressWordIdsSnapshotRequestedAt = null;
     }
 
     function cancelProgressSelectionLaunch(options) {
@@ -3815,10 +3902,17 @@
         }
         const pagination = getProgressWordPagination();
         const total = Math.max(0, parseInt(pagination.total, 10) || 0);
-        if (!progressSelectedAllWordCountIsExact) {
+        if (!progressSelectedAllWordCountIsExact
+            && progressWordRequestFilterKey === getCurrentProgressWordRequestFilterKey()
+            && !progressWordFilterRefreshIsPending() && !progressAnalyticsLoading && !progressAnalyticsFailed) {
             progressSelectedAllWordCount = total;
+            progressSelectedAllWordCountPending = false;
         }
         return Math.max(0, parseInt(progressSelectedAllWordCount, 10) || 0);
+    }
+
+    function getCurrentProgressSelectionFilterKey() {
+        return getCurrentProgressWordRequestFilterKey() || ALL_PROGRESS_WORDS_FILTER_KEY;
     }
 
     function progressSelectionLaunchRequestTimeoutMs(wordCount) {
@@ -3899,6 +3993,9 @@
         if (normalized === 'hard') {
             return String(i18n.analyticsHard || '');
         }
+        if (normalized === 'older') {
+            return String(i18n.analyticsOlder || '');
+        }
         return '';
     }
 
@@ -3921,44 +4018,95 @@
         return '';
     }
 
-    function buildProgressSelectAllButtonLabel(allVisibleSelected) {
-        const context = getProgressSelectAllContextLabel();
-        const template = allVisibleSelected
-            ? String(i18n.analyticsDeselectAllWithContext || '')
-            : String(i18n.analyticsSelectAllWithContext || '');
-        if (template && context) {
-            return formatTemplate(template, [context]);
+    function syncProgressSelectionOptions() {
+        if (!$progressSelectionSelect.length) { return; }
+        const hasFilter = !!getProgressSelectAllContextLabel();
+        const optionKey = hasFilter ? 'filtered' : 'all';
+        if ($progressSelectionSelect.attr('data-options-scope') === optionKey) { return; }
+        $progressSelectionSelect.empty().attr('data-options-scope', optionKey);
+        $('<option>', { value: '', text: i18n.analyticsSelect || '', disabled: true }).appendTo($progressSelectionSelect);
+        $('<option>', { value: 'all', text: i18n.analyticsSelectAll || '' }).appendTo($progressSelectionSelect);
+        if (hasFilter) {
+            $('<option>', { value: 'filtered', text: i18n.analyticsSelectFiltered || '' }).appendTo($progressSelectionSelect);
         }
-        return allVisibleSelected
-            ? (i18n.analyticsDeselectAllShown || '')
-            : (i18n.analyticsSelectAllShown || '');
+        ['mastered', 'studied', 'new', 'starred', 'hard', 'older'].forEach(function (key) {
+            $('<option>', { value: key, text: summaryFilterLabel(key) }).appendTo($progressSelectionSelect);
+        });
+        $progressSelectionSelect.val('');
+    }
+
+    function selectProgressMatchingWords(rows) {
+        const ids = uniqueIntList((Array.isArray(rows) ? rows : []).map(function (row) { return row.id; }));
+        const pagination = getProgressWordPagination();
+        const total = Math.max(0, parseInt(pagination.total, 10) || 0);
+        // A complete unfiltered page can use the existing explicit-ID launch.
+        // Paged scopes retain a selection descriptor until bounded launch lookup.
+        if (isGenderProgressViewActive() || (!getCurrentProgressWordRequestFilterKey() && !pagination.hasMore && ids.length === total)) {
+            progressSelectedWordIds = ids;
+            clearProgressAllFilteredSelection();
+            return;
+        }
+        progressSelectedWordIds = [];
+        progressSelectedAllWordFilterKey = getCurrentProgressSelectionFilterKey();
+        progressSelectedAllWordCountIsExact = false;
+        progressSelectedAllWordCountPending = false;
+        progressSelectedAllWordCount = total;
+    }
+
+    function requestProgressMatchingSelection() {
+        progressPendingSelectionFilterKey = getCurrentProgressSelectionFilterKey();
+        // Gender filters are local to the eligible rows. Other filters can
+        // launch through the ID-only path without waiting for table analytics.
+        if (isGenderProgressViewActive()) { return; }
+        progressSelectedWordIds = [];
+        progressSelectedAllWordFilterKey = progressPendingSelectionFilterKey;
+        progressSelectedAllWordCount = 0;
+        progressSelectedAllWordCountIsExact = false;
+        progressSelectedAllWordCountPending = true;
+        if (progressAnalyticsLoaded && !progressAnalyticsFailed
+            && !String(analyticsWordSearchQuery || '').trim()
+            && !analyticsWordCategoryFilterIds.length && !hasActiveWordColumnFilters()) {
+            const key = normalizeSummaryFilter(analyticsSummaryFilter);
+            const counts = getProgressSummaryCounts();
+            progressSelectedAllWordCount = key
+                ? counts[key === 'new' ? 'newWords' : key]
+                : Math.max(0, parseInt(analytics.summary && analytics.summary.total_words, 10) || 0);
+            progressSelectedAllWordCountPending = false;
+        }
+    }
+
+    function selectProgressWordGroup(value) {
+        const key = String(value || '');
+        if (key !== 'all' && key !== 'filtered' && !normalizeSummaryFilter(key)) { return; }
+        if (key === 'filtered' && !getProgressSelectAllContextLabel()) { return; }
+        clearProgressSelection();
+        if (key !== 'filtered') {
+            resetProgressTableFilters();
+            analyticsWordSearchQuery = '';
+            $progressWordSearchInput.val('');
+            if (key !== 'all' && isGenderProgressViewActive()) {
+                analyticsProgressMode = '';
+                setProgressTableSortDefaults('');
+            }
+            analyticsSummaryFilter = normalizeSummaryFilter(key);
+        }
+        requestProgressMatchingSelection();
+        renderProgressSummary();
+        renderProgressWordColumnFilterOptions();
+        renderProgressCategoryFilterOptions();
+        renderProgressFilterTriggerStates();
+        setProgressTab('words', { skipRender: true });
+        scheduleProgressWordTableRender({ showLoading: false });
     }
 
     function clearProgressSelection() {
+        progressPendingSelectionFilterKey = null;
         cancelProgressSelectionLaunch();
         if (!progressSelectedWordIds.length && !progressSelectedAllWordFilterKey && progressSelectedAllWordCount <= 0) {
             return;
         }
         progressSelectedWordIds = [];
         clearProgressAllFilteredSelection();
-    }
-
-    function pruneProgressSelectionWordIfHidden(wordId) {
-        const wid = parseInt(wordId, 10) || 0;
-        if (!wid) { return; }
-        const selectedIds = getProgressSelectedWordIds();
-        if (selectedIds.indexOf(wid) === -1) {
-            return;
-        }
-        const stillVisible = buildProgressWordRowsForDisplay().some(function (row) {
-            return (parseInt(row && row.id, 10) || 0) === wid;
-        });
-        if (stillVisible) {
-            return;
-        }
-        progressSelectedWordIds = selectedIds.filter(function (id) {
-            return id !== wid;
-        });
     }
 
     function triggerProgressKpiFeedback($button) {
@@ -4378,6 +4526,9 @@
             if (key === 'hard') {
                 return analyticsWordIsDifficult(row);
             }
+            if (key === 'older') {
+                return row.review_due ?? (!row.review_in_context && analyticsWordMatchesLastFilter(row, 'older'));
+            }
             return true;
         });
     }
@@ -4752,7 +4903,7 @@
         sorted.forEach(function (cat) {
             const cid = parseInt(cat && cat.id, 10) || 0;
             if (!cid) { return; }
-            const label = String(cat.translation || cat.name || '').trim();
+            const label = categoryDisplayLabel(cat);
             if (!label) { return; }
             const counted = getProgressWordFilterCount(serverCategoryCounts, cid);
             const count = counted !== null ? counted : (categoryCounts[cid] || 0);
@@ -4872,7 +5023,8 @@
             const title = normalizeSearchText(row && row.title);
             const translation = normalizeSearchText(row && row.translation);
             const partOfSpeech = normalizeSearchText(analyticsWordPartOfSpeechLabel(row));
-            return title.indexOf(query) !== -1 || translation.indexOf(query) !== -1 || partOfSpeech.indexOf(query) !== -1;
+            return title.indexOf(query) !== -1 || translation.indexOf(query) !== -1 || partOfSpeech.indexOf(query) !== -1
+                || normalizeSearchText(progressWordTitle(row)).indexOf(query) !== -1;
         });
     }
 
@@ -5163,6 +5315,9 @@
         const bodyEl = $body && $body.length ? $body[0] : null;
         const rows = Array.isArray(opts.rows) ? opts.rows : [];
         const buildRow = typeof opts.buildRow === 'function' ? opts.buildRow : null;
+        const insertBatch = typeof opts.insertBatch === 'function'
+            ? opts.insertBatch
+            : function (fragment) { bodyEl.appendChild(fragment); };
         const onDone = typeof opts.onDone === 'function' ? opts.onDone : function () {};
         const getToken = typeof opts.getToken === 'function' ? opts.getToken : function () { return 0; };
         const clearAnyTask = typeof opts.clearAnyTask === 'function' ? opts.clearAnyTask : function () {};
@@ -5203,7 +5358,7 @@
                     fragment.appendChild(node);
                 }
             }
-            bodyEl.appendChild(fragment);
+            insertBatch(fragment);
             if (index >= rows.length) {
                 finalize();
                 return false;
@@ -5235,9 +5390,15 @@
         const loadingDelay = shouldShowLoading ? 80 : 0;
         const renderDelay = shouldShowLoading ? 95 : 0;
         const desiredFilterKey = getCurrentProgressWordRequestFilterKey();
-        const needsAnalyticsRefresh = desiredFilterKey !== progressWordRequestFilterKey;
+        const needsAnalyticsRefresh = desiredFilterKey !== progressWordRequestFilterKey
+            || progressAnalyticsFailed
+            || (progressWordPendingFilterKey !== null && progressWordPendingFilterKey !== desiredFilterKey);
         clearTimeout(analyticsWordRenderTimer);
         clearTimeout(analyticsWordLoadingTimer);
+
+        if (opts.selectFiltered && getProgressSelectAllContextLabel()) {
+            requestProgressMatchingSelection();
+        }
 
         if (needsAnalyticsRefresh) {
             progressWordPendingFilterKey = desiredFilterKey;
@@ -5532,8 +5693,8 @@
         const $cards = $progressSummary.find('.ll-wordset-progress-kpi');
         $cards.toggleClass('is-loading', loading);
         $cards.filter('button')
-            .prop('disabled', loading)
-            .attr('aria-disabled', loading ? 'true' : 'false');
+            .prop('disabled', false)
+            .attr('aria-disabled', 'false');
     }
 
     function renderProgressSummary() {
@@ -5556,10 +5717,12 @@
             { key: 'studied', value: counts.studied, label: i18n.analyticsStudied || '', icon: buildProgressIconMarkup('studied', 'll-wordset-progress-kpi-icon') },
             { key: 'new', value: counts.newWords, label: i18n.analyticsNew || '', icon: buildProgressIconMarkup('new', 'll-wordset-progress-kpi-icon') },
             { key: 'starred', value: counts.starred, label: i18n.analyticsStarred || '', icon: buildProgressIconMarkup('starred', 'll-wordset-progress-kpi-icon') },
-            { key: 'hard', value: counts.hard, label: i18n.analyticsHard || '', icon: buildProgressIconMarkup('hard', 'll-wordset-progress-kpi-icon') }
+            { key: 'hard', value: counts.hard, label: i18n.analyticsHard || '', icon: buildProgressIconMarkup('hard', 'll-wordset-progress-kpi-icon') },
+            { key: 'older', value: counts.older, label: i18n.analyticsOlder || '', icon: buildProgressIconMarkup('older', 'll-wordset-progress-kpi-icon') }
         ];
 
         items.forEach(function (item) {
+            if ((item.key === 'starred' && !allowStars) || (item.key === 'older' && !allowDueReview)) { return; }
             const isActive = normalizeSummaryFilter(analyticsSummaryFilter) === item.key;
             const $card = $('<button>', {
                 type: 'button',
@@ -5569,8 +5732,6 @@
             });
             if (loading) {
                 $card
-                    .prop('disabled', true)
-                    .attr('aria-disabled', 'true')
                     .attr('aria-busy', 'true');
             }
             if (item.icon) {
@@ -6448,29 +6609,28 @@
 
     function syncProgressSelectionControls(visibleRows) {
         const rows = Array.isArray(visibleRows) ? visibleRows : [];
-        const visibleWordIds = uniqueIntList(rows.map(function (row) {
-            return parseInt(row && row.id, 10) || 0;
-        }));
         const filterRefreshPending = progressWordFilterRefreshIsPending();
+        if (progressPendingSelectionFilterKey !== null
+            && progressPendingSelectionFilterKey === getCurrentProgressSelectionFilterKey()
+            && progressWordRequestFilterKey === getCurrentProgressWordRequestFilterKey()
+            && !filterRefreshPending && !progressAnalyticsLoading && !progressAnalyticsFailed
+            && !progressSelectionLaunchBusy) {
+            progressPendingSelectionFilterKey = null;
+            selectProgressMatchingWords(rows);
+        }
         const selectedWordIds = getProgressSelectedWordIds();
-        const selectedLookup = {};
-        selectedWordIds.forEach(function (id) {
-            selectedLookup[id] = true;
-        });
         const allFilteredSelected = progressAllFilteredSelectionIsActive();
-        const allVisibleSelected = !filterRefreshPending && visibleWordIds.length > 0 && visibleWordIds.every(function (id) {
-            return allFilteredSelected || !!selectedLookup[id];
-        });
-
-        if ($progressSelectAllButton.length) {
-            const selectAllDisabled = progressSelectionLaunchBusy || filterRefreshPending || visibleWordIds.length === 0;
-            $progressSelectAllButton
-                .prop('disabled', selectAllDisabled)
-                .toggleClass('is-loading', filterRefreshPending)
-                .attr('aria-busy', filterRefreshPending ? 'true' : 'false')
-                .attr('aria-disabled', selectAllDisabled ? 'true' : 'false')
-                .attr('aria-pressed', allVisibleSelected ? 'true' : 'false')
-                .text(buildProgressSelectAllButtonLabel(allVisibleSelected));
+        syncProgressSelectionOptions();
+        if ($progressSelectionSelect.length) {
+            const initialLoading = progressAnalyticsLoading && !progressAnalyticsLoaded;
+            // Selecting a scope does not need the counts or rendered rows.
+            // The launch resolves its exact IDs independently of analytics.
+            const selectDisabled = progressSelectionLaunchBusy;
+            $progressSelectionSelect
+                .prop('disabled', selectDisabled)
+                .toggleClass('is-loading', initialLoading)
+                .attr('aria-busy', initialLoading ? 'true' : 'false')
+                .attr('aria-disabled', selectDisabled ? 'true' : 'false');
         }
 
         if (!$progressSelectionBar.length) {
@@ -6478,11 +6638,12 @@
         }
 
         const selectedCount = allFilteredSelected ? getProgressAllFilteredSelectionCount() : selectedWordIds.length;
+        const countPending = allFilteredSelected && progressSelectedAllWordCountPending;
         if (analyticsTab !== 'words') {
             $progressSelectionBar.prop('hidden', true);
             return;
         }
-        if (selectedCount <= 0) {
+        if (selectedCount <= 0 && !countPending) {
             $progressSelectionBar.prop('hidden', true);
             if ($progressSelectionCount.length) {
                 $progressSelectionCount.text(formatTemplate(i18n.analyticsSelectionCount || '', [0]));
@@ -6501,7 +6662,9 @@
 
         $progressSelectionBar.prop('hidden', false);
         if ($progressSelectionCount.length) {
-            $progressSelectionCount.text(formatTemplate(i18n.analyticsSelectionCount || '', [selectedCount]));
+            $progressSelectionCount.text(countPending
+                ? (i18n.analyticsLoading || '')
+                : formatTemplate(i18n.analyticsSelectionCount || '', [selectedCount]));
         }
 
         const selectedCategoryIds = allFilteredSelected
@@ -6514,6 +6677,10 @@
             $progressSelectionModeButtons.each(function () {
                 const $button = $(this);
                 const mode = normalizeMode($button.attr('data-mode') || '');
+                if (mode === 'listening' || mode === 'self-check') {
+                    const supported = selectedCategoryIds.some(function (id) { return categorySupportsMode(mode, id); });
+                    $button.prop('hidden', !supported).toggle(supported);
+                }
                 const launchPlan = (mode && !allFilteredSelected)
                     ? buildProgressSelectionLaunchPlan(mode, selectedWordIds)
                     : null;
@@ -6525,8 +6692,9 @@
                     : !!(launchPlan && Array.isArray(launchPlan.categoryIds) && launchPlan.categoryIds.length);
                 const disabled = !mode
                     || progressSelectionLaunchBusy
+                    || (!allFilteredSelected && (filterRefreshPending || progressAnalyticsLoading || progressAnalyticsFailed))
                     || !hasLaunchPlan
-                    || launchableWordCount < minimumWordCount
+                    || (!countPending && launchableWordCount < minimumWordCount)
                     || (mode === 'gender' && !allowGender);
                 $button
                     .prop('disabled', disabled)
@@ -6544,7 +6712,7 @@
     function buildProgressAllFilteredSelectionLaunchSpec(mode) {
         const normalizedMode = normalizeMode(mode) || 'practice';
         const filterPayload = buildProgressWordRequestFilter();
-        const filterKey = getProgressWordRequestFilterKey(filterPayload);
+        const filterKey = getProgressWordRequestFilterKey(filterPayload) || ALL_PROGRESS_WORDS_FILTER_KEY;
         const launchCategoryIds = getProgressAllFilteredLaunchCategoryIds();
         if (
             !filterKey
@@ -6584,11 +6752,13 @@
         if (
             progressWordIdsSnapshotSignature !== ''
             && progressWordIdsSnapshotSignature === progressSelectionWordIdsSnapshotSignatureForSpec(launchSpec)
+            && progressWordIdsSnapshotIsFresh(launchSpec.filterPayload)
             && cachedWordIds.length > 0
             && cachedWordIds.length === cachedTotal
         ) {
             progressSelectedAllWordCount = cachedWordIds.length;
             progressSelectedAllWordCountIsExact = true;
+            progressSelectedAllWordCountPending = false;
             return $.Deferred().resolve(cachedWordIds).promise();
         }
 
@@ -6600,6 +6770,7 @@
             include_words: 0,
             include_word_ids: 1,
             selection_ids_only: 1,
+            curriculum_review: 1,
             word_limit: 0,
             word_offset: 0
         };
@@ -6622,6 +6793,10 @@
             progressSelectionLaunchRequest = request;
         }
         request.done(function (res) {
+            if (!progressSelectionLaunchSpecIsCurrent(launchSpec)) {
+                deferred.reject(null, 'abort');
+                return;
+            }
             if (!res || !res.success || !res.data || !res.data.analytics) {
                 deferred.reject(res);
                 return;
@@ -6630,6 +6805,7 @@
             const ids = uniqueIntList(payload.word_ids || payload.wordIds || []);
             progressSelectedAllWordCount = ids.length;
             progressSelectedAllWordCountIsExact = true;
+            progressSelectedAllWordCountPending = false;
             refreshProgressSelectionLaunchControls();
             deferred.resolve(ids);
         }).fail(function (xhr, statusText, errorThrown) {
@@ -6717,7 +6893,7 @@
         }
 
         if (!launchUi) {
-            launchUi = openFlashcardLaunchLoadingState();
+            launchUi = openFlashcardLaunchLoadingState(normalizedMode);
         }
         if (!launchUiCleanup) {
             launchUiCleanup = createFlashcardLaunchLoadingCleanup(launchUi);
@@ -6744,6 +6920,7 @@
             notifyLaunchStage('plan');
             requestSelectionLaunchPlan(initialLaunchPlan.categoryIds, '', normalizedMode, {
                 candidateWordIds: initialSessionWordIds,
+                randomize: opts.randomize,
                 onRequest: notifyLaunchRequest,
                 requestTimeoutMs: requestTimeoutMs
             }).done(function (serverPlan) {
@@ -6821,15 +6998,16 @@
             }
 
             chunkSession = null;
-            launchFlashcards(normalizedMode, launchPlan.categoryIds, launchSessionWordIds, {
+            const randomize = opts.randomize === true && boundedModeAutomaticallyContinues(normalizedMode);
+            const launchWordIds = randomize ? shuffleList(launchSessionWordIds) : launchSessionWordIds;
+            launchFlashcards(normalizedMode, launchPlan.categoryIds, launchWordIds, {
                 source: 'wordset_progress_selection_start',
                 chunked: false,
                 sessionStarMode: 'normal',
-                randomizeSessionCategoryOrder: false,
+                randomizeSessionCategoryOrder: randomize,
                 allowSessionCategoryDisplay: true,
                 skipCompatibilityFilter: true,
-                preserveCategoryOrder: true,
-                details: launchPlan.details,
+                details: Object.assign({}, launchPlan.details, { preserve_category_order: !randomize }),
                 launchUi: launchUi,
                 launchUiCleanup: launchUiCleanup,
                 isLaunchCurrent: isLaunchCurrent,
@@ -6889,7 +7067,10 @@
             return;
         }
 
-        const expectedWordCount = getProgressAllFilteredSelectionCount();
+        progressPendingSelectionFilterKey = null;
+        const expectedWordCount = progressSelectedAllWordCountPending
+            ? Math.max(0, parseInt(analytics.summary && analytics.summary.total_words, 10) || 0)
+            : getProgressAllFilteredSelectionCount();
         const expectedRequestTimeoutMs = progressSelectionLaunchRequestTimeoutMs(expectedWordCount);
 
         const reservedFlashcardLaunchToken = beginFlashcardLaunch({ owner: 'progress' });
@@ -6918,7 +7099,7 @@
                 });
             }
         };
-        const launchUi = openFlashcardLaunchLoadingState();
+        const launchUi = openFlashcardLaunchLoadingState(launchSpec.mode);
         const launchUiCleanup = createFlashcardLaunchLoadingCleanup(launchUi);
         progressSelectionLaunchCleanup = launchUiCleanup;
         setProgressSelectionLaunchState('loading', launchSpec);
@@ -6937,8 +7118,14 @@
                     finishProgressSelectionLaunch(token, '', null);
                     return;
                 }
+                if (!wordIds.length) {
+                    finishProgressSelectionLaunch(token, '', null);
+                    setProgressStatus(i18n.noWordsInSelection || '', '');
+                    return;
+                }
                 launchProgressSelectionModeWithIds(launchSpec.mode, wordIds, {
                     categoryIds: launchSpec.launchCategoryIds,
+                    randomize: true,
                     launchSpec: launchSpec,
                     launchUi: launchUi,
                     launchUiCleanup: launchUiCleanup,
@@ -7008,6 +7195,7 @@
             finishFlashcardLaunch(reservedFlashcardLaunchToken);
         };
         launchProgressSelectionModeWithIds(normalizedMode, getProgressSelectedWordIds(), {
+            randomize: true,
             launchToken: reservedFlashcardLaunchToken,
             isLaunchCurrent: function () {
                 return flashcardLaunchIsCurrent(reservedFlashcardLaunchToken);
@@ -7040,25 +7228,29 @@
             : {};
         const rowId = parseInt(row && row.id, 10) || 0;
         const isSelected = !!selectedLookup[rowId];
-        const isStarred = isWordStarred(rowId);
-        const starLabel = isStarred ? (i18n.analyticsUnstarWord || '') : (i18n.analyticsStarWord || '');
         const $tr = $('<tr>', {
             'data-word-id': rowId,
             class: isSelected ? 'is-selected' : ''
         });
 
         const $starCell = $('<td>');
-        $('<button>', {
-            type: 'button',
-            class: 'll-wordset-progress-star ll-tools-star-button' + (isStarred ? ' active' : ''),
-            'data-ll-wordset-progress-word-star': rowId,
-            'aria-pressed': isStarred ? 'true' : 'false',
-            'aria-label': starLabel,
-            title: starLabel
-        }).appendTo($starCell);
+        if (allowStars) {
+            const isStarred = isWordStarred(rowId);
+            const starLabel = isStarred ? (i18n.analyticsUnstarWord || '') : (i18n.analyticsStarWord || '');
+            $('<button>', {
+                type: 'button',
+                class: 'll-wordset-progress-star ll-tools-star-button' + (isStarred ? ' active' : ''),
+                'data-ll-wordset-progress-word-star': rowId,
+                'aria-pressed': isStarred ? 'true' : 'false',
+                'aria-label': starLabel,
+                title: starLabel
+            }).appendTo($starCell);
+        } else {
+            $starCell.attr('data-ll-wordset-progress-star-placeholder', '').prop('hidden', true);
+        }
         $starCell.appendTo($tr);
 
-        const primaryWord = String(row.title || '').trim();
+        const primaryWord = progressWordTitle(row);
         const secondaryWord = String(row.translation || '').trim();
         const imageUrl = String(row.image || '').trim();
         const $wordCell = $('<td>');
@@ -7192,7 +7384,7 @@
             }).appendTo($tr);
         }
 
-        const lastSeenSource = renderGenderTable ? analyticsWordGenderProgress(row).last_seen_at : row.last_seen_at;
+        const lastSeenSource = renderGenderTable ? analyticsWordGenderProgress(row).last_seen_at : (row.last_reviewed_at || row.last_seen_at);
         const wordLastFull = formatAnalyticsLastSeen(lastSeenSource);
         const wordLastDate = formatAnalyticsLastSeenDate(lastSeenSource);
         const $wordLastCell = $('<td>', { class: 'll-wordset-progress-last-cell' });
@@ -7203,8 +7395,49 @@
         return $tr[0];
     }
 
+    function captureProgressWordScrollAnchor() {
+        const wrapEl = $progressWordTableWrap[0];
+        const wrapRect = wrapEl ? wrapEl.getBoundingClientRect() : null;
+        const viewportTop = Math.max(0, wrapRect ? wrapRect.top : 0);
+        const viewportBottom = Math.min(window.innerHeight, wrapRect ? wrapRect.bottom : window.innerHeight);
+        const row = Array.from($progressWordRows[0].children).find(function (node) {
+            const rect = node.getBoundingClientRect();
+            return rect.bottom > viewportTop && rect.top < viewportBottom;
+        });
+        return row ? { row: row, top: row.getBoundingClientRect().top, wrap: wrapEl } : null;
+    }
+
+    function restoreProgressWordScrollAnchor(anchor) {
+        if (!anchor || !anchor.row.isConnected) { return; }
+        const delta = anchor.row.getBoundingClientRect().top - anchor.top;
+        if (anchor.wrap && anchor.wrap.scrollHeight > anchor.wrap.clientHeight + 8) {
+            anchor.wrap.scrollTop += delta;
+        } else if (delta) {
+            window.scrollBy(0, delta);
+        }
+    }
+
+    function setProgressWordColumnWidths(preserveRows) {
+        const table = $progressWordRows.closest('table')[0];
+        if (!table) { return; }
+        if (!preserveRows) {
+            table.classList.remove('has-paged-column-widths');
+            return;
+        }
+        if (window.innerWidth <= 860 || table.classList.contains('has-paged-column-widths')) { return; }
+        const firstRow = table.rows[0];
+        const tableWidth = table.getBoundingClientRect().width;
+        if (!firstRow || !tableWidth) { return; }
+        Array.from(firstRow.cells).forEach(function (cell, index) {
+            table.style.setProperty('--ll-progress-column-' + (index + 1),
+                (100 * cell.getBoundingClientRect().width / tableWidth) + '%');
+        });
+        table.classList.add('has-paged-column-widths');
+    }
+
     function renderProgressWordTable(options) {
         const opts = (options && typeof options === 'object') ? options : {};
+        const preserveRows = !!opts.preserveRows && !analyticsWordRenderTimer;
         const token = parseInt(opts.token, 10) || (++analyticsWordRenderToken);
         if (!$progressWordRows.length) { return; }
 
@@ -7214,7 +7447,9 @@
         analyticsWordLoadingTimer = null;
         clearProgressWordChunkTask();
 
-        stopProgressWordAudio();
+        if (!preserveRows) {
+            stopProgressWordAudio();
+        }
         const rows = buildProgressWordRowsForDisplay();
         if (progressAnalyticsLoading && (!!analytics.wordsOmitted || !rows.length)) {
             syncProgressSelectionControls([]);
@@ -7223,8 +7458,19 @@
             return;
         }
 
-        $progressWordRows.empty().removeAttr('aria-busy');
+        const scrollAnchor = preserveRows ? captureProgressWordScrollAnchor() : null;
+        const hadPartOfSpeech = $progressRoot.hasClass('has-part-of-speech');
+        renderProgressTableModeState();
+        if (hadPartOfSpeech !== $progressRoot.hasClass('has-part-of-speech')) {
+            setProgressWordColumnWidths(false);
+        }
+        setProgressWordColumnWidths(preserveRows);
+        if (!preserveRows) {
+            $progressWordRows.empty();
+        }
+        $progressWordRows.removeAttr('aria-busy');
         const renderGenderTable = isGenderProgressViewActive();
+        syncProgressSelectionControls(rows);
         const selectedLookup = {};
         if (progressAllFilteredSelectionIsActive()) {
             rows.forEach(function (row) {
@@ -7239,7 +7485,6 @@
             });
         }
 
-        syncProgressSelectionControls(rows);
         if (!rows.length) {
             if (progressAnalyticsFailed && (!progressAnalyticsLoaded || !!analytics.wordsOmitted)) {
                 renderProgressWordPaginationControls();
@@ -7252,9 +7497,37 @@
             return;
         }
 
+        // Continuations retain the existing DOM and table height. Only build
+        // missing rows, inserting them in the current client-side sort order.
+        const existingRows = {};
+        if (preserveRows) {
+            $progressWordRows.children('[data-word-id]').each(function () {
+                existingRows[this.getAttribute('data-word-id')] = this;
+            });
+        }
+        const insertBeforeRows = {};
+        let nextExistingRow = null;
+        for (let index = rows.length - 1; index >= 0; index -= 1) {
+            const wordId = rows[index].id;
+            if (existingRows[wordId]) {
+                nextExistingRow = existingRows[wordId];
+            } else {
+                insertBeforeRows[wordId] = nextExistingRow;
+            }
+        }
+        const missingRows = rows.filter(function (row) { return !existingRows[row.id]; });
+
         renderProgressRowsProgressively({
             $body: $progressWordRows,
-            rows: rows,
+            rows: missingRows,
+            insertBatch: preserveRows ? function (fragment) {
+                const anchor = captureProgressWordScrollAnchor();
+                while (fragment.firstChild) {
+                    const node = fragment.firstChild;
+                    $progressWordRows[0].insertBefore(node, insertBeforeRows[node.getAttribute('data-word-id')] || null);
+                }
+                restoreProgressWordScrollAnchor(anchor);
+            } : null,
             buildRow: function (row) {
                 return buildProgressWordRowElement(row, {
                     renderGenderTable: renderGenderTable,
@@ -7272,6 +7545,7 @@
             token: token
         });
         renderProgressWordPaginationControls();
+        restoreProgressWordScrollAnchor(scrollAnchor);
         scheduleProgressWordsAutoLoadCheck(140);
     }
 
@@ -7363,7 +7637,7 @@
         }
         const hasRows = (Array.isArray(analytics.words) && analytics.words.length > 0) ||
             (Array.isArray(analytics.categories) && analytics.categories.length > 0);
-        if (hasRows) {
+        if (hasRows && !progressAnalyticsFailed && !progressWordPageFailed) {
             setProgressStatus('', '');
         }
     }
@@ -7455,6 +7729,73 @@
         return merged;
     }
 
+    function refreshProgressAnalyticsIfStale(maxAge) {
+        if (document.visibilityState === 'hidden' || analyticsInFlightRequest || analyticsTimer
+            || progressSelectionLaunchBusy || pendingProgressAnalyticsRefreshAfterClose) { return; }
+        const now = Date.now();
+        if (progressAnalyticsLastSuccessfulRequestAt !== null
+            && now >= progressAnalyticsLastSuccessfulRequestAt
+            && now - progressAnalyticsLastSuccessfulRequestAt < maxAge) { return; }
+        // Returning focus/visibility events can arrive together. Keep failures
+        // bounded too, while ordinary manual and study refreshes remain immediate.
+        if (progressAnalyticsLastFreshnessAttemptAt !== null
+            && now >= progressAnalyticsLastFreshnessAttemptAt
+            && now - progressAnalyticsLastFreshnessAttemptAt < PROGRESS_ANALYTICS_RETURN_REFRESH_MS) { return; }
+        progressAnalyticsLastFreshnessAttemptAt = now;
+        scheduleProgressAnalyticsRefresh(80, { silent: true });
+    }
+
+    function scheduleProgressAnalyticsFreshnessCheck(delay) {
+        if (!$progressRoot.length || !isLoggedIn) { return; }
+        clearTimeout(progressAnalyticsFreshnessTimer);
+        const delayMs = Number.isFinite(Number(delay)) ? Number(delay) : PROGRESS_ANALYTICS_IDLE_REFRESH_MS;
+        progressAnalyticsFreshnessTimer = setTimeout(function () {
+            progressAnalyticsFreshnessTimer = null;
+            // The hourly retry also bounds a failed or hidden-page refresh.
+            scheduleProgressAnalyticsFreshnessCheck(PROGRESS_ANALYTICS_IDLE_REFRESH_MS);
+            refreshProgressAnalyticsIfStale(PROGRESS_ANALYTICS_IDLE_REFRESH_MS);
+        }, Math.max(80, delayMs));
+    }
+
+    function requestProgressAnalytics(data) {
+        const request = $.post(ajaxUrl, data);
+        if (typeof request.abort === 'function') {
+            const timer = setTimeout(() => request.abort('timeout'), PROGRESS_ANALYTICS_REQUEST_TIMEOUT_MS);
+            request.always(() => clearTimeout(timer));
+        }
+        return request;
+    }
+
+    function readProgressWordPage(response, requestedOffset) {
+        const raw = response?.success && response.data?.analytics;
+        if (!Array.isArray(raw?.words)) return null;
+        const page = normalizeAnalytics(raw);
+        const pagination = page.wordsPagination;
+        const end = requestedOffset + page.words.length;
+        // Gaps silently skip words and a repeated offset can loop viewport autoload.
+        if (page.wordsOmitted || pagination.offset !== requestedOffset || page.words.length !== raw.words.length
+            || (pagination.hasMore && (!page.words.length || pagination.nextOffset !== end || end >= pagination.total))
+            || (pagination.enabled && !pagination.hasMore && end < pagination.total)) {
+            return null;
+        }
+        return page;
+    }
+
+    function failProgressAnalyticsRefresh() {
+        progressPreparationDeadline = 0;
+        progressPreparationResumeAfter = 0;
+        progressWordPendingFilterKey = null;
+        invalidateProgressWordIdsSnapshot();
+        progressAnalyticsLoading = false;
+        progressAnalyticsFailed = true;
+        syncProgressSelectionControls(buildProgressWordRowsForDisplay());
+        setSummaryMetricsLoadingState(false);
+        if (!progressAnalyticsLoaded || analytics.wordsOmitted) {
+            renderProgressAnalytics();
+        }
+        setProgressStatus(i18n.analyticsUnavailable || '', 'error');
+    }
+
     function refreshProgressAnalyticsNow(options) {
         const requestedOptions = (options && typeof options === 'object') ? options : {};
         const opts = mergeProgressAnalyticsRefreshOptions(analyticsTimerOptions, requestedOptions);
@@ -7484,7 +7825,9 @@
             return analyticsInFlightRequest;
         }
         const token = ++analyticsRequestToken;
+        const requestStartedAt = Date.now();
         progressWordPageRequestToken += 1;
+        progressWordPageFailed = false;
         setProgressWordPageLoading(false);
         pendingProgressAnalyticsRefreshAfterClose = false;
         pendingProgressAnalyticsRefreshOptions = null;
@@ -7521,6 +7864,7 @@
         }
         const analyticsRequestData = {
             action: 'll_user_study_analytics',
+            curriculum_review: 1,
             nonce: nonce,
             wordset_id: wordsetId,
             days: 14,
@@ -7529,6 +7873,9 @@
             word_limit: PROGRESS_WORD_PAGE_SIZE,
             word_offset: 0
         };
+        if (progressPreparationResumeAfter > 0) {
+            analyticsRequestData.curriculum_resume_after = progressPreparationResumeAfter;
+        }
         const analyticsRequestIncludesHidden = !!progressIncludeHidden;
         const analyticsRequestCategoryIds = analyticsRequestIncludesHidden ? [] : getVisibleCategoryIds();
         if (analyticsRequestIncludesHidden) {
@@ -7539,29 +7886,29 @@
         }
         appendProgressWordRequestFilter(analyticsRequestData, wordFilterPayload);
 
-        const request = $.post(ajaxUrl, analyticsRequestData);
+        const request = requestProgressAnalytics(analyticsRequestData);
         analyticsInFlightRequest = request;
         analyticsInFlightOptions = Object.assign({}, opts);
-        const requestTimeoutTimer = setTimeout(function () {
-            if (analyticsInFlightRequest !== request || typeof request.abort !== 'function') {
-                return;
-            }
-            try { request.abort('timeout'); } catch (_) { /* no-op */ }
-        }, PROGRESS_ANALYTICS_REQUEST_TIMEOUT_MS);
         return request.done(function (res) {
-            if (token !== analyticsRequestToken) { return; }
+            if (token !== analyticsRequestToken || wordFilterKey !== getCurrentProgressWordRequestFilterKey()) { return; }
             if (isFlashcardOpen && !opts.allowWhileFlashcardOpen) {
                 deferProgressAnalyticsRefreshUntilClose(opts);
                 return;
             }
-            if (res && res.success && res.data && res.data.analytics) {
-                analytics = normalizeAnalytics(res.data.analytics);
+            const firstPage = readProgressWordPage(res, 0);
+            if (firstPage) {
+                analytics = firstPage;
+                // Freshness belongs to request start, so a stalled response
+                // cannot extend the lifetime of a time-dependent selection.
+                progressAnalyticsLastSuccessfulRequestAt = requestStartedAt;
+                scheduleProgressAnalyticsFreshnessCheck(PROGRESS_ANALYTICS_IDLE_REFRESH_MS
+                    - Math.max(0, Date.now() - requestStartedAt));
                 progressAnalyticsLoading = false;
                 progressAnalyticsFailed = false;
                 progressWordPagination = analytics.wordsPagination || null;
                 progressWordRequestFilterKey = wordFilterKey;
                 progressWordPendingFilterKey = null;
-                if (progressSelectedAllWordFilterKey === wordFilterKey) {
+                if (!progressSelectionLaunchBusy && progressSelectedAllWordFilterKey === (wordFilterKey || ALL_PROGRESS_WORDS_FILTER_KEY)) {
                     progressSelectedAllWordCountIsExact = false;
                 }
                 const filteredWordIds = uniqueIntList(analytics.wordIds || []);
@@ -7576,40 +7923,33 @@
                         analyticsRequestCategoryIds
                     )
                     : '';
+                progressWordIdsSnapshotRequestedAt = progressWordIdsSnapshotSignature ? requestStartedAt : null;
                 progressAnalyticsLoaded = true;
+                progressPreparationDeadline = 0;
+                progressPreparationResumeAfter = 0;
                 setSummaryMetricsLoadingState(false);
                 renderProgressAnalytics();
                 setProgressStatus('', '');
                 return;
             }
-            progressWordPendingFilterKey = null;
-            invalidateProgressWordIdsSnapshot();
-            syncProgressSelectionControls(buildProgressWordRowsForDisplay());
-            progressAnalyticsLoading = false;
-            progressAnalyticsFailed = true;
-            setSummaryMetricsLoadingState(false);
-            if (!progressAnalyticsLoaded || !!analytics.wordsOmitted) {
-                renderProgressAnalytics();
-            }
-            setProgressStatus(i18n.analyticsUnavailable || '', 'error');
-        }).fail(function () {
-            if (token !== analyticsRequestToken) { return; }
+            failProgressAnalyticsRefresh();
+        }).fail(function (xhr) {
+            if (token !== analyticsRequestToken || wordFilterKey !== getCurrentProgressWordRequestFilterKey()) { return; }
             if (isFlashcardOpen && !opts.allowWhileFlashcardOpen) {
                 deferProgressAnalyticsRefreshUntilClose(opts);
                 return;
             }
-            progressWordPendingFilterKey = null;
-            invalidateProgressWordIdsSnapshot();
-            syncProgressSelectionControls(buildProgressWordRowsForDisplay());
-            progressAnalyticsLoading = false;
-            progressAnalyticsFailed = true;
-            setSummaryMetricsLoadingState(false);
-            if (!progressAnalyticsLoaded || !!analytics.wordsOmitted) {
-                renderProgressAnalytics();
+            if (xhr?.responseJSON?.data?.code === 'll_level_progress_preparing') {
+                if (!progressPreparationDeadline) progressPreparationDeadline = Date.now() + 180000;
+                if (Date.now() < progressPreparationDeadline) {
+                    progressPreparationResumeAfter = parseInt(xhr.responseJSON.data.resume_after, 10) || 0;
+                    progressAnalyticsLoading = false;
+                    scheduleProgressAnalyticsRefresh(2000, opts);
+                    return;
+                }
             }
-            setProgressStatus(i18n.analyticsUnavailable || '', 'error');
+            failProgressAnalyticsRefresh();
         }).always(function () {
-            clearTimeout(requestTimeoutTimer);
             const ownsInFlightRequest = analyticsInFlightRequest === request;
             if (ownsInFlightRequest) {
                 analyticsInFlightRequest = null;
@@ -7689,8 +8029,7 @@
         renderProgressWordPaginationControls();
     }
 
-    function mergeProgressWordPage(pageAnalytics) {
-        const nextAnalytics = normalizeAnalytics(pageAnalytics || {});
+    function mergeProgressWordPage(nextAnalytics) {
         const existingWords = Array.isArray(analytics.words) ? analytics.words.slice() : [];
         const seen = {};
         existingWords.forEach(function (row) {
@@ -7728,7 +8067,9 @@
     }
 
     function loadMoreProgressWords() {
-        if (!$progressRoot.length || !isLoggedIn || !ajaxUrl || !nonce || progressWordPageLoading) {
+        if (!$progressRoot.length || !isLoggedIn || !ajaxUrl || !nonce || progressWordPageLoading
+            || analyticsInFlightRequest || progressWordFilterRefreshIsPending()
+            || progressAnalyticsLoading || progressAnalyticsFailed) {
             return $.Deferred().resolve(null).promise();
         }
         const pagination = getProgressWordPagination();
@@ -7746,9 +8087,12 @@
         }
 
         const token = ++progressWordPageRequestToken;
+        if (progressWordPageFailed) setProgressStatus('', '');
+        progressWordPageFailed = false;
         setProgressWordPageLoading(true);
         const requestData = {
             action: 'll_user_study_analytics',
+            curriculum_review: 1,
             nonce: nonce,
             wordset_id: wordsetId,
             days: 14,
@@ -7764,20 +8108,25 @@
         }
         appendProgressWordRequestFilter(requestData, wordFilterPayload);
 
-        return $.post(ajaxUrl, requestData).done(function (res) {
-            if (token !== progressWordPageRequestToken) { return; }
-            if (!res || !res.success || !res.data || !res.data.analytics) {
-                setProgressStatus(i18n.analyticsUnavailable || '', 'error');
-                return;
+        const current = () => token === progressWordPageRequestToken && wordFilterKey === getCurrentProgressWordRequestFilterKey();
+        const failPage = () => {
+            if (!current()) return;
+            progressWordPageFailed = true;
+            setProgressStatus(i18n.analyticsUnavailable || '', 'error');
+        };
+        return requestProgressAnalytics(requestData).done(function (res) {
+            if (!current()) return;
+            const nextPage = readProgressWordPage(res, pagination.nextOffset);
+            if (!nextPage) return failPage();
+            mergeProgressWordPage(nextPage);
+            if (analyticsTab === 'words') {
+                renderProgressWordTable({ preserveRows: true });
+            } else {
+                renderProgressWordPaginationControls();
             }
-            mergeProgressWordPage(res.data.analytics);
-            renderProgressAnalytics();
             setProgressStatus('', '');
             scheduleProgressWordsAutoLoadCheck(80);
-        }).fail(function () {
-            if (token !== progressWordPageRequestToken) { return; }
-            setProgressStatus(i18n.analyticsUnavailable || '', 'error');
-        }).always(function () {
+        }).fail(failPage).always(function () {
             if (token !== progressWordPageRequestToken) { return; }
             setProgressWordPageLoading(false);
         });
@@ -7785,7 +8134,9 @@
 
     function checkProgressWordsAutoLoad() {
         progressWordAutoLoadTimer = 0;
-        if (analyticsTab !== 'words' || !progressWordsHaveMore() || progressWordPageLoading) {
+        if (analyticsTab !== 'words' || !progressWordsHaveMore() || progressWordPageLoading || progressWordPageFailed
+            || analyticsInFlightRequest || progressWordFilterRefreshIsPending()
+            || progressAnalyticsLoading || progressAnalyticsFailed) {
             return;
         }
 
@@ -8057,10 +8408,14 @@
         });
     }
 
-    function getCategoryLabel(catId) {
-        const cat = getCategoryById(catId);
+    // Keep the original name for quiz requests and use the UI language for labels.
+    function categoryDisplayLabel(cat) {
         if (!cat) { return ''; }
-        return String(cat.translation || cat.name || '');
+        return String(cat.translation || '').trim() || String(cat.name || '').trim();
+    }
+
+    function getCategoryLabel(catId) {
+        return categoryDisplayLabel(getCategoryById(catId));
     }
 
     function priorityFocusLabel(focus) {
@@ -8317,19 +8672,6 @@
         return ids.length > 0;
     }
 
-    function getHardWordLookup() {
-        const lookup = {};
-        const rows = Array.isArray(analytics.words) ? analytics.words : [];
-        rows.forEach(function (row) {
-            const wordId = parseInt(row && row.id, 10) || 0;
-            if (!wordId) { return; }
-            if (analyticsWordIsDifficult(row)) {
-                lookup[wordId] = true;
-            }
-        });
-        return lookup;
-    }
-
     function buildSelectionHardWordLookup(categoryIds) {
         const ids = uniqueIntList(categoryIds || []);
         if (!ids.length) {
@@ -8416,9 +8758,8 @@
         analyticsScopeCategoryIds.forEach(function (id) {
             analyticsScopeLookup[id] = true;
         });
-        const analyticsCoversSelection = !!analyticsScopeCategoryIds.length && ids.every(function (id) {
-            return !!analyticsScopeLookup[id];
-        });
+        const analyticsCoversSelection = !analytics.wordsOmitted && analytics.words.length > 0
+            && analyticsScopeCategoryIds.length > 0 && ids.every(id => analyticsScopeLookup[id]);
         const applyWord = function (wordId, row) {
             if (!wordId || seen[wordId]) { return; }
             seen[wordId] = true;
@@ -8477,6 +8818,13 @@
                 applyWord(parseInt(row && row.id, 10) || 0, row);
             });
         });
+        // The main page loads progress summaries without word rows. Quiz rows can
+        // lack a status, so prefer the learner's counts over those cached rows.
+        if (mainCategoryMetricsReady && !analyticsRows.length) {
+            metrics.new = selectionMatchesVisibleScope ? summaryCounts.new : categories.reduce(function (sum, cat) {
+                return categoryLookup[cat.id] ? sum + cat.new_words : sum;
+            }, 0);
+        }
         if (selectionMatchesVisibleScope) {
             const summary = normalizeSummaryCounts(summaryCounts || {});
             if (summary.mastered > metrics.mastered) {
@@ -8536,16 +8884,9 @@
 
     function getSelectionEffectiveWordCount(metrics) {
         const data = (metrics && typeof metrics === 'object') ? metrics : { total: 0, mastered: 0, studied: 0, new: 0, starred: 0, hard: 0, starredHard: 0 };
-        if (selectionPriorityOnly) {
-            return getSelectionPriorityMetricCount(data, getSelectionPriorityFilterFocus());
-        }
-        if (selectionStarredOnly) {
-            return Math.max(0, parseInt(data.starred, 10) || 0);
-        }
-        if (selectionHardOnly) {
-            return Math.max(0, parseInt(data.hard, 10) || 0);
-        }
-        return Math.max(0, parseInt(data.total, 10) || 0);
+        if (selectionFilter === 'starred') { return data.starred; }
+        if (selectionFilter === 'hard') { return data.hard; }
+        return selectionFilter ? getSelectionPriorityMetricCount(data, selectionFilter) : data.total;
     }
 
     function getSelectableCategoryIdsFromUI() {
@@ -8557,6 +8898,7 @@
                 if (!id || !categoryIdIsLaunchable(id)) {
                     return;
                 }
+                if (curriculum && !curriculum.allows('category', id)) { return; }
                 if (query && !mainCategoryMatchesSearch(category, query)) {
                     return;
                 }
@@ -8580,7 +8922,7 @@
     }
 
     function getMainCategorySearchQueryKey(query) {
-        return normalizeSearchText(query || '');
+        return normalizeSearchText(query || '').replace(/\s+/gu, ' ');
     }
 
     function getMainCategorySearchRecoveryPath() {
@@ -8612,6 +8954,64 @@
 
     function navigateMainCategorySearchRecovery() {
         window.location.assign(getMainCategorySearchRecoveryUrl());
+    }
+
+    async function fetchWordsetRecoveryCredentials(marker, expectedWordsetId, controller = new AbortController()) {
+        const timeout = setTimeout(function () { controller.abort(); }, categorySearchRequestTimeoutMs);
+        try {
+            const response = await window.fetch(getMainCategorySearchRecoveryUrl(), {
+                mode: 'same-origin',
+                credentials: 'same-origin',
+                cache: 'no-store',
+                redirect: 'error',
+                signal: controller.signal
+            });
+            if (response.ok) {
+                const template = document.createElement('template');
+                template.innerHTML = await response.text();
+                const markers = template.content.querySelectorAll('script[type="application/json"][' + marker + ']');
+                for (const node of markers) {
+                    const data = JSON.parse(node.textContent);
+                    if (
+                        data && data.wordsetId === expectedWordsetId
+                        && typeof data.nonce === 'string' && data.nonce
+                        && typeof data.token === 'string' && data.token
+                    ) {
+                        return data;
+                    }
+                }
+            }
+        } catch (_) {
+            // Fall back to the caller's existing recovery behavior.
+        } finally {
+            clearTimeout(timeout);
+        }
+        return null;
+    }
+
+    async function refreshMainCategorySearchCredentials(failureStatus) {
+        const controller = new AbortController();
+        // Take over the active request before the failed search finishes its cleanup.
+        const requestToken = ++mainCategorySearchRequestToken;
+        mainCategorySearchRequest = controller;
+        mainCategorySearchRefreshingCredentials = true;
+        const credentials = await fetchWordsetRecoveryCredentials('data-ll-wordset-page-search-credentials', categorySearchWordsetId, controller);
+        if (requestToken !== mainCategorySearchRequestToken) {
+            return;
+        }
+
+        mainCategorySearchRequest = null;
+        mainCategorySearchPendingQuery = '';
+        mainCategorySearchRefreshingCredentials = false;
+        const key = getMainCategorySearchQueryKey(mainCategorySearchQuery);
+        if (credentials) {
+            categorySearchNonce = credentials.nonce;
+            categorySearchToken = credentials.token;
+            mainCategorySearchCredentialReplayQuery = key;
+        } else if (key.length >= categorySearchMinQueryLength && !getMainCategorySearchLookup(key)) {
+            markMainCategorySearchFailed(key, failureStatus);
+        }
+        renderMainCategorySearch();
     }
 
     function readMainCategorySearchRecoveryRecord(storageKey) {
@@ -8749,22 +9149,25 @@
     }
 
     function getSearchTextMatchStrength(value, normalizedQuery) {
-        const query = String(normalizedQuery || '').trim();
+        const query = getMainCategorySearchQueryKey(normalizedQuery || '');
         if (!query) {
             return 0;
         }
-        const text = normalizeSearchText(value || '');
+        const text = getMainCategorySearchQueryKey(value || '');
         if (!text) {
             return 0;
         }
+        if (text === query) {
+            return 400;
+        }
         const tokens = text.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
         if (tokens.some(function (token) { return token === query; })) {
-            return 3;
+            return 300;
         }
         if (tokens.some(function (token) { return token.indexOf(query) === 0; })) {
-            return 2;
+            return 200;
         }
-        return text.indexOf(query) !== -1 ? 1 : 0;
+        return text.indexOf(query) !== -1 ? 100 : 0;
     }
 
     function getCategoryLabelSearchRank(category, normalizedQuery) {
@@ -8780,12 +9183,16 @@
         const rows = Array.isArray(matches[categoryId]) ? matches[categoryId] : [];
         if (rows.length) {
             return Math.max.apply(null, rows.map(function (row) {
-                return Math.max(0, parseInt(row && row.match_rank, 10) || 0);
+                const suppliedRank = Math.max(0, parseInt(row && row.match_rank, 10) || 0);
+                return suppliedRank || Math.max(
+                    getSearchTextMatchStrength(row && row.title || '', normalizedQuery),
+                    getSearchTextMatchStrength(row && row.translation || '', normalizedQuery)
+                );
             }));
         }
 
         const cat = getCategoryById(categoryId);
-        const legacySearchText = normalizeSearchText(cat && cat.search_text || '');
+        const legacySearchText = getMainCategorySearchQueryKey(cat && cat.search_text || '');
         if (legacySearchText && legacySearchText.indexOf(normalizedQuery) !== -1) {
             return getSearchTextMatchStrength(legacySearchText, normalizedQuery);
         }
@@ -8799,14 +9206,10 @@
         }
         const categoryId = parseInt(category && category.id, 10) || 0;
         const labelRank = getCategoryLabelSearchRank(category, normalizedQuery);
-        if (labelRank > 0) {
-            return 1000 + labelRank;
-        }
         const wordRank = categoryId > 0 ? getCategoryWordSearchRank(categoryId, normalizedQuery) : 0;
-        if (wordRank > 0) {
-            return 100 + wordRank;
-        }
-        return 0;
+        const strongestRank = Math.max(labelRank, wordRank);
+        // Match strength comes first; category labels break equal-strength ties.
+        return strongestRank > 0 ? strongestRank * 10 + (labelRank === strongestRank ? 1 : 0) : 0;
     }
 
     function mainCategoryLabelMatchesSearch(category, normalizedQuery) {
@@ -8821,7 +9224,7 @@
             return true;
         }
 
-        const legacySearchText = normalizeSearchText(cat.search_text || '');
+        const legacySearchText = getMainCategorySearchQueryKey(cat.search_text || '');
         return legacySearchText !== '' && legacySearchText.indexOf(normalizedQuery) !== -1;
     }
 
@@ -8857,6 +9260,7 @@
         mainCategorySearchRequestToken += 1;
         mainCategorySearchRequest = null;
         mainCategorySearchPendingQuery = '';
+        mainCategorySearchRefreshingCredentials = false;
         if (request && typeof request.abort === 'function') {
             try {
                 request.abort();
@@ -8901,6 +9305,12 @@
         return xhr && typeof xhr.getResponseHeader === 'function'
             ? Math.max(0, parseInt(xhr.getResponseHeader('Retry-After'), 10) || 0)
             : 0;
+    }
+
+    function markMainCategorySearchFailed(key, status) {
+        mainCategorySearchFailedQueries[key] = true;
+        mainCategorySearchErrorQueries[key] = true;
+        mainCategorySearchFailureStatuses[key] = status;
     }
 
     function mainCategorySearchFailureRetryClass(xhr, status, responseData) {
@@ -8959,7 +9369,7 @@
             mainCategorySearchRetryQuery = '';
         }
 
-        if (isMainCategorySearchRequestPending(key)) {
+        if (mainCategorySearchRefreshingCredentials || isMainCategorySearchRequestPending(key)) {
             return true;
         }
 
@@ -8996,9 +9406,7 @@
                 ? response.data
                 : null;
             if (!payload) {
-                mainCategorySearchFailedQueries[key] = true;
-                mainCategorySearchErrorQueries[key] = true;
-                mainCategorySearchFailureStatuses[key] = 0;
+                markMainCategorySearchFailed(key, 0);
                 return;
             }
 
@@ -9013,6 +9421,7 @@
                 wordMatches: normalizeMainCategorySearchWordMatches(payload.wordMatches || payload.word_matches || {})
             };
             mainCategorySearchCache[key] = cachedSearch;
+            mainCategorySearchCredentialReplayQuery = '';
             clearMainCategorySearchRecovery();
             delete mainCategorySearchPreparationRetryCounts[key];
             delete mainCategorySearchTransientRetryCounts[key];
@@ -9036,6 +9445,19 @@
                 : {};
             const currentKey = getMainCategorySearchQueryKey(mainCategorySearchQuery || '');
             if (currentKey !== key) {
+                return;
+            }
+            const failureStatus = Math.max(0, parseInt(xhr && xhr.status, 10) || 0);
+            if (failureStatus === 403 || failureStatus === 410) {
+                if (
+                    mainCategorySearchCredentialReplayQuery === key
+                    || typeof window.fetch !== 'function'
+                    || typeof AbortController !== 'function'
+                ) {
+                    markMainCategorySearchFailed(key, failureStatus);
+                } else {
+                    refreshMainCategorySearchCredentials(failureStatus);
+                }
                 return;
             }
             const retryAfterHeader = getMainCategorySearchRetryAfterSeconds(xhr);
@@ -9067,9 +9489,7 @@
                 return;
             }
 
-            mainCategorySearchFailedQueries[key] = true;
-            mainCategorySearchErrorQueries[key] = true;
-            mainCategorySearchFailureStatuses[key] = Math.max(0, parseInt(xhr && xhr.status, 10) || 0);
+            markMainCategorySearchFailed(key, failureStatus);
         }).always(function () {
             if (requestToken !== mainCategorySearchRequestToken) {
                 return;
@@ -9177,7 +9597,8 @@
                 word_count: parseInt(category && category.count, 10) || 0,
                 mastered_words: parseInt(category && category.mastered_words, 10) || 0,
                 studied_words: parseInt(category && category.studied_words, 10) || 0,
-                new_words: parseInt(category && category.new_words, 10) || 0
+                new_words: category.new_words,
+                last_seen_at: category.last_seen_at
             });
         });
         return lookup;
@@ -9231,29 +9652,43 @@
         return Math.max(previewItems.length, configuredLimit || defaultSlotCount, 1);
     }
 
-    function buildWordsetCategoryPreviewLoadingSlotMarkup(category) {
-        const cat = (category && typeof category === 'object') ? category : {};
-        const ratio = String(cat.preview_aspect_ratio || '').trim();
-        const ratioStyle = ratio ? ' style="aspect-ratio: ' + escapeHtml(ratio) + ' !important;"' : '';
-        return '<span class="ll-wordset-preview-item ll-wordset-preview-item--lazy-skeleton"' + ratioStyle + ' aria-hidden="true"></span>';
+    function wordsetCategoryPreviewAspect(category) {
+        const ratio = String(category.preview_aspect_ratio || '').trim();
+        if (ratio) { return ratio; }
+        // The compact lesson registry already carries this ratio before media hydration.
+        const dimensions = /^ratio:([1-9]\d*):([1-9]\d*)$/.exec(category.aspect_bucket || '');
+        return dimensions ? dimensions[1] + ' / ' + dimensions[2] : '';
+    }
+
+    function buildWordsetCategoryPreviewLoadingSlotMarkup() {
+        return '<span class="ll-wordset-preview-item ll-wordset-preview-item--lazy-skeleton" aria-hidden="true"></span>';
     }
 
     function buildWordsetCategoryPreviewLoadingSlotsMarkup(category, count) {
         const slotCount = Math.max(1, parseInt(count, 10) || getWordsetCategoryPreviewSlotCount(category));
         let html = '';
         for (let index = 0; index < slotCount; index += 1) {
-            html += buildWordsetCategoryPreviewLoadingSlotMarkup(category);
+            html += buildWordsetCategoryPreviewLoadingSlotMarkup();
         }
         return html;
     }
 
     function getDefaultWordsetCategoryCardModes() {
-        const modes = ['learning', 'practice', 'listening'];
+        const modes = ['learning', 'practice'];
+        if (!allowAdvancedQuizzes) { return modes; }
         if (!!genderCfg.enabled) {
             modes.push('gender');
         }
         modes.push('self-check');
         return modes;
+    }
+
+    // The catalog knows the prompt format. The server checks the recordings
+    // only for the current slice, which may arrive after a search or level opens.
+    function rememberCardSelfCheckSupport(card) {
+        const flag = card.querySelector('[data-ll-self-check-supported]')?.dataset.llSelfCheckSupported;
+        const id = Number(card.dataset.catId);
+        if (id && flag !== undefined) cardSelfCheckSupport.set(id, flag === '1');
     }
 
     function getWordsetCategoryCardModes(category) {
@@ -9265,11 +9700,16 @@
         if (cat.learning_supported !== false) {
             cardModes.push('learning');
         }
-        cardModes.push('practice', 'listening');
-        if (!!genderCfg.enabled && !!cat.gender_supported) {
+        if (cat.practice_supported !== false) {
+            cardModes.push('practice');
+        }
+        if (cat.listening_supported === true) {
+            cardModes.push('listening');
+        }
+        if (allowAdvancedQuizzes && !!genderCfg.enabled && !!cat.gender_supported) {
             cardModes.push('gender');
         }
-        if (cat.self_check_supported !== false) {
+        if (allowAdvancedQuizzes && cat.self_check_supported !== false && cardSelfCheckSupport.get(cat.id) !== false) {
             cardModes.push('self-check');
         }
         return cardModes;
@@ -9302,16 +9742,16 @@
             const preview = (previewItems[index] && typeof previewItems[index] === 'object') ? previewItems[index] : null;
             if (!preview) {
                 html += useLoadingSlots
-                    ? buildWordsetCategoryPreviewLoadingSlotMarkup(cat)
+                    ? buildWordsetCategoryPreviewLoadingSlotMarkup()
                     : '<span class="ll-wordset-preview-item ll-wordset-preview-item--empty" aria-hidden="true"></span>';
                 continue;
             }
 
             if (String(preview.type || '').toLowerCase() === 'image' && String(preview.url || '').trim() !== '') {
-                const ratio = String(preview.ratio || '').trim();
-                const ratioStyle = ratio ? ' style="aspect-ratio: ' + escapeHtml(ratio) + ' !important;"' : '';
                 const width = Math.max(0, parseInt(preview.width, 10) || 0);
                 const height = Math.max(0, parseInt(preview.height, 10) || 0);
+                const ratio = String(preview.ratio || '').trim() || (width && height ? width + ' / ' + height : '');
+                const ratioStyle = ratio ? ' style="aspect-ratio: ' + escapeHtml(ratio) + ' !important;"' : '';
                 html += '<span class="ll-wordset-preview-item ll-wordset-preview-item--image"' + ratioStyle + '>'
                     + '<img src="' + escapeHtml(String(preview.url || '')) + '" alt="' + escapeHtml(String(preview.alt || '')) + '"'
                     + (width > 0 ? ' width="' + width + '"' : '')
@@ -9322,10 +9762,15 @@
             }
 
             if (useLoadingSlots && String(preview.label || '').trim() === '') {
-                html += buildWordsetCategoryPreviewLoadingSlotMarkup(cat);
+                html += buildWordsetCategoryPreviewLoadingSlotMarkup();
                 continue;
             }
 
+            if (cfg.youngChildHome) {
+                html += '<span class="ll-wordset-preview-item ll-wordset-preview-item--audio" aria-hidden="true">'
+                    + getModeIconMarkup('listening', 'mode-icon') + '</span>';
+                continue;
+            }
             html += '<span class="ll-wordset-preview-item ll-wordset-preview-item--text">'
                 + '<span class="ll-wordset-preview-text" dir="auto">' + escapeHtml(String(preview.label || '')) + '</span>'
                 + '</span>';
@@ -9407,7 +9852,7 @@
             return '';
         }
 
-        const catName = String(cat.name || cat.translation || '').trim();
+        const catName = categoryDisplayLabel(cat);
         const hideAria = formatTemplate(i18n.hideCategoryAria || '', [catName]);
         const deletionStatus = String(cat.deletion_status || '').trim();
         const deletionActive = deletionStatus === 'running' || deletionStatus === 'failed';
@@ -9431,6 +9876,57 @@
         return html;
     }
 
+    function wordsetCardProgressLabels(counts) {
+        const names = {mastered: i18n.analyticsMastered, studied: i18n.analyticsStudied, new: i18n.analyticsNew};
+        return Object.keys(names).map(function (status) {
+            const name = names[status] || '';
+            return counts ? counts[status].toLocaleString(document.documentElement.lang || undefined) + ' ' + name : name;
+        });
+    }
+
+    function buildWordsetCardProgressMarkup(values, isLoading) {
+        if (useProgressStars) { return buildWordsetCardStarsMarkup(values, isLoading); }
+        const labels = wordsetCardProgressLabels(values.counts);
+        const description = escapeHtml(labels.join(', '));
+        const segments = ['mastered', 'studied', 'new'].map(function (status) {
+            return '<span class="ll-wordset-card__progress-segment ll-wordset-card__progress-segment--' + status
+                + '" style="width: ' + formatProgressPercent(values[status]) + ';">'
+                + buildProgressIconMarkup(status, 'll-wordset-progress-pill__icon ll-wordset-card__progress-icon') + '</span>';
+        });
+        const legend = ['mastered', 'studied', 'new'].map(function (status, index) {
+            return '<span class="ll-wordset-card__progress-key"><i aria-hidden="true" class="ll-wordset-progress-pill--' + status
+                + '"></i><span>' + escapeHtml(labels[index]) + '</span></span>';
+        });
+        return '<details class="ll-wordset-card__progress"' + (isLoading ? ' inert' : '') + '>'
+            + '<summary class="ll-wordset-card__progress-toggle" title="' + description + '" aria-label="' + description + '">'
+            + '<span class="ll-wordset-card__progress-track' + (isLoading ? ' is-loading' : '') + '" aria-hidden="true">'
+            + segments.join('') + '</span></summary><div class="ll-wordset-card__progress-legend">' + legend.join(' ') + '</div></details>';
+    }
+
+    const lessonStarGoal = 5;
+
+    function wordsetCardStarsValueText(stars) {
+        return formatTemplate(i18n.lessonProgressStars || '%1$d of %2$d stars', [stars, lessonStarGoal]);
+    }
+
+    function buildWordsetCardStarsMarkup(values, isLoading) {
+        const stars = values.stars || 0;
+        const icons = Array.from({length: lessonStarGoal}, function (_, index) {
+            return '<span class="ll-wordset-card__progress-star' + (index < stars ? ' is-earned' : '') + '" aria-hidden="true"></span>';
+        });
+        return '<div class="ll-wordset-card__progress ll-wordset-card__progress-stars' + (isLoading ? ' is-loading' : '') + '"'
+            + ' data-ll-lesson-progress-stars role="meter" aria-label="' + escapeHtml(i18n.lessonProgressLabel || 'Progress') + '"'
+            + ' aria-valuemin="0" aria-valuemax="' + lessonStarGoal + '" aria-valuenow="' + stars + '"'
+            + ' aria-valuetext="' + escapeHtml(wordsetCardStarsValueText(stars)) + '"' + (isLoading ? ' aria-busy="true"' : '') + '>'
+            + icons.join('') + '</div>';
+    }
+
+    function buildWordsetCardProgressPlaceholderMarkup() {
+        return useProgressStars ? buildWordsetCardStarsMarkup({}, true)
+            : '<div class="ll-wordset-card__progress" aria-hidden="true">'
+                + '<span class="ll-wordset-card__progress-track ll-wordset-card__progress-track--lazy-skeleton"></span></div>';
+    }
+
     function buildWordsetCategoryCardMarkup(category, options) {
         const cat = (category && typeof category === 'object') ? category : {};
         const categoryId = parseInt(cat.id, 10) || 0;
@@ -9442,7 +9938,7 @@
         const progressLookup = (opts.progressLookup && typeof opts.progressLookup === 'object') ? opts.progressLookup : {};
         const starredLookup = (opts.starredLookup && typeof opts.starredLookup === 'object') ? opts.starredLookup : {};
         const temporarySearchCard = !!opts.temporarySearchCard;
-        const catName = String(cat.name || cat.translation || '').trim();
+        const catName = categoryDisplayLabel(cat);
         const rawCatUrl = String(cat.url || '').trim();
         const catUrl = rawCatUrl || '#';
         const isVirtualCategory = !!cat.is_virtual_category;
@@ -9461,10 +9957,9 @@
         const canLinkInactive = !isPublic && inactiveLinkUrl !== '';
         const publicNote = String((deletionActive ? cat.deletion_message : '') || cat.public_note || i18n.categoryNotPublicDefaultNote || '').trim();
         const publicNoteLabel = String(cat.public_note_label || i18n.notPublicLabel || '').trim();
-        const progressValues = progressLookup[categoryId] || { mastered: 0, studied: 0, new: 100 };
+        const progressValues = progressLookup[categoryId] || buildWordsetCardProgressPercentsFromAnalyticsRow({word_count:cat.count});
         const starredCount = Math.max(0, parseInt(starredLookup[categoryId], 10) || 0);
-        const trackLoadingClass = (summaryMetricsLoading || cardProgressInitialLoading) ? ' is-loading' : '';
-        const previewAspectRatio = String(cat.preview_aspect_ratio || '').trim();
+        const previewAspectRatio = wordsetCategoryPreviewAspect(cat);
         const previewStyle = previewAspectRatio
             ? ' style="--ll-wordset-preview-aspect: ' + escapeHtml(previewAspectRatio) + ';"'
             : '';
@@ -9472,7 +9967,8 @@
         const hideAria = formatTemplate(i18n.hideCategoryAria || '', [catName]);
         const starredAria = formatTemplate(i18n.starredWordsCategoryAria || '', [catName]);
         const quizModesAria = formatTemplate(i18n.quizModesCategoryAria || '', [catName]);
-        const cardModes = getWordsetCategoryCardModes(cat);
+        const checkingReferences = lazyCardsEnabled && !cardSelfCheckSupport.has(categoryId) && categoryNeedsSearchCardHydration(cat);
+        const cardModes = getWordsetCategoryCardModes(cat).filter(mode => mode !== 'self-check' || !checkingReferences);
 
         let html = '<article class="ll-wordset-card' + (isPublic ? '' : ' ll-wordset-card--inactive') + (canPreviewInactive ? ' ll-wordset-card--inactive-previewable' : '') + (deletionActive ? ' ll-wordset-card--deleting' : '') + (isVirtualCategory ? ' ll-wordset-card--virtual' : '') + '" role="listitem" data-cat-id="' + categoryId + '" data-word-count="' + Math.max(0, parseInt(cat.count, 10) || 0) + '" data-ll-wordset-public="' + (isPublic ? '1' : '0') + '"';
         if (canPreviewInactive) {
@@ -9488,32 +9984,41 @@
             html += ' data-ll-wordset-search-rendered="true"';
         }
         html += '>';
+        const hideTitle = !!cfg.middleChildProfile;
+        if (hideTitle) {
+            html += '<h2 class="screen-reader-text">' + escapeHtml(catName) + '</h2>';
+        }
         html += '<div class="ll-wordset-card__top">';
-        if (isPublic) {
+        if (cfg.youngChildHome && isPublic) {
+            html += '<h2 class="screen-reader-text">' + escapeHtml(catName) + '</h2>';
+        } else if (isPublic) {
             html += '  <label class="ll-wordset-card__select" aria-label="' + escapeHtml(selectAria) + '">';
             html += '    <input type="checkbox" value="' + categoryId + '" data-ll-wordset-select />';
             html += '    <span class="ll-wordset-card__select-box" aria-hidden="true"></span>';
             html += '  </label>';
-            html += '  <a class="ll-wordset-card__heading" href="' + escapeHtml(catUrl) + '" aria-label="' + escapeHtml(catName) + '">';
-            html += '    <h2 class="ll-wordset-card__title">' + escapeHtml(catName) + '</h2>';
-            html += '  </a>';
+            if (!hideTitle) {
+                html += '<a class="ll-wordset-card__heading" href="' + escapeHtml(catUrl) + '" aria-label="' + escapeHtml(catName) + '">'
+                    + '<h2 class="ll-wordset-card__title">' + escapeHtml(catName) + '</h2></a>';
+            }
         } else {
             html += '  <span class="ll-wordset-card__select ll-wordset-card__select--inactive" aria-hidden="true"><span class="ll-wordset-card__select-box"></span></span>';
-            if (canLinkInactive) {
-                html += '  <a class="ll-wordset-card__heading ll-wordset-card__heading--inactive-link' + (inactiveLinkUsesPreview ? ' ll-wordset-card__heading--inactive-preview' : '') + '" href="' + escapeHtml(inactiveLinkHref) + '" aria-label="' + escapeHtml(catName) + '"'
-                    + (inactiveLinkUsesPreview ? ' data-ll-wordset-inactive-preview-trigger' : '')
-                    + '>';
-                html += '    <h2 class="ll-wordset-card__title">' + escapeHtml(catName) + '</h2>';
-                html += '  </a>';
-            } else {
-                html += '  <div class="ll-wordset-card__heading' + (canPreviewInactive ? ' ll-wordset-card__heading--inactive-preview' : '') + '" aria-label="' + escapeHtml(catName) + '"'
-                    + (canPreviewInactive ? ' role="button" tabindex="0" data-ll-wordset-inactive-preview-trigger' : '')
-                    + '>';
-                html += '    <h2 class="ll-wordset-card__title">' + escapeHtml(catName) + '</h2>';
-                html += '  </div>';
+            if (!hideTitle) {
+                if (canLinkInactive) {
+                    html += '  <a class="ll-wordset-card__heading ll-wordset-card__heading--inactive-link' + (inactiveLinkUsesPreview ? ' ll-wordset-card__heading--inactive-preview' : '') + '" href="' + escapeHtml(inactiveLinkHref) + '" aria-label="' + escapeHtml(catName) + '"'
+                        + (inactiveLinkUsesPreview ? ' data-ll-wordset-inactive-preview-trigger' : '')
+                        + '>';
+                    html += '    <h2 class="ll-wordset-card__title">' + escapeHtml(catName) + '</h2>';
+                    html += '  </a>';
+                } else {
+                    html += '  <div class="ll-wordset-card__heading' + (canPreviewInactive ? ' ll-wordset-card__heading--inactive-preview' : '') + '" aria-label="' + escapeHtml(catName) + '"'
+                        + (canPreviewInactive ? ' role="button" tabindex="0" data-ll-wordset-inactive-preview-trigger' : '')
+                        + '>';
+                    html += '    <h2 class="ll-wordset-card__title">' + escapeHtml(catName) + '</h2>';
+                    html += '  </div>';
+                }
             }
         }
-        if (isPublic && isLoggedIn) {
+        if (isPublic && isLoggedIn && !cfg.youngChildHome) {
             html += '  <button type="button" class="ll-wordset-card__hide" data-ll-wordset-hide data-cat-id="' + categoryId + '" aria-label="' + escapeHtml(hideAria) + '">'
                 + buildWordsetHideIconMarkup()
                 + '  </button>';
@@ -9523,7 +10028,9 @@
             html += '  <span class="ll-wordset-card__hide-spacer" aria-hidden="true"></span>';
         }
         html += '</div>';
-        if (isPublic) {
+        if (cfg.youngChildHome && isPublic) {
+            html += '<div class="ll-wordset-card__lesson-link">';
+        } else if (isPublic) {
             html += '<a class="ll-wordset-card__lesson-link" href="' + escapeHtml(catUrl) + '" aria-label="' + escapeHtml(catName) + '">';
         } else if (canLinkInactive) {
             html += '<a class="ll-wordset-card__lesson-link ll-wordset-card__lesson-link--inactive ll-wordset-card__lesson-link--inactive-link' + (inactiveLinkUsesPreview ? ' ll-wordset-card__lesson-link--inactive-preview' : '') + '" href="' + escapeHtml(inactiveLinkHref) + '" aria-label="' + escapeHtml(catName) + '"'
@@ -9534,8 +10041,9 @@
                 + (canPreviewInactive ? ' role="button" tabindex="0" data-ll-wordset-inactive-preview-trigger' : '')
                 + '>';
         }
-        html += '  <div class="ll-wordset-card__preview ' + (cat.has_images ? 'has-images' : 'has-text') + '"' + previewStyle + '>';
-        if (isPublic && starredCount > 0) {
+        const imagePreview = cat.has_images || (cat.preview_deferred && cat.preview_requires_images);
+        html += '  <div class="ll-wordset-card__preview ' + (imagePreview ? 'has-images' : 'has-text') + '"' + previewStyle + '>';
+        if (allowStars && isPublic && starredCount > 0) {
             html += '    <span class="ll-wordset-card__starred-pill ll-wordset-progress-pill ll-wordset-progress-pill--starred" aria-label="' + escapeHtml(starredAria) + '">'
                 + buildProgressIconMarkup('starred', 'll-wordset-progress-pill__icon ll-wordset-card__starred-icon')
                 + '<span class="ll-wordset-progress-pill__value ll-wordset-card__starred-value">' + starredCount + '</span>'
@@ -9543,8 +10051,8 @@
         }
         html += buildWordsetCategoryPreviewMarkup(cat);
         html += '  </div>';
-        html += (isPublic || canLinkInactive) ? '</a>' : '</div>';
-        if (isPublic && !isVirtualCategory && cardReferenceUrl) {
+        html += (!cfg.youngChildHome && (isPublic || canLinkInactive)) ? '</a>' : '</div>';
+        if (!cfg.youngChildHome && isPublic && !isVirtualCategory && cardReferenceUrl) {
             html += '<a class="ll-wordset-card__reference-link" href="' + escapeHtml(cardReferenceUrl) + '">'
                 + '<span class="ll-wordset-card__reference-label">' + escapeHtml(cardReferenceLabel) + '</span>'
                 + '<span class="ll-wordset-card__reference-icon" aria-hidden="true"></span>'
@@ -9561,13 +10069,8 @@
             html += '</article>';
             return html;
         }
-        html += '<div class="ll-wordset-card__progress" aria-hidden="true">';
-        html += '  <span class="ll-wordset-card__progress-track' + trackLoadingClass + '">';
-        html += '    <span class="ll-wordset-card__progress-segment ll-wordset-card__progress-segment--mastered" style="width: ' + formatProgressPercent(progressValues.mastered) + ';">' + buildProgressIconMarkup('mastered', 'll-wordset-progress-pill__icon ll-wordset-card__progress-icon') + '</span>';
-        html += '    <span class="ll-wordset-card__progress-segment ll-wordset-card__progress-segment--studied" style="width: ' + formatProgressPercent(progressValues.studied) + ';">' + buildProgressIconMarkup('studied', 'll-wordset-progress-pill__icon ll-wordset-card__progress-icon') + '</span>';
-        html += '    <span class="ll-wordset-card__progress-segment ll-wordset-card__progress-segment--new" style="width: ' + formatProgressPercent(progressValues.new) + ';">' + buildProgressIconMarkup('new', 'll-wordset-progress-pill__icon ll-wordset-card__progress-icon') + '</span>';
-        html += '  </span>';
-        html += '</div>';
+        const progressLoading = summaryMetricsLoading || cardProgressInitialLoading;
+        html += buildWordsetCardProgressMarkup(progressValues, progressLoading);
         html += '<div class="ll-wordset-card__quiz-actions" role="group" aria-label="' + escapeHtml(quizModesAria) + '">';
         cardModes.forEach(function (mode) {
             const ariaLabel = formatTemplate(i18n.modeCategoryAria || '', [modeLabel(mode), catName]);
@@ -9914,8 +10417,15 @@
         const $existingSlot = getMainCategoryCardSlotByCategoryId(targetId);
         if ($existingSlot.length) {
             if ($existingSlot.is('[data-ll-wordset-search-rendered="true"], [data-ll-wordset-inline-placeholder="true"]')) {
+                const progress = $existingSlot.find('details.ll-wordset-card__progress')[0];
+                const restoreFocus = progress && progress.contains(document.activeElement);
                 $node.insertBefore($existingSlot);
                 $existingSlot.remove();
+                const replacement = $node.find('details.ll-wordset-card__progress')[0];
+                if (progress && replacement) {
+                    replacement.open = progress.open;
+                    if (restoreFocus) { replacement.querySelector('summary').focus({preventScroll:true}); }
+                }
                 return $node;
             }
             $node.remove();
@@ -9958,11 +10468,12 @@
         syncLazyCardsCheckboxState($inserted);
         const $insertedCards = $inserted.filter('.ll-wordset-card[data-cat-id]');
         $insertedCards.each(function () {
+            rememberCardSelfCheckSupport(this);
             syncWordsetCardProgressSegmentVisualState($(this));
         });
         syncInsertedWordsetCardProgressState($insertedCards);
         scheduleWordsetTextPreviewRefit(0, $grid[0]);
-        observeCategoryCardsForProgressVisibility();
+        observeCategoryCardsForProgressVisibility($insertedCards);
         schedulePendingCategoryProgressVisibilityCheck();
 
         if (selectedCategoryIds.length) {
@@ -10076,7 +10587,7 @@
             $node.find('.ll-wordset-card__title').first().text(),
             $node.find('.ll-wordset-card__content-excerpt').first().text(),
             $node.find('.ll-wordset-card__content-pill').text(),
-            $node.text()
+            curriculum ? $node.clone().find('[data-ll-level-badge]').remove().end().text() : $node.text()
         ], query);
     }
 
@@ -10137,13 +10648,14 @@
         }
     }
 
-    function requestHydratedSearchMatchCardsChunk(ids, lessonIds, requestToken) {
+    function requestWordsetCardsById(ids, lessonIds, previewLimit) {
         const requestData = {
             action: 'll_tools_wordset_page_lazy_cards',
+            page_locale: cfg.sortLocale || '',
             nonce: lazyCardsNonce,
             token: lazyCardsToken,
             wordset_id: lazyCardsWordsetId,
-            preview_limit: lazyCardsPreviewLimit
+            preview_limit: previewLimit
         };
         if (ids.length) {
             requestData.category_ids = ids.join(',');
@@ -10152,12 +10664,16 @@
             requestData.content_ids = lessonIds.join(',');
         }
 
-        $.ajax({
+        return $.ajax({
             url: ajaxUrl,
             method: 'POST',
             dataType: 'json',
             data: requestData
-        }).done(function (response) {
+        });
+    }
+
+    function requestHydratedSearchMatchCardsChunk(ids, lessonIds, requestToken) {
+        return requestWordsetCardsById(ids, lessonIds, lazyCardsPreviewLimit).done(function (response) {
             const payload = (response && response.success && response.data && typeof response.data === 'object')
                 ? response.data
                 : null;
@@ -10195,9 +10711,9 @@
         });
     }
 
-    function ensureSearchMatchCardsRendered(visibleLookup, query) {
+    function ensureSearchMatchCardsRendered(visibleLookup, query, levelContentIds) {
         const normalizedQuery = String(query || '').trim().toLowerCase();
-        if (!normalizedQuery || !$grid.length) {
+        if ((!normalizedQuery && !levelContentIds) || !$grid.length) {
             removeTemporarySearchResultCards();
             return {
                 insertedCount: 0,
@@ -10255,7 +10771,7 @@
             }
         });
 
-        getSearchMatchingLazyContentLessonIds(normalizedQuery).forEach(function (lessonId) {
+        (levelContentIds || getSearchMatchingLazyContentLessonIds(normalizedQuery)).forEach(function (lessonId) {
             if (getContentLessonCardById(lessonId).length || searchContentCardHydratedIds[lessonId]) {
                 return;
             }
@@ -10305,8 +10821,12 @@
     function buildSearchWordMatchMarkup(match, query) {
         const source = (match && typeof match === 'object') ? match : {};
         const normalizedQuery = getMainCategorySearchQueryKey(query || '');
-        const title = String(source.title || '').trim();
-        const translation = String(source.translation || '').trim();
+        let title = String(source.title || '').trim();
+        let translation = String(source.translation || '').trim();
+        if (window.LLZazaki && title && translation && title !== translation) {
+            if (categorySearchCfg.zzaField === 'title') title = window.LLZazaki.display(title);
+            if (categorySearchCfg.zzaField === 'translation') translation = window.LLZazaki.display(translation);
+        }
         const image = String(source.image || '').trim();
         const titleMatches = getSearchTextMatchStrength(title, normalizedQuery) > 0;
         const translationMatches = getSearchTextMatchStrength(translation, normalizedQuery) > 0;
@@ -10618,9 +11138,7 @@
             + '    <span class="ll-wordset-preview-item ll-wordset-preview-item--lazy-skeleton"></span>'
             + '    <span class="ll-wordset-preview-item ll-wordset-preview-item--lazy-skeleton"></span>'
             + '  </div>'
-            + '  <div class="ll-wordset-card__progress" aria-hidden="true">'
-            + '    <span class="ll-wordset-card__progress-track ll-wordset-card__progress-track--lazy-skeleton"></span>'
-            + '  </div>'
+            + buildWordsetCardProgressPlaceholderMarkup()
             + '  <div class="ll-wordset-card__quiz-actions" aria-hidden="true">'
             + buildWordsetCategoryLoadingQuizActionsMarkup(null)
             + '  </div>'
@@ -10689,7 +11207,7 @@
     function syncLazyCardsPlaceholders(options) {
         const opts = (options && typeof options === 'object') ? options : {};
         const hasError = !!opts.error;
-        const searchActive = isMainCategorySearchActive();
+        const searchActive = isMainCategorySearchActive() || !!(curriculum && curriculum.isScoped());
         const inlineSortedPlaceholders = shouldUseInlineSortedMainCategoryPlaceholders();
         const hasMore = hasPendingLazyCards();
 
@@ -10748,7 +11266,7 @@
         const isLoading = !!opts.loading;
         const hasError = !!opts.error;
         const hasMore = hasPendingLazyCards();
-        const searchActive = isMainCategorySearchActive();
+        const searchActive = isMainCategorySearchActive() || !!(curriculum && curriculum.isScoped());
         const inlineSortedPlaceholders = shouldUseInlineSortedMainCategoryPlaceholders();
 
         $lazyCardsRoot.toggleClass('has-inline-sort-placeholders', inlineSortedPlaceholders);
@@ -10830,6 +11348,8 @@
             return;
         }
 
+        const focus = document.activeElement;
+        const focusedCard = curriculum && focus && $grid[0].contains(focus) && focus.closest('.ll-wordset-card');
         clearLazyCardsPlaceholders();
 
         const parsedNodes = $.parseHTML(String(html), document, true) || [];
@@ -10858,8 +11378,17 @@
         });
         finalizeInsertedMainGridCards($inserted);
 
-        if (String(mainCategorySearchQuery || '').trim() !== '') {
+        if ((curriculum && curriculum.isScoped()) || String(mainCategorySearchQuery || '').trim() !== '') {
             renderMainCategorySearch();
+            if (focusedCard && document.activeElement === document.body) {
+                const replacement = focusedCard.dataset.catId ? getWordsetCardByCategoryId(focusedCard.dataset.catId)[0] :
+                    getContentLessonCardById(focusedCard.dataset.lessonId)[0];
+                if (replacement && !replacement.hidden) {
+                    const selector = focus.matches('[data-ll-wordset-select]') ? '[data-ll-wordset-select]' : 'a.ll-wordset-card__heading, a[href]';
+                    const target = focus.isConnected ? focus : replacement.querySelector(selector);
+                    if (target) target.focus({preventScroll:true});
+                }
+            }
             scheduleLazyCardsAutoLoadCheck();
             return;
         }
@@ -11029,7 +11558,7 @@
     }
 
     function maybeAutoLoadLazyCards() {
-        if (isMainCategorySearchActive() || !lazyCardsEnabled || !hasPendingLazyCards() || lazyCardsRequest || $lazyCardsRoot.hasClass('is-error')) {
+        if ((curriculum && curriculum.isScoped()) || isMainCategorySearchActive() || !lazyCardsEnabled || !hasPendingLazyCards() || lazyCardsRequest || $lazyCardsRoot.hasClass('is-error')) {
             return;
         }
 
@@ -11100,6 +11629,7 @@
             dataType: 'json',
             data: {
                 action: 'll_tools_wordset_page_lazy_cards',
+                page_locale: cfg.sortLocale || '',
                 nonce: lazyCardsNonce,
                 token: lazyCardsToken,
                 wordset_id: lazyCardsWordsetId,
@@ -11138,6 +11668,7 @@
     }
 
     function loadNextLazyCardsBatch(options) {
+        if (curriculum && curriculum.isScoped()) return $.Deferred().resolve(null).promise();
         const opts = (options && typeof options === 'object') ? options : {};
         if (!hasPendingLazyCards()) {
             syncLazyCardsUi({ loading: false });
@@ -11244,24 +11775,30 @@
 
         const rawQuery = String(mainCategorySearchQuery || '').trim();
         const query = getMainCategorySearchQueryKey(rawQuery);
+        $root.toggleClass('is-category-search-active', !!query);
         const searchRequestPending = query ? requestMainCategorySearchMatches(rawQuery) : false;
         syncMainCategorySearchClearButton();
         const visibleLookup = {};
+        const scoped = curriculum && curriculum.isScoped();
+        const pageLimit = scoped ? curriculum.pageLimit() : Infinity;
         let totalMatchingCount = 0;
         categories.forEach(function (category) {
             const id = parseInt(category && category.id, 10) || 0;
             if (!id || isCategoryHidden(id)) {
                 return;
             }
-            const matches = mainCategoryMatchesSearch(category, query);
-            visibleLookup[id] = matches;
+            const matches = (!curriculum || curriculum.allows('category', id)) && mainCategoryMatchesSearch(category, query);
+            visibleLookup[id] = matches && totalMatchingCount < pageLimit;
             if (matches) {
                 totalMatchingCount += 1;
             }
         });
 
-        syncAddCategoryCardSearchState(!!query);
-        if (!query) {
+        const levelContentIds = scoped ? curriculum.contentIds() : [];
+        const pageContentIds = levelContentIds.slice(0, Math.max(0, pageLimit - totalMatchingCount));
+        const contentOnPage = new Set(pageContentIds);
+        syncAddCategoryCardSearchState(!!query || !!scoped);
+        if (!query && !scoped) {
             removeTemporarySearchResultCards();
         }
         reorderMainCategoryGridCards();
@@ -11277,12 +11814,14 @@
             syncSearchWordMatchCards(query, visibleLookup);
             reorderMainCategorySearchResults(query, visibleLookup);
         } else {
+            if (scoped) ensureSearchMatchCardsRendered(visibleLookup, '', pageContentIds);
             syncSearchWordMatchCards('', {});
         }
+        if (curriculum) curriculum.badges($grid[0]);
 
         const previousSelectedIds = uniqueIntList(selectedCategoryIds || []);
-        selectedCategoryIds = previousSelectedIds.filter(function (id) {
-            return !!visibleLookup[id] && categoryIdIsLaunchable(id);
+        selectedCategoryIds = curriculum?.selectedLevelCategories() ?? previousSelectedIds.filter(function (id) {
+            return (scoped ? curriculum.allows('category', id) : !!visibleLookup[id]) && categoryIdIsLaunchable(id);
         });
         const selectedLookup = {};
         selectedCategoryIds.forEach(function (id) {
@@ -11315,7 +11854,7 @@
 
         $root.find('.ll-wordset-card[data-ll-wordset-card-type="content"]').each(function () {
             const $card = $(this);
-            const shouldShow = !query || contentLessonCardMatchesSearch($card, query);
+            const shouldShow = scoped ? contentOnPage.has(Number($card.attr('data-lesson-id'))) : (!query || contentLessonCardMatchesSearch($card, query));
             $card
                 .prop('hidden', !shouldShow)
                 .toggleClass('is-search-filtered-out', !shouldShow)
@@ -11327,13 +11866,14 @@
 
         $root.find('.ll-wordset-card[data-ll-wordset-card-type="add-category"]').each(function () {
             const $card = $(this);
-            const shouldShow = !query;
+            const shouldShow = !query && !scoped;
             $card
                 .prop('hidden', !shouldShow)
                 .toggleClass('is-search-filtered-out', !shouldShow)
                 .attr('aria-hidden', shouldShow ? 'false' : 'true');
         });
 
+        if (curriculum) curriculum.updateMore(totalMatchingCount + levelContentIds.length, visibleCount);
         const searchHasError = syncMainCategorySearchError(query);
         const pendingMatches = !!(searchRenderResult && searchRenderResult.pendingMatches) || searchRequestPending;
 
@@ -11415,40 +11955,22 @@
 
     function syncSelectAllButton() {
         if (!$selectAllButton.length) { return; }
-        const summaryLoading = !!summaryMetricsLoading;
-        $selectAllButton
-            .toggleClass('is-loading', summaryLoading)
-            .prop('disabled', summaryLoading)
-            .attr('aria-disabled', summaryLoading ? 'true' : 'false');
-        if (summaryLoading) {
-            $selectAllButton.attr('aria-busy', 'true');
-        } else {
-            $selectAllButton.removeAttr('aria-busy');
-        }
-
-        const $selectAllWrap = $selectAllButton.closest('.ll-wordset-grid-tools');
-        const allIds = getSelectableCategoryIdsFromUI();
-        if (allIds.length <= 1) {
+        if (!selectedCategoryIds.length) {
             $selectAllButton.prop('hidden', true);
-            if ($selectAllWrap.length) {
-                $selectAllWrap.prop('hidden', !!(!$mainCategorySearchInput.length));
-            }
             return;
         }
-        $selectAllButton.prop('hidden', false);
-        if ($selectAllWrap.length) {
-            $selectAllWrap.prop('hidden', false);
-        }
-
-        const selectedLookup = {};
-        uniqueIntList(selectedCategoryIds || []).forEach(function (id) {
-            selectedLookup[id] = true;
-        });
-        const selectedCount = allIds.filter(function (id) {
-            return !!selectedLookup[id];
-        }).length;
-        const allSelected = selectedCount > 0 && selectedCount === allIds.length;
+        const levelScope = curriculum?.levelBulkSelection();
+        const allIds = levelScope ? [] : getSelectableCategoryIdsFromUI();
+        const count = levelScope ? levelScope.count : allIds.length;
+        const selectedLookup = new Set(selectedCategoryIds);
+        const allSelected = levelScope ? levelScope.allSelected : allIds.every(id => selectedLookup.has(id));
+        const summaryLoading = !levelScope && !!summaryMetricsLoading;
         $selectAllButton
+            .prop('hidden', count === 0)
+            .toggleClass('is-loading', summaryLoading)
+            .prop('disabled', summaryLoading)
+            .attr('aria-disabled', summaryLoading ? 'true' : 'false')
+            .attr('aria-busy', summaryLoading ? 'true' : null)
             .attr('aria-pressed', allSelected ? 'true' : 'false')
             .text(allSelected ? (i18n.deselectAll || '') : (i18n.selectAll || ''));
     }
@@ -11571,6 +12093,8 @@
         window.llToolsFlashcardsData.star_mode = state.star_mode;
         window.llToolsFlashcardsData.fastTransitions = !!state.fast_transitions;
         window.llToolsFlashcardsData.fast_transitions = !!state.fast_transitions;
+        window.llToolsFlashcardsData.starredWordIds = window.llToolsStudyPrefs.starredWordIds;
+        window.llToolsFlashcardsData.starred_word_ids = window.llToolsStudyPrefs.starred_word_ids;
 
         const userStudy = window.llToolsFlashcardsData.userStudyState || {};
         userStudy.wordset_id = wordsetId;
@@ -11618,23 +12142,101 @@
             applyProgressWordStarVisualUpdate(wordId, starred, starred ? 1 : -1);
         }
 
-        if (isFlashcardOpen) {
-            pendingSummaryRefreshAfterClose = true;
-        } else {
-            refreshSummaryCounts({
-                animate: false,
-                deferVisibleCategoryProgress: true
-            });
-        }
-
         return true;
+    }
+
+    // A lock refusal means the server has not performed this mutation. Retry
+    // only that explicit response; replaying a lost response could duplicate
+    // an action. Serialize this page's settings writes to preserve click order.
+    function postStudyMutation(payload) {
+        const deferred = $.Deferred();
+        studyMutationQueue.push({ payload: payload, deferred: deferred, attempts: 0 });
+        runNextStudyMutation();
+        return deferred.promise();
+    }
+
+    function runNextStudyMutation() {
+        if (studyMutationRunning || !studyMutationQueue.length) { return; }
+        studyMutationRunning = true;
+        const job = studyMutationQueue[0];
+        const finish = function (success, args) {
+            studyMutationQueue.shift();
+            if (success) {
+                job.deferred.resolve.apply(job.deferred, args);
+            } else {
+                job.deferred.reject.apply(job.deferred, args);
+            }
+            studyMutationRunning = false;
+            runNextStudyMutation();
+        };
+        const send = function () {
+            job.attempts += 1;
+            $.ajax({ url: ajaxUrl, type: 'POST', data: job.payload, timeout: 30000 })
+                .done(function (res) {
+                    finish(!!(res && res.success), [res]);
+                })
+                .fail(function (xhr, status, error) {
+                    const delay = window.llToolsStudyMutationRetryDelay?.(xhr, job.attempts);
+                    if (delay) {
+                        window.setTimeout(send, delay);
+                        return;
+                    }
+                    finish(false, [xhr, status, error]);
+                });
+        };
+        send();
+    }
+
+    function setStateSaveStatus(status) {
+        clearTimeout(stateSaveStatusTimer);
+        let $status = $root.find('[data-ll-wordset-state-save-status]').first();
+        if (!$status.length) {
+            $status = $('<div>', {
+                class: 'll-wordset-study-save-status',
+                'data-ll-wordset-state-save-status': '1',
+                role: 'status',
+                'aria-live': 'polite'
+            });
+            $('<span>', { class: 'll-wordset-study-save-status__message' }).appendTo($status);
+            $('<button>', {
+                type: 'button',
+                class: 'll-study-btn tiny ll-wordset-study-save-status__retry',
+                'data-ll-wordset-state-save-retry': '1',
+                text: i18n.saveRetry || 'Retry'
+            }).appendTo($status);
+            const $settingsCard = $root.find('[data-ll-wordset-transition]').first().closest('.ll-wordset-settings-card');
+            if ($settingsCard.length) { $settingsCard.append($status); }
+            else { $status.addClass('ll-wordset-study-save-status--page').prependTo($root.first()); }
+        }
+        const messages = {
+            saving: i18n.saveSaving || 'Saving...',
+            saved: i18n.saveSaved || 'Saved',
+            error: i18n.saveError || 'Unable to save right now.'
+        };
+        $status.attr('data-state', status).removeAttr('hidden');
+        $status.find('.ll-wordset-study-save-status__message').text(messages[status] || '');
+        $status.find('[data-ll-wordset-state-save-retry]').prop('hidden', status !== 'error');
+        if (status === 'saved') {
+            stateSaveStatusTimer = setTimeout(function () {
+                if (!stateSaveDirty) { $status.attr('hidden', 'hidden'); }
+            }, 1600);
+        }
     }
 
     function saveStateDebounced(options) {
         const opts = (options && typeof options === 'object') ? options : {};
         if (!isLoggedIn || !ajaxUrl || !nonce) { return; }
 
+        // Fence responses as soon as the draft changes, including the debounce
+        // interval before a newer snapshot has been submitted.
+        stateSaveDraftRevision += 1;
+        stateSaveDirty = true;
+        setStateSaveStatus('saving');
+        if (stateSaveInFlightRequest) { stateSaveQueued = true; }
+
         const runStateSave = function () {
+            clearTimeout(saveStateTimer);
+            saveStateTimer = null;
             stateSaveQueued = true;
             if (stateSaveInFlightRequest) {
                 return;
@@ -11642,22 +12244,23 @@
 
             stateSaveQueued = false;
             const requestToken = ++stateSaveRequestToken;
+            const draftRevision = stateSaveDraftRevision;
             stateSaveLatestToken = requestToken;
-            stateSaveInFlightRequest = $.post(ajaxUrl, {
+            stateSaveInFlightRequest = postStudyMutation({
                 action: 'll_user_study_save',
                 nonce: nonce,
                 wordset_id: wordsetId,
                 category_ids: uniqueIntList(state.category_ids || []),
-                starred_word_ids: uniqueIntList(state.starred_word_ids || []),
                 star_mode: normalizeStarMode(state.star_mode),
                 fast_transitions: state.fast_transitions ? 1 : 0
             }).done(function (res) {
                 // Ignore stale responses when a newer save is queued or has already run.
-                if (stateSaveQueued || requestToken !== stateSaveLatestToken) {
+                if (stateSaveQueued || requestToken !== stateSaveLatestToken || draftRevision !== stateSaveDraftRevision) {
                     return;
                 }
                 if (res && res.success && res.data && res.data.state) {
-                    state = normalizeState(Object.assign({}, state, res.data.state));
+                    // A transition or category save can finish after a separate star tap.
+                    state = normalizeState(Object.assign({}, state, res.data.state, { starred_word_ids: state.starred_word_ids }));
                     if (Object.prototype.hasOwnProperty.call(res.data, 'next_activity') || Object.prototype.hasOwnProperty.call(res.data, 'recommendation_queue')) {
                         applyRecommendationPayload(res.data);
                     }
@@ -11665,6 +12268,16 @@
                     syncGlobalPrefs();
                     renderProgressAnalytics();
                     scheduleProgressAnalyticsRefresh(180, { silent: true });
+                    stateSaveDirty = false;
+                    setStateSaveStatus('saved');
+                } else {
+                    setStateSaveStatus('error');
+                }
+            }).fail(function () {
+                // Keep the latest local choices. A lost response may already
+                // have committed; only an explicit Retry submits them again.
+                if (!stateSaveQueued && draftRevision === stateSaveDraftRevision) {
+                    setStateSaveStatus('error');
                 }
             }).always(function () {
                 stateSaveInFlightRequest = null;
@@ -11682,6 +12295,17 @@
         saveStateTimer = setTimeout(runStateSave, 250);
     }
 
+    $root.on('click', '[data-ll-wordset-state-save-retry]', function (event) {
+        event.preventDefault();
+        saveStateDebounced({ immediate: true });
+    });
+    $(window).on('beforeunload.llWordsetStateSave', function (event) {
+        if (!stateSaveDirty) { return; }
+        event.preventDefault();
+        if (event.originalEvent) { event.originalEvent.returnValue = ''; }
+        return '';
+    });
+
     function isLatestGoalsSaveRequest(token) {
         const requestToken = parseInt(token, 10) || 0;
         return requestToken > 0 && requestToken === goalsSaveRequestToken;
@@ -11695,12 +12319,15 @@
         }
 
         const requestToken = ++goalsSaveRequestToken;
-        const request = $.post(ajaxUrl, {
+        const settings = Object.assign({}, goals);
+        delete settings.ignored_category_ids;
+        const request = postStudyMutation({
             action: 'll_user_study_save_goals',
             nonce: nonce,
             wordset_id: wordsetId,
             category_ids: getVisibleCategoryIds(),
-            goals: JSON.stringify(goals)
+            keep_hidden_categories: 1,
+            goals: JSON.stringify(settings)
         }).done(function (res) {
             if (!isLatestGoalsSaveRequest(requestToken)) {
                 return;
@@ -11875,6 +12502,69 @@
         return visibleHeight >= minVisibleHeight;
     }
 
+    function bindProgressMiniPacking() {
+        const chip = $progressMiniChip.get(0);
+        if (!chip || !chip.classList.contains('ll-wordset-progress-mini--with-due')) { return; }
+
+        // Progress animations briefly move the chip into a floating host.
+        const container = chip.parentElement;
+        const pills = Array.from(chip.children);
+        let frame = 0;
+
+        const horizontalPadding = style => parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+        const horizontalBorder = style => parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+        const pillWidth = function (pill) {
+            const style = window.getComputedStyle(pill);
+            return parseFloat(style.width) + (style.boxSizing === 'border-box' ? 0 : horizontalPadding(style) + horizontalBorder(style));
+        };
+
+        function pack() {
+            frame = 0;
+            chip.classList.remove('is-compact', 'is-balanced');
+            const containerStyle = window.getComputedStyle(container);
+            const available = parseFloat(containerStyle.width) - (containerStyle.boxSizing === 'border-box'
+                ? horizontalPadding(containerStyle) + horizontalBorder(containerStyle) : 0);
+            if (!(available > 0)) { return; }
+
+            const visiblePills = pills.filter(pill => !pill.hidden);
+            let chipStyle = window.getComputedStyle(chip);
+            let pillWidths = visiblePills.map(pillWidth);
+            function widthForColumns(columns) {
+                const widths = Array(columns).fill(0);
+                pillWidths.forEach(function (width, index) {
+                    const column = index % columns;
+                    widths[column] = Math.max(widths[column], width);
+                });
+                return widths.reduce((width, next) => width + next, 0) +
+                    (columns - 1) * parseFloat(chipStyle.columnGap) + horizontalPadding(chipStyle) + horizontalBorder(chipStyle);
+            }
+
+            if (widthForColumns(visiblePills.length) <= available) { return; }
+            chip.classList.add('is-compact');
+            chipStyle = window.getComputedStyle(chip);
+            pillWidths = visiblePills.map(pillWidth);
+            if (widthForColumns(visiblePills.length) <= available) { return; }
+
+            // A second row should start with a group of pills, not a single leftover.
+            let columns = Math.ceil(visiblePills.length / 2);
+            while (columns > 1 && widthForColumns(columns) > available) { columns--; }
+            chip.style.setProperty('--ll-wordset-progress-columns', String(columns));
+            chip.classList.add('is-balanced');
+        }
+
+        function schedulePack() {
+            if (!frame) { frame = window.requestAnimationFrame(pack); }
+        }
+
+        if (typeof window.ResizeObserver === 'function') {
+            const observer = new window.ResizeObserver(schedulePack);
+            observer.observe(container);
+            pills.forEach(pill => observer.observe(pill));
+        }
+        window.addEventListener('resize', schedulePack);
+        pack();
+    }
+
     function ensureProgressMiniStickyHost() {
         if (progressMiniStickyHostEl && progressMiniStickyHostEl.parentNode) {
             return progressMiniStickyHostEl;
@@ -11887,6 +12577,7 @@
         const hostEl = document.createElement('div');
         hostEl.className = 'll-wordset-progress-mini-sticky-host';
         hostEl.setAttribute('aria-hidden', 'true');
+        hostEl.setAttribute('inert', '');
         mountTarget.appendChild(hostEl);
         progressMiniStickyHostEl = hostEl;
         return progressMiniStickyHostEl;
@@ -12005,7 +12696,7 @@
         }
 
         const rect = chipEl.getBoundingClientRect();
-        if (!rect || rect.width <= 0 || rect.height <= 0 || isRectMeaningfullyVisibleToUser(rect)) {
+        if (rect.width <= 0 || rect.height <= 0 || isRectMeaningfullyVisibleToUser(rect)) {
             return null;
         }
 
@@ -12024,8 +12715,8 @@
         placeholderEl.className = 'll-wordset-progress-mini-sticky-placeholder';
         placeholderEl.setAttribute('aria-hidden', 'true');
         placeholderEl.style.display = 'inline-block';
-        placeholderEl.style.width = Math.max(1, Math.round(rect.width)) + 'px';
-        placeholderEl.style.height = Math.max(1, Math.round(rect.height)) + 'px';
+        placeholderEl.style.width = Math.round(rect.width) + 'px';
+        placeholderEl.style.height = Math.round(rect.height) + 'px';
 
         const sourceParent = chipEl.parentNode;
         const sourceNextSibling = chipEl.nextSibling;
@@ -12633,11 +13324,26 @@
         return $root.find('.ll-wordset-card[data-cat-id="' + id + '"]:not([data-ll-wordset-inline-placeholder="true"])').first();
     }
 
+    // Snapshot only mounted cards for this pass. Sort and lazy hydration can replace them between updates.
+    function mountedProgressCards() {
+        return $root.find('.ll-wordset-card[data-cat-id]:not([data-ll-wordset-inline-placeholder="true"])');
+    }
+
+    function indexProgressCards($cards) {
+        const cards = new Map();
+        $cards.each(function () {
+            const id = Number(this.dataset.catId);
+            if (id && !cards.has(id)) { cards.set(id, this); }
+        });
+        return cards;
+    }
+
     function getWordsetCardProgressSegments($card) {
         const $source = ($card && $card.length) ? $card : $();
         const $track = $source.find('.ll-wordset-card__progress-track').first();
         return {
             track: $track,
+            stars: $source.find('[data-ll-lesson-progress-stars]').first(),
             mastered: $track.find('.ll-wordset-card__progress-segment--mastered').first(),
             studied: $track.find('.ll-wordset-card__progress-segment--studied').first(),
             new: $track.find('.ll-wordset-card__progress-segment--new').first()
@@ -12646,18 +13352,21 @@
 
     function setWordsetCardProgressLoadingState(isLoading) {
         const loading = !!isLoading;
-        $root.find('.ll-wordset-card__progress-track').toggleClass('is-loading', loading);
+        $root.find('.ll-wordset-card .ll-wordset-card__progress-track').toggleClass('is-loading', loading)
+            .closest('details.ll-wordset-card__progress').prop('inert', loading);
+        $root.find('.ll-wordset-card [data-ll-lesson-progress-stars]').toggleClass('is-loading', loading)
+            .attr('aria-busy', loading ? 'true' : null);
     }
 
     function isWordsetCardProgressPendingResolution($card) {
         const segments = getWordsetCardProgressSegments($card);
-        return !!(segments.track && segments.track.length && segments.track.hasClass('is-loading'));
+        return segments.track.hasClass('is-loading') || segments.stars.hasClass('is-loading');
     }
 
     function setWordsetCardProgressResolvedState($card, isResolved) {
         const segments = getWordsetCardProgressSegments($card);
-        if (!segments.track.length) { return; }
-        segments.track.toggleClass('is-loading', !isResolved);
+        segments.track.toggleClass('is-loading', !isResolved).closest('details.ll-wordset-card__progress').prop('inert', !isResolved);
+        segments.stars.toggleClass('is-loading', !isResolved).attr('aria-busy', isResolved ? null : 'true');
     }
 
     function shouldAllowNativeLinkActivation(e) {
@@ -12730,6 +13439,9 @@
 
     function readWordsetCardProgressPercents($card) {
         const segments = getWordsetCardProgressSegments($card);
+        if (segments.stars.length) {
+            return {stars: Number(segments.stars.attr('aria-valuenow'))};
+        }
         return {
             mastered: parseCardProgressSegmentPercent(segments.mastered),
             studied: parseCardProgressSegmentPercent(segments.studied),
@@ -12753,17 +13465,33 @@
         const masteredPct = roundProgressPercent((masteredWords * 100) / totalWords);
         const studiedPct = roundProgressPercent(Math.min(100 - masteredPct, (studiedWords * 100) / totalWords));
         const newPct = roundProgressPercent(Math.max(0, 100 - masteredPct - studiedPct));
+        const hasStudied = studiedTotal > 0 || !!source.last_seen_at;
 
         return {
             mastered: masteredPct,
             studied: studiedPct,
-            new: newPct
+            new: newPct,
+            stars: hasStudied ? Math.max(1, Math.floor(lessonStarGoal * masteredWords / totalWords)) : 0,
+            counts: {mastered: masteredWords, studied: studiedWords, new: newWords}
         };
+    }
+
+    function syncWordsetCardProgressLabels($card, counts) {
+        const $toggle = $card.find('.ll-wordset-card__progress-toggle');
+        if (!$toggle.length || !counts) { return; }
+        const labels = wordsetCardProgressLabels(counts);
+        const description = labels.join(', ');
+        if ($toggle.attr('aria-label') === description) { return; }
+        $toggle.attr({'aria-label': description, title: description});
+        $toggle.next().find('.ll-wordset-card__progress-key > span').each(function (index) {
+            this.textContent = labels[index];
+        });
     }
 
     function hasWordsetCardProgressDelta(current, next) {
         const left = (current && typeof current === 'object') ? current : {};
         const right = (next && typeof next === 'object') ? next : {};
+        if (left.stars !== undefined) { return left.stars !== right.stars; }
         const tolerance = 0.09;
         return ['mastered', 'studied', 'new'].some(function (key) {
             const from = roundProgressPercent(left[key]);
@@ -12774,9 +13502,17 @@
 
     function setWordsetCardProgressPercents($card, values, options) {
         const segments = getWordsetCardProgressSegments($card);
+        const next = (values && typeof values === 'object') ? values : {};
+        if (segments.stars.length) {
+            const stars = next.stars || 0;
+            segments.stars.attr({'aria-valuenow': stars, 'aria-valuetext': wordsetCardStarsValueText(stars)})
+                .children('.ll-wordset-card__progress-star').each(function (index) {
+                    this.classList.toggle('is-earned', index < stars);
+                });
+            return;
+        }
         if (!segments.track.length) { return; }
 
-        const next = (values && typeof values === 'object') ? values : {};
         const opts = (options && typeof options === 'object') ? options : {};
         const shouldAnimate = !!opts.animate && !prefersReducedMotion();
         const trackEl = segments.track.get(0);
@@ -12791,6 +13527,7 @@
             setCardProgressSegmentPercent(segments.mastered, next.mastered);
             setCardProgressSegmentPercent(segments.studied, next.studied);
             setCardProgressSegmentPercent(segments.new, next.new);
+            syncWordsetCardProgressLabels($card, next.counts);
             syncWordsetCardProgressSegmentVisualState($card);
         };
 
@@ -12896,33 +13633,29 @@
         const ids = Object.keys(pendingCategoryProgressUpdates);
         if (!ids.length) { return; }
 
+        const cards = indexProgressCards(mountedProgressCards());
         ids.forEach(function (rawId) {
             const categoryId = parseInt(rawId, 10) || 0;
             if (!categoryId) {
                 delete pendingCategoryProgressUpdates[rawId];
                 return;
             }
-            const $card = getWordsetCardByCategoryId(categoryId);
-            if (!$card.length) {
-                delete pendingCategoryProgressUpdates[categoryId];
-                return;
-            }
-
+            const card = cards.get(categoryId);
             const pending = normalizePendingCategoryProgressEntry(pendingCategoryProgressUpdates[categoryId]);
-            if (!pending) {
+            if (!card || !pending) {
                 delete pendingCategoryProgressUpdates[categoryId];
                 return;
             }
 
-            const cardEl = $card.get(0);
-            const isVisible = !!(cardEl && typeof cardEl.getBoundingClientRect === 'function' && isRectInViewport(cardEl.getBoundingClientRect()));
-            if (pending.awaitNextView && !isVisible) {
-                pending.awaitNextView = false;
-                pendingCategoryProgressUpdates[categoryId] = pending;
+            if (pending.awaitNextView) {
+                if (!isRectInViewport(card.getBoundingClientRect())) {
+                    pending.awaitNextView = false;
+                    pendingCategoryProgressUpdates[categoryId] = pending;
+                }
                 return;
             }
 
-            applyPendingCategoryProgressForCard($card);
+            applyPendingCategoryProgressForCard($(card));
         });
     }
 
@@ -13003,11 +13736,11 @@
         }, CATEGORY_PROGRESS_POST_METRICS_DELAY_MS);
     }
 
-    function observeCategoryCardsForProgressVisibility() {
+    function observeCategoryCardsForProgressVisibility($cards) {
         if (!categoryProgressVisibilityObserver || typeof categoryProgressVisibilityObserver.observe !== 'function') {
             return;
         }
-        $root.find('.ll-wordset-card[data-cat-id]').each(function () {
+        $cards.each(function () {
             if (!this) { return; }
             try {
                 categoryProgressVisibilityObserver.observe(this);
@@ -13015,7 +13748,7 @@
         });
     }
 
-    function ensureCategoryProgressVisibilityTracking() {
+    function ensureCategoryProgressVisibilityTracking($cards = mountedProgressCards()) {
         if (!categoryProgressVisibilityEventBound && typeof document !== 'undefined' && document.addEventListener) {
             categoryProgressVisibilityEventBound = true;
             document.addEventListener('visibilitychange', function () {
@@ -13035,7 +13768,7 @@
         }
 
         if (categoryProgressVisibilityObserver) {
-            observeCategoryCardsForProgressVisibility();
+            observeCategoryCardsForProgressVisibility($cards);
             return;
         }
 
@@ -13062,7 +13795,7 @@
                 root: null,
                 threshold: [0, 0.12, 0.35]
             });
-            observeCategoryCardsForProgressVisibility();
+            observeCategoryCardsForProgressVisibility($cards);
             return;
         }
     }
@@ -13073,24 +13806,28 @@
         const deferVisible = !!opts.deferVisible;
         const syncAllImmediately = !!opts.syncAllImmediately;
         const animateCards = opts.animateCards !== false;
+        const starsToCelebrate = [];
         const rows = Array.isArray(analyticsData.categories) ? analyticsData.categories : [];
         if (!rows.length) { return false; }
 
         let hasCategoryProgressChanges = false;
 
-        ensureCategoryProgressVisibilityTracking();
+        const $cards = mountedProgressCards();
+        const cards = indexProgressCards($cards);
+        ensureCategoryProgressVisibilityTracking($cards);
 
         rows.forEach(function (row) {
             const source = (row && typeof row === 'object') ? row : {};
             const categoryId = parseInt(source.id, 10) || 0;
             if (!categoryId) { return; }
 
-            const $card = getWordsetCardByCategoryId(categoryId);
-            if (!$card.length) {
+            const card = cards.get(categoryId);
+            if (!card) {
                 delete pendingCategoryProgressUpdates[categoryId];
                 return;
             }
 
+            const $card = $(card);
             const nextValues = buildWordsetCardProgressPercentsFromAnalyticsRow(source);
             const currentValues = readWordsetCardProgressPercents($card);
             const hasDelta = hasWordsetCardProgressDelta(currentValues, nextValues);
@@ -13105,10 +13842,20 @@
             }
 
             if (!hasDelta) {
+                syncWordsetCardProgressLabels($card, nextValues.counts);
                 delete pendingCategoryProgressUpdates[categoryId];
                 return;
             }
             hasCategoryProgressChanges = true;
+
+            if (currentValues.stars !== undefined) {
+                setWordsetCardProgressPercents($card, nextValues);
+                delete pendingCategoryProgressUpdates[categoryId];
+                if (opts.celebrateStars && nextValues.stars > currentValues.stars) {
+                    starsToCelebrate.push([getWordsetCardProgressSegments($card).stars.get(0), currentValues.stars, nextValues.stars]);
+                }
+                return;
+            }
 
             if (syncAllImmediately) {
                 setWordsetCardProgressPercents($card, nextValues, { animate: animateCards });
@@ -13134,6 +13881,7 @@
             }
         });
 
+        starsToCelebrate.forEach(award => window.LLToolsLessonStars?.celebrate(...award));
         schedulePendingCategoryProgressVisibilityCheck();
         return hasCategoryProgressChanges;
     }
@@ -13352,14 +14100,16 @@
 
         const stableCountsBefore = normalizeSummaryCounts(summaryCounts || {});
         const renderedCountsBefore = getRenderedMiniCountValues();
+        const finishStarUpdate = opts.celebrateStars && useProgressStars ? window.LLToolsLessonStars?.beginUpdate() : null;
 
-        $.post(ajaxUrl, {
+        requestProgressAnalytics({
             action: 'll_user_study_analytics',
             nonce: nonce,
             wordset_id: wordsetId,
             category_ids: getVisibleCategoryIds(),
             days: 14,
             summary_only: 1,
+            card_metrics_only: 1,
             include_words: 0
         }).done(function (res) {
             if (metricsLoadingToken !== summaryMetricsLoadingToken) { return; }
@@ -13380,7 +14130,8 @@
             const hasCategoryProgressChanges = queueCategoryProgressUpdatesFromAnalytics(analytics, {
                 deferVisible: deferVisibleCategoryProgress,
                 syncAllImmediately: syncAllCategoryProgressImmediately,
-                animateCards: animate
+                animateCards: animate,
+                celebrateStars: !!finishStarUpdate
             });
             clearInitialWordsetCardProgressLoading();
             const summary = analytics.summary;
@@ -13403,6 +14154,9 @@
             const shouldSurfaceMetricsUpdate = hasCountChanges || !!hasCategoryProgressChanges;
             summaryCounts = nextCounts;
             finishMetricsLoading();
+            if (selectedCategoryIds.length) {
+                renderSelectionBar();
+            }
             if (stickyMiniWhenOffscreen && shouldSurfaceMetricsUpdate) {
                 stickyMiniSession = showStickyProgressMiniForMetricsAnimationIfOffscreen();
             }
@@ -13434,7 +14188,7 @@
                 stickyMiniSession = null;
             }
             complete({ hasCountChanges: false, failed: true });
-        });
+        }).always(() => finishStarUpdate?.());
     }
 
     function getRecommendedPreviewItems(next, limit) {
@@ -13491,17 +14245,7 @@
         if (out.length < max) {
             ids.forEach(function (id) {
                 if (out.length >= max) { return; }
-                const cat = getCategoryById(id);
-                if (!cat || typeof cat !== 'object') { return; }
-                const translation = String(cat.translation || '').trim();
-                const name = String(cat.name || '').trim();
-                if (translation) {
-                    pushText(translation);
-                }
-                if (out.length >= max) { return; }
-                if (name && name.toLowerCase() !== translation.toLowerCase()) {
-                    pushText(name);
-                }
+                pushText(getCategoryLabel(id));
             });
         }
 
@@ -14032,41 +14776,31 @@
                 .attr('aria-disabled', available ? 'false' : 'true');
         });
 
-        if ($selectionPriorityToggle.length) {
-            $selectionPriorityToggle.prop('checked', !!selectionPriorityOnly);
-        }
-        if ($selectionPriorityWrap.length) {
-            $selectionPriorityWrap
-                .toggleClass('is-active', !!selectionPriorityOnly)
-                .toggleClass('ll-wordset-selection-bar__priority-toggle--new', selectionPriorityFocus === 'new')
-                .toggleClass('ll-wordset-selection-bar__priority-toggle--studied', selectionPriorityFocus === 'studied')
-                .toggleClass('ll-wordset-selection-bar__priority-toggle--learned', selectionPriorityFocus === 'learned')
-                .attr('aria-label', selectionPriorityLabelText || '');
-        }
+        const newOnly = selectionFilter === 'new' && selectionPriorityFocus !== 'new';
+        const priorityOnly = !!selectionPriorityFocus && selectionFilter === selectionPriorityFocus;
+        $selectionNewToggle.prop('checked', newOnly);
+        $selectionNewWrap.toggleClass('is-active', newOnly);
+        $selectionPriorityToggle.prop('checked', priorityOnly);
+        $selectionPriorityWrap
+            .toggleClass('is-active', priorityOnly)
+            .toggleClass('ll-wordset-selection-bar__priority-toggle--new', selectionPriorityFocus === 'new')
+            .toggleClass('ll-wordset-selection-bar__priority-toggle--studied', selectionPriorityFocus === 'studied')
+            .toggleClass('ll-wordset-selection-bar__priority-toggle--learned', selectionPriorityFocus === 'learned')
+            .attr('aria-label', selectionPriorityLabelText || '');
         if ($selectionPriorityIcon.length) {
             $selectionPriorityIcon.html(selectionPriorityIconMarkup(selectionPriorityFocus));
         }
         if ($selectionPriorityLabel.length) {
             $selectionPriorityLabel.text(selectionPriorityLabelText);
         }
-        if ($selectionStarredToggle.length) {
-            $selectionStarredToggle.prop('checked', !!selectionStarredOnly);
-        }
-        if ($selectionStarredWrap.length) {
-            $selectionStarredWrap.toggleClass('is-active', !!selectionStarredOnly);
-        }
-        if ($selectionStarredIcon.length) {
-            $selectionStarredIcon.text(selectionStarredOnly ? '★' : '☆');
-        }
+        $selectionStarredToggle.prop('checked', selectionFilter === 'starred');
+        $selectionStarredWrap.toggleClass('is-active', selectionFilter === 'starred');
+        $selectionStarredIcon.text(selectionFilter === 'starred' ? '★' : '☆');
         if ($selectionStarredLabel.length) {
             $selectionStarredLabel.text(i18n.selectionStarredOnly || '');
         }
-        if ($selectionHardToggle.length) {
-            $selectionHardToggle.prop('checked', !!selectionHardOnly);
-        }
-        if ($selectionHardWrap.length) {
-            $selectionHardWrap.toggleClass('is-active', !!selectionHardOnly);
-        }
+        $selectionHardToggle.prop('checked', selectionFilter === 'hard');
+        $selectionHardWrap.toggleClass('is-active', selectionFilter === 'hard');
         if ($selectionHardIcon.length) {
             $selectionHardIcon.html(hardWordsIconSvgMarkup());
         }
@@ -14108,27 +14842,8 @@
             if ($selectionText.length) {
                 $selectionText.text(i18n.selectionLabel || '');
             }
-            selectionPriorityOnly = false;
-            selectionStarredOnly = false;
-            selectionHardOnly = false;
-            if ($selectionPriorityToggle.length) {
-                $selectionPriorityToggle.prop('checked', false);
-            }
-            if ($selectionStarredToggle.length) {
-                $selectionStarredToggle.prop('checked', false);
-            }
-            if ($selectionHardToggle.length) {
-                $selectionHardToggle.prop('checked', false);
-            }
-            if ($selectionStarredWrap.length) {
-                $selectionStarredWrap.prop('hidden', true);
-            }
-            if ($selectionHardWrap.length) {
-                $selectionHardWrap.prop('hidden', true);
-            }
-            if ($selectionPriorityWrap.length) {
-                $selectionPriorityWrap.prop('hidden', true);
-            }
+            selectionFilter = '';
+            $selectionNewWrap.add($selectionPriorityWrap).add($selectionStarredWrap).add($selectionHardWrap).prop('hidden', true);
             syncSelectionModeButtons();
             syncSettingsButtons();
             syncPrimaryActionState();
@@ -14140,61 +14855,30 @@
         const selectionPriorityFocus = getSelectionPriorityFilterFocus();
         const filteredMinimumWords = getSelectionFilteredMinimumWordCount();
         // Selection filters are user-specific and should stay unavailable for guests.
-        const showPriorityOnly = isLoggedIn
+        const showNewOnly = isLoggedIn && metrics.new > 0;
+        const showPriorityOnly = selectionPriorityFocus === 'new' ? showNewOnly : isLoggedIn
             && selectionPriorityFocus !== ''
             && getSelectionPriorityMetricCount(metrics, selectionPriorityFocus) >= filteredMinimumWords;
-        const showStarredOnly = isLoggedIn && metrics.starred >= filteredMinimumWords;
-        const minimumHardWordsForSelectionFilter = Math.max(5, getSelectionMinimumWordCount());
-        const showHardOnly = isLoggedIn && metrics.hard >= minimumHardWordsForSelectionFilter;
+        const showStarredOnly = allowStars && isLoggedIn && metrics.starred >= filteredMinimumWords;
+        const showHardOnly = isLoggedIn && metrics.hard >= Math.max(5, getSelectionMinimumWordCount());
 
-        if (!showPriorityOnly) {
-            selectionPriorityOnly = false;
-            if ($selectionPriorityToggle.length) {
-                $selectionPriorityToggle.prop('checked', false);
-            }
-        }
-        if (!showStarredOnly) {
-            selectionStarredOnly = false;
-            if ($selectionStarredToggle.length) {
-                $selectionStarredToggle.prop('checked', false);
-            }
-        }
-        if (!showHardOnly) {
-            selectionHardOnly = false;
-            if ($selectionHardToggle.length) {
-                $selectionHardToggle.prop('checked', false);
-            }
-        }
-        if (selectionPriorityOnly) {
-            selectionStarredOnly = false;
-            selectionHardOnly = false;
-            if ($selectionStarredToggle.length) {
-                $selectionStarredToggle.prop('checked', false);
-            }
-            if ($selectionHardToggle.length) {
-                $selectionHardToggle.prop('checked', false);
-            }
-        } else if (selectionStarredOnly && selectionHardOnly) {
-            selectionHardOnly = false;
-            if ($selectionHardToggle.length) {
-                $selectionHardToggle.prop('checked', false);
-            }
-        }
-
-        if ($selectionPriorityWrap.length) {
-            $selectionPriorityWrap.prop('hidden', !showPriorityOnly);
-        }
-        if ($selectionStarredWrap.length) {
-            $selectionStarredWrap.prop('hidden', !showStarredOnly);
-        }
-        if ($selectionHardWrap.length) {
-            $selectionHardWrap.prop('hidden', !showHardOnly);
+        // The priority control already represents New when that is the saved focus.
+        $selectionNewWrap.prop('hidden', !showNewOnly || selectionPriorityFocus === 'new');
+        $selectionPriorityWrap.prop('hidden', !showPriorityOnly);
+        $selectionStarredWrap.prop('hidden', !showStarredOnly);
+        $selectionHardWrap.prop('hidden', !showHardOnly);
+        const filterAvailable = (selectionFilter === 'new' && showNewOnly)
+            || (selectionFilter === selectionPriorityFocus && showPriorityOnly)
+            || (selectionFilter === 'starred' && showStarredOnly)
+            || (selectionFilter === 'hard' && showHardOnly);
+        if (!filterAvailable) {
+            selectionFilter = '';
         }
 
         const effectiveWordCount = getSelectionEffectiveWordCount(metrics);
         $selectionBar.prop('hidden', false);
         if ($selectionText.length) {
-            const template = i18n.selectionWordsOnly || '';
+            const template = (effectiveWordCount === 1 && i18n.selectionOneWord) || i18n.selectionWordsOnly || '';
             $selectionText.text(formatTemplate(template, [effectiveWordCount]));
         }
         syncSelectionModeButtons({
@@ -14215,12 +14899,21 @@
         const allowGender = selectionHasGenderSupport(ids);
         const effectiveWordCount = Math.max(0, parseInt(opts.effectiveWordCount, 10) || 0);
         const totalWordCount = Math.max(0, parseInt(opts.totalWordCount, 10) || effectiveWordCount);
-        const hasEnoughWords = effectiveWordCount >= getSelectionMinimumWordCount();
-        const hasEnoughLearningWords = hasEnoughWords && totalWordCount >= LEARNING_MIN_CHUNK_SIZE;
+        const newOnly = selectionFilter === 'new';
+        const hasEnoughWords = effectiveWordCount >= (newOnly ? 1 : getSelectionMinimumWordCount());
+        const isUnfilteredLearningCategory = ids.length === 1
+            && categorySupportsMode('learning', ids[0])
+            && !selectionFilter;
+        const hasEnoughLearningWords = hasEnoughWords
+            && (newOnly || isUnfilteredLearningCategory || totalWordCount >= LEARNING_MIN_CHUNK_SIZE);
 
         $root.find('[data-ll-wordset-selection-mode]').each(function () {
             const $btn = $(this);
             const mode = normalizeMode($btn.attr('data-mode') || '');
+            if (mode === 'listening' || mode === 'self-check') {
+                const supported = ids.some(function (id) { return categorySupportsMode(mode, id); });
+                $btn.prop('hidden', !supported).toggle(!hasSelection || supported);
+            }
             const disabled = !hasSelection ||
                 !hasEnoughWords ||
                 (mode === 'learning' && !hasEnoughLearningWords) ||
@@ -14238,34 +14931,12 @@
     function clearCategorySelection(options) {
         const opts = (options && typeof options === 'object') ? options : {};
         selectedCategoryIds = [];
-        selectionPriorityOnly = false;
-        selectionStarredOnly = false;
-        selectionHardOnly = false;
+        curriculum?.clearLevelSelection();
         $root.find('[data-ll-wordset-select]').prop('checked', false);
-        if ($selectionPriorityToggle.length) {
-            $selectionPriorityToggle.prop('checked', false);
-        }
-        if ($selectionStarredToggle.length) {
-            $selectionStarredToggle.prop('checked', false);
-        }
-        if ($selectionHardToggle.length) {
-            $selectionHardToggle.prop('checked', false);
-        }
         renderSelectionBar();
         if (opts.refreshRecommendation) {
             refreshRecommendation({ forceRefresh: true });
         }
-    }
-
-    function getCategoryIdsFromCheckedUI() {
-        const ids = [];
-        $root.find('[data-ll-wordset-select]:checked').each(function () {
-            const id = parseInt($(this).val(), 10) || 0;
-            if (id > 0) {
-                ids.push(id);
-            }
-        });
-        return uniqueIntList(ids);
     }
 
     function removeHiddenCategoryFromSelection(catId) {
@@ -14283,6 +14954,7 @@
 
     function refreshRecommendation(options) {
         const opts = (options && typeof options === 'object') ? options : {};
+        if (curriculum && !opts.explicitActivity) return $.Deferred().resolve(null).promise();
         const preferredMode = normalizeMode(opts.preferredMode || '');
         const forceRefresh = !!opts.forceRefresh;
         const isRequestCurrent = typeof opts.isRequestCurrent === 'function'
@@ -14321,6 +14993,7 @@
         flashcardLaunchToken += 1;
         flashcardLaunchRequest = null;
         flashcardLaunchOwner = '';
+        if (pendingFlashcardAssetUi) closeFlashcardLaunchLoadingState(pendingFlashcardAssetUi);
         if (shouldCancelProgressLaunch) {
             cancelProgressSelectionLaunch({ skipFlashcardLaunchCancel: true });
         }
@@ -14394,7 +15067,8 @@
 
         const missing = ids.filter(function (id) {
             if (candidateWordIds.length) {
-                return !Array.isArray(candidateScopedWordsByCategory[candidateScopedWordsKey(id, candidateWordIds)]);
+                const cached = candidateScopedWordsByCategory[candidateScopedWordsKey(id, candidateWordIds)];
+                return !Array.isArray(cached) || (opts.includeOptionPool !== false && cached.includesOptionPool === false);
             }
             return !Array.isArray(wordsByCategory[id]);
         });
@@ -14555,11 +15229,13 @@
                     return rejected.promise();
                 });
             };
-            let publicRequestCount = 0;
-            let publicRequestChain = $.Deferred().resolve().promise();
-            missing.forEach(function (categoryId) {
-                publicRequestCount += 1;
-                publicRequestChain = publicRequestChain.then(function () {
+            // Anonymous category reads share a server lease. Signed-in level quizzes can
+            // hydrate two independent lessons together when the mode needs both up front.
+            const concurrency = isLoggedIn && opts.parallelLevelReads ? Math.min(2, missing.length) : 1;
+            const chains = Array.from({length: concurrency}, () => $.Deferred().resolve().promise());
+            missing.forEach(function (categoryId, index) {
+                const lane = index % concurrency;
+                chains[lane] = chains[lane].then(function () {
                     const cat = getCategoryById(categoryId);
                     if (!cat || !cat.name) {
                         if (!Array.isArray(wordsByCategory[categoryId])) {
@@ -14587,14 +15263,16 @@
                     };
                     if (candidateWordIds.length) {
                         publicPayload.candidate_word_ids = candidateWordIds.join(',');
-                        publicPayload.include_option_pool = '1';
-                        publicPayload.option_pool_limit = '12';
+                        if (opts.includeOptionPool !== false) {
+                            publicPayload.include_option_pool = '1';
+                            publicPayload.option_pool_limit = '12';
+                        }
                     }
 
                     return requestPublicCategory(publicPayload, 0, [], 0, 0).then(function (res) {
                         if (res && res.success && Array.isArray(res.data)) {
                             if (candidateWordIds.length) {
-                                setCandidateScopedWords(categoryId, candidateWordIds, res.data);
+                                setCandidateScopedWords(categoryId, candidateWordIds, res.data, opts.includeOptionPool !== false);
                             } else {
                                 wordsByCategory[categoryId] = res.data.slice();
                             }
@@ -14639,13 +15317,16 @@
                 });
             });
 
-            if (!publicRequestCount) {
-                return $.Deferred().resolve(wordsByCategory).promise();
-            }
-
-            return publicRequestChain.then(function () {
-                return wordsByCategory;
-            }, function (xhr) {
+            // A retry can reuse either completed lane. Wait for both before returning an error.
+            let failedRequest;
+            let failed = false;
+            const settled = chains.map(chain => chain.then(null, xhr => {
+                failed = true;
+                failedRequest = xhr;
+            }));
+            return $.when.apply($, settled).then(function () {
+                if (!failed) return wordsByCategory;
+                const xhr = failedRequest;
                 if (!isRequestCurrent() || (xhr && xhr.llToolsLaunchCanceled)) {
                     return rejectStaleRequest();
                 }
@@ -14684,6 +15365,18 @@
             // can be truncated by PHP's max_input_vars on large progress queues.
             request.candidate_word_ids = candidateWordIds.join(',');
         }
+        if (opts.randomize === true) {
+            request.randomize = 1;
+        }
+        if (request.criteria === 'starred' && request.mode === 'self-check') {
+            const tracker = window.LLFlashcards && window.LLFlashcards.ProgressTracker;
+            if (tracker && typeof tracker.getPendingWordOutcomeIds === 'function') {
+                const recentIds = tracker.getPendingWordOutcomeIds(wordsetId, request.mode, Date.now() - 86400000);
+                if (recentIds.length) {
+                    request.pending_outcome_word_ids = JSON.stringify(recentIds);
+                }
+            }
+        }
 
         const parsedRequestTimeoutMs = parseInt(opts.requestTimeoutMs, 10);
         const requestTimeoutMs = Number.isFinite(parsedRequestTimeoutMs) && parsedRequestTimeoutMs > 0
@@ -14711,11 +15404,6 @@
             invalid.reject(response);
             return invalid.promise();
         });
-    }
-
-    function collectWordIdsForCategories(categoryIds, options) {
-        const lists = buildWordIdListsByCategory(categoryIds, options);
-        return lists.filteredWordIds;
     }
 
     function buildWordIdListsByCategory(categoryIds, options) {
@@ -14785,65 +15473,6 @@
         return out;
     }
 
-    function filterWordIdsByCategories(wordIds, categoryIds, allByCategory) {
-        const ids = uniqueIntList(wordIds || []);
-        const categoriesForWords = uniqueIntList(categoryIds || []);
-        if (!ids.length || !categoriesForWords.length) {
-            return [];
-        }
-
-        const allowedLookup = {};
-        categoriesForWords.forEach(function (categoryId) {
-            const words = (allByCategory && Array.isArray(allByCategory[categoryId])) ? allByCategory[categoryId] : [];
-            words.forEach(function (wordId) {
-                const wid = parseInt(wordId, 10) || 0;
-                if (wid > 0) {
-                    allowedLookup[wid] = true;
-                }
-            });
-        });
-
-        return ids.filter(function (wordId) {
-            return !!allowedLookup[wordId];
-        });
-    }
-
-    function collectUniqueWordIdsFromCategoryLists(categoryIds, wordsByCategoryMap) {
-        const out = [];
-        const seen = {};
-        uniqueIntList(categoryIds || []).forEach(function (categoryId) {
-            const ids = (wordsByCategoryMap && Array.isArray(wordsByCategoryMap[categoryId])) ? wordsByCategoryMap[categoryId] : [];
-            ids.forEach(function (wordId) {
-                const wid = parseInt(wordId, 10) || 0;
-                if (!wid || seen[wid]) { return; }
-                seen[wid] = true;
-                out.push(wid);
-            });
-        });
-        return out;
-    }
-
-    function getRepresentedCategoryIdsForWordIds(wordIds, categoryIds, wordsByCategoryMap) {
-        const categoryList = uniqueIntList(categoryIds || []);
-        const words = uniqueIntList(wordIds || []);
-        if (!categoryList.length || !words.length) {
-            return [];
-        }
-
-        const wordLookup = {};
-        words.forEach(function (wordId) {
-            wordLookup[wordId] = true;
-        });
-
-        return categoryList.filter(function (categoryId) {
-            const ids = (wordsByCategoryMap && Array.isArray(wordsByCategoryMap[categoryId])) ? wordsByCategoryMap[categoryId] : [];
-            return ids.some(function (wordId) {
-                const wid = parseInt(wordId, 10) || 0;
-                return !!wordLookup[wid];
-            });
-        });
-    }
-
     function appendUniqueWordIds(baseWordIds, candidateWordIds, minimumCount) {
         const target = uniqueIntList(baseWordIds || []);
         const limit = Math.max(0, parseInt(minimumCount, 10) || 0);
@@ -14870,44 +15499,6 @@
         }
 
         return target;
-    }
-
-    function pickBestCategoryIdByCounts(categoryIds, options) {
-        const ids = uniqueIntList(categoryIds || []);
-        if (!ids.length) {
-            return 0;
-        }
-
-        const opts = (options && typeof options === 'object') ? options : {};
-        const priorityCounts = (opts.priorityCounts && typeof opts.priorityCounts === 'object') ? opts.priorityCounts : {};
-        const totalCounts = (opts.totalCounts && typeof opts.totalCounts === 'object') ? opts.totalCounts : {};
-        const preferredCategoryId = parseInt(opts.preferCategoryId, 10) || ids[0] || 0;
-        let bestId = ids[0];
-        let bestPriority = -1;
-        let bestTotal = -1;
-
-        ids.forEach(function (id) {
-            const priority = Math.max(0, parseInt(priorityCounts[id], 10) || 0);
-            const total = Math.max(0, parseInt(totalCounts[id], 10) || 0);
-            if (priority > bestPriority) {
-                bestPriority = priority;
-                bestTotal = total;
-                bestId = id;
-                return;
-            }
-            if (priority === bestPriority) {
-                if (total > bestTotal) {
-                    bestTotal = total;
-                    bestId = id;
-                    return;
-                }
-                if (total === bestTotal && id === preferredCategoryId) {
-                    bestId = id;
-                }
-            }
-        });
-
-        return bestId;
     }
 
     function rankCategoryIdsByCounts(categoryIds, options) {
@@ -15081,141 +15672,6 @@
         };
     }
 
-    function buildCategoryCompatibilityGroups(categoryIds, options) {
-        const ids = uniqueIntList(categoryIds || []).filter(function (id) {
-            return categoryIdIsLaunchable(id);
-        });
-        if (!ids.length) {
-            return [];
-        }
-
-        const opts = (options && typeof options === 'object') ? options : {};
-        const groups = {};
-        ids.forEach(function (id, index) {
-            const key = getCategoryCompatibilityKey(id, opts);
-            if (!groups[key]) {
-                groups[key] = {
-                    key: key,
-                    order: index,
-                    category_ids: []
-                };
-            }
-            groups[key].category_ids.push(id);
-        });
-
-        return Object.keys(groups).map(function (key) {
-            return groups[key];
-        }).sort(function (left, right) {
-            return left.order - right.order;
-        });
-    }
-
-    function buildSelectionChunkLaunchPlan(categoryIds, options) {
-        const opts = (options && typeof options === 'object') ? options : {};
-        const ids = uniqueIntList(categoryIds || []).filter(function (id) {
-            return categoryIdIsLaunchable(id);
-        });
-        if (!ids.length) {
-            return {
-                entries: [],
-                filteredWordCount: 0
-            };
-        }
-
-        const minimumWords = Math.max(1, parseInt(opts.minimumWords, 10) || getSelectionMinimumWordCount());
-        const chunkSize = Math.max(1, parseInt(opts.chunkSize, 10) || CHUNK_SIZE);
-        const minimumChunkSize = Math.max(1, parseInt(opts.minChunkSize, 10) || minimumWords);
-        const requireMatchingPresentation = !!opts.requireMatchingPresentation;
-        const wordLists = buildWordIdListsByCategory(ids, {
-            starOnly: !!opts.starOnly,
-            hardOnly: !!opts.hardOnly,
-            priorityOnly: !!opts.priorityOnly,
-            priorityFocus: opts.priorityFocus || ''
-        });
-        const groups = buildCategoryCompatibilityGroups(ids, {
-            requireMatchingPresentation: requireMatchingPresentation,
-            mode: opts.mode || ''
-        });
-        const entries = [];
-
-        groups.forEach(function (group) {
-            const groupCategoryIds = uniqueIntList(group.category_ids || []);
-            if (!groupCategoryIds.length) {
-                return;
-            }
-
-            const mixedCategoryIds = [];
-
-            groupCategoryIds.forEach(function (categoryId) {
-                const categoryWordIds = uniqueIntList(wordLists.filteredByCategory[categoryId] || []);
-                if (!categoryWordIds.length) {
-                    return;
-                }
-
-                if (categoryWordIds.length < minimumWords) {
-                    mixedCategoryIds.push(categoryId);
-                    return;
-                }
-
-                const categoryChunks = buildChunkList(categoryWordIds, {
-                    chunkSize: chunkSize,
-                    minChunkSize: minimumChunkSize
-                });
-                categoryChunks.forEach(function (chunkWordIds) {
-                    const sessionWordIds = uniqueIntList(chunkWordIds || []);
-                    if (sessionWordIds.length < minimumWords) {
-                        return;
-                    }
-                    entries.push({
-                        category_ids: [categoryId],
-                        session_word_ids: sessionWordIds.slice(),
-                        category_label_override: '',
-                        details: {}
-                    });
-                });
-            });
-
-            if (!mixedCategoryIds.length) {
-                return;
-            }
-
-            const mixedWordIds = collectUniqueWordIdsFromCategoryLists(mixedCategoryIds, wordLists.filteredByCategory);
-            if (mixedWordIds.length < minimumWords) {
-                return;
-            }
-
-            const chunks = buildChunkList(mixedWordIds, {
-                chunkSize: chunkSize,
-                minChunkSize: minimumChunkSize
-            });
-            chunks.forEach(function (chunkWordIds) {
-                const sessionWordIds = uniqueIntList(chunkWordIds || []);
-                if (sessionWordIds.length < minimumWords) {
-                    return;
-                }
-                const representedCategoryIds = getRepresentedCategoryIdsForWordIds(
-                    sessionWordIds,
-                    mixedCategoryIds,
-                    wordLists.filteredByCategory
-                );
-                if (!representedCategoryIds.length) {
-                    return;
-                }
-                entries.push({
-                    category_ids: representedCategoryIds.slice(),
-                    session_word_ids: sessionWordIds.slice(),
-                    category_label_override: '',
-                    details: {}
-                });
-            });
-        });
-
-        return {
-            entries: entries,
-            filteredWordCount: uniqueIntList(wordLists.filteredWordIds || []).length
-        };
-    }
-
     function buildSelectionPracticeLaunchPlan(categoryIds, options) {
         const opts = (options && typeof options === 'object') ? options : {};
         const ids = uniqueIntList(categoryIds || []).filter(function (id) {
@@ -15319,6 +15775,7 @@
             .removeClass('ghost')
             .removeClass('is-loading')
             .addClass('ll-study-btn ll-vocab-lesson-mode-button ll-study-followup-mode-button')
+            .attr('data-ll-results-mode', normalizeMode(opts.mode) || null)
             .html((iconMarkup || '') + labelMarkup);
         if (opts.loading) {
             $button
@@ -15355,7 +15812,10 @@
             return cat.learning_supported !== false;
         }
         if (key === 'self-check') {
-            return cat.self_check_supported !== false;
+            return cat.self_check_supported !== false && cardSelfCheckSupport.get(cat.id) !== false;
+        }
+        if (key === 'listening') {
+            return cat.listening_supported === true;
         }
         return true;
     }
@@ -15452,7 +15912,7 @@
     function initializeResultsFollowupPrefetchStateForLaunch(launchPlan) {
         const plan = (launchPlan && typeof launchPlan === 'object') ? launchPlan : null;
         const launchKey = buildResultsFollowupPlanKey(plan);
-        if (!plan || !launchKey) {
+        if (!plan || !launchKey || Number.isInteger(plan.details && plan.details.curriculum_level)) {
             resetResultsFollowupPrefetchState();
             return;
         }
@@ -15517,6 +15977,7 @@
         const preferredMode = normalizeMode(opts.preferredMode || session.mode || '') || session.mode || 'practice';
         const finalizeRequest = function () {
             const request = refreshRecommendation({
+                explicitActivity: true,
                 preferredMode: preferredMode,
                 forceRefresh: true
             });
@@ -15789,6 +16250,9 @@
             item.category_label_override ||
             resolveLearningCategoryLabelOverride(item.mode, categoryIds, details, '')
         ).trim();
+        // Repeat the exact new-word batch even when it is shorter than a normal quiz.
+        const repeatExact = !!details.curriculum_exact
+            || (details.bounded_selection_plan && details.priority_focus === 'new' && sessionWordIds.length > 0);
         chunkSession = null;
         launchFlashcards(item.mode, categoryIds, sessionWordIds, {
             source: String(opts.source || item.source || 'wordset_results_action'),
@@ -15797,11 +16261,14 @@
             details: details,
             categoryLabelOverride: categoryLabelOverride,
             allowSessionCategoryDisplay: !!details.allow_session_category_display,
-            skipCompatibilityFilter: !!details.preserve_mixed_presentation
+            skipCompatibilityFilter: !!details.preserve_mixed_presentation,
+            boundedSelectionPlan: repeatExact,
+            rejectOnLoadFailure: repeatExact
         });
     }
 
     function hideWordsetResultsActions() {
+        if (curriculumFilterSession) curriculumFilterSession.resultRequest = null;
         const $actions = $('#ll-study-results-actions');
         const $same = $('#ll-study-results-same-chunk');
         const $different = $('#ll-study-results-different-chunk');
@@ -15871,7 +16338,7 @@
         }
 
         if (showDifferent) {
-            setResultsButtonContent($different, getModeIconMarkup(currentPlan.mode, 'll-vocab-lesson-mode-icon'), buildDifferentResultsLabel(differentPlan));
+            setResultsButtonContent($different, getModeIconMarkup(currentPlan.mode, 'll-vocab-lesson-mode-icon'), buildDifferentResultsLabel(differentPlan), {mode: currentPlan.mode});
             $different.show().prop('disabled', false).off('click.llWordsetResults').on('click.llWordsetResults', function (evt) {
                 evt.preventDefault();
                 evt.stopImmediatePropagation();
@@ -15893,7 +16360,7 @@
         }
 
         if (showNext) {
-            setResultsButtonContent($next, getModeIconMarkup(nextPlan.mode, 'll-vocab-lesson-mode-icon'), buildRecommendedResultsLabel(nextPlan));
+            setResultsButtonContent($next, getModeIconMarkup(nextPlan.mode, 'll-vocab-lesson-mode-icon'), buildRecommendedResultsLabel(nextPlan), {mode: nextPlan.mode});
             $next.show().prop('disabled', false).off('click.llWordsetResults').on('click.llWordsetResults', function (evt) {
                 evt.preventDefault();
                 evt.stopImmediatePropagation();
@@ -15928,6 +16395,61 @@
         }
     }
 
+    function showCurriculumFilteredResultsAction($button, details) {
+        const session = curriculumFilterSession;
+        if (!session || session.level !== details.curriculum_level || session.filter !== details.curriculum_filter) return;
+        const finished = uniqueIntList([...session.finished, ...(lastFlashcardLaunch?.session_word_ids || [])]);
+        const completed = new Set(finished);
+        const xhr = session.request('launch', {
+            level: session.level, launch_mode: session.filter, fast_start: 1, finished_word_ids: finished.join(',')
+        });
+        session.resultRequest = xhr;
+        xhr.done(function (response) {
+            if (curriculumFilterSession !== session || session.resultRequest !== xhr) return;
+            const plan = response?.success && response.data;
+            const ids = uniqueIntList(plan?.category_ids || []);
+            const words = uniqueIntList(plan?.session_word_ids || []);
+            if (plan?.mode !== 'practice' || !ids.length || !words.length || words.some(id => completed.has(id))
+                || !ids.every(id => categoryIdIsLaunchable(id) && curriculum.containsCategory(session.level, id))
+                || !curriculumExactTargetsAreBounded(plan, words)) return;
+
+            setResultsButtonContent($button, getModeIconMarkup('practice', 'll-vocab-lesson-mode-icon'), i18n.nextSetLabel, {mode: 'practice'});
+            const scopeLabel = curriculum.filterScopeLabel(session.level, session.filter);
+            const accessibleName = [i18n.nextSetLabel, scopeLabel].join(' · ');
+            $button.attr('aria-label', accessibleName).show().prop('disabled', false).off('click')
+                .on('click.llWordsetResults', function (event) {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    if (session.resultRequest !== xhr) return;
+                    $button.prop('disabled', true);
+                    launchCurriculumPlan(session.level, 'launch', session.filter, 'practice', session.request, function () {
+                        $button.prop('disabled', false);
+                        session.error();
+                    }, {
+                        finished,
+                        error: session.error,
+                        onUnavailable: () => $button.hide().off('click.llWordsetResults')
+                    });
+                });
+        });
+    }
+
+    function showCurriculumResultAction($button, details, categoryIds) {
+        if (!curriculum || !Number.isInteger(details && details.curriculum_level)) return false;
+        if (details.curriculum_filter) {
+            showCurriculumFilteredResultsAction($button, details);
+            return true;
+        }
+        const action = curriculum.resultAction(details.curriculum_level, categoryIds);
+        setResultsButtonContent($button, getModeIconMarkup('learning', 'll-vocab-lesson-mode-icon'), action.label, {mode: 'learning'});
+        $button.show().prop('disabled', false).off('click').on('click.llWordsetResults', function (event) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            action.run();
+        });
+        return true;
+    }
+
     function renderStandardResultsActions(resultMode) {
         const flashData = (window.llToolsFlashcardsData && typeof window.llToolsFlashcardsData === 'object')
             ? window.llToolsFlashcardsData
@@ -15941,7 +16463,18 @@
         if (!currentPlan) {
             return false;
         }
+        if (cfg.youngChildHome) {
+            // Returning to the lesson grid rechecks which prerequisites the learner just completed.
+            updateWordsetResultsActionButtons(currentPlan, null, null);
+            return true;
+        }
 
+        if (curriculum && Number.isInteger(currentPlan.details.curriculum_level)) {
+            ++resultsFollowupRefreshToken;
+            updateWordsetResultsActionButtons(currentPlan, null, null);
+            showCurriculumResultAction($('#ll-study-results-next-chunk'), currentPlan.details, currentPlan.category_ids);
+            return true;
+        }
         const prefetchState = getResultsFollowupPrefetchStateForPlan(currentPlan);
         const followupsReady = !!(prefetchState && prefetchState.prefetchReady);
         let differentPlan = followupsReady ? buildDifferentCategoryResultsPlan(currentPlan) : null;
@@ -16022,6 +16555,10 @@
 
     function clearBoundedSessionContinuation(sessionLike) {
         const session = (sessionLike && typeof sessionLike === 'object') ? sessionLike : null;
+        if (session?.levelPrefetchRequests) {
+            session.levelPrefetchRequests.forEach(request => request.abort());
+            session.levelPrefetchRequests.clear();
+        }
         const flashData = (window.llToolsFlashcardsData && typeof window.llToolsFlashcardsData === 'object')
             ? window.llToolsFlashcardsData
             : {};
@@ -16046,6 +16583,28 @@
             || normalizedMode === 'gender';
     }
 
+    // Fetch only the next batch while this one plays. The player still owns
+    // advancement, results and cancellation at the normal round boundary.
+    function prefetchNextLevelBatch(session) {
+        if (!session.continuous || chunkSession !== session) return;
+        const next = getChunkSessionEntry(session, session.index + 1);
+        if (!next?.details?.curriculum_exact) return;
+        const requests = new Set();
+        session.levelPrefetchRequests = requests;
+        session.levelPrefetch = Promise.resolve(ensureWordsForCategories(next.category_ids, {
+            sessionWordIds: next.session_word_ids,
+            includeOptionPool: session.mode === 'practice' || session.mode === 'learning',
+            rejectOnFailure: true,
+            requestTimeoutMs: session.request_timeout_ms,
+            parallelLevelReads: true,
+            onRequest: request => {
+                requests.add(request);
+                request.always(() => requests.delete(request));
+            },
+            isRequestCurrent: () => chunkSession === session
+        })).catch(function () { /* The foreground continuation can retry. */ });
+    }
+
     function createBoundedSessionContinuation(session) {
         return function () {
             if (chunkSession !== session || !session || !session.supports_continuation) {
@@ -16062,9 +16621,14 @@
                 return Promise.reject(new Error('The next bounded quiz batch is unavailable.'));
             }
 
+            const isLearning = session.mode === 'learning';
+            const details = isLearning ? Object.assign({}, nextEntry.details, {
+                logical_session_completed_before: session.chunks.slice(0, nextIndex)
+                    .reduce((total, chunk) => total + chunk.target_word_ids.length, 0)
+            }) : nextEntry.details;
             const continuationLaunchToken = beginFlashcardLaunch();
             session.pending_index = nextIndex;
-            session.pending_promise = Promise.resolve().then(function () {
+            session.pending_promise = Promise.resolve(session.levelPrefetch).then(function () {
                 if (
                     !flashcardLaunchIsCurrent(continuationLaunchToken)
                     || chunkSession !== session
@@ -16081,11 +16645,12 @@
                         requestTimeoutMs: session.request_timeout_ms,
                         chunked: true,
                         sessionStarMode: session.star_mode || 'normal',
-                        randomizeSessionCategoryOrder: true,
+                        randomizeSessionCategoryOrder: !isLearning,
                         allowSessionCategoryDisplay: true,
                         skipCompatibilityFilter: true,
+                        preserveCategoryOrder: isLearning,
                         categoryLabelOverride: nextEntry.category_label_override || session.category_label_override,
-                        details: nextEntry.details,
+                        details: details,
                         boundedSelectionPlan: true,
                         rejectOnLoadFailure: true,
                         appendToLogicalSession: true,
@@ -16108,6 +16673,8 @@
                             delete session.pending_promise;
                             if (session.index >= session.chunks.length - 1) {
                                 clearBoundedSessionContinuation(session);
+                            } else {
+                                prefetchNextLevelBatch(session);
                             }
                             resolve({
                                 success: true,
@@ -16161,7 +16728,7 @@
             randomizeSessionCategoryOrder: activeSession.mode === 'practice',
             allowSessionCategoryDisplay: true,
             skipCompatibilityFilter: true,
-            preserveCategoryOrder: activeSession.mode === 'listening',
+            preserveCategoryOrder: activeSession.mode === 'listening' || activeSession.mode === 'learning',
             categoryLabelOverride: firstEntry.category_label_override || activeSession.category_label_override,
             details: firstEntry.details,
             launchUi: opts.launchUi,
@@ -16181,6 +16748,7 @@
             },
             onLaunchRequest: typeof opts.onLaunchRequest === 'function' ? opts.onLaunchRequest : null,
             onLaunchCommitted: function () {
+                prefetchNextLevelBatch(activeSession);
                 if (typeof opts.onLaunchCommitted === 'function') {
                     opts.onLaunchCommitted();
                 }
@@ -16642,6 +17210,37 @@
             return invalidResult();
         }
 
+        // Level and daily plans specify their exact targets independently of ordinary Learn.
+        const exactLevelQuiz = fallbackDetails.curriculum_exact === true && hasCandidateScope;
+        const dailyLearn = exactLevelQuiz && fallbackDetails.daily_goal_reason === 'learn';
+        if (exactLevelQuiz && ((!dailyLearn && (chunkCount !== 1 || expandedCount !== 0))
+            || plannedCount !== Object.keys(candidateWordLookup).length)) {
+            return invalidResult();
+        }
+        // A New-only launch may have a single target. Never accept filler words
+        // or apply this exception to a Progress or curriculum candidate list.
+        const newOnly = !hasCandidateScope && fallbackDetails.priority_focus === 'new';
+        if (newOnly && (plan.criteria !== 'new' || expandedCount !== 0)) {
+            return invalidResult();
+        }
+        // An ordinary short Learn plan must cover the entire unfiltered category in one chunk.
+        const shortCategoryPlan = !exactLevelQuiz && plan.minimum_words === MIN_ACTIVITY_WORDS;
+        if (shortCategoryPlan && (
+            Object.keys(allowedCategoryLookup).length !== 1
+            || hasCandidateScope
+            || plan.criteria !== ''
+            || normalizePriorityFocus(fallbackDetails.priority_focus || '') !== ''
+            || chunkCount !== 1
+            || expandedCount !== 0
+            || plannedCount >= LEARNING_MIN_CHUNK_SIZE
+        )) {
+            return invalidResult();
+        }
+        const minimumWords = Math.max(
+            dailyLearn ? 2 : (exactLevelQuiz || newOnly) ? 1 : (shortCategoryPlan ? getSelectionMinimumWordCount() : LEARNING_MIN_CHUNK_SIZE),
+            Number(fallbackDetails.recommended_learn_minimum) || 0
+        );
+
         const seenLaunchWordIds = {};
         const seenTargetWordIds = {};
         const chunks = [];
@@ -16662,7 +17261,7 @@
                 !categoryIds
                 || !categoryIds.length
                 || !sessionWordIds
-                || sessionWordIds.length < LEARNING_MIN_CHUNK_SIZE
+                || sessionWordIds.length < minimumWords
                 || !targetWordIds
                 || !targetWordIds.length
                 || !compatibilityKey
@@ -16673,7 +17272,7 @@
 
             const sessionLookup = {};
             sessionWordIds.forEach(function (wordId) {
-                if (seenLaunchWordIds[wordId]) {
+                if (seenLaunchWordIds[wordId] || (exactLevelQuiz && !candidateWordLookup[wordId])) {
                     invalid = true;
                     return;
                 }
@@ -16692,6 +17291,16 @@
                 seenTargetWordIds[wordId] = true;
             });
             if (invalid) { return; }
+
+            // Only a short daily batch may bring familiar peers from its own target lessons.
+            if (dailyLearn && sessionWordIds.length > targetWordIds.length) {
+                const owners = fallbackDetails.word_category_ids;
+                const targetLessons = new Set(targetWordIds.map(id => owners[id]));
+                if (sessionWordIds.length > 4 || sessionWordIds.some(id => !targetLessons.has(owners[id]))) {
+                    invalid = true;
+                    return;
+                }
+            }
 
             const computedCompatibilityKey = getCategoryCompatibilityKey(categoryIds[0], {
                 mode: 'learning',
@@ -16753,7 +17362,7 @@
                 invalid: false
             };
         }
-        if (!chunks.length || matchedCount < 1 || plannedCount < LEARNING_MIN_CHUNK_SIZE) {
+        if (!chunks.length || matchedCount < 1 || plannedCount < minimumWords) {
             return invalidResult();
         }
 
@@ -16788,10 +17397,11 @@
             return false;
         }
 
+        const dailyLearn = launchDetails.daily_goal_reason === 'learn';
         const plannedSessionWordIds = [];
         const plannedCategoryIds = [];
         planChunks.forEach(function (entry) {
-            uniqueIntList(entry.session_word_ids || []).forEach(function (wordId) {
+            uniqueIntList(dailyLearn ? entry.target_word_ids : entry.session_word_ids).forEach(function (wordId) {
                 plannedSessionWordIds.push(wordId);
             });
             uniqueIntList(entry.category_ids || []).forEach(function (categoryId) {
@@ -16818,13 +17428,26 @@
                 category_label_override: categoryLabelOverride,
                 request_timeout_ms: opts.continuationRequestTimeoutMs || opts.requestTimeoutMs,
                 bounded_selection_plan: true,
-                continuous: false
+                continuous: dailyLearn,
+                supports_continuation: dailyLearn
             };
         } else {
             chunkSession = null;
         }
 
         const activeSession = chunkSession;
+        const onLaunchFailure = function () {
+            if (activeSession && chunkSession === activeSession) {
+                chunkSession = null;
+            }
+            if (typeof opts.onLaunchFailure === 'function') {
+                opts.onLaunchFailure();
+            }
+        };
+        if (activeSession?.supports_continuation) {
+            return launchContinuousChunkSession(activeSession, Object.assign({}, opts, { source, onLaunchFailure }));
+        }
+
         launchFlashcards('learning', firstEntry.category_ids, firstEntry.session_word_ids, {
             source: source,
             requestTimeoutMs: opts.requestTimeoutMs,
@@ -16850,14 +17473,7 @@
                 }
             },
             onLaunchStage: typeof opts.onLaunchStage === 'function' ? opts.onLaunchStage : null,
-            onLaunchFailure: function () {
-                if (activeSession && chunkSession === activeSession) {
-                    chunkSession = null;
-                }
-                if (typeof opts.onLaunchFailure === 'function') {
-                    opts.onLaunchFailure();
-                }
-            },
+            onLaunchFailure: onLaunchFailure,
             onLaunchCanceled: typeof opts.onLaunchCanceled === 'function' ? opts.onLaunchCanceled : null
         });
         return true;
@@ -16976,7 +17592,7 @@
         }
 
         if (hasNext) {
-            setResultsButtonContent($next, getModeIconMarkup(chunkSession.mode, 'll-vocab-lesson-mode-icon'), getChunkContinueLabel());
+            setResultsButtonContent($next, getModeIconMarkup(chunkSession.mode, 'll-vocab-lesson-mode-icon'), getChunkContinueLabel(), {mode: chunkSession.mode});
             $next.show().prop('disabled', false).off('click').on('click.llWordsetChunk', function (e) {
                 e.preventDefault();
                 e.stopImmediatePropagation();
@@ -17026,7 +17642,7 @@
                     }
                 });
             });
-        } else {
+        } else if (!showCurriculumResultAction($next, chunkSession.details, chunkSession.category_ids)) {
             $next.hide().off('click.llWordsetChunk');
         }
 
@@ -17038,7 +17654,11 @@
         return true;
     }
 
-    function openFlashcardLaunchLoadingState() {
+    function openFlashcardLaunchLoadingState(mode) {
+        // Progress resolves IDs and media before launchFlashcards. Resume the
+        // listening context now while the selection or Retry click is active.
+        if (view === 'progress' && mode === 'listening') warmupFlashcardVisualizerContext();
+        $('#ll-wordset-quiz-reload').remove();
         pauseMainCategorySearchForFlashcardLaunch();
         const $popup = $('#ll-tools-flashcard-popup');
         const $quizPopup = $('#ll-tools-flashcard-quiz-popup');
@@ -17047,11 +17667,13 @@
         const $loadingStatus = $('#ll-tools-loading-status');
         const quizPopupHadAriaHidden = $quizPopup.is('[aria-hidden]');
         const quizPopupAriaHidden = $quizPopup.attr('aria-hidden');
+        const previousQuizMode = $quizPopup.attr('data-ll-active-quiz-mode');
         const loadingStatusWasHidden = $loadingStatus.length ? $loadingStatus.prop('hidden') : true;
 
         $('body').addClass('ll-tools-flashcard-open');
         $popup.show();
         $quizPopup
+            .attr('data-ll-active-quiz-mode', mode)
             .show()
             .addClass('ll-round-loading-active ll-round-loading-instant')
             .attr('aria-hidden', 'false')
@@ -17073,19 +17695,60 @@
             try { window.LLFlashcards.Dom.showLoading(); } catch (_) { /* no-op */ }
         }
 
-        return {
+        const ui = {
             $popup: $popup,
             $quizPopup: $quizPopup,
             $loadingStatus: $loadingStatus,
             wasVisible: wasVisible,
             quizPopupHadAriaHidden: quizPopupHadAriaHidden,
             quizPopupAriaHidden: quizPopupAriaHidden,
+            previousQuizMode: previousQuizMode,
             loadingStatusWasHidden: loadingStatusWasHidden
         };
+        const assets = document.querySelector('template[data-ll-quiz-assets]');
+        if (assets) {
+            pendingFlashcardAssetUi = ui;
+            ui.trigger = document.activeElement;
+            $quizPopup.addClass('ll-wordset-quiz-assets-pending');
+            const close = $quizPopup.find('#ll-tools-close-flashcard')[0];
+            if (close) close.focus();
+            const handlePendingInput = function (event) {
+                if (event.type === 'keydown' && event.key === 'Tab' && close) {
+                    event.preventDefault();
+                    close.focus();
+                    return;
+                }
+                if (event.type === 'keydown' && event.key !== 'Escape') return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                cancelFlashcardLaunch();
+            };
+            if (close) close.addEventListener('click', handlePendingInput, true);
+            document.addEventListener('keydown', handlePendingInput, true);
+            ui.releaseAssetFeedback = function () {
+                $quizPopup.removeClass('ll-wordset-quiz-assets-pending');
+                if (close) close.removeEventListener('click', handlePendingInput, true);
+                document.removeEventListener('keydown', handlePendingInput, true);
+                pendingFlashcardAssetUi = null;
+                ui.releaseAssetFeedback = null;
+            };
+            ui.assetsReady = new Promise(function (resolve) {
+                if (typeof window.llToolsLoadFlashcardAssets !== 'function') {
+                    resolve(false);
+                    return;
+                }
+                const timeout = window.setTimeout(() => resolve('timeout'), 30000);
+                window.llToolsLoadFlashcardAssets(assets)
+                    .then(() => resolve(true), () => resolve(false))
+                    .finally(() => window.clearTimeout(timeout));
+            });
+        }
+        return ui;
     }
 
     function closeFlashcardLaunchLoadingState(launchUi) {
         const ui = (launchUi && typeof launchUi === 'object') ? launchUi : {};
+        if (ui.releaseAssetFeedback) ui.releaseAssetFeedback();
         const $popup = (ui.$popup && ui.$popup.length) ? ui.$popup : $('#ll-tools-flashcard-popup');
         const $quizPopup = (ui.$quizPopup && ui.$quizPopup.length) ? ui.$quizPopup : $('#ll-tools-flashcard-quiz-popup');
         const $loadingStatus = (ui.$loadingStatus && ui.$loadingStatus.length)
@@ -17099,7 +17762,8 @@
         $('#ll-tools-loading-animation').hide();
         $quizPopup
             .removeClass('ll-round-loading-active ll-round-loading-instant')
-            .removeAttr('aria-busy');
+            .removeAttr('aria-busy')
+            .attr('data-ll-active-quiz-mode', ui.previousQuizMode || null);
         if (ui.quizPopupHadAriaHidden) {
             $quizPopup.attr('aria-hidden', String(ui.quizPopupAriaHidden || ''));
         } else {
@@ -17115,6 +17779,7 @@
             $quizPopup.hide();
             $popup.hide();
             resumeMainCategorySearchAfterFlashcardClose();
+            if (ui.trigger && ui.trigger.isConnected) ui.trigger.focus();
         }
     }
 
@@ -17137,9 +17802,9 @@
             : beginFlashcardLaunch();
         // Run inside the original user-gesture click stack when possible so
         // listening-mode visualizer can use analyser-driven bars instead of fallback waves.
-        warmupFlashcardVisualizerContext();
-
         const normalizedMode = normalizeMode(mode) || 'practice';
+        if (normalizedMode === 'listening') warmupFlashcardVisualizerContext();
+
         const sessionStarModeOverride = normalizeStarMode(opts.sessionStarMode || 'normal');
         const randomizeSessionCategoryOrder = !!opts.randomizeSessionCategoryOrder;
         const boundedSelectionPlan = !!opts.boundedSelectionPlan;
@@ -17259,12 +17924,23 @@
             && !hasExplicitBoundedGenderPlan
             && !selectionHasGenderSupport(ids)
         ) ? 'practice' : normalizedMode;
+        const exactLevelSelection = boundedSelectionPlan && launchDetails.curriculum_exact === true;
+        const singleTargetAllowed = (finalMode === 'listening' && launchDetails.curriculum_listening_stream) || (boundedSelectionPlan && (
+            finalMode === 'gender' || finalMode === 'self-check' || exactLevelSelection || launchDetails.priority_focus === 'new'
+        ));
+        const launchChunkMinimum = Math.max(
+            singleTargetAllowed ? 1 : getSelectionMinimumWordCount(),
+            Number(launchDetails.recommended_learn_minimum) || 0
+        );
         const sessionIds = uniqueIntList(sessionWordIds || []);
+        const incrementalPractice = opts.incrementalPractice === true && finalMode === 'practice'
+            && !sessionIds.length && !boundedSelectionPlan && !appendToLogicalSession;
         const providedLaunchUi = (opts.launchUi && typeof opts.launchUi === 'object') ? opts.launchUi : null;
         const hasProvidedLaunchUi = !!(providedLaunchUi &&
             providedLaunchUi.$popup && providedLaunchUi.$popup.length &&
             providedLaunchUi.$quizPopup && providedLaunchUi.$quizPopup.length);
-        const launchUi = hasProvidedLaunchUi ? providedLaunchUi : openFlashcardLaunchLoadingState();
+        const launchUi = hasProvidedLaunchUi ? providedLaunchUi : openFlashcardLaunchLoadingState(finalMode);
+        launchUi.$quizPopup.attr('data-ll-active-quiz-mode', finalMode);
         const launchUiCleanup = typeof opts.launchUiCleanup === 'function'
             ? opts.launchUiCleanup
             : createFlashcardLaunchLoadingCleanup(launchUi);
@@ -17305,6 +17981,10 @@
         };
 
         const getCanonicalPlanWordIdsForRow = function (word) {
+            if (exactLevelSelection) {
+                const trackedId = window.FlashcardLoader?.curriculumProgressWordId?.(word);
+                return trackedId > 0 ? [trackedId] : [];
+            }
             const ids = [];
             const seen = {};
             [word && word.id, word && word.answer_word_id, word && word.progress_word_id].forEach(function (value) {
@@ -17350,6 +18030,11 @@
             const effectiveLogicalSessionWordIds = hasLogicalSessionWordIds && logicalSessionWordIds.length
                 ? logicalSessionWordIds.slice()
                 : effectiveSessionIds.slice();
+            const dailyLearnTargets = finalMode === 'learning' && exactLevelSelection && launchDetails.daily_goal_reason === 'learn'
+                ? uniqueIntList(launchDetails.target_word_ids)
+                : null;
+            // Repeat needs all playable rows, while progress counts only new words, even in a single batch.
+            const progressWordIds = dailyLearnTargets && !hasLogicalSessionWordIds ? dailyLearnTargets : effectiveLogicalSessionWordIds;
             const effectiveLogicalCategoryIds = hasLogicalSessionCategoryIds && logicalSessionCategoryIds.length
                 ? logicalSessionCategoryIds.slice()
                 : effectiveCategoryIds.slice();
@@ -17368,14 +18053,11 @@
                 selectedCats,
                 effectiveLookup
             );
-            if (estimatedResultsTotal <= 0 && !effectiveSessionIds.length) {
+            if (incrementalPractice || (estimatedResultsTotal <= 0 && !effectiveSessionIds.length)) {
                 estimatedResultsTotal = selectedCats.reduce(function (sum, cat) {
                     return sum + Math.max(0, parseInt(cat && cat.count, 10) || 0);
                 }, 0);
             }
-            const launchChunkMinimum = boundedSelectionPlan && (
-                finalMode === 'gender' || finalMode === 'self-check'
-            ) ? 1 : getSelectionMinimumWordCount();
             if (estimatedResultsTotal < launchChunkMinimum) {
                 abortLaunch(i18n.noWordsInSelection || '');
                 return;
@@ -17391,7 +18073,7 @@
                     details: launchDetails,
                     category_label_override: resolvedCategoryLabelOverride,
                     hide_category_display: hideCategoryDisplay,
-                    estimated_results_total: Math.max(estimatedResultsTotal, effectiveLogicalSessionWordIds.length),
+                    estimated_results_total: dailyLearnTargets ? progressWordIds.length : Math.max(estimatedResultsTotal, effectiveLogicalSessionWordIds.length),
                     chunked: !!opts.chunked
                 };
                 initializeResultsFollowupPrefetchStateForLaunch(lastFlashcardLaunch);
@@ -17465,6 +18147,8 @@
             flashData.categoriesPreselected = true;
             flashData.firstCategoryName = String(firstCategory.name || '');
             flashData.firstCategoryData = firstRows;
+            flashData.incrementalPractice = incrementalPractice;
+            flashData.levelListeningStarterPage = opts.levelListeningStarterPage || null;
             flashData.wordset = wordsetSlug || String(wordsetId || '');
             flashData.wordsetIds = wordsetId > 0 ? [wordsetId] : [];
             flashData.wordsetFallback = false;
@@ -17477,13 +18161,18 @@
             flashData.fast_transitions = !!state.fast_transitions;
             flashData.sessionWordIds = effectiveSessionIds.slice();
             flashData.session_word_ids = effectiveSessionIds.slice();
-            if (hasLogicalSessionWordIds || hasLogicalSessionCategoryIds || boundedSessionContinuation || appendToLogicalSession) {
-                flashData.logicalSessionWordIds = effectiveLogicalSessionWordIds.slice();
-                flashData.logical_session_word_ids = effectiveLogicalSessionWordIds.slice();
+            if (dailyLearnTargets) {
+                flashData.dailyLearnTargetWordIds = dailyLearnTargets;
+            } else {
+                delete flashData.dailyLearnTargetWordIds;
+            }
+            if (dailyLearnTargets || hasLogicalSessionWordIds || hasLogicalSessionCategoryIds || boundedSessionContinuation || appendToLogicalSession) {
+                flashData.logicalSessionWordIds = progressWordIds.slice();
+                flashData.logical_session_word_ids = progressWordIds.slice();
                 flashData.logicalSessionCategoryIds = effectiveLogicalCategoryIds.slice();
                 flashData.logical_session_category_ids = effectiveLogicalCategoryIds.slice();
-                flashData.logicalSessionTotal = effectiveLogicalSessionWordIds.length;
-                flashData.logical_session_total = effectiveLogicalSessionWordIds.length;
+                flashData.logicalSessionTotal = progressWordIds.length;
+                flashData.logical_session_total = progressWordIds.length;
                 flashData.logicalSessionCompletedBefore = Math.max(
                     0,
                     parseInt(launchDetails.logical_session_completed_before, 10) || 0
@@ -17637,22 +18326,47 @@
             }
         };
 
-        const shouldFastStartListeningWithoutSession = finalMode === 'listening' && sessionIds.length === 0;
-        if (shouldFastStartListeningWithoutSession) {
-            let selectedCats = categories.filter(function (cat) {
-                return ids.indexOf(cat.id) !== -1 && categoryIdIsLaunchable(cat.id);
+        const commitWhenAssetsReady = function (...args) {
+            if (!launchUi.assetsReady) {
+                commitFlashcardLaunch(...args);
+                return;
+            }
+            launchUi.assetsReady.then(function (ready) {
+                if (!launchIsCurrent()) {
+                    rejectStaleLaunch();
+                    return;
+                }
+                if (ready === 'timeout') {
+                    abortLaunch('');
+                    const notice = $('<div>', { id: 'll-wordset-quiz-reload', class: 'll-wordset-early-quiz-status', role: 'alert' })
+                        .text(i18n.quizAssetTimeout || i18n.selectionLaunchError || '').appendTo('body');
+                    const reload = $('<button>', { type: 'button', class: 'll-wordset-quiz-reload-button' })
+                        .text(i18n.reload || '').on('click', () => window.location.reload()).appendTo(notice);
+                    reload.trigger('focus');
+                    return;
+                }
+                if (!ready) {
+                    abortLaunch(i18n.selectionLaunchError || i18n.saveError || '');
+                    return;
+                }
+                if (launchUi.releaseAssetFeedback) launchUi.releaseAssetFeedback();
+                commitFlashcardLaunch(...args);
             });
+        };
+        const shouldFastStartListeningWithoutSession = finalMode === 'listening' && sessionIds.length === 0;
+        if (shouldFastStartListeningWithoutSession || incrementalPractice) {
+            let selectedCats = ids.map(getCategoryById).filter(cat => cat && categoryIdIsLaunchable(cat.id));
             if (!selectedCats.length) {
                 abortLaunch(i18n.noCategoriesSelected || '');
                 return;
             }
 
-            selectedCats = shuffleList(selectedCats);
+            if (!preserveCategoryOrder) selectedCats = shuffleList(selectedCats);
             // Do not trigger the dashboard's bulk word fetch here.
             // The flashcard widget will load categories incrementally; a parallel bulk
             // fetch can monopolize the server and delay first audio on large selections.
 
-            commitFlashcardLaunch(selectedCats, [], requestedCategoryLabelOverride, null);
+            commitWhenAssetsReady(selectedCats, [], requestedCategoryLabelOverride, null);
             return;
         }
 
@@ -17673,11 +18387,23 @@
             rejectOnFailure: rejectOnLoadFailure
         };
         launchEnsureOptions.requestTimeoutMs = opts.requestTimeoutMs;
+        launchEnsureOptions.includeOptionPool = !(exactLevelSelection && ['listening', 'self-check', 'gender'].includes(finalMode));
+        launchEnsureOptions.parallelLevelReads = exactLevelSelection;
         launchEnsureOptions.onRequest = noteLaunchRequest;
         launchEnsureOptions.isRequestCurrent = launchIsCurrent;
 
-        notifyLaunchStage('hydrate');
-        ensureWordsForCategories(ids, launchEnsureOptions).done(function () {
+        let retriedIncompleteContinuation = false;
+        function hydrateLaunchBatch() {
+            ensureWordsForCategories(ids, launchEnsureOptions).done(launchHydratedBatch).fail(function () {
+                if (!launchIsCurrent()) {
+                    rejectStaleLaunch();
+                    return;
+                }
+                abortLaunch(i18n.selectionLaunchError || i18n.saveError || '');
+            });
+        }
+
+        function launchHydratedBatch() {
             if (!launchIsCurrent()) {
                 rejectStaleLaunch();
                 return;
@@ -17723,6 +18449,7 @@
                 const plannedWordLookup = {};
                 const assignedWordLookup = {};
                 const ownedWordIdsByCategoryId = {};
+                const plannedOwners = launchDetails.curriculum_exact && launchDetails.word_category_ids;
                 let categoryOwnershipIsComplete = true;
                 effectiveSessionIds.forEach(function (wordId) {
                     plannedWordLookup[wordId] = true;
@@ -17731,7 +18458,8 @@
                     const ownedWordIds = [];
                     getWordRowsForCategory(categoryId, plannedWordLookup, effectiveSessionIds).forEach(function (word) {
                         getCanonicalPlanWordIdsForRow(word).forEach(function (wordId) {
-                            if (plannedWordLookup[wordId] && !assignedWordLookup[wordId]) {
+                            if (plannedWordLookup[wordId] && !assignedWordLookup[wordId] &&
+                                (!plannedOwners || Number(plannedOwners[wordId]) === categoryId)) {
                                 assignedWordLookup[wordId] = true;
                                 ownedWordIds.push(wordId);
                             }
@@ -17749,6 +18477,11 @@
                     launchCategoryIds.forEach(function (categoryId) {
                         delete candidateScopedWordsByCategory[candidateScopedWordsKey(categoryId, effectiveSessionIds)];
                     });
+                    if (appendToLogicalSession && !retriedIncompleteContinuation) {
+                        retriedIncompleteContinuation = true;
+                        hydrateLaunchBatch();
+                        return;
+                    }
                     abortLaunch(i18n.selectionLaunchError || i18n.saveError || '');
                     return;
                 }
@@ -17819,9 +18552,6 @@
                 selectedCats,
                 effectiveLookup
             );
-            const launchChunkMinimum = boundedSelectionPlan && (
-                finalMode === 'gender' || finalMode === 'self-check'
-            ) ? 1 : getSelectionMinimumWordCount();
             if (availableWordCount < launchChunkMinimum) {
                 abortLaunch(i18n.noWordsInSelection || '');
                 return;
@@ -17874,14 +18604,10 @@
             } else {
                 selectedCats = shuffleList(selectedCats);
             }
-            commitFlashcardLaunch(selectedCats, effectiveSessionIds, effectiveRequestedCategoryLabelOverride, effectiveLookup);
-        }).fail(function () {
-            if (!launchIsCurrent()) {
-                rejectStaleLaunch();
-                return;
-            }
-            abortLaunch(i18n.selectionLaunchError || i18n.saveError || '');
-        });
+            commitWhenAssetsReady(selectedCats, effectiveSessionIds, effectiveRequestedCategoryLabelOverride, effectiveLookup);
+        }
+        notifyLaunchStage('hydrate');
+        hydrateLaunchBatch();
     }
 
     function launchSelectionMode(mode, options) {
@@ -17896,14 +18622,24 @@
             trackFlashcardLaunchRequest(launchToken, request);
         };
         const withSelectionLaunchGuards = function (options) {
-            return Object.assign({}, (options && typeof options === 'object') ? options : {}, {
+            const guarded = Object.assign({}, options, {
                 requestTimeoutMs: SELECTION_LAUNCH_REQUEST_TIMEOUT_MS,
                 launchToken: launchToken,
                 isLaunchCurrent: isSelectionLaunchCurrent
             });
+            guarded.details = selectionLaunchDetails(guarded.details);
+            return guarded;
         };
+        function selectionLaunchDetails(details) {
+            if (Number.isInteger(selectionOptions.curriculumLevel)) {
+                details = Object.assign({}, details, {curriculum_level: selectionOptions.curriculumLevel});
+            }
+            if (selectionOptions.minimumWords) {
+                details = Object.assign({}, details, {recommended_learn_minimum: selectionOptions.minimumWords});
+            }
+            return details;
+        }
         const normalizedMode = normalizeMode(mode) || 'practice';
-        const minimumWordCount = getSelectionMinimumWordCount();
         const requestedCategoryIds = Array.isArray(selectionOptions.categoryIds)
             ? selectionOptions.categoryIds
             : selectedCategoryIds;
@@ -17911,20 +18647,13 @@
             return categoryIdIsLaunchable(id);
         });
         const ignoreSelectionFilters = !!selectionOptions.ignoreSelectionFilters;
-        const selectionPriorityFocus = ignoreSelectionFilters ? '' : getSelectionPriorityFilterFocus();
-        const priorityOnlyActive = !ignoreSelectionFilters && !!selectionPriorityOnly && selectionPriorityFocus !== '';
-        const starredOnlyActive = !ignoreSelectionFilters && !!selectionStarredOnly;
-        const hardOnlyActive = !ignoreSelectionFilters && !!selectionHardOnly;
-        const criteriaKey = resolveSelectionCriteriaKey({
-            starOnly: starredOnlyActive,
-            hardOnly: hardOnlyActive,
-            priorityOnly: priorityOnlyActive,
-            priorityFocus: selectionPriorityFocus
-        });
+        const criteriaKey = ignoreSelectionFilters ? '' : selectionFilter;
+        const minimumWordCount = Math.max(criteriaKey === 'new' ? 1 : getSelectionMinimumWordCount(), selectionOptions.minimumWords || 0);
+        const selectionPriorityFocus = normalizeSelectionPriorityFilterFocus(criteriaKey);
+        const priorityOnlyActive = !!selectionPriorityFocus;
+        const starredOnlyActive = criteriaKey === 'starred';
+        const hardOnlyActive = criteriaKey === 'hard';
         const resolveEmptyMessage = function () {
-            if (starredOnlyActive && hardOnlyActive) {
-                return i18n.noStarredHardWordsInSelection || '';
-            }
             if (priorityOnlyActive) {
                 return selectionPriorityOnlyEmptyMessage(selectionPriorityFocus);
             }
@@ -17959,7 +18688,7 @@
             return;
         }
 
-        const launchUi = openFlashcardLaunchLoadingState();
+        const launchUi = openFlashcardLaunchLoadingState(normalizedMode);
         const abortSelectionLaunch = function (message) {
             if (!isSelectionLaunchCurrent()) {
                 return;
@@ -17973,6 +18702,12 @@
         const shouldUseBoundedSelectionPlan = isLoggedIn
             && !!ajaxUrl
             && !!nonce;
+        // Only the progress-aware planner can reliably distinguish unseen words
+        // from quiz rows that have no status. Do not expand to the whole lesson.
+        if (criteriaKey === 'new' && !shouldUseBoundedSelectionPlan) {
+            abortSelectionLaunch(i18n.selectionLaunchError || i18n.saveError || '');
+            return;
+        }
         if (shouldUseBoundedSelectionPlan) {
             requestSelectionLaunchPlan(selectedIds, criteriaKey, normalizedMode, {
                 requestTimeoutMs: SELECTION_LAUNCH_REQUEST_TIMEOUT_MS,
@@ -17981,11 +18716,11 @@
                 if (!isSelectionLaunchCurrent()) {
                     return;
                 }
-                const launchDetails = {
+                const launchDetails = selectionLaunchDetails({
                     preserve_mixed_presentation: true,
                     allow_session_category_display: true,
                     bounded_selection_plan: true
-                };
+                });
                 if (criteriaKey) {
                     launchDetails.priority_focus = criteriaKey;
                 }
@@ -17993,7 +18728,7 @@
                 const launchOptions = withSelectionLaunchGuards({
                     mode: normalizedMode,
                     categoryIds: selectedIds,
-                    minimumWordCount: normalizedMode === 'learning' ? LEARNING_MIN_CHUNK_SIZE : minimumWordCount,
+                    minimumWordCount: normalizedMode === 'learning' && criteriaKey !== 'new' ? LEARNING_MIN_CHUNK_SIZE : minimumWordCount,
                     requestTimeoutMs: SELECTION_LAUNCH_REQUEST_TIMEOUT_MS,
                     source: String(selectionOptions.source || 'wordset_selection_bounded_start'),
                     launchUi: launchUi,
@@ -18024,6 +18759,26 @@
                 abortSelectionLaunch(i18n.selectionLaunchError || i18n.saveError || '');
             });
             return;
+        }
+
+        // The guest wordset and lesson buttons have no word-level selection to resolve.
+        // Hand the eligible categories to the widget once. It fetches the first
+        // question's category and prepares subsequent ones as play progresses.
+        if (!isLoggedIn && normalizedMode === 'practice' && !criteriaKey
+            && ['wordset_top_start_fallback', 'wordset_category_start'].includes(selectionOptions.source)) {
+            const practiceIds = filterCategoryIdsForMode('practice', selectedIds, { skipCompatibilityFilter: true });
+            const counts = practiceIds.map(id => parseInt(getCategoryById(id)?.count, 10));
+            // One category must meet the minimum by itself. Smaller categories
+            // may share words and need the existing exact, deduplicated check.
+            if (counts.every(count => count > 0) && counts.some(count => count >= minimumWordCount)) {
+                launchFlashcards(normalizedMode, practiceIds, [], withSelectionLaunchGuards({
+                    source: 'wordset_selection_start',
+                    incrementalPractice: true,
+                    details: { preserve_mixed_presentation: true, allow_session_category_display: true },
+                    launchUi: launchUi
+                }));
+                return;
+            }
         }
 
         ensureWordsForCategories(selectedIds, {
@@ -18072,6 +18827,7 @@
                     criteriaKey
                 ) || String(learningPlan.categoryLabelOverride || '').trim();
                 const launchDetails = criteriaKey ? { priority_focus: criteriaKey } : {};
+                if (Number.isInteger(selectionOptions.curriculumLevel)) launchDetails.curriculum_level = selectionOptions.curriculumLevel;
 
                 if (chunks.length > 1) {
                     chunkSession = {
@@ -18232,7 +18988,12 @@
             return;
         }
 
+        // A cold hub may also need the recommended activity. Start its quiz download
+        // and show the dismissible loading state while that request is in flight.
+        const recommendationUi = document.querySelector('template[data-ll-quiz-assets]')
+            ? openFlashcardLaunchLoadingState() : null;
         refreshRecommendation({
+            explicitActivity: true,
             preferredMode: preferredMode,
             forceRefresh: true,
             isRequestCurrent: recommendationLaunchIsCurrent,
@@ -18241,6 +19002,7 @@
             }
         }).always(function () {
             if (!recommendationLaunchIsCurrent()) { return; }
+            if (recommendationUi) closeFlashcardLaunchLoadingState(recommendationUi);
             const refreshed = resolvePreferredNextActivity(preferredMode);
             if (refreshed) {
                 launchWithActivity(refreshed, 'wordset_top_start_refreshed');
@@ -18254,23 +19016,36 @@
         });
     }
 
-    function hideCategory(catId) {
-        const id = parseInt(catId, 10) || 0;
-        if (!id || !isLoggedIn) { return; }
-        const previousIgnored = uniqueIntList(goals.ignored_category_ids || []);
-        if (previousIgnored.indexOf(id) !== -1) { return; }
-        const ignored = previousIgnored.slice();
-        ignored.push(id);
-        goals.ignored_category_ids = uniqueIntList(ignored);
-        renderHiddenCount();
-
-        saveGoalsNow().done(function () {
-            categories = categories.map(function (cat) {
-                if (cat.id === id) {
-                    cat.hidden = true;
-                }
-                return cat;
+    function saveCategoryHidden(id, hidden) {
+        if (!id || !isLoggedIn || !ajaxUrl || !nonce) {
+            return $.Deferred().reject().promise();
+        }
+        return postStudyMutation({
+            action: 'll_user_study_set_category_hidden',
+            nonce: nonce,
+            wordset_id: wordsetId,
+            category_id: id,
+            hidden: hidden ? 1 : 0
+        }).then(function (res) {
+            const data = res && res.data;
+            if (!data || data.hidden !== hidden || !Array.isArray(data.ignored_category_ids)) {
+                return $.Deferred().reject().promise();
+            }
+            goals.ignored_category_ids = uniqueIntList(data.ignored_category_ids);
+            const ignored = getIgnoredLookup();
+            categories.forEach(function (category) {
+                category.hidden = !!ignored[category.id];
             });
+            renderHiddenCount();
+            return data;
+        });
+    }
+
+    function hideCategory(catId, $button) {
+        const id = parseInt(catId, 10) || 0;
+        if (!id || !isLoggedIn || isCategoryHidden(id) || $button.prop('disabled')) { return; }
+        $button.prop('disabled', true);
+        saveCategoryHidden(id, true).done(function () {
             state.category_ids = uniqueIntList((state.category_ids || []).filter(function (value) {
                 return value !== id;
             }));
@@ -18284,40 +19059,22 @@
                 renderHiddenCount({ pulse: true, scrollIntoView: false });
             }, prefersReducedMotion() ? 0 : 430);
             renderSelectionBar();
+            refreshRecommendation({ forceRefresh: true });
         }).fail(function () {
-            goals.ignored_category_ids = previousIgnored;
-            renderHiddenCount();
+            $button.prop('disabled', false);
             alert(i18n.saveError || '');
         });
     }
 
-    function unhideCategory(catId) {
-        const id = parseInt(catId, 10) || 0;
-        if (!id || !isLoggedIn) { return; }
-        const previousIgnored = uniqueIntList(goals.ignored_category_ids || []);
-        goals.ignored_category_ids = uniqueIntList(previousIgnored.filter(function (value) {
-            return value !== id;
-        }));
-        renderHiddenCount();
-
-        saveGoalsNow().done(function () {
-            categories = categories.map(function (cat) {
-                if (cat.id === id) {
-                    cat.hidden = false;
-                }
-                return cat;
-            });
-            const $row = $root.find('[data-ll-hidden-row][data-cat-id="' + id + '"]');
-            if ($row.length) {
-                $row.remove();
-            }
-            if (!$root.find('[data-ll-hidden-row]').length) {
-                $root.find('[data-ll-wordset-hidden-list]').html('<div class="ll-wordset-empty">' + escapeHtml(i18n.hiddenEmpty || '') + '</div>');
-            }
-        }).fail(function () {
-            goals.ignored_category_ids = previousIgnored;
-            renderHiddenCount();
-            alert(i18n.saveError || '');
+    function renderHiddenManagementCard($card, hidden) {
+        const $button = $card.find('[data-ll-wordset-hidden-toggle]');
+        const status = hidden ? i18n.hiddenCategoryHidden : i18n.hiddenCategoryVisible;
+        $card.attr('data-hidden', hidden ? '1' : '0');
+        $card.find('[data-ll-wordset-hidden-status]').removeClass('is-error').text(status);
+        $button.attr('aria-label', formatTemplate(hidden ? i18n.unhideCategoryAria : i18n.hideCategoryAria, [$card.attr('data-cat-name')]));
+        $button.find('[data-ll-wordset-hidden-toggle-label]').text(hidden ? i18n.hiddenCategoryUnhide : i18n.hiddenCategoryHide);
+        $button.find('[data-ll-wordset-hidden-toggle-icon]').each(function () {
+            this.hidden = this.getAttribute('data-ll-wordset-hidden-toggle-icon') !== (hidden ? 'hidden' : 'visible');
         });
     }
 
@@ -18326,7 +19083,7 @@
         if (!id || !isLoggedIn || !ajaxUrl || !nonce) {
             return $.Deferred().reject().promise();
         }
-        return $.post(ajaxUrl, {
+        return postStudyMutation({
             action: 'll_user_study_queue_remove',
             nonce: nonce,
             wordset_id: wordsetId,
@@ -18434,7 +19191,502 @@
         });
     }
 
+    function launchCurriculumActivity(level, action, categoryId, request, error, catalogFallback, goalReason, goalDay) {
+        const goal = action === 'review' && level === 0 && goalReason ? { reason: goalReason, day: goalDay } : null;
+        const mode = action === 'learn' || goal?.reason === 'learn' ? 'learning'
+            : action === 'suggest_gender' || goal?.reason === 'gender' ? 'gender'
+                : goal?.reason === 'self_check' ? 'self-check' : 'practice';
+        if (!isLoggedIn || catalogFallback) {
+            if (categoryIdIsLaunchable(categoryId)) {
+                const minimumWords = mode === 'learning' ? (cfg.curriculumLevels?.recommendedLearnMinimum || 5) : undefined;
+                launchSelectionMode(mode, {categoryIds: [categoryId], ignoreSelectionFilters: true, source: 'wordset_level_start', curriculumLevel: level, minimumWords});
+            }
+            return;
+        }
+        launchCurriculumPlan(level, 'launch', action, mode, request, error, null, goal);
+    }
+
+    function curriculumExactTargetsAreBounded(plan, wordIds) {
+        const bounded = plan.bounded;
+        if (bounded?.planned_count !== wordIds.length || !Array.isArray(bounded.chunks) || !bounded.chunks.length) return false;
+        const remaining = new Set(wordIds);
+        for (const chunk of bounded.chunks) {
+            if (!Array.isArray(chunk?.category_ids) || !Array.isArray(chunk.word_ids) || !chunk.word_ids.length) return false;
+            for (const id of chunk.word_ids) {
+                if (!chunk.category_ids.includes(plan.word_category_ids?.[id]) || !remaining.delete(id)) return false;
+            }
+        }
+        return remaining.size === 0;
+    }
+
+    function launchDailyGenderGrammar(activity, onClose) {
+        const study = activity.study;
+        if (!ajaxUrl || Number(study?.wordsetId) !== wordsetId || !study.action || !study.sessionId || !study.day
+            || !study.targets || !window.LLGenderGrammar?.launch) {
+            return false;
+        }
+        const writes = [];
+        let saveFailed = false;
+        return window.LLGenderGrammar.launch(activity, function (item, correct, attempt) {
+            const target = study.targets[item.wordId];
+            if (!target) return;
+            const write = postStudyMutation({
+                action: study.action,
+                wordset_id: study.wordsetId,
+                day: study.day,
+                session_id: study.sessionId,
+                word_id: item.wordId,
+                category_id: target.categoryId,
+                nonce: target.nonce,
+                attempt: attempt,
+                is_correct: correct ? '1' : '0'
+            });
+            writes.push(write.then(null, function () { saveFailed = true; }));
+        }, function () {
+            $.when(...writes).always(function () {
+                onClose(saveFailed ? i18n.saveError : '');
+            });
+        });
+    }
+
+    function launchCurriculumPlan(level, operation, action, requestedMode, request, error, continuation, goal) {
+        const filtered = operation === 'launch' && level > 0 && ['due', 'hard', 'starred'].includes(action);
+        if (requestedMode === 'listening') warmupFlashcardVisualizerContext();
+        const previousChunkSession = continuation ? chunkSession : null;
+        if (!continuation) {
+            clearBoundedSessionContinuation(chunkSession);
+            chunkSession = null;
+        }
+        const token = beginFlashcardLaunch();
+        const ui = openFlashcardLaunchLoadingState(requestedMode);
+        const cleanup = createFlashcardLaunchLoadingCleanup(ui);
+        function reportLaunchError() {
+            if (!chunkSession && previousChunkSession) chunkSession = previousChunkSession;
+            error();
+        }
+        function fail() {
+            if (!flashcardLaunchIsCurrent(token)) return;
+            cleanup();
+            finishFlashcardLaunch(token);
+            reportLaunchError();
+        }
+        function refreshChangedGoal() {
+            cleanup();
+            finishFlashcardLaunch(token);
+            curriculum.refreshDailyGoals();
+        }
+        function streamListening(ids, starterPage) {
+            launchFlashcards('listening', ids, [], {
+                source: 'wordset_level_start', skipCompatibilityFilter: true, preserveCategoryOrder: isLoggedIn,
+                levelListeningStarterPage: starterPage,
+                details: {curriculum_level: level, curriculum_listening_stream: true,
+                    preserve_category_order: isLoggedIn, preserve_mixed_presentation: true},
+                launchToken: token, launchUi: ui, launchUiCleanup: cleanup, onLaunchFailure: error
+            });
+        }
+        if (operation === 'quiz' && requestedMode === 'listening' && !isLoggedIn) {
+            const ids = categories.filter(cat => cat.listening_supported && categoryIdIsLaunchable(cat.id)
+                && curriculum.containsCategory(level, cat.id)).map(cat => cat.id);
+            if (ids.length) streamListening(ids);
+            else fail();
+            return;
+        }
+        const daily = level === 0 && operation === 'launch' && action === 'review';
+        const preparationDeadline = Date.now() + 180000;
+        let resumeAfter = 0;
+        function requestPlan() {
+            if (!flashcardLaunchIsCurrent(token)) return;
+            if (Date.now() >= preparationDeadline) { fail(); return; }
+            const params = {level: level, launch_mode: action, fast_start: 1};
+            if (resumeAfter) params.resume_after = resumeAfter;
+            if (continuation) params.finished_word_ids = continuation.finished.join(',');
+            if (goal) {
+                params.goal_reason = goal.reason;
+                params.goal_day = goal.day;
+            }
+            const xhr = request(operation, params);
+            trackFlashcardLaunchRequest(token, xhr);
+            xhr.done(startPlan).fail(function (response) {
+                if (!flashcardLaunchIsCurrent(token)) return;
+                const data = response.responseJSON?.data || {};
+                if (goal && response.status === 409 && data.code === 'll_level_goal_changed') {
+                    refreshChangedGoal();
+                    return;
+                }
+                if (continuation && response.status === 409 && data.code === 'll_level_no_activity') {
+                    cleanup();
+                    finishFlashcardLaunch(token);
+                    continuation.onUnavailable();
+                    return;
+                }
+                const preparing = response.status === 503 && data.code === 'll_level_progress_preparing';
+                const busy = response.status === 429 && ['cache_warming', 'rate_limited'].includes(data.code);
+                if ((operation === 'quiz' || daily) && (preparing || busy)) {
+                    if (daily && preparing) resumeAfter = Number(data.resume_after) || 0;
+                    const delay = 1000 * Math.max(1, Number(data.retry_after) || 0,
+                        Number(response.getResponseHeader('Retry-After')) || 0);
+                    if (Date.now() + delay < preparationDeadline) {
+                        const timer = window.setTimeout(requestPlan, delay);
+                        trackFlashcardLaunchRequest(token, {abort: () => window.clearTimeout(timer)});
+                        return;
+                    }
+                }
+                fail();
+            });
+        }
+        function startPlan(response) {
+            if (!flashcardLaunchIsCurrent(token)) return;
+            const plan = response && response.success && response.data;
+            if (goal && plan && plan.reason !== goal.reason) {
+                refreshChangedGoal();
+                return;
+            }
+            // A reasonless launch from a cached older page uses the first unfinished goal.
+            const mode = !goal && daily && ['gender', 'learning', 'self-check'].includes(plan?.mode) ? plan.mode : requestedMode;
+            const minimumWords = mode === 'learning' ? Number(plan?.recommended_learn_minimum) || undefined : undefined;
+            if (daily && mode === 'gender' && plan?.reason === 'gender' && plan.gender_grammar) {
+                cleanup();
+                finishFlashcardLaunch(token);
+                if (!launchDailyGenderGrammar(plan.gender_grammar, message => curriculum.returnFromDailyGoal(message))) {
+                    reportLaunchError();
+                }
+                return;
+            }
+            const dailyLearn = daily && mode === 'learning' && plan?.reason === 'learn';
+            const ids = uniqueIntList(plan && plan.category_ids || []);
+            const wordIds = uniqueIntList(plan && plan.session_word_ids || []);
+            const inScope = ids.every(id => categoryIdIsLaunchable(id) && (!level || curriculum.containsCategory(level,id)));
+            if (operation === 'quiz' && mode === 'listening' && plan?.mode === mode && plan.stream_categories === true
+                && ids.length && inScope && !wordIds.length && ids.every(id => getCategoryById(id)?.listening_supported)) {
+                streamListening(ids, plan.starter_page);
+                return;
+            }
+            if (!plan || !ids.length || !inScope || plan.mode !== mode || (!wordIds.length && (mode !== 'learning' || daily || operation === 'quiz'))
+                || (continuation && wordIds.some(id => continuation.finished.includes(id)))) {
+                fail();
+                return;
+            }
+            if (!wordIds.length) {
+                cleanup();
+                finishFlashcardLaunch(token);
+                launchSelectionMode(mode, {categoryIds: ids, ignoreSelectionFilters: true, source: 'wordset_level_start', curriculumLevel: level, minimumWords});
+                return;
+            }
+            const bounded = plan.bounded;
+            if (!curriculumExactTargetsAreBounded(plan, wordIds)) {
+                fail();
+                return;
+            }
+            const first = bounded.chunks[0];
+            if (mode === 'listening' && first?.category_ids.length === 1 && first.word_ids.length <= 4
+                && Array.isArray(plan.starter_rows) && plan.starter_rows.length) {
+                setCandidateScopedWords(first.category_ids[0], first.word_ids, plan.starter_rows, false);
+            }
+            const launch = mode === 'learning' ? launchBoundedLearningSelectionPlan : launchBoundedSelectionPlan;
+            if (previousChunkSession) clearBoundedSessionContinuation(previousChunkSession);
+            launch(bounded, {
+                mode: mode,
+                categoryIds: ids,
+                candidateWordIds: wordIds,
+                minimumWordCount: 1,
+                requestTimeoutMs: SELECTION_LAUNCH_REQUEST_TIMEOUT_MS,
+                launchToken: token,
+                launchUi: ui,
+                launchUiCleanup: cleanup,
+                source: 'wordset_level_start',
+                details: Object.assign({}, plan.details || {}, {
+                    curriculum_exact: true, curriculum_level: level, preserve_mixed_presentation: true,
+                    word_category_ids: plan.word_category_ids
+                }, operation === 'launch' && level > 0 && action === 'practice' && plan.rotation_turn ? {level_rotation_turn: plan.rotation_turn} : {},
+                minimumWords ? {recommended_learn_minimum: minimumWords} : {},
+                filtered ? {curriculum_filter: action} : {}, dailyLearn ? {daily_goal_reason: 'learn'} : {}),
+                onLaunchCommitted: filtered ? function () {
+                    curriculumFilterSession = {
+                        level, filter: action, request, error: continuation?.error || error,
+                        finished: continuation?.finished || []
+                    };
+                } : null,
+                onEmpty: fail,
+                onLaunchFailure: reportLaunchError
+            });
+        }
+        requestPlan();
+    }
+
+    function buildLevelQuizButtons(level, modes, levelLabel, expired, launch) {
+        const headingId = 'll-level-quiz-heading-' + wordsetId + '-' + level;
+        const $section = $('<section>', {
+            class: 'll-level-quiz-section',
+            'aria-labelledby': headingId
+        });
+        $('<h3>', {id: headingId, class: 'll-level-detail-title', text: i18n.quizModesTitle}).appendTo($section);
+        const $buttons = $('<div>', {class: 'll-level-quiz-modes'}).appendTo($section);
+        ['learning', 'practice', 'listening', 'gender', 'self-check'].forEach(function (mode) {
+            if (!allowAdvancedQuizzes && (mode === 'gender' || mode === 'self-check')) { return; }
+            const supported = Array.isArray(modes) && modes.includes(mode);
+            const label = modeLabel(mode);
+            const name = formatTemplate(i18n.modeCategoryAria, [label, levelLabel]);
+            const $button = $('<button>', {
+                type: 'button',
+                class: 'll-level-button',
+                'aria-label': name,
+                title: supported ? name : [name, i18n.noWordsInSelection].filter(Boolean).join(' · '),
+                'data-ll-level-quiz-mode': mode,
+                'data-ll-focus-key': 'quiz-' + level + '-' + mode,
+                disabled: expired || !supported
+            });
+            $button.html(getModeIconMarkup(mode, 'll-level-mode-icon')).append($('<span>', {text: label}));
+            $button.on('click', function () { launch(mode); });
+            $buttons.append($button);
+        });
+        return $section[0];
+    }
+
+    function buildLevelProgress(stats, isLoading, complete) {
+        if (complete && useProgressStars) {
+            return $(buildWordsetCardStarsMarkup({stars: lessonStarGoal}, false))[0];
+        }
+        const values = stats && stats.total > 0 ? buildWordsetCardProgressPercentsFromAnalyticsRow({
+            mastered_words: stats.mastered, studied_words: Number(stats.mastered) + Number(stats.working),
+            new_words: stats.new, word_count: stats.total, last_seen_at: stats.last_studied_at
+        }) : {mastered: 0, studied: 0, new: isLoggedIn ? 0 : 100, counts: stats ? {mastered:0, studied:0, new:0} : null};
+        const $progress = $(buildWordsetCardProgressMarkup(values, isLoading));
+        syncWordsetCardProgressSegmentVisualState($progress);
+        return $progress[0];
+    }
+
+    const levelLessonRequests = new Map();
+
+    function showLevelLessonPreviews(group, container) {
+        if (container.dataset.loaded) return;
+        container.dataset.loaded = 'true';
+        container.replaceChildren();
+        const entries = [];
+        for (const category of categories) {
+            if (!group.categoryIds.has(category.id) || !categoryIsPublic(category) || isCategoryHidden(category.id)) continue;
+            entries.push({id:category.id, category});
+            if (entries.length === 2) break;
+        }
+        for (const id of group.contentIds) {
+            if (entries.length === 2) break;
+            entries.push({id});
+        }
+        function mount(entry, original) {
+            if (!original) return;
+            if (entry.category) rememberCardSelfCheckSupport(original);
+            const mountedPreview = entry.card?.querySelector('.ll-wordset-card__preview');
+            if (mountedPreview) {
+                // Keep lesson links, keyboard focus and open progress legends while photos arrive.
+                const fresh = original.querySelector('.ll-wordset-card__preview');
+                const items = fresh ? fresh.childNodes : original.querySelectorAll('.ll-wordset-preview-item--image,.ll-wordset-preview-item--text');
+                mountedPreview.replaceChildren(...Array.from(items, node => node.cloneNode(true)));
+                if (entry.category && original.querySelector('[data-ll-self-check-supported]')) {
+                    const selector = '[data-ll-wordset-category-mode][data-mode="self-check"]';
+                    const button = original.querySelector(selector);
+                    const current = entry.card.querySelector(selector);
+                    if (!button) current?.remove();
+                    else if (!current) entry.card.querySelector('.ll-wordset-card__quiz-actions')?.append(button.cloneNode(true));
+                }
+                return;
+            }
+            const card = original.cloneNode(true);
+            card.querySelectorAll('img[data-ll-img-load-bound]').forEach(img => img.removeAttribute('data-ll-img-load-bound'));
+            // Keep the main grid the sole owner of selection and management for this lesson.
+            card.className = 'll-wordset-card' + (entry.category ? '' : ' ll-wordset-card--content');
+            card.removeAttribute('data-cat-id');
+            card.removeAttribute('data-lesson-id');
+            card.removeAttribute('style');
+            card.hidden = false;
+            card.querySelectorAll('.ll-wordset-card__select,.ll-wordset-card__hide,.ll-wordset-card__hide-spacer,[data-ll-level-badge]').forEach(node => node.remove());
+            if (entry.category) {
+                card.dataset.llLevelPreviewCategory = String(entry.id);
+                const progress = card.querySelector('.ll-wordset-card__progress');
+                if (progress) {
+                    const cat = getCategoryById(entry.id);
+                    const values = buildWordsetCardProgressPercentsFromAnalyticsRow(Object.assign({word_count:cat.count}, cat));
+                    progress.outerHTML = buildWordsetCardProgressMarkup(values, isLoggedIn && !mainCategoryMetricsReady);
+                    syncWordsetCardProgressSegmentVisualState($(card));
+                }
+            }
+            if (entry.card) entry.card.replaceWith(card);
+            else {
+                const next = entries.slice(entries.indexOf(entry) + 1).find(item => item.card);
+                container.insertBefore(card, next ? next.card : null);
+            }
+            entry.card = card;
+        }
+        const missingCategories = [], missingLessons = [];
+        for (const entry of entries) {
+            const actual = entry.category ? getWordsetCardByCategoryId(entry.id)[0] : getContentLessonCardById(entry.id)[0];
+            if (entry.category) {
+                mount(entry, actual || $(buildWordsetCategoryCardMarkup(entry.category))[0]);
+                if (entry.card.querySelector('.ll-wordset-preview-item--lazy-skeleton') || (!actual && categoryNeedsSearchCardHydration(entry.category))) missingCategories.push(entry.id);
+            } else {
+                mount(entry, actual);
+                if (!actual) missingLessons.push(entry.id);
+            }
+        }
+        if ((!missingCategories.length && !missingLessons.length) || !lazyCardsEnabled || !ajaxUrl || !lazyCardsNonce || !lazyCardsToken) return;
+        const key = missingCategories.join(',') + '/' + missingLessons.join(',');
+        if (!levelLessonRequests.has(key)) {
+            const request = requestWordsetCardsById(missingCategories, missingLessons, 2);
+            levelLessonRequests.set(key, request);
+            request.fail(() => levelLessonRequests.delete(key));
+        }
+        levelLessonRequests.get(key).done(response => {
+            if (!response?.success || !response.data?.html) {
+                levelLessonRequests.delete(key);
+                delete container.dataset.loaded;
+                return;
+            }
+            const template = document.createElement('template');
+            template.innerHTML = response.data.html;
+            for (const entry of entries) {
+                const attr = entry.category ? 'data-cat-id' : 'data-lesson-id';
+                mount(entry, template.content.querySelector('article[' + attr + '="' + entry.id + '"]'));
+            }
+        }).fail(() => { delete container.dataset.loaded; });
+    }
+
+    function bindWordsetMenu() {
+        const menu = $root[0].querySelector('.ll-wordset-menu');
+        const summary = menu?.querySelector(':scope > summary');
+        const content = menu?.querySelector(':scope > .ll-wordset-menu__content');
+        if (!summary || typeof content?.animate !== 'function') return;
+
+        let motion = null;
+        let targetOpen = menu.open;
+        summary.addEventListener('click', function (event) {
+            if (!motion && prefersReducedMotion()) return;
+            event.preventDefault();
+            targetOpen = motion ? !targetOpen : !menu.open;
+            const from = menu.open ? content.getBoundingClientRect().height : 0;
+            if (motion) {
+                motion.onfinish = null;
+                motion.cancel();
+            }
+            menu.open = true;
+            const to = targetOpen ? content.getBoundingClientRect().height : 0;
+
+            function settle() {
+                menu.open = targetOpen;
+                motion?.cancel();
+                motion = null;
+                summary.removeAttribute('aria-expanded');
+                content.classList.remove('is-animating');
+                content.inert = false;
+            }
+
+            if (!targetOpen && content.contains(document.activeElement)) {
+                summary.focus({ preventScroll: true });
+            }
+            if (from === to || prefersReducedMotion()) {
+                settle();
+                return;
+            }
+
+            summary.setAttribute('aria-expanded', String(targetOpen));
+            content.classList.add('is-animating');
+            content.inert = !targetOpen;
+            motion = content.animate(
+                [{ height: from + 'px' }, { height: to + 'px' }],
+                { duration: 220, easing: 'ease-in-out', fill: 'both' }
+            );
+            motion.onfinish = settle;
+        });
+    }
+
+    // Keep the course in place until the browser commits the real Games page.
+    // A temporary catalogue cannot predict the learner's available games or lessons.
+    function bindGamesNavigation() {
+        const link = $root[0].querySelector('a.ll-wordset-link-chip--games[href]');
+        if (!link) return;
+        let timer;
+        function reset() {
+            window.clearTimeout(timer);
+            link.removeAttribute('aria-busy');
+        }
+        link.addEventListener('click', event => {
+            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey
+                || event.shiftKey || event.altKey || link.hash || link.hasAttribute('download')
+                || (link.target && link.target.toLowerCase() !== '_self') || link.origin !== location.origin) return;
+            if (link.getAttribute('aria-busy') === 'true') {
+                event.preventDefault();
+                return;
+            }
+            link.setAttribute('aria-busy', 'true');
+            // Native navigation can be stopped without a pagehide event.
+            timer = window.setTimeout(reset, 10000);
+        });
+        window.addEventListener('pagehide', reset);
+        window.addEventListener('keydown', event => {
+            if (event.key === 'Escape') reset();
+        });
+    }
+
     function bindMainInteractions() {
+        bindGamesNavigation();
+        bindWordsetMenu();
+        bindProgressMiniPacking();
+        if (cfg.curriculumLevels && window.LLWordsetLevels) {
+            curriculum = window.LLWordsetLevels.create({
+                root: $root[0], config: cfg.curriculumLevels, signedIn: isLoggedIn, wordsetId: wordsetId,
+                ajaxUrl: ajaxUrl, category: getCategoryById, launch: launchCurriculumActivity,
+                recoveryParam: categorySearchRecoveryQueryKey,
+                fetchRecoveryCredentials: () => fetchWordsetRecoveryCredentials('data-ll-wordset-level-credentials', wordsetId),
+                updateDue: function (due, unavailable) {
+                    if (!$miniDue.length) return;
+                    const ready = Number.isInteger(due) && due >= 0;
+                    const value = ready ? due.toLocaleString(document.documentElement.lang || undefined) : '';
+                    const label = cfg.curriculumLevels.i18n.dueLabel;
+                    const description = ready ? label + ' · ' + value : label;
+                    $miniDue.text(value).parent()
+                        .toggleClass('is-loading', !ready && !unavailable)
+                        .prop('hidden', !ready && unavailable)
+                        .attr('title', description);
+                    if (ready) $progressMiniChip.attr('aria-description', description);
+                    else $progressMiniChip.removeAttr('aria-description');
+                },
+                selection: $selectionBar.length ? {
+                    label: level => formatTemplate(i18n.selectCategoryAria, [level]),
+                    accepts: categoryIdIsLaunchable,
+                    clear: clearCategorySelection,
+                    update: function (ids) {
+                        selectedCategoryIds = ids;
+                        renderSelectionBar();
+                    }
+                } : null,
+                modeLabel: modeLabel, modeIcon: getModeIconMarkup, progressIcon: buildProgressIconMarkup,
+                progress: buildLevelProgress, quizButtons: buildLevelQuizButtons, showLessons: showLevelLessonPreviews,
+                launchQuiz: function (level, mode, request, error) {
+                    launchCurriculumPlan(level, 'quiz', mode, mode, request, error);
+                },
+                thumbnails: function (id) {
+                    return getWordsetCardByCategoryId(id).find('.ll-wordset-preview-item--image img')
+                        .map(function () { return this.getAttribute('src'); }).get();
+                },
+                loadThumbnails: function (ids) {
+                    if (!lazyCardsEnabled || !ajaxUrl || !lazyCardsNonce || !lazyCardsToken) return null;
+                    return requestWordsetCardsById(ids, [], 2).then(function (response) {
+                        const thumbnails = {};
+                        if (!response || !response.success || !response.data || !response.data.html) return thumbnails;
+                        const template = document.createElement('template');
+                        template.innerHTML = response.data.html;
+                        template.content.querySelectorAll('.ll-wordset-card[data-cat-id]').forEach(function (card) {
+                            thumbnails[card.dataset.catId] = Array.from(card.querySelectorAll('.ll-wordset-preview-item--image img'),
+                                img => img.getAttribute('src')).filter(Boolean);
+                        });
+                        return thumbnails;
+                    });
+                },
+                change: function (query) {
+                    if (mainCategorySearchQuery !== query) cancelMainCategorySearchActivity();
+                    mainCategorySearchQuery = query;
+                    const result = renderMainCategorySearch();
+                    if (result.searchRequestPending) setMainCategorySearchLoading(true, { showSpinner: true });
+                }
+            });
+        }
         syncSettingsButtons();
         renderNextCard();
         renderSettingsQueue();
@@ -18444,7 +19696,7 @@
         schedulePendingCategoryProgressVisibilityCheck();
         clearCategorySelection({ refreshRecommendation: false });
         syncGlobalPrefs();
-        mainCategorySort = readMainCategorySortPreference();
+        mainCategorySort = cfg.youngChildHome ? 'default' : readMainCategorySortPreference();
         if (!isLoggedIn && mainCategorySortRequiresMetrics(mainCategorySort)) {
             mainCategorySort = 'default';
         }
@@ -18452,6 +19704,7 @@
         syncMainCategorySortUi();
         refreshMainCategoryOrdering();
         repairInactiveCategoryActionControls($grid);
+        $grid.find('.ll-wordset-card[data-cat-id]').each(function () { rememberCardSelfCheckSupport(this); });
         scheduleSelectAllAlignment();
         $(window).off('resize.llWordsetSelectAllAlign').on('resize.llWordsetSelectAllAlign', function () {
             scheduleSelectAllAlignment();
@@ -18465,7 +19718,10 @@
             }
             mainCategorySearchQuery = String($mainCategorySearchInput.val() || '');
             syncMainCategorySearchClearButton();
-            renderMainCategorySearch();
+            if (curriculum) curriculum.init(mainCategorySearchQuery);
+            else renderMainCategorySearch();
+        } else if (curriculum) {
+            curriculum.init('');
         }
 
         if ($mainCategorySortToggle.length) {
@@ -18536,7 +19792,12 @@
         });
 
         $root.on('input search', '[data-ll-wordset-page-search]', function () {
-            mainCategorySearchQuery = String($(this).val() || '');
+            const value = String($(this).val() || '');
+            if (curriculum?.input(value)) return;
+            mainCategorySearchQuery = value;
+            if (mainCategorySearchRefreshingCredentials && !mainCategorySearchQuery.trim()) {
+                cancelMainCategorySearchActivity();
+            }
             syncMainCategorySearchClearButton();
             scheduleMainCategorySearchRender({ showLoading: true });
         });
@@ -18590,79 +19851,43 @@
             scheduleMainCategorySearchRender({ showLoading: true });
         });
 
-        $root.on('change', '[data-ll-wordset-selection-priority-only]', function () {
-            selectionPriorityOnly = !!$(this).is(':checked');
-            if (selectionPriorityOnly) {
-                selectionStarredOnly = false;
-                selectionHardOnly = false;
-                if ($selectionStarredToggle.length) {
-                    $selectionStarredToggle.prop('checked', false);
-                }
-                if ($selectionHardToggle.length) {
-                    $selectionHardToggle.prop('checked', false);
-                }
-            }
-            renderSelectionBar();
-        });
-
-        $root.on('change', '[data-ll-wordset-selection-starred-only]', function () {
-            selectionStarredOnly = !!$(this).is(':checked');
-            if (selectionStarredOnly) {
-                selectionPriorityOnly = false;
-                selectionHardOnly = false;
-                if ($selectionPriorityToggle.length) {
-                    $selectionPriorityToggle.prop('checked', false);
-                }
-                if ($selectionHardToggle.length) {
-                    $selectionHardToggle.prop('checked', false);
-                }
-            }
-            renderSelectionBar();
-        });
-
-        $root.on('change', '[data-ll-wordset-selection-hard-only]', function () {
-            selectionHardOnly = !!$(this).is(':checked');
-            if (selectionHardOnly) {
-                selectionPriorityOnly = false;
-                selectionStarredOnly = false;
-                if ($selectionPriorityToggle.length) {
-                    $selectionPriorityToggle.prop('checked', false);
-                }
-                if ($selectionStarredToggle.length) {
-                    $selectionStarredToggle.prop('checked', false);
-                }
-            }
-            renderSelectionBar();
-        });
+        function bindSelectionFilter($toggle, filter) {
+            $toggle.on('change', function () {
+                selectionFilter = this.checked ? (filter === 'priority' ? getSelectionPriorityFilterFocus() : filter) : '';
+                renderSelectionBar();
+            });
+        }
+        bindSelectionFilter($selectionNewToggle, 'new');
+        bindSelectionFilter($selectionPriorityToggle, 'priority');
+        bindSelectionFilter($selectionStarredToggle, 'starred');
+        bindSelectionFilter($selectionHardToggle, 'hard');
 
         $root.on('click', '[data-ll-wordset-select-all]', function (e) {
             e.preventDefault();
             const $button = $(this);
-            if ($button.prop('disabled') || String($button.attr('aria-disabled') || '') === 'true') {
+            if ($button.prop('disabled') || $button.prop('hidden') || !selectedCategoryIds.length) {
                 return;
             }
 
-            const toggleSelection = function () {
-                const allIds = getSelectableCategoryIdsFromUI();
-                if (!allIds.length) { return; }
-                const allLookup = {};
-                allIds.forEach(function (id) {
-                    allLookup[id] = true;
-                });
-                const selectedIds = uniqueIntList(selectedCategoryIds || []).filter(function (id) {
-                    return !!allLookup[id];
-                });
-                const selectAll = selectedIds.length !== allIds.length;
-                $root.find('[data-ll-wordset-select]').each(function () {
-                    const id = parseInt($(this).val(), 10) || 0;
-                    if (!id || !allLookup[id]) { return; }
-                    $(this).prop('checked', selectAll);
-                });
-                selectedCategoryIds = selectAll ? allIds.slice() : [];
-                renderSelectionBar();
-            };
+            if (curriculum?.levelBulkSelection()) {
+                curriculum.toggleLevelSelection();
+                return;
+            }
 
-            toggleSelection();
+            const allIds = getSelectableCategoryIdsFromUI();
+            if (!allIds.length) { return; }
+            const selectedLookup = new Set(selectedCategoryIds);
+            if (allIds.every(id => selectedLookup.has(id))) {
+                clearCategorySelection();
+                return;
+            }
+
+            const allLookup = new Set(allIds);
+            $root.find('[data-ll-wordset-select]').each(function () {
+                $(this).prop('checked', allLookup.has(parseInt($(this).val(), 10)));
+            });
+            selectedCategoryIds = allIds;
+            renderSelectionBar();
         });
 
         $root.on('click', '[data-ll-wordset-selection-clear]', function (e) {
@@ -18672,7 +19897,7 @@
 
         $root.on('click', '[data-ll-wordset-hide]', function (e) {
             e.preventDefault();
-            hideCategory($(this).attr('data-cat-id'));
+            hideCategory($(this).attr('data-cat-id'), $(this));
         });
 
         $root.on('click', '[data-ll-wordset-inactive-preview-trigger]', function (e) {
@@ -18816,6 +20041,7 @@
         });
 
         $(document).on('lltools:flashcard-mode-switching.llWordsetPage', function () {
+            curriculumFilterSession = null;
             cancelFlashcardLaunch({ skipProgressCleanup: true });
             clearBoundedSessionContinuation(chunkSession);
             chunkSession = null;
@@ -18823,6 +20049,7 @@
         });
 
         $(document).on('lltools:flashcard-closed.llWordsetPage', function () {
+            curriculumFilterSession = null;
             isFlashcardOpen = false;
             resumeMainCategorySearchAfterFlashcardClose();
             clearBoundedSessionContinuation(chunkSession);
@@ -18836,14 +20063,11 @@
                 refreshSummaryCounts({
                     animate: true,
                     deferVisibleCategoryProgress: true,
-                    stickyMiniWhenOffscreen: true
+                    stickyMiniWhenOffscreen: true,
+                    celebrateStars: true
                 });
             }
             flushDeferredProgressAnalyticsRefresh();
-        });
-
-        $(document).on('lltools:star-changed.llWordsetPage', function (_evt, detail) {
-            applyExternalStarChange(detail);
         });
 
         $(document).on('lltools:progress-updated.llWordsetPage', function (_evt, detail) {
@@ -18859,15 +20083,94 @@
             }
             refreshSummaryCounts({
                 animate: true,
-                deferVisibleCategoryProgress: true
+                deferVisibleCategoryProgress: true,
+                celebrateStars: true
             });
         });
     }
 
     function bindHiddenPageInteractions() {
-        $root.on('click', '[data-ll-wordset-unhide]', function (e) {
+        const paging = cfg.hiddenPaging || {};
+        const remaining = uniqueIntList(paging.remaining || []);
+        const $pager = $root.find('[data-ll-hidden-pager]');
+        const $grid = $root.find('.ll-wordset-hidden-list');
+        $pager.on('click', '[data-ll-hidden-load-more]', function () {
+            const $button = $(this);
+            if (!remaining.length || $button.attr('aria-disabled') === 'true') { return; }
+            const ids = remaining.slice(0, paging.batchSize);
+            const $status = $pager.find('[data-ll-hidden-load-status]');
+            const failed = function () {
+                $status.text(i18n.loadMoreCardsError);
+                $button.text(i18n.saveRetry);
+            };
+            $status.empty();
+            $button.attr('aria-disabled', 'true').text(i18n.loadingMoreCards);
+            $.ajax({
+                url: ajaxUrl, type: 'POST', dataType: 'json', timeout: 30000,
+                data: {
+                    action: 'll_tools_wordset_page_hidden_cards', nonce: nonce,
+                    wordset_id: wordsetId, category_ids: ids, preview_limit: paging.previewLimit
+                }
+            }).done(function (response) {
+                const data = response && response.success && response.data;
+                if (!data || typeof data.html !== 'string' || !Number.isInteger(data.consumed)
+                    || data.consumed < 1 || data.consumed > ids.length) {
+                    failed();
+                    return;
+                }
+                // An ID can legitimately disappear after an access or goal change.
+                // Commit the cursor only after validating the entire returned batch.
+                const $cards = $($.parseHTML(data.html)).filter(function () { return this.nodeType === 1; });
+                let previous = -1;
+                const valid = $cards.toArray().every(function (card) {
+                    const index = ids.indexOf(Number(card.getAttribute('data-cat-id')));
+                    if (!card.hasAttribute('data-ll-hidden-row') || index <= previous || index >= data.consumed) {
+                        return false;
+                    }
+                    previous = index;
+                    return true;
+                });
+                if (!valid || (data.html.trim() && !$cards.length)) {
+                    failed();
+                    return;
+                }
+                remaining.splice(0, data.consumed);
+                $grid.append($cards);
+                scheduleWordsetTextPreviewRefit(0, $grid[0]);
+                $button.text(i18n.loadMoreCards);
+                if (!remaining.length) {
+                    $pager.prop('hidden', true);
+                }
+                if ($button.is(':focus') || !remaining.length) {
+                    $cards.find('a, button').first().trigger('focus');
+                }
+            }).fail(failed).always(function () {
+                $button.removeAttr('aria-disabled');
+            });
+        });
+
+        $root.on('click', '[data-ll-wordset-hidden-toggle]', function (e) {
             e.preventDefault();
-            unhideCategory($(this).attr('data-cat-id'));
+            const $button = $(this);
+            const $card = $button.closest('[data-ll-hidden-row]');
+            const id = parseInt($card.attr('data-cat-id'), 10) || 0;
+            if (!id || $button.attr('aria-disabled') === 'true') { return; }
+            const hidden = $card.attr('data-hidden') !== '1';
+            const $status = $card.find('[data-ll-wordset-hidden-status]');
+            $button.attr('aria-disabled', 'true');
+            $status.removeClass('is-error').text(i18n.saveSaving);
+            saveCategoryHidden(id, hidden).done(function () {
+                renderHiddenManagementCard($card, hidden);
+            }).fail(function () {
+                $status.addClass('is-error').text(i18n.saveError);
+            }).always(function () {
+                $button.removeAttr('aria-disabled');
+            });
+        });
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) {
+                window.location.reload();
+            }
         });
     }
 
@@ -18879,6 +20182,18 @@
 
         const categoryBulkActions = ['add_category', 'remove_category', 'move_category'];
         const categoryCreateActions = ['add_category', 'move_category'];
+        const $splitForm = $editor.find('[data-ll-wordset-editor-split-form]').first();
+
+        const syncSplitDestination = function () {
+            if (!$splitForm.length) { return; }
+            const isNew = $splitForm.find('[data-ll-wordset-editor-split-target-mode]').val() !== 'existing';
+            $splitForm.find('[data-ll-wordset-editor-split-new]').prop('hidden', !isNew)
+                .find('input').prop('disabled', !isNew);
+            $splitForm.find('input[name="ll_wordset_editor_new_category_name"]').prop('required', isNew);
+            $splitForm.find('[data-ll-wordset-editor-split-existing]').prop('hidden', isNew)
+                .find('select').prop('disabled', isNew).prop('required', !isNew);
+            $splitForm.find('[data-ll-wordset-editor-split-error]').prop('hidden', true);
+        };
 
         const syncBulkCategoryTarget = function ($form) {
             if (!$form || !$form.length) { return; }
@@ -18915,10 +20230,16 @@
             const singularLabel = String($editor.attr('data-ll-wordset-editor-selected-singular') || '1 selected');
             const pluralTemplate = String($editor.attr('data-ll-wordset-editor-selected-plural') || '%d selected');
             const allFiltered = !!$editor.find('[data-ll-wordset-editor-all-filtered]').is(':checked');
+            $splitForm.find('[data-ll-wordset-editor-split-submit]').prop('disabled', !checkedCount && !allFiltered);
+            $splitForm.find('[data-ll-wordset-editor-split-error]').prop('hidden', true);
             if (allFiltered) {
                 $editor.find('[data-ll-wordset-editor-selected-count]').text(
                     String($editor.attr('data-ll-wordset-editor-all-filtered') || '')
                 );
+                if ($splitForm.length) {
+                    $editor.find('[data-ll-wordset-editor-select-all]').prop('checked', true).prop('indeterminate', false);
+                    $checks.prop('checked', true);
+                }
                 return;
             }
             $editor.find('[data-ll-wordset-editor-selected-count]').text(
@@ -18932,13 +20253,26 @@
 
         $root.on('change', '[data-ll-wordset-editor-select-all]', function () {
             const checked = !!$(this).is(':checked');
+            if ($splitForm.length) {
+                $editor.find('[data-ll-wordset-editor-all-filtered]').prop('checked', false);
+            }
             $editor.find('[data-ll-wordset-editor-word]').prop('checked', checked);
             updateSelectionState();
         });
 
-        $root.on('change', '[data-ll-wordset-editor-word]', updateSelectionState);
+        $root.on('change', '[data-ll-wordset-editor-word]', function () {
+            if ($splitForm.length) {
+                $editor.find('[data-ll-wordset-editor-all-filtered]').prop('checked', false);
+            }
+            updateSelectionState();
+        });
 
         $root.on('change', '[data-ll-wordset-editor-all-filtered]', updateSelectionState);
+        $root.on('change', '[data-ll-wordset-editor-split-target-mode]', syncSplitDestination);
+        $root.on('input change', '[data-ll-wordset-editor-split-form] input[name="ll_wordset_editor_new_category_name"], [data-ll-wordset-editor-split-form] select[name="ll_wordset_editor_target_category"]', function () {
+            $splitForm.find('[data-ll-wordset-editor-split-error]').prop('hidden', true);
+        });
+        syncSplitDestination();
 
         $editor.find('[data-ll-wordset-editor-bulk-form]').each(function () {
             syncBulkCategoryTarget($(this));
@@ -19102,6 +20436,12 @@
             }
 
             if (typeof data.word_text === 'string') {
+                if (window.LLZazaki) {
+                    const translation = data.word_translation ?? $row.find('.ll-wordset-editor-word-translation').first().text();
+                    const paired = window.LLZazaki.isTargetPair($editor.attr('data-ll-wordset-id') || wordsetId, data.word_text, translation);
+                    $row.find('.ll-wordset-editor-word-title, [data-ll-wordset-editor-field-value="word_text"]')
+                        .attr('data-ll-zza', paired ? '' : null);
+                }
                 $row.find('.ll-wordset-editor-word-title').first().text(data.word_text);
                 updateExistingEditorField($row, 'word_text', data.word_text);
             }
@@ -19198,6 +20538,25 @@
                 note,
                 $editor.attr('data-ll-wordset-editor-review-note-label')
             );
+        });
+
+        $root.on('submit', '[data-ll-wordset-editor-split-form]', function (evt) {
+            const selectedCount = $editor.find('[data-ll-wordset-editor-word]:checked').length;
+            const allFiltered = $editor.find('[data-ll-wordset-editor-all-filtered]').is(':checked');
+            const isNew = $splitForm.find('[data-ll-wordset-editor-split-target-mode]').val() !== 'existing';
+            const hasDestination = isNew
+                ? String($splitForm.find('input[name="ll_wordset_editor_new_category_name"]').val() || '').trim().length > 0
+                : (parseInt($splitForm.find('select[name="ll_wordset_editor_target_category"]').val(), 10) || 0) > 0;
+            if ((!selectedCount && !allFiltered) || !hasDestination) {
+                evt.preventDefault();
+                const messageAttribute = (!selectedCount && !allFiltered)
+                    ? 'data-ll-wordset-editor-empty-selection' : 'data-ll-wordset-editor-category-required';
+                $splitForm.find('[data-ll-wordset-editor-split-error]')
+                    .text(String($splitForm.attr(messageAttribute) || '')).prop('hidden', false);
+                return;
+            }
+            // One explicit move; never replay an uncertain POST.
+            $splitForm.find('[data-ll-wordset-editor-split-submit]').prop('disabled', true);
         });
 
         $root.on('submit', '[data-ll-wordset-editor-bulk-form]', function (evt) {
@@ -19982,7 +21341,11 @@
         });
 
         $root.on('click', '[data-ll-wordset-progress-retry]', function () {
-            refreshProgressAnalyticsNow();
+            if (progressWordPageFailed && analyticsTab === 'words' && !isFlashcardOpen) {
+                loadMoreProgressWords();
+            } else {
+                refreshProgressAnalyticsNow();
+            }
         });
 
         $root.on('click', '[data-ll-wordset-progress-gender-toggle]', function (evt) {
@@ -20006,7 +21369,6 @@
         });
 
         $root.on('click', '[data-ll-wordset-progress-kpi-filter]', function () {
-            if (progressSummaryIsLoading()) { return; }
             const $button = $(this);
             const key = normalizeSummaryFilter($(this).attr('data-ll-wordset-progress-kpi-filter'));
             if (!key) { return; }
@@ -20029,7 +21391,7 @@
             setProgressTab('words', { skipRender: true });
             triggerProgressKpiFeedback($button);
             triggerProgressWordFilterAnimation();
-            scheduleProgressWordTableRender({ showLoading: false });
+            scheduleProgressWordTableRender({ showLoading: false, selectFiltered: true });
         });
 
         $root.on('input', '[data-ll-wordset-progress-search]', function () {
@@ -20038,7 +21400,7 @@
             renderProgressWordColumnFilterOptions();
             renderProgressCategoryFilterOptions();
             renderProgressFilterTriggerStates();
-            scheduleProgressWordTableRender({ showLoading: true });
+            scheduleProgressWordTableRender({ showLoading: true, selectFiltered: true });
         });
 
         $root.on('input', '[data-ll-wordset-progress-category-search]', function () {
@@ -20069,7 +21431,7 @@
             renderProgressWordColumnFilterOptions();
             renderProgressCategoryFilterOptions();
             renderProgressFilterTriggerStates();
-            scheduleProgressWordTableRender({ showLoading: false });
+            scheduleProgressWordTableRender({ showLoading: false, selectFiltered: true });
         });
 
         $root.on('change', '[data-ll-wordset-progress-category-filter-check]', function () {
@@ -20085,7 +21447,7 @@
             renderProgressWordColumnFilterOptions();
             renderProgressCategoryFilterOptions();
             renderProgressFilterTriggerStates();
-            scheduleProgressWordTableRender({ showLoading: false });
+            scheduleProgressWordTableRender({ showLoading: false, selectFiltered: true });
         });
 
         $root.on('click', '[data-ll-wordset-progress-clear-filters]', function (evt) {
@@ -20097,45 +21459,14 @@
             renderProgressCategoryFilterOptions();
             renderProgressFilterTriggerStates();
             triggerProgressWordFilterAnimation();
-            scheduleProgressWordTableRender({ showLoading: false });
+            scheduleProgressWordTableRender({ showLoading: false, selectFiltered: true });
         });
 
-        $root.on('click', '[data-ll-wordset-progress-select-all]', function (evt) {
-            evt.preventDefault();
-            if (progressWordFilterRefreshIsPending() || $(this).prop('disabled')) {
-                return;
-            }
-            const visibleRows = buildProgressWordRowsForDisplay();
-            const visibleWordIds = uniqueIntList(visibleRows.map(function (row) {
-                return parseInt(row && row.id, 10) || 0;
-            }));
-            if (!visibleWordIds.length) {
-                return;
-            }
-            const selectedIds = getProgressSelectedWordIds();
-            const selectedLookup = {};
-            selectedIds.forEach(function (id) {
-                selectedLookup[id] = true;
-            });
-            const allFilteredSelected = progressAllFilteredSelectionIsActive();
-            const allVisibleSelected = visibleWordIds.every(function (id) {
-                return allFilteredSelected || !!selectedLookup[id];
-            });
-            if (allVisibleSelected) {
-                clearProgressSelection();
-            } else if (getCurrentProgressWordRequestFilterKey()) {
-                progressSelectedWordIds = [];
-                progressSelectedAllWordFilterKey = getCurrentProgressWordRequestFilterKey();
-                progressSelectedAllWordCountIsExact = false;
-                progressSelectedAllWordCount = Math.max(
-                    visibleWordIds.length,
-                    Math.max(0, parseInt(getProgressWordPagination().total, 10) || 0)
-                );
-            } else {
-                clearProgressAllFilteredSelection();
-                progressSelectedWordIds = uniqueIntList(selectedIds.concat(visibleWordIds));
-            }
-            renderProgressWordTable();
+        $root.on('change', '[data-ll-wordset-progress-select-all]', function () {
+            const value = String($(this).val() || '');
+            $(this).val('');
+            if ($(this).prop('disabled')) { return; }
+            selectProgressWordGroup(value);
         });
 
         $root.on('click', '[data-ll-wordset-progress-selection-clear]', function (evt) {
@@ -20243,18 +21574,10 @@
         $root.on('click', '[data-ll-wordset-progress-word-star]', function () {
             const wordId = parseInt($(this).attr('data-ll-wordset-progress-word-star'), 10) || 0;
             if (!wordId) { return; }
-            const starred = uniqueIntList(state.starred_word_ids || []);
-            const idx = starred.indexOf(wordId);
-            const nextStarred = idx === -1;
-            if (idx === -1) {
-                starred.push(wordId);
-            } else {
-                starred.splice(idx, 1);
-            }
-            state.starred_word_ids = uniqueIntList(starred);
-            syncGlobalPrefs();
-            saveStateDebounced({ immediate: true });
-            applyProgressWordStarVisualUpdate(wordId, nextStarred, nextStarred ? 1 : -1);
+            const change = { wordId, starred: !isWordStarred(wordId) };
+            window.LLToolsStarSave.fromButton(this, [change], { ajaxUrl, nonce }, i18n.saveError, () => {
+                $(document).trigger('lltools:star-changed', [change]);
+            });
         });
 
         $root.on('click', '[data-ll-wordset-progress-word-audio]', function (evt) {
@@ -20286,6 +21609,16 @@
             });
         });
 
+        $(window).on('focus.llWordsetProgressFreshness pageshow.llWordsetProgressFreshness', function () {
+            refreshProgressAnalyticsIfStale(PROGRESS_ANALYTICS_RETURN_REFRESH_MS);
+        });
+        $(document).on('visibilitychange.llWordsetProgressFreshness', function () {
+            if (document.visibilityState === 'visible') {
+                refreshProgressAnalyticsIfStale(PROGRESS_ANALYTICS_RETURN_REFRESH_MS);
+            }
+        });
+        scheduleProgressAnalyticsFreshnessCheck(PROGRESS_ANALYTICS_IDLE_REFRESH_MS);
+
         const hasBootstrapAnalytics = (Array.isArray(analytics.words) && analytics.words.length > 0)
             || (Array.isArray(analytics.categories) && analytics.categories.length > 0);
         scheduleProgressTableStickyHeaderOffsetUpdate();
@@ -20310,6 +21643,16 @@
     }
 
     bindCopyTargetInteractions();
+
+    $(document).on('lltools:star-changed.llWordsetPage', function (_evt, detail) {
+        applyExternalStarChange(detail);
+    });
+    if (view === 'main') {
+        document.addEventListener('lltools:stars-saved', () => {
+            if (isFlashcardOpen) pendingSummaryRefreshAfterClose = true;
+            else refreshSummaryCounts({ animate: false, deferVisibleCategoryProgress: true });
+        });
+    }
 
     $(document)
         .off('click.llWordsetFlashcardLaunch', '#ll-tools-close-flashcard')
@@ -20348,7 +21691,7 @@
         bindSettingsPageInteractions();
     }
 
-    if (view === 'games' && window.LLWordsetGames && typeof window.LLWordsetGames.init === 'function') {
+    if ((view === 'games' || cfg.games?.directPictureGame) && window.LLWordsetGames && typeof window.LLWordsetGames.init === 'function') {
         window.LLWordsetGames.init($root[0], cfg);
     }
 

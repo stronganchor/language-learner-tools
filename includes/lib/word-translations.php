@@ -2,6 +2,8 @@
 if (!defined('WPINC')) {
     die;
 }
+require_once __DIR__ . '/complete-source-reads.php';
+require_once __DIR__ . '/mutation-job-state.php';
 
 if (!defined('LL_TOOLS_WORD_TRANSLATIONS_META_KEY')) {
     define('LL_TOOLS_WORD_TRANSLATIONS_META_KEY', 'll_word_translations');
@@ -67,7 +69,7 @@ function ll_tools_normalize_translation_locale($locale): string {
 }
 
 function ll_tools_sanitize_word_translation_text($value): string {
-    return trim(sanitize_text_field((string) $value));
+    return is_scalar($value) ? trim(sanitize_text_field((string) $value)) : '';
 }
 
 function ll_tools_word_text_values_match(string $left, string $right): bool {
@@ -210,13 +212,22 @@ function ll_tools_update_word_target_text(int $word_id, string $target_text, boo
     if ($target_text === '') {
         delete_post_meta($word_id, LL_TOOLS_WORD_TARGET_TEXT_META_KEY);
     } else {
-        update_post_meta($word_id, LL_TOOLS_WORD_TARGET_TEXT_META_KEY, $target_text);
+        update_post_meta($word_id, LL_TOOLS_WORD_TARGET_TEXT_META_KEY, wp_slash($target_text));
     }
 
+    $verified = ll_tools_with_complete_source_reads(
+        static fn() => $target_text === ''
+            ? !metadata_exists('post', $word_id, LL_TOOLS_WORD_TARGET_TEXT_META_KEY)
+            : get_post_meta($word_id, LL_TOOLS_WORD_TARGET_TEXT_META_KEY, true) === $target_text,
+        static fn() => false
+    );
+    if (!$verified) {
+        return new WP_Error('ll_tools_word_target_write_failed', __('Failed to update word text', 'll-tools-text-domain'));
+    }
     if ($mirror_post_title && $target_text !== '') {
         return wp_update_post([
             'ID' => $word_id,
-            'post_title' => $target_text,
+            'post_title' => wp_slash($target_text),
         ], true);
     }
 
@@ -266,39 +277,65 @@ function ll_tools_get_word_translation_map(int $word_id): array {
     );
 }
 
-function ll_tools_update_word_translation_map(int $word_id, array $translations): array {
-    $word_id = (int) $word_id;
+function ll_tools_update_word_translation_map(int $word_id, array $translations, bool $mirror_legacy = true): array {
+    return ll_tools_mutate_word_translation_map($word_id, static fn(array $current) => $translations, $mirror_legacy);
+}
+
+/** Each locale edit shares a serialized map with all other editors of this word. */
+function ll_tools_mutate_word_translation_map(int $word_id, callable $apply, bool $mirror_legacy, ?bool &$saved = null): array {
+    $saved = false;
     if ($word_id <= 0) {
         return [];
     }
 
-    $translations = ll_tools_normalize_word_translation_map($translations);
-    if (empty($translations)) {
-        delete_post_meta($word_id, LL_TOOLS_WORD_TRANSLATIONS_META_KEY);
-        return [];
+    $lease = ll_tools_mutation_job_acquire('word_translation_map', (string) $word_id);
+    if (is_wp_error($lease)) {
+        return ll_tools_get_word_translation_map($word_id);
     }
-
-    update_post_meta($word_id, LL_TOOLS_WORD_TRANSLATIONS_META_KEY, $translations);
-    ll_tools_maybe_mirror_default_translation_to_legacy_meta($word_id, $translations);
-    return $translations;
+    try {
+        // A previous lookup in this request can predate a concurrent edit.
+        wp_cache_delete($word_id, 'post_meta');
+        $read = static fn() => ll_tools_get_word_translation_map($word_id);
+        $current = ll_tools_with_complete_source_reads($read, static fn() => null);
+        if ($current === null || !ll_tools_mutation_job_owns($lease)) {
+            return $current ?? [];
+        }
+        $next = $apply($current);
+        if ($next === null) {
+            return $current;
+        }
+        $translations = ll_tools_normalize_word_translation_map($next);
+        if (empty($translations)) {
+            delete_post_meta($word_id, LL_TOOLS_WORD_TRANSLATIONS_META_KEY);
+        } else {
+            update_post_meta($word_id, LL_TOOLS_WORD_TRANSLATIONS_META_KEY, wp_slash($translations));
+        }
+        $stored = ll_tools_with_complete_source_reads($read, static fn() => null);
+        if ($stored !== $translations) {
+            return $stored ?? $current;
+        }
+        if ($mirror_legacy && $stored) {
+            ll_tools_maybe_mirror_default_translation_to_legacy_meta($word_id, $stored);
+        }
+        $saved = true;
+        return $stored;
+    } finally {
+        ll_tools_mutation_job_release($lease);
+    }
 }
 
-function ll_tools_update_word_translation_for_locale(int $word_id, string $locale, string $text): array {
-    $word_id = (int) $word_id;
+function ll_tools_update_word_translation_for_locale(int $word_id, string $locale, string $text, bool $mirror_legacy = true, ?bool &$saved = null): array {
+    $saved = false;
     $locale = ll_tools_normalize_translation_locale($locale);
     if ($word_id <= 0 || $locale === '') {
         return ll_tools_get_word_translation_map($word_id);
     }
 
-    $translations = ll_tools_get_word_translation_map($word_id);
     $text = ll_tools_sanitize_word_translation_text($text);
-    if ($text === '') {
-        unset($translations[$locale]);
-    } else {
+    return ll_tools_mutate_word_translation_map($word_id, static function (array $translations) use ($locale, $text): array {
         $translations[$locale] = $text;
-    }
-
-    return ll_tools_update_word_translation_map($word_id, $translations);
+        return $translations;
+    }, $mirror_legacy, $saved);
 }
 
 function ll_tools_get_word_translation_for_locale(int $word_id, string $locale, bool $fallback_to_legacy = true): string {
@@ -397,37 +434,67 @@ function ll_tools_maybe_mirror_default_translation_to_legacy_meta(int $word_id, 
         if ($text === '') {
             delete_post_meta($word_id, 'word_translation');
         } else {
-            update_post_meta($word_id, 'word_translation', $text);
+            update_post_meta($word_id, 'word_translation', wp_slash($text));
         }
     } finally {
         ll_tools_default_translation_legacy_mirror_guard($previous);
     }
 }
 
-function ll_tools_update_word_default_translation_text(int $word_id, string $text, bool $mirror_legacy = true): array {
+function ll_tools_update_word_default_translation_text(int $word_id, string $text, bool $mirror_legacy = true, ?bool &$saved = null): array {
+    $saved = false;
     $word_id = (int) $word_id;
     if ($word_id <= 0) {
         return [];
     }
 
     $text = ll_tools_sanitize_word_translation_text($text);
-    $translations = ll_tools_update_word_default_translation_locale($word_id, $text);
-    if (!$mirror_legacy || !ll_tools_word_translation_meta_stores_default_translation($word_id)) {
+    $locale = ll_tools_get_default_translation_locale_for_word($word_id);
+    $translations = ll_tools_update_word_translation_for_locale($word_id, $locale, $text, false, $map_saved);
+    if ($locale !== '' && !$map_saved) {
         return $translations;
     }
 
-    $previous = ll_tools_default_translation_legacy_mirror_guard(true);
-    try {
-        if ($text === '') {
-            delete_post_meta($word_id, 'word_translation');
-        } else {
-            update_post_meta($word_id, 'word_translation', $text);
+    $store_legacy = $mirror_legacy && ll_tools_word_translation_meta_stores_default_translation($word_id);
+    if ($store_legacy) {
+        $previous = ll_tools_default_translation_legacy_mirror_guard(true);
+        try {
+            if ($text === '') {
+                delete_post_meta($word_id, 'word_translation');
+            } else {
+                update_post_meta($word_id, 'word_translation', wp_slash($text));
+            }
+        } finally {
+            ll_tools_default_translation_legacy_mirror_guard($previous);
         }
-    } finally {
-        ll_tools_default_translation_legacy_mirror_guard($previous);
     }
-
+    if (func_num_args() >= 4) {
+        $saved = ll_tools_with_complete_source_reads(
+            static fn() => ($locale !== '' || $store_legacy)
+                && (!$store_legacy || get_post_meta($word_id, 'word_translation', true) === $text)
+                && ($locale === '' || (ll_tools_get_word_translation_map($word_id)[$locale] ?? '') === $text),
+            static fn() => false
+        );
+    }
     return $translations;
+}
+
+/** Save the translation fields shared by the lesson, wordset and recording editors. */
+function ll_tools_save_word_editor_translation(int $word_id, string $text): bool {
+    $text = ll_tools_sanitize_word_translation_text($text);
+    ll_tools_update_word_default_translation_text($word_id, $text, true, $saved);
+    if (!$saved) {
+        return false;
+    }
+    if ($text === '') {
+        delete_post_meta($word_id, 'word_english_meaning');
+    } else {
+        update_post_meta($word_id, 'word_english_meaning', wp_slash($text));
+    }
+    return ll_tools_with_complete_source_reads(
+        static fn() => get_post_meta($word_id, 'word_english_meaning', true) === $text,
+        static fn() => false
+    );
 }
 
 function ll_tools_get_word_text_parts(int $word_id, ?string $translation_locale = null, bool $fallback_to_legacy = true, ?array $wordset_ids = null): array {
@@ -451,7 +518,8 @@ function ll_tools_get_word_text_parts(int $word_id, ?string $translation_locale 
         'translation_text' => '',
         'title_role' => ll_tools_get_wordset_title_role_for_word($word_id, $wordset_ids),
     ];
-    $target_text = ll_tools_get_word_target_text($word_id, $fallback_to_legacy, $wordset_ids);
+    $canonical_target_text = ll_tools_get_word_target_text($word_id, false, $wordset_ids);
+    $target_text = $canonical_target_text !== '' ? $canonical_target_text : trim((string) ($legacy['word_text'] ?? ''));
     $translations = $fallback_to_legacy
         ? ll_tools_get_effective_word_translation_map($word_id, $wordset_ids)
         : ll_tools_get_word_translation_map($word_id);
@@ -467,10 +535,10 @@ function ll_tools_get_word_text_parts(int $word_id, ?string $translation_locale 
         $translation_text = (string) $translations[$locale];
     }
     if ($translation_text === '' && $fallback_to_legacy) {
-        $translation_text = ll_tools_get_legacy_default_translation_text($word_id, $target_text, $wordset_ids);
+        $translation_text = $canonical_target_text === ''
+            ? trim((string) ($legacy['translation_text'] ?? ''))
+            : ll_tools_get_legacy_default_translation_text($word_id, $canonical_target_text, $wordset_ids);
     }
-    $has_canonical_target = metadata_exists('post', $word_id, LL_TOOLS_WORD_TARGET_TEXT_META_KEY);
-
     return [
         'raw_title' => (string) ($legacy['raw_title'] ?? ll_tools_decode_word_text_value(get_post_field('post_title', $word_id))),
         'word_text' => $target_text,
@@ -479,7 +547,7 @@ function ll_tools_get_word_text_parts(int $word_id, ?string $translation_locale 
         'translations' => $translations,
         'default_translation_locale' => $default_locale,
         'translation_locale' => $locale,
-        'store_in_title' => $has_canonical_target || (sanitize_key((string) ($legacy['title_role'] ?? 'target')) !== 'translation'),
+        'store_in_title' => metadata_exists('post', $word_id, LL_TOOLS_WORD_TARGET_TEXT_META_KEY) || (sanitize_key((string) ($legacy['title_role'] ?? 'target')) !== 'translation'),
     ];
 }
 
@@ -505,44 +573,21 @@ function ll_tools_word_translation_meta_stores_default_translation(int $word_id,
     return $title_role === 'target';
 }
 
-function ll_tools_sync_default_translation_locale_from_legacy_meta($meta_id, int $object_id, string $meta_key, $_meta_value): void {
-    if ($meta_key !== 'word_translation') {
-        return;
+/** A denied legacy write must remain retryable through the same WordPress API. */
+function ll_tools_guard_legacy_translation_write($check, $object_id, $meta_key) {
+    if ($check !== null || $meta_key !== 'word_translation' || !$object_id
+        || ll_tools_default_translation_legacy_mirror_guard(null) || get_post_type($object_id) !== 'words') {
+        return $check;
     }
-
-    if (ll_tools_default_translation_legacy_mirror_guard(null)) {
-        return;
-    }
-
-    $post = get_post($object_id);
-    if (!$post instanceof WP_Post || $post->post_type !== 'words') {
-        return;
-    }
-
-    if (!ll_tools_word_translation_meta_stores_default_translation($object_id)) {
-        return;
-    }
-
-    ll_tools_update_word_default_translation_locale($object_id, (string) $_meta_value);
+    return ll_tools_mutation_job_is_locked('word_translation_map', (string) $object_id) ? false : $check;
 }
-add_action('added_post_meta', 'll_tools_sync_default_translation_locale_from_legacy_meta', 10, 4);
-add_action('updated_post_meta', 'll_tools_sync_default_translation_locale_from_legacy_meta', 10, 4);
+add_filter('add_post_metadata', 'll_tools_guard_legacy_translation_write', 10, 3);
+add_filter('update_post_metadata', 'll_tools_guard_legacy_translation_write', 10, 3);
+add_filter('delete_post_metadata', 'll_tools_guard_legacy_translation_write', 10, 3);
 
-function ll_tools_remove_default_translation_locale_after_legacy_meta_delete($meta_ids, int $object_id, string $meta_key, $_meta_value): void {
-    if ($meta_key !== 'word_translation') {
-        return;
-    }
-
-    if (ll_tools_default_translation_legacy_mirror_guard(null)) {
-        return;
-    }
-
-    $post = get_post($object_id);
-    if (!$post instanceof WP_Post || $post->post_type !== 'words') {
-        return;
-    }
-
-    if (!ll_tools_word_translation_meta_stores_default_translation($object_id)) {
+function ll_tools_sync_default_translation_locale_from_legacy_meta($meta_id, int $object_id, string $meta_key, $_meta_value): void {
+    if ($meta_key !== 'word_translation' || ll_tools_default_translation_legacy_mirror_guard(null)
+        || get_post_type($object_id) !== 'words' || !ll_tools_word_translation_meta_stores_default_translation($object_id)) {
         return;
     }
 
@@ -551,6 +596,33 @@ function ll_tools_remove_default_translation_locale_after_legacy_meta_delete($me
         return;
     }
 
-    ll_tools_update_word_translation_for_locale($object_id, $locale, '');
+    $value = (string) $_meta_value;
+    ll_tools_update_word_translation_for_locale($object_id, $locale, $value, false, $saved);
+    if (!$saved) {
+        // Another editor may have acquired the lease between the metadata filter
+        // and WordPress's post-write action. Retry only while this value is current.
+        $site_id = get_current_blog_id();
+        add_action('shutdown', static function () use ($site_id, $object_id, $locale, $value) {
+            if (get_current_blog_id() !== $site_id || get_post_type($object_id) !== 'words'
+                || ll_tools_get_default_translation_locale_for_word($object_id) !== $locale
+                || !ll_tools_word_translation_meta_stores_default_translation($object_id)) {
+                return;
+            }
+            ll_tools_mutate_word_translation_map($object_id, static function (array $translations) use ($object_id, $locale, $value): ?array {
+                // The map read has refreshed all metadata for this word under its lease.
+                if (get_post_meta($object_id, 'word_translation', true) !== $value) {
+                    return null;
+                }
+                $translations[$locale] = $value;
+                return $translations;
+            }, false);
+        });
+    }
+}
+add_action('added_post_meta', 'll_tools_sync_default_translation_locale_from_legacy_meta', 10, 4);
+add_action('updated_post_meta', 'll_tools_sync_default_translation_locale_from_legacy_meta', 10, 4);
+
+function ll_tools_remove_default_translation_locale_after_legacy_meta_delete($meta_ids, int $object_id, string $meta_key, $_meta_value): void {
+    ll_tools_sync_default_translation_locale_from_legacy_meta($meta_ids, $object_id, $meta_key, '');
 }
 add_action('deleted_post_meta', 'll_tools_remove_default_translation_locale_after_legacy_meta_delete', 10, 4);

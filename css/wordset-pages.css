@@ -1,20 +1,132 @@
+.ll-level-game-loading:not([open]) {
+    display: none;
+}
+
+.ll-level-game-loading[open] {
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 16px;
+    border: 0;
+    background: rgba(43, 40, 34, 0.34);
+    font: 600 1rem/1.4 var(--ll-wp-font-sans, system-ui);
+}
+
+.ll-level-game-loading::backdrop { background: transparent; }
+
+/* Keep the loading card identical during the handoff from a level to a game. */
+.ll-game-popup {
+    box-sizing: border-box;
+    width: min(100%, 23rem);
+    max-height: 100%;
+    overflow: auto;
+    padding: clamp(18px, 4vw, 30px);
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 16px;
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border-radius: 20px;
+    background: var(--ll-wp-card, #fff);
+    color: var(--ll-wp-text, #2e2a24);
+    box-shadow: 0 14px 38px rgba(35, 29, 21, 0.16);
+    text-align: center;
+}
+
+/* Keep localized loading announcements available to assistive technology. */
+.ll-game-loading-label,
+.ll-level-game-loading .ll-game-popup > [role="status"],
+.ll-game-popup [data-ll-wordset-game-loading-text] {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    border: 0 !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+}
+
+.ll-game-loading-indicator {
+    position: relative;
+    display: inline-grid;
+    width: 48px;
+    height: 48px;
+    flex: none;
+    place-items: center;
+    border-radius: 50%;
+    color: var(--ll-wp-accent, #1f6b5c);
+    background: var(--ll-wp-bg-accent, #eef6f1);
+}
+
+.ll-game-loading-indicator::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 3px solid var(--ll-wp-accent-border, rgba(31, 107, 92, 0.22));
+    border-top-color: currentColor;
+    border-radius: inherit;
+}
+
+.ll-game-loading-indicator svg { width: 26px; height: 26px; fill: currentColor; }
+
+@media (prefers-reduced-motion: no-preference) {
+    .ll-game-loading-indicator::before { animation: ll-level-game-turn 0.9s linear infinite; }
+    @keyframes ll-level-game-turn { to { transform: rotate(1turn); } }
+}
+
+.ll-level-game-loading [data-ll-level-game-cancel] {
+    display: inline-grid;
+    place-items: center;
+    min-height: 44px;
+    box-sizing: border-box;
+    padding: 6px 18px;
+    border: 1px solid var(--ll-wp-border, #e6ded1);
+    border-radius: 12px;
+    background: var(--ll-wp-bg, #f8f5ee);
+    color: var(--ll-wp-text, #2e2a24);
+    font: inherit;
+    text-transform: none;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.ll-level-game-loading [data-ll-level-game-cancel]:focus-visible {
+    outline: 2px solid var(--ll-wp-accent, #1f6b5c);
+    outline-offset: 2px;
+}
+
 .ll-wordset-page {
     --ll-wp-font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
     --ll-wp-bg: #f8f5ee;
     --ll-wp-bg-accent: #eef6f1;
     --ll-wp-card: #ffffff;
     --ll-wp-border: #e6ded1;
+    --ll-wp-skeleton-fill: #eee5d7;
+    --ll-wp-skeleton-highlight: #fdf9f2;
+    --ll-wp-skeleton-border: #dfd3c1;
+    --ll-wp-skeleton-sheen: linear-gradient(100deg, var(--ll-wp-skeleton-fill) 16%, var(--ll-wp-skeleton-highlight) 34%, var(--ll-wp-skeleton-fill) 52%);
     --ll-wp-text: #2e2a24;
     --ll-wp-muted: #6b6256;
     --ll-wp-accent: #1f6b5c;
+    --ll-wp-accent-border: rgba(31, 107, 92, 0.22);
     --ll-wp-shadow: 0 18px 35px rgba(35, 29, 21, 0.12);
     --ll-wp-pill-green: #d7f8dd;
     --ll-wp-pill-green-text: #15803d;
     --ll-wp-pill-green-border: rgba(20, 100, 40, 0.22);
-    --ll-wp-pill-blue: #d8e8ff;
+    --ll-wp-pill-blue: var(--ll-study-practice-tint, #d8e8ff);
     --ll-wp-pill-blue-text: #1d4d99;
     --ll-wp-pill-blue-border: rgba(29, 77, 153, 0.22);
-    --ll-wp-pill-slate: #eceff3;
+    --ll-wp-pill-slate: var(--ll-study-learn-tint, #eceff3);
     --ll-wp-pill-slate-text: #64748b;
     --ll-wp-pill-slate-border: rgba(73, 84, 99, 0.22);
     --ll-wp-pill-gold: #fde7a3;
@@ -23,6 +135,9 @@
     --ll-wp-pill-red: #f6d6d6;
     --ll-wp-pill-red-text: #8b2f2f;
     --ll-wp-pill-red-border: rgba(139, 47, 47, 0.24);
+    --ll-wp-pill-purple: #eee3fa;
+    --ll-wp-pill-purple-text: #68369a;
+    --ll-wp-pill-purple-border: rgba(104, 54, 154, 0.24);
     --ll-wp-card-progress-mask-mastered: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.3 6.4 11.1 12.5 4.9' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     --ll-wp-card-progress-mask-studied: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='5.3' fill='none' stroke='%23000' stroke-width='1.9'/%3E%3Cpath d='M8 8V2.7A5.3 5.3 0 0 1 13.3 8H8Z' fill='%23000'/%3E%3C/svg%3E");
     --ll-wp-card-progress-mask-new: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.2 3 8 6.8 11.8 3 13 4.2 9.2 8 13 11.8 11.8 13 8 9.2 4.2 13 3 11.8 6.8 8 3 4.2Z' fill='%23000'/%3E%3C/svg%3E");
@@ -33,6 +148,8 @@
     --ll-wp-page-padding-inline: clamp(18px, 5vw, 60px);
     --ll-wp-main-shell-max-width: 1100px;
     --ll-wp-subpage-shell-max-width: 1100px;
+    --ll-wp-lesson-button-size: 40px;
+    --ll-wp-lesson-button-icon-size: 22px;
     color: var(--ll-wp-text);
     font-family: var(--ll-wp-font-sans);
     line-height: 1.4;
@@ -42,6 +159,35 @@
 
 .ll-wordset-page.ll-wordset-page--shortcode {
     background: transparent;
+}
+
+body.ll-tools-wordset-view-main,
+.ll-wordset-page[data-ll-wordset-view="main"]:not(.ll-wordset-page--shortcode) {
+    background-color: var(--ll-study-background, #f8f5ee);
+}
+
+body.ll-tools-child-learning.ll-tools-wordset-view-main,
+.ll-wordset-page.ll-wordset-page--child {
+    background-color: var(--ll-study-background, #d7edff);
+}
+
+.ll-wordset-page.ll-wordset-page--child {
+    --ll-wp-lesson-button-size: clamp(56px, 8vw, 64px);
+    --ll-wp-lesson-button-icon-size: 30px;
+    --ll-wp-skeleton-fill: #e0edf8;
+    --ll-wp-skeleton-highlight: #f7fbff;
+    --ll-wp-skeleton-border: #cbddec;
+}
+
+body.ll-tools-young-profile.ll-tools-wordset-view-main,
+.ll-wordset-page[data-ll-wordset-view="main"][data-ll-young-lessons] {
+    background-color: #f7e3a3;
+}
+
+.ll-wordset-page[data-ll-young-lessons] {
+    --ll-wp-skeleton-fill: #f3e4b9;
+    --ll-wp-skeleton-highlight: #fff9e7;
+    --ll-wp-skeleton-border: #e3cf97;
 }
 
 .ll-wordset-page.ll-wordset-page--progress,
@@ -158,6 +304,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 /* Theme guard: some themes add horizontal padding to section/header blocks but not nav, causing the top user menu to misalign. */
 .ll-wordset-page .ll-wordset-hero,
 .ll-wordset-page .ll-wordset-utility-bar,
+.ll-wordset-page .ll-wordset-audio-processor-link,
 .ll-wordset-page .ll-wordset-top-actions,
 .ll-wordset-page .ll-wordset-subpage-head {
     width: 100% !important;
@@ -363,20 +510,40 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 
 .ll-wordset-hero {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 14px;
     margin-bottom: 14px;
 }
 
+.ll-wordset-hero__identity {
+    min-width: 0;
+    max-width: 100%;
+}
+
 .ll-wordset-hero__title-wrap {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 12px;
     min-width: 0;
+    min-height: 52px;
+}
+
+.ll-wordset-page .ll-wordset-hero__image {
+    flex: none;
+    display: block;
+    width: auto;
+    max-width: 35%;
+    height: auto;
+    max-height: 52px;
+    margin: 0;
+    border: 1px solid var(--ll-wp-border);
+    border-radius: 14px;
+    object-fit: contain;
 }
 
 .ll-wordset-hero__icon {
+    flex: none;
     display: grid;
     grid-template-columns: repeat(2, 12px);
     grid-template-rows: repeat(2, 12px);
@@ -402,6 +569,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     font-weight: 700;
     letter-spacing: -0.02em;
     line-height: 1.05;
+    overflow-wrap: anywhere;
 }
 
 .ll-wordset-hero__tools {
@@ -425,6 +593,146 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 
 .ll-wordset-hero__action-links:empty {
     display: none;
+}
+
+.ll-wordset-hero--with-menu {
+    flex-direction: column;
+}
+
+@media (min-width: 901px) {
+    .ll-wordset-hero--with-menu {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .ll-wordset-hero--with-menu > .ll-wordset-progress-mini,
+    .ll-wordset-hero--with-menu > .ll-wordset-progress-mini-sticky-placeholder {
+        margin-block-start: calc((52px - var(--ll-wp-top-chip-height)) / 2);
+    }
+}
+
+.ll-wordset-menu-row {
+    --ll-wordset-menu-control-size: 44px;
+    --ll-wordset-menu-control-gap: 8px;
+    --ll-wordset-menu-control-top: 4px;
+    position: relative;
+    min-width: 0;
+}
+
+.ll-wordset-page:not([data-ll-level-view="level"]) .ll-wordset-menu-row:has(> .ll-wordset-menu__games) .ll-wordset-menu__title {
+    margin-inline-end: calc(var(--ll-wordset-menu-control-size) + var(--ll-wordset-menu-control-gap));
+}
+
+.ll-wordset-page:not([data-ll-level-view="level"]) .ll-wordset-menu-row:has(> .ll-wordset-menu__games) .ll-wordset-menu__toggle {
+    align-self: flex-start;
+    margin-block-start: var(--ll-wordset-menu-control-top);
+}
+
+.ll-wordset-menu {
+    width: 100%;
+    min-width: 0;
+}
+
+.ll-wordset-menu > summary {
+    display: block;
+    list-style: none;
+    cursor: pointer;
+    border-radius: 12px;
+    overflow-anchor: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.ll-wordset-menu > summary::-webkit-details-marker { display: none; }
+.ll-wordset-menu > summary:focus-visible { outline: 2px solid var(--ll-wp-pill-blue-text); outline-offset: 3px; }
+.ll-wordset-menu__title { min-width: 0; }
+.ll-wordset-menu__toggle {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: var(--ll-wordset-menu-control-size, 44px);
+    height: var(--ll-wordset-menu-control-size, 44px);
+    margin-inline-start: auto;
+    border: 1px solid var(--ll-wp-border);
+    border-radius: 999px;
+    background: var(--ll-wp-bg);
+    color: var(--ll-wp-muted);
+}
+
+.ll-wordset-menu > summary:is(:hover, :focus-visible) .ll-wordset-menu__toggle {
+    color: var(--ll-wp-text);
+    border-color: currentColor;
+}
+
+.ll-wordset-menu__content {
+    display: flow-root;
+}
+
+.ll-wordset-menu__content.is-animating {
+    overflow: hidden;
+}
+
+:root:has(.ll-wordset-menu__content.is-animating) {
+    overflow-anchor: none;
+}
+
+.ll-wordset-menu__body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin-top: 10px;
+    padding-block: 12px;
+    border-block: 1px solid var(--ll-wp-border);
+}
+
+.ll-wordset-menu .ll-wordset-hero__tools {
+    justify-content: flex-start;
+    min-width: 0;
+    padding: 0;
+}
+
+.ll-wordset-menu .ll-wordset-utility-bar {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    min-width: 0;
+    margin-block: 0;
+    padding: 0;
+    gap: 8px;
+}
+
+.ll-wordset-menu .ll-wordset-hero__action-links,
+.ll-wordset-menu .ll-wordset-utility-bar__links { justify-content: flex-start; }
+.ll-wordset-menu .ll-wordset-utility-bar__links { flex: 0 1 auto; width: auto; margin: 0; }
+.ll-wordset-menu .ll-wordset-utility-bar__links:not(:has(a)),
+.ll-wordset-menu .ll-wordset-hero__tools:not(:has(a:not([hidden]))) { display: none; }
+.ll-wordset-page .ll-wordset-menu .ll-wordset-profile--under-title {
+    grid-column: 1 / -1;
+    margin: 0;
+}
+
+.ll-wordset-menu__body > .ll-wordset-utility-bar + .ll-wordset-profile--under-title {
+    padding-top: 10px;
+    border-top: 1px solid var(--ll-wp-border);
+}
+
+@media (min-width: 701px) {
+    .ll-wordset-menu__body:has(> .ll-wordset-utility-bar) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 24px;
+    }
+}
+
+@media (max-width: 700px) {
+    .ll-wordset-menu .ll-wordset-utility-bar {
+        flex-direction: row;
+        align-items: center;
+        padding-top: 10px;
+        border-top: 1px solid var(--ll-wp-border);
+    }
 }
 
 .ll-wordset-profile {
@@ -520,6 +828,50 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     margin: 0;
 }
 
+.ll-wordset-page .ll-wordset-profile--under-title {
+    display: block;
+    margin: 8px 0 0;
+    padding: 0;
+}
+
+.ll-wordset-profile--under-title .ll-wordset-profile__body {
+    gap: 4px;
+}
+
+.ll-wordset-profile--under-title .ll-wordset-profile__meta {
+    gap: 2px 16px;
+}
+
+.ll-wordset-profile--under-title .ll-wordset-profile__meta-item {
+    flex-wrap: wrap;
+    gap: 0 5px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    line-height: 1.5;
+}
+
+.ll-wordset-profile--under-title .ll-wordset-profile__blurb {
+    font-size: 0.94rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.ll-wordset-profile__disclosure > summary {
+    display: list-item;
+    width: fit-content;
+    padding: 3px 0;
+    color: var(--ll-wp-pill-blue-text);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ll-wordset-profile__disclosure > summary:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
 @media (max-width: 800px) {
     .ll-wordset-utility-bar {
         align-items: stretch;
@@ -575,6 +927,17 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     line-height: 1;
 }
 
+.ll-wordset-menu__staff-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.ll-wordset-menu__staff-actions > .ll-wordset-link-chip {
+    min-height: 36px;
+}
+
 .ll-wordset-link-chip__label {
     line-height: 1;
 }
@@ -605,15 +968,85 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     gap: 7px;
 }
 
+.ll-wordset-link-chip--games[aria-busy="true"] .ll-wordset-link-chip__icon {
+    position: relative;
+}
+
+.ll-wordset-link-chip--games[aria-busy="true"] .ll-wordset-link-chip__icon svg {
+    visibility: hidden;
+}
+
+.ll-wordset-link-chip--games[aria-busy="true"] .ll-wordset-link-chip__icon::after {
+    content: "";
+    position: absolute;
+    box-sizing: border-box;
+    width: 18px;
+    height: 18px;
+    border: 2px solid currentColor;
+    border-inline-end-color: transparent;
+    border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .ll-wordset-link-chip--games[aria-busy="true"] .ll-wordset-link-chip__icon::after {
+        animation: ll-wordset-progress-spin .8s linear infinite;
+    }
+}
+
 .ll-wordset-link-chip--games {
     min-height: var(--ll-wp-top-chip-height);
     height: var(--ll-wp-top-chip-height);
     padding: 0 12px;
     gap: 8px;
-    border-color: rgba(21, 92, 123, 0.28);
-    background: linear-gradient(180deg, #f4fbff 0%, #eef7ff 100%);
-    color: #14506b !important;
-    box-shadow: 0 1px 0 rgba(20, 80, 107, 0.08);
+    border-color: var(--ll-wp-accent-border);
+    background: var(--ll-wp-bg-accent);
+}
+
+.ll-wordset-link-chip--games[aria-busy="true"] .ll-wordset-link-chip__icon {
+    position: relative;
+}
+
+.ll-wordset-link-chip--games[aria-busy="true"] .ll-wordset-link-chip__icon svg {
+    visibility: hidden;
+}
+
+.ll-wordset-link-chip--games[aria-busy="true"] .ll-wordset-link-chip__icon::after {
+    content: "";
+    position: absolute;
+    box-sizing: border-box;
+    width: 18px;
+    height: 18px;
+    border: 2px solid currentColor;
+    border-inline-end-color: transparent;
+    border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .ll-wordset-link-chip--games[aria-busy="true"] .ll-wordset-link-chip__icon::after {
+        animation: ll-wordset-progress-spin .8s linear infinite;
+    }
+}
+
+.ll-wordset-menu-row > .ll-wordset-menu__games {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: var(--ll-wordset-menu-control-top);
+    inset-inline-end: calc(var(--ll-wordset-menu-control-size) + var(--ll-wordset-menu-control-gap));
+    box-sizing: border-box;
+    justify-content: center;
+    width: var(--ll-wordset-menu-control-size);
+    height: var(--ll-wordset-menu-control-size);
+    padding: 0;
+}
+
+.ll-wordset-menu__games .ll-wordset-games-link-icon {
+    width: 22px;
+    height: 22px;
+}
+
+.ll-wordset-menu__games:focus-visible {
+    outline: 2px solid var(--ll-wp-pill-blue-text);
+    outline-offset: 3px;
 }
 
 .ll-wordset-link-chip--classes {
@@ -622,13 +1055,6 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     padding: 0 12px;
     gap: 8px;
     white-space: nowrap;
-}
-
-.ll-wordset-link-chip--games:hover,
-.ll-wordset-link-chip--games:focus-visible {
-    border-color: rgba(21, 92, 123, 0.42);
-    background: linear-gradient(180deg, #edf8ff 0%, #e1f0fb 100%);
-    color: #103f54 !important;
 }
 
 .ll-wordset-games-link-icon {
@@ -662,6 +1088,31 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 .ll-wordset-link-chip:focus-visible {
     border-color: rgba(31, 107, 92, 0.4);
     outline: none;
+}
+
+.ll-wordset-link-chip--games:focus-visible {
+    outline: 2px solid var(--ll-wp-accent);
+    outline-offset: 2px;
+}
+
+.ll-wordset-link-chip--audio-processor {
+    min-height: 44px;
+    background: var(--ll-wp-bg-accent);
+    border-color: var(--ll-wp-accent-border);
+}
+
+.ll-wordset-link-chip--audio-processor:focus-visible {
+    outline: 2px solid var(--ll-wp-accent);
+    outline-offset: 2px;
+}
+
+.ll-wordset-audio-processor-link {
+    margin-block-end: 12px;
+}
+
+.ll-wordset-audio-processor-link__icon {
+    width: 20px;
+    height: 20px;
 }
 
 .ll-wordset-link-chip.ll-wordset-update-link {
@@ -1078,6 +1529,49 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     border-radius: 8px 8px 0 0;
 }
 
+.ll-wordset-buttons-shortcode__audio-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px 4px 7px;
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    border-radius: 999px;
+    background: var(--ll-wp-pill-blue-text);
+    color: #fff;
+    font-size: 0.82rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+}
+
+.ll-wordset-buttons-shortcode__audio-icon {
+    width: 18px;
+    height: 18px;
+}
+
+.ll-wordset-buttons-shortcode__button--has-image .ll-wordset-buttons-shortcode__audio-badge {
+    position: absolute;
+    z-index: 2;
+    left: 16px;
+    bottom: 16px;
+}
+
+/* Stack both counts beside the name on text-only buttons. */
+.ll-wordset-page .ll-wordset-buttons-shortcode__button--has-audio:not(.ll-wordset-buttons-shortcode__button--has-image) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 10px !important;
+    justify-items: end;
+}
+
+.ll-wordset-buttons-shortcode__button--has-audio:not(.ll-wordset-buttons-shortcode__button--has-image) .ll-wordset-buttons-shortcode__label-wrap {
+    grid-row: span 2;
+    justify-self: stretch;
+    overflow-wrap: anywhere;
+}
+
 .ll-wordset-buttons-shortcode__count {
     flex: 0 0 auto;
     display: inline-flex;
@@ -1193,6 +1687,11 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
         bottom: 14px;
     }
 
+    .ll-wordset-buttons-shortcode__button--has-image .ll-wordset-buttons-shortcode__audio-badge {
+        left: 14px;
+        bottom: 14px;
+    }
+
     .ll-wordset-buttons-shortcode__button:not(.ll-wordset-buttons-shortcode__button--has-image) .ll-wordset-buttons-shortcode__media {
         flex-basis: 72px;
         width: 72px;
@@ -1213,8 +1712,8 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     gap: 8px !important;
     padding: 8px 14px !important;
     border-radius: 12px !important;
-    border: 1px solid var(--ll-wp-border) !important;
-    background: #fff !important;
+    border: 1px solid var(--ll-study-button-border, var(--ll-wp-border)) !important;
+    background: var(--ll-study-button-tint, #fff) !important;
     background-image: none !important;
     color: var(--ll-wp-text) !important;
     font-weight: 600 !important;
@@ -1239,7 +1738,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 .ll-wordset-page .ll-study-btn:focus-visible,
 .ll-wordset-page .ll-vocab-lesson-mode-button:hover,
 .ll-wordset-page .ll-vocab-lesson-mode-button:focus-visible {
-    border-color: rgba(31, 107, 92, 0.4) !important;
+    border-color: var(--ll-study-button-ink, rgba(31, 107, 92, 0.4)) !important;
     box-shadow: 0 10px 20px rgba(46, 42, 36, 0.12) !important;
     transform: translateY(-2px);
     outline: none !important;
@@ -1263,7 +1762,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     align-items: center;
     justify-content: center;
     line-height: 1;
-    color: var(--ll-wp-text);
+    color: inherit;
     font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", system-ui, sans-serif;
 }
 
@@ -1277,8 +1776,6 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     width: 16px !important;
     height: 16px !important;
     display: block !important;
-    fill: currentColor !important;
-    stroke: currentColor !important;
 }
 
 .ll-wordset-next-wrap {
@@ -1543,8 +2040,8 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 }
 
 .ll-wordset-next-thumb--loading {
-    border-color: #dde3ea;
-    background: linear-gradient(100deg, #ecf1f6 16%, #f6f9fc 34%, #ecf1f6 52%);
+    border-color: var(--ll-wp-skeleton-border, #dde3ea);
+    background: var(--ll-wp-skeleton-sheen, linear-gradient(100deg, #ecf1f6 16%, #f6f9fc 34%, #ecf1f6 52%));
     background-size: 220% 100%;
     animation: ll-wordset-skeleton-shimmer 1.15s linear infinite;
 }
@@ -1587,7 +2084,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     min-height: 10px;
     border-radius: 999px;
     color: transparent;
-    background: linear-gradient(100deg, #ebf0f5 14%, #f8fafd 34%, #ebf0f5 54%);
+    background: var(--ll-wp-skeleton-sheen, linear-gradient(100deg, #ebf0f5 14%, #f8fafd 34%, #ebf0f5 54%));
     background-size: 220% 100%;
     animation: ll-wordset-skeleton-shimmer 1.15s linear infinite;
 }
@@ -1639,7 +2136,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     height: 100%;
     border-radius: 8px;
     display: inline-block;
-    background: linear-gradient(100deg, #ecf1f6 16%, #f6f9fc 34%, #ecf1f6 52%);
+    background: var(--ll-wp-skeleton-sheen);
     background-size: 220% 100%;
     animation: ll-wordset-skeleton-shimmer 1.15s linear infinite;
 }
@@ -1684,7 +2181,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     border-radius: inherit;
     opacity: 0;
     transition: opacity 140ms ease;
-    background: linear-gradient(100deg, #e9eef4 16%, #f7fafc 34%, #e9eef4 52%);
+    background: var(--ll-wp-skeleton-sheen, linear-gradient(100deg, #e9eef4 16%, #f7fafc 34%, #e9eef4 52%));
     background-size: 220% 100%;
     animation: none;
 }
@@ -1757,6 +2254,37 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     isolation: isolate;
     transform-origin: center center;
     transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.22s ease;
+}
+
+.ll-wordset-progress-mini.ll-wordset-progress-mini--with-due {
+    box-sizing: border-box;
+    flex-wrap: wrap;
+    height: auto;
+    border-radius: 18px;
+}
+
+.ll-wordset-progress-mini--with-due > .ll-wordset-progress-pill {
+    flex: none;
+}
+
+.ll-wordset-progress-mini--with-due.is-compact {
+    gap: 3px;
+    padding-inline: 5px;
+}
+
+.ll-wordset-progress-mini--with-due.is-compact > .ll-wordset-progress-pill {
+    gap: 3px;
+    padding-inline: 5px;
+}
+
+.ll-wordset-progress-mini--with-due.is-compact > .ll-wordset-progress-pill--older.is-loading {
+    min-width: 3rem;
+}
+
+.ll-wordset-progress-mini--with-due.is-balanced {
+    display: inline-grid;
+    grid-template-columns: repeat(var(--ll-wordset-progress-columns), max-content);
+    justify-items: start;
 }
 
 .ll-wordset-progress-mini-sticky-host {
@@ -1934,17 +2462,20 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     will-change: transform;
 }
 
-.ll-wordset-progress-mini.is-loading .ll-wordset-progress-pill {
+.ll-wordset-progress-mini.is-loading .ll-wordset-progress-pill,
+.ll-wordset-progress-pill--older.is-loading {
     position: relative;
     isolation: isolate;
     pointer-events: none;
 }
 
-.ll-wordset-progress-mini.is-loading .ll-wordset-progress-pill > * {
+.ll-wordset-progress-mini.is-loading .ll-wordset-progress-pill > *,
+.ll-wordset-progress-pill--older.is-loading > * {
     opacity: 0;
 }
 
-.ll-wordset-progress-mini.is-loading .ll-wordset-progress-pill::after {
+.ll-wordset-progress-mini.is-loading .ll-wordset-progress-pill::after,
+.ll-wordset-progress-pill--older.is-loading::after {
     content: "";
     position: absolute;
     inset: 0;
@@ -2099,18 +2630,38 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     color: var(--ll-wp-pill-gold-text);
 }
 
+.ll-wordset-progress-pill--older {
+    box-sizing: border-box;
+    background: var(--ll-wp-pill-purple);
+    border-color: var(--ll-wp-pill-purple-border);
+    color: var(--ll-wp-pill-purple-text);
+}
+
+.ll-wordset-progress-pill--older.is-loading { min-width: 3.6rem; }
+.ll-wordset-progress-pill--older[hidden] { display: none; }
+
+@media (scripting: none) {
+    .ll-wordset-progress-pill--older.is-loading { display: none; }
+}
+
 .ll-wordset-progress-pill--hard {
     background: var(--ll-wp-pill-red);
     border-color: var(--ll-wp-pill-red-border);
     color: var(--ll-wp-pill-red-text);
 }
 
-.ll-wordset-grid {
+.ll-wordset-grid,
+.ll-level-lesson-previews {
+    --ll-wp-lesson-card-width: 330px;
+    --ll-wp-lesson-grid-gap: clamp(16px, 2vw, 22px);
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 330px));
-    gap: clamp(16px, 2vw, 22px);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), var(--ll-wp-lesson-card-width)));
+    gap: var(--ll-wp-lesson-grid-gap);
     align-items: stretch;
     justify-content: start;
+}
+
+.ll-wordset-grid {
     margin-bottom: 84px;
 }
 
@@ -2142,10 +2693,6 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     flex: 1 1 auto;
     width: auto;
     min-width: 0;
-}
-
-.ll-wordset-grid-tools .ll-wordset-progress-select-all {
-    margin-left: auto;
 }
 
 .ll-wordset-main-sort {
@@ -2491,8 +3038,8 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 .ll-wordset-preview-item--lazy-skeleton,
 .ll-wordset-card__progress-track--lazy-skeleton,
 .ll-wordset-card__quiz-btn--lazy-skeleton {
-    background: linear-gradient(180deg, #eef2f6, #e5ebf1);
-    border: 1px solid rgba(148, 163, 184, 0.18);
+    background: var(--ll-wp-skeleton-fill, #e5ebf1);
+    border: 1px solid var(--ll-wp-skeleton-border, rgba(148, 163, 184, 0.18));
     box-shadow: none !important;
 }
 
@@ -2509,8 +3056,8 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 
 .ll-wordset-card--lazy-placeholder .ll-wordset-card__select-box,
 .ll-wordset-card--lazy-placeholder .ll-wordset-card__hide-spacer {
-    border-color: rgba(148, 163, 184, 0.18);
-    background: linear-gradient(180deg, #eef2f6, #e5ebf1);
+    border-color: var(--ll-wp-skeleton-border, rgba(148, 163, 184, 0.18));
+    background: var(--ll-wp-skeleton-fill, #e5ebf1);
     box-shadow: none;
 }
 
@@ -2528,9 +3075,33 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     aspect-ratio: 1 / 1;
 }
 
-.ll-wordset-card__preview.has-text .ll-wordset-preview-item--lazy-skeleton {
+/* Keep text rows in place as the preview loads, including a partially populated last row. */
+.ll-wordset-card__preview.has-text .ll-wordset-preview-item--lazy-skeleton,
+.ll-wordset-card .ll-wordset-card__preview.has-text :is(.ll-wordset-preview-item--text, .ll-wordset-preview-item--empty) {
     min-height: 42px;
     aspect-ratio: auto;
+}
+
+.ll-wordset-card .ll-wordset-card__preview.has-text .ll-wordset-preview-item--empty {
+    visibility: hidden;
+}
+
+.ll-wordset-card__preview.has-images .ll-wordset-preview-item--lazy-skeleton,
+.ll-wordset-card__preview.has-images .ll-wordset-preview-item--empty,
+.ll-wordset-card__preview .ll-wordset-preview-item--image {
+    min-height: 0;
+    aspect-ratio: var(--ll-wordset-preview-aspect, 1 / 1);
+}
+
+.ll-wordset-card__preview .ll-wordset-preview-item--image img {
+    position: absolute;
+    inset: 0;
+}
+
+.ll-wordset-card--lazy-placeholder .ll-wordset-card__progress {
+    display: flex;
+    align-items: center;
+    min-height: 26px;
 }
 
 .ll-wordset-card__progress-track--lazy-skeleton {
@@ -2543,7 +3114,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 }
 
 .ll-wordset-card:not(.ll-wordset-card--lazy-placeholder) .ll-wordset-preview-item--lazy-skeleton {
-    background: linear-gradient(100deg, #e9eef4 16%, #f7fafc 34%, #e9eef4 52%);
+    background: var(--ll-wp-skeleton-sheen, linear-gradient(100deg, #e9eef4 16%, #f7fafc 34%, #e9eef4 52%));
     background-size: 220% 100%;
     animation: ll-wordset-skeleton-shimmer 1.15s linear infinite;
 }
@@ -2567,6 +3138,10 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     cursor: default !important;
     opacity: 0.84;
     transform: none !important;
+}
+
+.ll-wordset-page.is-category-search-active .ll-wordset-top-actions {
+    display: none !important;
 }
 
 .ll-wordset-page.is-category-search-filtering .ll-wordset-card:not([hidden]) {
@@ -2738,6 +3313,43 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 6px;
+}
+
+.ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__top { display: contents; }
+.ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__hide-spacer { display: none; }
+
+.ll-wordset-page[data-ll-middle-child] .ll-wordset-card__top > :is(.ll-wordset-card__hide, .ll-wordset-card__hide-spacer, .ll-wordset-card__inactive-actions, .ll-wordset-card__content-badge) {
+    grid-column: -2;
+    justify-self: end;
+}
+
+.ll-wordset-page[data-ll-middle-child] .ll-wordset-card--lazy-placeholder :is(.ll-wordset-card__heading, .ll-wordset-card__title-skeleton),
+.ll-wordset-page[data-ll-middle-child] .ll-wordset-card__content-top-spacer,
+.ll-wordset-page[data-ll-middle-child] .ll-level-lesson-previews .ll-wordset-card__top:not(:has(.ll-wordset-card__content-badge)) {
+    display: none;
+}
+
+.ll-wordset-page[data-ll-young-lessons] .ll-wordset-hero--young {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    margin-block-end: .5rem;
+}
+
+.ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__preview.has-text {
+    min-block-size: 0;
+}
+
+.ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__preview.has-text .ll-wordset-preview-item,
+.ll-wordset-preview-item--audio {
+    min-block-size: 3.25rem;
+}
+
+.ll-wordset-preview-item--audio {
+    display: grid;
+    place-items: center;
+    border-radius: .65rem;
+    background: var(--ll-wp-bg-accent);
 }
 
 .ll-wordset-card__select {
@@ -3359,6 +3971,127 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     display: block;
 }
 
+.ll-wordset-card__progress-stars {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: .25rem;
+}
+
+.ll-wordset-card__progress-star {
+    flex: 0 1 1.65rem;
+    min-inline-size: 0;
+    aspect-ratio: 1;
+    position: relative;
+}
+
+.ll-wordset-card__progress-star::before,
+.ll-wordset-card__progress-star.is-earned::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+}
+
+.ll-wordset-card__progress-star::before {
+    z-index: 1;
+    background: #887b6a;
+    -webkit-mask: var(--ll-tools-star-mask-outline) center / contain no-repeat;
+    mask: var(--ll-tools-star-mask-outline) center / contain no-repeat;
+}
+
+.ll-wordset-card__progress-star.is-earned::before {
+    background: #b77600;
+}
+
+.ll-wordset-card__progress-star.is-earned::after {
+    background: #ffcf24;
+    -webkit-mask: var(--ll-tools-star-mask-filled) center / contain no-repeat;
+    mask: var(--ll-tools-star-mask-filled) center / contain no-repeat;
+}
+
+.ll-wordset-card__progress-stars.is-loading .ll-wordset-card__progress-star::before {
+    background: var(--ll-wp-skeleton-border, #cdd5df);
+}
+
+.ll-wordset-card__progress-stars.is-loading .ll-wordset-card__progress-star::after { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+    .ll-wordset-card__progress-stars.is-loading .ll-wordset-card__progress-star::before {
+        background: var(--ll-wp-skeleton-sheen, linear-gradient(100deg, #cdd5df 16%, #f6f9fc 34%, #cdd5df 52%));
+        background-size: 220% 100%;
+        animation: ll-wordset-skeleton-shimmer 1.15s linear infinite;
+    }
+
+    .ll-wordset-card__progress-star.is-star-celebrating {
+        z-index: 1;
+        animation: ll-wordset-lesson-star-pop 720ms ease-out;
+        animation-delay: var(--ll-lesson-star-delay, 0ms);
+    }
+}
+
+@keyframes ll-wordset-lesson-star-pop {
+    0%, 100% { transform: scale(1); }
+    30% { transform: scale(1.48) rotate(-9deg); }
+    62% { transform: scale(.94) rotate(5deg); }
+}
+
+@media (forced-colors: active) {
+    .ll-wordset-card__progress-star::before,
+    .ll-wordset-card__progress-star.is-earned::after {
+        forced-color-adjust: none;
+        background: CanvasText;
+    }
+
+    .ll-wordset-card__progress-stars.is-loading .ll-wordset-card__progress-star::before {
+        background: GrayText;
+        animation: none;
+    }
+}
+
+:where(.ll-wordset-page) details.ll-wordset-card__progress,
+.ll-wordset-page summary.ll-wordset-card__progress-toggle {
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.ll-wordset-page .ll-wordset-card__progress-toggle {
+    display: flex;
+    align-items: center;
+    min-height: 26px;
+    border-radius: 999px;
+    cursor: pointer;
+    list-style: none;
+}
+
+.ll-wordset-card__progress-toggle::-webkit-details-marker { display: none; }
+.ll-wordset-card__progress-toggle::marker { content: ''; }
+.ll-wordset-card__progress-toggle:focus-visible { outline: 2px solid var(--ll-wp-pill-blue-text); outline-offset: 2px; }
+
+.ll-wordset-card__progress-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem .85rem;
+    padding-block: .25rem;
+    font-size: .85rem;
+    line-height: 1.4;
+}
+
+.ll-wordset-card__progress-key {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+}
+
+.ll-wordset-card__progress-key > i {
+    width: .7rem;
+    height: .7rem;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+}
+
 .ll-wordset-card__progress-track {
     width: 100%;
     min-height: 14px;
@@ -3372,12 +4105,13 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 }
 
 .ll-wordset-card__progress-track.is-loading {
+    background: var(--ll-wp-skeleton-fill, #e2e8f0);
     position: relative;
     isolation: isolate;
 }
 
 .ll-wordset-card__progress-track.is-loading .ll-wordset-card__progress-segment {
-    background: #e2e8f0;
+    background: inherit;
     border-color: transparent;
 }
 
@@ -3408,6 +4142,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     --ll-wp-card-progress-segment-border: transparent;
     box-sizing: border-box;
     border: 1px solid var(--ll-wp-card-progress-segment-border);
+    container: ll-card-progress-segment / inline-size;
 }
 
 .ll-wordset-card__progress-segment.is-progress-hidden {
@@ -3442,6 +4177,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 }
 
 .ll-wordset-card__progress-icon {
+    display: none;
     width: 9px;
     height: 9px;
     min-width: 9px;
@@ -3451,6 +4187,11 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     pointer-events: none;
     position: relative;
     z-index: 2;
+}
+
+/* Measure each segment's inner width, including while percentages animate. */
+@container ll-card-progress-segment (min-width: 12px) {
+    .ll-wordset-card__progress-icon { display: inline-flex; }
 }
 
 .ll-wordset-card__progress-track.is-progress-updating {
@@ -3508,6 +4249,8 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     row-gap: 6px;
     flex-wrap: wrap;
 }
+
+.ll-wordset-page--child .ll-wordset-card__quiz-actions { gap: 10px; }
 
 .ll-wordset-card__content-open {
     display: inline-flex;
@@ -3846,6 +4589,37 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     justify-content: center;
     flex: 0 0 16px;
     margin-top: 4px;
+}
+
+.ll-wordset-page .ll-wordset-study-save-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-block: 8px;
+    font-size: 0.875rem;
+    color: #475569;
+}
+
+.ll-wordset-page .ll-wordset-study-save-status[data-state="error"] {
+    color: #b91c1c;
+}
+
+.ll-wordset-page .ll-wordset-study-save-status--page {
+    position: sticky;
+    top: calc(var(--wp-admin--admin-bar--height, 0px) + 8px);
+    z-index: 30;
+    width: fit-content;
+    max-width: 100%;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 1px 5px rgba(15, 23, 42, 0.12);
+}
+
+.ll-wordset-page .ll-wordset-study-save-status[hidden],
+.ll-wordset-page .ll-wordset-study-save-status__retry[hidden] {
+    display: none !important;
 }
 
 .ll-wordset-settings-card {
@@ -4597,6 +5371,30 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     background: #f8fbff;
 }
 
+.ll-wordset-editor-split-workspace {
+    display: grid;
+    gap: 16px;
+    align-items: start;
+    min-width: 0;
+}
+
+@media (min-width: 1100px) {
+    .ll-wordset-editor-split-workspace {
+        grid-template-columns: minmax(0, 1fr) 320px;
+    }
+    .ll-wordset-editor-split-workspace .ll-wordset-editor-split {
+        position: sticky;
+        top: 48px;
+    }
+    .ll-wordset-editor-split-workspace .ll-wordset-editor-split-form__grid {
+        grid-template-columns: 1fr;
+    }
+    .ll-wordset-editor-split-workspace .ll-wordset-editor-split__footer .ll-wordset-settings-action {
+        width: 100% !important;
+        justify-content: center;
+    }
+}
+
 .ll-wordset-editor-split__summary {
     margin: 4px 0 0;
     color: var(--ll-wp-muted);
@@ -4607,9 +5405,110 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 
 .ll-wordset-editor-split-form__grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(180px, 1fr)) minmax(180px, 1fr) auto;
-    gap: 10px;
+    grid-template-columns: minmax(160px, 0.6fr) minmax(220px, 1.4fr);
+    gap: 16px;
     align-items: end;
+}
+
+.ll-wordset-editor-split-intro p {
+    margin: 8px 0 0;
+    color: var(--ll-wp-muted);
+    line-height: 1.5;
+}
+
+.ll-wordset-editor-split-filters {
+    border: 1px solid #d8dde6;
+    border-radius: 12px;
+    background: #ffffff;
+}
+
+.ll-wordset-editor-split-filters > summary,
+.ll-wordset-editor-split__advanced > summary {
+    padding: 12px 16px;
+    color: var(--ll-wp-text);
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.ll-wordset-editor-split-filters .ll-wordset-editor-filters {
+    margin: 0;
+    border: 0;
+    box-shadow: none;
+}
+
+.ll-wordset-editor-split__advanced {
+    margin-top: 12px;
+}
+
+.ll-wordset-editor-split__advanced > summary {
+    padding: 8px 0;
+}
+
+.ll-wordset-editor-split__footer,
+.ll-wordset-editor-split__selection {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 20px;
+    margin-top: 16px;
+}
+
+.ll-wordset-editor-split__footer {
+    justify-content: space-between;
+    border-top: 1px solid #d8dde6;
+    padding-top: 16px;
+}
+
+.ll-wordset-editor-split__footer .ll-wordset-settings-action {
+    min-height: 44px !important;
+    white-space: normal !important;
+    text-align: center;
+}
+
+.ll-wordset-editor-split__error {
+    color: #a32020;
+    font-weight: 700;
+}
+
+.ll-wordset-editor-split [hidden] {
+    display: none !important;
+}
+
+.ll-wordset-editor-table-card--split .ll-wordset-editor-row {
+    grid-template-columns: 34px minmax(0, 1fr) minmax(90px, 0.2fr);
+}
+
+.ll-wordset-editor-table-card--split .ll-wordset-editor-cell--check {
+    min-height: 44px;
+    align-self: stretch;
+    cursor: pointer;
+}
+
+.ll-wordset-editor-table-card--split .ll-wordset-editor-cell--categories,
+.ll-wordset-editor-table-card--split .ll-wordset-editor-cell--media,
+.ll-wordset-editor-table-card--split .ll-wordset-editor-row--head > :nth-child(3),
+.ll-wordset-editor-table-card--split .ll-wordset-editor-row--head > :nth-child(5) {
+    display: none !important;
+}
+
+.ll-wordset-editor-table-card--split .ll-wordset-editor-row:has([data-ll-wordset-editor-word]:checked) {
+    background: #edf5ff;
+    box-shadow: inset 3px 0 0 #2563eb;
+}
+
+.ll-wordset-editor-table-card--split .ll-wordset-editor-table {
+    margin-top: 16px;
+}
+
+@media (max-width: 780px) {
+    .ll-wordset-editor-table-card--split .ll-wordset-editor-row {
+        grid-template-columns: 34px minmax(0, 1fr);
+    }
+    .ll-wordset-editor-split__footer .ll-wordset-settings-action {
+        width: 100% !important;
+        justify-content: center;
+    }
 }
 
 .ll-wordset-editor-toggle--split-copy {
@@ -6671,18 +7570,8 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     animation: ll-wordset-progress-kpi-click 0.28s ease;
 }
 
-.ll-wordset-progress-kpi.is-loading {
-    cursor: wait;
-}
-
-.ll-wordset-progress-summary button.ll-wordset-progress-kpi.is-loading,
-.ll-wordset-progress-summary button.ll-wordset-progress-kpi.is-loading:hover,
-.ll-wordset-progress-summary button.ll-wordset-progress-kpi.is-loading:focus-visible,
-.ll-wordset-progress-summary button.ll-wordset-progress-kpi.is-loading:disabled {
-    transform: none;
-    cursor: wait;
-    opacity: 1;
-    box-shadow: none !important;
+.ll-wordset-progress-summary button.ll-wordset-progress-kpi.is-loading {
+    cursor: pointer;
 }
 
 .ll-wordset-progress-kpi.is-loading .ll-wordset-progress-kpi-value {
@@ -7140,6 +8029,40 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     margin-bottom: 10px;
 }
 
+/* Keep the native mobile picker compact even when its options are long. */
+.ll-wordset-page .ll-wordset-progress-search-tools select.ll-wordset-progress-select {
+    box-sizing: border-box !important;
+    appearance: auto !important;
+    -webkit-appearance: menulist !important;
+    width: 144px !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    min-height: 44px !important;
+    margin: 0 !important;
+    padding: 8px 10px !important;
+    border: 1px solid #cdd5df !important;
+    border-radius: 10px !important;
+    background: #ffffff !important;
+    color: #334155 !important;
+    font-family: var(--ll-wp-font-sans) !important;
+    font-size: 16px !important;
+    font-weight: 600 !important;
+    line-height: 1.3 !important;
+    text-transform: none !important;
+    letter-spacing: normal !important;
+    cursor: pointer;
+}
+
+.ll-wordset-page select.ll-wordset-progress-select:focus-visible {
+    outline: 2px solid var(--ll-wp-pill-blue-text) !important;
+    outline-offset: 2px;
+}
+
+.ll-wordset-page select.ll-wordset-progress-select:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
 .ll-wordset-progress-search {
     position: relative;
     width: min(100%, 420px);
@@ -7180,10 +8103,6 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
         flex: 1 1 100%;
     }
 
-    .ll-wordset-grid-tools .ll-wordset-progress-select-all {
-        margin-left: 0;
-    }
-
     .ll-wordset-main-sort__menu {
         right: 0;
         left: auto;
@@ -7215,8 +8134,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     outline: none;
 }
 
-.ll-wordset-progress-search-tools .ll-wordset-progress-select-all,
-.ll-wordset-grid-tools .ll-wordset-progress-select-all {
+.ll-wordset-progress-search-tools .ll-wordset-progress-select-all {
     min-height: 36px !important;
     padding: 8px 12px !important;
     border: 1px solid #cdd5df !important;
@@ -7231,9 +8149,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 }
 
 .ll-wordset-progress-search-tools .ll-wordset-progress-select-all:hover,
-.ll-wordset-progress-search-tools .ll-wordset-progress-select-all:focus-visible,
-.ll-wordset-grid-tools .ll-wordset-progress-select-all:hover,
-.ll-wordset-grid-tools .ll-wordset-progress-select-all:focus-visible {
+.ll-wordset-progress-search-tools .ll-wordset-progress-select-all:focus-visible {
     border-color: #647488 !important;
     background: #f8fafc !important;
     color: #1f2937 !important;
@@ -7256,7 +8172,20 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 }
 
 .ll-wordset-progress-search--wordset-page .ll-wordset-progress-search__input {
-    padding-right: 68px;
+    padding-inline: 40px 68px;
+    background-color: #fff;
+}
+
+.ll-wordset-progress-search__icon {
+    position: absolute;
+    inset-inline-start: 12px;
+    top: 50%;
+    z-index: 1;
+    width: 20px;
+    height: 20px;
+    color: var(--ll-wp-muted);
+    transform: translateY(-50%);
+    pointer-events: none;
 }
 
 .ll-wordset-progress-search__clear {
@@ -7322,6 +8251,10 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     right: 40px;
 }
 
+.ll-wordset-progress-search--wordset-page .ll-wordset-progress-search__clear:dir(rtl) { right: auto; left: 8px; }
+.ll-wordset-progress-search--wordset-page .ll-wordset-progress-search__loading:dir(rtl) { right: auto; left: 12px; }
+.ll-wordset-progress-search--wordset-page .ll-wordset-progress-search__clear:not([hidden]) + .ll-wordset-progress-search__loading:dir(rtl) { left: 40px; }
+
 @keyframes ll-wordset-progress-spin {
     to {
         transform: rotate(360deg);
@@ -7348,6 +8281,8 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 
 .ll-wordset-progress-words-more {
     display: flex;
+    box-sizing: border-box;
+    min-height: 48px;
     align-items: center;
     justify-content: center;
     gap: 10px;
@@ -7587,6 +8522,9 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     font-variant-numeric: tabular-nums;
 }
 
+/* Keep the responsive table's column positions when the star column is unavailable. */
+.ll-wordset-progress-table--words [data-ll-wordset-progress-star-placeholder][hidden] { display: none; }
+
 .ll-wordset-progress-table td.ll-wordset-progress-col--part-of-speech,
 .ll-wordset-progress-table--words th[data-ll-wordset-progress-sort-th="part_of_speech"] {
     text-align: center;
@@ -7794,6 +8732,26 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 }
 
 @media (min-width: 861px) {
+    /* Keep incoming long labels from resizing columns in already-read rows. */
+    .ll-wordset-progress-table--words.has-paged-column-widths {
+        table-layout: fixed;
+    }
+
+    .ll-wordset-progress-table--words.has-paged-column-widths :is(th, td) {
+        box-sizing: border-box;
+        overflow-wrap: anywhere;
+    }
+
+    .ll-wordset-progress-table--words.has-paged-column-widths :is(th, td):nth-child(1) { width: var(--ll-progress-column-1); }
+    .ll-wordset-progress-table--words.has-paged-column-widths :is(th, td):nth-child(2) { width: var(--ll-progress-column-2); }
+    .ll-wordset-progress-table--words.has-paged-column-widths :is(th, td):nth-child(3) { width: var(--ll-progress-column-3); }
+    .ll-wordset-progress-table--words.has-paged-column-widths :is(th, td):nth-child(4) { width: var(--ll-progress-column-4); }
+    .ll-wordset-progress-table--words.has-paged-column-widths :is(th, td):nth-child(5) { width: var(--ll-progress-column-5); }
+    .ll-wordset-progress-table--words.has-paged-column-widths :is(th, td):nth-child(6) { width: var(--ll-progress-column-6); }
+    .ll-wordset-progress-table--words.has-paged-column-widths :is(th, td):nth-child(7) { width: var(--ll-progress-column-7); }
+    .ll-wordset-progress-table--words.has-paged-column-widths :is(th, td):nth-child(8) { width: var(--ll-progress-column-8); }
+    .ll-wordset-progress-table--words.has-paged-column-widths :is(th, td):nth-child(9) { width: var(--ll-progress-column-9); }
+
     .ll-wordset-progress-mobile-legend {
         gap: 6px;
     }
@@ -8567,54 +9525,51 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     width: 14px !important;
     height: 14px !important;
     display: block;
-    fill: currentColor !important;
-    stroke: currentColor !important;
 }
 
 .ll-wordset-hidden-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: 8px;
+    margin-bottom: 24px;
 }
 
-.ll-wordset-hidden-item {
+.ll-wordset-card--hidden-management .ll-wordset-card__top {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.ll-wordset-card--hidden-management[data-hidden="0"] {
+    border-color: #86b39a;
+}
+
+.ll-wordset-hidden-controls {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    border: 1px solid var(--ll-wp-border);
-    border-radius: 12px;
-    background: #fff;
-    padding: 10px 12px;
+    gap: 8px 12px;
 }
 
-.ll-wordset-hidden-item__name {
-    font-weight: 600;
+.ll-wordset-hidden-controls__details {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+    font-size: 13px;
 }
 
-.ll-wordset-hidden-item__btn {
-    width: 34px;
-    height: 34px;
-    border: 1px solid #cfd6df;
-    background: #f9fbff;
-    color: #334155;
-    border-radius: 9px;
-    padding: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+.ll-wordset-hidden-controls__status {
+    font-weight: 700;
+    color: #475569;
 }
 
-.ll-wordset-hidden-item__btn:hover,
-.ll-wordset-hidden-item__btn:focus-visible {
-    border-color: #93a1b3;
-    color: #1f2f44;
-    box-shadow: 0 0 0 3px rgba(78, 98, 122, 0.15);
-    outline: none;
+.ll-wordset-card--hidden-management[data-hidden="0"] .ll-wordset-hidden-controls__status {
+    color: #226240;
+}
+
+.ll-wordset-card--hidden-management .ll-wordset-hidden-controls__status.is-error {
+    color: #a0252b;
+}
+
+.ll-wordset-hidden-controls__count {
+    color: #475569;
 }
 
 .ll-wordset-unhide-icon {
@@ -8639,6 +9594,12 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     align-items: center;
     justify-content: flex-start;
     gap: 10px;
+}
+
+[data-ll-wordset-selection-bar] {
+    flex-wrap: wrap;
+    max-height: calc(100dvh - 28px);
+    overflow-y: auto;
 }
 
 .ll-wordset-selection-bar[hidden] {
@@ -8722,8 +9683,8 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 .ll-wordset-selection-bar__hard-toggle {
     position: relative;
     min-width: 34px;
-    min-height: 34px;
-    height: 34px;
+    box-sizing: border-box;
+    min-height: 44px;
     padding: 0 10px;
     border-radius: 10px;
     border: 1px solid #e2e8f0;
@@ -8793,6 +9754,15 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     border-color: var(--ll-wp-pill-red-border);
 }
 
+.ll-wordset-selection-bar label.is-active {
+    box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.ll-wordset-selection-bar label:has(input:focus-visible) {
+    outline: 2px solid var(--ll-wp-pill-blue-text);
+    outline-offset: 2px;
+}
+
 .ll-wordset-selection-bar__priority-toggle.is-active {
     background: var(--ll-wordset-selection-priority-active-bg);
     border-color: var(--ll-wordset-selection-priority-active-border);
@@ -8819,7 +9789,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     justify-content: center;
     flex: 0 0 auto;
     line-height: 1;
-    color: inherit;
+    color: var(--ll-wordset-selection-priority-active-text);
 }
 
 .ll-wordset-selection-bar__priority-icon svg {
@@ -8831,7 +9801,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 .ll-wordset-selection-bar__starred-icon {
     font-size: 0;
     line-height: 0;
-    color: inherit;
+    color: var(--ll-wp-pill-gold-text);
     width: 15px;
     height: 15px;
     display: inline-flex;
@@ -8884,7 +9854,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     justify-content: center;
     flex: 0 0 auto;
     line-height: 1;
-    color: inherit;
+    color: var(--ll-wp-pill-red-text);
 }
 
 .ll-wordset-selection-bar__hard-icon svg {
@@ -9111,6 +10081,18 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     color: var(--ll-wp-pill-green-text) !important;
 }
 
+.ll-wordset-page .ll-wordset-progress-summary .ll-wordset-progress-kpi--older,
+.ll-wordset-page .ll-wordset-progress-summary button.ll-wordset-progress-kpi--older:is(:hover, :focus, :focus-visible, :active) {
+    background: var(--ll-wp-pill-purple) !important;
+    border-color: var(--ll-wp-pill-purple-border) !important;
+    border-radius: 10px !important;
+    color: var(--ll-wp-pill-purple-text) !important;
+}
+
+.ll-wordset-page .ll-wordset-progress-summary .ll-wordset-progress-kpi--older :is(.ll-wordset-progress-kpi-value, .ll-wordset-progress-kpi-label, .ll-wordset-progress-kpi-icon) {
+    color: var(--ll-wp-pill-purple-text) !important;
+}
+
 .ll-wordset-page .ll-wordset-progress-summary .ll-wordset-progress-kpi--studied .ll-wordset-progress-kpi-value,
 .ll-wordset-page .ll-wordset-progress-summary .ll-wordset-progress-kpi--studied .ll-wordset-progress-kpi-label,
 .ll-wordset-page .ll-wordset-progress-summary .ll-wordset-progress-kpi--studied .ll-wordset-progress-kpi-icon {
@@ -9172,6 +10154,15 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     text-decoration: none !important;
 }
 
+.ll-wordset-selection-bar > .ll-wordset-select-all {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.ll-wordset-page .ll-wordset-selection-bar > .ll-wordset-select-all[hidden] {
+    display: none !important;
+}
+
 .ll-wordset-page .ll-wordset-select-all:hover,
 .ll-wordset-page .ll-wordset-select-all:focus,
 .ll-wordset-page .ll-wordset-select-all:focus-visible,
@@ -9182,14 +10173,19 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     outline: none !important;
 }
 
+.ll-wordset-page .ll-wordset-selection-bar > .ll-wordset-select-all:focus-visible {
+    outline: 2px solid var(--ll-wp-accent) !important;
+    outline-offset: 2px;
+}
+
 .ll-wordset-page .ll-wordset-select-all.is-loading,
 .ll-wordset-page .ll-wordset-select-all.is-loading:hover,
 .ll-wordset-page .ll-wordset-select-all.is-loading:focus,
 .ll-wordset-page .ll-wordset-select-all.is-loading:focus-visible,
 .ll-wordset-page .ll-wordset-select-all.is-loading:active {
     color: transparent !important;
-    border-color: #d8e0ea !important;
-    background: #eef3f8 !important;
+    border-color: var(--ll-wp-skeleton-border) !important;
+    background: var(--ll-wp-skeleton-fill) !important;
     cursor: wait !important;
     pointer-events: none !important;
 }
@@ -9287,14 +10283,14 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 }
 
 .ll-wordset-page .ll-wordset-card__quiz-btn {
-    width: 40px !important;
-    height: 40px !important;
-    min-width: 40px !important;
-    min-height: 40px !important;
+    width: var(--ll-wp-lesson-button-size) !important;
+    height: var(--ll-wp-lesson-button-size) !important;
+    min-width: var(--ll-wp-lesson-button-size) !important;
+    min-height: var(--ll-wp-lesson-button-size) !important;
     aspect-ratio: 1 / 1 !important;
     border-radius: 50% !important;
-    border: 1px solid #e5e7eb !important;
-    background: #ffffff !important;
+    border: 1px solid var(--ll-study-button-border, #e5e7eb) !important;
+    background: var(--ll-study-button-tint, #ffffff) !important;
     color: #111827 !important;
     display: inline-flex !important;
     align-items: center !important;
@@ -9307,8 +10303,8 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 .ll-wordset-page .ll-wordset-card__quiz-btn:hover,
 .ll-wordset-page .ll-wordset-card__quiz-btn:focus,
 .ll-wordset-page .ll-wordset-card__quiz-btn:focus-visible {
-    background: #f9fafb !important;
-    border-color: #d1d5db !important;
+    background: var(--ll-study-button-tint, #f9fafb) !important;
+    border-color: var(--ll-study-button-ink, #d1d5db) !important;
     box-shadow: 0 6px 12px rgba(0, 0, 0, 0.3) !important;
     color: #0f172a !important;
     transform: scale(1.05) !important;
@@ -9316,20 +10312,40 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 }
 
 .ll-wordset-page .ll-wordset-card__quiz-btn:active {
-    background: #f3f4f6 !important;
-    border-color: #cbd5e1 !important;
+    background: var(--ll-study-button-tint, #f3f4f6) !important;
+    border-color: var(--ll-study-button-ink, #cbd5e1) !important;
     color: #0f172a !important;
     transform: scale(1.03) !important;
 }
 
 .ll-wordset-page .ll-wordset-card__quiz-btn:focus-visible {
-    outline: 3px solid #38bdf8 !important;
+    outline: 3px solid var(--ll-study-button-ink, #38bdf8) !important;
     outline-offset: 2px !important;
 }
 
+.ll-wordset-page :is(.ll-wordset-card__quiz-btn, .ll-wordset-mode-button)[data-mode="learning"]:enabled {
+    --ll-study-button-tint: var(--ll-wp-pill-slate);
+    --ll-study-button-border: var(--ll-wp-pill-slate-border);
+    --ll-study-button-ink: var(--ll-wp-pill-slate-text);
+}
+
+.ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__quiz-btn[data-mode="practice"]:enabled {
+    --ll-study-button-tint: var(--ll-wp-pill-blue);
+    --ll-study-button-border: var(--ll-wp-pill-blue-border);
+    --ll-study-button-ink: var(--ll-wp-pill-blue-text);
+}
+
+.ll-wordset-page[data-ll-young-lessons] .ll-wordset-card__quiz-btn[data-mode="listening"]:enabled {
+    --ll-study-button-tint: var(--ll-study-listen-tint, #ffe2c6);
+    --ll-study-button-border: var(--ll-study-listen-border, rgba(154, 52, 18, 0.24));
+    --ll-study-button-ink: var(--ll-study-listen-ink, #9a3412);
+    --ll-listen-icon-ink: var(--ll-study-button-ink);
+    --ll-listen-icon-pad: var(--ll-study-listen-pad, #f3a055);
+}
+
 .ll-wordset-page .ll-wordset-card__quiz-btn .ll-wordset-card__quiz-icon {
-    width: 22px !important;
-    height: 22px !important;
+    width: var(--ll-wp-lesson-button-icon-size) !important;
+    height: var(--ll-wp-lesson-button-icon-size) !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
@@ -9343,18 +10359,14 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 }
 
 .ll-wordset-page .ll-wordset-card__quiz-btn .ll-wordset-card__quiz-icon svg {
-    width: 22px !important;
-    height: 22px !important;
+    width: var(--ll-wp-lesson-button-icon-size) !important;
+    height: var(--ll-wp-lesson-button-icon-size) !important;
     display: block !important;
-    fill: currentColor !important;
-    stroke: currentColor !important;
 }
 
 .ll-wordset-page .ll-wordset-hidden-item__btn {
-    width: 34px !important;
-    height: 34px !important;
-    min-width: 34px !important;
-    min-height: 34px !important;
+    width: auto !important;
+    min-height: 44px !important;
     border-radius: 9px !important;
     border: 1px solid #cfd6df !important;
     background: #f9fbff !important;
@@ -9362,8 +10374,11 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    padding: 0 !important;
+    gap: 6px;
+    padding: 6px 10px !important;
+    font-weight: 600 !important;
     text-decoration: none !important;
+    cursor: pointer;
 }
 
 .ll-wordset-page .ll-wordset-hidden-item__btn:hover,
@@ -9377,12 +10392,24 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     outline: none !important;
 }
 
-.ll-wordset-page .ll-wordset-hidden-item__btn .ll-wordset-unhide-icon {
+.ll-wordset-page .ll-wordset-hidden-item__btn[aria-disabled="true"] {
+    cursor: wait;
+    opacity: 0.72;
+}
+
+.ll-wordset-page .ll-wordset-hidden-item__btn:focus-visible {
+    outline: 2px solid #486a95 !important;
+    outline-offset: 2px;
+}
+
+.ll-wordset-page .ll-wordset-hidden-item__btn [hidden] {
+    display: none !important;
+}
+
+.ll-wordset-page .ll-wordset-hidden-item__btn svg {
     width: 16px !important;
     height: 16px !important;
     display: block !important;
-    fill: currentColor !important;
-    stroke: none !important;
 }
 
 .ll-wordset-page .ll-wordset-progress-star {
@@ -9520,6 +10547,71 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     display: none !important;
 }
 
+/* The full quiz stylesheet arrives after the first launch on a wordset hub. */
+.ll-wordset-early-quiz-status {
+    position: fixed;
+    bottom: 1rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2147483645;
+    border-radius: .5rem;
+    padding: .65rem 1rem;
+    background: #18222d;
+    color: #fff;
+    font: 600 1rem/1.5 system-ui, sans-serif;
+}
+
+.ll-wordset-early-quiz-status .ll-wordset-quiz-reload-button {
+    margin-inline-start: .6rem !important;
+    padding: .25rem .65rem !important;
+    border: 1px solid currentColor !important;
+    border-radius: .3rem !important;
+    background: #fff !important;
+    color: #18222d !important;
+    font: inherit !important;
+    cursor: pointer;
+}
+
+#ll-tools-flashcard-quiz-popup.ll-wordset-quiz-assets-pending {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2147483645 !important;
+    display: grid !important;
+    place-content: center;
+    background: #fff;
+    color: #18222d;
+    font: 600 1.1rem/1.5 system-ui, sans-serif;
+}
+
+#ll-tools-flashcard-quiz-popup.ll-wordset-quiz-assets-pending > :not(#ll-tools-loading-status):not(#ll-tools-close-flashcard),
+#ll-tools-flashcard-quiz-popup.ll-wordset-quiz-assets-pending::before {
+    display: none !important;
+}
+
+#ll-tools-flashcard-quiz-popup.ll-wordset-quiz-assets-pending #ll-tools-loading-status {
+    position: static !important;
+    clip: auto !important;
+    clip-path: none !important;
+    width: auto !important;
+    height: auto !important;
+    margin: 0 !important;
+    overflow: visible !important;
+}
+
+#ll-tools-flashcard-quiz-popup.ll-wordset-quiz-assets-pending #ll-tools-close-flashcard {
+    position: absolute !important;
+    inset: 1rem 1rem auto auto !important;
+    width: 44px !important;
+    height: 44px !important;
+    padding: 0 !important;
+    border: 1px solid currentColor !important;
+    border-radius: 50% !important;
+    background: #fff !important;
+    color: #18222d !important;
+    font: 1.5rem/1 system-ui, sans-serif !important;
+    cursor: pointer;
+}
+
 @media (max-width: 900px) {
     .ll-wordset-hero {
         flex-direction: column;
@@ -9531,8 +10623,9 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     }
 
     .ll-wordset-grid,
+    .ll-level-lesson-previews,
     .ll-wordset-grid-lazy__placeholders {
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 330px));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), var(--ll-wp-lesson-card-width, 330px)));
         justify-content: center;
     }
 
@@ -9645,6 +10738,7 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     }
 
     .ll-wordset-grid,
+    .ll-level-lesson-previews,
     .ll-wordset-grid-lazy__placeholders {
         grid-template-columns: 1fr;
         justify-content: center;
@@ -9716,6 +10810,49 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 
     .ll-wordset-selection-bar {
         padding: 8px;
+    }
+
+    [data-ll-wordset-selection-bar] {
+        gap: 6px;
+    }
+
+    .ll-wordset-selection-bar > label {
+        flex: 1 0 calc(50% - 3px);
+        padding: 4px 6px;
+        text-align: center;
+    }
+
+    .ll-wordset-selection-bar > label span:last-child {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: 1.2;
+    }
+
+    [data-ll-wordset-selection-bar] .ll-wordset-selection-bar__actions {
+        flex-basis: 100%;
+    }
+
+    [data-ll-wordset-selection-bar] .ll-wordset-selection-bar__actions > button {
+        flex-grow: 1;
+    }
+
+    .ll-wordset-page [data-ll-wordset-selection-bar] .ll-wordset-selection-bar__clear {
+        order: -1;
+        margin-inline-start: auto !important;
+    }
+
+    [data-ll-wordset-selection-bar] .ll-wordset-selection-bar__text,
+    .ll-wordset-selection-bar > .ll-wordset-select-all {
+        order: -2;
+    }
+
+    .ll-wordset-selection-bar > button.ll-wordset-select-all {
+        min-width: calc(50% - 34px);
+        max-width: calc(100% - 140px);
+        padding: 6px 8px !important;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: 1.15 !important;
     }
 
     .ll-wordset-progress-summary {
@@ -10918,8 +12055,10 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     .ll-wordset-page .ll-wordset-progress-skeleton,
     .ll-wordset-progress-kpi.is-loading .ll-wordset-progress-kpi-value,
     .ll-wordset-progress-mini.is-loading .ll-wordset-progress-pill::after,
+    .ll-wordset-progress-pill--older.is-loading::after,
     .ll-wordset-card__progress-track.is-loading::after,
     .ll-wordset-card--lazy-placeholder::after,
+    .ll-wordset-card:not(.ll-wordset-card--lazy-placeholder) .ll-wordset-preview-item--lazy-skeleton,
     .ll-wordset-page .ll-wordset-select-all.is-loading::after,
     .ll-wordset-preview-item--image.ll-image-load-pending::after,
     .ll-wordset-queue-thumb--image.ll-image-load-pending::after,
@@ -11595,5 +12734,419 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     .ll-teacher-classes__button.ll-teacher-classes__button,
     .ll-teacher-classes__ghost-button {
         width: 100%;
+    }
+}
+
+/* The catalog is also shown during navigation from the wordset page. */
+.ll-wordset-games-page {
+    --ll-games-ink: var(--ll-wp-text, #2e2a24);
+    --ll-games-muted: var(--ll-wp-muted, #6b6256);
+    --ll-games-accent: var(--ll-wp-accent, #1f6b5c);
+    --ll-games-accent-border: var(--ll-wp-accent-border, rgba(31, 107, 92, 0.22));
+    --ll-games-panel: var(--ll-wp-card, #fff);
+    --ll-games-line: var(--ll-wp-border, #e6ded1);
+    --ll-games-shadow: 0 4px 14px rgba(35, 29, 21, 0.07);
+    --ll-game-tint: var(--ll-wp-bg-accent, #eef6f1);
+    --ll-game-ink: var(--ll-games-accent);
+    --ll-game-line: var(--ll-games-accent-border);
+    --ll-game-button-min-height: 44px;
+    --ll-games-canvas-bg: radial-gradient(circle at top, rgba(103, 232, 249, 0.18), transparent 34%), linear-gradient(180deg, #0f172a 0%, #12233d 46%, #171c2e 100%);
+    width: 100%;
+    max-width: var(--ll-wp-main-shell-max-width, 1100px);
+    margin-inline: auto;
+}
+
+.ll-wordset-games-page [hidden] {
+    display: none !important;
+}
+
+.ll-wordset-games-catalog {
+    --ll-games-catalog-gap: clamp(14px, 2vw, 22px);
+    --ll-game-card-min-width: max(15.5rem, calc((100% - 3 * var(--ll-games-catalog-gap)) / 4));
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--ll-game-card-min-width)), 1fr));
+    gap: var(--ll-games-catalog-gap);
+    margin-bottom: 24px;
+}
+
+.ll-wordset-games-page label.ll-wordset-games-lesson {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 18px;
+    margin: 0 0 14px;
+    padding: 0 16px;
+    min-width: 0;
+}
+
+.ll-wordset-games-page .ll-wordset-games-lesson select {
+    flex: 1 1 16rem;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 32rem;
+    min-height: 44px;
+    height: auto;
+    padding: 8px 12px;
+    appearance: auto;
+    background: #fff;
+    border: 1px solid var(--ll-games-line);
+    border-radius: 12px;
+    color: var(--ll-games-ink);
+    font: inherit;
+    font-size: max(16px, 1rem);
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+
+.ll-wordset-games-page .ll-wordset-games-lesson select:focus-visible {
+    outline: 2px solid var(--ll-games-ink);
+    outline-offset: 2px;
+}
+
+.ll-wordset-games-length {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 18px;
+    margin: 0 0 18px;
+    padding: 12px 16px;
+    border: 1px solid var(--ll-games-line);
+    border-radius: 16px;
+    background: var(--ll-wp-bg, #f8f5ee);
+}
+
+.ll-wordset-games-length__label {
+    margin: 0;
+    color: var(--ll-games-ink);
+    font-size: 0.95rem;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.ll-wordset-games-length__options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.ll-wordset-game-card {
+    min-width: 0;
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    gap: 12px 16px;
+    padding: 12px;
+    border: 1px solid var(--ll-games-line);
+    border-radius: 18px;
+    background: var(--ll-games-panel);
+    box-shadow: var(--ll-games-shadow);
+}
+
+.ll-wordset-game-card__preview {
+    grid-column: 1 / -1;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 8 / 5;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: 12px;
+    background: var(--ll-game-tint);
+    color: var(--ll-game-ink);
+}
+
+.ll-wordset-game-card__preview :is(picture, img) {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.ll-wordset-game-card__preview img { object-fit: cover; }
+
+.ll-wordset-game-card__icon {
+    width: 64px;
+    height: 64px;
+    box-sizing: border-box;
+    display: inline-grid;
+    place-items: center;
+    border: 1px solid var(--ll-game-line);
+    border-radius: 16px;
+    background: var(--ll-game-tint);
+    color: var(--ll-game-ink);
+}
+
+.ll-wordset-game-card__icon-svg { width: 42px; height: 42px; }
+
+.ll-wordset-game-card__body {
+    min-width: 0;
+}
+
+/* The inert ID in :is() raises specificity against late theme rules like #content h2. */
+:is(#ll-wordset-games-theme-guard, .ll-wordset-games-page) .ll-wordset-game-card__title {
+    margin: 0 0 6px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--ll-games-ink) !important;
+    font-family: inherit !important;
+    font-size: clamp(1.16rem, 2.4vw, 1.45rem) !important;
+    font-style: normal !important;
+    font-weight: 800 !important;
+    line-height: 1.1 !important;
+    letter-spacing: 0 !important;
+    text-shadow: none !important;
+    text-transform: none !important;
+}
+
+.ll-wordset-game-card__description {
+    margin: 0;
+    color: var(--ll-games-muted);
+    font-size: 0.98rem;
+    line-height: 1.45;
+}
+
+.ll-wordset-game-card__status {
+    margin: 10px 0 0;
+    color: var(--ll-games-muted);
+    font-size: 0.92rem;
+}
+
+.ll-wordset-game-card__actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    align-self: end;
+    gap: 10px;
+}
+
+.ll-wordset-game-card[data-game-slug="picture-parts"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+}
+
+.ll-wordset-game-card[data-game-slug="picture-parts"] .ll-wordset-game-card__actions {
+    flex-direction: row;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+}
+
+.ll-wordset-game-card__count {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--ll-wp-bg, #f8f5ee);
+    color: var(--ll-games-muted);
+    text-align: center;
+    font-size: .875rem;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+}
+
+/* The ready message already gives the eligible word or sequence count. */
+.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-pending], [data-ll-wordset-zipa-catalog-card]) .ll-wordset-game-card__count {
+    display: none;
+}
+
+/* Front-end themes often override button colors, especially after a touch drag. */
+.ll-wordset-games-page :is(.ll-wordset-game-card__launch, button.ll-wordset-games-length__option,
+    button.ll-wordset-game-stage__nav, button.ll-wordset-game-stage__control, button.ll-wordset-game-stage__overlay-button):where(:not([hidden])) {
+    -webkit-appearance: none !important;
+    appearance: none !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    box-sizing: border-box !important;
+    gap: 8px;
+    min-height: var(--ll-game-button-min-height);
+    margin: 0 !important;
+    padding: 7px 15px;
+    border: 1px solid var(--ll-button-line, var(--ll-games-line)) !important;
+    border-radius: 12px;
+    background: var(--ll-button-fill, var(--ll-games-panel)) !important;
+    color: var(--ll-button-ink, var(--ll-games-ink)) !important;
+    box-shadow: 0 2px 5px rgba(35, 29, 21, 0.06) !important;
+    font: 700 1rem/1.2 var(--ll-wp-font-sans, system-ui) !important;
+    letter-spacing: normal !important;
+    text-align: center;
+    text-decoration: none !important;
+    text-shadow: none !important;
+    text-transform: none !important;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.ll-wordset-game-card__launch,
+.ll-wordset-game-stage__control--fire,
+.ll-wordset-game-stage__overlay-button:not(.ll-wordset-game-stage__overlay-button--ghost) {
+    --ll-button-fill: var(--ll-game-tint);
+    --ll-button-line: var(--ll-game-line);
+    --ll-button-ink: var(--ll-game-ink);
+}
+
+.ll-wordset-games-page .ll-wordset-game-card__launch { min-width: 6rem; }
+
+.ll-wordset-game-card__launch[data-ll-wordset-game-launch]:not([disabled]):not(.ll-wordset-game-card__launch--login)::before {
+    content: "";
+    width: .68em;
+    height: .8em;
+    background: currentColor;
+    clip-path: polygon(8% 0, 100% 50%, 8% 100%);
+}
+
+.ll-wordset-games-page button.ll-wordset-games-length__option:not([hidden]) {
+    min-width: 3rem;
+    border-radius: 999px;
+}
+
+.ll-wordset-games-length__option[aria-pressed="true"],
+.ll-wordset-games-length__option.is-active {
+    --ll-button-fill: var(--ll-wp-accent, #1f6b5c);
+    --ll-button-ink: #fff;
+    --ll-button-line: var(--ll-button-fill);
+}
+
+.ll-wordset-games-page button.ll-wordset-game-stage__nav--pause:not([hidden]) {
+    min-width: 44px;
+    padding: 0;
+}
+
+.ll-wordset-games-page button.ll-wordset-game-stage__nav--replay:not([hidden]) { padding: 4px 9px; }
+
+.ll-wordset-games-page button.ll-wordset-game-stage__control:not([hidden]) {
+    min-height: 54px;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.ll-wordset-games-page .ll-wordset-game-card__launch:disabled {
+    --ll-button-fill: var(--ll-wp-pill-slate, #eceff3);
+    --ll-button-ink: #565f6d;
+    --ll-button-line: var(--ll-wp-pill-slate-border, rgba(73, 84, 99, 0.22));
+    cursor: not-allowed;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .ll-wordset-games-page :is(.ll-wordset-game-card__launch, .ll-wordset-games-length__option,
+        .ll-wordset-game-stage__nav, .ll-wordset-game-stage__control, .ll-wordset-game-stage__overlay-button):enabled:hover,
+    .ll-wordset-games-page a.ll-wordset-game-card__launch:hover {
+        --ll-button-line: var(--ll-button-ink, var(--ll-games-muted));
+    }
+}
+
+.ll-wordset-games-page :is(.ll-wordset-game-card__launch, .ll-wordset-games-length__option,
+    .ll-wordset-game-stage__nav, .ll-wordset-game-stage__control, .ll-wordset-game-stage__overlay-button):focus-visible {
+    outline: 3px solid var(--ll-games-accent) !important;
+    outline-offset: 2px;
+}
+
+.ll-wordset-games-page .ll-wordset-game-stage__control:is(:active, .is-active) {
+    --ll-button-fill: var(--ll-game-ink);
+    --ll-button-ink: #fff;
+}
+
+.ll-wordset-game-card[data-ll-wordset-zipa-catalog-card] .ll-wordset-game-card__status {
+    min-block-size: 1.4em;
+}
+
+.ll-wordset-games-page .ll-wordset-game-card:is([data-ll-wordset-zipa-pending], [data-ll-wordset-game-pending]) :is(.ll-wordset-game-card__count, button.ll-wordset-game-card__launch, .ll-wordset-game-card__status) {
+    position: relative;
+    overflow: hidden;
+    color: transparent !important;
+    border-color: transparent !important;
+    background: #e2e8f0 !important;
+}
+
+.ll-wordset-game-card:is([data-ll-wordset-zipa-pending], [data-ll-wordset-game-pending]) .ll-wordset-game-card__status {
+    width: min(100%, 12rem);
+    min-block-size: 1.4em;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    /* Move a separate highlight so the theme-resistant background cannot pin the sheen in place. */
+    .ll-wordset-games-page .ll-wordset-game-card:is([data-ll-wordset-zipa-pending], [data-ll-wordset-game-pending]) :is(.ll-wordset-game-card__count, button.ll-wordset-game-card__launch, .ll-wordset-game-card__status)::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: linear-gradient(100deg, transparent 12%, #fafcff 50%, transparent 88%);
+        transform: translateX(-100%);
+        animation: ll-wordset-count-shimmer 1.15s linear infinite;
+    }
+}
+
+@media (max-width: 860px) {
+    .ll-wordset-games-length {
+        align-items: flex-start;
+    }
+
+    .ll-wordset-games-length__options {
+        width: 100%;
+    }
+}
+
+/* Native cards keep the same grid when availability resolves, including locked games
+   and ZIPA cards that swap Play for Download. */
+.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-card]) {
+    grid-template-rows: auto auto 1fr var(--ll-game-actions-row, auto);
+    grid-template-areas: "preview preview" "title title" "description description" "status play";
+    align-items: center;
+    row-gap: 8px;
+}
+
+.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-card]) :is(.ll-wordset-game-card__body, .ll-wordset-game-card__actions) {
+    display: contents;
+}
+
+.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-card]) > .ll-wordset-game-card__preview { grid-area: preview; }
+:is(#ll-wordset-games-theme-guard, .ll-wordset-games-page) .ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-card]) .ll-wordset-game-card__title { grid-area: title; align-self: end; margin-bottom: 0 !important; }
+.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-card]) .ll-wordset-game-card__description { grid-area: description; align-self: start; }
+.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-card]) .ll-wordset-game-card__status { grid-area: status; margin: 0; overflow-wrap: anywhere; }
+.ll-wordset-game-card:is(.is-launchable, [data-ll-wordset-game-card]) .ll-wordset-game-card__launch { grid-area: play; justify-self: end; }
+
+/* Reserve three lines for the unlock message and let longer translations grow. */
+.ll-wordset-game-card[data-ll-wordset-game-card]:not([data-ll-wordset-zipa-catalog-card]) {
+    --ll-game-actions-row: minmax(3.9rem, auto);
+}
+
+/* A locked game's count sits over the preview without narrowing the title or description. */
+.ll-wordset-game-card[data-ll-wordset-game-card] .ll-wordset-game-card__count {
+    grid-area: preview;
+    place-self: start end;
+    margin: 8px;
+}
+
+@media (max-width: 640px) {
+    .ll-wordset-games-catalog {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ll-wordset-game-card {
+        column-gap: 12px;
+    }
+
+    .ll-wordset-games-length {
+        padding: 14px;
+        gap: 12px;
+    }
+
+    .ll-wordset-games-length__options {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .ll-wordset-games-length__option {
+        min-width: 0;
+        padding: 0 10px;
+    }
+
+    .ll-wordset-game-card__icon {
+        width: 58px;
+        height: 58px;
+        border-radius: 18px;
     }
 }

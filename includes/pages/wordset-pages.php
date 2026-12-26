@@ -1,10 +1,11 @@
 <?php
 // /includes/pages/wordset-pages.php
 if (!defined('WPINC')) { die; }
+require_once dirname(__DIR__) . '/lib/site-request-cache.php';
 
 /**
  * Wordset landing pages:
- * - URL pattern: /{wordset}/
+ * - URL pattern: /wordsets/{wordset}/ (legacy bookmarks resolve in lib/content-routes.php).
  * - Shows a grid of vocab lesson links for that wordset.
  */
 
@@ -569,7 +570,7 @@ function ll_tools_wordset_page_get_user_word_metric_progress_rows(int $user_id, 
 }
 
 function ll_tools_wordset_page_collect_category_metrics_for_user(int $user_id, int $wordset_id, array $category_ids): array {
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $user_id = max(0, $user_id);
     $wordset_id = max(0, $wordset_id);
@@ -872,7 +873,7 @@ function ll_tools_wordset_page_acquire_cache_rebuild_lock(string $cache_key, int
     $value = $token . ':' . $expires_at;
 
     if (add_option($option_name, $value, '', false)) {
-        $GLOBALS['ll_tools_wordset_page_cache_rebuild_leases'][$cache_key] = [
+        $GLOBALS['ll_tools_wordset_page_cache_rebuild_leases'][get_current_blog_id()][$cache_key] = [
             'option_name' => $option_name,
             'value' => $value,
         ];
@@ -899,7 +900,7 @@ function ll_tools_wordset_page_acquire_cache_rebuild_lock(string $cache_key, int
         return false;
     }
 
-    $GLOBALS['ll_tools_wordset_page_cache_rebuild_leases'][$cache_key] = [
+    $GLOBALS['ll_tools_wordset_page_cache_rebuild_leases'][get_current_blog_id()][$cache_key] = [
         'option_name' => $option_name,
         'value' => $value,
     ];
@@ -907,7 +908,7 @@ function ll_tools_wordset_page_acquire_cache_rebuild_lock(string $cache_key, int
 }
 
 function ll_tools_wordset_page_renew_cache_rebuild_lock(string $cache_key, int $ttl = 30): bool {
-    $lease = $GLOBALS['ll_tools_wordset_page_cache_rebuild_leases'][$cache_key] ?? null;
+    $lease = $GLOBALS['ll_tools_wordset_page_cache_rebuild_leases'][get_current_blog_id()][$cache_key] ?? null;
     if (!is_array($lease)) {
         return false;
     }
@@ -942,13 +943,13 @@ function ll_tools_wordset_page_renew_cache_rebuild_lock(string $cache_key, int $
         return false;
     }
 
-    $GLOBALS['ll_tools_wordset_page_cache_rebuild_leases'][$cache_key]['value'] = $new_value;
+    $GLOBALS['ll_tools_wordset_page_cache_rebuild_leases'][get_current_blog_id()][$cache_key]['value'] = $new_value;
     return true;
 }
 
 function ll_tools_wordset_page_release_cache_rebuild_lock(string $cache_key): void {
-    $lease = $GLOBALS['ll_tools_wordset_page_cache_rebuild_leases'][$cache_key] ?? null;
-    unset($GLOBALS['ll_tools_wordset_page_cache_rebuild_leases'][$cache_key]);
+    $lease = $GLOBALS['ll_tools_wordset_page_cache_rebuild_leases'][get_current_blog_id()][$cache_key] ?? null;
+    unset($GLOBALS['ll_tools_wordset_page_cache_rebuild_leases'][get_current_blog_id()][$cache_key]);
     if (!is_array($lease)) {
         return;
     }
@@ -1018,8 +1019,14 @@ function ll_tools_wordset_page_prepare_sql(string $query, array $args): string {
     return (string) call_user_func_array([$wpdb, 'prepare'], array_merge([$query], $args));
 }
 
+/** Reset only request-local taxonomy identities between simulated requests. */
+function ll_tools_wordset_page_reset_term_taxonomy_request_cache(): void {
+    $cache = &ll_tools_site_request_cache('ll_tools_wordset_page_get_term_taxonomy_id');
+    $cache = [];
+}
+
 function ll_tools_wordset_page_get_term_taxonomy_id(int $term_id, string $taxonomy, ?bool &$complete = null): int {
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $complete = true;
     $term_id = (int) $term_id;
@@ -1074,7 +1081,7 @@ function ll_tools_wordset_page_empty_category_word_status_summary(): array {
  * @return array<int,array{total:int,publish:int,draft:int,pending:int,future:int,private:int,published_audio:int,unpublished_audio:int,missing_audio:int}>
  */
 function ll_tools_wordset_page_get_category_word_status_summaries(int $wordset_id, array $category_ids, bool $include_audio_status = true, ?bool &$complete = null): array {
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $complete = true;
     $wordset_id = (int) $wordset_id;
@@ -1453,7 +1460,7 @@ function ll_tools_wordset_page_is_uncategorized_virtual_category(array $category
  * @return int[]
  */
 function ll_tools_wordset_page_get_uncategorized_categorizing_category_ids(int $wordset_id, ?bool &$complete = null): array {
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $complete = true;
     $wordset_id = (int) $wordset_id;
@@ -1564,7 +1571,7 @@ function ll_tools_wordset_page_get_uncategorized_word_exclusion_sql(array $categ
 }
 
 function ll_tools_wordset_page_get_uncategorized_word_count(int $wordset_id, ?bool &$complete = null): int {
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $complete = true;
     $wordset_id = (int) $wordset_id;
@@ -1623,7 +1630,7 @@ function ll_tools_wordset_page_get_uncategorized_word_count(int $wordset_id, ?bo
  * @return int[]
  */
 function ll_tools_wordset_page_get_uncategorized_word_ids(int $wordset_id, int $limit = 0, ?bool &$complete = null): array {
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $complete = true;
     $wordset_id = (int) $wordset_id;
@@ -1812,7 +1819,7 @@ function ll_tools_wordset_page_build_uncategorized_virtual_category(int $wordset
     ];
 }
 
-function ll_tools_wordset_page_get_staff_category_terms(int $wordset_id, array $counts = [], ?bool &$complete = null): array {
+function ll_tools_wordset_page_get_staff_category_terms(int $wordset_id, array $counts = [], ?bool &$complete = null, ?array $scope = null): array {
     $complete = true;
     $wordset_id = (int) $wordset_id;
     if ($wordset_id <= 0) {
@@ -1836,6 +1843,34 @@ function ll_tools_wordset_page_get_staff_category_terms(int $wordset_id, array $
         }
         $terms_by_id[(int) $term->term_id] = $term;
     };
+
+    if ($scope !== null) {
+        // The hidden view already has a short candidate list. Do not enumerate
+        // all owned terms, pending posts or image categories to rediscover it.
+        $complete = ll_tools_with_complete_source_reads(static function () use ($scope, $wordset_id, $add_term) {
+            foreach ($scope as $id) {
+                $term = get_term($id, 'word-category');
+                if (!$term instanceof WP_Term) {
+                    continue;
+                }
+                $owner = ll_tools_get_category_wordset_owner_id($term, $owner_complete);
+                if (!$owner_complete) {
+                    return false;
+                }
+                if (!$owner && !ll_tools_get_word_category_ids_for_wordset_scope($wordset_id, [
+                    'category_id' => $id,
+                    'post_types' => ['words', LL_TOOLS_PROMPT_CARD_POST_TYPE],
+                    'include_owned' => false,
+                    'remap_effective' => false,
+                ])) {
+                    continue;
+                }
+                $add_term($term);
+            }
+            return true;
+        }, static fn() => false);
+        return array_values($terms_by_id);
+    }
 
     $candidate_ids = array_unique(array_merge(
         array_keys((array) ($counts['all'] ?? [])),
@@ -2076,7 +2111,7 @@ function ll_tools_wordset_page_get_category_prompt_card_counts(int $wordset_id, 
  * @return array<int,array{total:int,publish:int,draft:int,pending:int,future:int,private:int,published_audio:int,unpublished_audio:int,missing_audio:int,word_image_count:int,prompt_card_count:int,content_count:int}>
  */
 function ll_tools_wordset_page_get_category_content_summaries(int $wordset_id, array $category_ids, bool $include_audio_status = false, ?bool &$complete = null): array {
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $complete = true;
     $wordset_id = (int) $wordset_id;
@@ -2968,32 +3003,19 @@ function ll_tools_wordset_page_process_inactive_category_action(string $action, 
     }
 
     if ($action === 'hide') {
-        if (!function_exists('ll_tools_get_user_study_goals') || !function_exists('ll_tools_save_user_study_goals')) {
+        if (!function_exists('ll_tools_user_study_set_category_hidden_request')) {
             return new WP_Error('hide_unavailable', __('Unable to hide this category right now.', 'll-tools-text-domain'));
         }
-        if (!function_exists('ll_tools_offline_app_run_user_data_write_locked')) {
-            return new WP_Error('user_data_mutation_lock_unavailable', __('Unable to hide this category right now.', 'll-tools-text-domain'));
+        $result = ll_tools_user_study_set_category_hidden_request(get_current_user_id(), $wordset_id, $category_id, true);
+        if (is_wp_error($result)) {
+            return $result;
         }
-        return ll_tools_offline_app_run_user_data_write_locked(
-            get_current_user_id(),
-            static function () use ($category_id, $wordset_id): array {
-                $goals = ll_tools_get_user_study_goals();
-                $ignored_ids = array_values(array_unique(array_filter(array_map('intval', (array) ($goals['ignored_category_ids'] ?? [])), static function (int $ignored_id): bool {
-                    return $ignored_id > 0;
-                })));
-                if (!in_array($category_id, $ignored_ids, true)) {
-                    $ignored_ids[] = $category_id;
-                }
-                $goals['ignored_category_ids'] = $ignored_ids;
-                ll_tools_save_user_study_goals($goals);
 
-                return [
-                    'result' => 'hidden',
-                    'wordset_id' => $wordset_id,
-                    'category_id' => $category_id,
-                ];
-            }
-        );
+        return [
+            'result' => 'hidden',
+            'wordset_id' => $wordset_id,
+            'category_id' => $category_id,
+        ];
     }
 
     $summary = ll_tools_wordset_page_get_category_content_summary($category_id, $wordset_id);
@@ -3347,8 +3369,85 @@ function ll_tools_wordset_page_is_complete_published_lesson_map_payload($payload
         && !empty($payload['complete']);
 }
 
+/**
+ * Match the published map's first non-preview lesson, including isolated
+ * categories whose lessons still store the source ID. This read is private
+ * to the request and never rebuilds or replaces the whole wordset map.
+ */
+function ll_tools_wordset_page_scoped_lesson_map(int $wordset_id, array $category_ids): ?array {
+    return ll_tools_with_complete_source_reads(static function () use ($wordset_id, $category_ids) {
+        if (!$category_ids) {
+            return [];
+        }
+        if (!ll_tools_wordset_page_prime_category_eligibility_terms($category_ids)) {
+            return null;
+        }
+        $lookup = [];
+        foreach ($category_ids as $id) {
+            // Goals span wordsets and can retain deleted terms. Missing
+            // mappings outside this wordset are not a failed catalog read.
+            $term = get_term($id, 'word-category');
+            if (!$term instanceof WP_Term) {
+                continue;
+            }
+            $owner = ll_tools_get_category_wordset_owner_id($term, $owner_complete);
+            if (!$owner_complete) {
+                return null;
+            }
+            if ($owner && $owner !== $wordset_id) {
+                continue;
+            }
+            // An owned term is already effective. Only shared terms need
+            // isolation lookup, which would otherwise query once per term.
+            if ($owner) {
+                $source = ll_tools_get_category_isolation_source_id($term, $source_complete);
+                if (!$source_complete) {
+                    return null;
+                }
+                $candidates = array_unique([$id, $source]);
+            } else {
+                $candidates = ll_tools_get_vocab_lesson_category_meta_candidates($id, $wordset_id);
+            }
+            foreach ($candidates as $candidate) {
+                $lookup[$candidate][] = $id;
+            }
+        }
+        if (!$lookup) {
+            return [];
+        }
+        $lessons = get_posts([
+            'post_type' => 'll_vocab_lesson',
+            'post_status' => 'publish',
+            'posts_per_page' => -1,
+            'fields' => 'ids',
+            'orderby' => 'ID',
+            'order' => 'ASC',
+            'update_post_term_cache' => false,
+            'cache_results' => false,
+            'meta_query' => [
+                ['key' => LL_TOOLS_VOCAB_LESSON_WORDSET_META, 'value' => (string) $wordset_id],
+                ['key' => LL_TOOLS_VOCAB_LESSON_CATEGORY_META, 'compare' => 'IN', 'value' => array_keys($lookup)],
+            ],
+        ]);
+        if ($lessons) {
+            update_meta_cache('post', $lessons);
+        }
+        $map = [];
+        foreach ($lessons as $lesson_id) {
+            if (ll_tools_vocab_lesson_is_preview_only($lesson_id)) {
+                continue;
+            }
+            $stored_id = (int) get_post_meta($lesson_id, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, true);
+            foreach ($lookup[$stored_id] ?? [] as $id) {
+                $map[$id] ??= $lesson_id;
+            }
+        }
+        return $map;
+    }, static fn() => null);
+}
+
 function ll_tools_wordset_page_get_published_vocab_lesson_category_map(int $wordset_id): array {
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $wordset_id = (int) $wordset_id;
     if ($wordset_id <= 0 || !defined('LL_TOOLS_VOCAB_LESSON_WORDSET_META') || !defined('LL_TOOLS_VOCAB_LESSON_CATEGORY_META')) {
@@ -3415,23 +3514,24 @@ function ll_tools_wordset_page_get_published_vocab_lesson_category_map(int $word
 
     try {
         global $wpdb;
-        $wpdb->last_error = '';
-        $lesson_posts = get_posts([
-        'post_type'      => 'll_vocab_lesson',
-        'post_status'    => 'publish',
-        'posts_per_page' => -1,
-        'fields'         => 'ids',
-        'no_found_rows'  => true,
-        'cache_results'  => false,
-        'orderby'        => 'ID',
-        'order'          => 'ASC',
-        'meta_query'     => [
-            [
-                'key'   => LL_TOOLS_VOCAB_LESSON_WORDSET_META,
-                'value' => (string) $wordset_id,
-            ],
-        ],
-        ]);
+        $lesson_posts = ll_tools_with_complete_source_reads(
+            static fn() => get_posts([
+                'post_type'      => 'll_vocab_lesson',
+                'post_status'    => 'publish',
+                'posts_per_page' => -1,
+                'fields'         => 'ids',
+                'no_found_rows'  => true,
+                'cache_results'  => false,
+                'orderby'        => 'ID',
+                'order'          => 'ASC',
+                'meta_query'     => [[
+                    'key'   => LL_TOOLS_VOCAB_LESSON_WORDSET_META,
+                    'value' => (string) $wordset_id,
+                ]],
+            ]),
+            static fn() => null
+        );
+        $query_complete = is_array($lesson_posts);
         if (!ll_tools_wordset_page_renew_cache_rebuild_lock($cache_key, 120)) {
             $fallback = $latest_last_known();
             return $fallback ?? [
@@ -3440,7 +3540,6 @@ function ll_tools_wordset_page_get_published_vocab_lesson_category_map(int $word
                 'complete' => false,
             ];
         }
-        $query_complete = $wpdb->last_error === '';
         $lesson_posts = array_values(array_filter(array_map('intval', (array) $lesson_posts), static function (int $lesson_id): bool {
             return $lesson_id > 0;
         }));
@@ -3643,6 +3742,17 @@ function ll_tools_wordset_page_prime_category_eligibility_terms(array $category_
     }
 
     global $wpdb;
+    // Quiz configuration consults the category epoch even on a term-meta
+    // cache hit. Prime those epochs in bounded groups before resolving rows.
+    foreach (array_chunk($category_ids, 200) as $batch) {
+        $versions = ll_tools_with_complete_source_reads(
+            static fn() => ll_tools_get_category_cache_versions($batch),
+            static fn() => null
+        );
+        if ($versions === null) {
+            return false;
+        }
+    }
     $wpdb->last_error = '';
     if (function_exists('_prime_term_caches')) {
         _prime_term_caches($category_ids, true);
@@ -3658,12 +3768,19 @@ function ll_tools_wordset_page_prime_category_eligibility_terms(array $category_
     return !is_wp_error($terms) && $wpdb->last_error === '';
 }
 
-function ll_tools_get_wordset_page_category_rows(int $wordset_id, int $preview_limit = 2, bool $include_inactive = false, ?bool &$complete = null): array {
-    static $request_cache = [];
+function ll_tools_get_wordset_page_category_rows(
+    int $wordset_id,
+    int $preview_limit = 2,
+    bool $include_inactive = false,
+    ?bool &$complete = null,
+    ?array $scope = null,
+    ?array $scoped_lessons = null
+): array {
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $complete = true;
     $wordset_id = (int) $wordset_id;
-    if ($wordset_id <= 0) {
+    if ($wordset_id <= 0 || $scope === []) {
         return [];
     }
 
@@ -3707,6 +3824,7 @@ function ll_tools_get_wordset_page_category_rows(int $wordset_id, int $preview_l
         ? 'inactive'
         : $category_epoch . ':' . $wordset_epoch;
     $inactive_user_id = $include_inactive ? max(0, (int) get_current_user_id()) : 0;
+    $child_signature = ll_tools_child_profile_content_signature();
     $cache_key = ll_tools_wordset_page_build_cache_key('category_rows', [
         'wordset_id' => $wordset_id,
         'min_words' => $min_words,
@@ -3720,9 +3838,13 @@ function ll_tools_get_wordset_page_category_rows(int $wordset_id, int $preview_l
         'preview_schema' => 5,
         'inactive' => $include_inactive ? 1 : 0,
         'inactive_user_id' => $inactive_user_id,
-    ]);
+    ] + ($child_signature !== '' ? ['child_profile' => $child_signature] : []));
     $cached = ll_tools_wordset_page_get_cached_payload($cache_key, $request_cache);
     if (is_array($cached)) {
+        if ($scope !== null) {
+            $included = array_fill_keys($scope, true);
+            return array_values(array_filter($cached, static fn($row) => isset($included[$row['term_id']])));
+        }
         return $cached;
     }
     $cache_ttl = $include_inactive
@@ -3730,7 +3852,9 @@ function ll_tools_get_wordset_page_category_rows(int $wordset_id, int $preview_l
         : ll_tools_wordset_page_normalize_cache_ttl('ll_tools_wordset_page_category_rows_cache_ttl', HOUR_IN_SECONDS);
 
     $sources_complete = true;
-    if (!$include_inactive) {
+    if ($scope !== null) {
+        $published_lesson_category_map = $scoped_lessons ?? [];
+    } elseif (!$include_inactive) {
         $published_lesson_payload = ll_tools_wordset_page_get_published_vocab_lesson_category_map($wordset_id);
         $published_lesson_category_map = (isset($published_lesson_payload['map']) && is_array($published_lesson_payload['map']))
             ? $published_lesson_payload['map']
@@ -3739,16 +3863,16 @@ function ll_tools_get_wordset_page_category_rows(int $wordset_id, int $preview_l
     }
 
     if (!$include_inactive && empty($published_lesson_category_map)) {
-        if (!$sources_complete) {
-            $complete = false;
+        if (!$sources_complete || $scope !== null) {
+            $complete = $sources_complete;
             return [];
         }
         return ll_tools_wordset_page_store_cached_payload($cache_key, [], $cache_ttl, $request_cache);
     }
 
-    $counts = function_exists('ll_tools_get_vocab_lesson_deepest_counts_for_wordset')
+    $counts = $scope === null
         ? ll_tools_get_vocab_lesson_deepest_counts_for_wordset($wordset_id)
-        : ['all' => [], 'with_images' => [], 'complete' => false];
+        : ll_tools_build_vocab_lesson_deepest_counts($wordset_id, $scope);
     $sources_complete = $sources_complete && !empty($counts['complete']);
 
     $category_ids = array_unique(array_merge(array_keys($counts['all']), array_keys($counts['with_images'])));
@@ -3783,8 +3907,8 @@ function ll_tools_get_wordset_page_category_rows(int $wordset_id, int $preview_l
     }
 
     if (empty($eligible_ids) && !$include_inactive) {
-        if (!$sources_complete) {
-            $complete = false;
+        if (!$sources_complete || $scope !== null) {
+            $complete = $sources_complete;
             return [];
         }
         return ll_tools_wordset_page_store_cached_payload($cache_key, [], $cache_ttl, $request_cache);
@@ -3822,7 +3946,7 @@ function ll_tools_get_wordset_page_category_rows(int $wordset_id, int $preview_l
 
     if ($include_inactive) {
         $staff_terms_complete = true;
-        $staff_terms = ll_tools_wordset_page_get_staff_category_terms($wordset_id, $counts, $staff_terms_complete);
+        $staff_terms = ll_tools_wordset_page_get_staff_category_terms($wordset_id, $counts, $staff_terms_complete, $scope);
         $sources_complete = $sources_complete && $staff_terms_complete;
         $eligible_lookup = array_fill_keys(array_map('intval', $eligible_ids), true);
         $row_lookup_ids = array_fill_keys(array_map(static function (array $row): int {
@@ -3899,8 +4023,8 @@ function ll_tools_get_wordset_page_category_rows(int $wordset_id, int $preview_l
     }
 
     if (empty($rows)) {
-        if (!$sources_complete) {
-            $complete = false;
+        if (!$sources_complete || $scope !== null) {
+            $complete = $sources_complete;
             return [];
         }
         return ll_tools_wordset_page_store_cached_payload($cache_key, [], $cache_ttl, $request_cache);
@@ -3931,6 +4055,9 @@ function ll_tools_get_wordset_page_category_rows(int $wordset_id, int $preview_l
 
     if (!$sources_complete) {
         $complete = false;
+        return $rows;
+    }
+    if ($scope !== null) {
         return $rows;
     }
     return ll_tools_wordset_page_store_cached_payload($cache_key, $rows, $cache_ttl, $request_cache);
@@ -4069,7 +4196,7 @@ function ll_tools_get_image_aspect_ratio_for_size(int $attachment_id, string $si
  * maintenance flows, never while rendering a wordset page.
  */
 function ll_tools_get_wordset_preview_attachment_dedupe_keys(int $attachment_id, string $image_url): array {
-    static $visual_hash_cache = [];
+    $visual_hash_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $keys = [];
     $attachment_id = (int) $attachment_id;
@@ -4187,9 +4314,9 @@ function ll_tools_get_wordset_profile_summary($wordset, string $image_size = 'la
     ];
 }
 
-function ll_tools_wordset_page_render_profile_section(WP_Term $wordset_term, array $profile): string {
+function ll_tools_wordset_page_render_profile_section(WP_Term $wordset_term, array $profile, bool $under_title = false): string {
     $image = isset($profile['image']) && is_array($profile['image']) ? $profile['image'] : [];
-    $image_url = trim((string) ($image['url'] ?? ''));
+    $image_url = $under_title ? '' : trim((string) ($image['url'] ?? ''));
     $image_title = trim((string) ($image['title'] ?? ''));
     $language_code = trim((string) ($profile['language_code'] ?? ''));
     $translation_language = trim((string) ($profile['translation_language'] ?? ''));
@@ -4201,9 +4328,12 @@ function ll_tools_wordset_page_render_profile_section(WP_Term $wordset_term, arr
         return '';
     }
 
+    $about_label = __('About this word set', 'll-tools-text-domain');
+    $collapse_blurb = $under_title && (strpos($profile_blurb, "\n") !== false || ll_tools_wordset_preview_text_length($profile_blurb) > 160);
+    $profile_class = $under_title ? ' ll-wordset-profile--under-title' : ($image_url !== '' ? ' ll-wordset-profile--has-image' : '');
     ob_start();
     ?>
-    <section class="ll-wordset-profile<?php echo $image_url !== '' ? ' ll-wordset-profile--has-image' : ''; ?>" aria-labelledby="ll-wordset-profile-title-<?php echo esc_attr((string) $wordset_term->term_id); ?>">
+    <section class="ll-wordset-profile<?php echo esc_attr($profile_class); ?>"<?php if (!$under_title) : ?> aria-labelledby="ll-wordset-profile-title-<?php echo esc_attr((string) $wordset_term->term_id); ?>"<?php endif; ?>>
         <?php if ($image_url !== '') : ?>
             <figure class="ll-wordset-profile__media">
                 <img
@@ -4216,9 +4346,9 @@ function ll_tools_wordset_page_render_profile_section(WP_Term $wordset_term, arr
             </figure>
         <?php endif; ?>
         <div class="ll-wordset-profile__body">
-            <h2 id="ll-wordset-profile-title-<?php echo esc_attr((string) $wordset_term->term_id); ?>" class="ll-wordset-profile__title">
-                <?php echo esc_html__('About this word set', 'll-tools-text-domain'); ?>
-            </h2>
+            <?php if (!$under_title) : ?>
+                <h2 id="ll-wordset-profile-title-<?php echo esc_attr((string) $wordset_term->term_id); ?>" class="ll-wordset-profile__title"><?php echo esc_html($about_label); ?></h2>
+            <?php endif; ?>
             <?php if ($language_code !== '' || $translation_language !== '') : ?>
                 <dl class="ll-wordset-profile__meta">
                     <?php if ($language_code !== '') : ?>
@@ -4236,9 +4366,16 @@ function ll_tools_wordset_page_render_profile_section(WP_Term $wordset_term, arr
                 </dl>
             <?php endif; ?>
             <?php if ($profile_blurb !== '') : ?>
+                <?php if ($collapse_blurb) : ?>
+                    <details class="ll-wordset-profile__disclosure">
+                        <summary><?php echo esc_html($about_label); ?></summary>
+                <?php endif; ?>
                 <div class="ll-wordset-profile__blurb">
                     <?php echo wpautop(esc_html($profile_blurb)); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                 </div>
+                <?php if ($collapse_blurb) : ?>
+                    </details>
+                <?php endif; ?>
             <?php endif; ?>
         </div>
     </section>
@@ -4248,11 +4385,11 @@ function ll_tools_wordset_page_render_profile_section(WP_Term $wordset_term, arr
 }
 
 function ll_tools_wordset_page_get_public_lesson_preview_word_lookup(array $word_ids, bool $requires_audio, ?bool &$complete = null): array {
-    static $post_status_cache = [];
-    static $published_audio_cache = [];
+    $post_status_cache = &ll_tools_site_request_cache(__FUNCTION__ . ':post_status');
+    $published_audio_cache = &ll_tools_site_request_cache(__FUNCTION__ . ':published_audio');
 
     $complete = true;
-    $word_ids = wp_parse_id_list($word_ids);
+    $word_ids = ll_tools_child_profile_filter_word_ids(wp_parse_id_list($word_ids), null, $complete);
     if (empty($word_ids)) {
         return [];
     }
@@ -4376,7 +4513,7 @@ function ll_tools_wordset_page_word_is_public_for_lesson_preview(int $word_id, b
 function ll_tools_get_wordset_category_preview(int $wordset_id, int $category_id, int $limit = 2, ?bool $requires_images = null, ?bool &$complete = null): array {
     global $wpdb;
 
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $complete = true;
     $sources_complete = true;
@@ -4452,6 +4589,7 @@ function ll_tools_get_wordset_category_preview(int $wordset_id, int $category_id
     $content_fallback_epoch = function_exists('ll_tools_get_quiz_content_fallback_epoch')
         ? ll_tools_get_quiz_content_fallback_epoch()
         : 'qcf-unavailable';
+    $child_signature = ll_tools_child_profile_content_signature();
     $preview_cache_key = ll_tools_wordset_page_build_cache_key('category_preview', [
         'wordset_id' => $wordset_id,
         'category_id' => $category_id,
@@ -4470,7 +4608,7 @@ function ll_tools_get_wordset_category_preview(int $wordset_id, int $category_id
         'use_titles' => $use_titles ? 1 : 0,
         'prompt_card_preview_schema' => 7,
         'preview_dedupe_schema' => 2,
-    ]);
+    ] + ($child_signature !== '' ? ['child_profile' => $child_signature] : []));
     $cached_preview = ll_tools_wordset_page_get_cached_payload($preview_cache_key, $request_cache);
     if ($sources_complete && is_array($cached_preview)) {
         return $cached_preview;
@@ -4958,7 +5096,7 @@ function ll_tools_get_wordset_category_preview(int $wordset_id, int $category_id
 function ll_tools_wordset_page_collect_gender_supported_lookup(int $wordset_id, array $category_configs, array $gender_options, int $min_word_count, ?bool &$complete = null): array {
     global $wpdb;
 
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $complete = true;
     $wordset_id = (int) $wordset_id;
@@ -5212,17 +5350,74 @@ function ll_tools_wordset_page_collect_gender_supported_lookup(int $wordset_id, 
     return ll_tools_wordset_page_store_cached_payload($cache_key, $supported_lookup, $cache_ttl, $request_cache);
 }
 
+/** Cache identity for a full category catalog. A zero user ID selects the guest namespace. */
+function ll_tools_wordset_page_categories_cache_key(
+    int $wordset_id,
+    int $preview_limit,
+    bool $defer_previews,
+    int $cache_user_id,
+    bool $include_inactive
+): string {
+    $translation_enabled = function_exists('ll_tools_is_category_translation_enabled')
+        ? (ll_tools_is_category_translation_enabled([$wordset_id]) ? '1' : '0')
+        : ((bool) get_option('ll_enable_category_translation', 0) ? '1' : '0');
+    $translation_target = function_exists('ll_tools_get_wordset_translation_language')
+        ? sanitize_key((string) ll_tools_get_wordset_translation_language([$wordset_id]))
+        : sanitize_key((string) get_option('ll_translation_language', ''));
+    $category_epoch = function_exists('ll_tools_get_category_cache_epoch')
+        ? max(1, (int) ll_tools_get_category_cache_epoch())
+        : 1;
+    $wordset_epoch = function_exists('ll_tools_get_wordset_cache_epoch')
+        ? max(1, (int) ll_tools_get_wordset_cache_epoch())
+        : 1;
+    $quiz_content_epoch = function_exists('ll_tools_get_quiz_content_cache_epoch')
+        ? ll_tools_get_quiz_content_cache_epoch([$wordset_id])
+        : (string) $category_epoch;
+    $category_cache_args = [
+        'schema' => 12,
+        'wordset_id' => $wordset_id,
+        'preview_limit' => max(1, (int) $preview_limit),
+        'preview_mode' => $defer_previews ? 'deferred' : 'eager',
+        'locale' => sanitize_key((string) get_locale()),
+        'translation_enabled' => $translation_enabled,
+        'translation_target' => $translation_target,
+        'category_epoch' => $category_epoch,
+        'wordset_epoch' => $wordset_epoch,
+        'quiz_content_epoch' => $quiz_content_epoch,
+    ];
+    $category_cache_namespace = 'categories';
+    if ($cache_user_id > 0) {
+        $category_cache_namespace = 'categories_user';
+        $category_cache_args['user_id'] = $cache_user_id;
+        $category_cache_args['include_inactive'] = $include_inactive ? 1 : 0;
+        $child_signature = ll_tools_child_profile_content_signature($cache_user_id);
+        if ($child_signature !== '') {
+            $category_cache_args['child_profile'] = $child_signature;
+        }
+    }
+    return ll_tools_wordset_page_build_cache_key($category_cache_namespace, $category_cache_args);
+}
+
 function ll_tools_get_wordset_page_categories(
     int $wordset_id,
     int $preview_limit = 2,
     array $args = [],
-    ?bool &$complete = null
+    ?bool &$complete = null,
+    ?array &$remaining_ids = null
 ): array {
     global $wpdb;
 
-    static $category_request_cache = [];
+    $category_request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $complete = true;
+    $remaining_ids = [];
+    $category_scope = isset($args['category_ids'])
+        ? array_fill_keys(array_filter(array_map('intval', (array) $args['category_ids']), static fn(int $id): bool => $id > 0), true)
+        : null;
+    if ($category_scope === []) {
+        return [];
+    }
+
     $wpdb->last_error = '';
     $wordset = get_term($wordset_id, 'wordset');
     if (!$wordset || is_wp_error($wordset) || $wpdb->last_error !== '') {
@@ -5241,41 +5436,15 @@ function ll_tools_get_wordset_page_categories(
     );
     $category_cache_key = '';
     $category_cache_ttl = 0;
-    if ($use_guest_cache || $use_user_cache) {
-        $translation_enabled = function_exists('ll_tools_is_category_translation_enabled')
-            ? (ll_tools_is_category_translation_enabled([$wordset_id]) ? '1' : '0')
-            : ((bool) get_option('ll_enable_category_translation', 0) ? '1' : '0');
-        $translation_target = function_exists('ll_tools_get_wordset_translation_language')
-            ? sanitize_key((string) ll_tools_get_wordset_translation_language([$wordset_id]))
-            : sanitize_key((string) get_option('ll_translation_language', ''));
-        $category_epoch = function_exists('ll_tools_get_category_cache_epoch')
-            ? max(1, (int) ll_tools_get_category_cache_epoch())
-            : 1;
-        $wordset_epoch = function_exists('ll_tools_get_wordset_cache_epoch')
-            ? max(1, (int) ll_tools_get_wordset_cache_epoch())
-            : 1;
-        $quiz_content_epoch = function_exists('ll_tools_get_quiz_content_cache_epoch')
-            ? ll_tools_get_quiz_content_cache_epoch([$wordset_id])
-            : (string) $category_epoch;
-        $category_cache_args = [
-            'schema' => 9,
-            'wordset_id' => $wordset_id,
-            'preview_limit' => max(1, (int) $preview_limit),
-            'preview_mode' => $defer_previews ? 'deferred' : 'eager',
-            'locale' => sanitize_key((string) get_locale()),
-            'translation_enabled' => $translation_enabled,
-            'translation_target' => $translation_target,
-            'category_epoch' => $category_epoch,
-            'wordset_epoch' => $wordset_epoch,
-            'quiz_content_epoch' => $quiz_content_epoch,
-        ];
-        $category_cache_namespace = 'categories';
-        if ($use_user_cache) {
-            $category_cache_namespace = 'categories_user';
-            $category_cache_args['user_id'] = $cache_user_id;
-            $category_cache_args['include_inactive'] = $include_inactive ? 1 : 0;
-        }
-        $category_cache_key = ll_tools_wordset_page_build_cache_key($category_cache_namespace, $category_cache_args);
+    // Never publish a learner's subset under a shared catalog cache key.
+    if ($category_scope === null && ($use_guest_cache || $use_user_cache)) {
+        $category_cache_key = ll_tools_wordset_page_categories_cache_key(
+            $wordset_id,
+            $preview_limit,
+            $defer_previews,
+            $use_user_cache ? $cache_user_id : 0,
+            $include_inactive
+        );
         $cached = ll_tools_wordset_page_get_cached_payload($category_cache_key, $category_request_cache);
         if (is_array($cached)) {
             return $cached;
@@ -5287,21 +5456,32 @@ function ll_tools_get_wordset_page_categories(
 
     $sources_complete = true;
     $rows_complete = true;
-    $rows = ll_tools_get_wordset_page_category_rows($wordset_id, $preview_limit, $include_inactive, $rows_complete);
+    if ($category_scope !== null) {
+        $scope_ids = array_keys($category_scope);
+        $scoped_lessons = ll_tools_wordset_page_scoped_lesson_map($wordset_id, $scope_ids);
+        if ($scoped_lessons === null) {
+            $complete = false;
+            return [];
+        }
+        $rows = ll_tools_get_wordset_page_category_rows($wordset_id, $preview_limit, $include_inactive, $rows_complete, $scope_ids, $scoped_lessons);
+    } else {
+        $rows = ll_tools_get_wordset_page_category_rows($wordset_id, $preview_limit, $include_inactive, $rows_complete);
+    }
     $sources_complete = $sources_complete && $rows_complete;
+
     $uncategorized_complete = true;
-    $uncategorized_virtual_category = ll_tools_wordset_page_build_uncategorized_virtual_category($wordset_id, $preview_limit, $uncategorized_complete);
+    $include_uncategorized = $category_scope === null || isset($category_scope[ll_tools_wordset_page_uncategorized_virtual_category_id()]);
+    $uncategorized_virtual_category = $include_uncategorized
+        ? ll_tools_wordset_page_build_uncategorized_virtual_category($wordset_id, $preview_limit, $uncategorized_complete)
+        : null;
     $sources_complete = $sources_complete && $uncategorized_complete;
 
-    $lesson_map_payload = !empty($rows)
-        ? ll_tools_wordset_page_get_published_vocab_lesson_category_map($wordset_id)
-        : ['map' => []];
-    if (!empty($rows)) {
+    $lesson_map = $scoped_lessons ?? [];
+    if ($category_scope === null && !empty($rows)) {
+        $lesson_map_payload = ll_tools_wordset_page_get_published_vocab_lesson_category_map($wordset_id);
         $sources_complete = $sources_complete && !empty($lesson_map_payload['complete']);
+        $lesson_map = $lesson_map_payload['map'] ?? [];
     }
-    $lesson_map = (isset($lesson_map_payload['map']) && is_array($lesson_map_payload['map']))
-        ? $lesson_map_payload['map']
-        : [];
 
     $gender_enabled_complete = true;
     $gender_enabled_for_wordset = function_exists('ll_tools_wordset_has_grammatical_gender')
@@ -5315,7 +5495,7 @@ function ll_tools_get_wordset_page_categories(
     $gender_min_word_count = (int) apply_filters('ll_tools_quiz_min_words', LL_TOOLS_MIN_WORDS_PER_QUIZ);
     $gender_support_inputs = [];
 
-    $items = [];
+    $visible_rows = [];
     foreach ($rows as $row) {
         $wpdb->last_error = '';
         $category = get_term((int) $row['term_id'], 'word-category');
@@ -5339,6 +5519,44 @@ function ll_tools_get_wordset_page_categories(
         if ($lesson_post_id <= 0 && $is_public) {
             continue;
         }
+        $visible_rows[] = ['row' => $row, 'category' => $category, 'lesson_post_id' => $lesson_post_id];
+    }
+    if ($category_scope !== null && !empty($args['batch_size'])) {
+        // Freeze the remaining order before a learner can unhide an earlier card.
+        $remaining_ids = array_map(
+            static fn($entry) => (int) $entry['category']->term_id,
+            array_splice($visible_rows, max(1, (int) $args['batch_size']))
+        );
+    }
+    $route_paths = [$wordset->slug];
+    foreach ($visible_rows as $entry) {
+        if (!empty($entry['lesson_post_id']) && !empty($entry['row']['is_public'])) {
+            $route_paths[] = $wordset->slug . '/' . $entry['category']->slug;
+            $route_paths[] = $wordset->slug . '/' . ll_tools_vocab_lesson_short_category_slug($wordset->slug, $entry['category']->slug);
+        }
+    }
+    ll_tools_content_route_prime_conflict_paths($route_paths);
+    $aspect_complete = true;
+    $aspect_buckets = ll_tools_get_category_aspect_bucket_keys(array_map(
+        static fn($entry) => (int) $entry['category']->term_id,
+        $visible_rows
+    ), [], $aspect_complete);
+    $sources_complete = $sources_complete && $aspect_complete;
+
+    $items = [];
+    foreach ($visible_rows as $entry) {
+        $row = $entry['row'];
+        $category = $entry['category'];
+        $category_visibility_complete = true;
+        $can_view_category = !function_exists('ll_tools_user_can_view_category')
+            || ll_tools_user_can_view_category($category, 0, $category_visibility_complete);
+        $sources_complete = $sources_complete && $category_visibility_complete;
+        if (!$can_view_category) {
+            continue;
+        }
+        $lesson_post_id = $entry['lesson_post_id'];
+        $is_public = !array_key_exists('is_public', $row) || !empty($row['is_public']);
+        $public_note = isset($row['public_note']) ? trim((string) $row['public_note']) : '';
 
         $display_name_complete = true;
         $display_name = function_exists('ll_tools_get_category_display_name')
@@ -5369,9 +5587,10 @@ function ll_tools_get_wordset_page_categories(
         $option_type = (string) ($quiz_config['option_type'] ?? 'image');
         $learning_supported = !array_key_exists('learning_supported', $quiz_config) || !empty($quiz_config['learning_supported']);
         $self_check_supported = !array_key_exists('self_check_supported', $quiz_config) || !empty($quiz_config['self_check_supported']);
-        $aspect_bucket = function_exists('ll_tools_get_category_aspect_bucket_key')
-            ? (string) ll_tools_get_category_aspect_bucket_key((int) $category->term_id)
-            : '';
+        $audio_complete = true;
+        $listening_supported = ll_tools_category_has_playable_audio((int) $category->term_id, [$wordset_id], $audio_complete);
+        $sources_complete = $sources_complete && $audio_complete;
+        $aspect_bucket = (string) ($aspect_buckets[(int) $category->term_id] ?? '');
         if ($aspect_bucket === '') {
             $aspect_bucket = 'no-image';
         }
@@ -5418,6 +5637,8 @@ function ll_tools_get_wordset_page_categories(
             'learning_option_type' => (string) ($quiz_config['learning_option_type'] ?? ''),
             'learning_supported' => $learning_supported,
             'self_check_supported' => $self_check_supported,
+            'listening_supported' => $listening_supported,
+            'question_limit' => (int) ($quiz_config['question_limit'] ?? 0),
             'sign_language_mode' => !empty($quiz_config['sign_language_mode']),
             'gender_supported' => $gender_supported,
             'aspect_bucket' => $aspect_bucket,
@@ -5479,7 +5700,15 @@ function ll_tools_get_wordset_page_categories(
         unset($item);
     }
 
+    if ($category_scope !== null) {
+        // A display filter may reorder or drop cards, but cannot reintroduce
+        // a deferred, inaccessible or duplicate category into this batch.
+        $category_scope = array_intersect_key($category_scope, array_column($items, null, 'id'));
+    }
     $items = apply_filters('ll_tools_wordset_page_categories', $items, $wordset_id);
+    if ($category_scope !== null) {
+        $items = array_values(array_intersect_key(array_column($items, null, 'id'), $category_scope));
+    }
 
     if ($category_cache_key !== '' && $sources_complete) {
         return ll_tools_wordset_page_store_cached_payload($category_cache_key, $items, $category_cache_ttl, $category_request_cache);
@@ -5524,6 +5753,7 @@ function ll_tools_wordset_page_render_content_lesson_card(array $lesson): string
     $action_aria_label = $lesson_title !== ''
         ? sprintf(__('Open %s', 'll-tools-text-domain'), $lesson_title)
         : $action_label;
+    $hide_title = ll_tools_is_middle_child_profile();
 
     ob_start();
     ?>
@@ -5532,11 +5762,17 @@ function ll_tools_wordset_page_render_content_lesson_card(array $lesson): string
         role="listitem"
         data-ll-wordset-card-type="content"
         data-lesson-id="<?php echo esc_attr((string) $lesson_id); ?>">
+        <?php if ($hide_title) : ?>
+            <h2 class="screen-reader-text"><?php echo esc_html($lesson_title); ?></h2>
+        <?php endif; ?>
         <div class="ll-wordset-card__top">
             <span class="ll-wordset-card__content-top-spacer" aria-hidden="true"></span>
-            <a class="ll-wordset-card__heading" href="<?php echo esc_url($lesson_url); ?>" aria-label="<?php echo esc_attr($lesson_title); ?>">
-                <h2 class="ll-wordset-card__title"><?php echo esc_html($lesson_title); ?></h2>
-            </a>
+            <?php if (!$hide_title) : ?>
+                <a class="ll-wordset-card__heading" href="<?php echo esc_url($lesson_url); ?>" aria-label="<?php echo esc_attr($lesson_title); ?>">
+                    <h2 class="ll-wordset-card__title"><?php echo esc_html($lesson_title); ?></h2>
+                    <?php echo ll_tools_wordset_level_badge((int) ($lesson['curriculum_level'] ?? 0)); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                </a>
+            <?php endif; ?>
             <span class="ll-wordset-card__content-badge"><?php echo esc_html__('Main lesson', 'll-tools-text-domain'); ?></span>
         </div>
         <a class="ll-wordset-card__lesson-link" href="<?php echo esc_url($lesson_url); ?>" aria-label="<?php echo esc_attr($lesson_title); ?>">
@@ -5704,7 +5940,7 @@ function ll_tools_wordset_page_authenticated_payload_cache_is_reusable(
 }
 
 function &ll_tools_wordset_page_lazy_cards_payload_request_cache(): array {
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
     return $request_cache;
 }
 
@@ -5831,7 +6067,7 @@ function ll_tools_wordset_page_is_shared_category_search_token(string $token): b
 }
 
 function ll_tools_wordset_page_store_category_search_payload(array $payload, int $ttl = 0, string $preferred_token = ''): string {
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $token = sanitize_key($preferred_token);
     if ($token === '') {
@@ -5847,6 +6083,15 @@ function ll_tools_wordset_page_store_category_search_payload(array $payload, int
 
     $cache_key = ll_tools_wordset_page_category_search_payload_cache_key($token);
     $default_ttl = 30 * MINUTE_IN_SECONDS;
+    if (max(0, (int) ($payload['user_id'] ?? 0)) > 0) {
+        // An open signed-in page must not lose its search scope while its
+        // WordPress nonce is still valid. Explicit/filter TTLs remain opt-ins.
+        $default_ttl = max($default_ttl, (int) apply_filters(
+            'nonce_life',
+            DAY_IN_SECONDS,
+            'll_tools_wordset_page_category_search'
+        ));
+    }
     $dependency_ttl_floor = 0;
     $is_shared_token = (
         ll_tools_wordset_page_is_shared_category_search_token($token)
@@ -5892,7 +6137,7 @@ function ll_tools_wordset_page_store_category_search_payload(array $payload, int
 }
 
 function ll_tools_wordset_page_get_category_search_payload(string $token): ?array {
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $token = sanitize_key($token);
     if ($token === '') {
@@ -6076,7 +6321,7 @@ function ll_tools_wordset_page_payload_access_signature(int $wordset_id, int $us
         return '';
     }
 
-    return md5((string) wp_json_encode([
+    $access = [
         'schema' => 2,
         'wordset_id' => $wordset_id,
         'user_id' => max(0, $user_id),
@@ -6090,7 +6335,12 @@ function ll_tools_wordset_page_payload_access_signature(int $wordset_id, int $us
             ? ll_tools_get_quiz_content_cache_epoch([$wordset_id])
             : 'qce-unavailable',
         'preview_inactive' => ll_tools_wordset_page_current_user_can_preview_inactive_categories($wordset_id),
-    ]));
+    ];
+    $content_signature = ll_tools_child_profile_content_signature($user_id ?: null);
+    if ($content_signature !== '') {
+        $access['child_profile'] = $content_signature;
+    }
+    return md5((string) wp_json_encode($access));
 }
 
 /**
@@ -6107,7 +6357,7 @@ function ll_tools_wordset_page_category_search_payload_access_signature(int $wor
         return '';
     }
 
-    return md5((string) wp_json_encode([
+    $access = [
         'schema' => 1,
         'wordset_id' => $wordset_id,
         'user_id' => max(0, $user_id),
@@ -6118,7 +6368,12 @@ function ll_tools_wordset_page_category_search_payload_access_signature(int $wor
             ? ll_tools_get_category_cache_epoch()
             : 1,
         'preview_inactive' => ll_tools_wordset_page_current_user_can_preview_inactive_categories($wordset_id),
-    ]));
+    ];
+    $content_signature = ll_tools_child_profile_content_signature($user_id ?: null);
+    if ($content_signature !== '') {
+        $access['child_profile'] = $content_signature;
+    }
+    return md5((string) wp_json_encode($access));
 }
 
 function ll_tools_wordset_page_category_search_payload_scope_is_current(
@@ -6205,7 +6460,7 @@ function ll_tools_wordset_page_acquire_lazy_cards_ajax_cache_lock(array $args, i
         max(5, (int) $ttl)
     );
     if (!empty($lease['acquired']) && !empty($lease['option_name'])) {
-        $GLOBALS['ll_tools_wordset_page_lazy_cards_ajax_cache_leases'][$cache_key] = $lease;
+        $GLOBALS['ll_tools_wordset_page_lazy_cards_ajax_cache_leases'][get_current_blog_id()][$cache_key] = $lease;
     }
 
     return !empty($lease['acquired']);
@@ -6213,8 +6468,8 @@ function ll_tools_wordset_page_acquire_lazy_cards_ajax_cache_lock(array $args, i
 
 function ll_tools_wordset_page_release_lazy_cards_ajax_cache_lock(array $args): void {
     $cache_key = ll_tools_wordset_page_lazy_cards_ajax_cache_key($args);
-    $lease = $GLOBALS['ll_tools_wordset_page_lazy_cards_ajax_cache_leases'][$cache_key] ?? null;
-    unset($GLOBALS['ll_tools_wordset_page_lazy_cards_ajax_cache_leases'][$cache_key]);
+    $lease = $GLOBALS['ll_tools_wordset_page_lazy_cards_ajax_cache_leases'][get_current_blog_id()][$cache_key] ?? null;
+    unset($GLOBALS['ll_tools_wordset_page_lazy_cards_ajax_cache_leases'][get_current_blog_id()][$cache_key]);
     if (is_array($lease)) {
         ll_tools_public_ajax_release_client_lease($lease);
     }
@@ -6486,7 +6741,7 @@ function ll_tools_wordset_page_record_category_search_cache_miss(string $token):
 }
 
 function ll_tools_wordset_page_category_search_ajax_cache_get(array $args) {
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $token = isset($args['token']) ? sanitize_key((string) $args['token']) : '';
     if (!ll_tools_wordset_page_category_search_ajax_cache_enabled($token)) {
@@ -6502,7 +6757,7 @@ function ll_tools_wordset_page_category_search_ajax_cache_get(array $args) {
 }
 
 function ll_tools_wordset_page_category_search_ajax_cache_set(array $args, array $payload): void {
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $token = isset($args['token']) ? sanitize_key((string) $args['token']) : '';
     if (!ll_tools_wordset_page_category_search_ajax_cache_enabled($token)) {
@@ -6659,7 +6914,7 @@ function ll_tools_wordset_page_record_lazy_cards_cache_miss(string $token): void
 }
 
 function ll_tools_wordset_page_lazy_cards_ajax_cache_get(array $args) {
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $token = isset($args['token']) ? sanitize_key((string) $args['token']) : '';
     if (!ll_tools_wordset_page_lazy_cards_ajax_cache_enabled($token)) {
@@ -6675,7 +6930,7 @@ function ll_tools_wordset_page_lazy_cards_ajax_cache_get(array $args) {
 }
 
 function ll_tools_wordset_page_lazy_cards_ajax_cache_set(array $args, array $payload): void {
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $token = isset($args['token']) ? sanitize_key((string) $args['token']) : '';
     if (!ll_tools_wordset_page_lazy_cards_ajax_cache_enabled($token)) {
@@ -6882,13 +7137,9 @@ function ll_tools_wordset_page_build_lazy_cards_fallback_payload(int $wordset_id
         } else {
             $enhanced['learning_supported'] = true;
         }
-        if (array_key_exists('self_check_supported', $study_cat)) {
-            $enhanced['self_check_supported'] = !empty($study_cat['self_check_supported']);
-        } elseif (array_key_exists('self_check_supported', $cat)) {
-            $enhanced['self_check_supported'] = !empty($cat['self_check_supported']);
-        } else {
-            $enhanced['self_check_supported'] = true;
-        }
+        $enhanced['listening_supported'] = !empty($cat['listening_supported']);
+        $enhanced['self_check_supported'] = ($cat['self_check_supported'] ?? true)
+            && ($study_cat['self_check_supported'] ?? true);
         $enhanced['gender_supported'] = array_key_exists('gender_supported', $study_cat)
             ? !empty($study_cat['gender_supported'])
             : !empty($cat['gender_supported']);
@@ -6921,6 +7172,12 @@ function ll_tools_wordset_page_build_lazy_cards_fallback_payload(int $wordset_id
     $show_content_lessons = function_exists('ll_tools_wordset_should_show_content_lessons')
         ? ll_tools_wordset_should_show_content_lessons($wordset_id)
         : true;
+    if (ll_tools_is_young_child_profile($payload_user_id)) {
+        $visible_categories = ll_tools_wordset_young_child_lessons($wordset_id, $payload_user_id, $visible_categories, $preparing);
+        $enhanced_categories = $visible_categories;
+        $categories_complete = $categories_complete && !$preparing;
+        $show_content_lessons = false;
+    }
     $content_lessons_complete = true;
     $wordset_content_lessons = $show_content_lessons && function_exists('ll_tools_get_content_lessons_for_wordset')
         ? ll_tools_get_content_lessons_for_wordset(
@@ -6978,6 +7235,7 @@ function ll_tools_wordset_page_build_lazy_cards_fallback_payload(int $wordset_id
             'mastered' => $mastered_words,
             'studied' => $studied_words,
             'new' => $new_words,
+            'last_seen_at' => (string) ($analytics_category_row['last_seen_at'] ?? ''),
         ];
         $category_metrics_lookup[$cid] = [
             'mastered_words' => $mastered_words,
@@ -7025,6 +7283,7 @@ function ll_tools_wordset_page_build_lazy_cards_fallback_payload(int $wordset_id
     return [
         'wordset_id' => $wordset_id,
         'access_signature' => $end_access_signature,
+        'locale' => get_locale(),
         'cards' => array_values($mixed_lesson_cards),
         'render_context' => [
             'category_progress_lookup' => $category_progress_lookup,
@@ -7045,7 +7304,8 @@ function ll_tools_wordset_page_build_lazy_cards_fallback_payload(int $wordset_id
     ];
 }
 
-function ll_tools_wordset_page_hydrate_category_preview(array $category, int $preview_limit = 0): array {
+function ll_tools_wordset_page_hydrate_category_preview(array $category, int $preview_limit = 0, ?bool &$complete = null): array {
+    $complete = true;
     if (empty($category['preview_deferred'])) {
         return $category;
     }
@@ -7069,7 +7329,8 @@ function ll_tools_wordset_page_hydrate_category_preview(array $category, int $pr
         $wordset_id,
         $category_id,
         $limit,
-        $requires_images
+        $requires_images,
+        $complete
     );
 
     $category['preview'] = isset($preview['items']) && is_array($preview['items'])
@@ -7085,12 +7346,23 @@ function ll_tools_wordset_page_hydrate_category_preview(array $category, int $pr
 }
 
 function ll_tools_wordset_page_hydrate_mixed_card_previews(array $cards, int $preview_limit = 0): array {
+    // Only check the current card batch. The full catalog and fallback views
+    // must never read every lesson's recordings just to build their shells.
+    $remaining = max(48, ll_tools_wordset_page_lazy_cards_request_id_cap());
     foreach ($cards as $index => $card) {
         if (!is_array($card) || ($card['type'] ?? '') !== 'category' || !isset($card['data']) || !is_array($card['data'])) {
             continue;
         }
 
-        $cards[$index]['data'] = ll_tools_wordset_page_hydrate_category_preview($card['data'], $preview_limit);
+        $category = ll_tools_wordset_page_hydrate_category_preview($card['data'], $preview_limit);
+        if ($remaining > 0 && !empty($category['id']) && !empty($category['wordset_id'])
+            && empty($category['is_virtual_category']) && ($category['is_public'] ?? true)
+            && ($category['self_check_supported'] ?? true)) {
+            --$remaining;
+            $category['self_check_supported'] = ($category['listening_supported'] ?? true)
+                && ll_tools_vocab_lesson_supports_self_check((int) $category['wordset_id'], (int) $category['id']);
+        }
+        $cards[$index]['data'] = $category;
     }
 
     return $cards;
@@ -7157,7 +7429,29 @@ function ll_tools_wordset_page_render_inactive_category_icon_action_form(array $
     return (string) ob_get_clean();
 }
 
+const LL_TOOLS_WORDSET_PROGRESS_STAR_GOAL = 5;
+
+function ll_tools_wordset_page_render_progress_stars(int $stars, bool $loading): string {
+    $star_goal = LL_TOOLS_WORDSET_PROGRESS_STAR_GOAL;
+    /* translators: %1$d is the number of earned stars, %2$d is the total available. */
+    $star_value = sprintf(__('%1$d of %2$d stars', 'll-tools-text-domain'), $stars, $star_goal);
+    ob_start();
+    ?>
+    <div class="ll-wordset-card__progress ll-wordset-card__progress-stars<?php echo $loading ? ' is-loading' : ''; ?>"
+        data-ll-lesson-progress-stars role="meter" aria-label="<?php esc_attr_e('Progress', 'll-tools-text-domain'); ?>"
+        aria-valuemin="0" aria-valuemax="<?php echo $star_goal; ?>" aria-valuenow="<?php echo $stars; ?>"
+        aria-valuetext="<?php echo esc_attr($star_value); ?>"<?php if ($loading) echo ' aria-busy="true"'; ?>>
+        <?php for ($i = 0; $i < $star_goal; ++$i) : ?>
+            <span class="ll-wordset-card__progress-star<?php echo $i < $stars ? ' is-earned' : ''; ?>" aria-hidden="true"></span>
+        <?php endfor; ?>
+    </div>
+    <?php
+    return (string) ob_get_clean();
+}
+
 function ll_tools_wordset_page_render_category_card(array $cat, array $context = []): string {
+    $quiz_only = ll_tools_is_young_child_profile();
+    $middle_child = ll_tools_is_middle_child_profile();
     $cat_id = isset($cat['id']) ? (int) $cat['id'] : 0;
     if ($cat_id <= 0) {
         return '';
@@ -7171,15 +7465,21 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
         : [];
     $summary_counts_deferred = !empty($context['summary_counts_deferred']);
     $is_study_user = !empty($context['is_study_user']);
+    $manage_hidden = !empty($context['manage_hidden']);
     $gender_enabled = !empty($context['gender_enabled']);
     $mode_ui = (isset($context['mode_ui']) && is_array($context['mode_ui'])) ? $context['mode_ui'] : [];
     $mode_labels = (isset($context['mode_labels']) && is_array($context['mode_labels'])) ? $context['mode_labels'] : [];
     $mode_fallback_icons = (isset($context['mode_fallback_icons']) && is_array($context['mode_fallback_icons'])) ? $context['mode_fallback_icons'] : [];
 
-    $preview_style = '';
-    if (!empty($cat['preview_aspect_ratio'])) {
-        $preview_style = ' style="--ll-wordset-preview-aspect: ' . esc_attr((string) $cat['preview_aspect_ratio']) . ';"';
+    $preview_ratio = (string) ($cat['preview_aspect_ratio'] ?? '');
+    if ($preview_ratio === '' && strpos((string) ($cat['aspect_bucket'] ?? ''), 'ratio:') === 0) {
+        [$width, $height] = ll_tools_aspect_ratio_dimensions_from_key(substr($cat['aspect_bucket'], 6));
+        if ($width && $height) {
+            $preview_ratio = $width . ' / ' . $height;
+        }
     }
+    $preview_style = $preview_ratio !== '' ? ' style="--ll-wordset-preview-aspect: ' . esc_attr($preview_ratio) . ';"' : '';
+    $image_preview = !empty($cat['has_images']) || (!empty($cat['preview_deferred']) && !empty($cat['preview_requires_images']));
 
     $card_word_total = max(0, (int) ($cat['count'] ?? 0));
     $card_progress = $category_progress_lookup[$cat_id] ?? [
@@ -7192,11 +7492,21 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
     $card_mastered_pct = max(0, min(100, (($card_progress['mastered'] ?? 0) * 100) / $card_progress_total));
     $card_studied_pct = max(0, min(100 - $card_mastered_pct, (($card_progress['studied'] ?? 0) * 100) / $card_progress_total));
     $card_new_pct = max(0, 100 - $card_mastered_pct - $card_studied_pct);
-    $card_starred_count = max(0, (int) ($category_starred_lookup[$cat_id] ?? 0));
+    $progress_widths = ['mastered' => $card_mastered_pct, 'studied' => $card_studied_pct, 'new' => $card_new_pct];
+    $progress_labels = [
+        'mastered' => number_format_i18n((int) ($card_progress['mastered'] ?? 0)) . ' ' . __('Learned', 'll-tools-text-domain'),
+        'studied' => number_format_i18n((int) ($card_progress['studied'] ?? 0)) . ' ' . __('In progress', 'll-tools-text-domain'),
+        'new' => number_format_i18n((int) ($card_progress['new'] ?? $card_word_total)) . ' ' . __('New', 'll-tools-text-domain'),
+    ];
+    $progress_description = implode(', ', $progress_labels);
+    $card_starred_count = ll_tools_child_profile_allows_stars() ? max(0, (int) ($category_starred_lookup[$cat_id] ?? 0)) : 0;
 
     $cat_name = isset($cat['name']) ? (string) $cat['name'] : '';
-    $cat_url = isset($cat['url']) ? (string) $cat['url'] : '';
+    $cat_url = $quiz_only ? '' : (string) ($cat['url'] ?? '');
     $is_virtual_category = !empty($cat['is_virtual_category']);
+    if ($manage_hidden && $cat_url !== '' && !$is_virtual_category) {
+        $cat_url = add_query_arg('ll_from_hidden_categories', '1', $cat_url);
+    }
     $virtual_category_type = (string) ($cat['virtual_category_type'] ?? '');
     $is_public = !array_key_exists('is_public', $cat) || !empty($cat['is_public']);
     $card_reference_url = function_exists('ll_tools_sanitize_category_card_reference_url')
@@ -7231,7 +7541,7 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
         && !empty($cat['can_manage_inactive'])
         && !empty($cat['inactive_action_nonce'])
         && !empty($cat['inactive_action_url']);
-    $can_preview_inactive = $can_manage_inactive_actions && !empty($cat['can_preview']);
+    $can_preview_inactive = !$manage_hidden && $can_manage_inactive_actions && !empty($cat['can_preview']);
     $inactive_direct_link_allowed = !$deletion_active && !$is_public && $cat_url !== '' && !empty($cat['inactive_link_allowed']);
     $inactive_preview_url = ($can_preview_inactive && isset($cat['inactive_preview_url']))
         ? trim((string) $cat['inactive_preview_url'])
@@ -7249,40 +7559,53 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
 
     ob_start();
     ?>
-    <article class="ll-wordset-card<?php echo $is_public ? '' : ' ll-wordset-card--inactive'; ?><?php echo $can_preview_inactive ? ' ll-wordset-card--inactive-previewable' : ''; ?><?php echo $deletion_active ? ' ll-wordset-card--deleting' : ''; ?><?php echo $is_virtual_category ? ' ll-wordset-card--virtual' : ''; ?>" role="listitem" data-cat-id="<?php echo esc_attr($cat_id); ?>" data-word-count="<?php echo esc_attr((int) ($cat['count'] ?? 0)); ?>" data-ll-wordset-public="<?php echo $is_public ? '1' : '0'; ?>"<?php echo $can_preview_inactive ? ' data-ll-wordset-inactive-preview-card="true"' : ''; ?><?php echo $deletion_active ? ' data-ll-wordset-deletion-status="' . esc_attr($deletion_status) . '"' : ''; ?><?php echo $is_virtual_category ? ' data-ll-wordset-virtual-category="' . esc_attr($virtual_category_type) . '"' : ''; ?>>
+    <article class="ll-wordset-card<?php echo $is_public ? '' : ' ll-wordset-card--inactive'; ?><?php echo $can_preview_inactive ? ' ll-wordset-card--inactive-previewable' : ''; ?><?php echo $deletion_active ? ' ll-wordset-card--deleting' : ''; ?><?php echo $is_virtual_category ? ' ll-wordset-card--virtual' : ''; ?><?php echo $manage_hidden ? ' ll-wordset-card--hidden-management' : ''; ?>" role="listitem" data-cat-id="<?php echo esc_attr($cat_id); ?>"
+        data-word-count="<?php echo esc_attr((int) ($cat['count'] ?? 0)); ?>"
+        data-ll-wordset-public="<?php echo $is_public ? '1' : '0'; ?>"
+        <?php if ($can_preview_inactive) : ?>data-ll-wordset-inactive-preview-card="true"<?php endif; ?>
+        <?php if ($deletion_active) : ?>data-ll-wordset-deletion-status="<?php echo esc_attr($deletion_status); ?>"<?php endif; ?>
+        <?php if ($is_virtual_category) : ?>data-ll-wordset-virtual-category="<?php echo esc_attr($virtual_category_type); ?>"<?php endif; ?>
+        <?php if ($manage_hidden) : ?>data-ll-hidden-row data-cat-name="<?php echo esc_attr($cat_name); ?>" data-hidden="1"<?php endif; ?>>
+        <?php if ($quiz_only || $middle_child) : ?>
+            <h2 class="screen-reader-text"><?php echo esc_html($cat_name); ?></h2>
+        <?php endif; ?>
+        <?php if (!$quiz_only) : ?>
         <div class="ll-wordset-card__top">
-            <?php if ($is_public) : ?>
+            <?php if (!$manage_hidden && $is_public) : ?>
                 <label class="ll-wordset-card__select" aria-label="<?php echo esc_attr(sprintf(__('Select %s', 'll-tools-text-domain'), $cat_name)); ?>">
                     <input type="checkbox" value="<?php echo esc_attr($cat_id); ?>" data-ll-wordset-select />
                     <span class="ll-wordset-card__select-box" aria-hidden="true"></span>
                 </label>
-            <?php else : ?>
+            <?php elseif (!$manage_hidden) : ?>
                 <span class="ll-wordset-card__select ll-wordset-card__select--inactive" aria-hidden="true">
                     <span class="ll-wordset-card__select-box"></span>
                 </span>
             <?php endif; ?>
-            <?php if ($is_public && $cat_url !== '') : ?>
-                <a class="ll-wordset-card__heading" href="<?php echo esc_url($cat_url); ?>" aria-label="<?php echo esc_attr($cat_name); ?>">
-                    <h2 class="ll-wordset-card__title"><?php echo esc_html($cat_name); ?></h2>
-                </a>
-            <?php elseif ($can_link_inactive) : ?>
-                <a class="ll-wordset-card__heading ll-wordset-card__heading--inactive-link<?php echo $inactive_link_uses_preview ? ' ll-wordset-card__heading--inactive-preview' : ''; ?>" href="<?php echo esc_url($inactive_link_url); ?>" aria-label="<?php echo esc_attr($cat_name); ?>"<?php echo $inactive_link_uses_preview ? ' data-ll-wordset-inactive-preview-trigger' : ''; ?>>
-                    <h2 class="ll-wordset-card__title"><?php echo esc_html($cat_name); ?></h2>
-                </a>
-            <?php elseif ($can_preview_inactive) : ?>
-                <div class="ll-wordset-card__heading ll-wordset-card__heading--inactive-preview" aria-label="<?php echo esc_attr($cat_name); ?>" role="button" tabindex="0" data-ll-wordset-inactive-preview-trigger>
-                    <h2 class="ll-wordset-card__title"><?php echo esc_html($cat_name); ?></h2>
-                </div>
-            <?php else : ?>
-                <div class="ll-wordset-card__heading" aria-label="<?php echo esc_attr($cat_name); ?>">
-                    <h2 class="ll-wordset-card__title"><?php echo esc_html($cat_name); ?></h2>
-                </div>
+            <?php if (!$middle_child) : ?>
+                <?php if ($is_public && $cat_url !== '') : ?>
+                    <a class="ll-wordset-card__heading" href="<?php echo esc_url($cat_url); ?>" aria-label="<?php echo esc_attr($cat_name); ?>">
+                        <h2 class="ll-wordset-card__title"><?php echo esc_html($cat_name); ?></h2>
+                        <?php echo ll_tools_wordset_level_badge((int) ($cat['curriculum_level'] ?? 0)); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                    </a>
+                <?php elseif ($can_link_inactive) : ?>
+                    <a class="ll-wordset-card__heading ll-wordset-card__heading--inactive-link<?php echo $inactive_link_uses_preview ? ' ll-wordset-card__heading--inactive-preview' : ''; ?>" href="<?php echo esc_url($inactive_link_url); ?>" aria-label="<?php echo esc_attr($cat_name); ?>"<?php echo $inactive_link_uses_preview ? ' data-ll-wordset-inactive-preview-trigger' : ''; ?>>
+                        <h2 class="ll-wordset-card__title"><?php echo esc_html($cat_name); ?></h2>
+                    </a>
+                <?php elseif ($can_preview_inactive) : ?>
+                    <div class="ll-wordset-card__heading ll-wordset-card__heading--inactive-preview" aria-label="<?php echo esc_attr($cat_name); ?>" role="button" tabindex="0" data-ll-wordset-inactive-preview-trigger>
+                        <h2 class="ll-wordset-card__title"><?php echo esc_html($cat_name); ?></h2>
+                    </div>
+                <?php else : ?>
+                    <div class="ll-wordset-card__heading" aria-label="<?php echo esc_attr($cat_name); ?>">
+                        <h2 class="ll-wordset-card__title"><?php echo esc_html($cat_name); ?></h2>
+                    </div>
+                <?php endif; ?>
             <?php endif; ?>
-            <?php if ($is_public && $is_study_user) : ?>
+            <?php if (!$quiz_only && !$manage_hidden && $is_public && $is_study_user) : ?>
                 <button type="button" class="ll-wordset-card__hide" data-ll-wordset-hide data-cat-id="<?php echo esc_attr($cat_id); ?>" aria-label="<?php echo esc_attr(sprintf(__('Hide %s', 'll-tools-text-domain'), $cat_name)); ?>">
                     <?php echo ll_tools_wordset_page_render_hide_icon('ll-wordset-hide-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                 </button>
-            <?php elseif ($can_manage_inactive_actions) : ?>
+            <?php elseif (!$manage_hidden && $can_manage_inactive_actions) : ?>
                 <div class="ll-wordset-card__inactive-actions" role="group" aria-label="<?php echo esc_attr(sprintf(__('Category management for %s', 'll-tools-text-domain'), $cat_name)); ?>">
                     <?php
                     echo ll_tools_wordset_page_render_inactive_category_icon_action_form(
@@ -7307,12 +7630,15 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
                     ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
                     ?>
                 </div>
-            <?php else : ?>
+            <?php elseif (!$manage_hidden) : ?>
                 <span class="ll-wordset-card__hide-spacer" aria-hidden="true"></span>
             <?php endif; ?>
         </div>
+        <?php endif; ?>
         <?php if ($is_public && $cat_url !== '') : ?>
             <a class="ll-wordset-card__lesson-link" href="<?php echo esc_url($cat_url); ?>" aria-label="<?php echo esc_attr($cat_name); ?>">
+        <?php elseif ($quiz_only) : ?>
+            <div class="ll-wordset-card__lesson-link">
         <?php elseif ($can_link_inactive) : ?>
             <a class="ll-wordset-card__lesson-link ll-wordset-card__lesson-link--inactive ll-wordset-card__lesson-link--inactive-link<?php echo $inactive_link_uses_preview ? ' ll-wordset-card__lesson-link--inactive-preview' : ''; ?>" href="<?php echo esc_url($inactive_link_url); ?>" aria-label="<?php echo esc_attr($cat_name); ?>"<?php echo $inactive_link_uses_preview ? ' data-ll-wordset-inactive-preview-trigger' : ''; ?>>
         <?php elseif ($can_preview_inactive) : ?>
@@ -7320,7 +7646,7 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
         <?php else : ?>
             <div class="ll-wordset-card__lesson-link ll-wordset-card__lesson-link--inactive" aria-label="<?php echo esc_attr($cat_name); ?>">
         <?php endif; ?>
-                <div class="ll-wordset-card__preview <?php echo !empty($cat['has_images']) ? 'has-images' : 'has-text'; ?>"<?php echo $preview_style; ?>>
+                <div class="ll-wordset-card__preview <?php echo $image_preview ? 'has-images' : 'has-text'; ?>"<?php echo $preview_style; ?>>
                     <?php if ($is_public && $card_starred_count > 0) : ?>
                         <span
                             class="ll-wordset-card__starred-pill ll-wordset-progress-pill ll-wordset-progress-pill--starred"
@@ -7338,18 +7664,22 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
                         <?php foreach (array_slice($preview_items, 0, $current_preview_limit) as $preview) : ?>
                             <?php if (($preview['type'] ?? '') === 'image') : ?>
                                 <?php
-                                $preview_ratio_style = '';
-                                if (!empty($preview['ratio'])) {
-                                    $ratio_value = esc_attr((string) $preview['ratio']);
-                                    $preview_ratio_style = ' style="aspect-ratio: ' . $ratio_value . ' !important;"';
-                                }
                                 $preview_width = !empty($preview['width']) ? (int) $preview['width'] : 0;
                                 $preview_height = !empty($preview['height']) ? (int) $preview['height'] : 0;
+                                $ratio_value = (string) ($preview['ratio'] ?? '');
+                                if ($ratio_value === '' && $preview_width > 0 && $preview_height > 0) {
+                                    $ratio_value = $preview_width . ' / ' . $preview_height;
+                                }
+                                $preview_ratio_style = $ratio_value !== '' ? ' style="aspect-ratio: ' . esc_attr($ratio_value) . ' !important;"' : '';
                                 $preview_width_attr = $preview_width > 0 ? ' width="' . esc_attr($preview_width) . '"' : '';
                                 $preview_height_attr = $preview_height > 0 ? ' height="' . esc_attr($preview_height) . '"' : '';
                                 ?>
                                 <span class="ll-wordset-preview-item ll-wordset-preview-item--image"<?php echo $preview_ratio_style; ?>>
                                     <img src="<?php echo esc_url((string) ($preview['url'] ?? '')); ?>" alt="<?php echo esc_attr((string) ($preview['alt'] ?? '')); ?>"<?php echo $preview_width_attr . $preview_height_attr; ?> loading="lazy" decoding="async" fetchpriority="low" />
+                                </span>
+                            <?php elseif ($quiz_only) : ?>
+                                <span class="ll-wordset-preview-item ll-wordset-preview-item--audio" aria-hidden="true">
+                                    <?php echo ll_tools_wordset_page_render_mode_icon('listening', $mode_ui, '🎧'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                                 </span>
                             <?php else : ?>
                                 <span class="ll-wordset-preview-item ll-wordset-preview-item--text">
@@ -7371,7 +7701,7 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
         <?php else : ?>
             </div>
         <?php endif; ?>
-        <?php if ($is_public && !$is_virtual_category && $card_reference_url !== '') : ?>
+        <?php if (!$quiz_only && $is_public && !$is_virtual_category && $card_reference_url !== '') : ?>
             <a class="ll-wordset-card__reference-link" href="<?php echo esc_url($card_reference_url); ?>">
                 <span class="ll-wordset-card__reference-label"><?php echo esc_html($card_reference_label); ?></span>
                 <span class="ll-wordset-card__reference-icon" aria-hidden="true"></span>
@@ -7385,23 +7715,48 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
             <?php if ($can_preview_inactive) : ?>
                 <?php echo ll_tools_wordset_page_render_inactive_category_hidden_action_form($cat, 'preview'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
             <?php endif; ?>
-        <?php else : ?>
-            <div class="ll-wordset-card__progress" aria-hidden="true">
-                <span class="ll-wordset-card__progress-track<?php echo $summary_counts_deferred ? ' is-loading' : ''; ?>">
-                    <span class="ll-wordset-card__progress-segment ll-wordset-card__progress-segment--mastered" style="width: <?php echo esc_attr(number_format((float) $card_mastered_pct, 2, '.', '')); ?>%;">
-                        <?php echo ll_tools_wordset_page_render_progress_icon('mastered', 'll-wordset-progress-pill__icon ll-wordset-card__progress-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+        <?php elseif (!$manage_hidden) : ?>
+            <?php if ($quiz_only || $middle_child) :
+                $learned = max(0, (int) ($card_progress['mastered'] ?? 0));
+                $working = max(0, (int) ($card_progress['studied'] ?? 0));
+                $total = max($card_progress_total, $learned + $working + max(0, (int) ($card_progress['new'] ?? 0)));
+                $has_studied = $learned || $working || !empty($card_progress['last_seen_at']);
+                $stars = $has_studied ? max(1, intdiv(LL_TOOLS_WORDSET_PROGRESS_STAR_GOAL * $learned, $total)) : 0;
+                echo ll_tools_wordset_page_render_progress_stars($stars, $summary_counts_deferred); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+                ?>
+            <?php else : ?>
+            <details class="ll-wordset-card__progress"<?php echo $summary_counts_deferred ? ' inert' : ''; ?>>
+                <summary class="ll-wordset-card__progress-toggle" title="<?php echo esc_attr($progress_description); ?>" aria-label="<?php echo esc_attr($progress_description); ?>">
+                    <span class="ll-wordset-card__progress-track<?php echo $summary_counts_deferred ? ' is-loading' : ''; ?>" aria-hidden="true">
+                        <?php foreach ($progress_widths as $status => $width) : ?>
+                            <span class="ll-wordset-card__progress-segment ll-wordset-card__progress-segment--<?php echo esc_attr($status); ?>" style="width: <?php echo esc_attr(number_format($width, 2, '.', '')); ?>%;">
+                                <?php echo ll_tools_wordset_page_render_progress_icon($status, 'll-wordset-progress-pill__icon ll-wordset-card__progress-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                            </span>
+                        <?php endforeach; ?>
                     </span>
-                    <span class="ll-wordset-card__progress-segment ll-wordset-card__progress-segment--studied" style="width: <?php echo esc_attr(number_format((float) $card_studied_pct, 2, '.', '')); ?>%;">
-                        <?php echo ll_tools_wordset_page_render_progress_icon('studied', 'll-wordset-progress-pill__icon ll-wordset-card__progress-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                    </span>
-                    <span class="ll-wordset-card__progress-segment ll-wordset-card__progress-segment--new" style="width: <?php echo esc_attr(number_format((float) $card_new_pct, 2, '.', '')); ?>%;">
-                        <?php echo ll_tools_wordset_page_render_progress_icon('new', 'll-wordset-progress-pill__icon ll-wordset-card__progress-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                    </span>
-                </span>
-            </div>
-            <div class="ll-wordset-card__quiz-actions" role="group" aria-label="<?php echo esc_attr(sprintf(__('Quiz modes for %s', 'll-tools-text-domain'), $cat_name)); ?>">
+                </summary>
+                <div class="ll-wordset-card__progress-legend">
+                    <?php foreach ($progress_labels as $status => $label) : ?>
+                        <span class="ll-wordset-card__progress-key">
+                            <i aria-hidden="true" class="ll-wordset-progress-pill--<?php echo esc_attr($status); ?>"></i>
+                            <span><?php echo esc_html($label); ?></span>
+                        </span>
+                    <?php endforeach; ?>
+                </div>
+            </details>
+            <?php endif; ?>
+            <div class="ll-wordset-card__quiz-actions" role="group" aria-label="<?php echo esc_attr(sprintf(__('Quiz modes for %s', 'll-tools-text-domain'), $cat_name)); ?>"
+                data-ll-self-check-supported="<?php echo ($cat['self_check_supported'] ?? true) ? '1' : '0'; ?>">
                 <?php
                 $card_modes = ll_tools_get_study_launch_mode_order($gender_enabled && !empty($cat['gender_supported']));
+                $card_modes = array_values(array_filter($card_modes, static function (string $mode) use ($cat, $quiz_only): bool {
+                    if ($quiz_only && $mode === 'learning') {
+                        return !empty($cat['learning_supported']) && ll_tools_young_child_picture_quiz_config($cat, $mode);
+                    }
+                    if ($quiz_only && $mode === 'practice') { return ll_tools_young_child_picture_quiz_config($cat, $mode); }
+                    if ($mode === 'self-check') { return (bool) ($cat['self_check_supported'] ?? true); }
+                    return $mode !== 'listening' || !empty($cat['listening_supported']);
+                }));
                 foreach ($card_modes as $mode) :
                 ?>
                     <button type="button" class="ll-wordset-card__quiz-btn" data-ll-wordset-category-mode data-mode="<?php echo esc_attr($mode); ?>" data-cat-id="<?php echo esc_attr($cat_id); ?>" aria-label="<?php echo esc_attr(sprintf(__('%1$s: %2$s', 'll-tools-text-domain'), $mode_labels[$mode] ?? ucfirst($mode), $cat_name)); ?>">
@@ -7410,11 +7765,127 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>
+        <?php if ($manage_hidden) : ?>
+            <div class="ll-wordset-hidden-controls">
+                <div class="ll-wordset-hidden-controls__details">
+                    <span class="ll-wordset-hidden-controls__status" data-ll-wordset-hidden-status role="status"><?php echo esc_html__('Hidden', 'll-tools-text-domain'); ?></span>
+                    <span class="ll-wordset-hidden-controls__count"><?php echo esc_html(sprintf(_n('%d word', '%d words', $card_word_total, 'll-tools-text-domain'), $card_word_total)); ?></span>
+                </div>
+                <button type="button" class="ll-wordset-hidden-item__btn" data-ll-wordset-hidden-toggle data-cat-id="<?php echo esc_attr($cat_id); ?>" aria-label="<?php echo esc_attr(sprintf(__('Unhide %s', 'll-tools-text-domain'), $cat_name)); ?>">
+                    <span data-ll-wordset-hidden-toggle-icon="hidden" aria-hidden="true"><?php echo ll_tools_wordset_page_render_unhide_icon(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
+                    <span data-ll-wordset-hidden-toggle-icon="visible" aria-hidden="true" hidden><?php echo ll_tools_wordset_page_render_hide_icon(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
+                    <span data-ll-wordset-hidden-toggle-label><?php echo esc_html__('Unhide', 'll-tools-text-domain'); ?></span>
+                </button>
+            </div>
+        <?php endif; ?>
     </article>
     <?php
 
     return (string) ob_get_clean();
 }
+
+function ll_tools_wordset_page_render_hidden_category_card(array $category, WP_Term $wordset, int $preview_limit): string {
+    // The main hub's inactive preview action can create a lesson. Here, only
+    // link to a lesson that the viewer can already open.
+    if (empty($category['is_public']) && empty($category['url']) && !empty($category['slug'])
+        && !in_array(($category['deletion_status'] ?? ''), ['running', 'failed'], true)) {
+        $lesson_id = ll_tools_find_vocab_lesson_post_id($wordset->slug, $category['slug']);
+        if ($lesson_id > 0
+            && ll_tools_user_can_view_category((int) get_post_meta($lesson_id, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, true))
+            && (!ll_tools_vocab_lesson_is_preview_only($lesson_id) || ll_tools_current_user_can_view_vocab_lesson_preview($lesson_id))) {
+            $category['url'] = get_permalink($lesson_id);
+            $category['inactive_link_allowed'] = true;
+        }
+    }
+
+    $category = ll_tools_wordset_page_hydrate_category_preview($category, $preview_limit, $complete);
+    return $complete ? ll_tools_wordset_page_render_category_card($category, ['manage_hidden' => true]) : '';
+}
+
+const LL_TOOLS_HIDDEN_CARD_BATCH_MAX = 12;
+
+function ll_tools_wordset_page_hidden_batch_size(): int {
+    return min(LL_TOOLS_HIDDEN_CARD_BATCH_MAX, ll_tools_wordset_page_get_lazy_card_batch_size(), ll_tools_wordset_page_lazy_cards_request_id_cap());
+}
+
+function ll_tools_wordset_page_render_hidden_batch(array $categories, WP_Term $wordset, int $preview_limit): ?string {
+    $html = '';
+    foreach ($categories as $category) {
+        $card = ll_tools_wordset_page_render_hidden_category_card($category, $wordset, $preview_limit);
+        if ($card === '') {
+            return null;
+        }
+        $html .= $card;
+    }
+    return $html;
+}
+
+/** @return array{html:string,consumed:int}|WP_Error */
+function ll_tools_wordset_page_read_hidden_batch(int $wordset_id, array $ids, int $preview_limit) {
+    $error = new WP_Error('hidden_cards_unavailable', __('Could not load more cards right now.', 'll-tools-text-domain'), 503);
+    if (!ll_tools_user_study_can_access() || !is_user_logged_in() || $wordset_id < 1 || !$ids || count($ids) > LL_TOOLS_HIDDEN_CARD_BATCH_MAX) {
+        return new WP_Error('invalid_hidden_cards', __('Invalid request.', 'll-tools-text-domain'), 400);
+    }
+    $can_view = ll_tools_user_can_view_wordset($wordset_id, get_current_user_id(), $complete);
+    if (!$complete) {
+        return $error;
+    }
+    if (!$can_view) {
+        return new WP_Error('hidden_cards_forbidden', __('Invalid request.', 'll-tools-text-domain'), 403);
+    }
+
+    $wordset = get_term($wordset_id, 'wordset');
+    $goals = ll_tools_read_user_study_goals(get_current_user_id());
+    if (!$wordset instanceof WP_Term || is_wp_error($goals)) {
+        return $error;
+    }
+
+    // A lower limit or a change in visibility since page load must neither
+    // skip the next card nor authorize stale HTML from the first request.
+    $ids = array_slice($ids, 0, ll_tools_wordset_page_hidden_batch_size());
+    $requested = array_intersect($ids, (array) $goals['ignored_category_ids']);
+    $preview_limit = min(max(1, $preview_limit), ll_tools_wordset_page_lazy_cards_preview_limit_cap());
+    $categories = ll_tools_get_wordset_page_categories($wordset_id, $preview_limit, [
+        'category_ids' => $requested,
+        'defer_previews' => true,
+    ], $complete);
+    if (!$complete) {
+        return $error;
+    }
+    $by_id = array_column($categories, null, 'id');
+    $ordered = [];
+    foreach ($requested as $id) {
+        if (isset($by_id[$id])) {
+            $ordered[] = $by_id[$id];
+        }
+    }
+    $html = ll_tools_wordset_page_render_hidden_batch($ordered, $wordset, $preview_limit);
+    return $html === null ? $error : ['html' => $html, 'consumed' => count($ids)];
+}
+
+function ll_tools_wordset_page_handle_hidden_cards_ajax(): void {
+    check_ajax_referer('ll_user_study', 'nonce');
+    $ids = $_POST['category_ids'] ?? [];
+    if (!is_array($ids) || count($ids) > LL_TOOLS_HIDDEN_CARD_BATCH_MAX
+        || !is_scalar($_POST['wordset_id'] ?? null) || !is_scalar($_POST['preview_limit'] ?? 2)) {
+        wp_send_json_error([], 400);
+    }
+    foreach ($ids as $id) {
+        if (!is_scalar($id) || !preg_match('/^[1-9][0-9]{0,18}$/D', (string) $id)) {
+            wp_send_json_error([], 400);
+        }
+    }
+    $result = ll_tools_wordset_page_read_hidden_batch(
+        (int) ($_POST['wordset_id'] ?? 0),
+        array_values(array_unique(array_map('intval', $ids))),
+        (int) ($_POST['preview_limit'] ?? 2)
+    );
+    if (is_wp_error($result)) {
+        wp_send_json_error(['message' => $result->get_error_message()], $result->get_error_data());
+    }
+    wp_send_json_success($result);
+}
+add_action('wp_ajax_ll_tools_wordset_page_hidden_cards', 'll_tools_wordset_page_handle_hidden_cards_ajax');
 
 function ll_tools_wordset_page_render_add_category_card(string $url): string {
     $url = trim($url);
@@ -7442,10 +7913,13 @@ function ll_tools_wordset_page_render_add_category_card(string $url): string {
 
 function ll_tools_wordset_page_render_mixed_card(array $card, array $context = []): string {
     if (($card['type'] ?? '') === 'content') {
-        return ll_tools_wordset_page_render_content_lesson_card((array) ($card['data'] ?? []));
+        $lesson = (array) ($card['data'] ?? []);
+        $lesson['curriculum_level'] = $context['curriculum_content_levels'][(int) ($lesson['id'] ?? 0)] ?? 0;
+        return ll_tools_wordset_page_render_content_lesson_card($lesson);
     }
 
     $category = (isset($card['data']) && is_array($card['data'])) ? $card['data'] : [];
+    $category['curriculum_level'] = $context['curriculum_category_levels'][(int) ($category['id'] ?? 0)] ?? 0;
     return ll_tools_wordset_page_render_category_card($category, $context);
 }
 
@@ -7550,6 +8024,7 @@ function ll_tools_wordset_page_compact_runtime_category_payload(array $category,
     foreach ([
         'sign_language_mode',
         'gender_supported',
+        'listening_supported',
         'can_manage_inactive',
         'can_hide',
         'can_preview',
@@ -7920,6 +8395,9 @@ function ll_tools_wordset_page_category_search_text_match_rank(string $value, st
     $query = ll_tools_wordset_page_prepare_category_search_query($query);
     if ($value === '' || $query === '') {
         return 0;
+    }
+    if ($value === $query) {
+        return 400;
     }
 
     $tokens = preg_split('/[^\p{L}\p{N}]+/u', $value);
@@ -8448,7 +8926,7 @@ function ll_tools_wordset_page_get_uncategorized_word_search_matches(int $wordse
 function ll_tools_wordset_page_get_category_depth_cached(int $category_id, ?bool &$complete = null): int {
     global $wpdb;
 
-    static $depth_cache = [];
+    $depth_cache = &ll_tools_site_request_cache(__FUNCTION__);
     $complete = true;
 
     $category_id = (int) $category_id;
@@ -8545,238 +9023,6 @@ function ll_tools_get_wordset_page_category_search_index(int $wordset_id, array 
     return $search_index;
 }
 
-function ll_tools_get_wordset_page_view(): string {
-    $raw = ll_tools_get_requested_wordset_page_view_raw();
-    $view = sanitize_key($raw);
-    if (!in_array($view, ll_tools_get_wordset_page_allowed_views(), true)) {
-        return '';
-    }
-    return $view;
-}
-
-function ll_tools_get_wordset_page_allowed_views(): array {
-    return ['progress', 'hidden-categories', 'settings', 'games', 'classes'];
-}
-
-function ll_tools_wordset_page_rewrite_rule_matches_target(string $target, array $expected_query_args): bool {
-    $query_start = strpos($target, '?');
-    if ($query_start === false) {
-        return false;
-    }
-
-    $query = substr($target, $query_start + 1);
-    if (!is_string($query) || $query === '') {
-        return false;
-    }
-
-    $parsed = [];
-    wp_parse_str($query, $parsed);
-    if (empty($parsed) || !is_array($parsed)) {
-        return false;
-    }
-
-    $expected_slug = sanitize_title((string) ($expected_query_args['ll_wordset_page'] ?? ''));
-    if ($expected_slug === '') {
-        return false;
-    }
-
-    $actual_slug = sanitize_title((string) ($parsed['ll_wordset_page'] ?? ''));
-    if ($actual_slug !== $expected_slug) {
-        return false;
-    }
-
-    $expected_view = sanitize_key((string) ($expected_query_args['ll_wordset_view'] ?? ''));
-    $actual_view = sanitize_key((string) ($parsed['ll_wordset_view'] ?? ''));
-
-    return $actual_view === $expected_view;
-}
-
-function ll_tools_wordset_page_has_rewrite_routes(string $slug): bool {
-    $slug = sanitize_title($slug);
-    if ($slug === '') {
-        return false;
-    }
-
-    static $cache = [];
-    if (array_key_exists($slug, $cache)) {
-        return (bool) $cache[$slug];
-    }
-
-    $rules = get_option('rewrite_rules');
-    if (!is_array($rules) || empty($rules)) {
-        $cache[$slug] = false;
-        return false;
-    }
-
-    $quoted = preg_quote($slug, '/');
-    $required_patterns = [
-        '^' . $quoted . '/?$' => [
-            'll_wordset_page' => $slug,
-        ],
-        '^' . $quoted . '/progress/?$' => [
-            'll_wordset_page' => $slug,
-            'll_wordset_view' => 'progress',
-        ],
-        '^' . $quoted . '/hidden-categories/?$' => [
-            'll_wordset_page' => $slug,
-            'll_wordset_view' => 'hidden-categories',
-        ],
-        '^' . $quoted . '/settings/?$' => [
-            'll_wordset_page' => $slug,
-            'll_wordset_view' => 'settings',
-        ],
-        '^' . $quoted . '/games/?$' => [
-            'll_wordset_page' => $slug,
-            'll_wordset_view' => 'games',
-        ],
-        '^' . $quoted . '/classes/?$' => [
-            'll_wordset_page' => $slug,
-            'll_wordset_view' => 'classes',
-        ],
-    ];
-
-    foreach ($required_patterns as $pattern => $expected_query_args) {
-        if (!array_key_exists($pattern, $rules)) {
-            $cache[$slug] = false;
-            return false;
-        }
-
-        $target = $rules[$pattern];
-        if (!is_string($target) || !ll_tools_wordset_page_rewrite_rule_matches_target($target, $expected_query_args)) {
-            $cache[$slug] = false;
-            return false;
-        }
-    }
-
-    $cache[$slug] = true;
-    return true;
-}
-
-function ll_tools_wordset_page_get_pretty_view_url(WP_Term $wordset_term, string $view = ''): string {
-    $slug = sanitize_title($wordset_term->slug ?? '');
-    if ($slug === '') {
-        return home_url('/');
-    }
-
-    $view = sanitize_key($view);
-    if (!in_array($view, ll_tools_get_wordset_page_allowed_views(), true)) {
-        $view = '';
-    }
-
-    $path = $slug;
-    if ($view !== '') {
-        $path .= '/' . $view;
-    }
-
-    return home_url(user_trailingslashit($path));
-}
-
-function ll_tools_get_wordset_page_view_url(WP_Term $wordset_term, string $view = ''): string {
-    $slug = sanitize_title($wordset_term->slug ?? '');
-    if ($slug === '') {
-        return home_url('/');
-    }
-
-    $view = sanitize_key($view);
-    $query_args = ['ll_wordset_page' => $slug];
-    if ($view !== '' && in_array($view, ll_tools_get_wordset_page_allowed_views(), true)) {
-        $query_args['ll_wordset_view'] = $view;
-    }
-    $query_fallback_url = add_query_arg($query_args, home_url('/'));
-
-    $permalink_structure = (string) get_option('permalink_structure', '');
-    if ($permalink_structure === '') {
-        return $query_fallback_url;
-    }
-
-    $conflict = get_page_by_path($slug, OBJECT, 'page');
-    $allow_pretty = (bool) apply_filters('ll_tools_wordset_page_allow_conflict', !$conflict, $slug, $wordset_term);
-    if (!$allow_pretty) {
-        return $query_fallback_url;
-    }
-
-    if (!ll_tools_wordset_page_has_rewrite_routes($slug)) {
-        return $query_fallback_url;
-    }
-
-    return ll_tools_wordset_page_get_pretty_view_url($wordset_term, $view);
-}
-
-function ll_tools_wordset_page_current_url(): string {
-    if (empty($_SERVER['REQUEST_URI'])) {
-        return '';
-    }
-
-    $request_uri = wp_unslash((string) $_SERVER['REQUEST_URI']);
-    if ($request_uri === '') {
-        return '';
-    }
-
-    $url = home_url($request_uri);
-    return is_string($url) ? $url : '';
-}
-
-function ll_tools_wordset_page_normalize_same_origin_url(string $url): string {
-    $url = trim($url);
-    if ($url === '') {
-        return '';
-    }
-
-    $validated = wp_validate_redirect($url, '');
-    if (!is_string($validated) || $validated === '') {
-        return '';
-    }
-
-    $home_host = (string) wp_parse_url(home_url('/'), PHP_URL_HOST);
-    $target_host = (string) wp_parse_url($validated, PHP_URL_HOST);
-    if ($home_host !== '' && $target_host !== '' && strtolower($home_host) !== strtolower($target_host)) {
-        return '';
-    }
-
-    return $validated;
-}
-
-function ll_tools_wordset_page_get_query_request_redirect_url(): string {
-    if (!ll_tools_is_wordset_page_context()) {
-        return '';
-    }
-
-    $request_method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
-    if (!in_array($request_method, ['GET', 'HEAD'], true)) {
-        return '';
-    }
-
-    if (!isset($_GET['ll_wordset_page']) && !isset($_GET['ll_wordset_view'])) {
-        return '';
-    }
-
-    $wordset_term = ll_tools_get_wordset_page_term();
-    if (!($wordset_term instanceof WP_Term) || is_wp_error($wordset_term)) {
-        return '';
-    }
-
-    $view = ll_tools_get_wordset_page_view();
-    $redirect_url = ll_tools_get_wordset_page_view_url($wordset_term, $view);
-    if ($redirect_url === '' || strpos($redirect_url, 'll_wordset_page=') !== false) {
-        return '';
-    }
-
-    $query_args = isset($_GET) && is_array($_GET) ? wp_unslash($_GET) : [];
-    unset($query_args['ll_wordset_page'], $query_args['ll_wordset_view']);
-
-    if (!empty($query_args)) {
-        $redirect_url = (string) add_query_arg($query_args, $redirect_url);
-    }
-
-    $current_url = ll_tools_wordset_page_normalize_same_origin_url(ll_tools_wordset_page_current_url());
-    $normalized_redirect = ll_tools_wordset_page_normalize_same_origin_url($redirect_url);
-    if ($current_url !== '' && $normalized_redirect !== '' && untrailingslashit($current_url) === untrailingslashit($normalized_redirect)) {
-        return '';
-    }
-
-    return $redirect_url;
-}
-
 function ll_tools_wordset_page_get_subpage_return_url(WP_Term $wordset_term): string {
     $fallback = ll_tools_get_wordset_page_view_url($wordset_term);
 
@@ -8819,7 +9065,34 @@ function ll_tools_wordset_page_with_back_url(string $url, string $back_url): str
         return $url;
     }
 
-    return (string) add_query_arg('ll_wordset_back', $back_url, $url);
+    return (string) add_query_arg('ll_wordset_back', rawurlencode($back_url), $url);
+}
+
+/** Return to this wordset's home, keeping its safe display preferences. */
+function ll_tools_wordset_home_return_url(string $wordset_url): string {
+    $back = $_GET['ll_wordset_back'] ?? '';
+    if (!is_string($back) || $back === '') {
+        return $wordset_url;
+    }
+
+    $back = wp_parse_url(ll_tools_wordset_page_normalize_same_origin_url(wp_unslash($back)));
+    $home = wp_parse_url($wordset_url);
+    if (empty($back['path']) || untrailingslashit($back['path']) !== untrailingslashit($home['path'] ?? '/')) {
+        return $wordset_url;
+    }
+    wp_parse_str($home['query'] ?? '', $route);
+    wp_parse_str($back['query'] ?? '', $query);
+    // With plain permalinks the wordset and all its subpages share the site's root path.
+    if (($query['ll_wordset_page'] ?? '') !== ($route['ll_wordset_page'] ?? '') || !empty($query['ll_wordset_view'])) {
+        return $wordset_url;
+    }
+
+    // Retain display preferences. Other arguments can select an assignment, a
+    // different WordPress page, or a nested destination on the same path.
+    $context = array_intersect_key($query, array_flip(['lang', 'll_locale', 'll_locale_nonce', 'll_text_view', 'll_translation']));
+    $target = add_query_arg(urlencode_deep(array_filter($context, 'is_string')), $wordset_url);
+    $anchor = $back['fragment'] ?? '';
+    return preg_match('/^[\w.-]+$/D', $anchor) ? $target . '#' . $anchor : $target;
 }
 
 function ll_tools_wordset_page_resolve_back_url(WP_Term $wordset_term): string {
@@ -10751,6 +11024,7 @@ function ll_tools_wordset_page_assign_recorder_user_to_wordset(int $recorder_use
     $config['category'] = '';
 
     update_user_meta($recorder_user_id, 'll_recording_config', $config);
+    do_action('ll_tools_recorder_config_saved', $recorder_user_id, $config);
     return true;
 }
 
@@ -11753,6 +12027,13 @@ function ll_tools_wordset_page_audio_upload_notice(): ?array {
         return null;
     }
 
+    if ($status === 'no_file') {
+        return [
+            'type' => 'error',
+            'message' => __('Please choose at least one audio file.', 'll-tools-text-domain'),
+        ];
+    }
+
     $success_count = isset($_GET['ll_wordset_audio_upload_success'])
         ? max(0, (int) wp_unslash((string) $_GET['ll_wordset_audio_upload_success']))
         : 0;
@@ -11980,6 +12261,7 @@ function ll_tools_wordset_page_handle_manager_recorder_action(): void {
             $config['category'] = '';
         }
         update_user_meta($recorder_user_id, 'll_recording_config', $config);
+        do_action('ll_tools_recorder_config_saved', $recorder_user_id, $config);
     }
 
     $redirect_success(($action === 'assign') ? 'assigned' : 'unassigned');
@@ -12261,6 +12543,7 @@ function ll_tools_wordset_page_process_manager_recorder_queue_action(array $requ
         $config['auto_process_recordings'] = !empty($request['ll_wordset_manager_recorder_queue_auto_process_recordings']) ? '1' : '0';
 
         update_user_meta($recorder_user_id, 'll_recording_config', $config);
+        do_action('ll_tools_recorder_config_saved', $recorder_user_id, $config);
 
         return [
             'result' => 'settings',
@@ -12683,9 +12966,9 @@ function ll_tools_wordset_page_render_classes_icon(string $class = 'll-wordset-c
         . '</svg>';
 }
 
-function ll_tools_wordset_page_render_record_icon(string $class = 'll-wordset-speaking-stage__record-icon-svg'): string {
-    return '<svg class="' . esc_attr($class) . '" viewBox="0 0 24 24" width="24" height="24" xmlns="http://www.w3.org/2000/svg" fill="currentColor" aria-hidden="true" focusable="false">'
-        . '<circle cx="12" cy="12" r="8"/>'
+function ll_tools_wordset_page_render_speaking_retry_icon(string $class): string {
+    return '<svg class="' . esc_attr($class) . '" viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true" focusable="false">'
+        . '<path d="M3.5 4v5h5M4 8.5a8 8 0 1 1-.2 6"/>'
         . '</svg>';
 }
 
@@ -13299,6 +13582,7 @@ function ll_tools_wordset_page_render_teacher_classes_view(WP_Term $wordset_term
 }
 
 function ll_tools_get_wordset_games_frontend_config(int $wordset_id = 0): array {
+    $answer_language = ll_tools_wordset_games_get_text_comparison_language_code($wordset_id);
     $round_options = function_exists('ll_tools_wordset_games_round_options')
         ? ll_tools_wordset_games_round_options()
         : [20, 50, 100, 'all'];
@@ -13318,7 +13602,19 @@ function ll_tools_get_wordset_games_frontend_config(int $wordset_id = 0): array 
         30000,
         $wordset_id
     )));
+    $icons = [];
+    foreach (ll_tools_get_category_game_slugs() as $slug) {
+        $icons[$slug] = ll_tools_wordset_games_render_game_icon($slug, 'll-wordset-game-card__icon-svg');
+    }
+    if (ll_tools_zipa_games_is_hosted_preview($wordset_id)) {
+        $icons['speaking-practice'] = ll_tools_wordset_games_render_game_icon('speaking-practice', 'll-wordset-game-card__icon-svg');
+    }
     return [
+        'icons' => $icons,
+        'previewImages' => array_map(static fn($asset): string => LL_TOOLS_BASE_URL . $asset, ll_tools_wordset_games_preview_assets()),
+        'previewAnimations' => array_map(static fn($asset): string => LL_TOOLS_BASE_URL . $asset, ll_tools_wordset_games_motion_preview_assets()),
+        'preReader' => ll_tools_is_young_child_profile(),
+        'allowIpa' => ll_tools_child_profile_allows_ipa(),
         'bootstrapAction' => 'll_wordset_games_bootstrap',
         'launchAction' => 'll_wordset_games_launch',
         'transcribeAttemptAction' => 'll_wordset_speaking_game_transcribe_attempt',
@@ -13362,7 +13658,7 @@ function ll_tools_get_wordset_games_frontend_config(int $wordset_id = 0): array 
         'bubblePop' => [
             'slug' => 'bubble-pop',
             'lives' => 3,
-            'cardCount' => $image_game_card_count,
+            'cardCount' => LL_TOOLS_BUBBLE_POP_CARD_COUNT,
             'maxLoadedWords' => function_exists('ll_tools_wordset_games_bubble_pop_launch_word_cap')
                 ? ll_tools_wordset_games_bubble_pop_launch_word_cap()
                 : 60,
@@ -13380,9 +13676,11 @@ function ll_tools_get_wordset_games_frontend_config(int $wordset_id = 0): array 
             'correctHitAudioSources' => [
                 LL_TOOLS_BASE_URL . 'media/bubble-pop.mp3',
             ],
+            'bonusLifeAudioSources' => [
+                LL_TOOLS_BASE_URL . 'media/right-answer.mp3',
+            ],
             'wrongHitAudioSources' => [
-                LL_TOOLS_BASE_URL . 'media/space-shooter-wrong-hit.mp3',
-                LL_TOOLS_BASE_URL . 'media/space-shooter-wrong-hit.ogg',
+                LL_TOOLS_BASE_URL . 'media/wrong-answer.mp3',
             ],
         ],
         'lineUp' => [
@@ -13395,6 +13693,7 @@ function ll_tools_get_wordset_games_frontend_config(int $wordset_id = 0): array 
         ],
         'unscramble' => [
             'slug' => 'unscramble',
+            'casingLocale' => ll_tools_language_uses_turkish_casing($answer_language) ? 'tr' : $answer_language,
             'minTileCount' => function_exists('ll_tools_wordset_games_unscramble_min_tile_count')
                 ? ll_tools_wordset_games_unscramble_min_tile_count()
                 : 3,
@@ -13430,7 +13729,7 @@ function ll_tools_get_wordset_games_frontend_config(int $wordset_id = 0): array 
         ],
         'speakingStack' => [
             'slug' => 'speaking-stack',
-            'cardCount' => 4,
+            'cardCount' => 3,
             'maxLoadedWords' => function_exists('ll_tools_wordset_games_speaking_stack_launch_word_cap')
                 ? ll_tools_wordset_games_speaking_stack_launch_word_cap()
                 : 60,
@@ -13466,6 +13765,7 @@ function ll_tools_get_wordset_games_i18n_messages(): array {
     return [
         'gamesLoading' => __('Checking game availability...', 'll-tools-text-domain'),
         'gamesPreparingRun' => __('Preparing game...', 'll-tools-text-domain'),
+        'gamesRetry' => __('Try again', 'll-tools-text-domain'),
         'gamesLoginRequired' => __('Sign in to play with your in-progress words.', 'll-tools-text-domain'),
         'gamesLoadError' => __('Unable to load games right now.', 'll-tools-text-domain'),
         'gamesReadyCount' => __('%d words ready', 'll-tools-text-domain'),
@@ -13501,7 +13801,6 @@ function ll_tools_get_wordset_games_i18n_messages(): array {
         'gamesReplayRun' => __('Replay', 'll-tools-text-domain'),
         'gamesNewGame' => __('New game', 'll-tools-text-domain'),
         'gamesBackToCatalog' => __('Back to games', 'll-tools-text-domain'),
-        'gamesCloseConfirm' => __('Leave this game? Your current run will be lost.', 'll-tools-text-domain'),
         'gamesBoardLabelDefault' => __('Wordset game board', 'll-tools-text-domain'),
         'gamesBoardLabelSpaceShooter' => __('Space Shooter game board', 'll-tools-text-domain'),
         'gamesBoardLabelBubblePop' => __('Bubble Pop game board', 'll-tools-text-domain'),
@@ -13544,9 +13843,6 @@ function ll_tools_get_wordset_games_i18n_messages(): array {
         'gamesSpeakingResultClose' => __('Close', 'll-tools-text-domain'),
         'gamesSpeakingResultWrong' => __('Try again', 'll-tools-text-domain'),
         'gamesSpeakingTranscriptLabel' => __('You said', 'll-tools-text-domain'),
-        'gamesSpeakingTargetLabel' => __('Target', 'll-tools-text-domain'),
-        'gamesSpeakingTitleLabel' => __('Word', 'll-tools-text-domain'),
-        'gamesSpeakingIpaLabel' => __('IPA', 'll-tools-text-domain'),
         'gamesSpeakingScoreLabel' => __('Similarity', 'll-tools-text-domain'),
         'gamesSpeakingRetry' => __('Retry', 'll-tools-text-domain'),
         'gamesSpeakingNext' => __('Next', 'll-tools-text-domain'),
@@ -13565,6 +13861,10 @@ function ll_tools_get_wordset_games_i18n_messages(): array {
         'gamesSpeakingStackNoMatch' => __('No match yet.', 'll-tools-text-domain'),
         'gamesSpeakingStackMicError' => __('Microphone access failed.', 'll-tools-text-domain'),
         'gamesSpeakingStackHeardLabel' => __('Heard', 'll-tools-text-domain'),
+        'gamesSpeakingStackBlastCharges' => __('Blast (%1$d)', 'll-tools-text-domain'),
+        'gamesSpeakingStackBlastAim' => __('Choose a box', 'll-tools-text-domain'),
+        'gamesSpeakingStackBlastTarget' => __('Blast box %1$d', 'll-tools-text-domain'),
+        'gamesSpeakingStackBlastUsed' => __('Box cleared', 'll-tools-text-domain'),
         'gamesSpeakingStackWinTitle' => __('You cleared the stack', 'll-tools-text-domain'),
         'gamesSpeakingStackLoseStackedTitle' => __('The stack reached the top', 'll-tools-text-domain'),
         'gamesSpeakingStackLoseSilenceTitle' => __('Time ran out', 'll-tools-text-domain'),
@@ -13607,6 +13907,11 @@ function ll_tools_wordset_page_render_progress_icon(string $status, string $clas
             . '<path d="M32 8 L58 52 H6 Z" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linejoin="round"></path>'
             . '<line x1="32" y1="23" x2="32" y2="37" stroke="currentColor" stroke-width="5" stroke-linecap="round"></line>'
             . '<circle cx="32" cy="45" r="3.2" fill="currentColor"></circle>'
+            . '</svg>';
+    } elseif ($status === 'older') {
+        $svg = '<svg viewBox="0 0 64 64" width="16" height="16" xmlns="http://www.w3.org/2000/svg">'
+            . '<circle cx="32" cy="32" r="24" fill="none" stroke="currentColor" stroke-width="5"></circle>'
+            . '<path d="M32 17v16l11 7" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></path>'
             . '</svg>';
     }
 
@@ -13732,6 +14037,7 @@ function ll_tools_wordset_page_summary_counts(array $analytics): array {
         'new' => $new_words,
         'starred' => $starred_words,
         'hard' => $hard_words,
+        'older' => max(0, (int) ($summary['older_words'] ?? 0)),
     ];
 }
 
@@ -13857,7 +14163,7 @@ function ll_tools_wordset_page_should_enqueue_confetti(string $view): bool {
     return $view === '' || $view === 'progress';
 }
 
-function ll_tools_wordset_page_enqueue_scripts(): void {
+function ll_tools_wordset_page_enqueue_scripts(?WP_Term $wordset_term = null): void {
     $view = ll_tools_get_wordset_page_view();
     $settings_tool = ($view === 'settings') ? ll_tools_get_wordset_settings_tool() : '';
 
@@ -13875,17 +14181,37 @@ function ll_tools_wordset_page_enqueue_scripts(): void {
     }
     $deps = ['jquery'];
 
+    if ($view === '') {
+        if (is_user_logged_in() && !ll_tools_is_young_child_profile()) {
+            ll_enqueue_asset_by_timestamp('/js/child-feedback.js', 'll-tools-child-feedback', [], true);
+            $deps[] = 'll-tools-child-feedback';
+        }
+        if (ll_tools_is_restricted_child_profile()) {
+            ll_enqueue_asset_by_timestamp('/js/wordset-lesson-stars.js', 'll-wordset-lesson-stars-js', [], true);
+            $deps[] = 'll-wordset-lesson-stars-js';
+        }
+    }
     if ($view === 'games') {
         ll_enqueue_asset_by_timestamp('/js/flashcard-widget/option-conflicts.js', 'll-tools-option-conflicts', [], true);
+        ll_enqueue_asset_by_timestamp('/js/frog-pond.js', 'll-tools-frog-pond', [], true);
         ll_enqueue_asset_by_timestamp('/js/flashcard-widget/audio.js', 'll-wordset-games-audio', ['jquery'], true);
         ll_enqueue_asset_by_timestamp('/js/flashcard-widget/progress-tracker.js', 'll-wordset-games-progress-tracker', ['jquery'], true);
         ll_enqueue_asset_by_timestamp(
             '/js/wordset-games.js',
             'll-wordset-games-js',
-            ['jquery', 'll-tools-option-conflicts', 'll-wordset-games-audio', 'll-wordset-games-progress-tracker'],
+            ['jquery', 'll-tools-option-conflicts', 'll-wordset-games-audio', 'll-wordset-games-progress-tracker', 'll-tools-frog-pond'],
             true
         );
-        $deps[] = 'll-wordset-games-js';
+        // Keep this handle for localized settings and for games that wrap init (ZIPA)
+        // or run after it (Busy Pictures). The course and progress UI isn't used here.
+        ll_enqueue_asset_by_timestamp('/js/wordset-games-page.js', 'll-wordset-pages-js', ['ll-wordset-games-js'], true);
+
+        $wordset_term = $wordset_term ?? ll_tools_get_wordset_page_term();
+        if ($wordset_term instanceof WP_Term
+            && ll_tools_picture_parts_is_available((int) $wordset_term->term_id)) {
+            ll_tools_enqueue_picture_parts_assets((int) $wordset_term->term_id);
+        }
+        return;
     }
 
     if ($needs_locale_sort) {
@@ -13924,6 +14250,12 @@ function ll_tools_wordset_page_enqueue_scripts(): void {
         return;
     }
 
+    ll_enqueue_asset_by_timestamp('/js/star-save.js', 'll-tools-star-save', [], true);
+    $deps[] = 'll-tools-star-save';
+    if (is_user_logged_in()) {
+        ll_enqueue_asset_by_timestamp('/js/study-mutation-retry.js', 'll-tools-study-mutation-retry', [], true);
+        $deps[] = 'll-tools-study-mutation-retry';
+    }
     ll_enqueue_asset_by_timestamp('/js/wordset-pages.js', 'll-wordset-pages-js', $deps, true);
 }
 
@@ -13947,6 +14279,34 @@ function ll_tools_render_wordset_page_missing_content(array $extra_classes = [],
         '</div></' . $wrapper_tag . '>';
 }
 
+function ll_tools_enqueue_frontend_utility_assets(bool $in_footer = true): void {
+    ll_enqueue_asset_by_timestamp('/css/frontend-utility-menu.css', 'll-tools-frontend-utility-menu-css');
+    ll_enqueue_asset_by_timestamp('/js/frontend-utility-menu.js', 'll-tools-frontend-utility-menu-js', [], $in_footer);
+}
+
+function ll_tools_get_frontend_staff_utility_links(WP_User $user): array {
+    $links = [];
+    $is_admin = user_can($user, 'manage_options');
+    if (
+        ($is_admin || in_array('audio_recorder', (array) $user->roles, true))
+        && function_exists('ll_tools_user_can_record')
+        && ll_tools_user_can_record()
+        && function_exists('ll_get_recording_redirect_url')
+    ) {
+        $url = (string) ll_get_recording_redirect_url((int) $user->ID);
+        if ($url !== '') {
+            $links['recorder'] = ['label' => __('Recorder', 'll-tools-text-domain'), 'url' => $url];
+        }
+    }
+    if ($is_admin && function_exists('ll_tools_get_site_tools_page_url')) {
+        $url = (string) ll_tools_get_site_tools_page_url((int) $user->ID);
+        if ($url !== '') {
+            $links['site_tools'] = ['label' => __('Site Tools', 'll-tools-text-domain'), 'url' => $url];
+        }
+    }
+    return $links;
+}
+
 /**
  * Shared front-end utility navigation used across wordset/recorder/editor pages.
  *
@@ -13954,22 +14314,28 @@ function ll_tools_render_wordset_page_missing_content(array $extra_classes = [],
  *     @type string       $current_area  Active area key: wordset|wordset_settings|editor_hub|recorder|classes|site_tools.
  *     @type int|WP_Term  $wordset       Optional wordset context for Word Set / Manage Word Set links.
  *     @type string       $current_url   Optional current URL for login/logout redirect.
+ *     @type bool         $wordset_has_classes_link  The containing wordset already offers the Classes destination.
+ *     @type bool         $account_only  Render only the account controls.
+ *     @type bool         $expand_account  Show the account controls inline when they fit.
  * }
  * @return string
  */
 function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
-    if (function_exists('ll_enqueue_asset_by_timestamp')) {
-        ll_enqueue_asset_by_timestamp('/css/frontend-utility-menu.css', 'll-tools-frontend-utility-menu-css');
-        ll_enqueue_asset_by_timestamp('/js/frontend-utility-menu.js', 'll-tools-frontend-utility-menu-js', [], true);
-    }
-
     $args = wp_parse_args($args, [
         'current_area' => '',
         'wordset' => null,
         'current_url' => '',
+        'wordset_has_classes_link' => false,
+        'account_only' => false,
+        'expand_account' => false,
     ]);
 
+    $account_only = (bool) $args['account_only'];
+    $show_identity = $account_only
+        || !function_exists('ll_tools_compact_site_header_is_enabled')
+        || !ll_tools_compact_site_header_is_enabled();
     $current_area = sanitize_key((string) $args['current_area']);
+    $is_wordset_page_context = in_array($current_area, ['wordset', 'wordset_settings', 'wordset_progress', 'wordset_hidden', 'wordset_games'], true);
     $wordset_term = null;
     if (!empty($args['wordset']) && function_exists('ll_tools_resolve_wordset_term')) {
         $resolved_wordset = ll_tools_resolve_wordset_term($args['wordset']);
@@ -13993,7 +14359,6 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
     $user_display = '';
     $user_login = '';
     $user_roles = [];
-    $is_admin_user = false;
     if ($user instanceof WP_User) {
         $user_display = trim((string) $user->display_name);
         if ($user_display === '') {
@@ -14001,13 +14366,12 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
         }
         $user_login = (string) $user->user_login;
         $user_roles = array_map('strval', (array) $user->roles);
-        $is_admin_user = user_can($user, 'manage_options');
     }
 
     $current_wordset_term = $wordset_term;
     $scoped_wordset_term = null;
     $managed_wordset_term = null;
-    if ($user instanceof WP_User) {
+    if (!$account_only && !$is_wordset_page_context && $user instanceof WP_User) {
         $resolve_first_wordset_term = static function (array $term_ids) {
             foreach ($term_ids as $term_id) {
                 $term_id = (int) $term_id;
@@ -14049,21 +14413,13 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
     }
 
     $links = [];
-    $is_wordset_page_context = in_array($current_area, ['wordset', 'wordset_settings', 'wordset_progress', 'wordset_hidden', 'wordset_games'], true);
-    if ($user instanceof WP_User) {
-        $show_recorder_menu_link = $is_admin_user || in_array('audio_recorder', $user_roles, true);
-        if ($show_recorder_menu_link && function_exists('ll_tools_user_can_record') && ll_tools_user_can_record() && function_exists('ll_get_recording_redirect_url')) {
-            $recording_url = (string) ll_get_recording_redirect_url((int) $user->ID);
-            if ($recording_url !== '') {
-                $links[] = [
-                    'label' => __('Recorder', 'll-tools-text-domain'),
-                    'url' => $recording_url,
-                    'is_active' => ($current_area === 'recorder'),
-                ];
-            }
+    if (!$account_only && $user instanceof WP_User) {
+        $staff_links = ll_tools_get_frontend_staff_utility_links($user);
+        if (isset($staff_links['recorder'])) {
+            $links[] = $staff_links['recorder'] + ['is_active' => $current_area === 'recorder'];
         }
 
-        if (function_exists('ll_tools_user_can_manage_classes') && ll_tools_user_can_manage_classes((int) $user->ID) && function_exists('ll_tools_get_teacher_classes_frontend_url')) {
+        if (!$args['wordset_has_classes_link'] && function_exists('ll_tools_user_can_manage_classes') && ll_tools_user_can_manage_classes((int) $user->ID) && function_exists('ll_tools_get_teacher_classes_frontend_url')) {
             $teacher_classes_url = (string) ll_tools_get_teacher_classes_frontend_url([], $current_wordset_term ?: null);
             if ($teacher_classes_url !== '') {
                 $links[] = [
@@ -14074,15 +14430,8 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
             }
         }
 
-        if ($is_admin_user && function_exists('ll_tools_get_site_tools_page_url')) {
-            $site_tools_url = (string) ll_tools_get_site_tools_page_url((int) $user->ID);
-            if ($site_tools_url !== '') {
-                $links[] = [
-                    'label' => __('Site Tools', 'll-tools-text-domain'),
-                    'url' => $site_tools_url,
-                    'is_active' => ($current_area === 'site_tools'),
-                ];
-            }
+        if (isset($staff_links['site_tools'])) {
+            $links[] = $staff_links['site_tools'] + ['is_active' => $current_area === 'site_tools'];
         }
 
         if (
@@ -14138,6 +14487,10 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
         }
     }
 
+    if (!$show_identity && !$links) {
+        return '';
+    }
+    ll_tools_enqueue_frontend_utility_assets();
     $login_url = function_exists('ll_tools_get_frontend_auth_url')
         ? ll_tools_get_frontend_auth_url($current_url, 'login')
         : wp_login_url($current_url);
@@ -14158,21 +14511,87 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
     if (!($user instanceof WP_User)) {
         $guest_class = ' ll-wordset-utility-bar--guest';
     }
+    $menu_class = $account_only ? 'll-account-menu' : 'll-wordset-utility-bar ll-wordset-utility-bar--shared';
+    if ($account_only && ll_tools_is_young_child_profile()) {
+        $menu_class .= ' ll-account-menu--pictorial';
+        $args['expand_account'] = false;
+    }
+    if ($account_only && $args['expand_account']) {
+        $menu_class .= ' ll-account-menu--auto';
+    }
+    $family = ($show_identity && $user instanceof WP_User)
+        ? ll_tools_family_profile_menu_context($user)
+        : [];
+    $show_family_points = !empty($family['children']) || !empty($family['isChild']);
+    $profile_leads_family = false;
+    if ($show_family_points) {
+        $standings = ll_tools_family_points_initial_standings((int) $user->ID);
+        if (is_array($standings)) {
+            $leaders = array_fill_keys(array_column(array_filter($standings, static fn(array $row): bool => $row['leader']), 'id'), true);
+            $profile_leads_family = isset($leaders[(int) $user->ID]);
+            if (!empty($family['avatar'])) {
+                $family['avatar']['leader'] = $profile_leads_family;
+            }
+            foreach ($family['children'] as $index => $child) {
+                $family['children'][$index]['leader'] = isset($leaders[(int) $child['id']]);
+            }
+        }
+    }
+    if ($account_only && $family) {
+        $menu_class .= ' ll-account-menu--family';
+    }
 
     ob_start();
     ?>
-    <nav class="<?php echo esc_attr('ll-wordset-utility-bar ll-wordset-utility-bar--shared' . $context_class . $guest_class); ?>" aria-label="<?php echo esc_attr__('User menu', 'll-tools-text-domain'); ?>">
+    <nav class="<?php echo esc_attr($menu_class . $context_class . $guest_class); ?>" aria-label="<?php echo esc_attr__('User menu', 'll-tools-text-domain'); ?>">
+        <?php if (!$account_only && $family) : ?>
+        <div class="ll-account-menu ll-account-menu--family ll-account-menu--utility">
+        <?php endif; ?>
+        <?php if ($account_only || $family) : ?>
+        <details class="ll-account-menu__details">
+            <?php
+            $signed_in = $user instanceof WP_User;
+            $status = $signed_in ? __('Signed in', 'll-tools-text-domain') . ' · ' . $user_display : __('Guest', 'll-tools-text-domain');
+            $initial = $signed_in ? ll_tools_family_profile_initial($user_login !== '' ? $user_login : $user_display) : '';
+            ?>
+            <summary class="ll-account-menu__trigger" aria-label="<?php echo esc_attr(__('User menu', 'll-tools-text-domain') . ' · ' . $status); ?>">
+                <?php if (!empty($family['avatar'])) : ?>
+                <?php ll_tools_family_render_avatar($family['avatar']); ?>
+                <?php else : ?>
+                <?php if ($show_family_points) : ?><span class="ll-family-points-badge-icon" data-family-points-badge="<?php echo (int) $user->ID; ?>" aria-hidden="true"><?php endif; ?>
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false">
+                    <circle cx="12" cy="8" r="3.5"/>
+                    <path d="M5 20v-1a7 7 0 0 1 14 0v1"/>
+                </svg>
+                <?php if ($show_family_points) : ?><?php ll_tools_family_render_points_crown($profile_leads_family); ?></span><?php endif; ?>
+                <?php if ($initial !== '') : ?>
+                <span class="ll-account-menu__initial" aria-hidden="true"><?php echo esc_html($initial); ?></span>
+                <?php endif; ?>
+                <?php endif; ?>
+                <?php if ($family) : ?>
+                <strong class="ll-family-trigger-name" aria-hidden="true"><?php echo esc_html($user_display); ?></strong>
+                <?php endif; ?>
+            </summary>
+            <div class="ll-account-menu__panel">
+        <?php endif; ?>
+        <?php if ($show_identity && (!$account_only || $user instanceof WP_User)) : ?>
         <div class="ll-wordset-utility-bar__identity">
             <?php if ($user instanceof WP_User) : ?>
                 <span class="ll-wordset-utility-bar__identity-icon" aria-hidden="true">
+                    <?php if (!empty($family['avatar'])) : ?>
+                    <?php ll_tools_family_render_avatar($family['avatar']); ?>
+                    <?php else : ?>
+                    <?php if ($show_family_points) : ?><span class="ll-family-points-badge-icon" data-family-points-badge="<?php echo (int) $user->ID; ?>"><?php endif; ?>
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" focusable="false" aria-hidden="true">
                         <circle cx="12" cy="8" r="4"/>
                         <path d="M4 20c0-3.5 3.5-6 8-6s8 2.5 8 6v1H4v-1z"/>
                     </svg>
+                    <?php if ($show_family_points) : ?><?php ll_tools_family_render_points_crown($profile_leads_family); ?></span><?php endif; ?>
+                    <?php endif; ?>
                 </span>
                 <span class="screen-reader-text"><?php echo esc_html__('Signed in', 'll-tools-text-domain'); ?></span>
                 <span class="ll-wordset-utility-bar__identity-name"><?php echo esc_html($user_display); ?></span>
-                <?php if ($user_login !== '' && $user_login !== $user_display) : ?>
+                <?php if (!$account_only && $user_login !== '' && $user_login !== $user_display) : ?>
                     <span class="ll-wordset-utility-bar__identity-login"><?php echo esc_html('@' . $user_login); ?></span>
                 <?php endif; ?>
                 <a class="ll-wordset-utility-bar__identity-logout" href="<?php echo esc_url($logout_url); ?>" aria-label="<?php echo esc_attr__('Log out', 'll-tools-text-domain'); ?>">
@@ -14187,7 +14606,17 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
                 <span class="ll-wordset-utility-bar__identity-label"><?php echo esc_html__('Guest', 'll-tools-text-domain'); ?></span>
             <?php endif; ?>
         </div>
+        <?php endif; ?>
 
+        <?php if ($family) : ?>
+            <?php ll_tools_family_render_profile_actions($family); ?>
+            <?php if (!$account_only) : ?>
+                </div></details>
+                <?php if ($show_family_points) ll_tools_family_render_points((int) $user->ID); ?>
+                </div>
+            <?php endif; ?>
+        <?php endif; ?>
+        <?php if ((!$account_only && $user instanceof WP_User) || !($user instanceof WP_User)) : ?>
         <div class="ll-wordset-utility-bar__links">
             <?php if ($user instanceof WP_User) : ?>
                 <?php foreach ($links as $link) : ?>
@@ -14220,25 +14649,48 @@ function ll_tools_render_frontend_user_utility_menu(array $args = []): string {
                 <?php endif; ?>
             <?php endif; ?>
         </div>
+        <?php endif; ?>
+        <?php if ($account_only) : ?>
+            </div>
+        </details>
+        <?php if ($show_family_points) ll_tools_family_render_points((int) $user->ID); ?>
+        <?php endif; ?>
     </nav>
     <?php
 
     return (string) ob_get_clean();
 }
 
+function ll_tools_account_menu_shortcode($atts = []): string {
+    $atts = shortcode_atts(['expand' => ''], (array) $atts, 'll_account_menu');
+    if (!is_user_logged_in() && ll_tools_login_window_requested_mode() !== '') {
+        ll_tools_enqueue_login_window_assets();
+        add_action('wp_footer', 'll_tools_render_account_menu_login_fallback', 5);
+    }
+    return ll_tools_render_frontend_user_utility_menu([
+        'account_only' => true,
+        'expand_account' => $atts['expand'] === 'auto',
+    ]);
+}
+add_shortcode('ll_account_menu', 'll_tools_account_menu_shortcode');
+
+function ll_tools_render_account_menu_login_fallback(): void {
+    if (did_action('ll_tools_login_window_rendered')) {
+        return;
+    }
+    echo ll_tools_render_login_window([
+        'container_class' => 'll-account-menu-login',
+        'show_registration' => ll_tools_is_learner_self_registration_available(),
+    ]); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+}
+
 function ll_tools_get_wordset_settings_tool_keys(): array {
-    return ['study', 'language', 'visibility', 'categories', 'editor', 'advanced', 'import', 'template', 'recorder', 'recorder-queues', 'transcription', 'offline-app', 'image-upload', 'audio-upload'];
+    return ['study', 'language', 'visibility', 'categories', 'editor', 'advanced', 'import', 'template', 'recorder', 'recorder-queues', 'audio-processor', 'transcription', 'transcription-review', 'offline-app', 'image-upload', 'audio-upload'];
 }
 
 function ll_tools_get_wordset_settings_tool(): string {
-    $raw = '';
-    if (isset($_GET['ll_wordset_tool'])) {
-        $raw = (string) wp_unslash($_GET['ll_wordset_tool']);
-    } elseif (isset($_POST['ll_wordset_tool'])) {
-        $raw = (string) wp_unslash($_POST['ll_wordset_tool']);
-    }
-
-    $tool = sanitize_key($raw);
+    $raw = $_GET['ll_wordset_tool'] ?? $_POST['ll_wordset_tool'] ?? '';
+    $tool = is_string($raw) ? sanitize_key(wp_unslash($raw)) : '';
     return in_array($tool, ll_tools_get_wordset_settings_tool_keys(), true) ? $tool : '';
 }
 
@@ -14288,8 +14740,14 @@ function ll_tools_wordset_settings_tool_label(string $tool): string {
     if ($tool === 'recorder-queues') {
         return __('Recorder Queues', 'll-tools-text-domain');
     }
+    if ($tool === 'audio-processor') {
+        return __('Audio Processor', 'll-tools-text-domain');
+    }
     if ($tool === 'transcription') {
         return __('Transcription', 'll-tools-text-domain');
+    }
+    if ($tool === 'transcription-review') {
+        return __('Transcription Review', 'll-tools-text-domain');
     }
     if ($tool === 'offline-app') {
         return __('Offline App', 'll-tools-text-domain');
@@ -14336,8 +14794,14 @@ function ll_tools_wordset_settings_tool_title(string $tool): string {
     if ($tool === 'recorder-queues') {
         return __('Recorder Queues', 'll-tools-text-domain');
     }
+    if ($tool === 'audio-processor') {
+        return ll_tools_wordset_settings_tool_label($tool);
+    }
     if ($tool === 'transcription') {
         return __('Transcription Settings', 'll-tools-text-domain');
+    }
+    if ($tool === 'transcription-review') {
+        return __('Transcription Review', 'll-tools-text-domain');
     }
     if ($tool === 'offline-app') {
         return __('Offline App Export', 'll-tools-text-domain');
@@ -14384,8 +14848,14 @@ function ll_tools_wordset_settings_tool_description(string $tool): string {
     if ($tool === 'recorder-queues') {
         return __('Review each recorder\'s live queue and manage hidden words without leaving the front end.', 'll-tools-text-domain');
     }
+    if ($tool === 'audio-processor') {
+        return __('Process uploaded audio recordings with configurable noise reduction, loudness normalization, and silence trimming.', 'll-tools-text-domain');
+    }
     if ($tool === 'transcription') {
         return __('Choose whether lesson transcription uses AssemblyAI or a localhost model in your browser.', 'll-tools-text-domain');
+    }
+    if ($tool === 'transcription-review') {
+        return __('Listen to recordings and review transcription, IPA, and notes for this word set.', 'll-tools-text-domain');
     }
     if ($tool === 'offline-app') {
         return __('Export this word set as a standalone offline learner app bundle.', 'll-tools-text-domain');
@@ -14492,7 +14962,7 @@ function ll_tools_wordset_page_render_settings_tool_icon(string $tool, string $c
             . '<path d="M17.1 8.8 15.75 10.1l-.6-.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>'
             . '</svg>';
     }
-    if ($tool === 'transcription') {
+    if (in_array($tool, ['transcription', 'transcription-review'], true)) {
         return '<svg class="' . esc_attr($class) . '" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">'
             . '<path d="M4.5 12.5h2.5M8.5 9.5h2.5M8.5 15.5h2.5M12.5 6.5h2.5M12.5 12.5h2.5M12.5 18.5h2.5M16.5 9.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
             . '<rect x="3.75" y="4.25" width="16.5" height="15.5" rx="3" stroke="currentColor" stroke-width="1.8"/>'
@@ -14518,6 +14988,11 @@ function ll_tools_wordset_page_render_settings_tool_icon(string $tool, string $c
         return '<svg class="' . esc_attr($class) . '" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">'
             . '<path d="M6 9.5v5M9 7.5v9M12 5.5v13M15 7.5v9M18 9.5v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
             . '<path d="M4.5 19.25h15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
+            . '</svg>';
+    }
+    if ($tool === 'audio-processor') {
+        return '<svg class="' . esc_attr($class) . '" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">'
+            . '<path d="M4.5 10v4M8.25 6.5v11M12 4v16M15.75 6.5v11M19.5 10v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
             . '</svg>';
     }
 
@@ -17869,19 +18344,19 @@ function ll_tools_wordset_page_render_settings_transcription_tool(WP_Term $words
                 </div>
 
                 <div class="ll-wordset-settings-card__group">
-                    <h3 class="ll-wordset-settings-card__subtitle"><?php echo esc_html__('Speaking Practice Game', 'll-tools-text-domain'); ?></h3>
+                    <h3 class="ll-wordset-settings-card__subtitle"><?php echo esc_html__('Speech Scoring', 'll-tools-text-domain'); ?></h3>
                     <label style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
                         <input type="checkbox" name="ll_wordset_speaking_game_enabled" value="1" <?php checked($speaking_enabled); ?> />
-                        <span><?php echo esc_html__('Enable speaking practice in Games', 'll-tools-text-domain'); ?></span>
+                        <span><?php echo esc_html__('Enable speech scoring for this word set', 'll-tools-text-domain'); ?></span>
                     </label>
                     <p class="description" style="margin-top:0;">
-                        <?php echo esc_html__('This game shows a picture or prompt text, listens for the learner to say the word, runs STT, and compares the result to the chosen target.', 'll-tools-text-domain'); ?>
+                        <?php echo esc_html__('Use the configured provider to compare speech with the reference recordings.', 'll-tools-text-domain'); ?>
                     </p>
                 </div>
 
                 <div class="ll-wordset-settings-card__group">
-                    <h3 class="ll-wordset-settings-card__subtitle"><?php echo esc_html__('Speaking Games Access', 'll-tools-text-domain'); ?></h3>
-                    <label for="ll-wordset-settings-speaking-access" class="screen-reader-text"><?php echo esc_html__('Who can view speaking games', 'll-tools-text-domain'); ?></label>
+                    <h3 class="ll-wordset-settings-card__subtitle"><?php echo esc_html__('Speech Scoring Access', 'll-tools-text-domain'); ?></h3>
+                    <label for="ll-wordset-settings-speaking-access" class="screen-reader-text"><?php echo esc_html__('Who can use speech scoring', 'll-tools-text-domain'); ?></label>
                     <select id="ll-wordset-settings-speaking-access" name="ll_wordset_speaking_game_access" class="ll-tools-settings-select" style="max-width: 360px;">
                         <?php foreach ($speaking_access_options as $access_key => $access_row) : ?>
                             <?php $access_label = is_array($access_row) ? (string) ($access_row['label'] ?? $access_key) : (string) $access_row; ?>
@@ -17889,7 +18364,7 @@ function ll_tools_wordset_page_render_settings_transcription_tool(WP_Term $words
                         <?php endforeach; ?>
                     </select>
                     <p class="description" style="margin-top:8px;">
-                        <?php echo esc_html__('Users who do not match this access setting will not see speaking games on the Games page.', 'll-tools-text-domain'); ?>
+                        <?php echo esc_html__('This setting controls access to the configured speech scoring provider.', 'll-tools-text-domain'); ?>
                     </p>
                 </div>
 
@@ -17907,7 +18382,7 @@ function ll_tools_wordset_page_render_settings_transcription_tool(WP_Term $words
                         <?php echo esc_html__('Built-in audio matcher compares learner audio directly to each word\'s isolation recording (no STT transcript required). AssemblyAI transcribes both the learner audio and each word\'s saved isolation recording, then caches the saved recording transcript for reuse. Local browser model reuses the endpoint and output format above. Hosted STT API reuses the same endpoint, output format, and token, but routes the audio through WordPress server-side.', 'll-tools-text-domain'); ?>
                     </p>
                     <p class="description" style="margin-top:0;">
-                        <?php echo esc_html__('If speaking practice is enabled and no provider is selected, LL Tools now defaults to the built-in audio matcher.', 'll-tools-text-domain'); ?>
+                        <?php echo esc_html__('If speech scoring is enabled and no provider is selected, LL Tools uses the built-in audio matcher for Word Stack.', 'll-tools-text-domain'); ?>
                     </p>
                 </div>
 
@@ -18297,7 +18772,7 @@ function ll_tools_wordset_page_get_recorder_queue_type_labels(array $slugs): arr
         return [];
     }
 
-    static $label_cache = [];
+    $label_cache = &ll_tools_site_request_cache(__FUNCTION__);
     $cache_key = implode(',', $slugs);
     if (isset($label_cache[$cache_key])) {
         return $label_cache[$cache_key];
@@ -18738,33 +19213,81 @@ function ll_tools_wordset_page_get_recorder_queue_category_recording_types(
         : array_values(array_unique($types));
 }
 
+/**
+ * Prepare the category-scoped portion of word recorder eligibility once.
+ *
+ * Categories without explicit desired types still resolve the union for each
+ * word, because sibling-category configuration can differ per candidate.
+ *
+ * @return array{schema:int,category_term_id:int,filtered_types:array<int,string>,complete:bool,disabled:bool,has_desired_types:bool,types:array<int,string>}
+ */
+function ll_tools_wordset_page_prepare_recorder_queue_category_word_eligibility(
+    int $category_term_id,
+    array $filtered_types
+): array {
+    $filtered_types = function_exists('ll_sort_recording_type_slugs')
+        ? ll_sort_recording_type_slugs($filtered_types)
+        : array_values(array_unique(array_filter(array_map('sanitize_key', $filtered_types))));
+    $complete = true;
+    $disabled = false;
+    $has_desired_types = false;
+    $types = ll_tools_wordset_page_get_recorder_queue_category_recording_types(
+        $category_term_id,
+        $filtered_types,
+        $complete,
+        $disabled,
+        $has_desired_types
+    );
+
+    return [
+        'schema' => 1,
+        'category_term_id' => $category_term_id,
+        'filtered_types' => $filtered_types,
+        'complete' => $complete,
+        'disabled' => $disabled,
+        'has_desired_types' => $has_desired_types,
+        'types' => $types,
+    ];
+}
+
 function ll_tools_wordset_page_word_needs_category_recording(
     int $word_id,
     int $category_term_id,
     array $filtered_types,
     int $recorder_user_id,
-    ?bool &$complete = null
+    ?bool &$complete = null,
+    array $category_eligibility = [],
+    ?array &$missing_types = null
 ): bool {
     $complete = true;
+    $missing_types = [];
     $word_id = (int) $word_id;
     if ($word_id <= 0) {
         return false;
     }
 
-    $category_types_complete = true;
-    $category_disabled = false;
-    $category_has_desired_types = false;
-    $types_for_word = ll_tools_wordset_page_get_recorder_queue_category_recording_types(
-        $category_term_id,
-        $filtered_types,
-        $category_types_complete,
-        $category_disabled,
-        $category_has_desired_types
-    );
-    if (!$category_types_complete) {
+    $normalized_filtered_types = function_exists('ll_sort_recording_type_slugs')
+        ? ll_sort_recording_type_slugs($filtered_types)
+        : array_values(array_unique(array_filter(array_map('sanitize_key', $filtered_types))));
+    $context_is_current = (int) ($category_eligibility['schema'] ?? 0) === 1
+        && (int) ($category_eligibility['category_term_id'] ?? -1) === $category_term_id
+        && (array) ($category_eligibility['filtered_types'] ?? []) === $normalized_filtered_types;
+    if (!$context_is_current) {
+        $category_eligibility = ll_tools_wordset_page_prepare_recorder_queue_category_word_eligibility(
+            $category_term_id,
+            $normalized_filtered_types
+        );
+    }
+    if (empty($category_eligibility['complete'])) {
         $complete = false;
         return false;
     }
+    $category_disabled = !empty($category_eligibility['disabled']);
+    $category_has_desired_types = !empty($category_eligibility['has_desired_types']);
+    $types_for_word = array_values(array_filter(array_map(
+        'sanitize_key',
+        (array) ($category_eligibility['types'] ?? [])
+    )));
     if (!$category_has_desired_types && !$category_disabled && function_exists('ll_tools_get_desired_recording_types_for_word')) {
         $word_types_complete = true;
         $desired_types = ll_tools_get_desired_recording_types_for_word($word_id, $word_types_complete);
@@ -18774,7 +19297,7 @@ function ll_tools_wordset_page_word_needs_category_recording(
         }
         $types_for_word = array_values(array_intersect(
             array_values(array_filter(array_map('sanitize_key', (array) $desired_types))),
-            $filtered_types
+            $normalized_filtered_types
         ));
         $types_for_word = function_exists('ll_sort_recording_type_slugs')
             ? ll_sort_recording_type_slugs($types_for_word)
@@ -19501,18 +20024,14 @@ function ll_tools_wordset_page_get_recorder_queue_category_candidate_word_page(
     if (empty($filtered_types)) {
         return $empty_result();
     }
-    $recording_config_complete = true;
-    $category_recording_disabled = false;
-    ll_tools_wordset_page_get_recorder_queue_category_recording_types(
+    $category_word_eligibility = ll_tools_wordset_page_prepare_recorder_queue_category_word_eligibility(
         $category_term_id,
-        $filtered_types,
-        $recording_config_complete,
-        $category_recording_disabled
+        $filtered_types
     );
-    if (!$recording_config_complete) {
+    if (empty($category_word_eligibility['complete'])) {
         return $empty_result(false);
     }
-    if ($category_recording_disabled) {
+    if (!empty($category_word_eligibility['disabled'])) {
         return $empty_result();
     }
 
@@ -19629,7 +20148,8 @@ function ll_tools_wordset_page_get_recorder_queue_category_candidate_word_page(
                     $category_term_id,
                     $filtered_types,
                     $recorder_user_id,
-                    $word_eligibility_complete
+                    $word_eligibility_complete,
+                    $category_word_eligibility
                 );
                 if (!$word_eligibility_complete) {
                     $source_incomplete = true;
@@ -19886,7 +20406,21 @@ function ll_tools_wordset_page_finalize_recorder_queue_epoch(string $scope): voi
         return;
     }
 
-    update_option($option_name, ll_tools_wordset_page_new_recorder_queue_epoch(), false);
+    $sites = $GLOBALS['ll_tools_wordset_page_recorder_queue_epoch_states'][$scope] ?? [];
+    unset($GLOBALS['ll_tools_wordset_page_recorder_queue_epoch_states'][$scope]);
+    foreach (array_keys($sites) as $site_id) {
+        $switched = (int) $site_id !== get_current_blog_id();
+        if ($switched) {
+            switch_to_blog((int) $site_id);
+        }
+        try {
+            update_option($option_name, ll_tools_wordset_page_new_recorder_queue_epoch(), false);
+        } finally {
+            if ($switched) {
+                restore_current_blog();
+            }
+        }
+    }
 }
 
 function ll_tools_wordset_page_finalize_recorder_queue_structure_epoch(): void {
@@ -19907,28 +20441,13 @@ function ll_tools_wordset_page_mark_recorder_queue_epoch_dirty(string $scope, st
         return;
     }
 
-    $states = $GLOBALS['ll_tools_wordset_page_recorder_queue_epoch_states'] ?? [];
-    if (!is_array($states)) {
-        $states = [];
+    $site_id = get_current_blog_id();
+    if (!empty($GLOBALS['ll_tools_wordset_page_recorder_queue_epoch_states'][$scope][$site_id])) {
+        return;
     }
-    $state = is_array($states[$scope] ?? null) ? $states[$scope] : [
-        'dirty' => false,
-        'epoch_bumped' => false,
-        'finalizer_registered' => false,
-    ];
-
-    $state['dirty'] = true;
-    if (empty($state['epoch_bumped'])) {
-        update_option($option_name, ll_tools_wordset_page_new_recorder_queue_epoch(), false);
-        $state['epoch_bumped'] = true;
-    }
-    if (empty($state['finalizer_registered'])) {
-        add_action('shutdown', $finalizer, PHP_INT_MAX, 0);
-        $state['finalizer_registered'] = true;
-    }
-
-    $states[$scope] = $state;
-    $GLOBALS['ll_tools_wordset_page_recorder_queue_epoch_states'] = $states;
+    $GLOBALS['ll_tools_wordset_page_recorder_queue_epoch_states'][$scope][$site_id] = true;
+    add_action('shutdown', $finalizer, PHP_INT_MAX, 0);
+    update_option($option_name, ll_tools_wordset_page_new_recorder_queue_epoch(), false);
 }
 
 function ll_tools_wordset_page_mark_recorder_queue_structure_dirty(): void {
@@ -20113,7 +20632,7 @@ function ll_tools_wordset_page_maybe_bump_recorder_queue_structure_for_category_
         return;
     }
 
-    $structural_meta_keys = [
+    $eligibility_meta_keys = [
         defined('LL_TOOLS_CATEGORY_WORDSET_OWNER_META_KEY')
             ? (string) LL_TOOLS_CATEGORY_WORDSET_OWNER_META_KEY
             : 'll_wordset_owner_id',
@@ -20123,15 +20642,17 @@ function ll_tools_wordset_page_maybe_bump_recorder_queue_structure_for_category_
         defined('LL_TOOLS_CATEGORY_VISIBILITY_META_KEY')
             ? (string) LL_TOOLS_CATEGORY_VISIBILITY_META_KEY
             : 'll_category_visibility',
+        defined('LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY')
+            ? (string) LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY
+            : 'll_category_visibility_override',
         defined('LL_TOOLS_CATEGORY_ACCESS_USER_IDS_META_KEY')
             ? (string) LL_TOOLS_CATEGORY_ACCESS_USER_IDS_META_KEY
             : 'll_category_access_user_ids',
-        defined('LL_TOOLS_ENTITY_TRANSLATIONS_META_KEY')
-            ? (string) LL_TOOLS_ENTITY_TRANSLATIONS_META_KEY
-            : 'll_tools_entity_translations',
-        'term_translation',
     ];
-    if (!in_array($meta_key, $structural_meta_keys, true)) {
+    $changes_eligibility = in_array($meta_key, $eligibility_meta_keys, true);
+    $translations_key = defined('LL_TOOLS_ENTITY_TRANSLATIONS_META_KEY')
+        ? (string) LL_TOOLS_ENTITY_TRANSLATIONS_META_KEY : 'll_tools_entity_translations';
+    if (!$changes_eligibility && !in_array($meta_key, [$translations_key, 'term_translation'], true)) {
         return;
     }
 
@@ -20145,11 +20666,16 @@ function ll_tools_wordset_page_maybe_bump_recorder_queue_structure_for_category_
         } else {
             ll_tools_wordset_page_mark_recorder_queue_content_dirty();
         }
+        // A wordless image inherits the recording types of its accessible sibling
+        // categories. Text and ordering edits do not change this union.
+        if ($changes_eligibility) {
+            ll_tools_wordset_page_bump_recorder_category_eligibility_epoch();
+        }
         // Category owner/source/visibility/translation metadata is structural.
         // Keep the broad structural generation limited to these rare identity
         // edits; ordinary word/audio saves continue using scoped content epochs.
         if (function_exists('ll_tools_bump_category_cache_epoch')) {
-            ll_tools_bump_category_cache_epoch();
+            ll_tools_bump_category_cache_epoch([], !$changes_eligibility && in_array($term_id, $bumped_ids ?? [], true));
         }
         ll_tools_wordset_page_mark_recorder_queue_structure_dirty();
     }
@@ -20157,6 +20683,15 @@ function ll_tools_wordset_page_maybe_bump_recorder_queue_structure_for_category_
 add_action('added_term_meta', 'll_tools_wordset_page_maybe_bump_recorder_queue_structure_for_category_meta', 30, 3);
 add_action('updated_term_meta', 'll_tools_wordset_page_maybe_bump_recorder_queue_structure_for_category_meta', 30, 3);
 add_action('deleted_term_meta', 'll_tools_wordset_page_maybe_bump_recorder_queue_structure_for_category_meta', 30, 3);
+
+function ll_tools_wordset_page_bump_recorder_category_eligibility_epoch(): void {
+    $key = 'll_tools_recorder_category_eligibility_epoch';
+    $before = ll_tools_read_option_epoch($key, true);
+    if (ll_tools_atomic_increment_option_epoch($key) <= $before) {
+        ll_tools_bump_structural_failsafe_epoch();
+    }
+}
+add_action('delete_word-category', 'll_tools_wordset_page_bump_recorder_category_eligibility_epoch', 30, 0);
 
 foreach (['created_word-category', 'edited_word-category', 'delete_word-category'] as $ll_tools_recorder_queue_category_hook) {
     add_action($ll_tools_recorder_queue_category_hook, 'll_tools_wordset_page_mark_recorder_queue_structure_dirty', 30, 0);
@@ -20367,7 +20902,7 @@ function ll_tools_wordset_page_get_recorder_queue_summary_categories_cache_key(i
  * one virtual row. Isolated catalogs ignore that site-wide source entirely.
  */
 function ll_tools_wordset_page_recorder_queue_has_uncategorized_source(int $wordset_id, ?bool &$complete = null): bool {
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
     $complete = true;
 
     $wordset_id = max(0, $wordset_id);
@@ -20507,7 +21042,7 @@ function ll_tools_wordset_page_get_recorder_queue_summary_categories(
 ): array {
     global $wpdb;
 
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
 
     $complete = true;
     $wordset_id = (int) $wordset_id;
@@ -20598,6 +21133,11 @@ function ll_tools_wordset_page_get_recorder_queue_summary_categories(
     }
 
     $ordered_category_ids = array_map('intval', array_keys($terms_by_id));
+    if (!empty($ordered_category_ids) && function_exists('ll_tools_get_category_cache_versions')) {
+        $wpdb->last_error = '';
+        ll_tools_get_category_cache_versions($ordered_category_ids);
+        $catalog_complete = $catalog_complete && $wpdb->last_error === '';
+    }
     if (function_exists('ll_tools_wordset_sort_category_ids')) {
         $wpdb->last_error = '';
         $ordered_category_ids = ll_tools_wordset_sort_category_ids($ordered_category_ids, $wordset_id);
@@ -20661,11 +21201,9 @@ function ll_tools_wordset_page_get_recorder_queue_summary_categories(
  */
 function ll_tools_wordset_page_get_recorder_queue_summary_hidden_source_signatures(int $recorder_user_id): array {
     $recorder_user_id = max(0, $recorder_user_id);
-    if (isset($GLOBALS['ll_tools_wordset_page_recorder_queue_hidden_source_signatures'][$recorder_user_id])) {
-        $cached = $GLOBALS['ll_tools_wordset_page_recorder_queue_hidden_source_signatures'][$recorder_user_id];
-        if (is_array($cached)) {
-            return $cached;
-        }
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
+    if (isset($request_cache[$recorder_user_id])) {
+        return $request_cache[$recorder_user_id];
     }
 
     $hidden_entries = function_exists('ll_tools_get_hidden_recording_words_list')
@@ -20804,7 +21342,7 @@ function ll_tools_wordset_page_get_recorder_queue_summary_hidden_source_signatur
         'global' => md5((string) wp_json_encode($global_fingerprints)),
         'categories' => $category_signatures,
     ];
-    $GLOBALS['ll_tools_wordset_page_recorder_queue_hidden_source_signatures'][$recorder_user_id] = $signatures;
+    $request_cache[$recorder_user_id] = $signatures;
     return $signatures;
 }
 
@@ -20822,7 +21360,8 @@ function ll_tools_wordset_page_invalidate_recorder_queue_summary_hidden_source_s
         return;
     }
 
-    unset($GLOBALS['ll_tools_wordset_page_recorder_queue_hidden_source_signatures'][absint($user_id)]);
+    $request_cache = &ll_tools_site_request_cache('ll_tools_wordset_page_get_recorder_queue_summary_hidden_source_signatures');
+    unset($request_cache[absint($user_id)]);
 }
 add_action('added_user_meta', 'll_tools_wordset_page_invalidate_recorder_queue_summary_hidden_source_signatures', 10, 4);
 add_action('updated_user_meta', 'll_tools_wordset_page_invalidate_recorder_queue_summary_hidden_source_signatures', 10, 4);
@@ -20837,17 +21376,13 @@ function ll_tools_wordset_page_get_recorder_queue_summary_global_source_signatur
     sort($uncategorized_defaults, SORT_STRING);
 
     return md5((string) wp_json_encode([
-        'schema' => 8,
+        'schema' => 9,
         'hidden_global' => (string) ($hidden_source_signatures['global'] ?? ''),
         'category_access' => ll_tools_wordset_page_get_recorder_category_access_signature($recorder_user_id),
         'recording_type_epoch' => ll_tools_wordset_page_get_recorder_queue_recording_type_epoch(),
-        // Wordless images inherit a union across every visible, wordset-scoped
-        // sibling category. The structural category epoch rotates for their
-        // rare owner/source/privacy/access edits and deletion without tying
-        // these summaries to ordinary post-structure changes.
-        'category_eligibility_epoch' => function_exists('ll_tools_get_category_cache_epoch')
-            ? (string) ll_tools_get_category_cache_epoch()
-            : 'category-eligibility-unavailable',
+        'category_eligibility_epoch' => ll_tools_compose_structural_cache_epoch(
+            ll_tools_read_option_epoch('ll_tools_recorder_category_eligibility_epoch')
+        ),
         'uncategorized_defaults_hash' => md5((string) wp_json_encode($uncategorized_defaults)),
         'wordset_isolation_enabled' => function_exists('ll_tools_is_wordset_isolation_enabled')
             ? ll_tools_is_wordset_isolation_enabled()
@@ -21015,6 +21550,7 @@ function ll_tools_wordset_page_advance_recorder_queue_summary_scan(
         (int) ($scan_state['prompt_total'] ?? 0),
         (int) ($prompt_cursor['eligible_seen'] ?? 0)
     );
+    $recording_tasks = (array) ($scan_state['recording_tasks'] ?? []);
     $category_slug = sanitize_title((string) ($category['slug'] ?? ''));
     $category_source_complete = true;
     $category_term = ll_tools_wordset_page_get_recorder_queue_category_term($wordset_id, $category_slug, $recorder_user_id, $category_source_complete);
@@ -21033,6 +21569,7 @@ function ll_tools_wordset_page_advance_recorder_queue_summary_scan(
             'valid_seen' => max(0, (int) ($scan_state['valid_seen'] ?? 0)),
             'canonical_total' => max(0, (int) ($scan_state['valid_seen'] ?? 0)),
             'candidates' => array_slice((array) ($scan_state['candidates'] ?? []), 0, 2),
+            'recording_tasks' => $recording_tasks,
             'legacy_cursor' => $legacy_cursor,
             'legacy_items' => $legacy_items,
             'legacy_scan_complete' => $legacy_scan_complete,
@@ -21045,15 +21582,11 @@ function ll_tools_wordset_page_advance_recorder_queue_summary_scan(
             'prompt_total' => $prompt_total,
         ];
     }
-    $recording_config_complete = true;
-    $category_recording_disabled = false;
-    ll_tools_wordset_page_get_recorder_queue_category_recording_types(
+    $category_word_eligibility = ll_tools_wordset_page_prepare_recorder_queue_category_word_eligibility(
         $category_term_id,
-        $filtered_types,
-        $recording_config_complete,
-        $category_recording_disabled
+        $filtered_types
     );
-    if (!$recording_config_complete) {
+    if (empty($category_word_eligibility['complete'])) {
         return [
             'complete' => false,
             'truncated' => true,
@@ -21065,6 +21598,7 @@ function ll_tools_wordset_page_advance_recorder_queue_summary_scan(
             'valid_seen' => max(0, (int) ($scan_state['valid_seen'] ?? 0)),
             'canonical_total' => max(0, (int) ($scan_state['valid_seen'] ?? 0)),
             'candidates' => array_slice((array) ($scan_state['candidates'] ?? []), 0, 2),
+            'recording_tasks' => $recording_tasks,
             'legacy_cursor' => $legacy_cursor,
             'legacy_items' => $legacy_items,
             'legacy_scan_complete' => $legacy_scan_complete,
@@ -21082,7 +21616,7 @@ function ll_tools_wordset_page_advance_recorder_queue_summary_scan(
         || $category_slug === ''
         || ($category_slug !== 'uncategorized' && $category_term_id <= 0)
         || empty($filtered_types)
-        || $category_recording_disabled
+        || !empty($category_word_eligibility['disabled'])
     ) {
         return [
             'complete' => true,
@@ -21093,6 +21627,7 @@ function ll_tools_wordset_page_advance_recorder_queue_summary_scan(
             'valid_seen' => 0,
             'canonical_total' => 0,
             'candidates' => [],
+            'recording_tasks' => $recording_tasks,
             'legacy_cursor' => $legacy_cursor,
             'legacy_items' => $legacy_items,
             'legacy_scan_complete' => $legacy_scan_complete,
@@ -21172,7 +21707,9 @@ function ll_tools_wordset_page_advance_recorder_queue_summary_scan(
                     $category_term_id,
                     $filtered_types,
                     $recorder_user_id,
-                    $word_eligibility_complete
+                    $word_eligibility_complete,
+                    $category_word_eligibility,
+                    $missing_types
                 );
                 if (!$word_eligibility_complete) {
                     $source_incomplete = true;
@@ -21185,6 +21722,7 @@ function ll_tools_wordset_page_advance_recorder_queue_summary_scan(
                 if (!empty($hidden_lookup) && ll_tools_wordset_page_recorder_queue_candidate_is_hidden($hidden_lookup, $word_id, 0, (string) get_the_title($word_id))) {
                     continue;
                 }
+                ll_tools_recorder_add_missing_tasks($recording_tasks, 'word:' . $word_id, $missing_types);
                 $valid_seen++;
                 if (count($candidates) < 2) {
                     $candidates[] = ['type' => 'word', 'id' => $word_id];
@@ -21262,6 +21800,7 @@ function ll_tools_wordset_page_advance_recorder_queue_summary_scan(
             if (!empty($hidden_lookup) && ll_tools_wordset_page_recorder_queue_candidate_is_hidden($hidden_lookup, 0, $image_id, (string) get_the_title($image_id))) {
                 continue;
             }
+            ll_tools_recorder_add_missing_tasks($recording_tasks, 'image:' . $image_id, $candidate_image_type_map[$image_id]);
             $valid_seen++;
             if (count($candidates) < 2) {
                 $candidates[] = ['type' => 'image', 'id' => $image_id];
@@ -21294,6 +21833,7 @@ function ll_tools_wordset_page_advance_recorder_queue_summary_scan(
         'valid_seen' => $valid_seen,
         'canonical_total' => $valid_seen,
         'candidates' => $candidates,
+        'recording_tasks' => $recording_tasks,
         'legacy_cursor' => $legacy_cursor,
         'legacy_items' => $legacy_items,
         'legacy_scan_complete' => $legacy_scan_complete,
@@ -21346,6 +21886,10 @@ function ll_tools_wordset_page_build_recorder_queue_summary_group(
             } else {
                 $candidate_image_ids[] = $candidate_id;
             }
+        }
+
+        if (!$candidates) {
+            return ['items' => [], 'complete' => true, 'retained_candidates' => [], 'rejected_count' => 0];
         }
 
         $hydration_complete = true;
@@ -21420,7 +21964,13 @@ function ll_tools_wordset_page_build_recorder_queue_summary_group(
         }
         $rejected_count = max(0, (int) ($hydrated['rejected_count'] ?? 0));
         if ($rejected_count > 0) {
-            $scan_state['candidates'] = (array) ($hydrated['retained_candidates'] ?? []);
+            $retained = (array) ($hydrated['retained_candidates'] ?? []);
+            foreach ($scan_state['candidates'] as $candidate) {
+                if (!in_array($candidate, $retained, true)) {
+                    unset($scan_state['recording_tasks'][$candidate['type'] . ':' . $candidate['id']]);
+                }
+            }
+            $scan_state['candidates'] = $retained;
             $scan_state['valid_seen'] = max(0, (int) ($scan_state['valid_seen'] ?? 0) - $rejected_count);
         }
 
@@ -21462,6 +22012,11 @@ function ll_tools_wordset_page_build_recorder_queue_summary_group(
         (int) ($scan_state['legacy_cursor']['eligible_seen'] ?? 0)
     );
     $legacy_capacity = max(0, $preview_limit - count($visible_base_items) - count($legacy_items));
+    // The paged sources already resolve each eligible item and its missing types.
+    // Collect only task identities, including rows beyond the two preview slots.
+    $collect_tasks = static function (array $item) use (&$scan_state): void {
+        ll_tools_recorder_add_missing_tasks($scan_state['recording_tasks'], $item['hide_key'], $item['missing_types']);
+    };
     if (!$legacy_scan_complete && function_exists('ll_tools_get_legacy_missing_audio_instances_page')) {
         $legacy_page = ll_tools_get_legacy_missing_audio_instances_page(
             $category_slug,
@@ -21479,6 +22034,7 @@ function ll_tools_wordset_page_build_recorder_queue_summary_group(
                 'continue_after_limit' => true,
                 'raw_scan_limit' => $auxiliary_scan_limit,
                 'cursor' => (array) ($scan_state['legacy_cursor'] ?? []),
+                'on_eligible_item' => $collect_tasks,
             ]
         );
         $legacy_items = array_slice(array_values(array_merge(
@@ -21534,6 +22090,7 @@ function ll_tools_wordset_page_build_recorder_queue_summary_group(
                 'continue_after_limit' => true,
                 'raw_scan_limit' => $auxiliary_scan_limit,
                 'cursor' => (array) ($scan_state['prompt_cursor'] ?? []),
+                'on_eligible_item' => $collect_tasks,
             ]
         );
         foreach ((array) ($prompt_page['items'] ?? []) as $prompt_item) {
@@ -21593,6 +22150,7 @@ function ll_tools_wordset_page_build_recorder_queue_summary_group(
             'name' => (string) ($matched_group['name'] ?? $category_name),
             'slug' => (string) ($matched_group['slug'] ?? $category_slug),
             'count' => $exact_count,
+            'recording_tasks' => $scan_state['recording_tasks'],
             'count_is_lower_bound' => false,
             'items' => $visible_items,
             'preview_items' => ll_tools_wordset_page_get_recorder_queue_category_preview_items($visible_items, $preview_limit),
@@ -21620,10 +22178,17 @@ function ll_tools_wordset_page_build_recorder_queue_summary_manifest_scope(
         $exclude_types_csv
     );
 
+    $manifest_id = md5(wp_json_encode([
+        $wordset_id, $recorder_user_id,
+        ll_tools_wordset_page_get_recorder_category_access_signature($recorder_user_id),
+        ll_tools_wordset_page_recorder_queue_type_csv_to_slugs($include_types_csv),
+        ll_tools_wordset_page_recorder_queue_type_csv_to_slugs($exclude_types_csv),
+    ]));
     return [
         'complete' => true,
         'generation' => $generation,
-        'cache_key' => ll_tools_wordset_page_get_recorder_queue_summary_manifest_cache_key($generation),
+        'manifest_id' => $manifest_id,
+        'cache_key' => ll_tools_wordset_page_get_recorder_queue_summary_manifest_cache_key($manifest_id),
         'categories' => $catalog,
     ];
 }
@@ -21738,7 +22303,9 @@ function ll_tools_wordset_page_normalize_recorder_queue_summary_manifest_payload
             'group' => is_array($entry['group'])
                 ? ll_tools_wordset_page_compact_recorder_queue_summary_manifest_group($entry['group'])
                 : null,
-            'observed_at' => max(0.0, (float) ($entry['observed_at'] ?? 0.0)),
+            // Keep timestamps out of PHP's precision-dependent float serializer.
+            // CLI/cron and web workers may use different serialize_precision.
+            'observed_at' => sprintf('%.6F', max(0.0, (float) ($entry['observed_at'] ?? 0.0))),
         ];
     }
 
@@ -21749,7 +22316,7 @@ function ll_tools_wordset_page_normalize_recorder_queue_summary_manifest_payload
  * @return array<string,mixed>
  */
 function &ll_tools_wordset_page_recorder_queue_summary_manifest_request_cache(): array {
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
     return $request_cache;
 }
 
@@ -21773,7 +22340,8 @@ function ll_tools_wordset_page_merge_recorder_queue_summary_manifest_entries(
     string $cache_key,
     string $generation,
     array $entries,
-    int $retention_ttl
+    int $retention_ttl,
+    ?array $catalog = null
 ): bool {
     if ($cache_key === '' || $generation === '' || empty($entries)) {
         return false;
@@ -21791,6 +22359,15 @@ function ll_tools_wordset_page_merge_recorder_queue_summary_manifest_entries(
             ll_tools_wordset_page_get_cached_payload($cache_key, $request_cache),
             $generation
         );
+        if ($catalog !== null) {
+            $current_slugs = array_column($catalog, 'slug', 'slug');
+            $observation = min(array_column($entries, 'observed_at'));
+            foreach (array_diff_key($payload['entries'], $current_slugs) as $slug => $previous) {
+                if ((float) $previous['observed_at'] <= $observation) {
+                    unset($payload['entries'][$slug]);
+                }
+            }
+        }
         foreach ($entries as $slug => $entry) {
             $slug = sanitize_title((string) $slug);
             $normalized_entry = ll_tools_wordset_page_normalize_recorder_queue_summary_manifest_payload([
@@ -21858,12 +22435,12 @@ function ll_tools_wordset_page_build_recorder_queue_summary_groups(
         return [];
     }
 
-    static $request_cache = [];
+    $request_cache = &ll_tools_site_request_cache(__FUNCTION__);
     $manifest_only = !empty($options['manifest_only']);
     $refresh_budget = max(0, min(50, $refresh_budget));
     // Fence concurrent manifest writers by when this request began observing
     // source dependencies, not by when its (potentially stale) scan finished.
-    $source_observed_at = microtime(true);
+    $source_observed_at = sprintf('%.6F', microtime(true));
     ll_tools_wordset_page_prime_recorder_queue_summary_category_meta($categories);
     $hidden_source_signatures = ll_tools_wordset_page_get_recorder_queue_summary_hidden_source_signatures($recorder_user_id);
     $global_source_signature = ll_tools_wordset_page_get_recorder_queue_summary_global_source_signature($recorder_user_id);
@@ -21886,7 +22463,7 @@ function ll_tools_wordset_page_build_recorder_queue_summary_groups(
     $manifest_payload = !empty($manifest_scope['complete'])
         ? ll_tools_wordset_page_get_recorder_queue_summary_manifest_payload(
             (string) ($manifest_scope['cache_key'] ?? ''),
-            (string) ($manifest_scope['generation'] ?? '')
+            (string) $manifest_scope['manifest_id']
         )
         : ['entries' => []];
     $manifest_entries = (array) ($manifest_payload['entries'] ?? []);
@@ -22005,6 +22582,11 @@ function ll_tools_wordset_page_build_recorder_queue_summary_groups(
             'complete' => $source_matches && !empty($payload['scan_complete']),
             'has_group' => $source_matches && is_array($payload['group'] ?? null),
             'fresh' => $is_fresh,
+            'progress_signature' => hash('sha256', wp_json_encode([
+                'source_signature' => $source_signature,
+                'scan_complete' => !empty($payload['scan_complete']),
+                'scan_state' => is_array($payload['scan_state'] ?? null) ? $payload['scan_state'] : [],
+            ])),
         ];
     }
 
@@ -22015,15 +22597,1141 @@ function ll_tools_wordset_page_build_recorder_queue_summary_groups(
         );
         ll_tools_wordset_page_merge_recorder_queue_summary_manifest_entries(
             (string) ($manifest_scope['cache_key'] ?? ''),
-            (string) ($manifest_scope['generation'] ?? ''),
+            (string) $manifest_scope['manifest_id'],
             $manifest_merge_entries,
-            $manifest_retention_ttl
+            $manifest_retention_ttl,
+            $manifest_scope['categories']
         );
     }
 
     $status['pending'] = $status['stale'] + $status['missing'];
     return $groups;
 }
+
+/**
+ * Read completed recorder overview summaries without scanning source words.
+ *
+ * The manifest is the compact, whole-overview index; its entries are checked
+ * against each category's current source signature so one changed category
+ * does not make every other card cold again.
+ *
+ * @return array{complete:bool,generation:string,groups:array<int,array<string,mixed>>,resolved_slugs:string[],pending_slugs:string[],status:array<string,int>}
+ */
+function ll_tools_wordset_page_get_recorder_queue_cached_overview(
+    int $wordset_id,
+    int $recorder_user_id,
+    array $categories,
+    string $include_types_csv = '',
+    string $exclude_types_csv = '',
+    bool $catalog_complete = true
+): array {
+    $categories = ll_tools_wordset_page_normalize_recorder_queue_summary_categories($categories);
+    if (!$catalog_complete || $wordset_id <= 0 || $recorder_user_id <= 0) {
+        return [
+            'complete' => false,
+            'generation' => '',
+            'groups' => [],
+            'resolved_slugs' => [],
+            'pending_slugs' => array_values(array_map(static function (array $category): string {
+                return (string) ($category['slug'] ?? '');
+            }, $categories)),
+            'status' => [],
+        ];
+    }
+
+    $manifest_scope = ll_tools_wordset_page_build_recorder_queue_summary_manifest_scope(
+        $wordset_id,
+        $recorder_user_id,
+        $categories,
+        $include_types_csv,
+        $exclude_types_csv
+    );
+    if (empty($manifest_scope['complete'])) {
+        return [
+            'complete' => false,
+            'generation' => '',
+            'groups' => [],
+            'resolved_slugs' => [],
+            'pending_slugs' => array_values(array_map(static function (array $category): string {
+                return (string) ($category['slug'] ?? '');
+            }, $categories)),
+            'status' => [],
+        ];
+    }
+
+    $status = [];
+    $states = [];
+    $groups = ll_tools_wordset_page_build_recorder_queue_summary_groups(
+        $categories,
+        $wordset_id,
+        $recorder_user_id,
+        $include_types_csv,
+        $exclude_types_csv,
+        0,
+        $status,
+        $states,
+        [
+            'manifest_scope' => $manifest_scope,
+            'manifest_only' => true,
+        ]
+    );
+
+    $resolved_slugs = [];
+    $pending_slugs = [];
+    foreach ($categories as $category) {
+        $slug = sanitize_title((string) ($category['slug'] ?? ''));
+        if ($slug === '') {
+            continue;
+        }
+        if (!empty($states[$slug]['complete'])) {
+            $resolved_slugs[] = $slug;
+        } else {
+            $pending_slugs[] = $slug;
+        }
+    }
+
+    $recording_total = null;
+    if (empty($pending_slugs)) {
+        $tasks = [];
+        foreach ($groups as $group) {
+            foreach ($group['recording_tasks'] as $identity => $types) {
+                $tasks[$identity] = ($tasks[$identity] ?? []) + $types;
+            }
+        }
+        $recording_total = array_sum(array_map('count', $tasks));
+    }
+    return [
+        'recording_total' => $recording_total,
+        'complete' => empty($pending_slugs),
+        'generation' => (string) ($manifest_scope['generation'] ?? ''),
+        'groups' => $groups,
+        'resolved_slugs' => $resolved_slugs,
+        'pending_slugs' => $pending_slugs,
+        'status' => $status,
+    ];
+}
+
+/**
+ * Keep recently visited recorder scopes ready for a return visit. The worker
+ * checks the compact manifest, then queues only categories that need a scan.
+ */
+function ll_tools_wordset_page_track_active_recorder_overview(int $wordset_id, int $user_id, string $include, string $exclude): void {
+    $args = [
+        $wordset_id, $user_id,
+        implode(',', ll_tools_wordset_page_recorder_queue_type_csv_to_slugs($include)),
+        implode(',', ll_tools_wordset_page_recorder_queue_type_csv_to_slugs($exclude)),
+    ];
+    $key = ll_tools_wordset_page_build_cache_key('active_recorder_overview', $args);
+    if ((int) get_transient($key) < time() - DAY_IN_SECONDS) {
+        set_transient($key, time(), WEEK_IN_SECONDS);
+    }
+    $hook = 'll_tools_check_active_recorder_overview';
+    if (!wp_next_scheduled($hook, $args)) {
+        wp_schedule_single_event(time() + MINUTE_IN_SECONDS, $hook, $args);
+    }
+}
+
+/** Return the next check delay, or zero when this scope is no longer active. */
+function ll_tools_wordset_page_check_active_recorder_overview(array $args): int {
+    global $wpdb;
+    [$wordset_id, $user_id, $include, $exclude] = $args;
+    $wpdb->last_error = '';
+    if (!get_transient(ll_tools_wordset_page_build_cache_key('active_recorder_overview', $args))
+        || !user_can($user_id, 'upload_files')
+        || !(user_can($user_id, 'view_ll_tools') || user_can($user_id, 'manage_options'))
+        || !term_exists($wordset_id, 'wordset')
+        || !in_array($wordset_id, ll_tools_filter_recording_wordset_ids_for_user([$wordset_id], $user_id), true)) {
+        return $wpdb->last_error !== '' ? MINUTE_IN_SECONDS : 0;
+    }
+
+    $complete = true;
+    $categories = ll_tools_wordset_page_get_recorder_queue_summary_categories($wordset_id, $user_id, $complete);
+    if (!$complete) {
+        return MINUTE_IN_SECONDS;
+    }
+    $overview = ll_tools_wordset_page_get_recorder_queue_cached_overview($wordset_id, $user_id, $categories, $include, $exclude);
+    if ($overview['pending_slugs']) {
+        ll_tools_wordset_page_schedule_recorder_queue_summary_warmup(
+            $wordset_id, $user_id, $include, $exclude, $overview['generation'], 0, $overview['pending_slugs']
+        );
+    }
+    return 5 * MINUTE_IN_SECONDS;
+}
+
+/**
+ * Schedule a bounded cache warm for a recorder's category summaries.
+ *
+ * When $category_slugs is supplied, only those categories are visited. An
+ * empty list means the full catalog is warmed in small, resumable batches.
+ */
+function ll_tools_wordset_page_schedule_recorder_queue_summary_warmup(
+    int $wordset_id,
+    int $recorder_user_id,
+    string $include_types_csv = '',
+    string $exclude_types_csv = '',
+    string $generation = '',
+    int $offset = 0,
+    array $category_slugs = [],
+    int $no_progress_attempts = 0,
+    string $progress_signature = '',
+    int $delay = 5
+): bool {
+    $wordset_id = max(0, $wordset_id);
+    $recorder_user_id = max(0, $recorder_user_id);
+    if ($wordset_id <= 0 || $recorder_user_id <= 0 || !function_exists('wp_schedule_single_event')) {
+        return false;
+    }
+
+    $normalized_slugs = [];
+    foreach ($category_slugs as $raw_slug) {
+        if (is_array($raw_slug) || is_object($raw_slug)) {
+            continue;
+        }
+        $slug = sanitize_title((string) $raw_slug);
+        if ($slug !== '') {
+            $normalized_slugs[$slug] = $slug;
+        }
+    }
+    $normalized_slugs = array_values($normalized_slugs);
+    sort($normalized_slugs, SORT_STRING);
+
+    $hook = 'll_tools_wordset_page_warm_recorder_queue_summaries';
+    $args = [
+        $wordset_id,
+        $recorder_user_id,
+        implode(',', ll_tools_wordset_page_recorder_queue_type_csv_to_slugs($include_types_csv)),
+        implode(',', ll_tools_wordset_page_recorder_queue_type_csv_to_slugs($exclude_types_csv)),
+        sanitize_text_field($generation),
+        max(0, $offset),
+        $normalized_slugs,
+    ];
+    $no_progress_attempts = max(0, min(10, $no_progress_attempts));
+    $progress_signature = preg_match('/^[a-f0-9]{64}$/', $progress_signature) === 1
+        ? $progress_signature
+        : '';
+    if ($no_progress_attempts > 0 || $progress_signature !== '') {
+        $args[] = $no_progress_attempts;
+        $args[] = $progress_signature;
+    }
+    $pending_option = ll_tools_wordset_page_recorder_queue_warmup_pending_option($args);
+    if (wp_next_scheduled($hook, $args)) {
+        delete_option($pending_option);
+        return true;
+    }
+
+    $delay = max(1, min(HOUR_IN_SECONDS, $delay));
+    $scheduled = wp_schedule_single_event(time() + $delay, $hook, $args);
+    if ($scheduled !== false && !is_wp_error($scheduled)) {
+        delete_option($pending_option);
+        return true;
+    }
+
+    ll_tools_wordset_page_store_recorder_queue_warmup_pending_intent($args);
+    return false;
+}
+
+function ll_tools_wordset_page_recorder_queue_warmup_pending_option(array $args): string {
+    return 'll_tools_recorder_queue_warmup_pending_' . md5((string) wp_json_encode($args));
+}
+
+/**
+ * Persist a failed cron insertion so a later bounded admin request can rearm it.
+ *
+ * @param array<int,mixed> $args
+ */
+function ll_tools_wordset_page_store_recorder_queue_warmup_pending_intent(array $args): void {
+    $option_name = ll_tools_wordset_page_recorder_queue_warmup_pending_option($args);
+    $existing = get_option($option_name, []);
+    $existing = is_array($existing) ? $existing : [];
+    $retry_plan = ll_tools_wordset_page_recorder_queue_warmup_retry_plan(
+        max(0, (int) ($existing['attempts'] ?? 0)) + 1
+    );
+    update_option($option_name, [
+        'args' => array_values($args),
+        'attempts' => (int) $retry_plan['attempts'],
+        'next_attempt_at' => time() + (int) $retry_plan['delay'],
+        'created_at' => max(0, (int) ($existing['created_at'] ?? 0)) ?: time(),
+    ], false);
+}
+
+/**
+ * Retry a bounded number of failed recorder-summary cron insertions.
+ *
+ * Running on authorized foreground/admin requests avoids depending on the
+ * failed cron insertion itself for recovery.
+ */
+function ll_tools_wordset_page_rearm_recorder_queue_warmup_pending_intents(): void {
+    if (!current_user_can('view_ll_tools')) {
+        return;
+    }
+
+    global $wpdb;
+    $prefix = 'll_tools_recorder_queue_warmup_pending_';
+    $wpdb->last_error = '';
+    $option_names = $wpdb->get_col($wpdb->prepare(
+        "SELECT option_name
+         FROM {$wpdb->options}
+         WHERE option_name LIKE %s
+         ORDER BY option_id ASC
+         LIMIT 100",
+        $wpdb->esc_like($prefix) . '%'
+    ));
+    if (!is_array($option_names) || $wpdb->last_error !== '') {
+        $wpdb->last_error = '';
+        return;
+    }
+
+    $rearmed = 0;
+    foreach ($option_names as $option_name) {
+        if ($rearmed >= 10) {
+            break;
+        }
+        $intent = get_option((string) $option_name, []);
+        if (!is_array($intent) || !is_array($intent['args'] ?? null)) {
+            delete_option((string) $option_name);
+            continue;
+        }
+        if ((int) ($intent['next_attempt_at'] ?? 0) > time()) {
+            continue;
+        }
+
+        $args = array_values($intent['args']);
+        if (count($args) !== 7 && count($args) !== 9) {
+            delete_option((string) $option_name);
+            continue;
+        }
+        $scheduled = ll_tools_wordset_page_schedule_recorder_queue_summary_warmup(
+            (int) ($args[0] ?? 0),
+            (int) ($args[1] ?? 0),
+            (string) ($args[2] ?? ''),
+            (string) ($args[3] ?? ''),
+            (string) ($args[4] ?? ''),
+            (int) ($args[5] ?? 0),
+            is_array($args[6] ?? null) ? $args[6] : [],
+            (int) ($args[7] ?? 0),
+            (string) ($args[8] ?? '')
+        );
+        if ($scheduled) {
+            delete_option((string) $option_name);
+        }
+        $rearmed++;
+    }
+}
+add_action('init', 'll_tools_wordset_page_rearm_recorder_queue_warmup_pending_intents', 31);
+
+/**
+ * Build one stable witness for a bounded recorder-summary batch.
+ *
+ * @param string[] $pending_slugs
+ */
+function ll_tools_wordset_page_recorder_queue_warmup_progress_signature(
+    array $pending_slugs,
+    array $states
+): string {
+    $witnesses = [];
+    foreach ($pending_slugs as $raw_slug) {
+        $slug = sanitize_title((string) $raw_slug);
+        if ($slug === '') {
+            continue;
+        }
+        $witnesses[$slug] = (string) ($states[$slug]['progress_signature'] ?? '');
+    }
+    ksort($witnesses, SORT_STRING);
+    return hash('sha256', wp_json_encode($witnesses));
+}
+
+/**
+ * Bound repeated no-progress work with exponential backoff and a longer pause.
+ *
+ * Foreground summary requests remain independent and may advance the same
+ * durable category cache while the background worker is backed off.
+ *
+ * @return array{attempts:int,delay:int}
+ */
+function ll_tools_wordset_page_recorder_queue_warmup_retry_plan(int $attempts): array {
+    $attempts = max(1, $attempts);
+    $max_attempts = (int) apply_filters(
+        'll_tools_recorder_queue_summary_warmup_no_progress_limit',
+        3
+    );
+    $max_attempts = max(1, min(6, $max_attempts));
+    if ($attempts > $max_attempts) {
+        $pause = (int) apply_filters(
+            'll_tools_recorder_queue_summary_warmup_pause_seconds',
+            15 * MINUTE_IN_SECONDS
+        );
+        return [
+            'attempts' => 0,
+            'delay' => max(MINUTE_IN_SECONDS, min(HOUR_IN_SECONDS, $pause)),
+        ];
+    }
+
+    return [
+        'attempts' => $attempts,
+        'delay' => min(5 * MINUTE_IN_SECONDS, 15 * (2 ** ($attempts - 1))),
+    ];
+}
+
+/**
+ * Warm recorder summaries with a hard per-run category bound.
+ *
+ * Partial category scans resume from their existing per-category scan cursor;
+ * completed categories in a full warm pass are manifest hits and cost no word
+ * candidate scan. Targeted refreshes are used after a recording is saved.
+ *
+ * @param string[] $category_slugs Optional category-only refresh scope.
+ * @return array{complete:bool,args:array,delay:int,error:string} Typed worker checkpoint.
+ */
+function ll_tools_wordset_page_run_recorder_queue_summary_warmup(
+    int $wordset_id,
+    int $recorder_user_id,
+    string $include_types_csv = '',
+    string $exclude_types_csv = '',
+    string $generation = '',
+    int $offset = 0,
+    array $category_slugs = [],
+    int $no_progress_attempts = 0,
+    string $progress_signature = ''
+): array {
+    $retry = [
+        'complete' => false,
+        'args' => [$wordset_id, $recorder_user_id, $include_types_csv, $exclude_types_csv, $generation, $offset, $category_slugs, $no_progress_attempts, $progress_signature],
+        'delay' => 30,
+        'error' => '',
+    ];
+    $wordset_term = $wordset_id > 0 ? get_term($wordset_id, 'wordset') : null;
+    if (!($wordset_term instanceof WP_Term) || is_wp_error($wordset_term) || $recorder_user_id <= 0) {
+        $retry['error'] = 'recorder_scope_unavailable';
+        return $retry;
+    }
+
+    $schedule_incomplete_retry = static function (string $reason) use (
+        $wordset_id,
+        $recorder_user_id,
+        $include_types_csv,
+        $exclude_types_csv,
+        $generation,
+        $offset,
+        $category_slugs,
+        $no_progress_attempts,
+        $progress_signature
+    ): array {
+        $current_signature = hash('sha256', wp_json_encode([
+            'reason' => sanitize_key($reason),
+            'wordset_id' => $wordset_id,
+            'recorder_user_id' => $recorder_user_id,
+            'generation' => sanitize_text_field($generation),
+            'offset' => max(0, $offset),
+            'category_slugs' => array_values(array_map('sanitize_title', $category_slugs)),
+        ]));
+        $same_failure = preg_match('/^[a-f0-9]{64}$/', $progress_signature) === 1
+            && hash_equals($progress_signature, $current_signature);
+        $retry_plan = $same_failure
+            ? ll_tools_wordset_page_recorder_queue_warmup_retry_plan($no_progress_attempts + 1)
+            : ['attempts' => 0, 'delay' => 5];
+        ll_tools_wordset_page_schedule_recorder_queue_summary_warmup(
+            $wordset_id,
+            $recorder_user_id,
+            $include_types_csv,
+            $exclude_types_csv,
+            $generation,
+            $offset,
+            $category_slugs,
+            (int) $retry_plan['attempts'],
+            $current_signature,
+            (int) $retry_plan['delay']
+        );
+        return [
+            'complete' => false,
+            'args' => [$wordset_id, $recorder_user_id, $include_types_csv, $exclude_types_csv, $generation, $offset, $category_slugs, (int) $retry_plan['attempts'], $current_signature],
+            'delay' => (int) $retry_plan['delay'],
+            'error' => 'recorder_' . sanitize_key($reason),
+        ];
+    };
+
+    $catalog_complete = true;
+    $categories = ll_tools_wordset_page_get_recorder_queue_summary_categories(
+        $wordset_id,
+        $recorder_user_id,
+        $catalog_complete
+    );
+    if (!$catalog_complete) {
+        // The dedicated worker retains this exact event for a later retry.
+        // Never turn an incomplete category read into a cached empty result.
+        return $schedule_incomplete_retry('catalog_read_failed');
+    }
+
+    $include_types_csv = implode(',', ll_tools_wordset_page_recorder_queue_type_csv_to_slugs($include_types_csv));
+    $exclude_types_csv = implode(',', ll_tools_wordset_page_recorder_queue_type_csv_to_slugs($exclude_types_csv));
+    $manifest_scope = ll_tools_wordset_page_build_recorder_queue_summary_manifest_scope(
+        $wordset_id,
+        $recorder_user_id,
+        $categories,
+        $include_types_csv,
+        $exclude_types_csv
+    );
+    if (empty($manifest_scope['complete'])) {
+        return $schedule_incomplete_retry('manifest_scope_failed');
+    }
+
+    $current_generation = (string) ($manifest_scope['generation'] ?? '');
+    $is_targeted = !empty($category_slugs);
+    if (!$is_targeted && $generation !== '' && !hash_equals($current_generation, $generation)) {
+        $offset = 0;
+    }
+
+    $category_lookup = [];
+    foreach ($categories as $category) {
+        $slug = sanitize_title((string) ($category['slug'] ?? ''));
+        if ($slug !== '') {
+            $category_lookup[$slug] = $category;
+        }
+    }
+
+    if ($is_targeted) {
+        $targeted = [];
+        foreach ($category_slugs as $raw_slug) {
+            $slug = sanitize_title((string) $raw_slug);
+            if ($slug !== '' && isset($category_lookup[$slug])) {
+                $targeted[$slug] = $category_lookup[$slug];
+            }
+        }
+        $targeted = array_values($targeted);
+        $selected_categories = array_slice(
+            $targeted,
+            max(0, $offset),
+            ll_tools_wordset_page_get_recorder_queue_summary_batch_size()
+        );
+    } else {
+        $selected_categories = array_slice(
+            $categories,
+            max(0, $offset),
+            ll_tools_wordset_page_get_recorder_queue_summary_batch_size()
+        );
+    }
+    if (empty($selected_categories)) {
+        return ['complete' => true, 'args' => [], 'delay' => 0, 'error' => ''];
+    }
+
+    $status = [];
+    $states = [];
+    ll_tools_wordset_page_build_recorder_queue_summary_groups(
+        $selected_categories,
+        $wordset_id,
+        $recorder_user_id,
+        $include_types_csv,
+        $exclude_types_csv,
+        count($selected_categories),
+        $status,
+        $states,
+        ['manifest_scope' => $manifest_scope]
+    );
+
+    $pending_slugs = [];
+    foreach ($selected_categories as $category) {
+        $slug = sanitize_title((string) ($category['slug'] ?? ''));
+        if ($slug !== '' && empty($states[$slug]['complete'])) {
+            $pending_slugs[] = $slug;
+        }
+    }
+    $current_progress_signature = ll_tools_wordset_page_recorder_queue_warmup_progress_signature(
+        $pending_slugs,
+        $states
+    );
+    $same_pending_progress = !empty($pending_slugs)
+        && preg_match('/^[a-f0-9]{64}$/', $progress_signature) === 1
+        && hash_equals($progress_signature, $current_progress_signature);
+    $retry_plan = $same_pending_progress
+        ? ll_tools_wordset_page_recorder_queue_warmup_retry_plan($no_progress_attempts + 1)
+        : ['attempts' => 0, 'delay' => 5];
+
+    if ($is_targeted) {
+        $processed_count = count($selected_categories);
+        $remaining_slugs = array_values(array_map(static function (array $category): string {
+            return sanitize_title((string) ($category['slug'] ?? ''));
+        }, array_slice($targeted, max(0, $offset) + $processed_count)));
+        $next_slugs = array_values(array_unique(array_merge($pending_slugs, $remaining_slugs)));
+        if (!empty($next_slugs)) {
+            ll_tools_wordset_page_schedule_recorder_queue_summary_warmup(
+                $wordset_id,
+                $recorder_user_id,
+                $include_types_csv,
+                $exclude_types_csv,
+                $current_generation,
+                0,
+                $next_slugs,
+                (int) $retry_plan['attempts'],
+                $current_progress_signature,
+                (int) $retry_plan['delay']
+            );
+            return [
+                'complete' => false,
+                'args' => [$wordset_id, $recorder_user_id, $include_types_csv, $exclude_types_csv, $current_generation, 0, $next_slugs, (int) $retry_plan['attempts'], $current_progress_signature],
+                'delay' => !empty($pending_slugs) ? (int) $retry_plan['delay'] : 1,
+                'error' => '',
+            ];
+        }
+        return ['complete' => true, 'args' => [], 'delay' => 0, 'error' => ''];
+    }
+
+    $next_offset = max(0, $offset) + count($selected_categories);
+    $next_is_same_batch = !empty($pending_slugs);
+    $next_cursor = $next_is_same_batch ? max(0, $offset) : $next_offset;
+    if ($next_is_same_batch || $next_offset < count($categories)) {
+        ll_tools_wordset_page_schedule_recorder_queue_summary_warmup(
+            $wordset_id,
+            $recorder_user_id,
+            $include_types_csv,
+            $exclude_types_csv,
+            $current_generation,
+            $next_cursor,
+            [],
+            (int) $retry_plan['attempts'],
+            $current_progress_signature,
+            (int) $retry_plan['delay']
+        );
+        return [
+            'complete' => false,
+            'args' => [$wordset_id, $recorder_user_id, $include_types_csv, $exclude_types_csv, $current_generation, $next_cursor, [], (int) $retry_plan['attempts'], $current_progress_signature],
+            'delay' => $next_is_same_batch ? (int) $retry_plan['delay'] : 1,
+            'error' => '',
+        ];
+    }
+    return ['complete' => true, 'args' => [], 'delay' => 0, 'error' => ''];
+}
+// Both cron entry points use the recorder's stored public locale, including
+// on installations that use ordinary WP-Cron without the dedicated worker.
+function ll_tools_wordset_page_dispatch_recorder_cron(...$args): void {
+    $hook = current_action();
+    $result = ll_tools_public_aggregate_worker_process_event($hook, $args);
+    $next = $result['args'];
+    if (!$result['complete'] && !wp_next_scheduled($hook, $next)) {
+        wp_schedule_single_event(time() + $result['delay'], $hook, $next);
+    }
+}
+add_action('ll_tools_wordset_page_warm_recorder_queue_summaries', 'll_tools_wordset_page_dispatch_recorder_cron', 10, 9);
+add_action('ll_tools_check_active_recorder_overview', 'll_tools_wordset_page_dispatch_recorder_cron', 10, 4);
+
+function ll_tools_wordset_page_schedule_recorder_queue_summary_warmup_for_user_config(
+    int $user_id,
+    $meta_value
+): string {
+    if (!is_array($meta_value) || $user_id <= 0) {
+        return 'not_applicable';
+    }
+    $user = get_userdata($user_id);
+    if (!($user instanceof WP_User) || !in_array('audio_recorder', (array) $user->roles, true)) {
+        return 'not_applicable';
+    }
+
+    $wordset_spec = trim((string) ($meta_value['wordset'] ?? ''));
+    if ($wordset_spec === '') {
+        return 'not_applicable';
+    }
+    $wordset_term = ctype_digit($wordset_spec)
+        ? get_term((int) $wordset_spec, 'wordset')
+        : get_term_by('slug', sanitize_title($wordset_spec), 'wordset');
+    if (!($wordset_term instanceof WP_Term) || is_wp_error($wordset_term)) {
+        return 'not_applicable';
+    }
+
+    $catalog_complete = true;
+    $categories = ll_tools_wordset_page_get_recorder_queue_summary_categories(
+        (int) $wordset_term->term_id,
+        $user_id,
+        $catalog_complete
+    );
+    if (!$catalog_complete) {
+        return 'incomplete';
+    }
+    $include_types = trim((string) ($meta_value['include_recording_types'] ?? ''));
+    $exclude_types = trim((string) ($meta_value['exclude_recording_types'] ?? ''));
+    $scope = ll_tools_wordset_page_build_recorder_queue_summary_manifest_scope(
+        (int) $wordset_term->term_id,
+        $user_id,
+        $categories,
+        $include_types,
+        $exclude_types
+    );
+    if (empty($scope['complete'])) {
+        return 'incomplete';
+    }
+
+    $scheduled = ll_tools_wordset_page_schedule_recorder_queue_summary_warmup(
+        (int) $wordset_term->term_id,
+        $user_id,
+        $include_types,
+        $exclude_types,
+        (string) ($scope['generation'] ?? '')
+    );
+    return $scheduled ? 'scheduled' : 'schedule_failed';
+}
+add_action(
+    'll_tools_recorder_config_saved',
+    'll_tools_wordset_page_schedule_recorder_queue_summary_warmup_for_user_config',
+    30,
+    2
+);
+
+/**
+ * Queue a one-time bounded prewarm for existing recorders after this cache schema ships.
+ *
+ * Configuration saves already warm new or changed recorders. This upgrade
+ * pass covers sites that already had recorder configurations when the summary
+ * cache was introduced, before their first visit to the overview page.
+ */
+function ll_tools_wordset_page_schedule_recorder_queue_summary_upgrade_event(int $delay = 5): bool {
+    $hook = 'll_tools_wordset_page_prewarm_recorder_queue_summary_users';
+    $args = [0];
+    if (wp_next_scheduled($hook, $args)) {
+        return true;
+    }
+
+    $scheduled = wp_schedule_single_event(
+        time() + max(1, min(HOUR_IN_SECONDS, $delay)),
+        $hook,
+        $args
+    );
+    return $scheduled !== false && !is_wp_error($scheduled);
+}
+
+/**
+ * Normalize the durable cursor used by the recorder-summary upgrade prewarm.
+ *
+ * @param mixed $raw_state
+ * @return array<string,mixed>
+ */
+function ll_tools_wordset_page_normalize_recorder_queue_summary_upgrade_state($raw_state): array {
+    $raw_state = is_array($raw_state) ? $raw_state : [];
+    $status = sanitize_key((string) ($raw_state['status'] ?? 'pending'));
+    if (!in_array($status, ['pending', 'paused', 'completed'], true)) {
+        $status = 'pending';
+    }
+
+    return [
+        'schema' => '7',
+        'last_user_id' => max(0, (int) ($raw_state['last_user_id'] ?? 0)),
+        'no_progress_attempts' => max(0, min(10, (int) ($raw_state['no_progress_attempts'] ?? 0))),
+        'status' => $status,
+        'next_attempt_at' => max(0, (int) ($raw_state['next_attempt_at'] ?? 0)),
+        'last_error' => sanitize_key((string) ($raw_state['last_error'] ?? '')),
+        'owner' => sanitize_text_field((string) ($raw_state['owner'] ?? '')),
+        'owner_expires' => max(0, (int) ($raw_state['owner_expires'] ?? 0)),
+        'updated_at' => max(0, (int) ($raw_state['updated_at'] ?? 0)),
+    ];
+}
+
+/**
+ * Read an option directly so an ownership compare-and-swap uses exact bytes.
+ *
+ * @return array{exists:bool,raw:?string,state:array<string,mixed>}
+ */
+function ll_tools_wordset_page_read_recorder_queue_summary_upgrade_state(): array {
+    global $wpdb;
+
+    $option_name = 'll_tools_recorder_queue_summary_prewarm_state';
+    $raw = $wpdb->get_var($wpdb->prepare(
+        "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1",
+        $option_name
+    ));
+    $exists = is_string($raw);
+    return [
+        'exists' => $exists,
+        'raw' => $exists ? $raw : null,
+        'state' => ll_tools_wordset_page_normalize_recorder_queue_summary_upgrade_state(
+            $exists ? maybe_unserialize($raw) : []
+        ),
+    ];
+}
+
+/**
+ * Acquire the upgrade cursor with an atomic exact-owner lease.
+ *
+ * @return array<string,mixed>|null
+ */
+function ll_tools_wordset_page_acquire_recorder_queue_summary_upgrade_state(): ?array {
+    global $wpdb;
+
+    $option_name = 'll_tools_recorder_queue_summary_prewarm_state';
+    $now = time();
+    $owner = wp_generate_uuid4();
+    for ($attempt = 0; $attempt < 3; $attempt++) {
+        $snapshot = ll_tools_wordset_page_read_recorder_queue_summary_upgrade_state();
+        $state = $snapshot['state'];
+        if (
+            (string) $state['owner'] !== ''
+            && (int) $state['owner_expires'] > $now
+        ) {
+            return null;
+        }
+
+        $state['owner'] = $owner;
+        $state['owner_expires'] = $now + (10 * MINUTE_IN_SECONDS);
+        $state['updated_at'] = $now;
+        $serialized = maybe_serialize($state);
+        if (!$snapshot['exists']) {
+            $wpdb->last_error = '';
+            $inserted = $wpdb->query($wpdb->prepare(
+                "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload)
+                 VALUES (%s, %s, 'no')",
+                $option_name,
+                $serialized
+            ));
+            wp_cache_delete($option_name, 'options');
+            wp_cache_delete('notoptions', 'options');
+            if ($inserted === 1 && (string) $wpdb->last_error === '') {
+                $state['owner_token'] = $owner;
+                return $state;
+            }
+            if ($inserted === false || (string) $wpdb->last_error !== '') {
+                $wpdb->last_error = '';
+                return null;
+            }
+            continue;
+        }
+
+        $updated = $wpdb->query($wpdb->prepare(
+            "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s",
+            $serialized,
+            $option_name,
+            (string) $snapshot['raw']
+        ));
+        if ($updated === 1) {
+            wp_cache_delete($option_name, 'options');
+            wp_cache_delete('notoptions', 'options');
+            $state['owner_token'] = $owner;
+            return $state;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * Release an exact-owner lease while durably checkpointing the cursor.
+ *
+ * @param array<string,mixed> $changes
+ */
+function ll_tools_wordset_page_checkpoint_recorder_queue_summary_upgrade_state(
+    string $owner,
+    array $changes
+): bool {
+    global $wpdb;
+
+    if ($owner === '') {
+        return false;
+    }
+    $option_name = 'll_tools_recorder_queue_summary_prewarm_state';
+    $snapshot = ll_tools_wordset_page_read_recorder_queue_summary_upgrade_state();
+    if (!$snapshot['exists']) {
+        return false;
+    }
+    $state = $snapshot['state'];
+    if ((string) $state['owner'] === '' || !hash_equals((string) $state['owner'], $owner)) {
+        return false;
+    }
+
+    $state = ll_tools_wordset_page_normalize_recorder_queue_summary_upgrade_state(
+        array_merge($state, $changes)
+    );
+    $state['owner'] = '';
+    $state['owner_expires'] = 0;
+    $state['updated_at'] = time();
+    $updated = $wpdb->query($wpdb->prepare(
+        "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s",
+        maybe_serialize($state),
+        $option_name,
+        (string) $snapshot['raw']
+    ));
+    if ($updated !== 1) {
+        return false;
+    }
+
+    wp_cache_delete($option_name, 'options');
+    wp_cache_delete('notoptions', 'options');
+    return true;
+}
+
+function ll_tools_wordset_page_recorder_queue_summary_upgrade_owner_is_current(string $owner): bool {
+    if ($owner === '') {
+        return false;
+    }
+    $snapshot = ll_tools_wordset_page_read_recorder_queue_summary_upgrade_state();
+    $state = $snapshot['state'];
+    return $snapshot['exists']
+        && (string) $state['owner'] !== ''
+        && hash_equals((string) $state['owner'], $owner)
+        && (int) $state['owner_expires'] > time();
+}
+
+function ll_tools_wordset_page_schedule_recorder_queue_summary_upgrade_prewarm(): void {
+    if (!current_user_can('manage_options')) {
+        return;
+    }
+
+    $schema_version = '7';
+    if ((string) get_option('ll_tools_recorder_queue_summary_prewarm_schema', '') === $schema_version) {
+        return;
+    }
+
+    $snapshot = ll_tools_wordset_page_read_recorder_queue_summary_upgrade_state();
+    $state = $snapshot['state'];
+    $delay = 5;
+    if ($state['status'] === 'paused' && (int) $state['next_attempt_at'] > time()) {
+        $delay = (int) $state['next_attempt_at'] - time();
+    }
+    ll_tools_wordset_page_schedule_recorder_queue_summary_upgrade_event($delay);
+}
+add_action('admin_init', 'll_tools_wordset_page_schedule_recorder_queue_summary_upgrade_prewarm', 30);
+
+/**
+ * Schedule recorder summary warmups in bounded user batches.
+ *
+ * @param int $offset Legacy cron argument retained for scheduled-event compatibility.
+ */
+function ll_tools_wordset_page_run_recorder_queue_summary_upgrade_prewarm(int $offset = 0): void {
+    unset($offset);
+    $schema_version = '7';
+    $option_name = 'll_tools_recorder_queue_summary_prewarm_schema';
+    if ((string) get_option($option_name, '') === $schema_version) {
+        return;
+    }
+
+    $durable_snapshot = ll_tools_wordset_page_read_recorder_queue_summary_upgrade_state();
+    if ((string) $durable_snapshot['state']['status'] === 'completed') {
+        update_option($option_name, $schema_version, false);
+        if ((string) get_option($option_name, '') !== $schema_version) {
+            ll_tools_wordset_page_schedule_recorder_queue_summary_upgrade_event(30);
+        }
+        return;
+    }
+
+    $state = ll_tools_wordset_page_acquire_recorder_queue_summary_upgrade_state();
+    if (!is_array($state)) {
+        ll_tools_wordset_page_schedule_recorder_queue_summary_upgrade_event(30);
+        return;
+    }
+    $owner = (string) ($state['owner_token'] ?? '');
+    $last_user_id = max(0, (int) $state['last_user_id']);
+
+    $checkpoint_failure = static function (string $reason, int $next_user_id) use ($owner, $state): void {
+        $same_cursor = $next_user_id === (int) $state['last_user_id'];
+        $attempt = $same_cursor
+            ? ((int) $state['no_progress_attempts'] + 1)
+            : 1;
+        $retry_plan = ll_tools_wordset_page_recorder_queue_warmup_retry_plan($attempt);
+        $paused = (int) $retry_plan['attempts'] === 0;
+        $delay = (int) $retry_plan['delay'];
+        $checkpointed = ll_tools_wordset_page_checkpoint_recorder_queue_summary_upgrade_state(
+            $owner,
+            [
+                'last_user_id' => $next_user_id,
+                'no_progress_attempts' => (int) $retry_plan['attempts'],
+                'status' => $paused ? 'paused' : 'pending',
+                'next_attempt_at' => time() + $delay,
+                'last_error' => $reason,
+            ]
+        );
+        ll_tools_wordset_page_schedule_recorder_queue_summary_upgrade_event(
+            $checkpointed ? $delay : 30
+        );
+    };
+
+    global $wpdb;
+    $batch_size = 20;
+    $capabilities_key = $wpdb->get_blog_prefix() . 'capabilities';
+    $role_match = '%' . $wpdb->esc_like('"audio_recorder"') . '%';
+    $wpdb->last_error = '';
+    $user_ids = $wpdb->get_col($wpdb->prepare(
+        "SELECT DISTINCT u.ID
+         FROM {$wpdb->users} u
+         INNER JOIN {$wpdb->usermeta} um
+            ON um.user_id = u.ID
+           AND um.meta_key = %s
+         WHERE u.ID > %d
+           AND um.meta_value LIKE %s
+         ORDER BY u.ID ASC
+         LIMIT %d",
+        $capabilities_key,
+        $last_user_id,
+        $role_match,
+        $batch_size
+    ));
+    if (!is_array($user_ids) || $wpdb->last_error !== '') {
+        $checkpoint_failure('user_query_failed', $last_user_id);
+        return;
+    }
+
+    foreach ($user_ids as $user_id) {
+        $user_id = absint($user_id);
+        if ($user_id <= 0) {
+            continue;
+        }
+        $config = function_exists('ll_get_user_recording_config')
+            ? ll_get_user_recording_config($user_id)
+            : get_user_meta($user_id, 'll_recording_config', true);
+        $result = ll_tools_wordset_page_schedule_recorder_queue_summary_warmup_for_user_config(
+            $user_id,
+            $config
+        );
+        if (!in_array($result, ['scheduled', 'not_applicable'], true)) {
+            $checkpoint_failure($result, $last_user_id);
+            return;
+        }
+        $last_user_id = $user_id;
+    }
+
+    if (count($user_ids) >= $batch_size) {
+        $checkpointed = ll_tools_wordset_page_checkpoint_recorder_queue_summary_upgrade_state(
+            $owner,
+            [
+                'last_user_id' => $last_user_id,
+                'no_progress_attempts' => 0,
+                'status' => 'pending',
+                'next_attempt_at' => time() + 5,
+                'last_error' => '',
+            ]
+        );
+        ll_tools_wordset_page_schedule_recorder_queue_summary_upgrade_event($checkpointed ? 5 : 30);
+        return;
+    }
+
+    $completed = ll_tools_wordset_page_checkpoint_recorder_queue_summary_upgrade_state(
+        $owner,
+        [
+            'last_user_id' => $last_user_id,
+            'no_progress_attempts' => 0,
+            'status' => 'completed',
+            'next_attempt_at' => 0,
+            'last_error' => '',
+        ]
+    );
+    if (!$completed) {
+        ll_tools_wordset_page_schedule_recorder_queue_summary_upgrade_event(30);
+        return;
+    }
+    update_option($option_name, $schema_version, false);
+    if ((string) get_option($option_name, '') !== $schema_version) {
+        ll_tools_wordset_page_schedule_recorder_queue_summary_upgrade_event(30);
+    }
+}
+add_action(
+    'll_tools_wordset_page_prewarm_recorder_queue_summary_users',
+    'll_tools_wordset_page_run_recorder_queue_summary_upgrade_prewarm',
+    10,
+    1
+);
+
+/**
+ * Refresh only the recorder's affected category summaries after an audio save.
+ *
+ * @param int[] $category_ids
+ */
+function ll_tools_wordset_page_schedule_recorder_queue_summary_warmup_after_audio_change(
+    array $category_ids,
+    int $audio_post_id,
+    int $parent_word_id
+): void {
+    $audio_post = $audio_post_id > 0 ? get_post($audio_post_id) : null;
+    if (!($audio_post instanceof WP_Post) || $audio_post->post_type !== 'word_audio') {
+        return;
+    }
+
+    $recorder_user_id = (int) get_post_meta($audio_post_id, 'speaker_user_id', true);
+    if ($recorder_user_id <= 0) {
+        $recorder_user_id = max(0, (int) $audio_post->post_author);
+    }
+    $recorder_user = $recorder_user_id > 0 ? get_userdata($recorder_user_id) : null;
+    if (!($recorder_user instanceof WP_User) || !in_array('audio_recorder', (array) $recorder_user->roles, true)) {
+        return;
+    }
+
+    $user_config = function_exists('ll_get_user_recording_config')
+        ? ll_get_user_recording_config($recorder_user_id)
+        : get_user_meta($recorder_user_id, 'll_recording_config', true);
+    if (!is_array($user_config)) {
+        $user_config = [];
+    }
+    $include_types = trim((string) ($user_config['include_recording_types'] ?? ''));
+    $exclude_types = trim((string) ($user_config['exclude_recording_types'] ?? ''));
+
+    $wordset_ids = $parent_word_id > 0 && function_exists('ll_tools_get_post_wordset_ids')
+        ? ll_tools_get_post_wordset_ids($parent_word_id)
+        : [];
+    $wordset_ids = array_values(array_unique(array_filter(array_map('intval', (array) $wordset_ids))));
+    $assigned_wordset_ids = function_exists('ll_tools_get_assigned_recorder_wordset_ids_for_user')
+        ? ll_tools_get_assigned_recorder_wordset_ids_for_user($recorder_user_id)
+        : [];
+    $assigned_wordset_ids = array_values(array_unique(array_filter(array_map('intval', (array) $assigned_wordset_ids))));
+    if (!empty($wordset_ids) && !empty($assigned_wordset_ids)) {
+        $wordset_ids = array_values(array_intersect($wordset_ids, $assigned_wordset_ids));
+    } elseif (!empty($wordset_ids) && function_exists('ll_tools_get_assigned_recorder_wordset_ids_for_user')) {
+        // An empty assignment is not enough evidence to warm another recorder's
+        // wordset cache, even if the recording post points at that wordset.
+        return;
+    } elseif (empty($wordset_ids)) {
+        $wordset_spec = trim((string) ($user_config['wordset'] ?? ''));
+        if ($wordset_spec !== '') {
+            $configured_wordset = ctype_digit($wordset_spec)
+                ? get_term((int) $wordset_spec, 'wordset')
+                : get_term_by('slug', sanitize_title($wordset_spec), 'wordset');
+            if ($configured_wordset instanceof WP_Term && !is_wp_error($configured_wordset)) {
+                $wordset_ids = [(int) $configured_wordset->term_id];
+            }
+        }
+    }
+    if (empty($wordset_ids)) {
+        return;
+    }
+
+    $category_ids = array_values(array_unique(array_filter(array_map('intval', $category_ids))));
+    if (empty($category_ids)) {
+        // The bounded warm worker will validate that uncategorized is present
+        // in the assigned wordset before it scans or writes a summary.
+        $target_slugs = ['uncategorized'];
+    } else {
+        $category_terms = get_terms([
+            'taxonomy' => 'word-category',
+            'hide_empty' => false,
+            'include' => $category_ids,
+        ]);
+        if (is_wp_error($category_terms) || !is_array($category_terms)) {
+            return;
+        }
+        $target_slugs = [];
+        foreach ($category_terms as $category_term) {
+            if ($category_term instanceof WP_Term) {
+                $slug = sanitize_title((string) $category_term->slug);
+                if ($slug !== '') {
+                    $target_slugs[$slug] = $slug;
+                }
+            }
+        }
+        $target_slugs = array_values($target_slugs);
+        sort($target_slugs, SORT_STRING);
+    }
+    if (empty($target_slugs)) {
+        return;
+    }
+
+    foreach ($wordset_ids as $wordset_id) {
+        ll_tools_wordset_page_schedule_recorder_queue_summary_warmup(
+            $wordset_id,
+            $recorder_user_id,
+            $include_types,
+            $exclude_types,
+            '',
+            0,
+            $target_slugs
+        );
+    }
+}
+add_action(
+    'll_tools_word_audio_parent_category_cache_bumped',
+    'll_tools_wordset_page_schedule_recorder_queue_summary_warmup_after_audio_change',
+    30,
+    3
+);
 
 function ll_tools_wordset_page_build_recorder_queue_hidden_item(array $hidden_entry, array $queue_lookup = []): array {
     $matched_item = null;
@@ -22529,7 +24237,7 @@ function ll_tools_wordset_page_render_recorder_queue_category_preview_tiles(arra
     <?php if (!empty($preview_items)) : ?>
         <?php foreach (array_slice($preview_items, 0, $preview_limit) as $preview_item) : ?>
             <?php if (($preview_item['type'] ?? '') === 'image') : ?>
-                <span class="ll-wordset-preview-item ll-wordset-preview-item--image">
+                <span class="ll-wordset-preview-item ll-wordset-preview-item--image" data-ll-recorder-preview-loading="true">
                     <img src="<?php echo esc_url((string) ($preview_item['url'] ?? '')); ?>" alt="<?php echo esc_attr((string) ($preview_item['alt'] ?? '')); ?>" loading="lazy" decoding="async" fetchpriority="low" />
                 </span>
             <?php else : ?>
@@ -22643,15 +24351,34 @@ function ll_tools_wordset_page_render_recorder_queue_category_placeholder(array 
     }
     $hidden = !empty($args['hidden']);
     $neutral = !empty($args['neutral']);
+    $interactive = !empty($args['interactive']);
+    $category_url = trim((string) ($args['category_url'] ?? ''));
+    $root_tag = $interactive && $category_url !== ''
+        ? 'a'
+        : ($interactive ? 'button' : 'article');
+    $card_classes = 'll-wordset-card ll-wordset-card--lazy-placeholder ll-wordset-recorder-queue-category-card ll-wordset-recorder-queue-category-card--loading';
+    if ($interactive) {
+        $card_classes .= ' ll-recorder-category-card';
+    }
 
     ob_start();
     ?>
+    <?php if ($root_tag === 'a') : ?>
+    <a
+        class="<?php echo esc_attr($card_classes); ?>"
+        href="<?php echo esc_url($category_url); ?>"
+    <?php elseif ($root_tag === 'button') : ?>
+    <button
+        type="button"
+        class="<?php echo esc_attr($card_classes); ?>"
+    <?php else : ?>
     <article
-        class="ll-wordset-card ll-wordset-card--lazy-placeholder ll-wordset-recorder-queue-category-card ll-wordset-recorder-queue-category-card--loading"
+        class="<?php echo esc_attr($card_classes); ?>"
+    <?php endif; ?>
         data-recorder-queue-category="<?php echo esc_attr($category_slug); ?>"
         <?php if (!$neutral) : ?>data-recorder-queue-category-name="<?php echo esc_attr($category_name); ?>"<?php endif; ?>
         data-ll-recorder-queue-summary-placeholder="true"
-        <?php if ($neutral) : ?>aria-label="<?php echo esc_attr__('Loading recording category', 'll-tools-text-domain'); ?>"<?php endif; ?>
+        <?php if ($interactive) : ?>aria-label="<?php echo esc_attr($category_name); ?>"<?php elseif ($neutral) : ?>aria-label="<?php echo esc_attr__('Loading recording category', 'll-tools-text-domain'); ?>"<?php endif; ?>
         aria-busy="true"
         <?php echo $hidden ? ' hidden' : ''; ?>
     >
@@ -22669,7 +24396,13 @@ function ll_tools_wordset_page_render_recorder_queue_category_placeholder(array 
                 <span class="ll-wordset-preview-item ll-wordset-preview-item--lazy-skeleton"></span>
             </span>
         </span>
+    <?php if ($root_tag === 'a') : ?>
+    </a>
+    <?php elseif ($root_tag === 'button') : ?>
+    </button>
+    <?php else : ?>
     </article>
+    <?php endif; ?>
     <?php
 
     return (string) ob_get_clean();
@@ -22848,6 +24581,9 @@ function ll_tools_wordset_page_build_recorder_queue_summary_batch(
     }
 
     $card_interaction = sanitize_key((string) ($options['card_interaction'] ?? 'link'));
+    $category_url_base = trim((string) ($options['category_url_base'] ?? ''));
+    $category_url_query_arg = sanitize_key((string) ($options['category_url_query_arg'] ?? ''));
+    $category_card_class = sanitize_html_class((string) ($options['category_card_class'] ?? ''));
     if ($card_interaction !== 'button' && $action_url === '') {
         $action_url = ll_tools_get_wordset_settings_tool_url($wordset_term, 'recorder-queues');
     }
@@ -22861,10 +24597,14 @@ function ll_tools_wordset_page_build_recorder_queue_summary_batch(
         if ($scan_complete && isset($group_lookup[$slug])) {
             $category_url = '';
             if ($card_interaction !== 'button') {
-                $category_url = add_query_arg([
-                    'll_recorder_queue_focus' => (string) $recorder_user_id,
-                    'll_recorder_queue_category' => $slug,
-                ], $action_url) . '#ll-recorder-queue-' . $recorder_user_id;
+                if ($category_url_base !== '' && $category_url_query_arg !== '') {
+                    $category_url = add_query_arg($category_url_query_arg, $slug, $category_url_base);
+                } else {
+                    $category_url = add_query_arg([
+                        'll_recorder_queue_focus' => (string) $recorder_user_id,
+                        'll_recorder_queue_category' => $slug,
+                    ], $action_url) . '#ll-recorder-queue-' . $recorder_user_id;
+                }
             }
             $category_name = trim((string) ($group_lookup[$slug]['name'] ?? ''));
             if ($category_name === '') {
@@ -22887,7 +24627,9 @@ function ll_tools_wordset_page_build_recorder_queue_summary_batch(
                     $category_url,
                     [
                         'interaction' => $card_interaction,
-                        'class' => $card_interaction === 'button' ? 'll-recorder-category-card' : '',
+                        'class' => $category_card_class !== ''
+                            ? $category_card_class
+                            : ($card_interaction === 'button' ? 'll-recorder-category-card' : ''),
                     ]
                 ),
             ];
@@ -23941,6 +25683,25 @@ function ll_tools_wordset_page_render_settings_upload_tool(string $title, string
     return (string) ob_get_clean();
 }
 
+function ll_tools_offline_app_enqueue_export_job_script(?array $current_job, int $wordset_id = 0): void {
+    ll_enqueue_asset_by_timestamp('/js/wordset-offline-export.js', 'll-wordset-offline-export-js', [], true);
+    wp_localize_script('ll-wordset-offline-export-js', 'llWordsetOfflineExportData', [
+        'ajaxUrl' => admin_url('admin-ajax.php'),
+        'startAction' => 'll_tools_offline_app_export_start',
+        'stepAction' => 'll_tools_offline_app_export_step',
+        'stepRequestTimeoutMs' => max(5000, min(120000, (int) apply_filters(
+            'll_tools_wordset_offline_export_step_request_timeout_ms', 20000, $wordset_id
+        ))),
+        'nonce' => wp_create_nonce('ll_tools_offline_app_export_job'),
+        'currentJob' => $current_job,
+        'strings' => [
+            'requestFailed' => __('The export request failed. Resume the job to continue from its last completed batch.', 'll-tools-text-domain'),
+            'requestTimedOut' => __('The request timed out. Please try again.', 'll-tools-text-domain'),
+            'paused' => __('Offline app export paused', 'll-tools-text-domain'),
+        ],
+    ]);
+}
+
 function ll_tools_wordset_page_render_settings_offline_app_tool(
     WP_Term $wordset_term,
     int $wordset_id,
@@ -23981,33 +25742,11 @@ function ll_tools_wordset_page_render_settings_offline_app_tool(
         }
     }
 
-    ll_enqueue_asset_by_timestamp(
-        '/js/wordset-offline-export.js',
-        'll-wordset-offline-export-js',
-        [],
-        true
-    );
+    ll_tools_offline_app_enqueue_export_job_script($current_job, $wordset_id);
     ll_enqueue_asset_by_timestamp(
         '/css/wordset-offline-export.css',
         'll-wordset-offline-export-css'
     );
-    wp_localize_script('ll-wordset-offline-export-js', 'llWordsetOfflineExportData', [
-        'ajaxUrl' => admin_url('admin-ajax.php'),
-        'startAction' => 'll_tools_offline_app_export_start',
-        'stepAction' => 'll_tools_offline_app_export_step',
-        'stepRequestTimeoutMs' => max(5000, min(120000, (int) apply_filters(
-            'll_tools_wordset_offline_export_step_request_timeout_ms',
-            20000,
-            $wordset_id
-        ))),
-        'nonce' => wp_create_nonce('ll_tools_offline_app_export_job'),
-        'currentJob' => $current_job,
-        'strings' => [
-            'requestFailed' => __('The export request failed. Resume the job to continue from its last completed batch.', 'll-tools-text-domain'),
-            'requestTimedOut' => __('The request timed out. Please try again.', 'll-tools-text-domain'),
-            'paused' => __('Offline app export paused', 'll-tools-text-domain'),
-        ],
-    ]);
 
     ob_start();
     ?>
@@ -24415,10 +26154,12 @@ function ll_tools_wordset_page_render_settings_study_tool(array $args): string {
                         <?php echo ll_tools_wordset_page_render_priority_focus_icon('learned', 'll-wordset-priority-option__icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                         <span class="ll-wordset-priority-option__label"><?php echo esc_html__('Learned words', 'll-tools-text-domain'); ?></span>
                     </button>
+                    <?php if (ll_tools_child_profile_allows_stars()) : ?>
                     <button type="button" class="ll-study-btn ll-vocab-lesson-mode-button ll-tools-settings-option ll-wordset-priority-option ll-wordset-priority-option--starred" data-ll-wordset-priority-focus="starred">
                         <?php echo ll_tools_wordset_page_render_priority_focus_icon('starred', 'll-wordset-priority-option__icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                         <span class="ll-wordset-priority-option__label"><?php echo esc_html__('Starred words', 'll-tools-text-domain'); ?></span>
                     </button>
+                    <?php endif; ?>
                     <button type="button" class="ll-study-btn ll-vocab-lesson-mode-button ll-tools-settings-option ll-wordset-priority-option ll-wordset-priority-option--hard" data-ll-wordset-priority-focus="hard">
                         <?php echo ll_tools_wordset_page_render_priority_focus_icon('hard', 'll-wordset-priority-option__icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                         <span class="ll-wordset-priority-option__label"><?php echo esc_html__('Hard words', 'll-tools-text-domain'); ?></span>
@@ -24439,11 +26180,7 @@ function ll_tools_wordset_page_render_settings_study_tool(array $args): string {
             <h2 class="ll-wordset-settings-card__title"><?php echo esc_html__('Learning goals', 'll-tools-text-domain'); ?></h2>
             <div class="ll-wordset-settings-card__options" role="group" aria-label="<?php echo esc_attr__('Enabled modes', 'll-tools-text-domain'); ?>">
                 <?php
-                $goal_modes = ['learning', 'practice', 'listening'];
-                if ($gender_mode_available) {
-                    $goal_modes[] = 'gender';
-                }
-                $goal_modes[] = 'self-check';
+                $goal_modes = ll_tools_get_study_launch_mode_order($gender_mode_available);
                 foreach ($goal_modes as $mode) :
                 ?>
                     <button
@@ -24574,17 +26311,29 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     if (function_exists('ll_tools_user_can_view_wordset') && !ll_tools_user_can_view_wordset($wordset_term)) {
         return ll_tools_render_wordset_page_missing_content((array) ($args['extra_classes'] ?? []), $wrapper_tag);
     }
+    if (ll_tools_gender_game_requested()) {
+        return ll_tools_gender_game_render_stage($wordset_term);
+    }
 
     $show_title = (bool) $args['show_title'];
     $preview_limit = max(1, (int) $args['preview_limit']);
     $view = ll_tools_get_wordset_page_view();
     $is_main_view = ($view === '' || $view === 'main');
+    $young_home = $is_main_view && ll_tools_is_young_child_profile();
+    $middle_child_profile = ll_tools_is_middle_child_profile();
+    $middle_home = $is_main_view && $middle_child_profile;
+    $child_game_shortcuts = $young_home || $middle_home;
+    $allow_stars = ll_tools_child_profile_allows_stars();
+    $allow_due_review = ll_tools_child_profile_allows_due_review();
+    $allow_advanced_quizzes = ll_tools_child_profile_allows_advanced_quizzes();
+    $is_hidden_categories_view = $view === 'hidden-categories';
     $normalized_view = $is_main_view ? 'main' : $view;
     $classes = ll_tools_wordset_page_sanitize_class_list(array_merge(
         ['ll-wordset-page'],
         (array) ($args['extra_classes'] ?? [])
     ));
     $classes[] = $is_main_view ? 'll-wordset-page--main' : ('ll-wordset-page--' . sanitize_html_class($view));
+    if ($child_game_shortcuts) { $classes[] = 'll-wordset-page--child'; }
     if (empty($classes)) {
         $classes = ['ll-wordset-page'];
     }
@@ -24602,13 +26351,30 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         && $requested_settings_study_access;
     $skip_full_category_catalog = $view === 'settings'
         && !$settings_tool_needs_full_category_catalog;
-    $defer_main_category_previews = $is_main_view
+    $defer_category_previews = $is_main_view
         && (bool) apply_filters('ll_tools_wordset_page_defer_main_category_previews', true, $wordset_id);
-    $categories = ($use_paged_category_manager || $skip_full_category_catalog)
+    $hidden_categories_goals = $is_hidden_categories_view && $requested_settings_study_access
+        ? ll_tools_read_user_study_goals(get_current_user_id())
+        : null;
+    $hidden_goals_complete = !is_wp_error($hidden_categories_goals);
+    if (!$hidden_goals_complete) {
+        $hidden_categories_goals = ll_tools_default_user_study_goals();
+    }
+    $category_args = ['defer_previews' => $defer_category_previews || $is_hidden_categories_view];
+    $remaining_hidden_ids = [];
+    if ($is_hidden_categories_view) {
+        $preview_limit = min($preview_limit, ll_tools_wordset_page_lazy_cards_preview_limit_cap());
+        $category_args['category_ids'] = (array) ($hidden_categories_goals['ignored_category_ids'] ?? []);
+        $category_args['batch_size'] = ll_tools_wordset_page_hidden_batch_size();
+    }
+    $categories_complete = true;
+    $categories = ($view === 'games' || $use_paged_category_manager || $skip_full_category_catalog)
         ? []
-        : ll_tools_get_wordset_page_categories($wordset_id, $preview_limit, [
-            'defer_previews' => $defer_main_category_previews,
-        ]);
+        : ll_tools_get_wordset_page_categories($wordset_id, $preview_limit, $category_args, $categories_complete, $remaining_hidden_ids);
+    if ($is_hidden_categories_view && !$categories_complete) {
+        $categories = [];
+    }
+    $page_categories_complete = $categories_complete;
     $wordset_url = ll_tools_get_wordset_page_view_url($wordset_term);
     $subpage_return_url = ll_tools_wordset_page_get_subpage_return_url($wordset_term);
     $settings_navigation_back_url = $subpage_return_url;
@@ -24616,9 +26382,15 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         ll_tools_get_wordset_page_view_url($wordset_term, 'progress'),
         $subpage_return_url
     );
+    $picture_starter = ($is_main_view || $view === 'games')
+        && (ll_tools_wordset_games_picture_starter($wordset_id) || ll_tools_bingol_picture_game_term($wordset_id));
     $show_games_link = $is_main_view && (
-        !function_exists('ll_tools_wordset_games_has_enabled_categories')
+        $picture_starter
+        || ll_tools_picture_parts_is_available($wordset_id)
+        || !function_exists('ll_tools_wordset_games_has_enabled_categories')
         || ll_tools_wordset_games_has_enabled_categories($wordset_id)
+        || ll_tools_busy_pictures_has_authored_scenes($wordset_id)
+        || ll_tools_family_tree_enabled($wordset_term)
     );
     $games_url = ll_tools_wordset_page_with_back_url(
         ll_tools_get_wordset_page_view_url($wordset_term, 'games'),
@@ -24637,7 +26409,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         $settings_navigation_back_url
     );
     $settings_tool = ($view === 'settings') ? ll_tools_get_wordset_settings_tool() : '';
-    $back_url = ll_tools_wordset_page_resolve_back_url($wordset_term);
+    $back_url = $view === 'games'
+        ? ll_tools_wordset_home_return_url($wordset_url)
+        : ll_tools_wordset_page_resolve_back_url($wordset_term);
     $is_study_user = $requested_settings_study_access;
     $can_manage_classes_frontend = is_user_logged_in()
         && current_user_can('view_ll_tools')
@@ -24650,6 +26424,14 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         ? ll_tools_current_user_can_manage_wordset_categories([$wordset_id])
         : $can_manage_wordset_content;
     $can_manage_wordset_uploads = $can_manage_wordset_content && current_user_can('upload_files');
+    $can_use_audio_processor = $view === 'settings'
+        && function_exists('ll_audio_processor_can_access_wordset')
+        && ll_audio_processor_can_access_wordset($wordset_id);
+    $audio_processor_pending_total = $is_main_view
+        && !$child_game_shortcuts
+        && function_exists('ll_audio_processor_wordset_pending_total')
+        ? ll_audio_processor_wordset_pending_total($wordset_id)
+        : null;
     $can_manage_offline_app_export = $can_manage_wordset_content && (
         function_exists('ll_tools_current_user_can_offline_app_export')
             ? ll_tools_current_user_can_offline_app_export()
@@ -24658,12 +26440,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     $speaking_settings_url = $can_manage_wordset_content
         ? ll_tools_get_wordset_settings_tool_url($wordset_term, 'transcription', $games_url)
         : '';
-    $speaking_hidden_notice = ($view === 'games' && function_exists('ll_tools_wordset_games_get_speaking_hidden_notice'))
-        ? ll_tools_wordset_games_get_speaking_hidden_notice($wordset_id, get_current_user_id(), [
-            'settings_url' => $speaking_settings_url,
-        ])
-        : [];
-    if (!$can_manage_wordset_content && in_array($settings_tool, ['language', 'visibility', 'editor', 'advanced', 'import', 'template', 'recorder', 'recorder-queues', 'transcription', 'offline-app', 'image-upload', 'audio-upload'], true)) {
+    if (!$can_manage_wordset_content && in_array($settings_tool, ['language', 'visibility', 'editor', 'advanced', 'import', 'template', 'recorder', 'recorder-queues', 'transcription', 'transcription-review', 'offline-app', 'image-upload', 'audio-upload'], true)) {
         $settings_tool = '';
     }
     if (!$can_manage_wordset_categories && $settings_tool === 'categories') {
@@ -24673,6 +26450,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         $settings_tool = '';
     }
     if (!$can_manage_wordset_uploads && in_array($settings_tool, ['image-upload', 'audio-upload'], true)) {
+        $settings_tool = '';
+    }
+    if (!$can_use_audio_processor && $settings_tool === 'audio-processor') {
         $settings_tool = '';
     }
     if (!$is_study_user && $settings_tool === 'study') {
@@ -24690,7 +26470,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         'template' => ll_tools_get_wordset_settings_tool_url($wordset_term, 'template', $settings_navigation_back_url),
         'recorder' => ll_tools_get_wordset_settings_tool_url($wordset_term, 'recorder', $settings_navigation_back_url),
         'recorder-queues' => ll_tools_get_wordset_settings_tool_url($wordset_term, 'recorder-queues', $settings_navigation_back_url),
+        'audio-processor' => ll_tools_get_wordset_settings_tool_url($wordset_term, 'audio-processor', $settings_navigation_back_url),
         'transcription' => ll_tools_get_wordset_settings_tool_url($wordset_term, 'transcription', $settings_navigation_back_url),
+        'transcription-review' => ll_tools_get_wordset_settings_tool_url($wordset_term, 'transcription-review', $settings_navigation_back_url),
         'offline-app' => ll_tools_get_wordset_settings_tool_url($wordset_term, 'offline-app', $settings_navigation_back_url),
         'image-upload' => ll_tools_get_wordset_settings_tool_url($wordset_term, 'image-upload', $settings_navigation_back_url),
         'audio-upload' => ll_tools_get_wordset_settings_tool_url($wordset_term, 'audio-upload', $settings_navigation_back_url),
@@ -24747,7 +26529,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         ? (string) ll_tools_get_wordset_translation_language([$wordset_id], true)
         : (string) get_term_meta($wordset_id, LL_TOOLS_WORDSET_TRANSLATION_LANGUAGE_META_KEY, true);
     $wordset_profile = function_exists('ll_tools_get_wordset_profile_summary')
-        ? ll_tools_get_wordset_profile_summary($wordset_term, 'large', true, true)
+        ? ll_tools_get_wordset_profile_summary($wordset_term, $show_title ? 'medium' : 'large', true, true)
         : [];
     $category_translation_enabled = function_exists('ll_tools_is_wordset_category_translation_enabled')
         ? (bool) ll_tools_is_wordset_category_translation_enabled([$wordset_id], true)
@@ -24797,9 +26579,6 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     }
 
     $mode_ui = function_exists('ll_flashcards_get_mode_ui_config') ? ll_flashcards_get_mode_ui_config() : [];
-    $games_catalog = ($view === 'games' && function_exists('ll_tools_wordset_games_default_catalog'))
-        ? ll_tools_wordset_games_default_catalog()
-        : [];
     $mode_labels = [
         'practice' => __('Practice', 'll-tools-text-domain'),
         'learning' => __('Learn', 'll-tools-text-domain'),
@@ -24863,19 +26642,36 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         $wordset_id,
         $estimated_category_word_total
     );
-    if ($is_study_user) {
+    // Games resolves eligibility and priorities in the lesson picker and game endpoints.
+    // It has no flashcard selection, study dashboard or next-activity widget.
+    $load_study_dashboard = $is_study_user && $view !== 'games';
+    if ($load_study_dashboard) {
         if (function_exists('ll_tools_get_user_study_goals')) {
-            $goals = ll_tools_get_user_study_goals(get_current_user_id());
+            $goals = $hidden_categories_goals ?? ll_tools_get_user_study_goals(get_current_user_id());
         }
         if (!$use_paged_category_manager && function_exists('ll_tools_get_user_study_state')) {
             $study_state = array_merge($study_state, ll_tools_get_user_study_state(get_current_user_id()));
         }
         $study_state['wordset_id'] = $wordset_id;
         if (!$use_paged_category_manager && $should_bootstrap_analytics && function_exists('ll_tools_build_user_study_analytics_payload')) {
-            $analytics_options = ($view === 'progress') ? ['summary_only' => true] : [];
-            $analytics = ll_tools_build_user_study_analytics_payload(get_current_user_id(), $wordset_id, [], 14, false, $analytics_options);
+            $analytics_options = [];
+            if ($view === 'progress') {
+                $analytics_options = ['summary_only' => true, 'curriculum_due' => $page_categories_complete
+                    ? ll_tools_wordset_level_analytics_due_lookup($wordset_id, get_current_user_id(), $categories)
+                    : ll_tools_wordset_level_read_error()];
+            }
+            // Leave a cold/incomplete projection to the deferred request instead of showing a different count.
+            if (is_wp_error($analytics_options['curriculum_due'] ?? null)) {
+                $should_bootstrap_analytics = false;
+            } else {
+                $analytics = ll_tools_build_user_study_analytics_payload(get_current_user_id(), $wordset_id, [], 14, false, $analytics_options, $analytics_complete);
+                if (!$analytics_complete) {
+                    $analytics = [];
+                    $should_bootstrap_analytics = false;
+                }
+            }
         }
-        if (!$defer_main_recommendation_refresh && !$use_paged_category_manager && !empty($categories) && function_exists('ll_tools_user_study_categories_for_wordset')) {
+        if (!$defer_main_recommendation_refresh && !$use_paged_category_manager && !$is_hidden_categories_view && !empty($categories) && function_exists('ll_tools_user_study_categories_for_wordset')) {
             $study_categories = ll_tools_user_study_categories_for_wordset($wordset_id);
             if (
                 !empty($study_categories)
@@ -24885,7 +26681,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             }
         }
     }
-    if (function_exists('ll_tools_wordset_has_grammatical_gender')) {
+    if ($allow_advanced_quizzes && function_exists('ll_tools_wordset_has_grammatical_gender')) {
         $gender_enabled = ll_tools_wordset_has_grammatical_gender($wordset_id);
     }
     if ($gender_enabled && function_exists('ll_tools_wordset_get_gender_options')) {
@@ -24956,13 +26752,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         } else {
             $enhanced['learning_supported'] = true;
         }
-        if (array_key_exists('self_check_supported', $study_cat)) {
-            $enhanced['self_check_supported'] = !empty($study_cat['self_check_supported']);
-        } elseif (array_key_exists('self_check_supported', $cat)) {
-            $enhanced['self_check_supported'] = !empty($cat['self_check_supported']);
-        } else {
-            $enhanced['self_check_supported'] = true;
-        }
+        $enhanced['listening_supported'] = !empty($cat['listening_supported']);
+        $enhanced['self_check_supported'] = ($cat['self_check_supported'] ?? true)
+            && ($study_cat['self_check_supported'] ?? true);
         $enhanced['gender_supported'] = array_key_exists('gender_supported', $study_cat)
             ? !empty($study_cat['gender_supported'])
             : !empty($cat['gender_supported']);
@@ -24985,6 +26777,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             $enhanced = ll_tools_wordset_page_ensure_inactive_category_actions($enhanced);
         }
 
+        if (!$allow_advanced_quizzes) {
+            $enhanced['gender_supported'] = $enhanced['self_check_supported'] = false;
+        }
         $enhanced_categories[] = $enhanced;
         if ($enhanced['hidden']) {
             $hidden_categories[] = $enhanced;
@@ -24992,9 +26787,16 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             $visible_categories[] = $enhanced;
         }
     }
+    if ($young_home) {
+        $visible_categories = ll_tools_wordset_young_child_lessons($wordset_id, get_current_user_id(), $visible_categories, $young_lessons_preparing);
+        $enhanced_categories = $visible_categories;
+        $hidden_categories = [];
+        $show_content_lessons = false;
+        $gender_enabled = false;
+    }
     $enhanced_categories = ll_tools_wordset_page_order_inactive_categories_last($enhanced_categories);
     $hidden_category_count = count($hidden_categories);
-    $saved_main_category_sort = $is_main_view
+    $saved_main_category_sort = $is_main_view && !$young_home
         ? ll_tools_wordset_page_get_saved_main_sort($wordset_id)
         : 'default';
     if (!$is_study_user && ll_tools_wordset_page_main_sort_requires_metrics($saved_main_category_sort)) {
@@ -25036,6 +26838,13 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     }
 
     $visible_category_ids = array_values(array_map('intval', wp_list_pluck($visible_categories, 'id')));
+    $level_catalog = $is_main_view
+        ? ll_tools_wordset_level_page_catalog($wordset_id, $visible_categories, $mixed_content_lessons)
+        : [];
+    if ($young_home && !$level_catalog && $visible_category_ids) {
+        // A flat wordset still has a scoped daily board.
+        $level_catalog = ll_tools_wordset_level_page_catalog($wordset_id, $visible_categories, [], $flat_complete, array_fill_keys($visible_category_ids, 1));
+    }
     $visible_category_count = count($visible_category_ids);
     $has_visible_gender_supported_category = false;
     foreach ($visible_categories as $visible_cat) {
@@ -25045,6 +26854,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         }
     }
     $gender_mode_available = $gender_enabled && $has_visible_gender_supported_category;
+    $listening_mode_available = (bool) array_filter($visible_categories, static function ($row): bool {
+        return !empty($row['listening_supported']);
+    });
     $render_progress_gender_section = (
         $view === 'progress'
         && $is_study_user
@@ -25055,8 +26867,8 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         $classes[] = 'll-wordset-page--single-category';
     }
     $classes = ll_tools_wordset_page_sanitize_class_list($classes);
-    $recommendation_catalog_loaded = !$use_paged_category_manager && !$skip_full_category_catalog;
-    if ($is_study_user) {
+    $recommendation_catalog_loaded = !$use_paged_category_manager && !$skip_full_category_catalog && !$is_hidden_categories_view;
+    if ($load_study_dashboard && !$level_catalog && !$young_home) {
         if (function_exists('ll_tools_get_user_recommendation_queue')) {
             $recommendation_queue = ll_tools_get_user_recommendation_queue(get_current_user_id(), $wordset_id);
         }
@@ -25067,7 +26879,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             $next_activity = ll_tools_build_next_activity_recommendation(get_current_user_id(), $wordset_id, $visible_category_ids, $study_categories);
         }
     }
-    if (!$is_study_user && !$next_activity) {
+    if (!$is_study_user && !$next_activity && !$level_catalog) {
         $starter_mode = 'learning';
         $starter_category_id = 0;
         foreach ($visible_categories as $visible_cat) {
@@ -25143,7 +26955,20 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'label' => __('Hard', 'll-tools-text-domain'),
             'icon' => ll_tools_wordset_page_render_progress_icon('hard', 'll-wordset-progress-kpi-icon'),
         ],
+        [
+            'key' => 'older',
+            'count_key' => 'older',
+            'label' => __('Due for review', 'll-tools-text-domain'),
+            'icon' => ll_tools_wordset_page_render_progress_icon('older', 'll-wordset-progress-kpi-icon'),
+        ],
     ];
+    $progress_summary_cards = array_values(array_filter($progress_summary_cards, static function (array $card) use ($allow_stars, $allow_due_review): bool {
+        return match ($card['key']) {
+            'starred' => $allow_stars,
+            'older' => $allow_due_review,
+            default => true,
+        };
+    }));
     $category_progress_lookup = [];
     $category_metrics_lookup = [];
     $analytics_category_rows = (isset($analytics['categories']) && is_array($analytics['categories'])) ? $analytics['categories'] : [];
@@ -25168,6 +26993,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'mastered' => $mastered_words,
             'studied' => $studied_words,
             'new' => $new_words,
+            'last_seen_at' => (string) ($analytics_category_row['last_seen_at'] ?? ''),
         ];
         $category_metrics_lookup[$cid] = [
             'mastered_words' => $mastered_words,
@@ -25214,6 +27040,14 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         'mode_labels' => $mode_labels,
         'mode_fallback_icons' => $mode_fallback_icons,
     ];
+    foreach ($level_catalog['public']['levels'] ?? [] as $level_card) {
+        foreach ($level_card['categoryIds'] as $id) {
+            $mixed_lesson_render_context['curriculum_category_levels'][$id] = $level_card['level'];
+        }
+        foreach ($level_card['contentIds'] as $id) {
+            $mixed_lesson_render_context['curriculum_content_levels'][$id] = $level_card['level'];
+        }
+    }
     $initial_mixed_lesson_cards = $mixed_lesson_cards;
     $lazy_cards_config = [
         'enabled' => false,
@@ -25254,7 +27088,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                 ? ll_tools_get_quiz_content_cache_epoch([$wordset_id])
                 : (string) $category_epoch;
             $lazy_cards_token_hint = ll_tools_wordset_page_build_lazy_cards_token([
-                'schema' => 3,
+                'schema' => 5,
                 'wordset_id' => $wordset_id,
                 'preview_limit' => max(1, (int) $preview_limit),
                 'batch_size' => $lazy_batch_size,
@@ -25271,6 +27105,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         }
         $lazy_payload = [
             'wordset_id' => $wordset_id,
+            'locale' => get_locale(),
             'access_signature' => ll_tools_wordset_page_payload_access_signature($wordset_id, $lazy_cards_user_id),
             'cards' => $remaining_lazy_cards,
             'render_context' => $mixed_lesson_render_context,
@@ -25725,6 +27560,25 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'enabled' => true,
         ];
 
+        if ($can_use_audio_processor) {
+            $settings_hub_cards[] = [
+                'tool' => 'audio-processor',
+                'label' => ll_tools_wordset_settings_tool_label('audio-processor'),
+                'description' => ll_tools_wordset_settings_tool_description('audio-processor'),
+                'url' => $settings_tool_urls['audio-processor'],
+                'enabled' => true,
+            ];
+        }
+
+        $settings_hub_cards[] = [
+            'tool' => 'transcription-review',
+            'label' => ll_tools_wordset_settings_tool_label('transcription-review'),
+            'description' => ll_tools_wordset_settings_tool_description('transcription-review'),
+            'status' => '',
+            'url' => $settings_tool_urls['transcription-review'],
+            'enabled' => true,
+        ];
+
         $transcription_card_status = trim((string) ($transcription_settings['provider_label'] ?? ''));
         $transcription_target_label = trim((string) ($transcription_settings['target_label'] ?? ''));
         if (!empty($transcription_settings['uses_local_browser']) && $transcription_target_label !== '') {
@@ -25857,6 +27711,11 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'access_signature' => ll_tools_wordset_page_category_search_payload_access_signature($wordset_id, $category_search_user_id),
         ];
         $category_search_token_hint = '';
+        if ($level_catalog && ($is_study_user || !$category_search_user_id)) {
+            $category_search_payload['level_scope'] = $level_catalog['scope'];
+            $category_search_payload['level_policy'] = ll_tools_wordset_level_policy_signature($wordset_id);
+            $category_search_payload['level_locale'] = determine_locale();
+        }
         if ($category_search_user_id <= 0 && !empty($category_search_category_ids)) {
             $category_epoch = function_exists('ll_tools_get_category_cache_epoch')
                 ? max(1, (int) ll_tools_get_category_cache_epoch())
@@ -25864,13 +27723,18 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             $wordset_epoch = function_exists('ll_tools_get_wordset_cache_epoch')
                 ? max(1, (int) ll_tools_get_wordset_cache_epoch())
                 : 1;
-            $category_search_token_hint = ll_tools_wordset_page_build_category_search_token([
+            $search_signature = [
                 'schema' => 1,
                 'wordset_id' => $wordset_id,
                 'category_ids' => $category_search_category_ids,
                 'category_epoch' => $category_epoch,
                 'wordset_epoch' => $wordset_epoch,
-            ]);
+            ];
+            if (isset($category_search_payload['level_scope'])) {
+                $search_signature['level_policy'] = $category_search_payload['level_policy'];
+                $search_signature['level_locale'] = $category_search_payload['level_locale'];
+            }
+            $category_search_token_hint = ll_tools_wordset_page_build_category_search_token($search_signature);
         } elseif (!empty($category_search_category_ids)) {
             $category_search_token_hint = ll_tools_wordset_page_build_authenticated_payload_token(
                 'category_search',
@@ -25883,13 +27747,62 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             ? ll_tools_wordset_page_store_category_search_payload($category_search_payload, 0, $category_search_token_hint)
             : '';
     }
-    $localized_category_search = $is_main_view ? [
+    // The level catalog uses the same private scope token even on profiles without a search box.
+    $localized_category_search = $is_main_view && !$middle_child_profile ? [
         'enabled' => ($category_search_token !== ''),
         'nonce' => ($category_search_token !== '') ? wp_create_nonce('ll_tools_wordset_page_category_search') : '',
         'token' => $category_search_token,
         'wordsetId' => $wordset_id,
+        'zzaField' => ll_tools_wordset_category_search_zza_field($wordset_id),
         'minQueryLength' => 1,
     ] : [];
+    // Keep the regular catalog usable if a private, expiring progress scope could not be stored.
+    $can_show_levels = !$is_study_user || $category_search_token !== '';
+    $curriculum_levels = $can_show_levels ? ($level_catalog['public'] ?? []) : [];
+    $daily_transcription = [];
+    if ($is_main_view && $is_study_user && function_exists('ll_tools_daily_transcription_can_access')
+        && ll_tools_daily_transcription_can_access(get_current_user_id(), $wordset_id)) {
+        $daily_transcription = [
+            'transcriptionReviewNonce' => wp_create_nonce('ll_tools_daily_transcription_review'),
+            'transcriptionReviewPrimeAudio' => LL_TOOLS_BASE_URL . 'media/daily-transcription-audio-prime.mp3',
+        ];
+    }
+    if ($curriculum_levels) {
+        $curriculum_levels['wordsetId'] = $wordset_id;
+        if ($young_home) { $curriculum_levels['lessonsOnly'] = true; }
+        $curriculum_levels['middleChildProfile'] = $middle_child_profile;
+        $curriculum_levels['allowStars'] = $allow_stars;
+        $curriculum_levels['allowDueReview'] = $allow_due_review;
+        $curriculum_levels['allowAdvancedQuizzes'] = $allow_advanced_quizzes;
+        $level_token = !empty($category_search_payload['level_scope']) ? $category_search_token : '';
+        $curriculum_levels['nonce'] = $level_token !== '' ? wp_create_nonce('ll_tools_wordset_levels') : '';
+        $curriculum_levels['token'] = $level_token;
+        $curriculum_levels['i18n'] = ll_tools_wordset_level_labels();
+        $curriculum_levels += $daily_transcription;
+        if ($is_study_user && $show_games_link && !$young_home) {
+            $curriculum_levels['gamesUrl'] = $games_url;
+            $game_definitions = ll_tools_get_category_game_definitions();
+            foreach (ll_tools_wordset_level_game_slugs() as $slug) {
+                $curriculum_levels['games'][$slug] = ['label' => $game_definitions[$slug]['label'],
+                    'icon' => ll_tools_wordset_games_render_game_icon($slug, 'll-level-mode-icon')];
+            }
+        }
+        if ($is_study_user && $level_token !== '' && $page_categories_complete && $content_lessons_complete) {
+            $curriculum_levels['recoveryScope'] = ll_tools_wordset_level_recovery_scope($category_search_payload, $curriculum_levels);
+        }
+        if ($is_study_user && $level_token !== '' && !$young_home) {
+            $curriculum_levels['badgeLayout'] = ll_tools_wordset_level_badge_layout($category_search_user_id, $wordset_id);
+            $curriculum_levels['completedLevels'] = ll_tools_wordset_level_saved_completions($category_search_user_id, $wordset_id, $category_search_payload['level_scope']);
+            $layout_now = time();
+            $curriculum_levels['dailyGoalDay'] = wp_date('Y-m-d', $layout_now);
+            $daily_layout = ll_tools_wordset_level_daily_layout($curriculum_levels['badgeLayout']['cookie'], $curriculum_levels['dailyGoalDay'], $layout_now, $wordset_id);
+            if ($daily_layout) { $curriculum_levels['dailyGoalLayout'] = $daily_layout; }
+            $history = ll_tools_wordset_level_completion_history($category_search_user_id);
+            if (is_array($history) && is_array($history[$wordset_id] ?? [])) {
+                $curriculum_levels['completionHistory'] = array_intersect_key($history[$wordset_id] ?? [], $category_search_payload['level_scope']);
+            }
+        }
+    }
 
     $script_categories_source = [];
     foreach (array_values($enhanced_categories) as $index => $category_row) {
@@ -25962,7 +27875,10 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'learning_prompt_type' => (string) ($cat['learning_prompt_type'] ?? ''),
             'learning_option_type' => (string) ($cat['learning_option_type'] ?? ''),
             'learning_supported' => !empty($cat['learning_supported']),
+            'practice_supported' => !array_key_exists('practice_supported', $cat) || !empty($cat['practice_supported']),
             'self_check_supported' => !array_key_exists('self_check_supported', $cat) || !empty($cat['self_check_supported']),
+            'listening_supported' => !empty($cat['listening_supported']),
+            'question_limit' => (int) ($cat['question_limit'] ?? 0),
             'sign_language_mode' => !empty($cat['sign_language_mode']),
             'gender_supported' => !empty($cat['gender_supported']),
             'is_public' => !array_key_exists('is_public', $cat) || !empty($cat['is_public']),
@@ -26004,10 +27920,61 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         );
     }, $script_categories_source);
 
-    $games_frontend_config = ($view === 'games' && function_exists('ll_tools_get_wordset_games_frontend_config'))
+    ll_tools_wordset_page_enqueue_styles();
+    ll_tools_wordset_page_enqueue_scripts($wordset_term);
+    // The footer runtime may already be registered by the theme or shortcode.
+    // Only the rendered catalog knows whether it needs the level controller.
+    $wordset_script = wp_scripts()->registered['ll-wordset-pages-js'] ?? null;
+    if ($wordset_script && ($curriculum_levels || $daily_transcription)) {
+        ll_enqueue_asset_by_timestamp('/js/wordset-levels.js', 'll-wordset-levels-js', ['jquery'], true);
+        if (!in_array('ll-wordset-levels-js', $wordset_script->deps, true)) {
+            $wordset_script->deps[] = 'll-wordset-levels-js';
+        }
+    }
+    if ($daily_transcription) {
+        if (!$curriculum_levels) {
+            $daily_transcription += ['transcriptionOnly' => true, 'levels' => [], 'i18n' => ll_tools_wordset_level_labels(),
+                'badgeLayout' => ll_tools_wordset_level_badge_layout(get_current_user_id(), $wordset_id)];
+        }
+        $transcription_handle = 'll-tools-daily-transcription-review';
+        ll_enqueue_asset_by_timestamp('/js/daily-transcription-review.js', $transcription_handle, ['jquery'], true);
+        if ($wordset_script && !in_array($transcription_handle, $wordset_script->deps, true)) {
+            $wordset_script->deps[] = $transcription_handle;
+        }
+    }
+    $game_lesson = $view === 'games' ? ll_tools_wordset_games_requested_category($_GET) : null;
+    $game_lessons = $view === 'games' ? ll_tools_wordset_games_lesson_options($wordset_id, get_current_user_id()) : [];
+    $course_games = $view === 'games' && $game_lesson === null;
+    $zipa_catalog_pending = $course_games && ll_tools_zipa_enqueue_games($wordset_id);
+    $busy_pictures = $course_games ? ll_tools_busy_pictures_frontend_catalog($wordset_id) : [];
+    ll_tools_busy_pictures_enqueue($busy_pictures);
+    $games_catalog = [];
+    $young_bubble_game = $child_game_shortcuts && $is_study_user && ll_tools_wordset_games_has_enabled_categories($wordset_id);
+    $young_picture_game = $young_bubble_game || ($child_game_shortcuts && $is_study_user && $picture_starter);
+    $has_games_runtime = $view === 'games' || $young_picture_game;
+    if ($young_picture_game) {
+        ll_enqueue_asset_by_timestamp('/js/frog-pond.js', 'll-tools-frog-pond', [], true);
+        // The quiz widget already supplies these shared dependencies on the child home.
+        ll_enqueue_asset_by_timestamp('/js/wordset-games.js', 'll-wordset-games-js', [
+            'jquery', 'll-tools-option-conflicts', 'll-tools-flashcard-audio', 'll-flc-progress-tracker', 'll-tools-frog-pond',
+        ], true);
+        wp_scripts()->registered['ll-wordset-pages-js']->deps[] = 'll-wordset-games-js';
+    }
+    if ($view === 'games') {
+        $include_native_speaking = $is_study_user && !$zipa_catalog_pending
+            && ll_tools_user_can_access_wordset_speaking_games($wordset_term);
+        $games_catalog = $is_study_user || !is_user_logged_in()
+            ? ll_tools_wordset_games_shell_catalog($include_native_speaking, wordset_id: $wordset_id)
+            : ll_tools_wordset_games_base_catalog(wordset_id: $wordset_id);
+        if ($game_lesson !== null) {
+            $games_catalog = $game_lessons[$game_lesson]['cards'] ?? [];
+            $visible_category_ids = $games_catalog ? [$game_lesson] : [];
+        }
+    }
+    $games_frontend_config = ($has_games_runtime && function_exists('ll_tools_get_wordset_games_frontend_config'))
         ? ll_tools_get_wordset_games_frontend_config($wordset_id)
         : [];
-    $games_i18n = ($view === 'games' && function_exists('ll_tools_get_wordset_games_i18n_messages'))
+    $games_i18n = ($has_games_runtime && function_exists('ll_tools_get_wordset_games_i18n_messages'))
         ? ll_tools_get_wordset_games_i18n_messages()
         : [];
     $localized_links = ($view === 'games')
@@ -26023,14 +27990,79 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'wordsetId' => $wordset_id,
         ]
         : [];
-    $localized_games = ($view === 'games')
+    $localized_games = $has_games_runtime
         ? array_merge($games_frontend_config, [
             'catalog' => $games_catalog,
+            'lessonCategoryId' => $game_lesson,
+            'directPictureGame' => $young_picture_game,
             'canManageSettings' => $can_manage_wordset_content,
             'speakingSettingsUrl' => $speaking_settings_url,
-            'speakingHiddenNotice' => $speaking_hidden_notice,
         ])
         : [];
+    if ($young_picture_game || ($view === 'games' && isset($games_catalog['frog-pond']))) {
+        $localized_games['frogPond'] = [
+            'assets' => trailingslashit(LL_TOOLS_BASE_URL),
+            // A course may have complete audio while its picture titles are still recording cues.
+            'showWords' => empty($games_frontend_config['preReader'])
+                && !ll_tools_wordset_hide_lesson_text_for_non_text_quiz($wordset_id)
+                && get_term_meta($wordset_id, 'll_tools_picture_games_audio_only', true) !== '1',
+            'mistakeLimit' => match (ll_tools_child_profile_age_range()) {
+                '0-4' => 0, // Unlimited retries.
+                '5-9' => 2,
+                default => 1,
+            },
+            'text' => [
+                'title' => $games_catalog['frog-pond']['title'] ?? ll_tools_wordset_games_base_catalog()['frog-pond']['title'],
+                'close' => __('Close', 'll-tools-text-domain'),
+                'play' => _x('Play', 'launch game action', 'll-tools-text-domain'),
+                'replayAudio' => __('Listen again', 'll-tools-text-domain'),
+                'playAgain' => __('Play again', 'll-tools-text-domain'),
+                'win' => __('You crossed the pond!', 'll-tools-text-domain'),
+                'gameOver' => __('Game over', 'll-tools-text-domain'),
+                'sound' => __('Sound effects', 'll-tools-text-domain'),
+                'loading' => __('Loading…', 'll-tools-text-domain'),
+                'retry' => __('Try again', 'll-tools-text-domain'),
+                'error' => __('Game is unavailable right now.', 'll-tools-text-domain'),
+                'progress' => __('Crossing progress', 'll-tools-text-domain'),
+                'choice' => __('Lily pad', 'll-tools-text-domain'),
+                'mode' => __('Change prompt type', 'll-tools-text-domain'),
+                'audioPrompt' => __('Listen and choose a picture', 'll-tools-text-domain'),
+                'imagePrompt' => __('Look and choose a word', 'll-tools-text-domain'),
+                'wordPrompt' => __('Read and choose a picture', 'll-tools-text-domain'),
+            ],
+        ];
+    }
+    if ($view === 'games' && isset($games_catalog['word-rush'])) {
+        ll_enqueue_asset_by_timestamp('/js/word-rush-ui.js', 'll-word-rush-ui', [], true);
+        ll_enqueue_asset_by_timestamp('/js/word-rush-deck.js', 'll-word-rush-deck', ['ll-tools-option-conflicts'], true);
+        ll_enqueue_asset_by_timestamp('/js/word-rush.js', 'll-word-rush', ['ll-word-rush-ui', 'll-word-rush-deck'], true);
+        wp_scripts()->registered['ll-wordset-games-js']->deps[] = 'll-word-rush';
+        $localized_games['wordRush'] = [
+            'text' => ll_tools_word_rush_text(),
+            'nonce' => wp_create_nonce('ll_tools_word_rush_deck'),
+        ];
+    }
+    if ($has_games_runtime && (isset($games_catalog['hungry-monsters'])
+        || ($young_picture_game && ll_tools_bingol_monsters_available($wordset_term)))) {
+        ll_enqueue_asset_by_timestamp('/js/hungry-monsters.js', 'll-hungry-monsters', [], true);
+        wp_scripts()->registered['ll-wordset-games-js']->deps[] = 'll-hungry-monsters';
+        $localized_games['hungryMonsters'] = ll_tools_hungry_monsters_config();
+    }
+    if ($picture_starter && ($young_picture_game || ($view === 'games' && isset($games_catalog['dragon-hatchery'])))) {
+        ll_enqueue_asset_by_timestamp('/js/dragon-hatchery.js', 'll-dragon-hatchery', [], true);
+        wp_scripts()->registered['ll-wordset-games-js']->deps[] = 'll-dragon-hatchery';
+        $localized_games['dragonHatchery'] = [
+            'assets' => ['base' => trailingslashit(LL_TOOLS_BASE_URL), 'version' => LL_TOOLS_VERSION],
+            'text' => [
+                'title' => __('Dragon Hatchery', 'll-tools-text-domain'),
+                'win' => __('All your dragons have hatched!', 'll-tools-text-domain'),
+                'again' => __('Play again', 'll-tools-text-domain'),
+                'progress' => __('Progress', 'll-tools-text-domain'),
+            ] + array_intersect_key($localized_games['frogPond']['text'], array_flip([
+                'close', 'play', 'replayAudio', 'sound', 'loading', 'retry', 'error',
+            ])),
+        ];
+    }
     $localized_lazy_cards = $is_main_view ? $lazy_cards_config : [];
     $recorder_queue_selected_row = isset($recorder_queue_rows[0]) && is_array($recorder_queue_rows[0])
         ? $recorder_queue_rows[0]
@@ -26059,8 +28091,6 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         ]
         : [];
 
-    ll_tools_wordset_page_enqueue_styles();
-    ll_tools_wordset_page_enqueue_scripts();
     $localize_wordset_runtime = wp_script_is('ll-wordset-pages-js', 'enqueued');
     $wordset_page_scripts = wp_scripts();
     if ($localize_wordset_runtime && $wordset_page_scripts instanceof WP_Scripts && isset($wordset_page_scripts->registered['ll-wordset-pages-js'])) {
@@ -26069,9 +28099,11 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     if ($localize_wordset_runtime) {
         wp_localize_script('ll-wordset-pages-js', 'llWordsetPageData', [
         'ajaxUrl' => admin_url('admin-ajax.php'),
+        'guestLessonAccount' => $is_main_view ? ll_tools_guest_lesson_account_action($utility_current_url) : [],
         'nonce' => $is_study_user ? wp_create_nonce('ll_user_study') : '',
+        'publicGamesNonce' => $view === 'games' && !is_user_logged_in() ? wp_create_nonce('ll_wordset_guest_games_' . $wordset_id) : '',
         'isLoggedIn' => $is_study_user,
-        'progressStorageScope' => ($view === 'games' && $is_study_user && function_exists('ll_tools_user_progress_storage_scope'))
+        'progressStorageScope' => ($has_games_runtime && $is_study_user && function_exists('ll_tools_user_progress_storage_scope'))
             ? ll_tools_user_progress_storage_scope()
             : '',
         'sortLocale' => get_locale(),
@@ -26089,6 +28121,11 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         'categories' => $script_categories,
         'visibleCategoryIds' => ($view === 'games') ? $visible_category_ids : [],
         'hiddenCategoryIds' => array_values(array_map('intval', wp_list_pluck($hidden_categories, 'id'))),
+        'hiddenPaging' => $is_hidden_categories_view && $categories_complete && $remaining_hidden_ids ? [
+            'batchSize' => $category_args['batch_size'],
+            'previewLimit' => $preview_limit,
+            'remaining' => $remaining_hidden_ids,
+        ] : null,
         'state' => $study_state,
         'goals' => $goals,
         'nextActivity' => $next_activity,
@@ -26108,6 +28145,12 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         'summaryCountsDeferred' => $summary_counts_deferred,
         'lazyCards' => $localized_lazy_cards,
         'categorySearch' => $localized_category_search,
+        'curriculumLevels' => $curriculum_levels ?: $daily_transcription,
+        'youngChildHome' => $young_home,
+        'middleChildProfile' => $middle_child_profile,
+        'allowStars' => $allow_stars,
+        'allowDueReview' => $allow_due_review,
+        'allowAdvancedQuizzes' => $allow_advanced_quizzes,
         'recorderQueueSummaries' => $localized_recorder_queue_summaries,
         'learningMinChunkSize' => 8,
         'progressWordPageSize' => (int) apply_filters('ll_tools_wordset_progress_word_page_size', 80, $wordset_id),
@@ -26119,7 +28162,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         'hardWordDifficultyThreshold' => function_exists('ll_tools_user_progress_hard_difficulty_threshold')
             ? ll_tools_user_progress_hard_difficulty_threshold()
             : 4,
-        'i18n' => [
+        'i18n' => $view === 'games' ? $games_i18n : [
             'nextNone' => __('Loading next recommendation...', 'll-tools-text-domain'),
             'nextLoading' => __('Loading next recommendation...', 'll-tools-text-domain'),
             'nextReady' => __('Recommended: %1$s in %2$s (%3$d words).', 'll-tools-text-domain'),
@@ -26139,11 +28182,13 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'starredWordsLabel' => __('Starred words', 'll-tools-text-domain'),
             'repeatLabel' => __('Repeat', 'll-tools-text-domain'),
             'continueLabel' => __('Continue', 'll-tools-text-domain'),
+            'nextSetLabel' => __('Next Set', 'll-tools-text-domain'),
             'resultsDifferentChunk' => __('Categories', 'll-tools-text-domain'),
             'resultsRecommendedActivity' => __('Recommended', 'll-tools-text-domain'),
             'selectionLabel' => __('Select categories to study together', 'll-tools-text-domain'),
             'selectionCount' => __('%d selected', 'll-tools-text-domain'),
             'selectionCountWords' => __('%1$d selected · %2$d words', 'll-tools-text-domain'),
+            'selectionOneWord' => _n('%d word', '%d words', 1, 'll-tools-text-domain'),
             'selectionWordsOnly' => __('%d words', 'll-tools-text-domain'),
             'selectionStarredOnly' => __('Starred only', 'll-tools-text-domain'),
             'selectionHardOnly' => __('Hard words only', 'll-tools-text-domain'),
@@ -26154,8 +28199,14 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'deselectAll' => __('Deselect all', 'll-tools-text-domain'),
             'selectCategoryAria' => __('Select %s', 'll-tools-text-domain'),
             'hideCategoryAria' => __('Hide %s', 'll-tools-text-domain'),
+            'unhideCategoryAria' => __('Unhide %s', 'll-tools-text-domain'),
+            'hiddenCategoryHide' => __('Hide', 'll-tools-text-domain'),
+            'hiddenCategoryUnhide' => __('Unhide', 'll-tools-text-domain'),
+            'hiddenCategoryHidden' => __('Hidden', 'll-tools-text-domain'),
+            'hiddenCategoryVisible' => __('Visible', 'll-tools-text-domain'),
             'deleteCategoryAria' => __('Delete %s', 'll-tools-text-domain'),
             'starredWordsCategoryAria' => __('Starred words in %s', 'll-tools-text-domain'),
+            'quizModesTitle' => __('Quiz modes', 'll-tools-text-domain'),
             'quizModesCategoryAria' => __('Quiz modes for %s', 'll-tools-text-domain'),
             'modeCategoryAria' => __('%1$s: %2$s', 'll-tools-text-domain'),
             'priorityFocusNew' => __('New words', 'll-tools-text-domain'),
@@ -26165,6 +28216,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'priorityFocusHard' => __('Hard words', 'll-tools-text-domain'),
             'clearSelection' => __('Clear', 'll-tools-text-domain'),
             'saveError' => __('Unable to save right now.', 'll-tools-text-domain'),
+            'saveSaving' => __('Saving...', 'll-tools-text-domain'),
+            'saveSaved' => __('Saved', 'll-tools-text-domain'),
+            'saveRetry' => __('Retry', 'll-tools-text-domain'),
             'noCategoriesSelected' => __('Select at least one category.', 'll-tools-text-domain'),
             'noWordsInSelection' => __('No quiz words are available for this selection.', 'll-tools-text-domain'),
             'noStarredWordsInSelection' => __('No starred words are available for this selection.', 'll-tools-text-domain'),
@@ -26174,7 +28228,8 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'noLearnedWordsInSelection' => __('No learned words are available for this selection.', 'll-tools-text-domain'),
             'noStarredHardWordsInSelection' => __('No starred hard words are available for this selection.', 'll-tools-text-domain'),
             'selectionLaunchError' => __('Something went wrong. Please try again.', 'll-tools-text-domain'),
-            'hiddenEmpty' => __('No hidden categories in this word set.', 'll-tools-text-domain'),
+            'quizAssetTimeout' => __('The quiz is taking too long to load.', 'll-tools-text-domain'),
+            'reload' => __('Reload', 'll-tools-text-domain'),
             'hiddenCountLabel' => __('Hidden Categories', 'll-tools-text-domain'),
             'queueEmpty' => __('No upcoming activities yet.', 'll-tools-text-domain'),
             'queueRemove' => __('Remove activity', 'll-tools-text-domain'),
@@ -26190,11 +28245,18 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'analyticsPartOfSpeechShort' => __('POS', 'll-tools-text-domain'),
             'analyticsActivity' => __('Activity', 'll-tools-text-domain'),
             'analyticsWordProgress' => __('Word Progress', 'll-tools-text-domain'),
+            'lessonProgressLabel' => __('Progress', 'll-tools-text-domain'),
+            /* translators: %1$d is the number of earned stars, %2$d is the total available. */
+            'lessonProgressStars' => __('%1$d of %2$d stars', 'll-tools-text-domain'),
             'analyticsMastered' => __('Learned', 'll-tools-text-domain'),
             'analyticsStudied' => __('In progress', 'll-tools-text-domain'),
             'analyticsNew' => __('New', 'll-tools-text-domain'),
             'analyticsStarred' => __('Starred', 'll-tools-text-domain'),
             'analyticsHard' => __('Hard', 'll-tools-text-domain'),
+            'analyticsOlder' => __('Due for review', 'll-tools-text-domain'),
+            'analyticsSelect' => __('Select', 'll-tools-text-domain'),
+            'analyticsSelectAll' => __('All', 'll-tools-text-domain'),
+            'analyticsSelectFiltered' => __('Filtered', 'll-tools-text-domain'),
             'analyticsDaily' => __('Last 14 days', 'll-tools-text-domain'),
             'analyticsDailyEmpty' => __('No activity yet.', 'll-tools-text-domain'),
             'analyticsTabCategories' => __('Categories', 'll-tools-text-domain'),
@@ -26279,9 +28341,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'recorderQueueLoadedAll' => __('All queue categories are loaded.', 'll-tools-text-domain'),
             'recorderQueueRetry' => __('Retry', 'll-tools-text-domain'),
             'recorderQueueLoadError' => __('Could not load more queue categories right now.', 'll-tools-text-domain'),
-            ...$games_i18n,
             'progressResetCategoryConfirm' => $progress_reset_category_confirm_template,
             'progressResetCategoryAria' => $progress_reset_category_aria_template,
+            ...$games_i18n,
         ],
         ]);
     }
@@ -26291,9 +28353,37 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     <<?php echo esc_html($wrapper_tag); ?>
         class="<?php echo esc_attr(implode(' ', $classes)); ?>"
         data-ll-wordset-page
+        <?php if ($middle_child_profile) : ?>data-ll-middle-child<?php endif; ?>
+        <?php if ($young_home) : ?>data-ll-young-lessons<?php elseif ($curriculum_levels) : ?>data-ll-level-initial<?php endif; ?>
+        <?php if ($view === '' && !empty($args['defer_quiz_assets'])) : ?>
+            data-ll-early-quiz-label="<?php echo esc_attr__('Loading quiz...', 'll-tools-text-domain'); ?>"
+        <?php endif; ?>
         data-ll-wordset-view="<?php echo esc_attr($view === '' ? 'main' : $view); ?>"
         data-ll-visible-category-count="<?php echo esc_attr($visible_category_count); ?>"
         data-ll-wordset-id="<?php echo esc_attr($wordset_id); ?>">
+        <?php
+        $show_recovery_credentials = $is_main_view
+            && function_exists('ll_tools_public_static_cache_has_category_search_recovery_arg')
+            && ll_tools_public_static_cache_has_category_search_recovery_arg();
+        if ($show_recovery_credentials && !empty($localized_category_search['enabled'])) : ?>
+            <script type="application/json" data-ll-wordset-page-search-credentials><?php
+                echo wp_json_encode([
+                    'wordsetId' => $wordset_id,
+                    'nonce' => $localized_category_search['nonce'],
+                    'token' => $localized_category_search['token'],
+                ], JSON_HEX_TAG); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON_HEX_TAG protects the script boundary.
+            ?></script>
+        <?php endif; ?>
+        <?php if ($show_recovery_credentials && !empty($curriculum_levels['recoveryScope'])) : ?>
+            <script type="application/json" data-ll-wordset-level-credentials><?php
+                echo wp_json_encode([
+                    'wordsetId' => $wordset_id,
+                    'nonce' => $curriculum_levels['nonce'],
+                    'token' => $curriculum_levels['token'],
+                    'recoveryScope' => $curriculum_levels['recoveryScope'],
+                ], JSON_HEX_TAG); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON_HEX_TAG protects the script boundary.
+            ?></script>
+        <?php endif; ?>
         <?php if ($show_title) : ?>
             <?php
             $utility_current_area = 'wordset';
@@ -26308,11 +28398,19 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             } elseif ($view === 'classes') {
                 $utility_current_area = 'classes';
             }
-            echo ll_tools_render_frontend_user_utility_menu([
-                'current_area' => $utility_current_area,
-                'wordset' => $wordset_term,
-                'current_url' => $utility_current_url,
-            ]); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+            $compact_site_header = function_exists('ll_tools_compact_site_header_is_enabled')
+                && ll_tools_compact_site_header_is_enabled();
+            $utility_menu = $is_main_view && $compact_site_header
+                ? ''
+                : ll_tools_render_frontend_user_utility_menu([
+                    'current_area' => $utility_current_area,
+                    'wordset' => $wordset_term,
+                    'current_url' => $utility_current_url,
+                    'wordset_has_classes_link' => $is_main_view && $can_manage_classes_frontend,
+                ]);
+            if (!$is_main_view) {
+                echo $utility_menu; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+            }
             ?>
         <?php endif; ?>
         <?php if (function_exists('ll_tools_teacher_class_render_frontend_notice')) : ?>
@@ -26568,9 +28666,13 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                                 />
                                 <span class="ll-wordset-progress-search__loading" data-ll-wordset-progress-search-loading hidden aria-hidden="true"></span>
                             </div>
-                            <button type="button" class="ll-wordset-select-all ll-wordset-progress-select-all" data-ll-wordset-progress-select-all aria-pressed="false">
-                                <?php echo esc_html__('Select all', 'll-tools-text-domain'); ?>
-                            </button>
+                            <select class="ll-wordset-progress-select" data-ll-wordset-progress-select-all aria-label="<?php echo esc_attr__('Select words', 'll-tools-text-domain'); ?>">
+                                <option value="" selected disabled><?php echo esc_html__('Select', 'll-tools-text-domain'); ?></option>
+                                <option value="all"><?php echo esc_html__('All', 'll-tools-text-domain'); ?></option>
+                                <?php foreach ($progress_summary_cards as $progress_selection_option) : ?>
+                                    <option value="<?php echo esc_attr($progress_selection_option['key']); ?>"><?php echo esc_html($progress_selection_option['label']); ?></option>
+                                <?php endforeach; ?>
+                            </select>
                             <button type="button" class="ll-wordset-progress-clear-filters" data-ll-wordset-progress-clear-filters hidden>
                                 <?php echo esc_html__('Clear filters', 'll-tools-text-domain'); ?>
                             </button>
@@ -26580,7 +28682,9 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                             <table class="ll-wordset-progress-table ll-wordset-progress-table--words">
                                 <thead>
                                     <tr>
-                                        <th scope="col">
+                                        <?php // The responsive table shares column positions with the standard layout. ?>
+                                        <th scope="col"<?php if (!$allow_stars) : ?> data-ll-wordset-progress-star-placeholder hidden<?php endif; ?>>
+                                            <?php if ($allow_stars) : ?>
                                             <div class="ll-wordset-progress-th-controls">
                                                 <button type="button" class="ll-wordset-progress-filter-trigger" data-ll-wordset-progress-filter-trigger="star" aria-haspopup="true" aria-expanded="false" aria-label="<?php echo esc_attr__('Filter star status', 'll-tools-text-domain'); ?>">
                                                     <span class="ll-wordset-progress-filter-trigger__icon" aria-hidden="true">
@@ -26595,6 +28699,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                                                     <div class="ll-wordset-progress-filter-options" data-ll-wordset-progress-column-filter-options="star"></div>
                                                 </fieldset>
                                             </div>
+                                            <?php endif; ?>
                                         </th>
                                         <th scope="col" data-ll-wordset-progress-sort-th="word" data-mobile-label="<?php echo esc_attr__('Word', 'll-tools-text-domain'); ?>" aria-sort="none">
                                             <button type="button" class="ll-wordset-progress-sort" data-ll-wordset-progress-sort="word">
@@ -26761,7 +28866,11 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                                 <tbody data-ll-wordset-progress-words-body aria-busy="true">
                                     <?php for ($progress_loading_row = 0; $progress_loading_row < 5; $progress_loading_row++) : ?>
                                         <tr class="ll-wordset-progress-skeleton-row ll-wordset-progress-skeleton-row--word" data-ll-wordset-progress-loading-row data-ll-wordset-progress-loading-kind="words" aria-hidden="true">
-                                            <td><span class="ll-wordset-progress-skeleton ll-wordset-progress-skeleton--star" aria-hidden="true"></span></td>
+                                            <?php if ($allow_stars) : ?>
+                                                <td><span class="ll-wordset-progress-skeleton ll-wordset-progress-skeleton--star" aria-hidden="true"></span></td>
+                                            <?php else : ?>
+                                                <td data-ll-wordset-progress-star-placeholder hidden></td>
+                                            <?php endif; ?>
                                             <td>
                                                 <span class="ll-wordset-progress-skeleton-word">
                                                     <span class="ll-wordset-progress-skeleton ll-wordset-progress-skeleton--word-thumb" aria-hidden="true"></span>
@@ -26806,6 +28915,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                                 <?php
                                 $progress_selection_modes = ll_tools_get_study_launch_mode_order($gender_enabled);
                                 foreach ($progress_selection_modes as $mode) :
+                                    if ($mode === 'listening' && !$listening_mode_available) { continue; }
                                 ?>
                                     <button type="button" class="ll-study-btn ll-vocab-lesson-mode-button ll-wordset-mode-button ll-wordset-mode-button--tiny" data-ll-wordset-progress-selection-mode data-mode="<?php echo esc_attr($mode); ?>">
                                         <?php echo ll_tools_wordset_page_render_mode_icon($mode, $mode_ui, $mode_fallback_icons[$mode] ?? '❓'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
@@ -26819,24 +28929,69 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                         </div>
                     </div>
                 </section>
-                <div class="ll-wordset-flashcard-host" data-ll-wordset-flashcard-host>
-                    <?php
-                    echo do_shortcode(sprintf(
-                        '[flashcard_widget embed="false" wordset="%s" wordset_fallback="false" quiz_mode="practice" launch_context="dashboard"]',
-                        esc_attr($wordset_term->slug)
-                    ));
-                    ?>
-                </div>
             <?php endif; ?>
         <?php elseif ($view === 'games') : ?>
             <?php
+            $gender_game_embedded = $course_games && !empty(ll_tools_gender_game_pilot($wordset_term));
+            if ($gender_game_embedded) {
+                echo '<div data-ll-gender-catalogue>';
+            }
+            echo ll_tools_render_level_game_loading_dialog($back_url);
+            // The signed level is in the fragment, which PHP cannot see. Show the
+            // handoff as the page parses, before downloading the game runtime.
+            wp_print_inline_script_tag(<<<'JS'
+(function () {
+    const script = document.currentScript;
+    const dialog = script.previousElementSibling;
+    if (!dialog || !dialog.hasAttribute('data-ll-level-game-loading')) return;
+    const params = new URLSearchParams(location.hash.slice(1));
+    const slug = params.get('ll_level_game');
+    if (!script.dataset.llLevelGameSlugs.split(',').includes(slug)
+        || !/^[1-9]\d*$/.test(params.get('level'))
+        || !params.get('nonce') || !params.get('token')) return;
+    dialog.hidden = false;
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+    dialog.addEventListener('cancel', function (event) {
+        event.preventDefault();
+        location.replace(dialog.querySelector('[data-ll-level-game-cancel]').href);
+    });
+    // Reuse this cancellable request once the full game engine takes over.
+    // A theme may load jQuery in the footer; the engine can request the entry then.
+    const url = script.dataset.ajaxUrl;
+    if (window.jQuery && window.jQuery.ajax && url && new URL(url, location.href).origin === location.origin) {
+        const wordset = Number(script.dataset.wordsetId);
+        const request = window.jQuery.ajax({
+            url: url, method: 'POST', dataType: 'json', timeout: Number(script.dataset.timeout),
+            data: {action: 'll_tools_wordset_levels', operation: 'level_game', launch_mode: slug,
+                level: Number(params.get('level')), nonce: params.get('nonce'), token: params.get('token'), wordset_id: wordset}
+        });
+        dialog.llLevelGameLaunch = {hash: location.hash, wordset: wordset, request: request};
+        window.addEventListener('pagehide', function () { request.abort(); }, {once: true});
+    }
+})();
+JS
+            , [
+                'data-ll-level-game-slugs' => $course_games ? implode(',', ll_tools_wordset_level_game_slugs()) : '',
+                'data-wordset-id' => $wordset_id,
+                'data-ajax-url' => $is_study_user ? admin_url('admin-ajax.php') : '',
+                'data-timeout' => $games_frontend_config['launchRequestTimeoutMs'],
+            ]);
             echo ll_tools_render_wordset_games_shell([
                 'wordset_term' => $wordset_term,
                 'games_catalog' => $games_catalog,
-                'speaking_hidden_notice' => $speaking_hidden_notice,
+                'busy_pictures' => $busy_pictures,
+                'zipa_catalog_pending' => $zipa_catalog_pending,
                 'is_study_user' => $is_study_user,
                 'back_url' => $back_url,
+                'catalog_pending' => true,
+                'include_picture_parts' => $course_games,
+                'lesson_options' => array_map(static fn(array $lesson) => $lesson['label'], $game_lessons),
+                'game_lesson' => $game_lesson,
             ]);
+            if ($gender_game_embedded) {
+                echo '</div><dialog id="ll-gender-game" class="ll-wordset-page ll-gender-game" data-ll-gender-embedded></dialog>';
+            }
             ?>
         <?php elseif ($view === 'classes') : ?>
             <?php echo ll_tools_wordset_page_render_teacher_classes_view($wordset_term, $back_url); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
@@ -26858,21 +29013,26 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                 </div>
             <?php else : ?>
                 <section class="ll-wordset-hidden-categories" data-ll-wordset-hidden-list>
-                    <?php if (empty($hidden_categories)) : ?>
+                    <?php $hidden_html = ll_tools_wordset_page_render_hidden_batch($hidden_categories, $wordset_term, $preview_limit); ?>
+                    <?php if (!$hidden_goals_complete || !$categories_complete || $hidden_html === null) : ?>
+                        <div class="ll-wordset-empty" role="status">
+                            <?php echo esc_html__('Could not load categories.', 'll-tools-text-domain'); ?>
+                            <a class="ll-study-btn ll-vocab-lesson-mode-button" href="<?php echo esc_url($hidden_categories_url); ?>"><?php esc_html_e('Retry', 'll-tools-text-domain'); ?></a>
+                        </div>
+                    <?php elseif (empty($hidden_categories) && empty($remaining_hidden_ids)) : ?>
                         <div class="ll-wordset-empty">
                             <?php echo esc_html__('No hidden categories in this word set.', 'll-tools-text-domain'); ?>
                         </div>
                     <?php else : ?>
-                        <ul class="ll-wordset-hidden-list">
-                            <?php foreach ($hidden_categories as $hidden_cat) : ?>
-                                <li class="ll-wordset-hidden-item" data-ll-hidden-row data-cat-id="<?php echo esc_attr((int) $hidden_cat['id']); ?>">
-                                    <span class="ll-wordset-hidden-item__name"><?php echo esc_html($hidden_cat['name']); ?></span>
-                                    <button type="button" class="ll-wordset-hidden-item__btn" data-ll-wordset-unhide data-cat-id="<?php echo esc_attr((int) $hidden_cat['id']); ?>" aria-label="<?php echo esc_attr(sprintf(__('Unhide %s', 'll-tools-text-domain'), $hidden_cat['name'])); ?>">
-                                        <?php echo ll_tools_wordset_page_render_unhide_icon('ll-wordset-unhide-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                    </button>
-                                </li>
-                            <?php endforeach; ?>
-                        </ul>
+                        <div class="ll-wordset-grid ll-wordset-hidden-list" role="list">
+                            <?php echo $hidden_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                        </div>
+                        <?php if ($remaining_hidden_ids) : ?>
+                            <div class="ll-wordset-grid-lazy" data-ll-hidden-pager>
+                                <span role="status" data-ll-hidden-load-status></span>
+                                <button type="button" class="ll-study-btn ll-wordset-hidden-item__btn" data-ll-hidden-load-more><?php esc_html_e('Load more', 'll-tools-text-domain'); ?></button>
+                            </div>
+                        <?php endif; ?>
                     <?php endif; ?>
                 </section>
             <?php endif; ?>
@@ -26976,6 +29136,11 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                 <?php echo ll_tools_wordset_page_render_settings_advanced_tool($wordset_term, $wordset_id, $back_url, $advanced_settings); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
             <?php elseif ($settings_tool === 'transcription' && $can_manage_wordset_content) : ?>
                 <?php echo ll_tools_wordset_page_render_settings_transcription_tool($wordset_term, $wordset_id, $back_url, $transcription_settings, $secondary_transcription_config); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+            <?php elseif ($settings_tool === 'transcription-review' && $can_manage_wordset_content && function_exists('ll_tools_render_wordset_transcription_review')) : ?>
+                <?php
+                ll_tools_enqueue_wordset_transcription_review_assets($wordset_id);
+                echo ll_tools_render_wordset_transcription_review($wordset_id); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+                ?>
             <?php elseif ($settings_tool === 'import' && $can_manage_wordset_content) : ?>
                 <?php echo ll_tools_wordset_page_render_settings_import_tool($wordset_term, $wordset_id, $back_url, $settings_import_categories); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
             <?php elseif ($settings_tool === 'template' && $can_manage_wordset_content) : ?>
@@ -26990,6 +29155,15 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                     'stream_catalog_complete' => $recorder_queue_stream_catalog_complete,
                     'stream_initial_batch_size' => $recorder_queue_stream_initial_batch_size,
                 ]); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+            <?php elseif ($settings_tool === 'audio-processor' && $can_use_audio_processor) : ?>
+                <?php
+                require_once __DIR__ . '/wordset-audio-processor.php';
+                // Both entry points carry ll_wordset_back, even when the immediate launcher was Tools.
+                $processor_close_url = ($_GET['ll_ap_from'] ?? '') === 'wordset'
+                    ? ll_tools_wordset_home_return_url($wordset_url)
+                    : $settings_header_back_url;
+                echo ll_tools_render_wordset_audio_processor($wordset_id, $processor_close_url); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+                ?>
             <?php elseif ($settings_tool === 'offline-app' && $can_manage_offline_app_export) : ?>
                 <?php echo ll_tools_wordset_page_render_settings_offline_app_tool($wordset_term, $wordset_id, $back_url, $offline_export_category_options, $offline_export_zip_available); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
             <?php elseif ($settings_tool === 'image-upload' && $can_manage_wordset_uploads) : ?>
@@ -27004,106 +29178,159 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                 </div>
             <?php endif; ?>
         <?php else : ?>
-            <?php if ($show_title) : ?>
-                <header class="ll-wordset-hero">
-                    <div class="ll-wordset-hero__title-wrap">
-                        <div class="ll-wordset-hero__icon" aria-hidden="true">
-                            <span class="ll-wordset-hero__dot"></span>
-                            <span class="ll-wordset-hero__dot"></span>
-                            <span class="ll-wordset-hero__dot"></span>
-                            <span class="ll-wordset-hero__dot"></span>
-                        </div>
-                        <h1 class="ll-wordset-title"><?php echo esc_html($wordset_page_title); ?></h1>
-                    </div>
-                    <div class="ll-wordset-hero__tools">
-                        <div class="ll-wordset-hero__action-links">
+            <?php if ($show_title || $young_home) : ?>
+                <header class="ll-wordset-hero <?php echo $young_home ? 'll-wordset-hero--young' : 'll-wordset-hero--with-menu'; ?>">
+                    <?php if ($young_home) : ?>
+                        <h1 class="screen-reader-text"><?php echo esc_html($wordset_page_title); ?></h1>
+                        <?php if (!$compact_site_header) : ?>
+                            <?php echo do_shortcode('[ll_account_menu]'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                        <?php endif; ?>
+                    <?php else : ?>
+                    <div class="ll-wordset-menu-row">
+                        <?php if ($show_games_link && !$middle_home) : ?>
                             <a
-                                class="ll-wordset-link-chip ll-wordset-link-chip--hidden"
-                                data-ll-wordset-hidden-link
-                                href="<?php echo esc_url($hidden_categories_url); ?>"
-                                aria-label="<?php echo esc_attr(__('Hidden Categories', 'll-tools-text-domain') . ': ' . (string) $hidden_category_count); ?>"
-                                <?php if ($hidden_category_count < 1) : ?>hidden<?php endif; ?>>
+                                class="ll-wordset-link-chip ll-wordset-link-chip--games ll-wordset-menu__games"
+                                href="<?php echo esc_url($games_url); ?>"
+                                aria-label="<?php echo esc_attr__('Open games', 'll-tools-text-domain'); ?>">
                                 <span class="ll-wordset-link-chip__icon" aria-hidden="true">
-                                    <?php echo ll_tools_wordset_page_render_hide_icon('ll-wordset-hidden-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                    <?php echo function_exists('ll_tools_wordset_games_render_page_icon') ? ll_tools_wordset_games_render_page_icon('ll-wordset-games-link-icon') : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                                 </span>
-                                <span class="ll-wordset-link-chip__count" data-ll-wordset-hidden-count><?php echo (int) $hidden_category_count; ?></span>
                             </a>
-                            <?php if ($show_games_link) : ?>
-                                <a
-                                    class="ll-wordset-link-chip ll-wordset-link-chip--games"
-                                    href="<?php echo esc_url($games_url); ?>"
-                                    aria-label="<?php echo esc_attr__('Open games', 'll-tools-text-domain'); ?>">
-                                    <span class="ll-wordset-link-chip__icon" aria-hidden="true">
-                                        <?php echo function_exists('ll_tools_wordset_games_render_page_icon') ? ll_tools_wordset_games_render_page_icon('ll-wordset-games-link-icon') : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                        <?php endif; ?>
+                        <details class="ll-wordset-menu">
+                            <summary aria-label="<?php echo esc_attr($wordset_page_title . ' · ' . __('Menu', 'll-tools-text-domain')); ?>">
+                                <h1 class="ll-wordset-title ll-wordset-hero__title-wrap">
+                                    <?php if (!empty($wordset_profile['image']['url'])) : ?>
+                                        <img class="ll-wordset-hero__image" src="<?php echo esc_url($wordset_profile['image']['url']); ?>" height="52" alt="" decoding="async" draggable="false" />
+                                    <?php else : ?>
+                                        <span class="ll-wordset-hero__icon" aria-hidden="true">
+                                            <span class="ll-wordset-hero__dot"></span>
+                                            <span class="ll-wordset-hero__dot"></span>
+                                            <span class="ll-wordset-hero__dot"></span>
+                                            <span class="ll-wordset-hero__dot"></span>
+                                        </span>
+                                    <?php endif; ?>
+                                    <span class="ll-wordset-menu__title"><?php echo esc_html($wordset_page_title); ?></span>
+                                    <span class="ll-wordset-menu__toggle" aria-hidden="true">
+                                        <svg viewBox="0 0 20 20" width="20" height="20" fill="none" focusable="false"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
                                     </span>
-                                    <span class="ll-wordset-link-chip__label"><?php echo esc_html__('Games', 'll-tools-text-domain'); ?></span>
-                                </a>
-                            <?php endif; ?>
-                            <?php if ($can_manage_classes_frontend) : ?>
-                                <a
-                                    class="ll-wordset-link-chip ll-wordset-link-chip--classes"
-                                    href="<?php echo esc_url($classes_url); ?>"
-                                    aria-label="<?php echo esc_attr__('Open classes', 'll-tools-text-domain'); ?>">
-                                    <span class="ll-wordset-link-chip__icon" aria-hidden="true">
-                                        <?php echo ll_tools_wordset_page_render_classes_icon('ll-wordset-classes-link-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                    </span>
-                                    <span class="ll-wordset-link-chip__label"><?php echo esc_html__('Classes', 'll-tools-text-domain'); ?></span>
-                                </a>
-                            <?php endif; ?>
-                            <?php if ($show_plugin_update_link) : ?>
-                                <a
-                                    class="ll-wordset-link-chip ll-wordset-update-link"
-                                    href="<?php echo esc_url($plugin_update_url); ?>"
-                                    aria-label="<?php echo esc_attr(sprintf(__('Update Language Learner Tools to version %s', 'll-tools-text-domain'), $plugin_update_version)); ?>">
-                                    <span class="ll-wordset-update-link__dot" aria-hidden="true"></span>
-                                    <span class="ll-wordset-update-link__label">
-                                        <?php echo esc_html(sprintf(__('Update to %s', 'll-tools-text-domain'), $plugin_update_version)); ?>
-                                    </span>
-                                </a>
-                            <?php endif; ?>
-                            <?php if ($is_study_user) : ?>
-                                <a class="ll-wordset-settings-link ll-tools-settings-button" href="<?php echo esc_url($settings_url); ?>" aria-label="<?php echo esc_attr__('Word set tools', 'll-tools-text-domain'); ?>">
-                                    <span class="mode-icon" aria-hidden="true">
-                                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                            <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                            <path d="M19.4 12.98c.04-.32.06-.65.06-.98 0-.33-.02-.66-.06-.98l1.73-1.35a.5.5 0 0 0 .12-.64l-1.64-2.84a.5.5 0 0 0-.6-.22l-2.04.82a7.1 7.1 0 0 0-1.7-.98l-.26-2.17A.5.5 0 0 0 14.5 3h-5a.5.5 0 0 0-.5.43l-.26 2.17c-.6.24-1.17.55-1.7.93l-2.04-.82a.5.5 0 0 0-.6.22L2.76 8.58a.5.5 0 0 0 .12.64L4.6 10.57c-.04.32-.06.65-.06.98 0 .33.02.66.06.98l-1.73 1.35a.5.5 0 0 0-.12.64l1.64 2.84a.5.5 0 0 0 .6.22l2.04-.82c.53.38 1.1.69 1.7.93l.26 2.17a.5.5 0 0 0 .5.43h5a.5.5 0 0 0 .5-.43l.26-2.17c.6-.24 1.17-.55 1.7-.93l2.04.82a.5.5 0 0 0 .6-.22l1.64-2.84a.5.5 0 0 0-.12-.64l-1.73-1.35Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                        </svg>
-                                    </span>
-                                </a>
-                            <?php endif; ?>
-                        </div>
-                        <a
-                            class="ll-wordset-progress-mini<?php echo $summary_counts_deferred ? ' is-loading' : ''; ?>"
-                            data-ll-wordset-progress-mini-root
-                            href="<?php echo esc_url($progress_url); ?>"
-                            aria-label="<?php echo esc_attr__('Open progress', 'll-tools-text-domain'); ?>"
-                            <?php if ($summary_counts_deferred) : ?>aria-busy="true"<?php endif; ?>>
-                            <span class="ll-wordset-progress-pill ll-wordset-progress-pill--mastered">
-                                <?php echo ll_tools_wordset_page_render_progress_icon('mastered'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-mastered><?php echo (int) $summary_counts['mastered']; ?></span>
-                            </span>
-                            <span class="ll-wordset-progress-pill ll-wordset-progress-pill--studied">
-                                <?php echo ll_tools_wordset_page_render_progress_icon('studied'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-studied><?php echo (int) $summary_counts['studied']; ?></span>
-                            </span>
-                            <span class="ll-wordset-progress-pill ll-wordset-progress-pill--new">
-                                <?php echo ll_tools_wordset_page_render_progress_icon('new'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-new><?php echo (int) $summary_counts['new']; ?></span>
-                            </span>
-                            <span class="ll-wordset-progress-pill ll-wordset-progress-pill--starred">
-                                <?php echo ll_tools_wordset_page_render_progress_icon('starred'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-starred><?php echo (int) $summary_counts['starred']; ?></span>
-                            </span>
-                            <span class="ll-wordset-progress-pill ll-wordset-progress-pill--hard">
-                                <?php echo ll_tools_wordset_page_render_progress_icon('hard'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-hard><?php echo (int) $summary_counts['hard']; ?></span>
-                            </span>
-                        </a>
+                                </h1>
+                            </summary>
+                            <div class="ll-wordset-menu__content">
+                                <div class="ll-wordset-menu__body">
+                                    <div class="ll-wordset-hero__tools">
+                                        <div class="ll-wordset-hero__action-links">
+                                            <?php
+                                            $staff_links = $compact_site_header && $utility_user instanceof WP_User
+                                                ? ll_tools_get_frontend_staff_utility_links($utility_user)
+                                                : [];
+                                            ?>
+                                            <?php if ($staff_links) : ?>
+                                                <div class="ll-wordset-menu__staff-actions">
+                                                    <?php foreach ($staff_links as $link) : ?>
+                                                        <a class="ll-wordset-link-chip" href="<?php echo esc_url($link['url']); ?>">
+                                                            <?php echo esc_html($link['label']); ?>
+                                                        </a>
+                                                    <?php endforeach; ?>
+                                                </div>
+                                            <?php endif; ?>
+                                            <a
+                                                class="ll-wordset-link-chip ll-wordset-link-chip--hidden"
+                                                data-ll-wordset-hidden-link
+                                                href="<?php echo esc_url($hidden_categories_url); ?>"
+                                                aria-label="<?php echo esc_attr(__('Hidden Categories', 'll-tools-text-domain') . ': ' . (string) $hidden_category_count); ?>"
+                                                <?php if ($hidden_category_count < 1) : ?>hidden<?php endif; ?>>
+                                                <span class="ll-wordset-link-chip__icon" aria-hidden="true">
+                                                    <?php echo ll_tools_wordset_page_render_hide_icon('ll-wordset-hidden-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                                </span>
+                                                <span class="ll-wordset-link-chip__count" data-ll-wordset-hidden-count><?php echo (int) $hidden_category_count; ?></span>
+                                            </a>
+                                            <?php if ($can_manage_classes_frontend) : ?>
+                                                <a
+                                                    class="ll-wordset-link-chip ll-wordset-link-chip--classes"
+                                                    href="<?php echo esc_url($classes_url); ?>"
+                                                    aria-label="<?php echo esc_attr__('Open classes', 'll-tools-text-domain'); ?>">
+                                                    <span class="ll-wordset-link-chip__icon" aria-hidden="true">
+                                                        <?php echo ll_tools_wordset_page_render_classes_icon('ll-wordset-classes-link-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                                    </span>
+                                                    <span class="ll-wordset-link-chip__label"><?php echo esc_html__('Classes', 'll-tools-text-domain'); ?></span>
+                                                </a>
+                                            <?php endif; ?>
+                                            <?php if ($show_plugin_update_link) : ?>
+                                                <a
+                                                    class="ll-wordset-link-chip ll-wordset-update-link"
+                                                    href="<?php echo esc_url($plugin_update_url); ?>"
+                                                    aria-label="<?php echo esc_attr(sprintf(__('Update Language Learner Tools to version %s', 'll-tools-text-domain'), $plugin_update_version)); ?>">
+                                                    <span class="ll-wordset-update-link__dot" aria-hidden="true"></span>
+                                                    <span class="ll-wordset-update-link__label">
+                                                        <?php echo esc_html(sprintf(__('Update to %s', 'll-tools-text-domain'), $plugin_update_version)); ?>
+                                                    </span>
+                                                </a>
+                                            <?php endif; ?>
+                                            <?php if ($is_study_user) : ?>
+                                                <a class="ll-wordset-settings-link ll-tools-settings-button" href="<?php echo esc_url($settings_url); ?>" aria-label="<?php echo esc_attr__('Word set tools', 'll-tools-text-domain'); ?>">
+                                                    <span class="mode-icon" aria-hidden="true">
+                                                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                                            <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                                            <path d="M19.4 12.98c.04-.32.06-.65.06-.98 0-.33-.02-.66-.06-.98l1.73-1.35a.5.5 0 0 0 .12-.64l-1.64-2.84a.5.5 0 0 0-.6-.22l-2.04.82a7.1 7.1 0 0 0-1.7-.98l-.26-2.17A.5.5 0 0 0 14.5 3h-5a.5.5 0 0 0-.5.43l-.26 2.17c-.6.24-1.17.55-1.7.93l-2.04-.82a.5.5 0 0 0-.6.22L2.76 8.58a.5.5 0 0 0 .12.64L4.6 10.57c-.04.32-.06.65-.06.98 0 .33.02.66.06.98l-1.73 1.35a.5.5 0 0 0-.12.64l1.64 2.84a.5.5 0 0 0 .6.22l2.04-.82c.53.38 1.1.69 1.7.93l.26 2.17a.5.5 0 0 0 .5.43h5a.5.5 0 0 0 .5-.43l.26-2.17c.6-.24 1.17-.55 1.7-.93l2.04.82a.5.5 0 0 0 .6-.22l1.64-2.84a.5.5 0 0 0-.12-.64l-1.73-1.35Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                                        </svg>
+                                                    </span>
+                                                </a>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+                                    <?php echo $utility_menu; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                    <?php echo ll_tools_wordset_page_render_profile_section($wordset_term, $wordset_profile, true); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                </div>
+                            </div>
+                        </details>
                     </div>
+                    <a
+                        class="ll-wordset-progress-mini<?php echo $summary_counts_deferred ? ' is-loading' : ''; ?><?php echo $curriculum_levels && $allow_due_review ? ' ll-wordset-progress-mini--with-due' : ''; ?>"
+                        data-ll-wordset-progress-mini-root
+                        href="<?php echo esc_url($progress_url); ?>" aria-label="<?php esc_attr_e('Open progress', 'll-tools-text-domain'); ?>"
+                        <?php if ($summary_counts_deferred) : ?>aria-busy="true"<?php endif; ?>>
+                        <?php foreach ($progress_summary_cards as $stat) : ?>
+                            <?php
+                            $stat_key = $stat['key'];
+                            $is_due = ($stat_key === 'older');
+                            $due_pending = $is_due && $is_study_user;
+                            if ($is_due && !$curriculum_levels) {
+                                continue;
+                            }
+                            ?>
+                            <span
+                                class="ll-wordset-progress-pill ll-wordset-progress-pill--<?php echo esc_attr($stat_key); ?><?php echo $due_pending ? ' is-loading' : ''; ?>"
+                                title="<?php echo esc_attr($stat['label']); ?>"
+                                <?php if ($due_pending) : ?>aria-hidden="true"<?php endif; ?>>
+                                <?php echo ll_tools_wordset_page_render_progress_icon($stat_key); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                <?php if ($is_due) : ?>
+                                    <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-due><?php echo $due_pending ? '' : '0'; ?></span>
+                                <?php else : ?>
+                                    <span class="ll-wordset-progress-pill__value" data-ll-progress-mini-<?php echo esc_attr($stat_key); ?>><?php echo (int) $summary_counts[$stat['count_key']]; ?></span>
+                                <?php endif; ?>
+                            </span>
+                        <?php endforeach; ?>
+                    </a>
+                    <?php endif; ?>
                 </header>
             <?php endif; ?>
 
-            <?php echo ll_tools_wordset_page_render_profile_section($wordset_term, $wordset_profile); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+            <?php if (!$show_title && !$young_home) : ?>
+                <?php echo ll_tools_wordset_page_render_profile_section($wordset_term, $wordset_profile); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+            <?php endif; ?>
+
+            <?php if ($audio_processor_pending_total > 0) : ?>
+                <div class="ll-wordset-audio-processor-link">
+                    <a class="ll-wordset-link-chip ll-wordset-link-chip--audio-processor" data-ll-wordset-audio-processor-link href="<?php echo esc_url(add_query_arg('ll_ap_from', 'wordset', $settings_tool_urls['audio-processor'])); ?>">
+                        <span class="ll-wordset-link-chip__icon" aria-hidden="true">
+                            <?php echo ll_tools_wordset_page_render_settings_tool_icon('audio-processor', 'll-wordset-audio-processor-link__icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                        </span>
+                        <span class="ll-wordset-link-chip__label"><?php esc_html_e('Process audio', 'll-tools-text-domain'); ?></span>
+                        <span class="ll-wordset-link-chip__count"><?php echo esc_html(number_format_i18n($audio_processor_pending_total)); ?></span>
+                    </a>
+                </div>
+            <?php endif; ?>
 
             <?php if (is_array($lesson_enable_notice) && !empty($lesson_enable_notice['message'])) : ?>
                 <div
@@ -27120,11 +29347,16 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                 </div>
             <?php endif; ?>
 
+            <?php if ($child_game_shortcuts) : ?>
+                <?php ll_tools_render_young_child_game_shortcuts($wordset_id, $young_bubble_game, $middle_home && $show_games_link ? $games_url : ''); ?>
+            <?php endif; ?>
+            <?php if (!$young_home) : ?>
             <section class="ll-wordset-top-actions">
                 <div class="ll-wordset-mode-buttons" role="group" aria-label="<?php echo esc_attr__('Quiz modes', 'll-tools-text-domain'); ?>">
                     <?php
                     $top_modes = ll_tools_get_study_launch_mode_order($gender_mode_available);
                     foreach ($top_modes as $mode) :
+                        if ($mode === 'listening' && !$listening_mode_available) { continue; }
                     ?>
                         <button type="button" class="ll-study-btn ll-vocab-lesson-mode-button ll-wordset-mode-button" data-ll-wordset-start-mode data-mode="<?php echo esc_attr($mode); ?>">
                             <?php echo ll_tools_wordset_page_render_mode_icon($mode, $mode_ui, $mode_fallback_icons[$mode] ?? '❓'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
@@ -27132,6 +29364,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                         </button>
                     <?php endforeach; ?>
                 </div>
+                <?php if (!$curriculum_levels) : ?>
                 <div class="ll-wordset-next-wrap">
                     <p class="ll-wordset-next-heading"><?php echo esc_html__('Recommended', 'll-tools-text-domain'); ?></p>
                     <div class="ll-wordset-next-shell" data-ll-wordset-next-shell>
@@ -27150,8 +29383,13 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                         </span>
                     </div>
                 </div>
+                <?php endif; ?>
             </section>
 
+            <?php endif; ?>
+            <?php if ($curriculum_levels && (!$content_lessons_complete || $featured_content_lessons)) : ?>
+                <details class="ll-wordset-level-extras"><summary><?php esc_html_e('Main lessons', 'll-tools-text-domain'); ?></summary>
+            <?php endif; ?>
             <?php if (!$content_lessons_complete && function_exists('ll_tools_render_content_lesson_index_shortcode')) : ?>
                 <?php
                 echo ll_tools_render_content_lesson_index_shortcode([
@@ -27172,6 +29410,10 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                 </section>
             <?php endif; ?>
 
+            <?php if ($curriculum_levels && (!$content_lessons_complete || $featured_content_lessons)) : ?></details><?php endif; ?>
+            <?php if ($daily_transcription && !$curriculum_levels) : ?>
+                <div data-ll-wordset-levels hidden></div>
+            <?php endif; ?>
             <?php if (empty($mixed_lesson_cards)) : ?>
                 <div class="ll-wordset-empty">
                     <?php if ($show_enable_lessons_button) : ?>
@@ -27197,14 +29439,19 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                             <?php echo ll_tools_wordset_page_render_add_category_card($add_category_url); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                         </div>
                     <?php else : ?>
-                        <?php echo esc_html__('No lesson categories yet.', 'll-tools-text-domain'); ?>
+                        <?php if ($young_home) : ?>
+                            <span class="screen-reader-text"><?php esc_html_e('No lesson categories yet.', 'll-tools-text-domain'); ?></span>
+                        <?php else : ?>
+                            <?php echo esc_html__('No lesson categories yet.', 'll-tools-text-domain'); ?>
+                        <?php endif; ?>
                     <?php endif; ?>
                 </div>
             <?php else : ?>
-                <?php if ($visible_category_count > 1) : ?>
+                <?php if ($visible_category_count > 1 && !$young_home) : ?>
                     <?php $sort_menu_id = 'll-wordset-main-sort-menu-' . $wordset_id; ?>
                     <div class="ll-wordset-grid-tools">
                         <div class="ll-wordset-grid-search-tools">
+                            <?php if (!$middle_child_profile) : ?>
                             <div class="ll-wordset-progress-search ll-wordset-progress-search--wordset-page">
                                 <label class="screen-reader-text" for="ll-wordset-page-search-input"><?php echo esc_html__('Search words or translations', 'll-tools-text-domain'); ?></label>
                                 <input
@@ -27215,6 +29462,10 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                                     placeholder="<?php echo esc_attr__('Search words or translations', 'll-tools-text-domain'); ?>"
                                     autocomplete="off"
                                 />
+                                <svg class="ll-wordset-progress-search__icon" viewBox="0 0 24 24" fill="none" focusable="false" aria-hidden="true">
+                                    <circle cx="10.5" cy="10.5" r="5.75" stroke="currentColor" stroke-width="1.9"/>
+                                    <path d="m15 15 4 4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+                                </svg>
                                 <button
                                     type="button"
                                     class="ll-wordset-progress-search__clear"
@@ -27227,6 +29478,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                                 </button>
                                 <span class="ll-wordset-progress-search__loading" data-ll-wordset-page-search-loading hidden aria-hidden="true"></span>
                             </div>
+                            <?php endif; ?>
                             <div class="ll-wordset-main-sort" data-ll-wordset-main-sort-root>
                                 <button
                                     type="button"
@@ -27276,15 +29528,10 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                                 </div>
                             </div>
                         </div>
-                        <button
-                            type="button"
-                            class="ll-wordset-select-all ll-wordset-progress-select-all<?php echo $summary_counts_deferred ? ' is-loading' : ''; ?>"
-                            data-ll-wordset-select-all
-                            aria-pressed="false"
-                            <?php if ($summary_counts_deferred) : ?>disabled aria-disabled="true" aria-busy="true"<?php endif; ?>>
-                            <?php echo esc_html__('Select all', 'll-tools-text-domain'); ?>
-                        </button>
                     </div>
+                <?php endif; ?>
+                <?php if ($curriculum_levels) : ?>
+                    <?php echo ll_tools_wordset_level_render_initial_catalog($curriculum_levels, $is_study_user, $mode_ui); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                 <?php endif; ?>
                 <div class="ll-wordset-grid" role="list" data-ll-wordset-main-grid>
                     <?php if ($can_manage_wordset_categories) : ?>
@@ -27293,17 +29540,19 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                     <?php echo ll_tools_wordset_page_render_mixed_cards($initial_mixed_lesson_cards, $mixed_lesson_render_context); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                 </div>
                 <?php echo ll_tools_wordset_page_render_lazy_cards_controls($lazy_cards_config); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                <?php if ($visible_category_count > 1) : ?>
+                <?php if (!$middle_child_profile && $visible_category_count > 1) : ?>
                     <div class="ll-wordset-empty ll-wordset-empty--search" data-ll-wordset-page-search-empty hidden>
                         <?php echo esc_html__('No categories match this search.', 'll-tools-text-domain'); ?>
                     </div>
                 <?php endif; ?>
+                <?php if (!$middle_child_profile) : ?>
                 <div class="ll-wordset-empty ll-wordset-empty--search ll-wordset-search-error" data-ll-wordset-page-search-error role="status" hidden>
                     <span><?php echo esc_html__('Could not search this word set right now.', 'll-tools-text-domain'); ?></span>
                     <button type="button" class="ll-wordset-search-error__retry" data-ll-wordset-page-search-retry>
                         <?php echo esc_html__('Retry', 'll-tools-text-domain'); ?>
                     </button>
                 </div>
+                <?php endif; ?>
             <?php endif; ?>
 
             <?php
@@ -27314,18 +29563,29 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                 ? ll_tools_wordset_page_selection_priority_only_label($selection_priority_focus)
                 : esc_html__('Priority words only', 'll-tools-text-domain');
             ?>
+            <?php if (!$young_home) : ?>
             <div class="ll-wordset-selection-bar" data-ll-wordset-selection-bar hidden>
                 <span class="ll-wordset-selection-bar__text" data-ll-wordset-selection-text><?php echo esc_html__('Select categories to study together', 'll-tools-text-domain'); ?></span>
+                <button type="button" class="ll-wordset-select-all" data-ll-wordset-select-all aria-pressed="false" hidden>
+                    <?php echo esc_html__('Select all', 'll-tools-text-domain'); ?>
+                </button>
+                <label class="ll-wordset-selection-bar__priority-toggle ll-wordset-selection-bar__priority-toggle--new" hidden>
+                    <input type="checkbox" data-ll-wordset-selection-new-only />
+                    <?php echo ll_tools_wordset_page_render_priority_focus_icon('new', 'll-wordset-selection-bar__priority-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                    <span class="ll-wordset-selection-bar__priority-text"><?php echo esc_html(ll_tools_wordset_page_selection_priority_only_label('new')); ?></span>
+                </label>
                 <label class="ll-wordset-selection-bar__priority-toggle<?php echo $selection_priority_focus !== '' ? ' ll-wordset-selection-bar__priority-toggle--' . esc_attr($selection_priority_focus) : ''; ?>" aria-label="<?php echo esc_attr($selection_priority_label); ?>" hidden>
                     <input type="checkbox" data-ll-wordset-selection-priority-only />
                     <span class="ll-wordset-selection-bar__priority-icon" data-ll-wordset-selection-priority-icon aria-hidden="true"><?php echo ll_tools_wordset_page_render_priority_focus_icon($selection_priority_focus, 'll-wordset-selection-bar__priority-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
                     <span class="ll-wordset-selection-bar__priority-text" data-ll-wordset-selection-priority-label><?php echo esc_html($selection_priority_label); ?></span>
                 </label>
+                <?php if ($allow_stars) : ?>
                 <label class="ll-wordset-selection-bar__starred-toggle" aria-label="<?php echo esc_attr__('Starred only', 'll-tools-text-domain'); ?>" hidden>
                     <input type="checkbox" data-ll-wordset-selection-starred-only />
                     <span class="ll-wordset-selection-bar__starred-icon" data-ll-wordset-selection-starred-icon aria-hidden="true">☆</span>
                     <span class="ll-wordset-selection-bar__starred-text" data-ll-wordset-selection-starred-label><?php echo esc_html__('Starred only', 'll-tools-text-domain'); ?></span>
                 </label>
+                <?php endif; ?>
                 <label class="ll-wordset-selection-bar__hard-toggle" aria-label="<?php echo esc_attr__('Hard words only', 'll-tools-text-domain'); ?>" hidden>
                     <input type="checkbox" data-ll-wordset-selection-hard-only />
                     <span class="ll-wordset-selection-bar__hard-icon" data-ll-wordset-selection-hard-icon aria-hidden="true"><?php echo ll_tools_wordset_page_render_hard_words_icon(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
@@ -27335,6 +29595,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                     <?php
                     $selection_modes = ll_tools_get_study_launch_mode_order($gender_mode_available);
                     foreach ($selection_modes as $mode) :
+                        if ($mode === 'listening' && !$listening_mode_available) { continue; }
                     ?>
                         <button type="button" class="ll-study-btn ll-vocab-lesson-mode-button ll-wordset-mode-button ll-wordset-mode-button--tiny" data-ll-wordset-selection-mode data-mode="<?php echo esc_attr($mode); ?>">
                             <?php echo ll_tools_wordset_page_render_mode_icon($mode, $mode_ui, $mode_fallback_icons[$mode] ?? '❓'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
@@ -27347,27 +29608,48 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                 </button>
             </div>
 
-            <div class="ll-wordset-flashcard-host" data-ll-wordset-flashcard-host>
+            <?php endif; ?>
+        <?php endif; ?>
+        <?php if ($is_main_view || ($view === 'progress' && $is_study_user)) : ?>
+            <?php if (!empty($args['defer_quiz_assets']) && ($GLOBALS['shortcode_tags']['flashcard_widget'] ?? null) === 'll_tools_flashcard_widget') : ?>
                 <?php
-                echo do_shortcode(sprintf(
-                    '[flashcard_widget embed="false" wordset="%s" wordset_fallback="false" quiz_mode="practice" launch_context="dashboard"]',
-                    esc_attr($wordset_term->slug)
-                ));
+                // Let any standalone widget in the theme own the single popup and its configuration.
+                // Both the grid and Progress can load quiz assets on the first selection launch.
+                add_action('wp_footer', static function () use ($wordset_term, $view) {
+                    if (ll_tools_flashcard_widget_is_rendered_once()) {
+                        return;
+                    }
+                    echo '<div class="ll-wordset-flashcard-host" data-ll-wordset-flashcard-host>';
+                    echo ll_tools_render_flashcard_widget([
+                        'wordset' => $wordset_term->slug,
+                        'launch_context' => 'dashboard',
+                    ], true);
+                    if ($view === 'progress') {
+                        // Replay this learner's pending answers even if they never open a quiz.
+                        wp_enqueue_script('ll-flc-progress-tracker');
+                    }
+                    echo '</div>';
+                }, 19);
                 ?>
-            </div>
+            <?php else : ?>
+                <div class="ll-wordset-flashcard-host" data-ll-wordset-flashcard-host>
+                    <?php
+                    echo do_shortcode(sprintf(
+                        '[flashcard_widget embed="false" wordset="%s" wordset_fallback="false" quiz_mode="practice" launch_context="dashboard"]',
+                        esc_attr($wordset_term->slug)
+                    ));
+                    ?>
+                </div>
+            <?php endif; ?>
+        <?php endif; ?>
+        <?php if ($is_study_user && ll_tools_gender_game_daily_home($wordset_term)) : ?>
+            <dialog id="ll-gender-game" class="ll-wordset-page ll-gender-game" data-ll-gender-daily-home></dialog>
         <?php endif; ?>
     </<?php echo esc_html($wrapper_tag); ?>>
     <?php
 
     return (string) ob_get_clean();
 }
-
-function ll_tools_register_wordset_page_query_vars($vars) {
-    $vars[] = 'll_wordset_page';
-    $vars[] = 'll_wordset_view';
-    return $vars;
-}
-add_filter('query_vars', 'll_tools_register_wordset_page_query_vars');
 
 function ll_tools_wordset_page_handle_category_search_ajax(): void {
     check_ajax_referer('ll_tools_wordset_page_category_search', 'nonce');
@@ -27505,6 +29787,12 @@ function ll_tools_wordset_page_handle_category_search_ajax(): void {
             );
         }
     }
+    if ($search_complete && ll_tools_child_profile_age_range() !== '') {
+        foreach ($matching_word_rows as $category_id => $rows) {
+            $matching_word_rows[$category_id] = ll_tools_child_profile_filter_quiz_rows($rows, $payload_user_id);
+        }
+        $matching_word_rows = array_filter($matching_word_rows);
+    }
     if (!$search_complete) {
         if ($public_cache_lock_acquired) {
             ll_tools_wordset_page_release_category_search_ajax_cache_lock($cache_args);
@@ -27555,9 +29843,34 @@ function ll_tools_wordset_page_handle_lazy_cards_ajax(): void {
             'message' => __('Could not load more cards right now.', 'll-tools-text-domain'),
         ], 413);
     }
-    $specific_card_request = (!empty($requested_category_ids) || !empty($requested_content_ids));
-
     $payload = ll_tools_wordset_page_get_lazy_cards_payload($token);
+    // admin-ajax.php can use the staff or site locale instead of the public page's.
+    // Only signed-in pages can rebuild an expired token from a client locale.
+    $locale = (string) ($payload['locale'] ?? '');
+    if (!$payload && is_user_logged_in() && isset($_POST['page_locale']) && is_string($_POST['page_locale'])) {
+        $candidate = ll_tools_normalize_switcher_locale_code(wp_unslash($_POST['page_locale']));
+        if (ll_tools_is_available_public_locale($candidate)) {
+            $locale = $candidate;
+        }
+    }
+    $restore = $locale !== '' ? ll_tools_flashcard_payload_enter_locale($locale) : null;
+    try {
+        ll_tools_wordset_page_send_lazy_cards(
+            $token, $payload, $wordset_id, $preview_limit, $offset, $requested_count,
+            $requested_category_ids, $requested_content_ids
+        );
+    } finally {
+        if (is_callable($restore)) {
+            $restore();
+        }
+    }
+}
+
+function ll_tools_wordset_page_send_lazy_cards(
+    string $token, ?array $payload, int $wordset_id, int $preview_limit, int $offset,
+    int $requested_count, array $requested_category_ids, array $requested_content_ids
+): void {
+    $specific_card_request = (!empty($requested_category_ids) || !empty($requested_content_ids));
     $used_fallback_payload = false;
     $reconciled_stale_payload = false;
     if (!is_array($payload) && $wordset_id > 0 && is_user_logged_in()) {
@@ -27787,84 +30100,27 @@ function ll_tools_wordset_page_handle_lazy_cards_ajax(): void {
 add_action('wp_ajax_ll_tools_wordset_page_lazy_cards', 'll_tools_wordset_page_handle_lazy_cards_ajax');
 add_action('wp_ajax_nopriv_ll_tools_wordset_page_lazy_cards', 'll_tools_wordset_page_handle_lazy_cards_ajax');
 
-function ll_tools_register_wordset_page_rewrite_rules() {
-    if (!function_exists('ll_tools_get_vocab_lesson_wordset_ids')) {
-        return;
-    }
-    $wordset_ids = ll_tools_get_vocab_lesson_wordset_ids();
-    if (empty($wordset_ids)) {
-        if (get_transient('ll_tools_vocab_lesson_flush_rewrite')) {
-            flush_rewrite_rules(false);
-            delete_transient('ll_tools_vocab_lesson_flush_rewrite');
-        }
+function ll_tools_wordset_page_prevent_picture_parts_preview_caching(): void {
+    if (ll_tools_get_wordset_page_view() !== 'games') {
         return;
     }
 
-    foreach ($wordset_ids as $wordset_id) {
-        $term = get_term((int) $wordset_id, 'wordset');
-        if (!$term || is_wp_error($term)) {
-            continue;
-        }
-        $slug = sanitize_title($term->slug);
-        if ($slug === '') {
-            continue;
-        }
-
-        $conflict = get_page_by_path($slug, OBJECT, 'page');
-        $allow = (bool) apply_filters('ll_tools_wordset_page_allow_conflict', !$conflict, $slug, $term);
-        if (!$allow) {
-            continue;
-        }
-
-        $base_pattern = '^' . preg_quote($slug, '/') . '/?$';
-        $base_target  = 'index.php?ll_wordset_page=' . $slug;
-        add_rewrite_rule($base_pattern, $base_target, 'top');
-
-        $progress_pattern = '^' . preg_quote($slug, '/') . '/progress/?$';
-        $progress_target = 'index.php?ll_wordset_page=' . $slug . '&ll_wordset_view=progress';
-        add_rewrite_rule($progress_pattern, $progress_target, 'top');
-
-        $hidden_pattern = '^' . preg_quote($slug, '/') . '/hidden-categories/?$';
-        $hidden_target = 'index.php?ll_wordset_page=' . $slug . '&ll_wordset_view=hidden-categories';
-        add_rewrite_rule($hidden_pattern, $hidden_target, 'top');
-
-        $settings_pattern = '^' . preg_quote($slug, '/') . '/settings/?$';
-        $settings_target = 'index.php?ll_wordset_page=' . $slug . '&ll_wordset_view=settings';
-        add_rewrite_rule($settings_pattern, $settings_target, 'top');
-
-        $games_pattern = '^' . preg_quote($slug, '/') . '/games/?$';
-        $games_target = 'index.php?ll_wordset_page=' . $slug . '&ll_wordset_view=games';
-        add_rewrite_rule($games_pattern, $games_target, 'top');
-
-        $classes_pattern = '^' . preg_quote($slug, '/') . '/classes/?$';
-        $classes_target = 'index.php?ll_wordset_page=' . $slug . '&ll_wordset_view=classes';
-        add_rewrite_rule($classes_pattern, $classes_target, 'top');
-    }
-
-    if (get_transient('ll_tools_vocab_lesson_flush_rewrite')) {
-        flush_rewrite_rules(false);
-        delete_transient('ll_tools_vocab_lesson_flush_rewrite');
+    $wordset_term = ll_tools_get_wordset_page_term();
+    if ($wordset_term instanceof WP_Term
+        && ll_tools_picture_parts_is_staff_preview_wordset((int) $wordset_term->term_id)) {
+        nocache_headers();
     }
 }
-add_action('init', 'll_tools_register_wordset_page_rewrite_rules', 19);
+add_action('template_redirect', 'll_tools_wordset_page_prevent_picture_parts_preview_caching', 0);
 
-function ll_tools_wordset_page_maybe_redirect_query_request(): void {
-    $redirect_url = ll_tools_wordset_page_get_query_request_redirect_url();
-    if ($redirect_url === '') {
-        return;
+function ll_tools_wordset_page_prevent_audio_processor_caching(): void {
+    if (ll_tools_is_wordset_page_context()
+        && ll_tools_get_wordset_page_view() === 'settings'
+        && ll_tools_get_wordset_settings_tool() === 'audio-processor') {
+        nocache_headers();
     }
-
-    wp_safe_redirect($redirect_url, 301, 'LL Tools Wordset Page');
-    exit;
 }
-add_action('template_redirect', 'll_tools_wordset_page_maybe_redirect_query_request', 1);
-
-add_filter('redirect_canonical', function ($redirect_url) {
-    if (ll_tools_is_wordset_page_context()) {
-        return false;
-    }
-    return $redirect_url;
-});
+add_action('template_redirect', 'll_tools_wordset_page_prevent_audio_processor_caching', 0);
 
 function ll_tools_wordset_page_body_class(array $classes): array {
     if (!ll_tools_is_wordset_page_context()) {
@@ -27931,7 +30187,47 @@ function ll_tools_wordset_page_enqueue_assets() {
         return;
     }
     ll_tools_wordset_page_enqueue_styles();
+    if (ll_tools_get_wordset_page_view() === '') {
+        // Capture native quiz button activation while the footer runtime is downloading.
+        ll_enqueue_asset_by_timestamp('/js/flashcard-asset-loader.js', 'll-tools-flashcard-asset-loader');
+    }
+    $wordset_term = ll_tools_get_wordset_page_term();
+    if (ll_tools_get_wordset_page_view() === 'games') {
+        $gender_game_requested = ll_tools_gender_game_requested();
+        if ($wordset_term instanceof WP_Term && ll_tools_user_can_view_wordset($wordset_term)
+            && ($gender_game_requested || ll_tools_gender_game_pilot($wordset_term) || ll_tools_gender_game_category_choices($wordset_term))) {
+            ll_tools_gender_game_enqueue($wordset_term);
+        }
+        if ($gender_game_requested) {
+            return;
+        }
+        if ($wordset_term instanceof WP_Term) {
+            ll_tools_family_tree_enqueue($wordset_term);
+            if (ll_tools_game_demos_allowed($wordset_term)) {
+                ll_tools_enqueue_game_demos($wordset_term);
+            }
+        }
+    } elseif ($wordset_term instanceof WP_Term && ll_tools_gender_game_daily_home($wordset_term)
+        && ll_tools_user_can_view_wordset($wordset_term)) {
+        ll_tools_gender_game_enqueue($wordset_term, true);
+    }
     ll_tools_wordset_page_enqueue_scripts();
+    if (ll_tools_get_wordset_page_view() !== 'settings' || !$wordset_term instanceof WP_Term) {
+        return;
+    }
+    $settings_tool = ll_tools_get_wordset_settings_tool();
+    $wordset_id = (int) $wordset_term->term_id;
+    if ($settings_tool === 'transcription-review'
+        && function_exists('ll_tools_enqueue_wordset_transcription_review_assets')
+        && function_exists('ll_tools_current_user_can_manage_wordset_content')
+        && ll_tools_current_user_can_manage_wordset_content($wordset_id)) {
+        ll_tools_enqueue_wordset_transcription_review_assets($wordset_id);
+    }
+    if ($settings_tool === 'audio-processor'
+        && function_exists('ll_audio_processor_can_access_wordset')
+        && ll_audio_processor_can_access_wordset($wordset_id)) {
+        ll_audio_processor_enqueue_assets($wordset_id);
+    }
 }
 add_action('wp_enqueue_scripts', 'll_tools_wordset_page_enqueue_assets');
 
@@ -27986,8 +30282,26 @@ add_action('wp_footer', 'll_tools_wordset_page_ensure_elementor_frontend_config'
 
 function ll_tools_wordset_page_enqueue_styles(): void {
     ll_enqueue_asset_by_timestamp('/css/wordset-pages.css', 'll-wordset-pages-css');
-    if (ll_tools_get_wordset_page_view() === 'games') {
+    $view = ll_tools_get_wordset_page_view();
+    if ($view === '') {
+        ll_enqueue_asset_by_timestamp('/css/wordset-levels.css', 'll-wordset-levels-css', ['ll-wordset-pages-css']);
+    }
+    if ($view === 'games' || ll_tools_is_young_child_profile() || ($view === '' && ll_tools_is_middle_child_profile())) {
         ll_enqueue_asset_by_timestamp('/css/wordset-games.css', 'll-wordset-games-css', ['ll-wordset-pages-css']);
+    }
+    if ($view === 'games' || ($view === '' && ll_tools_is_restricted_child_profile())) {
+        ll_enqueue_asset_by_timestamp('/css/frog-pond.css', 'll-tools-frog-pond-css', ['ll-wordset-games-css']);
+        $term = ll_tools_get_wordset_page_term();
+        $bingol = $term instanceof WP_Term && ll_tools_is_bingol_game_wordset($term);
+        if ($view === 'games' && $bingol && ll_tools_user_can_view_wordset($term)) {
+            ll_enqueue_asset_by_timestamp('/css/word-rush.css', 'll-word-rush-css', ['ll-wordset-games-css']);
+        }
+        if ($term instanceof WP_Term && ($bingol || ll_tools_wordset_games_picture_starter((int) $term->term_id))) {
+            ll_enqueue_asset_by_timestamp('/css/dragon-hatchery.css', 'll-dragon-hatchery-css', ['ll-wordset-games-css']);
+        }
+        if ($bingol && ll_tools_bingol_monsters_available($term)) {
+            ll_enqueue_asset_by_timestamp('/css/hungry-monsters.css', 'll-hungry-monsters-css', ['ll-wordset-games-css']);
+        }
     }
 }
 
@@ -27999,12 +30313,30 @@ function ll_tools_render_wordset_games_shell(array $args): string {
     $wordset_page_title = ll_tools_get_wordset_page_display_title($wordset_term);
 
     $games_catalog = is_array($args['games_catalog'] ?? null) ? $args['games_catalog'] : [];
-    $speaking_hidden_notice = is_array($args['speaking_hidden_notice'] ?? null) ? $args['speaking_hidden_notice'] : [];
+    $busy_pictures = $args['busy_pictures'] ?? [];
+    $show_picture_parts = !empty($args['include_picture_parts'])
+        && ll_tools_picture_parts_is_available((int) $wordset_term->term_id);
+    $hosted_preview = !empty($args['zipa_catalog_pending'])
+        && ll_tools_zipa_games_is_hosted_preview((int) $wordset_term->term_id);
+    $zipa_catalog = !empty($args['zipa_catalog_pending'])
+        ? ll_tools_zipa_catalog_metadata($hosted_preview)
+        : [];
+    unset($games_catalog['speaking-practice']);
+    $games_catalog = array_diff_key($games_catalog, $zipa_catalog) + $zipa_catalog;
+    $speaking_hidden_notice = !$zipa_catalog && is_array($args['speaking_hidden_notice'] ?? null)
+        ? $args['speaking_hidden_notice']
+        : [];
+    $lesson_options = $args['lesson_options'] ?? [];
+    $game_lesson = $args['game_lesson'] ?? null;
+    $young_direct = !empty($args['young_direct']);
+    $direct_with_text = $young_direct && !empty($args['direct_with_text']);
     $is_study_user = !empty($args['is_study_user']);
     $back_url = isset($args['back_url']) ? (string) $args['back_url'] : '';
     $as_modal = !empty($args['as_modal']);
     $is_open = !empty($args['is_open']);
-    $title_id = 'll-wordset-games-title-' . (int) $wordset_term->term_id . ($as_modal ? '-modal' : '-page');
+    $preview_only = !empty($args['preview_only']);
+    $catalog_pending = !empty($args['catalog_pending']);
+    $title_id = 'll-wordset-games-title-' . (int) $wordset_term->term_id . ($preview_only ? '-transition' : ($as_modal ? '-modal' : '-page'));
     $show_speaking_notice = !empty($speaking_hidden_notice['show']) && trim((string) ($speaking_hidden_notice['message'] ?? '')) !== '';
     $speaking_notice_message = trim((string) ($speaking_hidden_notice['message'] ?? ''));
     $speaking_notice_url = trim((string) ($speaking_hidden_notice['settings_url'] ?? ''));
@@ -28029,8 +30361,9 @@ function ll_tools_render_wordset_games_shell(array $args): string {
             <div class="ll-wordset-games-modal__backdrop" data-ll-wordset-games-modal-dismiss aria-hidden="true"></div>
             <section class="ll-wordset-games-modal__dialog" data-ll-wordset-games-modal-dialog role="dialog" aria-modal="true" aria-labelledby="<?php echo esc_attr($title_id); ?>">
     <?php endif; ?>
+        <?php if (!$young_direct) : ?>
         <header class="ll-wordset-subpage-head">
-            <a class="ll-wordset-back ll-vocab-lesson-back" data-ll-wordset-games-back href="<?php echo esc_url($back_url); ?>" aria-label="<?php echo esc_attr(sprintf(__('Back to %s', 'll-tools-text-domain'), $wordset_page_title)); ?>">
+            <a class="ll-wordset-back ll-vocab-lesson-back" data-ll-wordset-games-back <?php if ($preview_only) : ?>data-ll-wordset-games-home<?php endif; ?> href="<?php echo esc_url($back_url); ?>" aria-label="<?php echo esc_attr(sprintf(__('Back to %s', 'll-tools-text-domain'), $wordset_page_title)); ?>">
                 <span class="ll-wordset-back__icon ll-vocab-lesson-back__icon" aria-hidden="true">
                     <svg viewBox="0 0 16 16" focusable="false" aria-hidden="true">
                         <path d="M9.8 3.2L5 8l4.8 4.8" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
@@ -28038,10 +30371,26 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                 </span>
                 <span class="ll-wordset-back__label" data-ll-wordset-games-back-label><?php echo esc_html($wordset_page_title); ?></span>
             </a>
-            <h1 class="ll-wordset-title" id="<?php echo esc_attr($title_id); ?>" data-ll-wordset-games-page-title><?php echo esc_html__('Games', 'll-tools-text-domain'); ?></h1>
+            <h1 class="ll-wordset-title" id="<?php echo esc_attr($title_id); ?>" data-ll-wordset-games-page-title<?php if ($preview_only) : ?> tabindex="-1"<?php endif; ?>><?php echo esc_html__('Games', 'll-tools-text-domain'); ?></h1>
         </header>
+        <?php endif; ?>
 
-        <section class="ll-wordset-games-page" data-ll-wordset-games-root>
+        <section class="ll-wordset-games-page"<?php if (!$preview_only) : ?> data-ll-wordset-games-root<?php endif; ?><?php if ($young_direct) : ?> data-ll-young-game-run="<?php echo $direct_with_text ? 'text' : ''; ?>"<?php endif; ?>>
+            <?php if (!$young_direct) : ?>
+            <?php if ($lesson_options || $game_lesson !== null) : ?>
+                <label class="ll-wordset-games-lesson">
+                    <span class="ll-wordset-games-length__label"><?php esc_html_e('Choose a lesson', 'll-tools-text-domain'); ?></span>
+                    <select data-ll-game-lesson autocomplete="off">
+                        <option value=""><?php esc_html_e('Automatic', 'll-tools-text-domain'); ?></option>
+                        <?php if ($game_lesson !== null && !isset($lesson_options[$game_lesson])) : ?>
+                            <option disabled selected><?php esc_html_e('Game is unavailable right now.', 'll-tools-text-domain'); ?></option>
+                        <?php endif; ?>
+                        <?php foreach ($lesson_options as $id => $label) : ?>
+                            <option value="<?php echo esc_attr((string) $id); ?>"<?php selected($game_lesson, $id); ?>><?php echo esc_html($label); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+            <?php endif; ?>
             <section
                 class="ll-wordset-games-length"
                 data-ll-wordset-game-length-picker
@@ -28069,6 +30418,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                             class="ll-wordset-games-length__option"
                             data-ll-wordset-game-length-option
                             data-word-count="<?php echo esc_attr($option_value); ?>"
+                            <?php if ($preview_only) : ?>disabled<?php endif; ?>
                             aria-pressed="<?php echo $is_selected ? 'true' : 'false'; ?>">
                             <span class="screen-reader-text"><?php echo esc_html($option_aria_label); ?></span>
                             <span aria-hidden="true"><?php echo esc_html($option_label); ?></span>
@@ -28078,33 +30428,46 @@ function ll_tools_render_wordset_games_shell(array $args): string {
             </section>
 
             <div class="ll-wordset-games-catalog" data-ll-wordset-games-catalog>
+                <?php if ($busy_pictures) { ll_tools_busy_pictures_render_card($busy_pictures); } ?>
+                <?php if ($busy_pictures && !$young_direct && !$preview_only) { ll_tools_busy_pictures_render_3d_card((int) $wordset_term->term_id); } ?>
+                <?php $private_demos = $game_lesson === null && !$preview_only && !$young_direct && !$as_modal && ll_tools_game_demos_allowed($wordset_term); ?>
+                <?php if ($show_picture_parts && !$private_demos) { ll_tools_render_picture_parts_card((int) $wordset_term->term_id); } ?>
+                <?php if ($game_lesson === null && !$preview_only) { ll_tools_gender_game_render_card($wordset_term); } ?>
+                <?php if ($game_lesson === null && !$preview_only && !$as_modal) { ll_tools_family_tree_render_card($wordset_term); } ?>
                 <?php foreach ($games_catalog as $game_slug => $game_row) : ?>
                     <?php if (!is_array($game_row)) { continue; } ?>
-                    <?php $initially_hidden = in_array((string) $game_slug, ['speaking-practice', 'speaking-stack'], true); ?>
-                    <article class="ll-wordset-game-card" data-ll-wordset-game-card data-game-slug="<?php echo esc_attr((string) $game_slug); ?>"<?php if ($initially_hidden) : ?> hidden<?php endif; ?>>
-                        <div class="ll-wordset-game-card__icon" aria-hidden="true">
-                            <?php
-                            echo function_exists('ll_tools_wordset_games_render_game_icon')
-                                ? ll_tools_wordset_games_render_game_icon((string) $game_slug, 'll-wordset-game-card__icon-svg')
-                                : (function_exists('ll_tools_wordset_games_render_icon') ? ll_tools_wordset_games_render_icon('ll-wordset-game-card__icon-svg') : ''); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-                            ?>
-                        </div>
+                    <?php
+                    $zipa_pending = isset($zipa_catalog[$game_slug]);
+                    $can_play = $is_study_user || (!is_user_logged_in() && ll_tools_wordset_games_guest_can_play((string) $game_slug, (int) $wordset_term->term_id));
+                    $game_pending = $catalog_pending && $can_play && !$zipa_pending;
+                    $initially_hidden = !$zipa_pending && (
+                        in_array((string) $game_slug, ['speaking-practice', 'speaking-stack'], true)
+                        || ($game_pending && in_array((string) $game_slug, ['unscramble', 'line-up'], true))
+                    );
+                    ?>
+                    <article class="ll-wordset-game-card" data-ll-wordset-game-card data-game-slug="<?php echo esc_attr((string) $game_slug); ?>"
+                        <?php if ($zipa_pending) : ?>data-ll-wordset-zipa-catalog-card data-ll-wordset-zipa-pending aria-busy="true"<?php endif; ?>
+                        <?php if ($game_pending) : ?>data-ll-wordset-game-pending aria-busy="true"<?php endif; ?>
+                        <?php if ($initially_hidden) : ?>hidden<?php endif; ?>>
+                        <?php echo ll_tools_wordset_games_render_catalog_preview((string) $game_slug); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                         <div class="ll-wordset-game-card__body">
                             <h2 class="ll-wordset-game-card__title"><?php echo esc_html((string) ($game_row['title'] ?? '')); ?></h2>
                             <p class="ll-wordset-game-card__description"><?php echo esc_html((string) ($game_row['description'] ?? '')); ?></p>
                             <p class="ll-wordset-game-card__status" data-ll-wordset-game-status>
                                 <?php
-                                echo esc_html(
-                                    $is_study_user
-                                        ? __('Checking game availability...', 'll-tools-text-domain')
-                                        : __('Sign in to play with your in-progress words.', 'll-tools-text-domain')
-                                );
+                                if (!$zipa_pending) {
+                                    echo esc_html(
+                                        $can_play
+                                            ? __('Checking game availability...', 'll-tools-text-domain')
+                                            : __('Sign in to play with your in-progress words.', 'll-tools-text-domain')
+                                    );
+                                }
                                 ?>
                             </p>
                         </div>
                         <div class="ll-wordset-game-card__actions">
                             <span class="ll-wordset-game-card__count" data-ll-wordset-game-count aria-label="<?php echo esc_attr__('Eligible words', 'll-tools-text-domain'); ?>">&#8212;</span>
-                            <?php if ($is_study_user) : ?>
+                            <?php if ($can_play || $zipa_pending || $preview_only) : ?>
                                 <button
                                     type="button"
                                     class="ll-wordset-game-card__launch"
@@ -28123,7 +30486,12 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                         </div>
                     </article>
                 <?php endforeach; ?>
+                <?php if ($private_demos) { ll_tools_render_game_demos($wordset_term, $show_picture_parts); } ?>
             </div>
+            <?php if ($preview_only) : ?>
+                </section>
+                <?php return (string) ob_get_clean(); ?>
+            <?php endif; ?>
 
             <div class="ll-wordset-games-notice" data-ll-wordset-games-speaking-notice<?php if (!$show_speaking_notice) : ?> hidden<?php endif; ?>>
                 <p class="ll-wordset-games-notice__text" data-ll-wordset-games-speaking-notice-text><?php echo esc_html($speaking_notice_message); ?></p>
@@ -28140,8 +30508,12 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                 <?php
                 echo ll_tools_render_login_window([
                     'container_class' => 'll-wordset-empty ll-wordset-login-window ll-wordset-games-login-window',
-                    'title' => __('Sign in to play games', 'll-tools-text-domain'),
-                    'message' => __('Games use your in-progress words and save results to your practice history.', 'll-tools-text-domain'),
+                    'title' => $show_picture_parts
+                        ? __('Sign in to play with your in-progress words.', 'll-tools-text-domain')
+                        : __('Sign in to play games', 'll-tools-text-domain'),
+                    'message' => $show_picture_parts
+                        ? __('Save results to your practice history.', 'll-tools-text-domain')
+                        : __('Games use your in-progress words and save results to your practice history.', 'll-tools-text-domain'),
                     'submit_label' => __('Continue', 'll-tools-text-domain'),
                     'redirect_to' => ll_tools_get_current_request_url(),
                     'show_registration' => true,
@@ -28151,6 +30523,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                 ?>
             <?php endif; ?>
 
+            <?php endif; ?>
             <div class="ll-wordset-game-run-modal" data-ll-wordset-game-run-modal hidden>
                 <div class="ll-wordset-game-run-modal__backdrop" data-ll-wordset-game-run-dismiss aria-hidden="true"></div>
                 <section class="ll-wordset-game-run-modal__dialog" data-ll-wordset-game-run-dialog role="dialog" aria-modal="true" aria-label="<?php echo esc_attr__('Wordset game', 'll-tools-text-domain'); ?>">
@@ -28199,6 +30572,11 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                                     aria-label="<?php echo esc_attr__('Pause run', 'll-tools-text-domain'); ?>">
                                     <span aria-hidden="true" data-ll-wordset-game-pause-icon">&#10074;&#10074;</span>
                                 </button>
+                                <?php if ($young_direct) : ?>
+                                    <button type="button" class="ll-wordset-game-stage__nav" data-ll-wordset-game-run-dismiss aria-label="<?php esc_attr_e('Close', 'll-tools-text-domain'); ?>">
+                                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                                    </button>
+                                <?php endif; ?>
                             </div>
                         </div>
 
@@ -28209,21 +30587,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                                 width="720"
                                 height="960"
                                 aria-label="<?php echo esc_attr__('Wordset game board', 'll-tools-text-domain'); ?>"></canvas>
-                            <section class="ll-wordset-speaking-stack-stage" data-ll-wordset-speaking-stack-stage hidden aria-live="polite">
-                                <div class="ll-wordset-speaking-stack-stage__topline">
-                                    <span class="ll-wordset-speaking-stack-stage__progress" data-ll-wordset-speaking-stack-progress><?php echo esc_html(sprintf(__('%1$d left', 'll-tools-text-domain'), 0)); ?></span>
-                                    <span class="ll-wordset-speaking-stack-stage__status" data-ll-wordset-speaking-stack-status><?php echo esc_html__('Mic ready', 'll-tools-text-domain'); ?></span>
-                                </div>
-                                <div class="ll-wordset-speaking-stack-stage__heard-row" data-ll-wordset-speaking-stack-heard-row hidden>
-                                    <span class="ll-wordset-speaking-stack-stage__heard-label"><?php echo esc_html__('Heard', 'll-tools-text-domain'); ?></span>
-                                    <span class="ll-wordset-speaking-stack-stage__heard" data-ll-wordset-speaking-stack-heard></span>
-                                </div>
-                                <div class="ll-wordset-speaking-stack-stage__meter" data-ll-wordset-speaking-stack-meter aria-hidden="true">
-                                    <?php for ($stack_meter_index = 0; $stack_meter_index < 12; $stack_meter_index++) : ?>
-                                        <span class="ll-wordset-speaking-stack-stage__meter-bar"></span>
-                                    <?php endfor; ?>
-                                </div>
-                            </section>
+                            <div class="ll-wordset-speaking-stack-blast-targets" data-ll-wordset-speaking-stack-blast-targets hidden></div>
                             <section class="ll-wordset-lineup-stage" data-ll-wordset-lineup-stage hidden aria-live="polite">
                                 <div class="ll-wordset-lineup-stage__topline">
                                     <span class="ll-wordset-lineup-stage__progress" data-ll-wordset-lineup-progress><?php echo esc_html(sprintf(__('Sequence %1$d of %2$d', 'll-tools-text-domain'), 0, 0)); ?></span>
@@ -28250,11 +30614,42 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                             </section>
                         </div>
 
-                            <section class="ll-wordset-speaking-stage" data-ll-wordset-speaking-stage hidden aria-live="polite">
-                                <div class="ll-wordset-speaking-stage__topline">
-                                    <span class="ll-wordset-speaking-stage__round" data-ll-wordset-speaking-round></span>
-                                    <span class="ll-wordset-speaking-stage__status" data-ll-wordset-speaking-status><?php echo esc_html__('Get ready...', 'll-tools-text-domain'); ?></span>
+                        <section class="ll-wordset-speaking-stack-stage" data-ll-wordset-speaking-stack-stage hidden>
+                            <div class="ll-wordset-speaking-stack-stage__topline">
+                                <div class="ll-wordset-speaking-recorder ll-wordset-speaking-stack-stage__recorder" data-ll-wordset-speaking-stack-recorder data-speaking-stack-recorder-state="idle">
+                                    <span class="ll-wordset-speaking-recorder__dot ll-wordset-speaking-stack-stage__record-dot" aria-hidden="true"></span>
+                                    <span class="ll-wordset-speaking-recorder__meter ll-wordset-speaking-stack-stage__meter" data-ll-wordset-speaking-stack-meter aria-hidden="true">
+                                        <?php for ($stack_meter_index = 0; $stack_meter_index < 6; $stack_meter_index++) : ?>
+                                            <span class="ll-wordset-speaking-recorder__bar ll-wordset-speaking-stack-stage__meter-bar"></span>
+                                        <?php endfor; ?>
+                                    </span>
+                                    <span class="screen-reader-text ll-wordset-speaking-stack-stage__status" data-ll-wordset-speaking-stack-status role="status"><?php echo esc_html__('Mic ready', 'll-tools-text-domain'); ?></span>
                                 </div>
+                                <span class="ll-wordset-speaking-stack-stage__progress" data-ll-wordset-speaking-stack-progress><?php echo esc_html(sprintf(__('%1$d left', 'll-tools-text-domain'), 0)); ?></span>
+                                <div class="ll-wordset-speaking-stack-stage__blast-slot">
+                                    <button type="button" class="ll-wordset-speaking-stack-blast" data-ll-wordset-speaking-stack-blast aria-pressed="false" hidden>
+                                        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+                                            <path fill="currentColor" d="M12 1 14.6 7.1 20.9 3.1 17.4 9.7 23 12 17.4 14.3 20.9 20.9 14.6 16.9 12 23 9.4 16.9 3.1 20.9 6.6 14.3 1 12 6.6 9.7 3.1 3.1 9.4 7.1Z"/>
+                                        </svg>
+                                        <span data-ll-wordset-speaking-stack-blast-count aria-hidden="true"></span>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="ll-wordset-speaking-stack-stage__feedback">
+                                <span class="ll-wordset-speaking-stack-stage__recorder-message" data-ll-wordset-speaking-stack-recorder-message dir="auto" hidden></span>
+                                <div class="ll-wordset-speaking-stack-stage__heard-row" data-ll-wordset-speaking-stack-heard-row aria-live="polite" aria-atomic="true" hidden>
+                                    <span class="ll-wordset-speaking-stack-stage__heard-label"><?php echo esc_html__('Heard', 'll-tools-text-domain'); ?></span>
+                                    <span class="ll-wordset-speaking-stack-stage__heard" data-ll-wordset-speaking-stack-heard dir="auto"></span>
+                                    <span class="ll-wordset-speaking-stack-stage__correction" data-ll-wordset-speaking-stack-correction hidden>
+                                        <span class="ll-wordset-speaking-stack-stage__heard-label"><?php echo esc_html__('Expected', 'll-tools-text-domain'); ?></span>
+                                        <span class="ll-wordset-speaking-stack-stage__correct-spelling" data-ll-wordset-speaking-stack-correct-spelling dir="auto"></span>
+                                    </span>
+                                </div>
+                            </div>
+                        </section>
+
+                        <section class="ll-wordset-speaking-stage" data-ll-wordset-speaking-stage hidden>
+                            <progress class="ll-wordset-speaking-stage__round" data-ll-wordset-speaking-round value="0" max="1" aria-label="<?php echo esc_attr__('Progress', 'll-tools-text-domain'); ?>"></progress>
 
                             <div class="ll-wordset-speaking-stage__prompt-shell">
                                 <div class="ll-wordset-speaking-stage__prompt-card" data-ll-wordset-speaking-prompt-card>
@@ -28267,121 +30662,87 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                                 </div>
                             </div>
 
-                            <div class="ll-wordset-speaking-stage__meter" data-ll-wordset-speaking-meter aria-hidden="true">
-                                <?php for ($meter_index = 0; $meter_index < 12; $meter_index++) : ?>
-                                    <span class="ll-wordset-speaking-stage__meter-bar"></span>
-                                <?php endfor; ?>
-                            </div>
-
-                            <div class="ll-wordset-speaking-stage__actions" data-ll-wordset-speaking-actions>
-                                <button
-                                    type="button"
-                                    class="ll-wordset-speaking-stage__action ll-wordset-speaking-stage__action--record"
-                                    data-ll-wordset-speaking-record
-                                    data-speaking-state="idle"
-                                    aria-label="<?php echo esc_attr__('Start recording', 'll-tools-text-domain'); ?>">
-                                    <span class="ll-wordset-speaking-stage__record-icon" aria-hidden="true">
-                                        <?php echo ll_tools_wordset_page_render_record_icon(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                                    </span>
-                                    <span class="screen-reader-text" data-ll-wordset-speaking-record-label><?php echo esc_html__('Start recording', 'll-tools-text-domain'); ?></span>
-                                </button>
-                            </div>
-
-                            <section class="ll-wordset-speaking-stage__result" data-ll-wordset-speaking-result hidden>
-                                <div class="ll-wordset-speaking-stage__comparison">
-                                    <div class="ll-wordset-speaking-stage__comparison-card">
-                                        <div class="ll-wordset-speaking-stage__comparison-head">
-                                            <p class="ll-wordset-speaking-stage__comparison-label"><?php echo esc_html__('You said', 'll-tools-text-domain'); ?></p>
-                                            <button
-                                                type="button"
-                                                class="ll-wordset-speaking-stage__audio-button ll-prompt-audio-button"
-                                                data-ll-wordset-speaking-play-attempt
-                                                aria-label="<?php echo esc_attr__('Play your recording', 'll-tools-text-domain'); ?>"
-                                                hidden>
-                                                <span class="ll-repeat-audio-ui">
-                                                    <span class="ll-repeat-icon-wrap" aria-hidden="true">
-                                                        <span class="ll-audio-play-icon" aria-hidden="true">
-                                                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="7 6 11 12" focusable="false" aria-hidden="true">
-                                                                <path d="M9.2 6.5c-.8-.5-1.8.1-1.8 1v9c0 .9 1 1.5 1.8 1l8.3-4.5c.8-.4.8-1.6 0-2L9.2 6.5z" fill="currentColor"/>
-                                                            </svg>
-                                                        </span>
-                                                    </span>
-                                                    <span class="ll-audio-mini-visualizer" aria-hidden="true">
-                                                        <span class="bar" data-bar="1"></span>
-                                                        <span class="bar" data-bar="2"></span>
-                                                        <span class="bar" data-bar="3"></span>
-                                                        <span class="bar" data-bar="4"></span>
-                                                        <span class="bar" data-bar="5"></span>
-                                                        <span class="bar" data-bar="6"></span>
-                                                    </span>
-                                                </span>
-                                            </button>
-                                        </div>
-                                        <p class="ll-wordset-speaking-stage__comparison-value" data-ll-wordset-speaking-transcript></p>
-                                    </div>
-                                    <div class="ll-wordset-speaking-stage__comparison-card" data-ll-wordset-speaking-target-row hidden>
-                                        <div class="ll-wordset-speaking-stage__comparison-head">
-                                            <p class="ll-wordset-speaking-stage__comparison-label"><?php echo esc_html__('Correct audio', 'll-tools-text-domain'); ?></p>
-                                            <button
-                                                type="button"
-                                                class="ll-wordset-speaking-stage__audio-button ll-prompt-audio-button"
-                                                data-ll-wordset-speaking-play-correct
-                                                aria-label="<?php echo esc_attr__('Play correct audio', 'll-tools-text-domain'); ?>"
-                                                hidden>
-                                                <span class="ll-repeat-audio-ui">
-                                                    <span class="ll-repeat-icon-wrap" aria-hidden="true">
-                                                        <span class="ll-audio-play-icon" aria-hidden="true">
-                                                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="7 6 11 12" focusable="false" aria-hidden="true">
-                                                                <path d="M9.2 6.5c-.8-.5-1.8.1-1.8 1v9c0 .9 1 1.5 1.8 1l8.3-4.5c.8-.4.8-1.6 0-2L9.2 6.5z" fill="currentColor"/>
-                                                            </svg>
-                                                        </span>
-                                                    </span>
-                                                    <span class="ll-audio-mini-visualizer" aria-hidden="true">
-                                                        <span class="bar" data-bar="1"></span>
-                                                        <span class="bar" data-bar="2"></span>
-                                                        <span class="bar" data-bar="3"></span>
-                                                        <span class="bar" data-bar="4"></span>
-                                                        <span class="bar" data-bar="5"></span>
-                                                        <span class="bar" data-bar="6"></span>
-                                                    </span>
-                                                </span>
-                                            </button>
-                                        </div>
-                                        <p class="ll-wordset-speaking-stage__comparison-meta" data-ll-wordset-speaking-target-label><?php echo esc_html__('Target', 'll-tools-text-domain'); ?></p>
-                                        <p class="ll-wordset-speaking-stage__comparison-value" data-ll-wordset-speaking-target></p>
-                                        <dl class="ll-wordset-speaking-stage__details">
-                                            <div class="ll-wordset-speaking-stage__detail" data-ll-wordset-speaking-title-row hidden>
-                                                <dt><?php echo esc_html__('Word', 'll-tools-text-domain'); ?></dt>
-                                                <dd data-ll-wordset-speaking-title></dd>
-                                            </div>
-                                            <div class="ll-wordset-speaking-stage__detail" data-ll-wordset-speaking-ipa-row hidden>
-                                                <dt><?php echo esc_html__('IPA', 'll-tools-text-domain'); ?></dt>
-                                                <dd data-ll-wordset-speaking-ipa></dd>
-                                            </div>
-                                        </dl>
-                                    </div>
-                                </div>
-                                <div class="ll-wordset-speaking-stage__scoreline">
-                                    <span class="ll-wordset-speaking-stage__bucket" data-ll-wordset-speaking-bucket></span>
-                                    <span class="ll-wordset-speaking-stage__score" data-ll-wordset-speaking-score></span>
-                                </div>
-                                <div class="ll-wordset-speaking-stage__bar-track" aria-hidden="true">
-                                    <span class="ll-wordset-speaking-stage__bar-fill" data-ll-wordset-speaking-bar></span>
-                                </div>
-                                <audio data-ll-wordset-speaking-attempt-audio preload="none"></audio>
-                                <audio data-ll-wordset-speaking-correct-audio preload="none"></audio>
-                                <div class="ll-wordset-speaking-stage__result-actions" data-ll-wordset-speaking-result-actions>
-                                    <button type="button" class="ll-wordset-speaking-stage__icon-action ll-wordset-speaking-stage__icon-action--ghost" data-ll-wordset-speaking-retry aria-label="<?php echo esc_attr__('Retry', 'll-tools-text-domain'); ?>">
-                                        <?php echo ll_tools_wordset_page_render_reset_icon('ll-wordset-speaking-stage__icon-action-svg'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                            <div class="ll-wordset-speaking-stage__feedback">
+                                <span class="screen-reader-text ll-wordset-speaking-stack-stage__status" data-ll-wordset-speaking-status role="status"><?php echo esc_html__('Get ready...', 'll-tools-text-domain'); ?></span>
+                                <div class="ll-wordset-speaking-stage__actions" data-ll-wordset-speaking-actions>
+                                    <button
+                                        type="button"
+                                        class="ll-wordset-speaking-recorder ll-wordset-speaking-stage__action--record"
+                                        data-ll-wordset-speaking-record
+                                        data-speaking-state="idle"
+                                        aria-label="<?php echo esc_attr__('Start recording', 'll-tools-text-domain'); ?>">
+                                        <span class="ll-wordset-speaking-recorder__dot" aria-hidden="true"></span>
+                                        <?php echo ll_tools_wordset_page_render_speaking_retry_icon('ll-wordset-speaking-stage__icon-action-svg ll-wordset-speaking-stage__recorder-retry'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                        <span class="ll-wordset-speaking-recorder__meter" data-ll-wordset-speaking-meter aria-hidden="true">
+                                            <?php for ($meter_index = 0; $meter_index < 6; $meter_index++) : ?>
+                                                <span class="ll-wordset-speaking-recorder__bar ll-wordset-speaking-stage__meter-bar"></span>
+                                            <?php endfor; ?>
+                                        </span>
                                     </button>
-                                    <button type="button" class="ll-wordset-speaking-stage__icon-action" data-ll-wordset-speaking-next aria-label="<?php echo esc_attr__('Next', 'll-tools-text-domain'); ?>">
-                                        <svg class="ll-wordset-speaking-stage__icon-action-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
-                                            <path d="M9.5 5.5L16 12l-6.5 6.5"></path>
-                                            <path d="M15.5 12H4.5"></path>
-                                        </svg>
-                                    </button>
+                                    <span class="ll-wordset-speaking-stage__recorder-message" data-ll-wordset-speaking-recorder-message dir="auto" hidden></span>
                                 </div>
-                            </section>
+
+                                <section class="ll-wordset-speaking-stage__result" data-ll-wordset-speaking-result hidden>
+                                    <div class="ll-wordset-speaking-stage__comparison">
+                                        <div class="ll-wordset-speaking-stage__comparison-card">
+                                            <div class="ll-wordset-speaking-stage__comparison-head">
+                                                <p class="ll-wordset-speaking-stage__comparison-label"><?php echo esc_html__('You said', 'll-tools-text-domain'); ?></p>
+                                                <button
+                                                    type="button"
+                                                    class="ll-wordset-speaking-stage__audio-button ll-prompt-audio-button"
+                                                    data-ll-wordset-speaking-play-attempt
+                                                    aria-label="<?php echo esc_attr__('Play your recording', 'll-tools-text-domain'); ?>"
+                                                    hidden>
+                                                    <span class="ll-audio-play-icon" aria-hidden="true">
+                                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="7 6 11 12" focusable="false" aria-hidden="true">
+                                                            <path d="M9.2 6.5c-.8-.5-1.8.1-1.8 1v9c0 .9 1 1.5 1.8 1l8.3-4.5c.8-.4.8-1.6 0-2L9.2 6.5z" fill="currentColor"/>
+                                                        </svg>
+                                                    </span>
+                                                </button>
+                                            </div>
+                                            <p class="ll-wordset-speaking-stage__comparison-value" data-ll-wordset-speaking-transcript dir="auto"></p>
+                                        </div>
+                                        <div class="ll-wordset-speaking-stage__comparison-card" data-ll-wordset-speaking-target-row hidden>
+                                            <div class="ll-wordset-speaking-stage__comparison-head">
+                                                <p class="ll-wordset-speaking-stage__comparison-label"><?php echo esc_html__('Correct audio', 'll-tools-text-domain'); ?></p>
+                                                <button
+                                                    type="button"
+                                                    class="ll-wordset-speaking-stage__audio-button ll-prompt-audio-button"
+                                                    data-ll-wordset-speaking-play-correct
+                                                    aria-label="<?php echo esc_attr__('Play correct audio', 'll-tools-text-domain'); ?>"
+                                                    hidden>
+                                                    <span class="ll-audio-play-icon" aria-hidden="true">
+                                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="7 6 11 12" focusable="false" aria-hidden="true">
+                                                            <path d="M9.2 6.5c-.8-.5-1.8.1-1.8 1v9c0 .9 1 1.5 1.8 1l8.3-4.5c.8-.4.8-1.6 0-2L9.2 6.5z" fill="currentColor"/>
+                                                        </svg>
+                                                    </span>
+                                                </button>
+                                            </div>
+                                            <p class="ll-wordset-speaking-stage__comparison-value" data-ll-wordset-speaking-target dir="auto"></p>
+                                        </div>
+                                    </div>
+                                    <div class="ll-wordset-speaking-stage__scoreline">
+                                        <span class="ll-wordset-speaking-stage__bucket" data-ll-wordset-speaking-bucket></span>
+                                        <span class="ll-wordset-speaking-stage__score" data-ll-wordset-speaking-score></span>
+                                    </div>
+                                    <div class="ll-wordset-speaking-stage__bar-track" aria-hidden="true">
+                                        <span class="ll-wordset-speaking-stage__bar-fill" data-ll-wordset-speaking-bar></span>
+                                    </div>
+                                    <audio data-ll-wordset-speaking-attempt-audio preload="none"></audio>
+                                    <audio data-ll-wordset-speaking-correct-audio preload="none"></audio>
+                                    <div class="ll-wordset-speaking-stage__result-actions" data-ll-wordset-speaking-result-actions>
+                                        <button type="button" class="ll-wordset-speaking-stage__icon-action ll-wordset-speaking-stage__icon-action--ghost" data-ll-wordset-speaking-retry aria-label="<?php echo esc_attr__('Try again', 'll-tools-text-domain'); ?>">
+                                            <?php echo ll_tools_wordset_page_render_speaking_retry_icon('ll-wordset-speaking-stage__icon-action-svg'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                        </button>
+                                        <button type="button" class="ll-wordset-speaking-stage__icon-action" data-ll-wordset-speaking-next aria-label="<?php echo esc_attr__('Next', 'll-tools-text-domain'); ?>">
+                                            <svg class="ll-wordset-speaking-stage__icon-action-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+                                                <path d="M9.5 5.5L16 12l-6.5 6.5"></path>
+                                                <path d="M15.5 12H4.5"></path>
+                                            </svg>
+                                        </button>
+                                    </div>
+                                </section>
+                            </div>
                         </section>
 
                         <div class="ll-wordset-game-stage__controls" data-ll-wordset-game-controls>
@@ -28414,15 +30775,30 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                         </div>
 
                         <div class="ll-wordset-game-stage__overlay" data-ll-wordset-game-overlay hidden>
-                            <div class="ll-wordset-game-stage__loading" data-ll-wordset-game-loading hidden role="status" aria-live="polite">
-                                <div class="ll-tools-loading-animation ll-wordset-game-stage__loading-animation" aria-hidden="true"></div>
-                                <span class="screen-reader-text" data-ll-wordset-game-loading-text><?php echo esc_html__('Preparing game...', 'll-tools-text-domain'); ?></span>
-                            </div>
-                            <div class="ll-wordset-game-stage__overlay-card" data-ll-wordset-game-overlay-card>
-                                <h2 class="ll-wordset-game-stage__overlay-title" data-ll-wordset-game-overlay-title></h2>
-                                <p class="ll-wordset-game-stage__overlay-summary" data-ll-wordset-game-overlay-summary></p>
-                                <button type="button" class="ll-wordset-game-stage__overlay-button" data-ll-wordset-game-replay><?php echo esc_html__('Replay', 'll-tools-text-domain'); ?></button>
-                                <button type="button" class="ll-wordset-game-stage__overlay-button ll-wordset-game-stage__overlay-button--ghost" data-ll-wordset-game-return><?php echo esc_html__('Back to games', 'll-tools-text-domain'); ?></button>
+                            <div class="ll-game-popup">
+                                <div class="ll-wordset-game-stage__loading" data-ll-wordset-game-loading hidden role="status" aria-live="polite">
+                                    <?php echo ll_tools_wordset_games_loading_indicator(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                    <span data-ll-wordset-game-loading-text><?php echo esc_html__('Preparing game...', 'll-tools-text-domain'); ?></span>
+                                </div>
+                                <div class="ll-wordset-game-stage__overlay-card" data-ll-wordset-game-overlay-card>
+                                    <span class="ll-wordset-game-card__icon ll-wordset-game-stage__badge" data-ll-wordset-game-overlay-icon aria-hidden="true" hidden></span>
+                                    <h2 class="ll-wordset-game-stage__overlay-title" data-ll-wordset-game-overlay-title></h2>
+                                    <p class="ll-wordset-game-stage__overlay-summary" data-ll-wordset-game-overlay-summary></p>
+                                    <div class="ll-wordset-game-stage__overlay-actions">
+                                        <?php if ($young_direct && !$direct_with_text) : ?>
+                                        <button type="button" class="ll-wordset-game-stage__overlay-button" data-ll-wordset-game-replay>
+                                            <svg class="ll-wordset-young-game__resume" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 5v14l11-7Z"/></svg>
+                                            <svg class="ll-wordset-young-game__replay" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M3 11a9 9 0 1 1 2 7m-2-7V5m0 6h6"/></svg>
+                                        </button>
+                                        <button type="button" class="ll-wordset-game-stage__overlay-button ll-wordset-game-stage__overlay-button--ghost" data-ll-wordset-game-return aria-label="<?php esc_attr_e('Close', 'll-tools-text-domain'); ?>">
+                                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                                        </button>
+                                        <?php else : ?>
+                                        <button type="button" class="ll-wordset-game-stage__overlay-button" data-ll-wordset-game-replay><?php echo esc_html__('Replay', 'll-tools-text-domain'); ?></button>
+                                        <button type="button" class="ll-wordset-game-stage__overlay-button ll-wordset-game-stage__overlay-button--ghost" data-ll-wordset-game-return<?php if ($direct_with_text) : ?> aria-label="<?php esc_attr_e('Close', 'll-tools-text-domain'); ?>"<?php endif; ?>><?php echo $direct_with_text ? esc_html__('Close', 'll-tools-text-domain') : esc_html__('Back to games', 'll-tools-text-domain'); ?></button>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </section>

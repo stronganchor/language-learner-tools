@@ -210,6 +210,9 @@ add_filter(
 );
 
 function ll_tools_content_lesson_media_label(string $media_type, string $lesson_kind = 'standard'): string {
+    if ($lesson_kind === 'cloze') {
+        return __('Fill in the blanks', 'll-tools-text-domain');
+    }
     if ($lesson_kind === 'article') {
         return __('Article lesson', 'll-tools-text-domain');
     }
@@ -322,7 +325,7 @@ function ll_tools_get_content_lesson_card_data(WP_Post $lesson): array {
     $lesson_kind = function_exists('ll_tools_get_content_lesson_kind')
         ? ll_tools_get_content_lesson_kind((int) $lesson->ID)
         : 'standard';
-    $display_media_type = $lesson_kind === 'corpus_text' ? 'text' : $media_type;
+    $display_media_type = in_array($lesson_kind, ['corpus_text', 'cloze'], true) ? 'text' : $media_type;
     $fallback_title = (string) get_the_title($lesson);
     $fallback_excerpt = ll_tools_get_content_lesson_excerpt($lesson);
     $localized_title = function_exists('ll_tools_get_lesson_display_title')
@@ -621,7 +624,7 @@ function ll_tools_get_content_lessons_for_wordset(
 
     $complete = true;
     $wordset_id = (int) $wordset_id;
-    if ($wordset_id <= 0) {
+    if ($wordset_id <= 0 || ll_tools_is_young_child_profile()) {
         return [];
     }
 
@@ -643,6 +646,7 @@ function ll_tools_get_content_lessons_for_wordset(
     $posts = get_posts([
         'post_type' => 'll_content_lesson',
         'post_status' => 'publish',
+        'post__not_in' => ll_tools_child_profile_hidden_content_ids('lessons'),
         'posts_per_page' => $limit + 1,
         'orderby' => 'menu_order title',
         'order' => 'ASC',
@@ -683,7 +687,7 @@ function ll_tools_get_content_lessons_for_wordset(
 function ll_tools_get_content_lessons_for_vocab_lesson(int $wordset_id, int $category_id): array {
     $wordset_id = max(0, $wordset_id);
     $category_id = max(0, $category_id);
-    if ($wordset_id <= 0 || $category_id <= 0) {
+    if ($wordset_id <= 0 || $category_id <= 0 || ll_tools_is_young_child_profile()) {
         return [];
     }
 
@@ -696,6 +700,7 @@ function ll_tools_get_content_lessons_for_vocab_lesson(int $wordset_id, int $cat
     $posts = get_posts([
         'post_type' => 'll_content_lesson',
         'post_status' => 'publish',
+        'post__not_in' => ll_tools_child_profile_hidden_content_ids('lessons'),
         'posts_per_page' => $limit,
         'orderby' => 'menu_order title',
         'order' => 'ASC',
@@ -761,6 +766,7 @@ function ll_tools_get_content_lesson_related_vocab_items(int $lesson_id): array 
     }
 
     $items = [];
+    $quiz_numbers = [];
     foreach ((array) ll_tools_get_content_lesson_related_category_ids($lesson_id) as $category_id) {
         $category = get_term((int) $category_id, 'word-category');
         if (!($category instanceof WP_Term) || is_wp_error($category)) {
@@ -797,6 +803,10 @@ function ll_tools_get_content_lesson_related_vocab_items(int $lesson_id): array 
             ? ll_tools_get_category_display_name($category, ['wordset_ids' => [(int) $wordset->term_id]])
             : $category->name;
 
+        // Read the original category name to keep the same order across translations.
+        if (preg_match('/^Quiz ([0-9]+)\.([0-9]+)$/iD', $category->name, $parts)) {
+            $quiz_numbers[(int) $category->term_id] = [(int) $parts[1], (int) $parts[2]];
+        }
         $items[] = [
             'id' => (int) $category->term_id,
             'label' => (string) ($label !== '' ? $label : $category->name),
@@ -804,6 +814,10 @@ function ll_tools_get_content_lesson_related_vocab_items(int $lesson_id): array 
         ];
     }
 
+    // Change only the Practice links, and only for an entirely numbered set.
+    if (count($items) > 1 && count($quiz_numbers) === count($items)) {
+        usort($items, static fn(array $a, array $b): int => $quiz_numbers[$a['id']] <=> $quiz_numbers[$b['id']]);
+    }
     return $items;
 }
 
@@ -962,6 +976,7 @@ function ll_tools_get_corpus_text_grid_query_result(array $args = []): array {
     $query_args = [
         'post_type' => 'll_content_lesson',
         'post_status' => 'publish',
+        'post__not_in' => ll_tools_child_profile_hidden_content_ids('lessons'),
         'posts_per_page' => $limit,
         'orderby' => $orderby,
         'order' => (isset($args['order']) && strtoupper((string) $args['order']) === 'DESC') ? 'DESC' : 'ASC',
@@ -970,7 +985,7 @@ function ll_tools_get_corpus_text_grid_query_result(array $args = []): array {
         'meta_query' => $meta_query,
     ];
     if (!empty($ids)) {
-        $query_args['post__in'] = $ids;
+        $query_args['post__in'] = array_values(array_diff($ids, $query_args['post__not_in'])) ?: [0];
         $query_args['orderby'] = 'post__in';
     } elseif (!empty($slugs)) {
         $query_args['post_name__in'] = $slugs;
@@ -1232,7 +1247,8 @@ function ll_tools_content_lesson_enforce_frontend_access(): void {
         return;
     }
 
-    if (function_exists('ll_tools_content_lesson_is_corpus_text') && ll_tools_content_lesson_is_corpus_text($lesson_id)) {
+    $hidden_for_child = in_array($lesson_id, ll_tools_child_profile_hidden_content_ids('lessons'), true);
+    if (!$hidden_for_child && function_exists('ll_tools_content_lesson_is_corpus_text') && ll_tools_content_lesson_is_corpus_text($lesson_id)) {
         return;
     }
 
@@ -1240,7 +1256,7 @@ function ll_tools_content_lesson_enforce_frontend_access(): void {
         ? ll_tools_get_content_lesson_wordset_id($lesson_id)
         : 0;
 
-    if ($wordset_id > 0 && (!function_exists('ll_tools_user_can_view_wordset') || ll_tools_user_can_view_wordset($wordset_id))) {
+    if (!$hidden_for_child && $wordset_id > 0 && (!function_exists('ll_tools_user_can_view_wordset') || ll_tools_user_can_view_wordset($wordset_id))) {
         return;
     }
 
@@ -1276,6 +1292,12 @@ function ll_tools_content_lesson_enqueue_assets(): void {
     }
 
     $lesson_id = (int) get_queried_object_id();
+    if (ll_tools_get_content_lesson_kind($lesson_id) === 'cloze') {
+        if (ll_tools_cloze_can_view($lesson_id)) {
+            ll_tools_cloze_enqueue_assets();
+        }
+        return;
+    }
     $is_corpus_text = $lesson_id > 0
         && function_exists('ll_tools_content_lesson_is_corpus_text')
         && ll_tools_content_lesson_is_corpus_text($lesson_id);

@@ -13,11 +13,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_bink extends getid3_handler
+class LLTools_getid3_bink extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -37,7 +37,7 @@ class getid3_bink extends getid3_handler
 				return $this->ParseSmacker();
 
 			default:
-				$this->error('Expecting "BIK" or "SMK" at offset '.$info['avdataoffset'].', found "'.getid3_lib::PrintHexBytes($fileTypeID).'"');
+				$this->error('Expecting "BIK" or "SMK" at offset '.$info['avdataoffset'].', found "'.LLTools_getid3_lib::PrintHexBytes($fileTypeID).'"');
 				return false;
 		}
 	}
@@ -52,8 +52,8 @@ class getid3_bink extends getid3_handler
 
 		$fileData = 'BIK'.$this->fread(13);
 
-		$info['bink']['data_size']   = getid3_lib::LittleEndian2Int(substr($fileData, 4, 4));
-		$info['bink']['frame_count'] = getid3_lib::LittleEndian2Int(substr($fileData, 8, 2));
+		$info['bink']['data_size']   = LLTools_getid3_lib::LittleEndian2Int(substr($fileData, 4, 4));
+		$info['bink']['frame_count'] = LLTools_getid3_lib::LittleEndian2Int(substr($fileData, 8, 2));
 
 		if (($info['avdataend'] - $info['avdataoffset']) != ($info['bink']['data_size'] + 8)) {
 			$this->error('Probably truncated file: expecting '.$info['bink']['data_size'].' bytes, found '.($info['avdataend'] - $info['avdataoffset']));

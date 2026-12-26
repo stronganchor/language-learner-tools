@@ -3,6 +3,21 @@ declare(strict_types=1);
 
 final class VocabLessonFlashcardBootstrapTest extends LL_Tools_TestCase
 {
+    public function test_confetti_is_queued_once_in_each_script_registry(): void
+    {
+        $previous = wp_scripts();
+        try {
+            foreach ([new WP_Scripts(), new WP_Scripts()] as $registry) {
+                $GLOBALS['wp_scripts'] = $registry;
+                ll_tools_enqueue_confetti_asset();
+                ll_tools_enqueue_confetti_asset();
+                $this->assertSame(1, count(array_keys($registry->queue, 'll-confetti', true)));
+            }
+        } finally {
+            $GLOBALS['wp_scripts'] = $previous;
+        }
+    }
+
     public function test_vocab_lesson_page_bootstraps_flashcard_launcher_by_default(): void
     {
         $min_words_filter = static function (): int {

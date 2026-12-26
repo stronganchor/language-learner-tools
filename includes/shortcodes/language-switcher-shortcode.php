@@ -914,7 +914,7 @@ function ll_tools_filter_locale($locale) {
 }
 add_filter('locale', 'll_tools_filter_locale');
 
-function ll_tools_language_switcher_current_summary_markup($locale, string $style, bool $show_flags): string {
+function ll_tools_language_switcher_current_summary_markup($locale, string $style, bool $show_flags, bool $compact_header = false): string {
     $label = ll_tools_locale_label($locale, $style);
     $flag = $show_flags ? ll_tools_locale_flag($locale) : '';
     $meta = ll_tools_get_locale_display_meta($locale);
@@ -922,7 +922,26 @@ function ll_tools_language_switcher_current_summary_markup($locale, string $styl
 
     $markup = '<span class="ll-lang-switcher__summary-current">';
     if ($flag !== '') {
-        $markup .= '<span class="ll-flag" aria-hidden="true">' . esc_html($flag) . '</span>';
+        $flag_markup = esc_html($flag);
+        if ($compact_header) {
+            // Bundled images preserve the configured flag on systems without flag emoji.
+            $country = [
+                '🇦🇷' => 'ar', '🇧🇩' => 'bd', '🇧🇷' => 'br', '🇨🇳' => 'cn', '🇩🇪' => 'de',
+                '🇪🇬' => 'eg', '🇪🇸' => 'es', '🇫🇷' => 'fr', '🇬🇧' => 'gb', '🇮🇩' => 'id',
+                '🇮🇳' => 'in', '🇮🇹' => 'it', '🇰🇷' => 'kr', '🇲🇽' => 'mx', '🇳🇱' => 'nl',
+                '🇵🇹' => 'pt', '🇷🇺' => 'ru', '🇸🇦' => 'sa', '🇹🇷' => 'tr', '🇺🇸' => 'us',
+            ][$flag] ?? '';
+            if ($country !== '') {
+                $flag_markup = '<img class="ll-lang-switcher__flag-image" src="' . esc_url(LL_TOOLS_BASE_URL . 'media/language-flags/' . $country . '.png') . '" width="24" height="16" alt="">';
+            }
+        }
+        $markup .= '<span class="ll-flag" aria-hidden="true">' . $flag_markup . '</span>';
+    }
+    if ($compact_header) {
+        $language = explode('_', ll_tools_normalize_switcher_locale_code($locale), 2)[0];
+        if ($language !== '') {
+            $markup .= '<span class="ll-lang-switcher__summary-code" dir="ltr" aria-hidden="true">' . esc_html(strtoupper($language)) . '</span>';
+        }
     }
     $markup .= '<span class="ll-label" dir="' . esc_attr($dir) . '">' . esc_html($label) . '</span>';
     $markup .= '</span>';
@@ -1041,7 +1060,8 @@ function ll_language_switcher_shortcode($atts) {
     $has_secondary_bucket = !empty($secondary_available);
     $extra_class = sanitize_html_class($atts['class']);
     $current_label = ll_tools_locale_label($current, $style);
-    $current_summary = $show_current ? ll_tools_language_switcher_current_summary_markup($current, $style, $show_flags) : '';
+    $compact_header = $extra_class === 'll-lang-switcher--header' && ll_tools_compact_site_header_is_enabled();
+    $current_summary = $show_current ? ll_tools_language_switcher_current_summary_markup($current, $style, $show_flags, $compact_header) : '';
     $summary_aria_label = sprintf(
         /* translators: %s: Current language name. */
         __('Language: %s', 'll-tools-text-domain'),
@@ -1128,7 +1148,12 @@ function ll_locale_block_shortcode($atts, $content = ''): string {
     $atts = shortcode_atts([
         'lang' => '',
         'language' => '',
+        'hide_for_children' => '0',
     ], is_array($atts) ? $atts : [], 'll_locale_block');
+
+    if (filter_var($atts['hide_for_children'], FILTER_VALIDATE_BOOLEAN) && ll_tools_child_profile_age_range() !== '') {
+        return '';
+    }
 
     $raw_languages = trim((string) ($atts['lang'] !== '' ? $atts['lang'] : $atts['language']));
     if ($raw_languages === '') {
@@ -1160,12 +1185,30 @@ function ll_tools_should_render_header_language_switcher(): bool {
     return (bool) apply_filters('ll_tools_header_language_switcher_enabled', true);
 }
 
+function ll_tools_compact_site_header_is_enabled(): bool {
+    return (bool) get_option('ll_tools_compact_site_header', false)
+        && shortcode_exists('ll_account_menu')
+        && ll_tools_should_render_header_language_switcher();
+}
+
+function ll_tools_compact_site_header_expand_account(): bool {
+    return (bool) get_option('ll_tools_compact_header_expand_account', false) && !ll_tools_is_young_child_profile();
+}
+
 function ll_tools_maybe_enqueue_header_language_switcher_assets(): void {
     if (!ll_tools_should_render_header_language_switcher()) {
         return;
     }
 
     ll_tools_enqueue_language_switcher_assets();
+    if (ll_tools_compact_site_header_is_enabled() && function_exists('ll_tools_enqueue_frontend_utility_assets')) {
+        ll_tools_enqueue_frontend_utility_assets(!ll_tools_compact_site_header_expand_account());
+        ll_voice_review_enqueue(ll_voice_review_header_sets());
+        if (is_user_logged_in()) {
+            ll_enqueue_asset_by_timestamp('/css/family-profiles.css', 'll-tools-family-profiles-css', ['ll-tools-frontend-utility-menu-css']);
+            ll_enqueue_asset_by_timestamp('/css/family-points.css', 'll-tools-family-points-css', ['ll-tools-family-profiles-css']);
+        }
+    }
 }
 add_action('wp_enqueue_scripts', 'll_tools_maybe_enqueue_header_language_switcher_assets', 20);
 
@@ -1184,6 +1227,38 @@ function ll_tools_get_header_language_switcher_primary_locales(): array {
     return array_values(array_filter(array_map('strval', $locales)));
 }
 
+function ll_tools_render_compact_site_header(string $language_switcher): string {
+    $title_tag = is_front_page() && get_option('show_on_front') === 'page' ? 'h1' : 'span';
+    $site_icon_url = get_site_icon_url(96);
+    $pictorial = ll_tools_is_young_child_profile();
+    $wordset = $pictorial ? ll_tools_get_wordset_page_term() : null;
+    $home = $wordset instanceof WP_Term ? ll_tools_get_wordset_page_view_url($wordset) : home_url('/');
+
+    ob_start();
+    ?>
+    <header class="ll-tools-header-language-switcher ll-tools-compact-site-header">
+        <div class="ll-tools-compact-site-header__inner">
+            <a class="ll-tools-compact-site-header__brand" href="<?php echo esc_url($home); ?>">
+                <?php if ($site_icon_url !== '') : ?>
+                    <img class="ll-tools-compact-site-header__logo" src="<?php echo esc_url($site_icon_url); ?>" width="44" height="44" alt="">
+                <?php elseif ($pictorial) : ?>
+                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true" focusable="false"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z" stroke-linejoin="round"/></svg>
+                <?php endif; ?>
+                <<?php echo esc_html($title_tag); ?> class="<?php echo $pictorial ? 'screen-reader-text' : 'll-tools-compact-site-header__title'; ?>"><?php echo esc_html(get_bloginfo('name')); ?></<?php echo esc_html($title_tag); ?>>
+            </a>
+            <div class="ll-tools-compact-site-header__controls">
+                <?php if (!$pictorial) echo $language_switcher . ll_tools_zza_switch(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                <?php if (!$pictorial && wp_script_is('ll-voice-review', 'enqueued') && in_array('audio_recorder', wp_get_current_user()->roles, true)) {
+                    echo ll_voice_review_button(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+                } ?>
+                <?php echo do_shortcode(ll_tools_compact_site_header_expand_account() ? '[ll_account_menu expand="auto"]' : '[ll_account_menu]'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+            </div>
+        </div>
+    </header>
+    <?php
+    return (string) ob_get_clean();
+}
+
 function ll_tools_render_header_language_switcher(): void {
     static $printed = false;
     if ($printed || !ll_tools_should_render_header_language_switcher()) {
@@ -1199,13 +1274,23 @@ function ll_tools_render_header_language_switcher(): void {
         'secondary_label' => __('Other languages', 'll-tools-text-domain'),
         'class' => 'll-lang-switcher--header',
     ]);
-    if (trim((string) $markup) === '') {
+    $compact_header = ll_tools_compact_site_header_is_enabled();
+    if (!$compact_header && trim((string) $markup) === '') {
         return;
     }
 
     $printed = true;
+    if ($compact_header) {
+        echo ll_tools_render_compact_site_header($markup); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+        if (ll_tools_compact_site_header_expand_account()) {
+            // Fit before the browser paints the header, rather than waiting for its footer scripts.
+            wp_print_inline_script_tag('window.LLToolsFrontendUtilityMenu?.initAccountMenus();');
+        }
+        return;
+    }
+
     echo '<div class="ll-tools-header-language-switcher" role="region" aria-label="' . esc_attr__('Language', 'll-tools-text-domain') . '">';
-    echo $markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+    echo $markup . ll_tools_zza_switch(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
     echo '</div>';
 }
 add_action('wp_body_open', 'll_tools_render_header_language_switcher', 20);

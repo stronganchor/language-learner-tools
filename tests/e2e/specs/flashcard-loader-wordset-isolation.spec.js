@@ -188,6 +188,166 @@ test('flashcard loader drops an invalidated queued category before AJAX starts',
   expect(result.response).toMatchObject({ cancelled: true, category: 'Cancelled Category' });
 });
 
+async function mountCategoryLoader(page) {
+  await page.goto('about:blank');
+  await page.addScriptTag({ content: jquerySource });
+  await page.evaluate(() => {
+    window.wordsByCategory = {};
+    window.optionWordsByCategory = {};
+    window.categoryRoundCount = {};
+    window.getCategoryDisplayMode = () => 'image';
+    window.llToolsFlashcardsData = {
+      wordset: 'set-a',
+      preloadTuning: { categoryAjaxSpacingMs: 0, categoryMediaChunkConcurrency: 1, categoryMediaChunkDelayMs: 0 },
+      categories: [{id: 11, name: 'Lesson', prompt_type: 'text_title', option_type: 'image'}]
+    };
+  });
+  await page.addScriptTag({ content: loaderScriptSource });
+}
+
+test('reset cancels an obsolete warmup wait before reloading the same lesson', async ({ page }) => {
+  await mountCategoryLoader(page);
+  await page.evaluate(() => {
+    const loader = window.FlashcardLoader;
+    window.requests = 0;
+    window.callbacks = [];
+    window.jQuery.ajax = opts => {
+      window.requests++;
+      if (window.requests === 1) {
+        opts.error({
+          status: 429, getResponseHeader: () => '6', responseJSON: {data: {code: 'cache_warming'}}
+        }, 'error', 'busy');
+      } else {
+        opts.success({success: true, data: {rows: [{id: 7}], next_cursor: ''}});
+      }
+    };
+    window.pending = loader.loadResourcesForCategory('Lesson', () => window.callbacks.push('first'));
+  });
+  await expect.poll(() => page.evaluate(() => window.requests)).toBe(1);
+  await page.evaluate(() => {
+    window.FlashcardLoader.resetCacheForNewWordset();
+    window.FlashcardLoader.loadResourcesForCategory('Lesson', () => window.callbacks.push('next'));
+  });
+  await expect.poll(() => page.evaluate(() => window.callbacks), {timeout: 2000}).toEqual(['next']);
+  expect(await page.evaluate(() => window.pending)).toMatchObject({cancelled: true});
+});
+
+test('a reset stops background media workers and drops stale readiness results', async ({ page }) => {
+  await mountCategoryLoader(page);
+  const result = await page.evaluate(async () => {
+    const loader = window.FlashcardLoader;
+    const requests = [];
+    let first;
+    let calls = 0;
+    window.Image = class {
+      set src(url) {
+        requests.push(url);
+        if (!first) first = this;
+        else this.onload();
+      }
+    };
+    window.wordsByCategory.Lesson = [{image: 'one'}, {image: 'two'}, {image: 'three'}];
+    loader.preloadCategoryResources('Lesson', () => calls++);
+    const stale = first.onload;
+    loader.resetCacheForNewWordset();
+    stale();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    return { requests, calls, cached: Object.keys(loader.loadedResources) };
+  });
+  expect(result).toEqual({requests: ['one'], calls: 0, cached: []});
+});
+
+test('an earlier failed probe cannot evict a later successful image retry', async ({ page }) => {
+  await mountCategoryLoader(page);
+  const result = await page.evaluate(async () => {
+    const loader = window.FlashcardLoader;
+    const requests = [];
+    window.Image = class {
+      set src(url) {
+        requests.push(this);
+        if (requests.length > 1) this.onload();
+      }
+    };
+    const stale = loader.loadImage('picture', {maxRetries: 0});
+    const retry = await loader.loadImage('picture', {forceRetry: true});
+    requests[0].onerror();
+    await stale;
+    const next = await loader.loadImage('picture');
+    return { requests: requests.length, retry, next };
+  });
+  expect(result).toMatchObject({requests: 2, retry: {ready: true}, next: {ready: true, cached: true}});
+});
+
+test('preloading one lesson does not rescan every lesson for every cache key', async ({ page }) => {
+  await mountCategoryLoader(page);
+  const result = await page.evaluate(() => {
+    let reads = 0;
+    const categories = Array.from({length: 500}, (_, index) => ({
+      id: index + 1, name: 'Lesson ' + index, prompt_type: 'text_title', option_type: 'image',
+      get question_limit() { reads++; return 0; }
+    }));
+    window.categoryNames = categories.map(category => category.name);
+    Object.assign(window.llToolsFlashcardsData, {
+      categories, runtimeMode: 'offline', offlineCategoryData: { 'Lesson 0': [{id: 1}] }
+    });
+    window.FlashcardLoader.preloadNextCategories(1);
+    return {reads, loaded: Object.keys(window.wordsByCategory)};
+  });
+  expect(result.loaded).toEqual(['Lesson 0']);
+  expect(result.reads).toBeLessThan(2000);
+});
+
+test('large lessons install target and option rows without overflowing the JS argument limit', async ({ page }) => {
+  await mountCategoryLoader(page);
+  const result = await page.evaluate(() => {
+    const rows = Array.from({length: 150000}, (_, index) => ({id: index + 1}));
+    window.FlashcardLoader.processFetchedWordData(rows, 'Lesson');
+    return [window.wordsByCategory.Lesson.length, window.optionWordsByCategory.Lesson.length];
+  });
+  expect(result).toEqual([150000, 150000]);
+});
+
+for (const issue of ['null response', 'broken rows', 'repeated cursor', 'changed generation', 'missing cursor']) {
+  test(`flashcard loader rejects malformed pages and allows a clean retry (${issue})`, async ({ page }) => {
+    await mountCategoryLoader(page);
+    const result = await page.evaluate(async issue => {
+      let requests = 0;
+      let callbacks = 0;
+      let retry = false;
+      window.jQuery.ajax = opts => {
+        const n = ++requests;
+        const data = {rows: [{id: n}], next_cursor: n < 3 ? 'next' : '', generation: 'first'};
+        if (n === 2 && issue === 'broken rows') data.rows = [null];
+        if (n === 2 && issue === 'changed generation') {
+          data.generation = 'second';
+          data.next_cursor = '';
+        }
+        if (n === 2 && issue === 'missing cursor') {
+          data.complete = false;
+          data.next_cursor = '';
+        }
+        const response = retry ? {success: true, data: {rows: [{id: 77}], next_cursor: ''}}
+          : n === 2 && issue === 'null response' ? null : {success: true, data};
+        queueMicrotask(() => opts.success(response));
+      };
+      const run = () => window.FlashcardLoader.loadResourcesForCategory(
+        'Lesson', () => callbacks++, {skipCategoryPreload: true}
+      );
+      const status = await Promise.race([run(), new Promise(resolve => setTimeout(() => resolve('hung'), 1000))]);
+      if (status === 'hung') return {status};
+      const attempts = requests;
+      const cached = window.FlashcardLoader.isCategoryLoaded('Lesson');
+      retry = true;
+      const next = await run();
+      return { status, attempts, cached, next, callbacks, ids: window.wordsByCategory.Lesson.map(row => row.id) };
+    }, issue);
+    expect(result).toMatchObject({
+      status: { success: false }, attempts: 2, cached: false, next: { success: true },
+      callbacks: 2, ids: [77]
+    });
+  });
+}
+
 test('flashcard loader retries retryable category AJAX 429 responses', async ({ page }) => {
   await page.goto('about:blank');
   await page.addScriptTag({ content: jquerySource });
@@ -849,6 +1009,89 @@ test('flashcard loader keeps prompt-card support rows out of the target pool whi
 
   expect(targetIds).toEqual([901]);
   expect(optionIds).toEqual([551, 552, 901]);
+});
+
+test('level review selects one trackable form per word while preserving all answer options', async ({ page }) => {
+  await page.goto('about:blank');
+  await page.addScriptTag({ content: jquerySource });
+  await page.evaluate(() => {
+    window.wordsByCategory = {};
+    window.optionWordsByCategory = {};
+    window.categoryRoundCount = {};
+    window.categoryNames = ['Family'];
+    window.getCategoryDisplayMode = () => 'text';
+    const row = (id, extra = {}) => ({id, title: 'Word ' + id, wordset_ids: [5], ...extra});
+    window.llToolsFlashcardsData = {
+      wordset: 'test', wordsetIds: [5], boundedSelectionPlan: true, quiz_mode: 'practice',
+      categories: [{id: 3, name: 'Family', prompt_type: 'text_title', option_type: 'text_title'}],
+      sessionWordIds: [17, 19], sessionWordIdsByCategoryId: {3: [17, 19]},
+      lastLaunchPlan: {details: {curriculum_exact: true}},
+      boundedCandidateRowsByCategoryId: {3: [
+        row(70, {is_prompt_card: true, answer_word_id: 17, progress_word_id: 0}),
+        row(71, {is_prompt_card: true, answer_word_id: 17, progress_word_id: 17}),
+        row(72, {is_prompt_card: true, answer_word_id: 17, progress_word_id: 17}),
+        row(19), row(20),
+      ]},
+    };
+  });
+  await page.addScriptTag({ content: loaderScriptSource });
+  const result = await page.evaluate(async () => {
+    const flash = window.llToolsFlashcardsData;
+    const load = () => window.FlashcardLoader.consumeBoundedPreloadedCategoryData(['Family']);
+    const targets = () => window.wordsByCategory.Family.map(row => row.id).sort((a,b) => a-b);
+    await load();
+    const first = targets();
+    const options = window.optionWordsByCategory.Family.map(row => row.id).sort((a,b) => a-b);
+    flash.boundedCandidateRowsByCategoryId[3] = flash.boundedCandidateRowsByCategoryId[3].filter(row => ![71,72].includes(row.id));
+    let rejected;
+    try { await load(); } catch (error) { rejected = error.code; }
+    const restored = targets();
+    delete flash.lastLaunchPlan.details.curriculum_exact;
+    await load();
+    return {first, options, rejected, restored, ordinary: targets()};
+  });
+  expect(result).toEqual({
+    first: [19,71], options: [19,20,70,71,72], rejected: 'll_bounded_preload_invalid',
+    restored: [19,71], ordinary: [19,70],
+  });
+});
+
+test('level Listen uses a playable prompt and Gender uses the noun when forms share a progress ID', async ({ page }) => {
+  await page.goto('about:blank');
+  await page.addScriptTag({ content: jquerySource });
+  const widget = path.resolve(__dirname, '../../../js/flashcard-widget');
+  for (const file of ['audio.js', 'util.js', 'loader.js', 'modes/listening.js']) {
+    await page.addScriptTag({path: path.join(widget, file)});
+  }
+  const result = await page.evaluate(async () => {
+    const noun = {id: 17, title: 'Tree', wordset_ids: [5], part_of_speech: ['noun']};
+    const silent = {...noun, id: 70, is_prompt_card: true, answer_word_id: 17, progress_word_id: 17, audio: '/answer.mp3'};
+    const recorded = {...silent, id: 71, prompt_audio: '/prompt.mp3'};
+    window.wordsByCategory = {};
+    window.optionWordsByCategory = {};
+    window.categoryRoundCount = {};
+    const data = window.llToolsFlashcardsData = {
+      wordsetIds: [5], boundedSelectionPlan: true, quiz_mode: 'listening',
+      categories: [{id: 3, name: 'Trees', prompt_type: 'text_title', option_type: 'text_translation'}],
+      sessionWordIds: [17], sessionWordIdsByCategoryId: {3: [17]},
+      lastLaunchPlan: {details: {curriculum_exact: true}}, boundedCandidateRowsByCategoryId: {3: [silent, recorded, noun]}
+    };
+    const load = () => window.FlashcardLoader.consumeBoundedPreloadedCategoryData(['Trees']);
+    const targets = () => window.wordsByCategory.Trees.map(row => row.id);
+    await load();
+    const listen = targets();
+    data.quiz_mode = 'gender';
+    await load();
+    const gender = targets();
+    data.boundedCandidateRowsByCategoryId[3] = [silent];
+    const rejected = [];
+    for (const mode of ['gender', 'listening']) {
+      data.quiz_mode = mode;
+      try { await load(); } catch (error) { rejected.push(error.code); }
+    }
+    return {listen, gender, rejected};
+  });
+  expect(result).toEqual({listen: [71], gender: [17], rejected: ['ll_bounded_preload_invalid', 'll_bounded_preload_invalid']});
 });
 
 test('bounded category handoff keeps canonical prompt-card targets and performs no category AJAX', async ({ page }) => {

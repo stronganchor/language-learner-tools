@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200">
+  <defs>
+    <linearGradient id="paper" x2="0" y2="1">
+      <stop stop-color="#fffaec"/><stop offset="1" stop-color="#f7e6b8"/>
+    </linearGradient>
+    <g id="profile" fill="#fff">
+      <rect x="-30" y="-30" width="60" height="60" rx="18" fill="currentColor" stroke="#fff" stroke-width="5"/>
+      <circle cy="-7" r="9"/>
+      <path d="M-17 18C-17-2 17-2 17 18Z"/>
+    </g>
+  </defs>
+  <path fill="url(#paper)" d="M0 0h320v200H0z"/>
+  <path fill="#90bc8a" d="M0 153q45 20 115 7t205-8v48H0z"/>
+  <path fill="#69a285" d="M0 183q80-19 168-3t152-9v29H0z"/>
+  <g fill="none" stroke="#386459" stroke-width="6" stroke-linecap="round">
+    <path d="M103 50h114M160 50v43M63 138v-25q0-13 13-13h168q13 0 13 13v25M160 100v38"/>
+  </g>
+  <path fill="#cb5142" d="M160 61c-27-15-9-31 0-18 9-13 27 3 0 18z"/>
+  <use href="#profile" x="104" y="50" color="#328176"/>
+  <use href="#profile" x="216" y="50" color="#c55e42"/>
+  <use href="#profile" x="63" y="145" color="#416ca0"/>
+  <use href="#profile" x="160" y="145" color="#9e5d94"/>
+  <use href="#profile" x="257" y="145" color="#458451"/>
+</svg>

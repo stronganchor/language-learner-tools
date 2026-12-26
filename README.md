@@ -2,6 +2,15 @@
 
 A WordPress toolkit for building vocabulary-driven language learning sites. It provides custom post types and taxonomies, flashcard quizzes (with image + audio), auto-generated quiz pages, embeddable quiz pages, vocabulary grids, audio players, prompt cards, content lessons, teacher classes, bulk uploaders, DeepL-assisted translations, a template override system, and helper roles.
 
+## Recent changes
+
+- **6.7.70** accepts active public quiz languages supplied by the plugin without requiring matching WordPress core language packs. Quiz reads and background builders preserve the requested language and restore the caller's locale, translations, user and locks after failures.
+- **6.7.65** stores generated HTML outside public web directories and prevents an older dictionary render from replacing content after invalidation. REST automation also recognizes WordPress application passwords when the user was first resolved before REST dispatch.
+- **6.7.63:** Compact prerequisite headings reset theme padding, and phone article paragraphs and tables retain at least16px text even when the theme uses a small root font. Lesson heading sizes remain unchanged.
+- **6.7.62:** Article lessons use a compact phone header so the opening lesson text appears sooner. One prerequisite remains directly linked; multiple prerequisites expand through a keyboard-accessible disclosure. Phone navigation shortens trailing examples while preserving full accessible titles and completion status.
+- **6.7.61:** Homepage lesson counts retain completed category eligibility across unrelated content edits while keeping count work bounded. Public count polling renews authenticated stale status tokens after content changes.
+- **6.7.60:** Category presentation edits preserve unchanged lesson activities without rewriting post metadata. Actual activity changes retain transactional storage checks; a failed activity comparison read refuses the save.
+
 ## Developer navigation
 
 - [Codebase map](docs/ai-context/codebase-map.md): source owners, focused tests, and documentation by subsystem.
@@ -43,7 +52,9 @@ when changing those requirements.
 - **Audio recording & processing**
   - **Audio Recorder Role**: Dedicated user role for contributors to record audio.
   - **Recording Interface**: `[audio_recording_interface]` shortcode provides a browser-based recording interface.
+  - **My recordings**: Private, paginated playback history inside the recording interface, scoped to the speaker and selected wordset.
   - **Audio Processor**: Admin tool to batch-process uploaded audio files and attach them to words.
+  - **[Category Video](docs/CATEGORY_VIDEO.md)** creates a vocabulary slideshow with existing images and recordings in the browser.
   - **Audio-Image Matcher**: Admin tool to quickly match audio and images where needed.
   - **Recording Types**: Categorize audio as introduction, isolation, question, or sentence for contextual playback.
 
@@ -67,7 +78,10 @@ when changing those requirements.
   - **Audio Processor**: Batch-process uploaded audio files and attach them to words.
   - **Audio-Image Matcher**: Match audio files to images with scoring and usage tracking.
   - **Offline App Export**: Build a single-wordset offline quiz bundle with media, optional local STT games, and local-first progress sync back to the site.
+  - **Category Video**: Select category words and a speaker, preview original recordings with pictures, and create a portrait, landscape, or square video in your browser. See [category videos](docs/CATEGORY_VIDEO.md).
   - Wordset manager workflows via the plugin’s custom wordset pages.
+  - **Copy/Split Word** in the Wordset Editor, including copies without moving recordings.
+  - **Transcription Review** in Word Set Tools: scoped recording search, playback, transcription/IPA edits, and autosaved review notes. See [frontend recording tools](docs/FRONTEND_RECORDING_TOOLS.md).
   - Teacher classes scoped to wordsets, with invite links, manual learner assignment, and sortable student progress views.
   - Settings page (translations, browser-language auto-switch, DeepL API key, image size, font, option caps, etc.).
 
@@ -224,6 +238,13 @@ For this Local/WSL checkout, use `bash bin/ll-rest-local.sh ...` when Linux
 
 ## Shortcodes (details)
 
+### Account menu
+
+`[ll_account_menu]` adds the compact account menu to a site header. Set
+`expand="auto"` to show the signed-in identity when the header has room.
+Parents can switch to a linked child, manage their return PIN, or add a
+learner from this menu. See [Family profiles](docs/FAMILY_PROFILES.md).
+
 ### `[flashcard_widget]`
 - **Attributes**
   - `category`: target `word-category` term **slug** (CSV accepted).
@@ -305,7 +326,7 @@ FREE | little boy
   - `show_title`: `1|0`; defaults to `1`.
   - `preview_limit`: number of preview items per category card; defaults to `2`.
   - `class`: extra wrapper classes.
-  - `redirect_to_canonical`: `1|0`; defaults to `0`. Use `1` on a retired page with a different slug to issue a query-preserving 301 to the dedicated `/<wordset>/` route.
+  - `redirect_to_canonical`: `1|0`; defaults to `0`. Use `1` on a retired page with a different slug to issue a query-preserving 301 to the canonical `/<wordset>/` route.
 - Word Set Tools &rarr; Study includes a default-on setting that can remove content lessons from the wordset home while keeping those lessons available through direct links and `[ll_content_lesson_index]`.
 - Word Set Tools &rarr; Categories can add one optional, compact reference link to an individual category card. Use a site-relative path for a same-site long-form resource so exports and local/live copies stay portable.
 
@@ -328,6 +349,11 @@ FREE | little boy
 - Renders enclosed content only when the current plugin locale language key matches.
 - **Attributes**:
   - `lang` / `language`: language keys or locale codes, separated by commas, spaces, or pipes.
+  - `hide_for_children="1"`: omit the enclosed content for signed-in child profiles at any age.
+
+### `[ll_source_glossary]`
+- Browse a public glossary by spelling, meaning or page. Supply the registered `source` slug, the `edition` slug and the published dictionary page ID as `dictionary`. Optional `lang` values are `en`, `tr` and `de`.
+- The dictionary link works without JavaScript.
 
 ### `[ll_dictionary]` / `[dictionary_search]` / `[dictionary_browser]`
 - Front-end dictionary browser/search surface.

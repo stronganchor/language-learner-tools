@@ -8,6 +8,7 @@
  */
 
 if (!defined('WPINC')) { die; }
+require_once dirname(__DIR__) . '/lib/database-transactions.php';
 
 if (!function_exists('ll_tools_lms_seal_secret')) {
     require_once __DIR__ . '/credential-store.php';
@@ -1817,90 +1818,20 @@ function ll_tools_google_classroom_latest_connection_for_user(int $teacher_user_
  * @return array{type:string,name:string}|null
  */
 function ll_tools_google_classroom_begin_transaction(): ?array {
-    global $wpdb;
-
     static $sequence = 0;
     $sequence++;
     $name = 'll_google_classroom_' . $sequence . '_' . substr(hash('sha256', microtime(true) . '|' . wp_rand()), 0, 10);
-    $previous_suppress_errors = $wpdb->suppress_errors(true);
-
-    $wpdb->last_error = '';
-    $savepoint = $wpdb->query("SAVEPOINT {$name}");
-    if ($savepoint === false || (string) $wpdb->last_error !== '') {
-        $wpdb->suppress_errors($previous_suppress_errors);
-        return null;
-    }
-
-    $wpdb->last_error = '';
-    $verified = $wpdb->query("ROLLBACK TO SAVEPOINT {$name}");
-    if ($verified !== false && (string) $wpdb->last_error === '') {
-        $wpdb->suppress_errors($previous_suppress_errors);
-        return ['type' => 'savepoint', 'name' => $name];
-    }
-    $rollback_error = strtolower((string) $wpdb->last_error);
-    $rollback_errno = function_exists('mysqli_errno') && $wpdb->dbh instanceof mysqli
-        ? (int) mysqli_errno($wpdb->dbh)
-        : 0;
-    $wpdb->query("RELEASE SAVEPOINT {$name}");
-
-    // MySQL accepts SAVEPOINT in autocommit mode but immediately discards it,
-    // so ROLLBACK reports ER_SP_DOES_NOT_EXIST (1305). That exact result plus
-    // autocommit=1 establishes an idle connection without the MariaDB-only
-    // @@in_transaction variable. Fail closed on every ambiguous result.
-    if (
-        $rollback_errno !== 1305
-        && !(str_contains($rollback_error, 'savepoint') && str_contains($rollback_error, 'does not exist'))
-    ) {
-        $wpdb->suppress_errors($previous_suppress_errors);
-        return null;
-    }
-    $wpdb->last_error = '';
-    $autocommit = $wpdb->get_var('SELECT @@session.autocommit');
-    if ((string) $wpdb->last_error !== '' || (string) $autocommit !== '1') {
-        $wpdb->suppress_errors($previous_suppress_errors);
-        return null;
-    }
-
-    $wpdb->last_error = '';
-    $started = $wpdb->query('START TRANSACTION');
-    $error = (string) $wpdb->last_error;
-    $wpdb->suppress_errors($previous_suppress_errors);
-    if ($started === false || $error !== '') {
-        return null;
-    }
-    return ['type' => 'transaction', 'name' => ''];
+    return ll_tools_database_begin_scope($name);
 }
 
 /** @param array{type:string,name:string} $transaction */
 function ll_tools_google_classroom_commit_transaction(array $transaction): bool {
-    global $wpdb;
-
-    $wpdb->last_error = '';
-    if (($transaction['type'] ?? '') === 'savepoint') {
-        $name = (string) ($transaction['name'] ?? '');
-        $result = $name !== '' ? $wpdb->query("RELEASE SAVEPOINT {$name}") : false;
-    } else {
-        $result = $wpdb->query('COMMIT');
-    }
-    return $result !== false && (string) $wpdb->last_error === '';
+    return ll_tools_database_commit_scope($transaction);
 }
 
 /** @param array{type:string,name:string} $transaction */
 function ll_tools_google_classroom_rollback_transaction(array $transaction): void {
-    global $wpdb;
-
-    $previous_suppress_errors = $wpdb->suppress_errors(true);
-    if (($transaction['type'] ?? '') === 'savepoint') {
-        $name = (string) ($transaction['name'] ?? '');
-        if ($name !== '') {
-            $wpdb->query("ROLLBACK TO SAVEPOINT {$name}");
-            $wpdb->query("RELEASE SAVEPOINT {$name}");
-        }
-    } else {
-        $wpdb->query('ROLLBACK');
-    }
-    $wpdb->suppress_errors($previous_suppress_errors);
-    $wpdb->last_error = '';
+    ll_tools_database_rollback_scope($transaction);
 }
 
 /**

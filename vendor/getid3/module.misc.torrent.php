@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_torrent extends getid3_handler
+class LLTools_getid3_torrent extends LLTools_getid3_handler
 {
 	/**
 	 * Assume all .torrent files are less than 1MB and just read entire thing into memory for easy processing.
@@ -69,13 +69,13 @@ class getid3_torrent extends getid3_handler
 		}
 		if (!empty($info['torrent']['info']['length']) && !empty($info['torrent']['info']['piece length']) && !empty($info['torrent']['info']['pieces'])) {
 			$num_pieces_size = ceil($info['torrent']['info']['length'] / $info['torrent']['info']['piece length']);
-			$num_pieces_hash = strlen($info['torrent']['info']['pieces']) / getid3_torrent::PIECE_HASHLENGTH; // should be concatenated 20-byte SHA1 hashes
+			$num_pieces_hash = strlen($info['torrent']['info']['pieces']) / LLTools_getid3_torrent::PIECE_HASHLENGTH; // should be concatenated 20-byte SHA1 hashes
 			if ($num_pieces_hash == $num_pieces_size) {
 				$info['torrent']['info']['piece_hash'] = array();
 				for ($i = 0; $i < $num_pieces_size; $i++) {
 					$info['torrent']['info']['piece_hash'][$i] = '';
-					for ($j = 0; $j < getid3_torrent::PIECE_HASHLENGTH; $j++) {
-						$info['torrent']['info']['piece_hash'][$i] .= sprintf('%02x', ord($info['torrent']['info']['pieces'][(($i * getid3_torrent::PIECE_HASHLENGTH) + $j)]));
+					for ($j = 0; $j < LLTools_getid3_torrent::PIECE_HASHLENGTH; $j++) {
+						$info['torrent']['info']['piece_hash'][$i] .= sprintf('%02x', ord($info['torrent']['info']['pieces'][(($i * LLTools_getid3_torrent::PIECE_HASHLENGTH) + $j)]));
 					}
 				}
 				unset($info['torrent']['info']['pieces']);

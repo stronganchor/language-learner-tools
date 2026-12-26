@@ -1,8 +1,12 @@
 <?php
 if (!defined('WPINC')) { die; }
+require_once __DIR__ . '/database-transactions.php';
 
 if (!defined('LL_TOOLS_DICTIONARY_LOOKUP_TABLE_VERSION')) {
     define('LL_TOOLS_DICTIONARY_LOOKUP_TABLE_VERSION', '5');
+}
+if (!defined('LL_TOOLS_DICTIONARY_BROWSE_LOOKUP_VERSION')) {
+    define('LL_TOOLS_DICTIONARY_BROWSE_LOOKUP_VERSION', '1');
 }
 if (!defined('LL_TOOLS_DICTIONARY_LOOKUP_VERSION_OPTION')) {
     define('LL_TOOLS_DICTIONARY_LOOKUP_VERSION_OPTION', 'll_tools_dictionary_lookup_version');
@@ -344,7 +348,7 @@ function ll_tools_install_dictionary_lookup_schema(): bool {
 /**
  * Return sanitized rebuild-state data for the lookup table.
  *
- * @return array{status:string,last_id:int,processed:int,started_at:string,completed_at:string,truncate_pending:int}
+ * @return array{status:string,last_id:int,processed:int,started_at:string,completed_at:string,truncate_pending:int,browse_version:string,browse_only:int}
  */
 function ll_tools_get_dictionary_lookup_rebuild_state(): array {
     $raw = get_option(LL_TOOLS_DICTIONARY_LOOKUP_REBUILD_STATE_OPTION, []);
@@ -358,6 +362,8 @@ function ll_tools_get_dictionary_lookup_rebuild_state(): array {
         'started_at' => trim((string) ($raw['started_at'] ?? '')),
         'completed_at' => trim((string) ($raw['completed_at'] ?? '')),
         'truncate_pending' => !empty($raw['truncate_pending']) ? 1 : 0,
+        'browse_version' => (string) ($raw['browse_version'] ?? ''),
+        'browse_only' => !empty($raw['browse_only']) ? 1 : 0,
     ];
 }
 
@@ -376,6 +382,8 @@ function ll_tools_update_dictionary_lookup_rebuild_state(array $state): array {
         'started_at' => trim((string) ($state['started_at'] ?? '')),
         'completed_at' => trim((string) ($state['completed_at'] ?? '')),
         'truncate_pending' => !empty($state['truncate_pending']) ? 1 : 0,
+        'browse_version' => (string) ($state['browse_version'] ?? ''),
+        'browse_only' => !empty($state['browse_only']) ? 1 : 0,
     ];
 
     update_option(LL_TOOLS_DICTIONARY_LOOKUP_REBUILD_STATE_OPTION, $sanitized, false);
@@ -475,7 +483,8 @@ function ll_tools_dictionary_lookup_is_ready(): bool {
     }
 
     $state = ll_tools_get_dictionary_lookup_rebuild_state();
-    return $state['status'] === 'completed' && $state['truncate_pending'] === 0;
+    return ($state['status'] === 'completed' || $state['browse_only'] === 1)
+        && $state['truncate_pending'] === 0;
 }
 
 /**
@@ -512,6 +521,26 @@ function ll_tools_maybe_upgrade_dictionary_lookup_schema(): bool {
     return true;
 }
 add_action('init', 'll_tools_maybe_upgrade_dictionary_lookup_schema', 13);
+
+/** Queue the logical initial-letter backfill without changing the table schema. */
+function ll_tools_dictionary_maybe_schedule_browse_lookup_backfill(): void {
+    $state = ll_tools_get_dictionary_lookup_rebuild_state();
+    if ($state['browse_version'] !== LL_TOOLS_DICTIONARY_BROWSE_LOOKUP_VERSION
+        || $state['status'] !== 'completed' || $state['truncate_pending'] !== 0) {
+        ll_tools_schedule_dictionary_lookup_rebuild_event();
+    }
+}
+add_action('init', 'll_tools_dictionary_maybe_schedule_browse_lookup_backfill', 14);
+
+/** Never treat partially backfilled initial-letter rows as an empty bucket. */
+function ll_tools_dictionary_browse_lookup_is_ready(): bool {
+    if (!ll_tools_dictionary_lookup_is_ready()) {
+        return false;
+    }
+    $state = ll_tools_get_dictionary_lookup_rebuild_state();
+    return $state['status'] === 'completed' && $state['truncate_pending'] === 0
+        && $state['browse_version'] === LL_TOOLS_DICTIONARY_BROWSE_LOOKUP_VERSION;
+}
 
 /**
  * Normalize one lookup-table value and cap it to the indexed column width.
@@ -650,6 +679,17 @@ function ll_tools_dictionary_build_lookup_rows_for_entry(int $entry_id): array {
         $append('dialect', (string) $dialect);
     }
 
+    // Browse grouping uses the original title, not sense aliases or search
+    // normalization. Hex retains exact Unicode identity under any SQL collation.
+    // These are the only two casing policies used by the canonical normalizer.
+    $title = (string) get_post_field('post_title', $entry_id, 'raw');
+    foreach (['browse_initial' => '', 'browse_initial_tr' => 'tr'] as $kind => $language) {
+        $initial = ll_tools_dictionary_normalize_browse_letter($title, $language);
+        if ($initial !== '') {
+            $append($kind, bin2hex($initial));
+        }
+    }
+
     return $rows;
 }
 
@@ -775,24 +815,14 @@ function ll_tools_dictionary_sync_lookup_rows_for_entry(
         }
     }
     $table = ll_tools_dictionary_lookup_table_name();
-    $use_savepoint = ll_tools_dictionary_lookup_connection_in_transaction();
-    $savepoint = ll_tools_dictionary_lookup_unique_savepoint_name('sync', $entry_id);
-
-    $wpdb->last_error = '';
-    $transaction_started = $use_savepoint
-        ? $wpdb->query("SAVEPOINT {$savepoint}")
-        : $wpdb->query('START TRANSACTION');
-    if ($transaction_started === false || (string) $wpdb->last_error !== '') {
+    $transaction = ll_tools_database_begin_scope(
+        ll_tools_dictionary_lookup_unique_savepoint_name('sync', $entry_id)
+    );
+    if ($transaction === null) {
         return false;
     }
-
-    $rollback = static function () use ($wpdb, $use_savepoint, $savepoint): void {
-        if ($use_savepoint) {
-            $wpdb->query("ROLLBACK TO SAVEPOINT {$savepoint}");
-            $wpdb->query("RELEASE SAVEPOINT {$savepoint}");
-            return;
-        }
-        $wpdb->query('ROLLBACK');
+    $rollback = static function () use ($transaction): void {
+        ll_tools_database_rollback_scope($transaction);
     };
 
     $wpdb->last_error = '';
@@ -862,11 +892,7 @@ function ll_tools_dictionary_sync_lookup_rows_for_entry(
         }
     }
 
-    $wpdb->last_error = '';
-    $committed = $use_savepoint
-        ? $wpdb->query("RELEASE SAVEPOINT {$savepoint}")
-        : $wpdb->query('COMMIT');
-    if ($committed === false || (string) $wpdb->last_error !== '') {
+    if (!ll_tools_database_commit_scope($transaction)) {
         $rollback();
         return false;
     }
@@ -905,6 +931,22 @@ function ll_tools_dictionary_delete_lookup_rows_before_delete($post_id): void {
 }
 add_action('before_delete_post', 'll_tools_dictionary_delete_lookup_rows_before_delete');
 
+/** A failed checkpoint must leave another bounded attempt queued. */
+function ll_tools_dictionary_lookup_publish_rebuild_state(array $state): bool {
+    global $wpdb;
+    $state = ll_tools_update_dictionary_lookup_rebuild_state($state);
+    $wpdb->last_error = '';
+    $stored = $wpdb->get_var($wpdb->prepare(
+        "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s",
+        LL_TOOLS_DICTIONARY_LOOKUP_REBUILD_STATE_OPTION
+    ));
+    if ($wpdb->last_error !== '' || !is_string($stored) || $stored !== maybe_serialize($state)) {
+        ll_tools_schedule_dictionary_lookup_rebuild_event(30);
+        return false;
+    }
+    return true;
+}
+
 /**
  * Process one lookup-table rebuild batch.
  */
@@ -928,6 +970,19 @@ function ll_tools_dictionary_lookup_process_rebuild_batch(): void {
 
         $table = ll_tools_dictionary_lookup_table_name();
         $state = ll_tools_get_dictionary_lookup_rebuild_state();
+        if ($state['browse_version'] !== LL_TOOLS_DICTIONARY_BROWSE_LOOKUP_VERSION) {
+            // Existing search rows remain in place. Only this background worker
+            // starts the full ID-keyset pass; public requests never scan it.
+            $state = array_merge($state, [
+                // A verified, complete search generation remains usable while
+                // this additive projection is filled. Initial/schema rebuilds
+                // have no such generation and must still fail readiness closed.
+                'browse_only' => $state['status'] === 'completed' && $state['truncate_pending'] === 0 ? 1 : 0,
+                'status' => 'pending', 'last_id' => 0, 'processed' => 0,
+                'started_at' => '', 'completed_at' => '',
+                'browse_version' => LL_TOOLS_DICTIONARY_BROWSE_LOOKUP_VERSION,
+            ]);
+        }
         if ($state['status'] === 'completed' && $state['truncate_pending'] === 0) {
             return;
         }
@@ -945,7 +1000,7 @@ function ll_tools_dictionary_lookup_process_rebuild_batch(): void {
             $state['status'] = 'running';
             $state['started_at'] = current_time('mysql');
             $state['completed_at'] = '';
-            ll_tools_update_dictionary_lookup_rebuild_state($state);
+            if (!ll_tools_dictionary_lookup_publish_rebuild_state($state)) { return; }
         } elseif ($state['started_at'] === '') {
             $state['started_at'] = current_time('mysql');
             $state['status'] = 'running';
@@ -966,7 +1021,7 @@ function ll_tools_dictionary_lookup_process_rebuild_batch(): void {
             $batch_size
         ));
         if (!is_array($raw_ids) || (string) $wpdb->last_error !== '') {
-            ll_tools_update_dictionary_lookup_rebuild_state($state);
+            ll_tools_dictionary_lookup_publish_rebuild_state($state);
             ll_tools_schedule_dictionary_lookup_rebuild_event(30);
             return;
         }
@@ -974,8 +1029,9 @@ function ll_tools_dictionary_lookup_process_rebuild_batch(): void {
 
         if (empty($ids)) {
             $state['status'] = 'completed';
+            $state['browse_only'] = 0;
             $state['completed_at'] = current_time('mysql');
-            ll_tools_update_dictionary_lookup_rebuild_state($state);
+            if (!ll_tools_dictionary_lookup_publish_rebuild_state($state)) { return; }
             if (function_exists('ll_tools_bump_dictionary_browser_cache_version')) {
                 ll_tools_bump_dictionary_browser_cache_version();
             }
@@ -984,7 +1040,7 @@ function ll_tools_dictionary_lookup_process_rebuild_batch(): void {
 
         foreach ($ids as $entry_id) {
             if (!ll_tools_dictionary_sync_lookup_rows_for_entry((int) $entry_id, false, true)) {
-                ll_tools_update_dictionary_lookup_rebuild_state($state);
+                ll_tools_dictionary_lookup_publish_rebuild_state($state);
                 ll_tools_schedule_dictionary_lookup_rebuild_event(30);
                 return;
             }
@@ -995,14 +1051,21 @@ function ll_tools_dictionary_lookup_process_rebuild_batch(): void {
 
         if (count($ids) < $batch_size) {
             $state['status'] = 'completed';
+            $state['browse_only'] = 0;
             $state['completed_at'] = current_time('mysql');
         } else {
             $state['status'] = 'running';
             ll_tools_schedule_dictionary_lookup_rebuild_event(1);
         }
 
-        ll_tools_update_dictionary_lookup_rebuild_state($state);
-        if (function_exists('ll_tools_bump_dictionary_browser_cache_version')) {
+        if (!ll_tools_dictionary_lookup_publish_rebuild_state($state)) { return; }
+        // Additive browse rows stay unavailable until the entire projection is
+        // complete. Preserve the existing search caches while filling them;
+        // ordinary entry mutations still invalidate their own changed data.
+        if (
+            ($state['browse_only'] !== 1 || $state['status'] === 'completed')
+            && function_exists('ll_tools_bump_dictionary_browser_cache_version')
+        ) {
             ll_tools_bump_dictionary_browser_cache_version();
         }
     } finally {
@@ -1045,6 +1108,33 @@ function ll_tools_dictionary_lookup_split_chars(string $value): array {
     }
 
     return str_split($value);
+}
+
+/**
+ * Try a Bedirxan reading alongside the literal query in the existing headword
+ * index. x can represent either x or ğ. Keep whole keys and bound work even
+ * when the visitor types a long run of x. Never use an alias as stored text.
+ */
+function ll_tools_dictionary_zza_headword_variants(string $lookup, string $scope): array {
+    if (!in_array($scope, ['headword', 'all'], true) || !function_exists('ll_tools_zza_enabled')
+        || !ll_tools_zza_enabled() || $lookup === '') {
+        return [];
+    }
+    $reading = strtr($lookup, ["i\u{0302}" => 'î', "i\u{0307}" => 'i']);
+    $base = strtr($reading, ['i' => 'ı', 'î' => 'i']);
+    $variants = [$reading, $base, str_replace('x', 'ğ', $base)];
+    $count = substr_count($base, 'x');
+    if ($count >= 2 && $count <= 3) {
+        $parts = explode('x', $base);
+        for ($mask = 1; $mask < (1 << $count) - 1; $mask++) {
+            $key = $parts[0];
+            for ($i = 0; $i < $count; $i++) {
+                $key .= (($mask & (1 << $i)) ? 'ğ' : 'x') . $parts[$i + 1];
+            }
+            $variants[] = $key;
+        }
+    }
+    return array_values(array_diff(array_unique($variants), [$lookup]));
 }
 
 /**
@@ -1273,6 +1363,7 @@ function ll_tools_dictionary_query_entry_ids_from_lookup_table(string $search, a
     }
 
     $is_short_query = ll_tools_dictionary_is_short_search_lookup($lookup);
+    $headword_variants = ll_tools_dictionary_zza_headword_variants($lookup, $search_scope);
     $has_close_config = !$is_short_query
         && function_exists('ll_tools_dictionary_wordset_has_close_search_config')
         && ll_tools_dictionary_wordset_has_close_search_config($wordset_id);
@@ -1292,6 +1383,8 @@ function ll_tools_dictionary_query_entry_ids_from_lookup_table(string $search, a
         $wordset_id,
         $limit
     );
+    $include_password_protected = function_exists('ll_tools_dictionary_current_user_can_query_protected_entries')
+        && ll_tools_dictionary_current_user_can_query_protected_entries();
     $cache_args = [
         'search' => $lookup,
         'search_scope' => $search_scope,
@@ -1301,9 +1394,12 @@ function ll_tools_dictionary_query_entry_ids_from_lookup_table(string $search, a
         'allow_contains' => $allow_contains ? 1 : 0,
         'short_query_mode' => $is_short_query ? 1 : 0,
         'lookup_table_version' => LL_TOOLS_DICTIONARY_LOOKUP_TABLE_VERSION,
+        'headword_variants' => $headword_variants,
         'close_config' => function_exists('ll_tools_dictionary_get_close_match_config_hash')
             ? ll_tools_dictionary_get_close_match_config_hash($wordset_id)
             : '',
+        'viewer' => function_exists('ll_tools_dictionary_viewer_cache_key') ? ll_tools_dictionary_viewer_cache_key() : 'anon',
+        'include_password_protected' => $include_password_protected ? 1 : 0,
     ];
     $cached = function_exists('ll_tools_dictionary_browser_get_cached_payload')
         ? ll_tools_dictionary_browser_get_cached_payload('lookup_entry_ids', $cache_args, $request_cache)
@@ -1336,8 +1432,10 @@ function ll_tools_dictionary_query_entry_ids_from_lookup_table(string $search, a
         $status_placeholders,
         $statuses,
         $lookup,
+        $headword_variants,
         $normal_kinds,
-        $limit
+        $limit,
+        $include_password_protected
     ): ?array {
         $target_limit = $limit > 0 ? $limit : ll_tools_dictionary_short_lookup_uncapped_limit();
         $target_limit = max(1, $target_limit);
@@ -1352,6 +1450,7 @@ function ll_tools_dictionary_query_entry_ids_from_lookup_table(string $search, a
             $status_placeholders,
             $statuses,
             $target_limit,
+            $include_password_protected,
             &$seen,
             &$ids,
             &$query_failed
@@ -1375,6 +1474,7 @@ function ll_tools_dictionary_query_entry_ids_from_lookup_table(string $search, a
                         ON p.ID = l.entry_id
                 WHERE p.post_type = 'll_dictionary_entry'
                   AND p.post_status IN ({$status_placeholders})
+                  " . ($include_password_protected ? '' : 'AND OCTET_LENGTH(p.post_password) = 0') . "
                   AND l.lookup_kind = %s
                   AND l.lookup_value {$operator} %s
                 ORDER BY
@@ -1408,8 +1508,14 @@ function ll_tools_dictionary_query_entry_ids_from_lookup_table(string $search, a
         foreach ($normal_kinds as $kind) {
             $append_results((string) $kind, '=', $lookup);
         }
+        foreach ($headword_variants as $variant) {
+            $append_results('headword', '=', $variant);
+        }
         foreach ($normal_kinds as $kind) {
             $append_results((string) $kind, 'LIKE', $prefix_lookup);
+        }
+        foreach ($headword_variants as $variant) {
+            $append_results('headword', 'LIKE', $wpdb->esc_like($variant) . '%');
         }
 
         return $query_failed ? null : $ids;
@@ -1445,10 +1551,12 @@ function ll_tools_dictionary_query_entry_ids_from_lookup_table(string $search, a
         $status_placeholders,
         $statuses,
         $lookup,
+        $headword_variants,
         $close_variants,
         $apostrophe_variants,
         $normal_kinds,
-        $limit
+        $limit,
+        $include_password_protected
     ): ?array {
         $search_clauses = [];
         $where_params = [];
@@ -1482,6 +1590,9 @@ function ll_tools_dictionary_query_entry_ids_from_lookup_table(string $search, a
             }
         } else {
             $prefix_lookup = $wpdb->esc_like($lookup) . '%';
+            foreach ($headword_variants as $variant) {
+                $add_clause('headword', 'l.lookup_value', '=', $variant, 0);
+            }
             foreach ($normal_kinds as $kind) {
                 $exact_rank = ($kind === 'headword') ? 0 : 1;
                 $prefix_rank = ($kind === 'headword') ? 2 : 3;
@@ -1489,6 +1600,9 @@ function ll_tools_dictionary_query_entry_ids_from_lookup_table(string $search, a
                 $add_clause((string) $kind, 'l.lookup_value', 'LIKE', $prefix_lookup, $prefix_rank);
             }
 
+            foreach ($headword_variants as $variant) {
+                $add_clause('headword', 'l.lookup_value', 'LIKE', $wpdb->esc_like($variant) . '%', 2);
+            }
             foreach ($close_variants as $variant) {
                 $prefix_variant = $wpdb->esc_like((string) $variant) . '%';
                 foreach ($normal_kinds as $kind) {
@@ -1533,6 +1647,7 @@ function ll_tools_dictionary_query_entry_ids_from_lookup_table(string $search, a
                     ON p.ID = l.entry_id
             WHERE p.post_type = 'll_dictionary_entry'
               AND p.post_status IN ({$status_placeholders})
+              " . ($include_password_protected ? '' : 'AND OCTET_LENGTH(p.post_password) = 0') . "
               AND {$where_sql}
             GROUP BY l.entry_id, p.post_title
             ORDER BY

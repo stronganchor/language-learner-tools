@@ -55,6 +55,19 @@ function buildLineupItems(count = 3) {
 function buildCategorySettingsMarkup(options = {}) {
   const lineupCount = Number.isFinite(options.lineupCount) ? Math.max(1, options.lineupCount) : 3;
   const includeOverlapShell = options.includeOverlapShell === true;
+  const privacySection = options.includePrivacy === true
+    ? `
+      <div class="ll-vocab-lesson-category-settings-section ll-vocab-lesson-category-settings-section--privacy">
+        <label class="ll-vocab-lesson-category-settings-field">
+          <span class="ll-vocab-lesson-category-settings-field__label">Visibility</span>
+          <select name="ll_vocab_lesson_category_visibility" class="ll-vocab-lesson-category-settings-select" ${options.inheritedPrivate ? 'disabled' : ''}>
+            <option value="public" ${options.inheritedPrivate ? '' : 'selected'}>Public</option>
+            <option value="private" ${options.inheritedPrivate ? 'selected' : ''}>Private</option>
+          </select>
+        </label>
+      </div>
+    `
+    : '';
   const lineupItems = buildLineupItems(lineupCount);
   const lineupIds = Array.from({ length: lineupCount }, (_, index) => String(41 + index)).join(',');
   const overlapShell = includeOverlapShell
@@ -104,8 +117,18 @@ function buildCategorySettingsMarkup(options = {}) {
                   </div>
                 </div>
 
+                ${privacySection}
+
                 <div class="ll-vocab-lesson-category-settings-section">
                   <div class="ll-vocab-lesson-category-settings-section__heading">Quiz</div>
+                  <label class="ll-vocab-lesson-category-settings-field">
+                    <span>Practice questions</span>
+                    <select name="ll_vocab_lesson_quiz_sample_enabled"><option value="0">All questions</option><option value="1">Random selection</option></select>
+                  </label>
+                  <label class="ll-vocab-lesson-category-settings-field">
+                    <span>Questions per attempt</span>
+                    <input class="ll-quiz-question-limit" type="number" min="5" step="1" name="ll_vocab_lesson_quiz_question_limit" value="15" />
+                  </label>
                   <label class="ll-vocab-lesson-category-settings-field">
                     <span class="ll-vocab-lesson-category-settings-field__label">Prompt</span>
                     <select name="ll_vocab_lesson_quiz_prompt_type" class="ll-vocab-lesson-category-settings-select">
@@ -255,7 +278,11 @@ async function mountCategorySettingsHarness(page, viewport, options = {}) {
         fetchAction: 'll_tools_get_category_lineup_candidates',
         updateAction: 'll_tools_update_category_lineup_sequence',
         pageSize: 5,
-        i18n: {}
+        requestTimeoutMs: ${Number.isFinite(options.lineupRequestTimeoutMs) ? options.lineupRequestTimeoutMs : 15000},
+        i18n: {
+          retry: 'Retry',
+          loadError: 'Unable to load Line-Up words right now.'
+        }
       };
 
       window.__llCategorySettingsSaves = [];
@@ -265,6 +292,10 @@ async function mountCategorySettingsHarness(page, viewport, options = {}) {
       window.__llCategorySettingsServerState = null;
       window.__llCategorySettingsServerWriter = { clientId: '', sequence: 0 };
       window.__llLineupRequests = [];
+      window.__llLineupReadFailures = {
+        sequence: ${Math.max(0, Number(options.lineupSequenceFailures) || 0)},
+        candidates: ${Math.max(0, Number(options.lineupCandidateFailures) || 0)}
+      };
       window.__llLineupSequence = Array.from({ length: ${lineupCount} }, (_, index) => 41 + index);
       window.__llLineupCandidates = Array.from({ length: ${lineupCount} }, (_, index) => ({
         id: 41 + index,
@@ -297,6 +328,19 @@ async function mountCategorySettingsHarness(page, viewport, options = {}) {
             const pageNumber = Math.max(1, Number.parseInt(value('page', '1'), 10) || 1);
             const perPage = Math.max(1, Number.parseInt(value('per_page', '5'), 10) || 5);
             const search = value('search').trim().toLowerCase();
+            window.__llLineupRequests.push({
+              action,
+              view,
+              page: pageNumber,
+              perPage,
+              search,
+              timeout: Number(options && options.timeout ? options.timeout : 0)
+            });
+            if (window.__llLineupReadFailures[view] > 0) {
+              window.__llLineupReadFailures[view] -= 1;
+              deferred.reject({ responseJSON: null }, 'error');
+              return;
+            }
             let source = [];
             if (view === 'sequence') {
               source = window.__llLineupSequence.map((id, index) => {
@@ -323,7 +367,6 @@ async function mountCategorySettingsHarness(page, viewport, options = {}) {
             const totalPages = Math.max(1, Math.ceil(total / perPage));
             const effectivePage = Math.min(pageNumber, totalPages);
             const offset = (effectivePage - 1) * perPage;
-            window.__llLineupRequests.push({ action, view, page: pageNumber, perPage, search });
             deferred.resolve({
               success: true,
               data: {
@@ -356,9 +399,15 @@ async function mountCategorySettingsHarness(page, viewport, options = {}) {
               window.__llLineupSequence[currentIndex + 1] = wordId;
               window.__llLineupSequence[currentIndex] = next;
             }
-            window.__llLineupRequests.push({ action, mutation, wordId });
+            window.__llLineupRequests.push({ action, mutation, wordId,
+              expectedPosition: value('expected_position'), timeout: Number(options.timeout || 0) });
             window.__llCategorySettingsServerRevision += 1;
             window.__llCategorySettingsServerWriter = { clientId: '', sequence: 0 };
+            if (window.__loseNextLineupReply) {
+              window.__loseNextLineupReply = false;
+              if (options.timeout) deferred.reject({ status: 0 }, 'timeout');
+              return;
+            }
             deferred.resolve({
               success: true,
               data: {
@@ -472,6 +521,52 @@ async function mountCategorySettingsHarness(page, viewport, options = {}) {
   await page.addScriptTag({ content: vocabLessonJsSource });
 }
 
+test('random question settings autosave 15 or a custom count and reject fewer than five', async ({ page }) => {
+  await mountCategorySettingsHarness(page, { width: 390, height: 844 });
+  await page.locator('.ll-vocab-lesson-category-settings-trigger').click();
+  await page.locator('[name="ll_vocab_lesson_quiz_sample_enabled"]').selectOption('1');
+  await expect.poll(() => page.evaluate(() => window.__llCategorySettingsServerState?.ll_vocab_lesson_quiz_question_limit)).toEqual(['15']);
+  const input = page.locator('.ll-quiz-question-limit');
+  await input.fill('20');
+  await expect.poll(() => page.evaluate(() => window.__llCategorySettingsServerState?.ll_vocab_lesson_quiz_question_limit)).toEqual(['20']);
+  await input.fill('4');
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.__llCategorySettingsServerState.ll_vocab_lesson_quiz_question_limit)).toEqual(['20']);
+  await input.fill('5');
+  await expect.poll(() => page.evaluate(() => window.__llCategorySettingsServerState?.ll_vocab_lesson_quiz_question_limit)).toEqual(['5']);
+  await expect(page.locator('[data-ll-category-settings-status]')).toHaveAttribute('data-state', 'saved');
+  expect(page.url()).toBe('about:blank');
+});
+
+test('lesson category privacy autosaves both choices while keeping the popup open', async ({ page }) => {
+  await mountCategorySettingsHarness(page, { width: 1280, height: 900 }, { includePrivacy: true });
+  await page.locator('.ll-vocab-lesson-category-settings-trigger').click();
+  const privacy = page.locator('select[name="ll_vocab_lesson_category_visibility"]');
+  const status = page.locator('[data-ll-category-settings-status]');
+  await privacy.selectOption('private');
+  await expect(status).toHaveAttribute('data-state', 'saved');
+  const firstSave = await page.evaluate(() => window.__llCategorySettingsSaves.at(-1));
+  expect(firstSave.entries.ll_vocab_lesson_category_visibility).toEqual(['private']);
+  await expect(page.locator('.ll-vocab-lesson-category-settings-panel')).toHaveAttribute('aria-hidden', 'false');
+  await privacy.selectOption('public');
+  await expect.poll(() => page.evaluate(() => window.__llCategorySettingsServerState?.ll_vocab_lesson_category_visibility)).toEqual(['public']);
+  await expect(status).toHaveAttribute('data-state', 'saved');
+  expect(page.url()).toBe('about:blank');
+});
+
+test('inherited private visibility is omitted from unrelated settings autosaves', async ({ page }) => {
+  await mountCategorySettingsHarness(page, { width: 1280, height: 900 }, { includePrivacy: true, inheritedPrivate: true });
+  await page.locator('.ll-vocab-lesson-category-settings-trigger').click();
+  const privacy = page.locator('select[name="ll_vocab_lesson_category_visibility"]');
+  await expect(privacy).toBeDisabled();
+  await expect(privacy).toHaveValue('private');
+  await page.locator('select[name="ll_vocab_lesson_grid_text_visibility"]').selectOption('hide');
+  await expect(page.locator('[data-ll-category-settings-status]')).toHaveAttribute('data-state', 'saved');
+  const lastSave = await page.evaluate(() => window.__llCategorySettingsSaves.at(-1));
+  expect(lastSave.entries.ll_vocab_lesson_grid_text_visibility).toEqual(['hide']);
+  expect(lastSave.entries.ll_vocab_lesson_category_visibility).toBeUndefined();
+});
+
 test('lesson category settings panel opens, reorders Line-Up, and closes cleanly', async ({ page }) => {
   await mountCategorySettingsHarness(page, { width: 1366, height: 900 });
 
@@ -499,6 +594,19 @@ test('lesson category settings panel opens, reorders Line-Up, and closes cleanly
   await page.locator('[data-ll-category-settings-close]').click();
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   await expect(panel).toHaveAttribute('aria-hidden', 'true');
+});
+
+test('a lost Line-Up move reply refreshes the committed position and releases the editor', async ({ page }) => {
+  await mountCategorySettingsHarness(page, { width: 1366, height: 900 }, { lineupRequestTimeoutMs: 4321 });
+  await page.locator('.ll-vocab-lesson-category-settings-trigger').click();
+  const item = page.locator('[data-ll-lineup-sequence-item][data-word-id="41"]');
+  await expect(item).toHaveAttribute('data-position', '1');
+  await page.evaluate(() => { window.__loseNextLineupReply = true; });
+  await item.locator('[data-ll-lineup-mutation="move_down"]').click();
+  await expect(item).toHaveAttribute('data-position', '2', { timeout: 3000 });
+  await expect(page.locator('[data-ll-category-lineup-manager]')).toHaveAttribute('aria-busy', 'false');
+  const moves = await page.evaluate(() => window.__llLineupRequests.filter(request => request.mutation));
+  expect(moves).toEqual([expect.objectContaining({ wordId: 41, expectedPosition: '1', timeout: 4321 })]);
 });
 
 test('Line-Up manager pages stored order and searches bounded candidate pages', async ({ page }) => {
@@ -641,6 +749,36 @@ test('lesson category settings keeps autosave feedback above overlapping lesson 
   )).toBeGreaterThan(0);
   const lastSave = await page.evaluate(() => window.__llCategorySettingsSaves.at(-1));
   expect(lastSave.entries.ll_vocab_lesson_category_lineup_word_ids).toBeUndefined();
+});
+
+test('Line-Up reads keep failures independent and retry only the failed view', async ({ page }) => {
+  await mountCategorySettingsHarness(page, { width: 1366, height: 900 }, {
+    lineupCount: 6,
+    lineupSequenceFailures: 1,
+    lineupRequestTimeoutMs: 4321
+  });
+
+  const sequenceStatus = page.locator('[data-ll-lineup-read-status="sequence"]');
+  const candidateStatus = page.locator('[data-ll-lineup-read-status="candidates"]');
+  await page.locator('.ll-vocab-lesson-category-settings-trigger').click();
+  await expect(sequenceStatus).toHaveAttribute('data-state', 'error');
+  await expect(sequenceStatus).toContainText('Unable to load Line-Up words right now.');
+  await expect(sequenceStatus.locator('[data-ll-lineup-retry-view="sequence"]')).toHaveText('Retry');
+  await expect(page.locator('[data-ll-lineup-candidate-item]')).toHaveCount(5);
+  await expect(candidateStatus).toBeHidden();
+
+  const initialRequests = await page.evaluate(() => window.__llLineupRequests.slice());
+  expect(initialRequests).toHaveLength(2);
+  expect(initialRequests.every((request) => request.timeout === 4321)).toBe(true);
+
+  await sequenceStatus.locator('[data-ll-lineup-retry-view="sequence"]').click();
+  await expect(page.locator('[data-ll-lineup-sequence-item]')).toHaveCount(5);
+  await expect(sequenceStatus).toBeHidden();
+  await expect(page.locator('[data-ll-lineup-sequence-list]')).toBeFocused();
+
+  const finalRequests = await page.evaluate(() => window.__llLineupRequests.slice());
+  expect(finalRequests).toHaveLength(3);
+  expect(finalRequests[2]).toMatchObject({ view: 'sequence', timeout: 4321 });
 });
 
 test('Line-Up mutations advance the shared revision before the next lesson autosave', async ({ page }) => {

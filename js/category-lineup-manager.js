@@ -6,6 +6,7 @@
     var fetchAction = String(cfg.fetchAction || 'll_tools_get_category_lineup_candidates');
     var updateAction = String(cfg.updateAction || 'll_tools_update_category_lineup_sequence');
     var pageSize = Math.max(5, Math.min(50, parseInt(cfg.pageSize, 10) || 25));
+    var requestTimeoutMs = Math.max(3000, Math.min(30000, parseInt(cfg.requestTimeoutMs, 10) || 15000));
     var i18n = (cfg.i18n && typeof cfg.i18n === 'object') ? cfg.i18n : {};
 
     function message(key, fallback) {
@@ -52,6 +53,7 @@
             url: ajaxUrl,
             method: 'POST',
             dataType: 'json',
+            timeout: requestTimeoutMs,
             data: $.extend({ action: action }, context, data || {})
         });
     }
@@ -220,6 +222,49 @@
         }
     }
 
+    function setReadStatus($manager, view, text, state) {
+        var $status = $manager.find('[data-ll-lineup-read-status="' + view + '"]').first();
+        $status
+            .empty()
+            .attr('data-state', String(state || 'idle'));
+        if (!text) {
+            $status.attr('hidden', 'hidden');
+            return;
+        }
+
+        $('<span>', {
+            class: 'll-category-lineup-manager__read-status-message',
+            text: String(text)
+        }).appendTo($status);
+        if (state === 'error') {
+            $('<button>', {
+                type: 'button',
+                class: 'll-category-lineup-manager__retry-button',
+                text: message('retry', 'Retry'),
+                'data-ll-lineup-retry-view': view
+            }).appendTo($status);
+        }
+        $status.removeAttr('hidden');
+    }
+
+    function focusReadView($manager, view) {
+        var selector = view === 'sequence'
+            ? '[data-ll-lineup-sequence-list]'
+            : '[data-ll-lineup-candidate-list]';
+        var element = $manager.find(selector).first().get(0);
+        if (!element || typeof element.focus !== 'function') {
+            return;
+        }
+        if (!element.hasAttribute('tabindex')) {
+            element.setAttribute('tabindex', '-1');
+        }
+        try {
+            element.focus({ preventScroll: true });
+        } catch (error) {
+            element.focus();
+        }
+    }
+
     function setBusy($manager, busy) {
         $manager.attr('aria-busy', busy ? 'true' : 'false');
         $manager.toggleClass('is-busy', !!busy);
@@ -246,6 +291,13 @@
         $('<p>', {
             class: 'll-category-lineup-manager__help',
             text: message('sequenceHelp', 'Custom-positioned words are used first in the order shown.')
+        }).appendTo($sequence);
+        $('<div>', {
+            class: 'll-category-lineup-manager__read-status',
+            role: 'status',
+            'aria-live': 'polite',
+            'data-ll-lineup-read-status': 'sequence',
+            hidden: 'hidden'
         }).appendTo($sequence);
         $('<ol>', {
             class: 'll-category-lineup-manager__list',
@@ -295,6 +347,13 @@
             hidden: 'hidden'
         }).appendTo($search);
         $search.appendTo($candidates);
+        $('<div>', {
+            class: 'll-category-lineup-manager__read-status',
+            role: 'status',
+            'aria-live': 'polite',
+            'data-ll-lineup-read-status': 'candidates',
+            hidden: 'hidden'
+        }).appendTo($candidates);
         $('<ul>', {
             class: 'll-category-lineup-manager__list',
             'data-ll-lineup-candidate-list': '1'
@@ -341,13 +400,15 @@
 
         function loadView(view) {
             var isSequence = view === 'sequence';
+            var $list = $manager.find(isSequence ? '[data-ll-lineup-sequence-list]' : '[data-ll-lineup-candidate-list]');
             var tokenKey = isSequence ? 'sequenceToken' : 'candidateToken';
             var page = isSequence ? state.sequencePage : state.candidatePage;
             state[tokenKey] += 1;
             var token = state[tokenKey];
             state.pendingRequests += 1;
+            $list.prop('inert', true);
             setBusy($manager, true);
-            setStatus($manager, message('loading', 'Loading Line-Up words...'), 'loading');
+            setReadStatus($manager, view, message('loading', 'Loading Line-Up words...'), 'loading');
 
             return managerRequest(fetchAction, context, {
                 view: view,
@@ -358,8 +419,8 @@
                 if (token !== state[tokenKey]) {
                     return;
                 }
-                if (!response || response.success !== true || !response.data) {
-                    setStatus($manager, responseMessage(response, message('loadError', 'Unable to load Line-Up words right now.')), 'error');
+                if (!response || response.success !== true || !response.data || !Array.isArray(response.data.items)) {
+                    setReadStatus($manager, view, responseMessage(response, message('loadError', 'Unable to load Line-Up words right now.')), 'error');
                     return;
                 }
                 if (isSequence) {
@@ -371,13 +432,15 @@
                     state.candidatePage = Math.max(1, parseInt(response.data.page, 10) || 1);
                     renderCandidates($manager, response.data);
                 }
-                setStatus($manager, '', 'idle');
+                $list.prop('inert', false);
+                setReadStatus($manager, view, '', 'idle');
             }).fail(function (jqXHR) {
                 if (token !== state[tokenKey]) {
                     return;
                 }
-                setStatus(
+                setReadStatus(
                     $manager,
+                    view,
                     responseMessage(jqXHR && jqXHR.responseJSON, message('loadError', 'Unable to load Line-Up words right now.')),
                     'error'
                 );
@@ -408,7 +471,8 @@
             setStatus($manager, message('updating', 'Updating sequence...'), 'loading');
             managerRequest(updateAction, context, {
                 mutation: mutation,
-                word_id: wordId
+                word_id: wordId,
+                expected_position: position
             }).done(function (response) {
                 if (!response || response.success !== true || !response.data) {
                     setStatus($manager, responseMessage(response, message('updateError', 'Unable to update the Line-Up sequence right now.')), 'error');
@@ -433,8 +497,6 @@
                 }
 
                 setStatus($manager, responseMessage(response, message('updated', 'Sequence updated.')), 'success');
-                loadView('sequence');
-                loadView('candidates');
             }).fail(function (jqXHR) {
                 setStatus(
                     $manager,
@@ -443,7 +505,9 @@
                 );
             }).always(function () {
                 state.mutating = false;
-                setBusy($manager, state.pendingRequests > 0);
+                // A lost reply can follow a committed move. Refresh the rows before offering another move.
+                loadView('sequence');
+                loadView('candidates');
             });
         }
 
@@ -459,6 +523,16 @@
         });
         $manager.on('click', '[data-ll-lineup-mutation]', function () {
             mutate($(this));
+        });
+        $manager.on('click', '[data-ll-lineup-retry-view]', function () {
+            var view = String($(this).attr('data-ll-lineup-retry-view') || '');
+            if (view === 'sequence' || view === 'candidates') {
+                loadView(view).done(function () {
+                    if (document.activeElement === document.body) {
+                        focusReadView($manager, view);
+                    }
+                });
+            }
         });
         $manager.on('click', '[data-ll-lineup-search]', function () {
             state.candidateSearch = String($manager.find('[data-ll-lineup-search-input]').val() || '').trim();

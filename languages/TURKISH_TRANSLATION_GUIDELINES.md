@@ -45,6 +45,8 @@
 
 ## Review Checklist
 
+- After a number, use the singular noun in both gettext forms. Check labels that follow a separate count in HTML or JavaScript too (e.g. `10 kayıt tamamlandı`, `10 seçili kelime`). Keep uncounted plurals such as `tüm kayıtlar`.
+- Avoid fixed suffixes on variable numbers. Use `%1$d tanesi` or `%1$d / %2$d` when the suffix would depend on the number.
 - Keep placeholders exactly intact: `%s`, `%1$d`, `%2$s`, etc.
 - Keep HTML, shortcodes, and path-like strings intact: `<strong>`, `[word_grid]`, `/quiz/<category>`.
 - Keep external product names unchanged: `WordPress`, `Quizlet`, `DeepL`, `AssemblyAI`.
@@ -92,6 +94,11 @@ if (!is_string($poPath) || $poPath === '') {
     exit(1);
 }
 
+// Newer WordPress POMO code uses compatibility helpers such as array_last().
+// A standalone compiler must load them without bootstrapping WordPress or its DB.
+if (!defined('ABSPATH')) { define('ABSPATH', $root . '/'); }
+if (!defined('WPINC')) { define('WPINC', 'wp-includes'); }
+require $root . '/wp-includes/compat.php';
 require $root . '/wp-includes/pomo/translations.php';
 require $root . '/wp-includes/pomo/streams.php';
 require $root . '/wp-includes/pomo/entry.php';

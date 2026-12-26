@@ -11,25 +11,35 @@ const selectionScriptSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/flashcard-widget/selection.js'),
   'utf8'
 );
-const baseCssSource = fs.readFileSync(
-  path.resolve(__dirname, '../../../css/flashcard/base.css'),
-  'utf8'
-);
-const genderCssSource = fs.readFileSync(
-  path.resolve(__dirname, '../../../css/flashcard/mode-gender.css'),
-  'utf8'
-);
+// Use the same stylesheet order as the popup on the wordset page.
+const flashcardCss = ['base', 'mode-practice', 'mode-learning', 'mode-listening', 'mode-gender']
+  .map((name) => fs.readFileSync(path.resolve(__dirname, `../../../css/flashcard/${name}.css`), 'utf8'))
+  .join('\n');
 
-test('gender mode reveals answer options on a mobile viewport', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+async function mountPopup(page, viewport) {
+  await page.setViewportSize(viewport);
   await page.goto('about:blank');
   await page.setContent(`
     <!doctype html>
-    <html>
-      <body>
-        <div id="ll-tools-flashcard-content">
-          <div id="ll-tools-prompt" class="ll-tools-prompt" style="display:none;"></div>
-          <div id="ll-tools-flashcard"></div>
+    <html lang="tr">
+      <head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+      <body class="ll-tools-flashcard-open ll-qpg-popup-active ll-tools-quiz-guard-active">
+        <div id="ll-tools-flashcard-container">
+          <div id="ll-tools-flashcard-popup">
+            <div id="ll-tools-flashcard-quiz-popup" role="dialog" aria-modal="true">
+              <button id="ll-tools-close-flashcard" type="button">×</button>
+              <div id="ll-tools-flashcard-header">
+                <div id="ll-tools-learning-progress"></div>
+                <div id="ll-tools-category-stack" class="ll-tools-category-stack">
+                  <span id="ll-tools-category-display" class="ll-tools-category-display">Hayvanlar</span>
+                </div>
+              </div>
+              <div id="ll-tools-flashcard-content">
+                <div id="ll-tools-prompt" class="ll-tools-prompt" style="display:none;"></div>
+                <div id="ll-tools-flashcard"></div>
+              </div>
+            </div>
+          </div>
         </div>
       </body>
     </html>
@@ -37,7 +47,7 @@ test('gender mode reveals answer options on a mobile viewport', async ({ page })
 
   await page.addScriptTag({ content: jquerySource });
   await page.addStyleTag({
-    content: `${baseCssSource}\n${genderCssSource}\n.screen-reader-text{position:absolute !important;width:1px !important;height:1px !important;padding:0 !important;margin:-1px !important;overflow:hidden !important;clip:rect(0,0,0,0) !important;white-space:nowrap !important;border:0 !important;}`
+    content: `${flashcardCss}\n.screen-reader-text{position:absolute !important;width:1px !important;height:1px !important;padding:0 !important;margin:-1px !important;overflow:hidden !important;clip:rect(0,0,0,0) !important;white-space:nowrap !important;border:0 !important;}`
   });
 
   await page.evaluate(() => {
@@ -45,9 +55,9 @@ test('gender mode reveals answer options on a mobile viewport', async ({ page })
     const feminineSvg = '<svg viewBox="12 16 48 88" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="36" cy="27" r="10" fill="currentColor"/><path d="M36 38C42 38 47 42 49 48L54 66C55 70 50 72 49 68L45 54H42L48 82H39V99C39 102 34 102 34 99V82H28V99C28 102 23 102 23 99V82H14L20 54H17L13 68C12 72 7 70 8 66L13 48C15 42 20 38 26 38Z" fill="currentColor"/></svg>';
     const targetWord = {
       id: 101,
-      title: 'kase',
-      label: 'kase',
-      image: 'table.jpg',
+      title: 'koyun',
+      label: 'koyun',
+      image: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="250" height="250"><rect width="250" height="250" fill="tan"/></svg>'),
       grammatical_gender: 'eril',
       part_of_speech: ['noun'],
       all_categories: ['Cat A']
@@ -55,10 +65,12 @@ test('gender mode reveals answer options on a mobile viewport', async ({ page })
 
     window.__llGenderTargetWord = targetWord;
     window.llToolsStudyPrefs = {};
+    window.llToolsFlashcardsMessages = { genderDontKnow: 'Bilmiyorum' };
+    window.__genderAnswers = [];
     window.llToolsFlashcardsData = {
       imageSize: 'small',
       genderEnabled: true,
-      genderOptions: ['eril', 'dişil'],
+      genderOptions: ['Eril', 'Dişil'],
       genderVisualConfig: {
         options: [
           {
@@ -84,7 +96,7 @@ test('gender mode reveals answer options on a mobile viewport', async ({ page })
       categories: [
         {
           name: 'Cat A',
-          prompt_type: 'text_title',
+          prompt_type: 'audio',
           option_type: 'image',
           gender_supported: true
         }
@@ -112,7 +124,9 @@ test('gender mode reveals answer options on a mobile viewport', async ({ page })
       },
       Dom: {},
       Main: {
-        onGenderAnswer: function () {}
+        onGenderAnswer(word, card, answer) {
+          window.__genderAnswers.push([answer.selectedLabel, answer.isCorrect, answer.isDontKnow]);
+        }
       },
       Modes: {
         Gender: {
@@ -144,6 +158,9 @@ test('gender mode reveals answer options on a mobile viewport', async ({ page })
   await page.addScriptTag({ content: cardsScriptSource });
   await page.addScriptTag({ content: selectionScriptSource });
 
+}
+
+async function openGenderRound(page) {
   await page.evaluate(async () => {
     await Promise.resolve(window.LLFlashcards.Selection.fillQuizOptions(window.__llGenderTargetWord));
   });
@@ -159,6 +176,35 @@ test('gender mode reveals answer options on a mobile viewport', async ({ page })
     });
   });
 
+  await expect(page.locator('.ll-prompt-image-wrap img')).toBeVisible();
+}
+
+async function showPracticeImageChoices(page) {
+  return page.evaluate(() => {
+    const { Cards, State } = window.LLFlashcards;
+    const word = window.__llGenderTargetWord;
+    State.isGenderMode = false;
+    const words = [word, { ...word, id: 102 }, { ...word, id: 103 }];
+    words.forEach((choice) => Cards.appendWordToContainer(choice, 'image', 'audio', true).show());
+    Cards.prepareImageChoices(words, 'image');
+    return document.getElementById('ll-tools-flashcard').classList.contains('ll-phone-image-choices');
+  });
+}
+
+async function switchToGender(page) {
+  // The popup reuses the answer grid; its children are replaced between rounds.
+  await page.evaluate(() => {
+    window.jQuery('#ll-tools-flashcard').empty();
+    window.LLFlashcards.State.isGenderMode = true;
+  });
+  await openGenderRound(page);
+}
+
+async function assertAnswerLayout(page) {
+  // Gender fits again after the prompt and card layout have settled.
+  await page.evaluate(() => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  }));
   const cards = await page.evaluate(() => {
     return Array.from(document.querySelectorAll('#ll-tools-flashcard .ll-gender-option')).map((card) => {
       const style = window.getComputedStyle(card);
@@ -175,7 +221,17 @@ test('gender mode reveals answer options on a mobile viewport', async ({ page })
       const symbolSvgRect = symbolSvgEl ? symbolSvgEl.getBoundingClientRect() : null;
       const symbolContentRect = symbolContentEl ? symbolContentEl.getBoundingClientRect() : null;
       const labelRect = labelEl ? labelEl.getBoundingClientRect() : null;
+      const range = document.createRange();
+      range.selectNodeContents(labelEl);
+      const glyphs = range.getBoundingClientRect();
+      const prompt = document.querySelector('.ll-prompt-image-wrap').getBoundingClientRect();
       return {
+        label: labelEl.textContent,
+        rect: rect.toJSON(),
+        glyphs: glyphs.toJSON(),
+        promptBottom: prompt.bottom,
+        viewportWidth: innerWidth,
+        viewportHeight: innerHeight,
         role: card.getAttribute('data-ll-gender-role') || '',
         display: style.display,
         visibility: style.visibility,
@@ -198,14 +254,29 @@ test('gender mode reveals answer options on a mobile viewport', async ({ page })
   });
 
   expect(cards).toHaveLength(3);
+  expect(cards.map((card) => card.label)).toEqual(['Eril', 'Dişil', 'Bilmiyorum']);
   cards.forEach((card) => {
     expect(card.display).not.toBe('none');
     expect(card.visibility).toBe('visible');
-    expect(card.width).toBeGreaterThan(0);
-    expect(card.height).toBeGreaterThan(0);
+    expect(card.width, card.label).toBeGreaterThanOrEqual(44);
+    expect(card.height, card.label).toBeGreaterThanOrEqual(44);
+    expect(card.rect.left).toBeGreaterThanOrEqual(0);
+    expect(card.rect.right).toBeLessThanOrEqual(card.viewportWidth + 1);
+    expect(card.rect.top).toBeGreaterThanOrEqual(card.promptBottom - 1);
+    expect(card.rect.bottom).toBeLessThanOrEqual(card.viewportHeight + 1);
+    expect(card.glyphs.left, card.label).toBeGreaterThanOrEqual(card.rect.left + 1);
+    expect(card.glyphs.right, card.label).toBeLessThanOrEqual(card.rect.right - 1);
+    expect(card.glyphs.top, card.label).toBeGreaterThanOrEqual(card.rect.top + 1);
+    expect(card.glyphs.bottom, card.label).toBeLessThanOrEqual(card.rect.bottom - 1);
     expect(card.fontSize).toBeGreaterThan(18);
   });
 
+  for (const [index, { rect }] of cards.entries()) {
+    for (const { rect: other } of cards.slice(index + 1)) {
+      expect(rect.right <= other.left + 1 || other.right <= rect.left + 1 ||
+        rect.bottom <= other.top + 1 || other.bottom <= rect.top + 1).toBe(true);
+    }
+  }
   const genderCards = cards.filter((card) => card.role === 'masculine' || card.role === 'feminine');
   expect(genderCards).toHaveLength(2);
   expect(Math.abs(cards[0].fontSize - cards[1].fontSize)).toBeLessThan(0.5);
@@ -217,8 +288,59 @@ test('gender mode reveals answer options on a mobile viewport', async ({ page })
     expect(card.symbolContentLeft).toBeGreaterThanOrEqual(card.symbolSvgLeft - 0.75);
     expect(card.symbolContentRight).toBeLessThanOrEqual(card.symbolSvgRight + 0.75);
     expect(card.gapToLabel).toBeGreaterThan(0);
-    expect(card.gapToLabel).toBeLessThan(20);
+    expect(card.gapToLabel).toBeLessThan(card.fontSize * 0.8);
     expect(Math.abs(card.symbolContentCenterY - card.labelCenterY)).toBeLessThan(1.5);
     expect(Math.abs(card.symbolCenterY - card.labelCenterY)).toBeLessThan(2);
   });
+}
+
+async function answerAllThree(page) {
+  for (const role of ['masculine', 'feminine', 'unknown']) {
+    const card = page.locator(`[data-ll-gender-role="${role}"].ll-gender-option`);
+    if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {
+      await card.tap();
+    } else {
+      await card.click();
+    }
+  }
+  expect(await page.evaluate(() => window.__genderAnswers)).toEqual([
+    ['Eril', true, false], ['Dişil', false, false], ['Bilmiyorum', false, true]
+  ]);
+}
+
+test.describe('phone popup', () => {
+  test.use({ hasTouch: true });
+
+  test('a fresh Gender popup keeps all answer labels fitted after phone rotation', async ({ page }) => {
+    await page.clock.install();
+    await mountPopup(page, { width: 390, height: 744 });
+    await openGenderRound(page);
+    await assertAnswerLayout(page);
+    const rotated = page.evaluate(() => new Promise((resolve) => {
+      window.addEventListener('resize', () => resolve(true), { once: true });
+    }));
+    await page.setViewportSize({ width: 744, height: 390 });
+    await rotated;
+    // Let the shared debounced text-card fitter run after Gender's animation frames.
+    await page.clock.runFor(250);
+    await assertAnswerLayout(page);
+    await answerAllThree(page);
+  });
+
+  test('portrait picture Practice can switch to Gender with readable tappable answers', async ({ page }) => {
+    await mountPopup(page, { width: 390, height: 744 });
+    expect(await showPracticeImageChoices(page)).toBe(true);
+    await switchToGender(page);
+    await assertAnswerLayout(page);
+    await answerAllThree(page);
+  });
+});
+
+test('desktop picture Practice can switch to Gender with readable tappable answers', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Desktop popup geometry');
+  await mountPopup(page, { width: 1280, height: 800 });
+  expect(await showPracticeImageChoices(page)).toBe(false);
+  await switchToGender(page);
+  await assertAnswerLayout(page);
+  await answerAllThree(page);
 });

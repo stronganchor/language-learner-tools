@@ -464,6 +464,81 @@ final class WordsetIsolationMigrationTest extends LL_Tools_TestCase
         $this->assertFalse(get_option(LL_TOOLS_VOCAB_LESSON_SYNC_STATE_OPTION, false));
     }
 
+    public static function childWorkerFamilies(): array
+    {
+        return [['quiz'], ['vocab']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('childWorkerFamilies')]
+    public function test_reconciliation_waits_for_connection_owned_child_after_its_state_is_inactive(string $family): void
+    {
+        $wordset_id = $this->ensure_term('wordset', 'Advisory Reconciliation', 'advisory-reconciliation');
+        update_option('ll_vocab_lesson_wordsets', [$wordset_id], false);
+        delete_option(LL_TOOLS_QUIZ_PAGE_SYNC_STATE_OPTION);
+        delete_option(LL_TOOLS_VOCAB_LESSON_SYNC_STATE_OPTION);
+        wp_clear_scheduled_hook(LL_TOOLS_QUIZ_PAGE_SYNC_EVENT);
+        wp_clear_scheduled_hook(LL_TOOLS_VOCAB_LESSON_SYNC_EVENT);
+        $option = $family === 'quiz' ? LL_TOOLS_QUIZ_PAGE_SYNC_STATE_OPTION : LL_TOOLS_VOCAB_LESSON_SYNC_STATE_OPTION;
+        $lease = ll_tools_mutation_job_acquire('page_reconciliation', $option);
+        $this->assertNotWPError($lease);
+        ll_tools_mutation_job_release($lease);
+        $other = new wpdb(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
+        try {
+            $this->assertSame('1', (string) $other->get_var($other->prepare('SELECT GET_LOCK(%s, 0)', $lease['name'])));
+            $this->assertTrue(ll_tools_wordset_isolation_request_bounded_category_reconciliation());
+            ll_tools_wordset_isolation_run_bounded_category_reconciliation();
+
+            $request = get_option(LL_TOOLS_WORDSET_ISOLATION_RECONCILIATION_STATE_OPTION, []);
+            $this->assertSame('waiting', (string) ($request['status'] ?? ''));
+            $this->assertFalse(get_option(LL_TOOLS_QUIZ_PAGE_SYNC_STATE_OPTION, false));
+            $this->assertFalse(get_option(LL_TOOLS_VOCAB_LESSON_SYNC_STATE_OPTION, false));
+            $this->assertFalse(wp_next_scheduled(LL_TOOLS_QUIZ_PAGE_SYNC_EVENT));
+            $this->assertFalse(wp_next_scheduled(LL_TOOLS_VOCAB_LESSON_SYNC_EVENT));
+            $this->assertNotFalse(wp_next_scheduled(LL_TOOLS_WORDSET_ISOLATION_RECONCILIATION_HOOK));
+        } finally {
+            $other->get_var($other->prepare('SELECT RELEASE_LOCK(%s)', $lease['name']));
+            $other->close();
+        }
+
+        ll_tools_wordset_isolation_run_bounded_category_reconciliation();
+        $this->assertSame('launched', get_option(LL_TOOLS_WORDSET_ISOLATION_RECONCILIATION_STATE_OPTION, [])['status'] ?? '');
+        $this->assertNotFalse(wp_next_scheduled(LL_TOOLS_QUIZ_PAGE_SYNC_EVENT));
+        $this->assertNotFalse(wp_next_scheduled(LL_TOOLS_VOCAB_LESSON_SYNC_EVENT));
+    }
+
+    public function test_reconciliation_ownership_read_failure_keeps_children_and_retry_untouched(): void
+    {
+        global $wpdb;
+        delete_option('ll_vocab_lesson_wordsets');
+        delete_option(LL_TOOLS_QUIZ_PAGE_SYNC_STATE_OPTION);
+        wp_clear_scheduled_hook(LL_TOOLS_QUIZ_PAGE_SYNC_EVENT);
+        $this->assertTrue(ll_tools_wordset_isolation_request_bounded_category_reconciliation());
+        $injected = false;
+        $reject = static function (string $sql) use (&$injected): string {
+            if (str_starts_with($sql, 'SELECT IS_USED_LOCK(')) {
+                $injected = true;
+                return 'SELECT owner_id FROM ll_tools_missing_lock_observer';
+            }
+            return $sql;
+        };
+        $previous = $wpdb->suppress_errors(true);
+        add_filter('query', $reject);
+        try {
+            ll_tools_wordset_isolation_run_bounded_category_reconciliation();
+        } finally {
+            remove_filter('query', $reject);
+            $wpdb->suppress_errors($previous);
+        }
+
+        $this->assertTrue($injected);
+        $this->assertSame('waiting', get_option(LL_TOOLS_WORDSET_ISOLATION_RECONCILIATION_STATE_OPTION, [])['status'] ?? '');
+        $this->assertFalse(get_option(LL_TOOLS_QUIZ_PAGE_SYNC_STATE_OPTION, false));
+        $this->assertFalse(wp_next_scheduled(LL_TOOLS_QUIZ_PAGE_SYNC_EVENT));
+        $this->assertNotFalse(wp_next_scheduled(LL_TOOLS_WORDSET_ISOLATION_RECONCILIATION_HOOK));
+        ll_tools_wordset_isolation_run_bounded_category_reconciliation();
+        $this->assertSame('launched', get_option(LL_TOOLS_WORDSET_ISOLATION_RECONCILIATION_STATE_OPTION, [])['status'] ?? '');
+    }
+
     public function test_launched_reconciliation_repairs_a_stranded_child_event(): void
     {
         delete_option('ll_vocab_lesson_wordsets');

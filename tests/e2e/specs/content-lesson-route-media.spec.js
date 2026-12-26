@@ -9,6 +9,29 @@ function seedFixture() {
   return runWpCliJson(['eval-file', scriptPath], { timeoutMs: 120000 });
 }
 
+test('video lessons fill a theme flex container and keep the fallback visible on phones', async ({ page }) => {
+  await page.setContent([
+    '<style>body{margin:0}.theme{display:flex;max-width:1240px;margin:auto}',
+    '.fluid-width-video-wrapper{position:relative;padding-top:56.25%}',
+    '.fluid-width-video-wrapper iframe{position:absolute;inset:0}</style>',
+    '<div class="theme"><main class="ll-content-lesson-page"><section class="ll-content-lesson-stage">',
+    '<div class="ll-content-lesson-stage__media"><div class="fluid-width-video-wrapper">',
+    '<iframe class="ll-content-lesson-media ll-content-lesson-youtube" title="Video"></iframe></div>',
+    '<a class="ll-content-lesson-youtube-link" href="#">Watch on YouTube</a></div></section></main></div>',
+  ].join(''));
+  await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/content-lesson-pages.css') });
+  for (const width of [1313, 360, 320]) {
+    await page.setViewportSize({ width, height: 608 });
+    const player = await page.locator('iframe').boundingBox();
+    const link = await page.locator('a').boundingBox();
+    expect(player.width).toBeGreaterThanOrEqual(width === 1313 ? 820 : width - 40);
+    expect(player.height).toBeGreaterThanOrEqual(200);
+    expect(Math.abs(player.x + player.width / 2 - width / 2)).toBeLessThan(1);
+    expect(link.y).toBeGreaterThanOrEqual(player.y + player.height - 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+});
+
 test('content lesson route renders media, transcript cues, notes, and related vocab link', async ({ page }) => {
   let fixture;
   try {
@@ -77,12 +100,18 @@ test('content lesson route renders media, transcript cues, notes, and related vo
   await expect(cueButtons.nth(1)).toContainText(fixture.cues[1].text);
   await expect(page.locator('.ll-content-lesson-stage__count')).toHaveText(`${fixture.cues.length} cues`);
 
+  // Capture the seek inside the browser before playback advances while the
+  // test runner waits for the next frame or cross-process assertion.
+  await media.evaluate(element => {
+    element.addEventListener('seeking', () => {
+      element.dataset.cueSeekTime = String(element.currentTime);
+      element.pause();
+    }, { once: true });
+  });
   await cueButtons.nth(0).click();
   await expect(cueButtons.nth(0)).toHaveAttribute('aria-pressed', 'true');
-  const cueCurrentTime = await media.evaluate((element) => {
-    element.pause();
-    return element.currentTime;
-  });
+  await expect(media).toHaveAttribute('data-cue-seek-time', /\d/);
+  const cueCurrentTime = Number(await media.getAttribute('data-cue-seek-time'));
   expect(cueCurrentTime).toBeGreaterThanOrEqual(0.9);
   expect(cueCurrentTime).toBeLessThan(1.5);
 
@@ -328,6 +357,6 @@ test('retained lesson shadow route permanently redirects to its public source', 
 
   await page.goto(fixture.retainedShadowPath, { waitUntil: 'domcontentloaded' });
   await expect(page).toHaveURL(new RegExp(`${fixture.retainedSourcePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
-  await expect(page.getByRole('heading', { name: fixture.retainedSourceTitle })).toBeVisible();
+  await expect(page.getByRole('heading', { name: fixture.retainedSourceTitle, exact: true, level: 1 })).toBeVisible();
   await expect(page.getByText('This retained public source remains the canonical lesson URL.')).toBeVisible();
 });

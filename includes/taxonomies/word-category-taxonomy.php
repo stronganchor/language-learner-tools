@@ -1,8 +1,14 @@
 <?php
 if (!defined('WPINC')) { die; }
 
+require_once __DIR__ . '/../lib/complete-source-reads.php';
+require_once __DIR__ . '/../lib/site-request-cache.php';
+
 if (!defined('LL_TOOLS_CATEGORY_VISIBILITY_META_KEY')) {
     define('LL_TOOLS_CATEGORY_VISIBILITY_META_KEY', 'll_category_visibility');
+}
+if (!defined('LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY')) {
+    define('LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY', 'll_category_visibility_override');
 }
 if (!defined('LL_TOOLS_CATEGORY_ACCESS_USER_IDS_META_KEY')) {
     define('LL_TOOLS_CATEGORY_ACCESS_USER_IDS_META_KEY', 'll_category_access_user_ids');
@@ -163,23 +169,7 @@ function ll_tools_resolve_word_category_term($category, ?bool &$complete = null)
         return null;
     }
 
-    $wpdb->last_error = '';
-    $term = get_term_by('slug', sanitize_title($category), 'word-category');
-    if ($wpdb->last_error !== '') {
-        $complete = false;
-        return null;
-    }
-    if ($term instanceof WP_Term && !is_wp_error($term)) {
-        return $term;
-    }
-
-    $wpdb->last_error = '';
-    $term = get_term_by('name', $category, 'word-category');
-    if ($wpdb->last_error !== '') {
-        $complete = false;
-        return null;
-    }
-    return ($term instanceof WP_Term && !is_wp_error($term)) ? $term : null;
+    return ll_tools_find_term_by_slug_or_name($category, 'word-category', $complete);
 }
 
 function ll_tools_resolve_word_category_term_id($category, ?bool &$complete = null): int {
@@ -367,7 +357,8 @@ function ll_tools_resolve_word_category_term_for_wordsets($category, array $word
 function ll_tools_get_word_category_ids_for_wordset_posts(
     int $wordset_id,
     array $post_types = ['words'],
-    array $post_statuses = ['publish']
+    array $post_statuses = ['publish'],
+    int $category_id = 0
 ): array {
     global $wpdb;
 
@@ -392,8 +383,8 @@ function ll_tools_get_word_category_ids_for_wordset_posts(
         'post_statuses' => $post_statuses,
     ]));
 
-    static $request_cache = [];
-    if (isset($request_cache[$cache_key])) {
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
+    if ($category_id <= 0 && isset($request_cache[$cache_key])) {
         return $request_cache[$cache_key];
     }
 
@@ -415,12 +406,18 @@ function ll_tools_get_word_category_ids_for_wordset_posts(
     ";
 
     $params = array_merge($post_types, $post_statuses, [$wordset_id]);
+    if ($category_id > 0) {
+        $sql .= ' AND tt_cat.term_id = %d LIMIT 1';
+        $params[] = $category_id;
+    }
     $ids = array_map('intval', (array) $wpdb->get_col($wpdb->prepare($sql, $params)));
     $ids = array_values(array_unique(array_filter($ids, static function (int $id): bool {
         return $id > 0;
     })));
 
-    $request_cache[$cache_key] = $ids;
+    if ($category_id <= 0 && $wpdb->last_error === '') {
+        $request_cache[$cache_key] = $ids;
+    }
     return $ids;
 }
 
@@ -430,7 +427,7 @@ function ll_tools_get_word_category_ids_for_wordset_posts(
  * The scope includes explicitly owned categories, categories used by scoped
  * word posts, and categories assigned to wordset-owned image posts.
  *
- * @param array<string,mixed> $args Scope options.
+ * @param array<string,mixed> $args Scope options. An optional category_id constrains source relations before remapping.
  * @return int[]
  */
 function ll_tools_get_word_category_ids_for_wordset_scope(int $wordset_id, array $args = []): array {
@@ -447,7 +444,9 @@ function ll_tools_get_word_category_ids_for_wordset_scope(int $wordset_id, array
         'include_owned' => true,
         'include_word_images' => true,
         'remap_effective' => true,
+        'category_id' => 0,
     ]);
+    $category_filter_id = max(0, (int) $args['category_id']);
     $post_types = array_values(array_unique(array_filter(array_map('strval', (array) $args['post_types']))));
     $post_statuses = array_values(array_unique(array_filter(array_map('strval', (array) $args['post_statuses']))));
     if (empty($post_types) || empty($post_statuses)) {
@@ -460,7 +459,7 @@ function ll_tools_get_word_category_ids_for_wordset_scope(int $wordset_id, array
         : 'll_wordset_owner_id';
 
     if (!empty($args['include_owned'])) {
-        $owned_ids = get_terms([
+        $owned_args = [
             'taxonomy' => 'word-category',
             'hide_empty' => false,
             'fields' => 'ids',
@@ -472,7 +471,11 @@ function ll_tools_get_word_category_ids_for_wordset_scope(int $wordset_id, array
                     'type' => 'NUMERIC',
                 ],
             ],
-        ]);
+        ];
+        if ($category_filter_id > 0) {
+            $owned_args['include'] = [$category_filter_id];
+        }
+        $owned_ids = get_terms($owned_args);
         if (!is_wp_error($owned_ids)) {
             $category_ids = array_merge($category_ids, array_map('intval', (array) $owned_ids));
         }
@@ -480,7 +483,7 @@ function ll_tools_get_word_category_ids_for_wordset_scope(int $wordset_id, array
 
     $category_ids = array_merge(
         $category_ids,
-        ll_tools_get_word_category_ids_for_wordset_posts($wordset_id, $post_types, $post_statuses)
+        ll_tools_get_word_category_ids_for_wordset_posts($wordset_id, $post_types, $post_statuses, $category_filter_id)
     );
 
     if (!empty($args['include_word_images']) && defined('LL_TOOLS_WORD_IMAGE_WORDSET_OWNER_META_KEY')) {
@@ -503,6 +506,10 @@ function ll_tools_get_word_category_ids_for_wordset_scope(int $wordset_id, array
             $post_statuses,
             ['word-category']
         );
+        if ($category_filter_id > 0) {
+            $sql .= ' AND tt_cat.term_id = %d LIMIT 1';
+            $params[] = $category_filter_id;
+        }
         $image_category_ids = $wpdb->get_col($wpdb->prepare($sql, $params));
         $category_ids = array_merge($category_ids, array_map('intval', (array) $image_category_ids));
     }
@@ -614,12 +621,9 @@ function ll_tools_get_word_category_selector_rows(int $wordset_id = 0, array $ar
 }
 
 function ll_tools_get_category_visibility($category, ?bool &$complete = null): string {
-    global $wpdb;
-
-    $complete = true;
-    $term_id = ll_tools_resolve_word_category_term_id($category);
+    $term_id = ll_tools_resolve_word_category_term_id($category, $complete);
     if ($term_id <= 0) {
-        return 'public';
+        return $complete ? 'public' : 'private';
     }
 
     $meta_term_id = $term_id;
@@ -628,20 +632,30 @@ function ll_tools_get_category_visibility($category, ?bool &$complete = null): s
         $source_term_id = (int) ll_tools_get_category_isolation_source_id($term_id, $source_complete);
         if (!$source_complete) {
             $complete = false;
-            return 'public';
+            return 'private';
         }
         if ($source_term_id > 0 && $source_term_id !== $term_id) {
             $meta_term_id = $source_term_id;
         }
     }
 
-    $wpdb->last_error = '';
     $visibility = ll_tools_normalize_category_visibility(
-        get_term_meta($meta_term_id, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, true)
+        ll_tools_get_checked_term_meta($meta_term_id, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, $complete)
     );
-    if ($wpdb->last_error !== '') {
-        $complete = false;
-        return 'public';
+    if (!$complete) {
+        return 'private';
+    }
+
+    if ($meta_term_id !== $term_id) {
+        // A wordset-owned copy may be more restrictive than its source. Keep
+        // source privacy authoritative so an override can never publish it.
+        $local_visibility = ll_tools_get_checked_term_meta($term_id, LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY, $complete);
+        if (!$complete) {
+            return 'private';
+        }
+        if ($local_visibility === 'private') {
+            $visibility = 'private';
+        }
     }
     return (string) apply_filters('ll_tools_category_visibility', $visibility, $term_id);
 }
@@ -739,6 +753,80 @@ function ll_tools_current_user_can_manage_category_privacy(): bool {
     return current_user_can('manage_options');
 }
 
+/**
+ * Plan one category's visibility write while retaining source privacy.
+ * The caller owns the target-category settings lock and transaction.
+ *
+ * @return array{key:string,value:string,delete:bool}|WP_Error
+ */
+function ll_tools_prepare_category_visibility_update(int $category_id, string $visibility) {
+    if (!ll_tools_current_user_can_manage_category_privacy()) {
+        return ll_tools_vocab_lesson_category_settings_error(
+            'permission',
+            __('You do not have permission to update this category.', 'll-tools-text-domain'),
+            403
+        );
+    }
+    if (!in_array($visibility, ['public', 'private'], true)) {
+        return ll_tools_vocab_lesson_category_settings_error('settings_request', __('Invalid request.', 'll-tools-text-domain'), 400);
+    }
+
+    $source_complete = true;
+    $source_id = (int) ll_tools_get_category_isolation_source_id($category_id, $source_complete);
+    if (!$source_complete) {
+        return ll_tools_vocab_lesson_category_settings_error(
+            'privacy_source',
+            __('Unable to save category settings right now.', 'll-tools-text-domain'),
+            503,
+            ['retryable' => true]
+        );
+    }
+    $isolated_copy = $source_id > 0 && $source_id !== $category_id;
+    $delete_override = $isolated_copy && $visibility === 'public';
+    if ($isolated_copy) {
+        wp_cache_delete($source_id, 'term_meta');
+        $source_privacy_complete = true;
+        $source_private = ll_tools_is_category_private($source_id, $source_privacy_complete);
+        if (!$source_privacy_complete) {
+            return ll_tools_vocab_lesson_category_settings_error(
+                'privacy_source',
+                __('Unable to save category settings right now.', 'll-tools-text-domain'),
+                503,
+                ['retryable' => true]
+            );
+        }
+        if ($source_private && $visibility === 'public') {
+            return ll_tools_vocab_lesson_category_settings_error(
+                'privacy_source_private',
+                __('This category inherits private visibility from its source category.', 'll-tools-text-domain'),
+                409
+            );
+        }
+        if ($source_private && $visibility === 'private') {
+            global $wpdb;
+            $wpdb->last_error = '';
+            $local_override = get_term_meta($category_id, LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY, true);
+            if ($wpdb->last_error !== '') {
+                return ll_tools_vocab_lesson_category_settings_error(
+                    'privacy_source',
+                    __('Unable to save category settings right now.', 'll-tools-text-domain'),
+                    503,
+                    ['retryable' => true]
+                );
+            }
+            // Ordinary saves must not turn inherited privacy into a permanent
+            // copy-only restriction. Retain an existing explicit restriction.
+            $delete_override = $local_override !== 'private';
+        }
+    }
+
+    return [
+        'key' => $isolated_copy ? LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY : LL_TOOLS_CATEGORY_VISIBILITY_META_KEY,
+        'value' => $visibility,
+        'delete' => $delete_override,
+    ];
+}
+
 function ll_tools_user_can_view_category($category, int $user_id = 0, ?bool &$complete = null): bool {
     $complete = true;
     $term_resolution_complete = true;
@@ -751,6 +839,9 @@ function ll_tools_user_can_view_category($category, int $user_id = 0, ?bool &$co
         return false;
     }
 
+    if (in_array($term_id, ll_tools_child_profile_hidden_category_ids($user_id ?: null), true)) {
+        return false;
+    }
     $visibility_complete = true;
     $is_private = ll_tools_is_category_private($term_id, $visibility_complete);
     if (!$visibility_complete) {
@@ -1036,8 +1127,6 @@ function ll_tools_initialize_word_category_meta_fields() {
     // Privacy + explicit user access (admin-only)
     add_action('word-category_add_form_fields', 'll_tools_add_category_privacy_fields');
     add_action('word-category_edit_form_fields', 'll_tools_edit_category_privacy_fields');
-    add_action('created_word-category', 'll_tools_save_category_privacy_fields', 10, 2);
-    add_action('edited_word-category', 'll_tools_save_category_privacy_fields', 10, 2);
 }
 
 function ll_tools_reset_word_category_shared_settings_render_state(): void {
@@ -1458,6 +1547,13 @@ function ll_tools_word_category_shared_settings_render_is_complete($term = null)
         $recording_types_complete = true;
         ll_tools_get_desired_recording_types_for_category((int) $term->term_id, $recording_types_complete);
         $complete = $complete && $recording_types_complete;
+        if (ll_tools_current_user_can_manage_category_privacy()) {
+            $privacy_complete = true;
+            ll_tools_get_category_visibility($term, $privacy_complete);
+            $access_complete = true;
+            ll_tools_get_category_access_user_ids($term, $access_complete);
+            $complete = $complete && $privacy_complete && $access_complete;
+        }
     }
 
     $wpdb->last_error = '';
@@ -1519,10 +1615,14 @@ function ll_tools_word_category_shared_settings_request_has_fields(array $reques
         '_ll_vocab_lesson_category_settings_taxonomy_submitted',
         'll_quiz_prompt_type',
         'll_quiz_option_type',
+        'll_quiz_question_limit',
+        'll_quiz_sample_enabled',
         'll_lesson_grid_text_visibility_override',
         'll_category_enabled_games_submitted',
         'll_category_lineup_config_submitted',
         'll_desired_recording_types_submitted',
+        'll_category_visibility',
+        'll_category_access_user_ids_submitted',
     ] as $field_name) {
         if (array_key_exists($field_name, $request)) {
             return true;
@@ -1617,6 +1717,41 @@ function ll_tools_apply_word_category_shared_settings_mutation(int $term_id, arr
     }
 
     $writes = [];
+    $question_limit = ll_tools_quiz_question_limit_from_request($request, 'll_');
+    if (is_wp_error($question_limit)) { return $question_limit; }
+    if ($question_limit !== null) {
+        $writes[] = ['key' => 'll_quiz_question_limit', 'value' => (string) $question_limit, 'delete' => false];
+    }
+    if (array_key_exists('ll_category_visibility', $request)) {
+        $valid = true;
+        $visibility = ll_tools_word_category_settings_request_scalar($request, 'll_category_visibility', 7, $valid);
+        if (!$valid) {
+            return ll_tools_word_category_shared_settings_error('settings_request', __('Invalid request.', 'll-tools-text-domain'), 400);
+        }
+        $privacy_write = ll_tools_prepare_category_visibility_update($term_id, $visibility);
+        if (is_wp_error($privacy_write)) {
+            return $privacy_write;
+        }
+        $writes[] = $privacy_write;
+    }
+    if (array_key_exists('ll_category_access_user_ids_submitted', $request)) {
+        if (!ll_tools_current_user_can_manage_category_privacy()) {
+            return ll_tools_word_category_shared_settings_error('permission', __('You do not have permission to update this category.', 'll-tools-text-domain'), 403);
+        }
+        $valid = true;
+        $marker = ll_tools_word_category_settings_request_scalar($request, 'll_category_access_user_ids_submitted', 1, $valid);
+        $raw_user_ids = $request['ll_category_access_user_ids'] ?? [];
+        if (!$valid || $marker !== '1' || !is_array($raw_user_ids) || count($raw_user_ids) > 1000) {
+            return ll_tools_word_category_shared_settings_error('settings_request', __('Invalid request.', 'll-tools-text-domain'), 400);
+        }
+        foreach ($raw_user_ids as $raw_user_id) {
+            if (!is_scalar($raw_user_id) || !preg_match('/^[1-9][0-9]{0,9}$/D', (string) $raw_user_id)) {
+                return ll_tools_word_category_shared_settings_error('settings_request', __('Invalid request.', 'll-tools-text-domain'), 400);
+            }
+        }
+        $user_ids = ll_tools_normalize_category_access_user_ids(wp_unslash($raw_user_ids));
+        $writes[] = ['key' => LL_TOOLS_CATEGORY_ACCESS_USER_IDS_META_KEY, 'value' => $user_ids, 'delete' => empty($user_ids)];
+    }
     $has_quiz_fields = array_key_exists('ll_quiz_prompt_type', $request)
         || array_key_exists('ll_quiz_option_type', $request)
         || array_key_exists('ll_lesson_grid_text_visibility_override', $request);
@@ -1942,7 +2077,11 @@ function ll_tools_apply_word_category_shared_settings_mutation(int $term_id, arr
         }
     }
 
-    return ['changed' => true];
+    return [
+        'changed' => true,
+        'privacy_updated' => array_key_exists('ll_category_visibility', $request)
+            || array_key_exists('ll_category_access_user_ids_submitted', $request),
+    ];
 }
 
 /**
@@ -2431,6 +2570,7 @@ function ll_tools_add_category_privacy_fields(): void {
         <p class="description"><?php esc_html_e('Private categories are visible only to administrators and the users assigned below.', 'll-tools-text-domain'); ?></p>
     </div>
     <div class="form-field term-category-access-users-wrap">
+        <input type="hidden" name="ll_category_access_user_ids_submitted" value="1" />
         <label for="ll-category-access-user-ids"><?php esc_html_e('Allowed Users', 'll-tools-text-domain'); ?></label>
         <?php ll_tools_render_category_access_user_select([], 'll-category-access-user-ids'); ?>
         <p class="description"><?php esc_html_e('Assign learners, recorders, or other specific users who should be able to view or work inside this private category.', 'll-tools-text-domain'); ?></p>
@@ -2443,19 +2583,35 @@ function ll_tools_edit_category_privacy_fields($term): void {
         return;
     }
 
-    $visibility = ll_tools_get_category_visibility($term);
-    $selected_user_ids = ll_tools_get_category_access_user_ids($term);
+    $privacy_complete = true;
+    $visibility = ll_tools_get_category_visibility($term, $privacy_complete);
+    $access_complete = true;
+    $selected_user_ids = ll_tools_get_category_access_user_ids($term, $access_complete);
+    $source_complete = true;
+    $source_id = (int) ll_tools_get_category_isolation_source_id($term, $source_complete);
+    $inherited_private = false;
+    if ($source_id > 0 && $source_id !== (int) $term->term_id) {
+        $source_privacy_complete = true;
+        $inherited_private = ll_tools_is_category_private($source_id, $source_privacy_complete);
+        $privacy_complete = $privacy_complete && $source_privacy_complete;
+    }
+    if (!$privacy_complete || !$access_complete || !$source_complete) {
+        ll_tools_mark_word_category_shared_settings_render_incomplete();
+    }
     ?>
     <tr class="form-field term-category-visibility-wrap">
         <th scope="row">
             <label for="ll-category-visibility"><?php esc_html_e('Visibility', 'll-tools-text-domain'); ?></label>
         </th>
         <td>
-            <select name="ll_category_visibility" id="ll-category-visibility">
+            <select name="ll_category_visibility" id="ll-category-visibility" <?php disabled($inherited_private || !$privacy_complete || !$source_complete); ?>>
                 <option value="public" <?php selected($visibility, 'public'); ?>><?php esc_html_e('Public', 'll-tools-text-domain'); ?></option>
                 <option value="private" <?php selected($visibility, 'private'); ?>><?php esc_html_e('Private', 'll-tools-text-domain'); ?></option>
             </select>
             <p class="description"><?php esc_html_e('Private categories are visible only to administrators and the users assigned below.', 'll-tools-text-domain'); ?></p>
+            <?php if ($inherited_private) : ?>
+                <p class="description"><?php esc_html_e('This category inherits private visibility from its source category.', 'll-tools-text-domain'); ?></p>
+            <?php endif; ?>
         </td>
     </tr>
     <tr class="form-field term-category-access-users-wrap">
@@ -2463,6 +2619,7 @@ function ll_tools_edit_category_privacy_fields($term): void {
             <label for="ll-category-access-user-ids"><?php esc_html_e('Allowed Users', 'll-tools-text-domain'); ?></label>
         </th>
         <td>
+            <input type="hidden" name="ll_category_access_user_ids_submitted" value="1" />
             <?php ll_tools_render_category_access_user_select($selected_user_ids, 'll-category-access-user-ids'); ?>
             <p class="description"><?php esc_html_e('Assign learners, recorders, or other specific users who should be able to view or work inside this private category.', 'll-tools-text-domain'); ?></p>
         </td>
@@ -2471,40 +2628,8 @@ function ll_tools_edit_category_privacy_fields($term): void {
 }
 
 function ll_tools_save_category_privacy_fields($term_id): void {
-    if (!ll_tools_current_user_can_manage_category_privacy()) {
-        return;
-    }
-
-    $term_id = (int) $term_id;
-    if ($term_id <= 0) {
-        return;
-    }
-
-    $add_nonce = isset($_POST['_wpnonce_add-tag'])
-        ? sanitize_text_field(wp_unslash((string) $_POST['_wpnonce_add-tag']))
-        : '';
-    $edit_nonce = isset($_POST['_wpnonce'])
-        ? sanitize_text_field(wp_unslash((string) $_POST['_wpnonce']))
-        : '';
-    $nonce_valid = ($add_nonce !== '' && wp_verify_nonce($add_nonce, 'add-tag'))
-        || ($edit_nonce !== '' && wp_verify_nonce($edit_nonce, 'update-tag_' . $term_id));
-    if (!$nonce_valid) {
-        return;
-    }
-
-    $visibility = isset($_POST['ll_category_visibility'])
-        ? ll_tools_normalize_category_visibility(wp_unslash((string) $_POST['ll_category_visibility']))
-        : 'public';
-    update_term_meta($term_id, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, $visibility);
-
-    $user_ids = isset($_POST['ll_category_access_user_ids'])
-        ? ll_tools_normalize_category_access_user_ids(wp_unslash($_POST['ll_category_access_user_ids']))
-        : [];
-    if (empty($user_ids)) {
-        delete_term_meta($term_id, LL_TOOLS_CATEGORY_ACCESS_USER_IDS_META_KEY);
-    } else {
-        update_term_meta($term_id, LL_TOOLS_CATEGORY_ACCESS_USER_IDS_META_KEY, $user_ids);
-    }
+    // Compatibility entry point; taxonomy hooks use the single guarded writer.
+    ll_tools_save_word_category_shared_settings((int) $term_id);
 }
 
 /**
@@ -2551,6 +2676,7 @@ add_filter('pre_word-category_name', 'll_tools_preserve_word_category_name_amper
  *   @type bool|null   $enable_translation  Default: resolved from the provided word set IDs or legacy site option
  *   @type string|null $target_language     Default: resolved from the provided word set IDs or legacy site option
  *   @type string|null $site_language       Default: get_locale() (e.g., 'en_US', 'tr_TR')
+ *   @type bool        $use_entity_translation  Read per-locale names. Disable for stored titles.
  *   @type string      $meta_key            Default: 'term_translation'
  *   @type int[]|int|string|WP_Term $wordset_ids Optional word set context used to resolve language settings
  * }
@@ -2586,6 +2712,7 @@ function ll_tools_get_category_display_name($term, array $args = [], ?bool &$com
             : strtolower((string) get_option('ll_translation_language', 'en')),
         'site_language'      => strtolower((string) get_locale()),
         'meta_key'           => 'term_translation',
+        'use_entity_translation' => true,
         'wordset_ids'        => $wordset_ids,
     ];
     $opts = array_merge($defaults, $args);
@@ -2615,13 +2742,14 @@ function ll_tools_get_category_display_name($term, array $args = [], ?bool &$com
             'target_language' => (string) ($opts['target_language'] ?? ''),
             'site_language' => (string) ($opts['site_language'] ?? ''),
             'meta_key' => (string) ($opts['meta_key'] ?? 'term_translation'),
+            'use_entity_translation' => !empty($opts['use_entity_translation']),
             'wordset_ids' => array_values(array_map('intval', (array) ($opts['wordset_ids'] ?? []))),
             'schema' => 5,
         ]));
         $cache_group = 'll_tools_quiz_category';
         $cache_ttl = 6 * HOUR_IN_SECONDS;
 
-        static $request_cache = [];
+        $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
         if (isset($request_cache[$cache_key]) && is_string($request_cache[$cache_key])) {
             return $request_cache[$cache_key];
         }
@@ -2634,7 +2762,8 @@ function ll_tools_get_category_display_name($term, array $args = [], ?bool &$com
     }
 
     $display = $term->name;
-    if (function_exists('ll_tools_get_entity_translation')) {
+    $has_translation = false;
+    if (!empty($opts['use_entity_translation']) && function_exists('ll_tools_get_entity_translation')) {
         $wpdb->last_error = '';
         $localized_display = ll_tools_get_entity_translation('term', (int) $term->term_id, 'name', [
             'site_language' => (string) ($opts['site_language'] ?? ''),
@@ -2642,6 +2771,7 @@ function ll_tools_get_category_display_name($term, array $args = [], ?bool &$com
         $complete = $complete && $wpdb->last_error === '';
         if ($localized_display !== '') {
             $display = $localized_display;
+            $has_translation = true;
         }
     }
 
@@ -2649,7 +2779,7 @@ function ll_tools_get_category_display_name($term, array $args = [], ?bool &$com
         && $opts['target_language'] !== ''
         && strpos($opts['site_language'], $opts['target_language']) === 0;
 
-    if ($display === $term->name && $use_translations) {
+    if (!$has_translation && $use_translations) {
         $wpdb->last_error = '';
         $maybe = get_term_meta($term->term_id, $opts['meta_key'], true);
         $complete = $complete && $wpdb->last_error === '';
@@ -2908,6 +3038,7 @@ function ll_tools_get_category_quiz_config($term, ?bool &$complete = null): arra
         'use_titles'         => false,
         'learning_supported' => true,
         'self_check_supported' => true,
+        'question_limit' => 0,
     ];
 
     if (!($term instanceof WP_Term)) {
@@ -2924,6 +3055,9 @@ function ll_tools_get_category_quiz_config($term, ?bool &$complete = null): arra
 
     $term_id = (int) $term->term_id;
     $use_titles_complete = true;
+    $question_limit_complete = true;
+    $question_limit = ll_tools_get_quiz_question_limit($term, $question_limit_complete);
+    $complete = $complete && $question_limit_complete;
     $use_titles_legacy = ll_tools_get_category_meta_with_source_fallback(
         $term,
         'use_word_titles_for_audio',
@@ -2969,13 +3103,14 @@ function ll_tools_get_category_quiz_config($term, ?bool &$complete = null): arra
         'use_titles_legacy' => $use_titles_legacy ? 1 : 0,
         'stored_option_type' => $stored_option_type,
         'stored_prompt_type' => $stored_prompt_type,
+        'question_limit' => $question_limit,
         'content_fallback_epoch' => $content_fallback_epoch,
         'schema' => 4,
     ]));
     $cache_group = 'll_tools_quiz_category';
     $cache_ttl = 6 * HOUR_IN_SECONDS;
 
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
     if ($complete && isset($request_cache[$cache_key]) && is_array($request_cache[$cache_key])) {
         return $request_cache[$cache_key];
     }
@@ -3029,6 +3164,7 @@ function ll_tools_get_category_quiz_config($term, ?bool &$complete = null): arra
         'use_titles'         => ($option_type === 'text_title') || $use_titles_legacy,
         'learning_supported' => $learning_supported,
         'self_check_supported' => !$is_prompt_card_question_style,
+        'question_limit' => $question_limit,
     ];
 
     if ($complete) {
@@ -3138,10 +3274,6 @@ function ll_tools_get_category_game_definitions(): array {
             'slug' => 'unscramble',
             'label' => __('Unscramble', 'll-tools-text-domain'),
         ],
-        'speaking-practice' => [
-            'slug' => 'speaking-practice',
-            'label' => __('Speaking Practice', 'll-tools-text-domain'),
-        ],
         'speaking-stack' => [
             'slug' => 'speaking-stack',
             'label' => __('Word Stack', 'll-tools-text-domain'),
@@ -3166,7 +3298,7 @@ function ll_tools_get_category_default_enabled_game_slugs(): array {
     ));
 }
 
-function ll_tools_normalize_category_enabled_games($value): array {
+function ll_tools_normalize_category_enabled_games($value, bool $include_speaking_preview = false): array {
     if (is_string($value)) {
         $trimmed = trim($value);
         if ($trimmed === '') {
@@ -3190,6 +3322,10 @@ function ll_tools_normalize_category_enabled_games($value): array {
     }
 
     $allowed = array_fill_keys(ll_tools_get_category_game_slugs(), true);
+    if ($include_speaking_preview) {
+        // The hosted diagnostic preview can still use categories configured for the retired game.
+        $allowed['speaking-practice'] = true;
+    }
     $enabled = [];
     foreach ($value as $raw_slug) {
         $slug = sanitize_key((string) $raw_slug);
@@ -3202,7 +3338,7 @@ function ll_tools_normalize_category_enabled_games($value): array {
     return array_values($enabled);
 }
 
-function ll_tools_get_category_enabled_games($term, ?bool &$complete = null): array {
+function ll_tools_get_category_enabled_games($term, ?bool &$complete = null, bool $include_speaking_preview = false): array {
     $complete = true;
     if (!($term instanceof WP_Term)) {
         $term_complete = true;
@@ -3228,7 +3364,7 @@ function ll_tools_get_category_enabled_games($term, ?bool &$complete = null): ar
         return [];
     }
 
-    return ll_tools_normalize_category_enabled_games($enabled_games);
+    return ll_tools_normalize_category_enabled_games($enabled_games, $include_speaking_preview);
 }
 
 function ll_tools_is_category_enabled_for_game($term, string $game_slug, ?bool &$complete = null): bool {
@@ -3254,13 +3390,14 @@ function ll_tools_is_category_enabled_for_game($term, string $game_slug, ?bool &
     }
 
     $enabled_games_complete = true;
-    $enabled_games = ll_tools_get_category_enabled_games($term, $enabled_games_complete);
+    $enabled_games = ll_tools_get_category_enabled_games($term, $enabled_games_complete, $game_slug === 'speaking-practice');
     if (!$enabled_games_complete) {
         $complete = false;
         return false;
     }
 
-    return in_array($game_slug, $enabled_games, true);
+    return in_array($game_slug, $enabled_games, true)
+        || ($game_slug === 'speaking-practice' && in_array('speaking-stack', $enabled_games, true));
 }
 
 function ll_tools_seed_existing_categories_enabled_games(): void {
@@ -3533,6 +3670,7 @@ function ll_tools_get_category_lineup_manager_i18n(): array {
         'moveUp' => __('Move earlier', 'll-tools-text-domain'),
         'moveDown' => __('Move later', 'll-tools-text-domain'),
         'loadError' => __('Unable to load Line-Up words right now.', 'll-tools-text-domain'),
+        'retry' => __('Retry', 'll-tools-text-domain'),
         'updateError' => __('Unable to update the Line-Up sequence right now.', 'll-tools-text-domain'),
         'updating' => __('Updating sequence...', 'll-tools-text-domain'),
         'updated' => __('Sequence updated.', 'll-tools-text-domain'),
@@ -3559,6 +3697,7 @@ function ll_tools_enqueue_category_lineup_manager_assets(array $context = []): v
         'updateAction' => 'll_tools_update_category_lineup_sequence',
         'nonce' => isset($context['nonce']) ? (string) $context['nonce'] : '',
         'pageSize' => ll_tools_category_lineup_page_size(),
+        'requestTimeoutMs' => max(3000, min(30000, (int) apply_filters('ll_tools_category_lineup_request_timeout_ms', 15000))),
         'i18n' => ll_tools_get_category_lineup_manager_i18n(),
     ]);
 }
@@ -3872,10 +4011,18 @@ function ll_tools_apply_category_lineup_sequence_mutation($term, array $request)
     if (!$word_id_valid || $word_id <= 0) {
         return new WP_Error('lineup_word', __('Select a valid word.', 'll-tools-text-domain'));
     }
+    $expected_position = null;
+    if (array_key_exists('expected_position', $request)) {
+        $position_valid = true;
+        $expected_position = ll_tools_category_lineup_request_integer($request['expected_position'], true, $position_valid);
+        if (!$position_valid) {
+            return new WP_Error('lineup_position', __('Invalid Line-Up update.', 'll-tools-text-domain'));
+        }
+    }
 
     return ll_tools_run_vocab_lesson_category_settings_external_mutation(
         (int) $term->term_id,
-        static function () use ($term, $mutation, $word_id) {
+        static function () use ($term, $mutation, $word_id, $expected_position) {
             global $wpdb;
 
             $config_complete = true;
@@ -3890,6 +4037,14 @@ function ll_tools_apply_category_lineup_sequence_mutation($term, array $request)
             }
             $sequence_ids = array_values(array_map('intval', (array) ($config['word_ids'] ?? [])));
             $index = array_search($word_id, $sequence_ids, true);
+            $position = $index === false ? 0 : $index + 1;
+            if ($expected_position !== null && $position !== $expected_position) {
+                return ll_tools_word_category_shared_settings_error(
+                    'lineup_position',
+                    __('Unable to update the Line-Up sequence right now.', 'll-tools-text-domain'),
+                    409
+                );
+            }
 
             if ($mutation === 'reset') {
                 if ($index !== false) {
@@ -4361,6 +4516,7 @@ function ll_add_quiz_prompt_option_fields($term) {
         </select>
         <p class="description"><?php esc_html_e('Use text options for text-only quizzes (no audio/images), or choose audio options to play recordings.', 'll-tools-text-domain'); ?></p>
     </div>
+    <div class="form-field"><?php ll_tools_render_quiz_question_limit_fields(0); ?></div>
     <div class="form-field term-lesson-grid-text-visibility-wrap">
         <label for="ll_lesson_grid_text_visibility_override"><?php esc_html_e('Lesson/Grid Text Visibility', 'll-tools-text-domain'); ?></label>
         <select name="ll_lesson_grid_text_visibility_override" id="ll_lesson_grid_text_visibility_override">
@@ -4476,6 +4632,7 @@ function ll_edit_quiz_prompt_option_fields($term) {
             <p class="description"><?php esc_html_e('Use text options for text-only quizzes (no audio/images), or choose audio options to play recordings.', 'll-tools-text-domain'); ?></p>
         </td>
     </tr>
+    <tr class="form-field"><th scope="row"><?php esc_html_e('Practice length', 'll-tools-text-domain'); ?></th><td><?php ll_tools_render_quiz_question_limit_fields((int) ($config['question_limit'] ?? 0)); ?></td></tr>
     <tr class="form-field term-lesson-grid-text-visibility-wrap">
         <th scope="row" valign="top">
             <label for="ll_lesson_grid_text_visibility_override"><?php esc_html_e('Lesson/Grid Text Visibility', 'll-tools-text-domain'); ?></label>
@@ -4730,6 +4887,10 @@ function ll_tools_save_category_lineup_field($term_id): void {
  * Save prompt + answer option preferences.
  */
 function ll_save_quiz_prompt_option_fields($term_id, $taxonomy) {
+    $question_limit = ll_tools_quiz_question_limit_from_request($_POST, 'll_');
+    if ($question_limit !== null && !is_wp_error($question_limit)) {
+        ll_tools_write_vocab_lesson_category_settings_taxonomy_meta($term_id, 'll_quiz_question_limit', (string) $question_limit);
+    }
     $use_titles = get_term_meta($term_id, 'use_word_titles_for_audio', true) === '1';
     $prompt_for_option = ll_tools_normalize_quiz_prompt_type(
         get_term_meta($term_id, 'll_quiz_prompt_type', true),
@@ -5040,7 +5201,7 @@ function ll_tools_get_desired_recording_types_for_word($word_id, ?bool &$complet
 }
 
 function &ll_tools_preferred_speaker_cache_store(): array {
-    static $cache = [];
+    $cache =& ll_tools_site_request_cache(__FUNCTION__);
     return $cache;
 }
 
@@ -5349,6 +5510,7 @@ function ll_tools_epoch_request_cache_reset(?string $cache_key = null): void {
         unset($GLOBALS['ll_tools_epoch_request_cache'][$cache_key]);
     }
 }
+add_action('switch_blog', 'll_tools_epoch_request_cache_reset', 1, 0);
 
 function ll_tools_epoch_request_cache_set(string $cache_key, int $epoch): int {
     if (!isset($GLOBALS['ll_tools_epoch_request_cache']) || !is_array($GLOBALS['ll_tools_epoch_request_cache'])) {
@@ -5362,6 +5524,8 @@ function ll_tools_epoch_request_cache_set(string $cache_key, int $epoch): int {
 function ll_tools_epoch_request_cache_reset_for_option(string $option_name): void {
     if (in_array($option_name, [
         'll_tools_wc_cache_epoch',
+        'll_tools_category_dependency_epoch',
+        'll_tools_recorder_category_eligibility_epoch',
         'll_tools_wordset_cache_epoch',
         'll_tools_structural_failsafe_epoch',
         'll_tools_quiz_content_cache_epoch',
@@ -5386,6 +5550,7 @@ function ll_tools_epoch_request_cache_reset_for_term_meta($meta_id, int $term_id
     if (in_array($meta_key, [
         '_ll_wc_cache_version',
         '_ll_quiz_content_epoch',
+        '_ll_quiz_unmapped_content_epoch',
         'll_category_aspect_cache_version',
     ], true)) {
         ll_tools_epoch_request_cache_reset(ll_tools_epoch_request_cache_key('term', $term_id, $meta_key));
@@ -5739,8 +5904,26 @@ function ll_tools_get_quiz_content_fallback_epoch(): string {
 }
 
 /**
- * Return the quiz/content epoch for one valid wordset.
+ * Category-versioned consumers can reuse their exact results after another category changes.
+ * Legacy source IDs may resolve to a different category and need the broader generation.
  */
+function ll_tools_get_category_versioned_content_epoch(array $wordset_ids, array $category_ids = []): string {
+    if (count($wordset_ids) !== 1 || (int) reset($wordset_ids) <= 0) {
+        return ll_tools_get_quiz_content_cache_epoch($wordset_ids);
+    }
+    $wordset_id = (int) reset($wordset_ids);
+    if ($category_ids && ll_tools_is_wordset_isolation_enabled()) {
+        update_meta_cache('term', $category_ids);
+        foreach ($category_ids as $id) {
+            if (ll_tools_get_category_wordset_owner_id($id, $complete) !== $wordset_id || !$complete) {
+                return ll_tools_get_quiz_content_cache_epoch($wordset_ids) . ':s' . ll_tools_get_category_cache_epoch();
+            }
+        }
+    }
+    return ll_tools_get_quiz_content_fallback_epoch() . ':w' . $wordset_id . ':'
+        . ll_tools_read_term_meta_epoch($wordset_id, '_ll_quiz_unmapped_content_epoch');
+}
+
 function ll_tools_get_wordset_quiz_content_epoch(int $wordset_id): int {
     $wordset_id = max(0, $wordset_id);
     $wordset = $wordset_id > 0 ? get_term($wordset_id, 'wordset') : null;
@@ -5788,7 +5971,7 @@ function ll_tools_get_quiz_content_cache_epoch($wordset_ids = []): string {
  * @param array|int $wordset_ids
  * @return array{global_epoch:int,unknown_epoch:int,wordset_epochs:array<int,int>,scope_complete:bool}
  */
-function ll_tools_bump_quiz_content_cache_epoch($wordset_ids = [], bool $scope_complete = true): array {
+function ll_tools_bump_quiz_content_cache_epoch($wordset_ids = [], bool $scope_complete = true, bool $category_versions_advanced = false): array {
     $requested_wordset_ids = ll_tools_normalize_quiz_content_wordset_ids($wordset_ids);
     $valid_wordset_ids = [];
     foreach ($requested_wordset_ids as $wordset_id) {
@@ -5813,6 +5996,14 @@ function ll_tools_bump_quiz_content_cache_epoch($wordset_ids = [], bool $scope_c
     $wordset_epochs = [];
     $wordset_epochs_advanced = true;
     foreach ($valid_wordset_ids as $wordset_id) {
+        // An import or repair can know the wordset without knowing which category changed.
+        if (!$category_versions_advanced) {
+            $previous = ll_tools_read_term_meta_epoch($wordset_id, '_ll_quiz_unmapped_content_epoch', true);
+            if (ll_tools_atomic_increment_term_meta_epoch($wordset_id, '_ll_quiz_unmapped_content_epoch') <= $previous) {
+                $wordset_epochs_advanced = false;
+                $scope_complete = false;
+            }
+        }
         $before = ll_tools_get_wordset_quiz_content_epoch($wordset_id);
         $epoch = ll_tools_atomic_increment_term_meta_epoch($wordset_id, '_ll_quiz_content_epoch');
         $wordset_epochs[$wordset_id] = $epoch;
@@ -5847,8 +6038,8 @@ function ll_tools_bump_quiz_content_cache_epoch($wordset_ids = [], bool $scope_c
                 : []
         );
     }
-    if (function_exists('ll_tools_purge_wordset_buttons_shortcode_cache_once')) {
-        ll_tools_purge_wordset_buttons_shortcode_cache_once();
+    if (function_exists('ll_tools_purge_wordset_buttons_shortcode_content_cache_once')) {
+        ll_tools_purge_wordset_buttons_shortcode_content_cache_once();
     }
 
     $result = [
@@ -5904,7 +6095,18 @@ function ll_tools_get_quiz_content_wordset_scope_for_categories($term_ids): arra
     return ['wordset_ids' => $wordset_ids, 'complete' => $complete];
 }
 
-function ll_tools_bump_category_cache_epoch($wordset_ids = []) {
+/** For caches that already validate their exact category IDs and versions. */
+function ll_tools_get_category_dependency_epoch(): int {
+    return ll_tools_compose_structural_cache_epoch(ll_tools_read_option_epoch('ll_tools_category_dependency_epoch'));
+}
+
+function ll_tools_bump_category_cache_epoch($wordset_ids = [], bool $category_versions_advanced = false) {
+    if (!$category_versions_advanced) {
+        $before = ll_tools_read_option_epoch('ll_tools_category_dependency_epoch', true);
+        if (ll_tools_atomic_increment_option_epoch('ll_tools_category_dependency_epoch') <= $before) {
+            ll_tools_bump_structural_failsafe_epoch();
+        }
+    }
     $before = ll_tools_read_option_epoch('ll_tools_wc_cache_epoch', true);
     $after = ll_tools_atomic_increment_option_epoch('ll_tools_wc_cache_epoch');
     if ($after <= $before) {
@@ -5999,7 +6201,7 @@ function ll_tools_bump_category_cache_version($term_ids, $wordset_ids = null, ?b
         ];
     }
 
-    ll_tools_bump_quiz_content_cache_epoch($scope['wordset_ids'], !empty($scope['complete']));
+    ll_tools_bump_quiz_content_cache_epoch($scope['wordset_ids'], !empty($scope['complete']), $all_categories_resolved);
 }
 
 /**
@@ -6032,7 +6234,7 @@ function ll_tools_bump_single_category_cache_version($term_id) {
     }
     // Structural term edits are rare and owner metadata alone cannot prove
     // every legacy/direct wordset that renders this category.
-    ll_tools_bump_category_cache_epoch();
+    ll_tools_bump_category_cache_epoch([], in_array($term_id, $bumped_ids, true));
 }
 
 function ll_tools_bump_deleted_category_cache_epoch($term_id): void {
@@ -6102,14 +6304,14 @@ function ll_tools_default_option_type_for_category(
             (int) $min_word_count
         );
         $text_title_complete = true;
-        $text_title_count = ll_get_words_by_category_count(
+        $text_title_count = $use_titles ? ll_get_words_by_category_count(
             $term,
             'text',
             $wordset_ids,
             $cfg_text_title,
             $text_title_complete,
             (int) $min_word_count
-        );
+        ) : 0;
         $text_translation_complete = true;
         $text_translation_count = ll_get_words_by_category_count(
             $term,
@@ -6165,7 +6367,7 @@ function ll_tools_user_can_view_admin_notices(): bool {
  * @return int
  */
 function ll_tools_get_category_published_word_count($term, $wordset_ids = []): int {
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
 
     if (!($term instanceof WP_Term)) {
         $term = get_term($term, 'word-category');
@@ -6262,7 +6464,7 @@ function ll_tools_get_category_published_word_count($term, $wordset_ids = []): i
  * @return WP_Term[]
  */
 function ll_tools_get_category_published_wordset_terms($term): array {
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
 
     if (!($term instanceof WP_Term)) {
         $term = get_term($term, 'word-category');
@@ -6358,7 +6560,7 @@ function ll_tools_get_category_published_wordset_terms($term): array {
  * @return WP_Term|null
  */
 function ll_tools_get_category_quiz_presentation_single_mismatch_wordset_term($term): ?WP_Term {
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
 
     if (!($term instanceof WP_Term)) {
         $term = get_term($term, 'word-category');
@@ -6420,7 +6622,7 @@ function ll_tools_get_category_quiz_presentation_single_mismatch_wordset_term($t
  * @return array<string,int>
  */
 function ll_tools_get_audio_prompt_category_option_counts($term, $wordset_ids = []): array {
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
 
     if (!($term instanceof WP_Term)) {
         $term = get_term($term, 'word-category');
@@ -6485,7 +6687,7 @@ function ll_tools_get_audio_prompt_category_option_counts($term, $wordset_ids = 
  * @return array|null
  */
 function ll_tools_get_category_quiz_presentation_mismatch_data($term, array $args = []): ?array {
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
 
     if (!($term instanceof WP_Term)) {
         $term = get_term($term, 'word-category');
@@ -6827,7 +7029,7 @@ function ll_tools_resolve_audio_file_url($audio_path): string {
         $audio_path = (is_ssl() ? 'https:' : 'http:') . $audio_path;
     }
 
-    static $resolved_cache = [];
+    $resolved_cache =& ll_tools_site_request_cache(__FUNCTION__);
     if (isset($resolved_cache[$audio_path])) {
         return $resolved_cache[$audio_path];
     }
@@ -6906,7 +7108,7 @@ function ll_tools_resolve_image_file_url($image_url): string {
         $image_url = (is_ssl() ? 'https:' : 'http:') . $image_url;
     }
 
-    static $resolved_cache = [];
+    $resolved_cache =& ll_tools_site_request_cache(__FUNCTION__);
     if (isset($resolved_cache[$image_url])) {
         return $resolved_cache[$image_url];
     }
@@ -7234,7 +7436,7 @@ function ll_tools_get_word_effective_image_presence_map(array $word_ids, ?bool &
     return $map;
 }
 
-function ll_tools_get_object_term_ids_map(array $object_ids, string $taxonomy, ?bool &$complete = null): array {
+function ll_tools_get_object_term_ids_map(array $object_ids, string $taxonomy, ?bool &$complete = null, bool $raw = false): array {
     $complete = true;
     $object_ids = array_values(array_filter(array_map('intval', $object_ids), static function (int $id): bool {
         return $id > 0;
@@ -7252,6 +7454,7 @@ function ll_tools_get_object_term_ids_map(array $object_ids, string $taxonomy, ?
         $terms = wp_get_object_terms($chunk, $taxonomy, [
             'fields' => 'all_with_object_id',
             'orderby' => 'none',
+            'suppress_filter' => $raw,
         ]);
         if (is_wp_error($terms) || $wpdb->last_error !== '') {
             $complete = false;
@@ -7560,7 +7763,7 @@ function ll_tools_get_renderable_category_item_ids($categoryName, $displayMode =
         'use_titles'           => $use_titles,
         'term_slug'            => (string) ($category_context['slug'] ?? ''),
         'text_label_schema'    => 8,
-        'prompt_card_schema'   => 4,
+        'prompt_card_schema'   => 5,
         'wordset_sign_language_mode' => !empty($config['sign_language_mode']),
         'image_animation_meta' => true,
         'masked_image_url'     => function_exists('ll_tools_should_use_masked_image_proxy')
@@ -7577,7 +7780,7 @@ function ll_tools_get_renderable_category_item_ids($categoryName, $displayMode =
     $ids_cache_group = 'll_tools_words_ids';
     $cache_ttl = 6 * HOUR_IN_SECONDS;
 
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
     if (array_key_exists($ids_cache_key, $request_cache)) {
         return $request_cache[$ids_cache_key];
     }
@@ -8139,7 +8342,15 @@ function ll_tools_count_category_rows_to_threshold_bounded(
         $candidate_ids = array_values(array_unique(array_filter(array_map('intval', $candidate_ids), static function (int $word_id): bool {
             return $word_id > 0;
         })));
-        foreach (array_chunk($candidate_ids, 50) as $candidate_chunk) {
+        // Most image categories qualify in the first few words. Only resolve the
+        // remaining media if that first group does not establish eligibility.
+        $first_size = min(50, max(1, $stop_at - $count));
+        $first_candidates = array_splice($candidate_ids, 0, $first_size);
+        $candidate_chunks = array_chunk($candidate_ids, 50);
+        if ($first_candidates) {
+            array_unshift($candidate_chunks, $first_candidates);
+        }
+        foreach ($candidate_chunks as $candidate_chunk) {
             $candidate_config = $config;
             $candidate_config['__skip_quiz_config_merge'] = true;
             $candidate_config['__candidate_word_ids'] = $candidate_chunk;
@@ -8644,7 +8855,7 @@ function ll_get_words_by_category_count(
         'use_titles'           => $use_titles,
         'term_slug'            => (string) ($category_context['slug'] ?? ''),
         'text_label_schema'    => 8,
-        'prompt_card_schema'   => 4,
+        'prompt_card_schema'   => 5,
         'wordset_sign_language_mode' => !empty($config['sign_language_mode']),
         'image_animation_meta' => true,
         'masked_image_url'     => function_exists('ll_tools_should_use_masked_image_proxy')
@@ -8661,7 +8872,7 @@ function ll_get_words_by_category_count(
     $cache_ttl = 6 * HOUR_IN_SECONDS;
     $count_cache_group = 'll_tools_words_count';
 
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
     if (array_key_exists($count_cache_key, $request_cache)) {
         return (int) $request_cache[$count_cache_key];
     }
@@ -8762,6 +8973,18 @@ function ll_get_words_by_category_count(
 
     $stop_at = max(0, $stop_at);
     if ($stop_at > 0) {
+        // Eligibility is a lower bound. Keep it separate from exact counts, and
+        // let cursor-based maintenance own its budget and checkpoints.
+        $minimum_key = 'll_wc_min_' . md5($count_cache_key);
+        if ($resume_context === null) {
+            $known_minimum = wp_cache_get($minimum_key, $count_cache_group);
+            if ($known_minimum === false) {
+                $known_minimum = get_transient($minimum_key);
+            }
+            if ((int) $known_minimum >= $stop_at) {
+                return $stop_at;
+            }
+        }
         $bounded_complete = true;
         $bounded = ll_tools_count_category_rows_to_threshold_bounded(
             $categoryName,
@@ -8784,8 +9007,12 @@ function ll_get_words_by_category_count(
 
         $bounded_count = max(0, (int) ($bounded['count'] ?? 0));
         if (!empty($bounded['reached'])) {
-            // Threshold hits are intentionally capped and are not persisted as
-            // exact totals. The caller only compares them with the threshold.
+            if ($resume_context === null) {
+                wp_cache_set($minimum_key, $stop_at, $count_cache_group, WEEK_IN_SECONDS);
+                if (apply_filters('ll_tools_words_count_persist_transient', true, 'quiz', $minimum_key, $term_id, $wordset_terms)) {
+                    set_transient($minimum_key, $stop_at, WEEK_IN_SECONDS);
+                }
+            }
             return $stop_at;
         }
 
@@ -9187,7 +9414,7 @@ function ll_tools_count_gender_eligible_words_for_category(
     $count_cache_group = 'll_tools_words_count';
     $cache_ttl = 6 * HOUR_IN_SECONDS;
 
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
     if (array_key_exists($count_cache_key, $request_cache)) {
         return (int) $request_cache[$count_cache_key];
     }
@@ -9392,6 +9619,19 @@ function ll_tools_count_gender_eligible_words_for_category(
     return $count;
 }
 
+/** Query the exact published vocabulary relationships after the caller establishes class/term visibility. */
+function ll_tools_exact_vocabulary_tax_query(WP_Term $category, int $wordset_id): ?array {
+    $wordset = get_term($wordset_id, 'wordset');
+    if ($category->taxonomy !== 'word-category' || !($wordset instanceof WP_Term)) { return null; }
+    // term_id expansion runs the dashboard's managed-wordset picker filter, even in admin-post.
+    // These existing taxonomy IDs identify the same two relationships without enumerating terms.
+    return [
+        'relation' => 'AND',
+        ['taxonomy' => 'word-category', 'field' => 'term_taxonomy_id', 'terms' => [(int) $category->term_taxonomy_id], 'include_children' => false],
+        ['taxonomy' => 'wordset', 'field' => 'term_taxonomy_id', 'terms' => [(int) $wordset->term_taxonomy_id], 'include_children' => false],
+    ];
+}
+
 function ll_get_words_by_category($categoryName, $displayMode = 'image', $wordset_id = null, $quiz_config = [], ?bool &$complete = null) {
     global $wpdb;
 
@@ -9487,7 +9727,7 @@ function ll_get_words_by_category($categoryName, $displayMode = 'image', $wordse
         'term_slug'            => (string) ($category_context['slug'] ?? ''),
         // Bump when text label source-selection logic changes so stale cached rows are bypassed.
         'text_label_schema'    => 8,
-        'prompt_card_schema'   => 4,
+        'prompt_card_schema'   => 5,
         'wordset_sign_language_mode' => !empty($config['sign_language_mode']),
         'image_animation_meta' => true,
         'masked_image_url'     => function_exists('ll_tools_should_use_masked_image_proxy')
@@ -9498,10 +9738,13 @@ function ll_get_words_by_category($categoryName, $displayMode = 'image', $wordse
         'include_plurality'    => true,
         'source_complete_schema' => 2,
     ];
+    if (!$eligibility_projection && $require_option_image) {
+        $cache_flags['picture_answer_rule_schema'] = 1;
+    }
     $cache_key = ll_tools_get_words_cache_key($term_id, $wordset_terms, $prompt_type, $option_type, $cache_flags);
     $cache_ttl = 6 * HOUR_IN_SECONDS;
 
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
     if (!$disable_words_cache && isset($request_cache[$cache_key])) {
         return $request_cache[$cache_key];
     }
@@ -9558,6 +9801,13 @@ function ll_get_words_by_category($categoryName, $displayMode = 'image', $wordse
     if (!empty($candidate_word_ids)) {
         $args['post__in'] = $candidate_word_ids;
         $args['orderby'] = 'post__in';
+    }
+
+    if (!empty($config['__class_assignment_vocabulary'])) {
+        $exact = $term instanceof WP_Term && count($wordset_terms) === 1 && $candidate_word_ids
+            ? ll_tools_exact_vocabulary_tax_query($term, (int) reset($wordset_terms)) : null;
+        if ($exact === null) { $complete = false; return []; }
+        $args['tax_query'] = $exact;
     }
 
     $wpdb->last_error = '';
@@ -9634,11 +9884,7 @@ function ll_get_words_by_category($categoryName, $displayMode = 'image', $wordse
             ));
             $sources_complete = $sources_complete && $wpdb->last_error === '';
             $wpdb->last_error = '';
-            $card['track_answer_word_progress'] = get_post_meta(
-                $prompt_card_id,
-                defined('LL_TOOLS_PROMPT_CARD_TRACK_ANSWER_WORD_PROGRESS_META_KEY') ? LL_TOOLS_PROMPT_CARD_TRACK_ANSWER_WORD_PROGRESS_META_KEY : '_ll_prompt_card_track_answer_word_progress',
-                true
-            ) === '1';
+            $card['track_answer_word_progress'] = ll_tools_prompt_card_tracks_answer_word_progress($prompt_card_id);
             $sources_complete = $sources_complete && $wpdb->last_error === '';
 
             $prompt_cards[] = $card;
@@ -9828,6 +10074,34 @@ function ll_get_words_by_category($categoryName, $displayMode = 'image', $wordse
         count($all_word_ids)
     )));
     $images_required = $require_prompt_image || $require_option_image;
+    $include_option_image_keys = !$eligibility_projection && $require_option_image;
+    $image_keys_by_word = [];
+    $blocked_word_image_keys = static function (int $blocked_id) use (&$image_keys_by_word, &$legacy_image_lookups_remaining, &$sources_complete): array {
+        if (!isset($image_keys_by_word[$blocked_id])) {
+            $attachment_id = 0;
+            if (get_post_status($blocked_id) === 'publish') {
+                $attachment_id = ll_tools_get_effective_word_image_attachment_id_for_word($blocked_id);
+                if (!$attachment_id && $legacy_image_lookups_remaining > 0) {
+                    $legacy_image_lookups_remaining--;
+                    $attachment_id = ll_tools_get_effective_word_image_attachment_id_for_word($blocked_id, true);
+                } elseif (!$attachment_id) {
+                    $sources_complete = false;
+                }
+            }
+            $image_keys_by_word[$blocked_id] = ll_tools_get_attachment_image_identity_keys($attachment_id);
+        }
+        return $image_keys_by_word[$blocked_id];
+    };
+    $blocked_option_image_keys = static function (array $blocked_ids) use ($blocked_word_image_keys, &$sources_complete, $wpdb): array {
+        $keys = [];
+        foreach ($blocked_ids as $blocked_id) {
+            foreach ($blocked_word_image_keys($blocked_id) as $image_key) {
+                $keys[$image_key] = true;
+            }
+            $sources_complete = $sources_complete && $wpdb->last_error === '';
+        }
+        return array_keys($keys);
+    };
 
     $build_word_row = function (int $word_id) use (
         $display_text_by_word,
@@ -9848,7 +10122,11 @@ function ll_get_words_by_category($categoryName, $displayMode = 'image', $wordse
         $prompt_card_support_role_map,
         $prompt_text_type,
         $images_required,
+        $include_option_image_keys,
+        $blocked_option_image_keys,
+        $merge_positive_ids,
         $eligibility_projection,
+        &$image_keys_by_word,
         &$legacy_image_lookups_remaining,
         &$sources_complete,
         $wpdb
@@ -9942,6 +10220,15 @@ function ll_get_words_by_category($categoryName, $displayMode = 'image', $wordse
                 $recording_types = ['unknown'];
             }
 
+            // A recording's exclusions apply only when this exact audio is the prompt.
+            $option_blocked_ids = array_values(array_diff(
+                $merge_positive_ids(get_post_meta($audio_post->ID, '_ll_quiz_blocked_option_word_ids', true)),
+                [$word_id]
+            ));
+            $option_blocked_image_keys = $include_option_image_keys
+                ? $blocked_option_image_keys($option_blocked_ids)
+                : [];
+
             foreach ($recording_types as $recording_type) {
                 $recording_type = sanitize_key((string) $recording_type);
                 if ($recording_type === '') {
@@ -9960,6 +10247,12 @@ function ll_get_words_by_category($categoryName, $displayMode = 'image', $wordse
                     'recording_text' => $entry_text,
                     'recording_translation' => $recording_translation,
                 ];
+                if ($option_blocked_ids) {
+                    $audio_entry['option_blocked_ids'] = $option_blocked_ids;
+                }
+                if ($option_blocked_image_keys) {
+                    $audio_entry['option_blocked_image_keys'] = $option_blocked_image_keys;
+                }
                 foreach ($audio_attribution as $field_key => $field_value) {
                     $field_value = trim((string) $field_value);
                     if ($field_value !== '') {
@@ -10202,6 +10495,25 @@ function ll_get_words_by_category($categoryName, $displayMode = 'image', $wordse
         }
 
         $sources_complete = $sources_complete && $wpdb->last_error === '';
+        if ($include_option_image_keys) {
+            // Use the effective answer image even in a partial candidate page.
+            // Only saved manual rules contribute image keys.
+            $wpdb->last_error = '';
+            $word_data['option_image_keys'] = ll_tools_get_attachment_image_identity_keys($image_id);
+            if ($word_data['option_image_keys']) {
+                $image_keys_by_word[$word_id] = $word_data['option_image_keys'];
+            }
+            $word_data['option_blocked_image_keys'] = [];
+            $blocks_by_type = ['' => $blocked_map[$word_id] ?? []] + ($blocked_map_by_recording_type[$word_id] ?? []);
+            foreach ($blocks_by_type as $recording_type => $blocked_ids) {
+                $type_keys = $blocked_option_image_keys($blocked_ids);
+                if ($type_keys) {
+                    $word_data['option_blocked_image_keys'][$recording_type] = $type_keys;
+                }
+            }
+            $sources_complete = $sources_complete && $wpdb->last_error === '';
+        }
+
         return $word_data;
     };
 
@@ -10911,7 +11223,7 @@ function ll_render_category_selection_field( $post_type ) {
  * @return string
  */
 function ll_tools_get_category_admin_selection_label( $term ) {
-    static $cache = [];
+    $cache =& ll_tools_site_request_cache(__FUNCTION__);
 
     if ( ! ( $term instanceof WP_Term ) ) {
         $term = get_term( $term, 'word-category' );
@@ -11108,7 +11420,7 @@ function ll_can_category_generate_quiz(
         ? (string) ll_tools_get_quiz_content_cache_epoch($wordset_key_parts)
         : 'qce-unavailable';
 
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
     $request_cache_key = md5(wp_json_encode([
         'term_id' => $term_id,
         'term_slug' => isset($term->slug) ? (string) $term->slug : '',
@@ -11253,6 +11565,80 @@ function ll_can_category_generate_quiz(
     return false;
 }
 
+/** Shared raw eligibility prefilter; a supplied category page bounds worker work. */
+function ll_tools_get_quizzable_category_candidate_ids(array $wordset_ids, int $min_word_count, ?array $category_ids = null, ?bool &$complete = null): array {
+    global $wpdb;
+    $complete = true;
+    // A single aggregate query discards the many empty/small categories before
+    // exact mode-specific checks. Prompt-card categories stay eligible for the
+    // bounded pass even below the raw word minimum because their support rows
+    // can legitimately contribute quiz items.
+    $prompt_card_post_type = defined('LL_TOOLS_PROMPT_CARD_POST_TYPE')
+        ? LL_TOOLS_PROMPT_CARD_POST_TYPE
+        : 'll_prompt_card';
+    $category_where = '';
+    if ($category_ids !== null) {
+        $category_ids = array_values(array_unique(array_filter(array_map('intval', $category_ids))));
+        if (empty($category_ids)) { return []; }
+        $category_where = ' AND wc_tt.term_id IN (' . implode(',', $category_ids) . ')';
+    }
+    $wordset_join = '';
+    $wordset_where = '';
+    if (!empty($wordset_ids)) {
+        $wordset_placeholders = implode(',', array_fill(0, count($wordset_ids), '%d'));
+        $wordset_join = "
+            INNER JOIN {$wpdb->term_relationships} ws_tr ON ws_tr.object_id = p.ID
+            INNER JOIN {$wpdb->term_taxonomy} ws_tt
+                ON ws_tt.term_taxonomy_id = ws_tr.term_taxonomy_id
+               AND ws_tt.taxonomy = %s";
+        $wordset_where = " AND ws_tt.term_id IN ({$wordset_placeholders})";
+    }
+    $candidate_sql = "
+        SELECT wc_tt.term_id
+        FROM {$wpdb->posts} p
+        INNER JOIN {$wpdb->term_relationships} wc_tr ON wc_tr.object_id = p.ID
+        INNER JOIN {$wpdb->term_taxonomy} wc_tt
+            ON wc_tt.term_taxonomy_id = wc_tr.term_taxonomy_id
+           AND wc_tt.taxonomy = %s
+        {$wordset_join}
+        WHERE p.post_status = 'publish'
+          AND p.post_type IN (%s, %s)
+          {$wordset_where}
+          {$category_where}
+        GROUP BY wc_tt.term_id
+        HAVING COUNT(DISTINCT CASE WHEN p.post_type = %s THEN p.ID END) >= %d
+            OR COUNT(DISTINCT CASE WHEN p.post_type = %s THEN p.ID END) > 0
+    ";
+    if (!empty($wordset_ids)) {
+        // Placeholder order follows the JOIN before the WHERE clause.
+        $sql_args = array_merge(
+            ['word-category', 'wordset', 'words', $prompt_card_post_type],
+            $wordset_ids,
+            ['words', $min_word_count, $prompt_card_post_type]
+        );
+    } else {
+        $sql_args = [
+            'word-category',
+            'words',
+            $prompt_card_post_type,
+            'words',
+            $min_word_count,
+            $prompt_card_post_type,
+        ];
+    }
+    $wpdb->last_error = '';
+    $candidate_ids = $wpdb->get_col($wpdb->prepare($candidate_sql, $sql_args));
+    if ($wpdb->last_error !== '') {
+        $complete = false;
+        return [];
+    }
+    $candidate_ids = array_values(array_unique(array_filter(array_map('intval', (array) $candidate_ids), static function (int $term_id): bool {
+        return $term_id > 0;
+    })));
+    sort($candidate_ids, SORT_NUMERIC);
+    return $candidate_ids;
+}
+
 /**
  * Return the category IDs that currently meet quiz-generation requirements.
  *
@@ -11265,7 +11651,7 @@ function ll_tools_get_quizzable_category_ids($wordset_ids = [], int $min_word_co
     global $wpdb;
 
     $complete = true;
-    static $request_cache = [];
+    $request_cache =& ll_tools_site_request_cache(__FUNCTION__);
 
     $requested_wordset_ids = array_values(array_filter(array_map('intval', (array) $wordset_ids), static function (int $id): bool {
         return $id > 0;
@@ -11339,66 +11725,8 @@ function ll_tools_get_quizzable_category_ids($wordset_ids = [], int $min_word_co
         return $ids;
     }
 
-    // A single aggregate query discards the many empty/small categories before
-    // exact mode-specific checks. Prompt-card categories stay eligible for the
-    // bounded pass even below the raw word minimum because their support rows
-    // can legitimately contribute quiz items.
-    $prompt_card_post_type = defined('LL_TOOLS_PROMPT_CARD_POST_TYPE')
-        ? LL_TOOLS_PROMPT_CARD_POST_TYPE
-        : 'll_prompt_card';
-    $wordset_join = '';
-    $wordset_where = '';
-    if (!empty($wordset_ids)) {
-        $wordset_placeholders = implode(',', array_fill(0, count($wordset_ids), '%d'));
-        $wordset_join = "
-            INNER JOIN {$wpdb->term_relationships} ws_tr ON ws_tr.object_id = p.ID
-            INNER JOIN {$wpdb->term_taxonomy} ws_tt
-                ON ws_tt.term_taxonomy_id = ws_tr.term_taxonomy_id
-               AND ws_tt.taxonomy = %s";
-        $wordset_where = " AND ws_tt.term_id IN ({$wordset_placeholders})";
-    }
-    $candidate_sql = "
-        SELECT wc_tt.term_id
-        FROM {$wpdb->posts} p
-        INNER JOIN {$wpdb->term_relationships} wc_tr ON wc_tr.object_id = p.ID
-        INNER JOIN {$wpdb->term_taxonomy} wc_tt
-            ON wc_tt.term_taxonomy_id = wc_tr.term_taxonomy_id
-           AND wc_tt.taxonomy = %s
-        {$wordset_join}
-        WHERE p.post_status = 'publish'
-          AND p.post_type IN (%s, %s)
-          {$wordset_where}
-        GROUP BY wc_tt.term_id
-        HAVING COUNT(DISTINCT CASE WHEN p.post_type = %s THEN p.ID END) >= %d
-            OR COUNT(DISTINCT CASE WHEN p.post_type = %s THEN p.ID END) > 0
-    ";
-    if (!empty($wordset_ids)) {
-        // Placeholder order follows the JOIN before the WHERE clause.
-        $sql_args = array_merge(
-            ['word-category', 'wordset', 'words', $prompt_card_post_type],
-            $wordset_ids,
-            ['words', $min_word_count, $prompt_card_post_type]
-        );
-    } else {
-        $sql_args = [
-            'word-category',
-            'words',
-            $prompt_card_post_type,
-            'words',
-            $min_word_count,
-            $prompt_card_post_type,
-        ];
-    }
-    $wpdb->last_error = '';
-    $candidate_ids = $wpdb->get_col($wpdb->prepare($candidate_sql, $sql_args));
-    if ($wpdb->last_error !== '') {
-        $complete = false;
-        return [];
-    }
-    $candidate_ids = array_values(array_unique(array_filter(array_map('intval', (array) $candidate_ids), static function (int $term_id): bool {
-        return $term_id > 0;
-    })));
-    sort($candidate_ids, SORT_NUMERIC);
+    $candidate_ids = ll_tools_get_quizzable_category_candidate_ids($wordset_ids, $min_word_count, null, $complete);
+    if (!$complete) { return []; }
     if (empty($candidate_ids)) {
         $payload = ['__ll_quizzable_category_ids_format' => 1, 'ids' => []];
         $request_cache[$request_cache_key] = [];

@@ -1,30 +1,11 @@
 /* flashcard/mode-listening.css */
 
-.ll-tools-mode-switcher.listening-mode {
-    background: #1d4d99;
-}
-
-.ll-tools-mode-switcher.listening-mode:hover {
-    background: #2f67ba;
-}
-
 .flashcard-container.listening-placeholder {
     position: relative;
-    background: #e5e7eb;
+    background: #fff;
     box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
     cursor: default;
-    /* Responsive width: keep listening images readable without crowding short viewports. */
-    width: min(86vw, 520px, calc(100vh - 260px));
-    /* Height is determined dynamically in JS via aspect-ratio based on
-       image natural dimensions or measured text height. */
-    height: auto;
     max-width: 100%;
-}
-
-@media (min-width: 900px) and (min-height: 560px) {
-    .flashcard-container.listening-placeholder {
-        width: min(68vw, 620px, calc(100vh - 190px));
-    }
 }
 
 .flashcard-container.listening-placeholder .ll-tools-loading-animation {
@@ -39,12 +20,58 @@
     height: 100%;
 }
 
-/* Gray overlay that hides the pre-rendered image until reveal */
+/* Match the picture surface until the pre-rendered image is revealed. */
 .flashcard-container.listening-placeholder .listening-overlay {
     position: absolute;
     inset: 0;
-    background: #e5e7eb;
+    background: #fff;
     z-index: 2;
+}
+
+.listening-stack--child .flashcard-container.listening-placeholder {
+    cursor: pointer;
+}
+
+.flashcard-container.listening-placeholder .listening-overlay--fading {
+    animation: ll-listening-child-reveal 650ms ease-out both;
+    pointer-events: none;
+}
+
+@keyframes ll-listening-child-reveal {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .flashcard-container.listening-placeholder .listening-overlay--fading {
+        animation: none;
+        opacity: 0;
+    }
+}
+
+.ll-listening-picture-symbol {
+    display: grid;
+    place-items: center;
+    align-content: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    color: #24487a;
+}
+
+.ll-listening-picture-symbol svg { width: 34%; max-width: 100px; }
+
+.ll-listening-picture-symbol--count {
+    grid-template-columns: repeat(var(--ll-listening-dot-columns, 5), clamp(7px, 3vh, 28px));
+    gap: clamp(3px, 1.1vh, 8px);
+}
+
+.ll-listening-picture-symbol--count span {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: currentColor;
 }
 
 /* Countdown shown within the visualizer space */
@@ -92,16 +119,31 @@
 
 /* Visualizer now placed between the image box and controls */
 #ll-tools-listening-visualizer {
-    position: static;
+    position: relative;
     z-index: auto;
     transform: none;
-    margin: 10px 0 8px;
+    box-sizing: border-box;
+    height: auto;
+    min-height: var(--ll-listen-wave-height, 64px);
+    max-width: 100%;
+    overflow: clip;
+    padding: 0;
+    margin: 0;
     background: transparent !important;
-    min-height: 52px;
     display: flex;
     align-items: center;
     justify-content: center;
-    position: relative;
+    flex: none;
+}
+
+#ll-tools-listening-visualizer .ll-tools-visualizer-bar {
+    max-height: var(--ll-listen-wave-height, 64px);
+}
+
+#ll-tools-listening-visualizer .ll-tools-listening-countdown {
+    /* Keep the digit's 1.15× pop inside the waveform row, including compact layouts. */
+    font-size: min(56px, calc(var(--ll-listen-wave-height, 64px) * 0.85));
+    line-height: 1;
 }
 
 #ll-tools-listening-visualizer.countdown-active .ll-tools-visualizer-bar {
@@ -110,7 +152,9 @@
 }
 
 .listening-visualizer-text {
-    min-height: 56px;
+    min-height: var(--ll-listen-wave-height, 64px);
+    overflow-wrap: anywhere;
+    min-width: 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -125,6 +169,9 @@
 }
 
 .listening-text {
+    flex: none;
+    max-width: 100%;
+    overflow-wrap: anywhere;
     min-height: 44px;
     margin: 6px 0 4px;
     font-family: var(--ll-answer-option-font-family, inherit);
@@ -143,14 +190,67 @@
     position: relative;
     align-items: center;
     gap: 8px;
+    min-height: 0;
+    width: 100%;
+}
+
+#ll-tools-flashcard-content:has(.listening-stack) {
+    min-height: 0;
+    flex: 1 1 0;
+    overflow-y: auto;
+    padding-bottom: max(var(--ll-quiz-content-padding, 15px), env(safe-area-inset-bottom, 0px));
+}
+
+#ll-tools-flashcard:has(> .listening-stack) {
+    flex-flow: column nowrap;
+    align-items: stretch;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+#ll-tools-flashcard-quiz-popup.ll-quiz-pre-reader #ll-tools-flashcard:has(> .listening-stack) {
+    flex: 1 1 0;
+    justify-content: center;
+}
+
+/* Only the media row shrinks. Size the picture from this row's real width
+   and height after the header, text, waveform and playback controls fit. */
+.ll-listening-media {
+    --ll-listen-width: min(86vw, 520px);
+    --ll-listen-ratio: 1;
+    container-type: size;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: calc(var(--ll-listen-width) / var(--ll-listen-ratio));
+    min-height: 3rem;
+}
+
+@media (min-width: 900px) and (min-height: 560px) {
+    .ll-listening-media { --ll-listen-width: min(68vw, 620px); }
+}
+
+.ll-listening-media .flashcard-container.listening-placeholder {
+    width: min(var(--ll-listen-width), 100cqw, calc(100cqh * var(--ll-listen-ratio)));
+    height: auto;
+    max-width: 100%;
+    aspect-ratio: var(--ll-listen-ratio);
 }
 
 .ll-listening-controls {
     display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    max-width: 100%;
     justify-content: center;
     align-items: center;
-    gap: 14px;
+    gap: clamp(4px, 1vw, 14px);
     margin-top: 14px;
+}
+
+@media (max-height: 520px) {
+    .listening-stack { gap: 4px; --ll-listen-wave-height: 40px; }
+    .ll-listening-controls { margin-top: 4px; }
 }
 
 .ll-listening-controls .ll-listen-btn {
@@ -188,23 +288,25 @@
     box-shadow: 0 0 0 3px rgba(29, 77, 153, 0.18);
 }
 
-.ll-listening-controls .ll-listen-btn svg {
-    display: block;
-}
-
-/* --- Hardening: ensure controls and icons render despite theme overrides --- */
-.ll-listening-controls .ll-listen-btn {
+/* Match the shared star button to the playback controls even before its variant updates. */
+.ll-listening-controls .ll-listen-btn,
+#ll-tools-flashcard-content #ll-tools-listening-controls .ll-quiz-star-btn {
     width: 42px !important;
     height: 42px !important;
+    min-width: 42px !important;
+    min-height: 42px !important;
+    border-radius: 8px !important;
+}
+
+/* Keep playback buttons readable and usable on themed pages. */
+.ll-listening-controls .ll-listen-btn {
     padding: 0 !important;
     line-height: 1 !important;
     box-sizing: border-box !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    border-radius: 8px !important;
     color: #333 !important;
-    /* fallback for currentColor-driven SVGs */
     background: #fff !important;
     border: 1px solid #e5e7eb !important;
     box-shadow: none !important;
@@ -234,17 +336,11 @@
     box-shadow: 0 0 0 3px rgba(29, 77, 153, 0.18) !important;
 }
 
-.ll-listening-controls .ll-listen-btn svg {
+.ll-listening-controls .ll-listen-btn .ll-listen-icon {
     display: block !important;
-    width: 28px !important;
-    height: 28px !important;
-    overflow: visible !important;
-    /* avoid clipping under theme svg resets */
-}
-
-/* Keep loop and rapid icons as stroked outlines regardless of theme svg fill rules */
-#ll-listen-loop svg,
-#ll-listen-rapid svg {
+    flex: none;
+    width: 26px !important;
+    height: 26px !important;
     fill: none !important;
     stroke: currentColor !important;
     stroke-width: 2 !important;
@@ -270,7 +366,7 @@
 .ll-listening-loop-overlay {
     position: absolute;
     inset: 0;
-    background: #ffffff;
+    background: var(--ll-quiz-background, #f8f5ee);
     z-index: 9999;
     pointer-events: none;
 }

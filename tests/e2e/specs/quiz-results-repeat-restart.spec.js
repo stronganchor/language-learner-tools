@@ -1,5 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
+const http = require('node:http');
 const path = require('path');
 
 const jquerySource = fs.readFileSync(require.resolve('jquery'), 'utf8');
@@ -13,6 +14,10 @@ const domSource = fs.readFileSync(
 );
 const mainSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/flashcard-widget/main.js'),
+  'utf8'
+);
+const loaderSource = fs.readFileSync(
+  path.resolve(__dirname, '../../../js/flashcard-widget/loader.js'),
   'utf8'
 );
 
@@ -36,12 +41,6 @@ async function mountRestartHarness(page) {
         <div id="ll-tools-prompt"></div>
         <div id="ll-tools-flashcard-content"></div>
         <div id="ll-tools-flashcard"></div>
-        <div id="ll-tools-mode-switcher-wrap" aria-expanded="false">
-          <div id="ll-tools-mode-menu" aria-hidden="true">
-            <button class="ll-tools-mode-option practice" data-mode="practice" type="button"></button>
-          </div>
-          <button id="ll-tools-mode-switcher" type="button"></button>
-        </div>
         <div id="quiz-results" style="display:none;">
           <h2 id="quiz-results-title"></h2>
           <p id="quiz-results-message" style="display:none;"></p>
@@ -123,7 +122,6 @@ async function mountRestartHarness(page) {
       hideResults() {}
     };
     window.LLFlashcards.StateMachine = {};
-    window.LLFlashcards.ModeConfig = {};
     window.LLFlashcards.Modes = {};
 
     window.FlashcardOptions = {
@@ -165,11 +163,11 @@ async function mountRestartHarness(page) {
   await page.addScriptTag({ content: mainSource });
 }
 
-async function mountRenderedImageReadinessHarness(page) {
+async function mountRenderedImageReadinessHarness(page, pageUrl = 'about:blank') {
   const goodImage = fixtureImage('#dcfce7', 'OK');
   const brokenImage = 'data:image/png;base64,this-is-not-a-valid-image';
 
-  await page.goto('about:blank');
+  await page.goto(pageUrl);
   await page.setContent(`
     <div id="ll-tools-flashcard-popup">
       <div id="ll-tools-flashcard-quiz-popup">
@@ -288,7 +286,6 @@ async function mountRenderedImageReadinessHarness(page) {
       showResults() {}
     };
     window.LLFlashcards.StateMachine = {};
-    window.LLFlashcards.ModeConfig = {};
     window.LLFlashcards.Modes = {};
 
     window.FlashcardOptions = {
@@ -497,7 +494,6 @@ async function mountPracticeProgressHarness(page, options = {}) {
       }
     };
     window.LLFlashcards.StateMachine = {};
-    window.LLFlashcards.ModeConfig = {};
     window.LLFlashcards.Modes = {};
 
     window.FlashcardOptions = {
@@ -563,14 +559,14 @@ async function mountBoundedCategoryLabelHarness(page, options = {}) {
   await page.setContent(`
     <div id="ll-tools-flashcard-popup">
       <div id="ll-tools-flashcard-quiz-popup">
-        <div id="ll-tools-flashcard-header"></div>
-        <div id="ll-tools-learning-progress"></div>
-        <div id="ll-tools-category-stack">
-          <div id="ll-tools-category-display">Travel</div>
-          <button id="ll-tools-repeat-flashcard" type="button"></button>
+        <div id="ll-tools-flashcard-header">
+          <div id="ll-tools-learning-progress"></div>
+          <div id="ll-tools-category-stack" class="ll-tools-category-stack">
+            <span id="ll-tools-category-display" class="ll-tools-category-display">Travel</span>
+            <button id="ll-tools-repeat-flashcard" type="button" aria-label="Play"></button>
+          </div>
         </div>
-        <div id="ll-tools-flashcard-content"></div>
-        <div id="ll-tools-flashcard"></div>
+        <div id="ll-tools-flashcard-content"><div id="ll-tools-flashcard"></div></div>
       </div>
     </div>
     <div id="ll-tools-loading-animation" style="display:none;"></div>
@@ -661,13 +657,13 @@ async function mountBoundedCategoryLabelHarness(page, options = {}) {
         window.jQuery('<button type="button" class="flashcard-container correct-card"></button>')
           .attr('data-word-id', targetWord.id)
           .appendTo(container);
+        window.LLFlashcards.Dom.updateCategoryNameDisplay(targetWord.__categoryName);
         return Promise.resolve({ ready: true });
       }
     };
     window.LLFlashcards.Cards = {};
     window.LLFlashcards.Results = { hideResults: noop, showResults: noop };
     window.LLFlashcards.StateMachine = {};
-    window.LLFlashcards.ModeConfig = {};
     window.LLFlashcards.Modes = {};
 
     window.FlashcardLoader = {
@@ -709,6 +705,31 @@ async function mountBoundedCategoryLabelHarness(page, options = {}) {
   }
 }
 
+test('Practice repeat and restart request a new sample attempt', async ({ page }) => {
+  await mountRestartHarness(page);
+  await page.evaluate(() => {
+    window.sampleAttempts = [];
+    window.FlashcardLoader.beginQuizAttempt = (mode, options) => window.sampleAttempts.push({ mode, preserve: !!(options && options.preserveSample) });
+    window.LLFlashcards.Main.switchMode('practice');
+  });
+  await expect.poll(() => page.evaluate(() => window.sampleAttempts.length)).toBe(1);
+  await page.evaluate(() => window.LLFlashcards.Main.restartQuiz());
+  expect(await page.evaluate(() => window.sampleAttempts)).toEqual([{mode:'practice',preserve:false},{mode:'practice',preserve:false}]);
+});
+
+test('Listen after a finished Practice session restarts the original lesson in listening mode', async ({ page }) => {
+  await mountRestartHarness(page);
+  await page.evaluate(() => {
+    const { State, Selection, Main } = window.LLFlashcards;
+    State.categoryNames = [];
+    Selection.isListeningSupportedForCategories = names => names.includes('Kitchen');
+    window.__attempts = [];
+    window.FlashcardLoader.beginQuizAttempt = mode => window.__attempts.push([mode, State.categoryNames.slice()]);
+    Main.switchMode('listening');
+  });
+  await expect.poll(() => page.evaluate(() => window.__attempts)).toEqual([['listening', ['Kitchen']]]);
+});
+
 test('switchMode keeps the popup session active after resetting state', async ({ page }) => {
   await mountRestartHarness(page);
 
@@ -727,6 +748,83 @@ test('switchMode keeps the popup session active after resetting state', async ({
 
   expect(state.widgetActive).toBe(true);
   expect(['loading', 'quiz_ready']).toContain(state.flowState);
+});
+
+for (const outcome of ['resolve', 'reject']) {
+  test(`late audio cleanup cannot reset a reopened quiz after a mode switch (${outcome})`, async ({ page }) => {
+    await mountRestartHarness(page);
+    const result = await page.evaluate(async (outcome) => {
+      const { Main, State } = window.LLFlashcards;
+      let finishSwitch;
+      const pending = new Promise((resolve, reject) => {
+        finishSwitch = outcome === 'resolve' ? resolve : () => reject(new Error('superseded audio cleanup'));
+      });
+      window.FlashcardAudio.startNewSession = () => pending;
+      const modes = [];
+      window.FlashcardLoader.beginQuizAttempt = mode => modes.push(mode);
+      Main.switchMode('learning');
+      window.FlashcardAudio.startNewSession = () => Promise.resolve();
+      await Main.closeFlashcard();
+      window.FlashcardLoader.loadResourcesForCategory = () => Promise.resolve({success: true});
+      await Main.initFlashcardWidget(['Kitchen'], 'practice');
+      const before = State.getState();
+      finishSwitch();
+      await pending.catch(() => {});
+      return { modes, before, after: State.getState(), learning: State.isLearningMode };
+    }, outcome);
+    expect(result.before).toBe('loading');
+    expect(result).toMatchObject({modes: ['practice'], after: result.before, learning: false});
+  });
+}
+
+test('closing a pending quiz releases the serial category queue for a new lesson', async ({ page }) => {
+  await mountRestartHarness(page);
+  await page.addScriptTag({ content: loaderSource });
+  await page.evaluate(() => {
+    window.llToolsFlashcardsData.preloadTuning = {categoryAjaxSpacingMs: 0};
+    window.llToolsFlashcardsData.categories.push({id: 12, name: 'Garden', prompt_type: 'text_title', option_type: 'text_title'});
+    window.getCategoryDisplayMode = () => 'text_title';
+    window.requests = [];
+    window.jQuery.ajax = opts => {
+      const deferred = window.jQuery.Deferred();
+      const request = { name: opts.data.category, aborted: false };
+      window.requests.push(request);
+      return deferred.promise({
+        abort() {
+          request.aborted = true;
+          opts.error(this, 'abort', 'abort');
+          deferred.reject();
+        }
+      });
+    };
+    window.LLFlashcards.Main.initFlashcardWidget(['Kitchen'], 'practice');
+  });
+  await expect.poll(() => page.evaluate(() => window.requests.length)).toBe(1);
+  await page.evaluate(async () => {
+    const { Main } = window.LLFlashcards;
+    window.queued = window.FlashcardLoader.loadResourcesForCategory('Old background lesson');
+    await Main.closeFlashcard();
+    Main.initFlashcardWidget(['Garden'], 'practice');
+  });
+  await expect.poll(() => page.evaluate(() => window.requests), {timeout: 2000}).toEqual([
+    {name: 'Kitchen', aborted: true}, {name: 'Garden', aborted: false}
+  ]);
+  expect(await page.evaluate(() => window.queued)).toMatchObject({cancelled: true});
+});
+
+test('restart and immediate reopen both release the abort flag before initializing the next mode', async ({ page }) => {
+  await mountRestartHarness(page);
+  const result = await page.evaluate(async () => {
+    const {Main, State, Modes} = window.LLFlashcards;
+    const abortFlags = [];
+    Modes.Practice = { initialize: () => abortFlags.push(State.abortAllOperations) };
+    window.FlashcardLoader.loadResourcesForCategory = () => Promise.resolve({success: true});
+    Main.restartQuiz();
+    await Main.closeFlashcard();
+    await Main.initFlashcardWidget(['Kitchen'], 'practice');
+    return abortFlags;
+  });
+  expect(result).toEqual([false, false]);
 });
 
 test('mode switch cancels a bounded continuation before the replacement mode starts', async ({ page }) => {
@@ -899,6 +997,11 @@ test('bounded continuation error renders a localized retry state and clears it o
       retry: 'Yeniden Dene'
     };
     window.__continuationCalls = 0;
+    // A media or startup Retry leaves this shared button disabled while loading.
+    window.jQuery('#restart-quiz').prop('disabled', true).attr('aria-busy', 'true');
+    window.__continuationAudio = { pauses: 0, suspended: false };
+    window.FlashcardAudio.pauseAllAudio = () => { window.__continuationAudio.pauses += 1; };
+    window.FlashcardAudio.suspendPlayback = () => { window.__continuationAudio.suspended = true; };
     window.__pendingRetry = new Promise(() => {});
     window.llToolsFlashcardsData.boundedSessionContinuation = () => {
       window.__continuationCalls += 1;
@@ -925,19 +1028,49 @@ test('bounded continuation error renders a localized retry state and clears it o
   await expect(page.locator('#quiz-results-message')).not.toContainText('Gösterilecek içerik yok.');
   await expect(retry).toBeVisible();
   await expect(retry).toHaveText('Yeniden Dene');
+  await expect(retry).toBeEnabled();
+  await expect(retry).not.toHaveAttribute('aria-busy', 'true');
   await expect(page.locator('.ll-quiz-results-score')).toBeHidden();
   await expect(page.locator('#quiz-mode-buttons')).toBeHidden();
   await expect(page.locator('#ll-tools-learning-progress')).toBeHidden();
-  await expect(page.locator('#ll-tools-mode-switcher-wrap')).toBeHidden();
+  await expect(page.locator('#ll-tools-mode-switcher-wrap, #ll-tools-mode-switcher, #ll-tools-mode-menu')).toHaveCount(0);
 
   await retry.click();
   await page.waitForFunction(() => (
     window.__continuationCalls === 2
     && window.LLFlashcards.State.getState() === 'loading'
   ));
+  const audio = await page.evaluate(() => window.__continuationAudio);
+  expect(audio.pauses).toBeGreaterThan(0);
+  expect(audio.suspended).toBe(false);
   await expect(results).toBeHidden();
   await expect(popup).not.toHaveClass(/ll-tools-error-state/);
   await expect(results).not.toHaveClass(/ll-tools-error-state/);
+});
+
+test('Practice selection sees the next bounded batch until the final handoff commits', async ({ page }) => {
+  await mountRestartHarness(page);
+  await page.evaluate(() => {
+    const { Main, Modes, State } = window.LLFlashcards;
+    window.__practiceBatchStates = [];
+    Modes.Practice = {
+      selectTargetWord(context) {
+        window.__practiceBatchStates.push(context?.hasLogicalSessionContinuation);
+        return null;
+      },
+      handleNoTarget({ tryContinueLogicalSession }) {
+        tryContinueLogicalSession();
+        return true;
+      }
+    };
+    window.llToolsFlashcardsData.boundedSessionContinuation = () => {
+      delete window.llToolsFlashcardsData.boundedSessionContinuation;
+      return Promise.resolve({ success: true });
+    };
+    State.forceTransitionTo(State.STATES.QUIZ_READY, 'Start bounded Practice selection');
+    Main.runQuizRound();
+  });
+  await expect.poll(() => page.evaluate(() => window.__practiceBatchStates)).toEqual([true, false]);
 });
 
 test('practice progress reaches full on the actual last answer without inserting an extra replay', async ({ page }) => {
@@ -993,7 +1126,7 @@ test('practice round transitions preserve the visible progress bar', async ({ pa
   expect(restoreOptions.at(-1)).toEqual({ preserveProgress: true });
 });
 
-test('bounded in-progress continuation replaces the generic session label with the actual next category', async ({ page }) => {
+test('bounded in-progress continuation keeps the displayed category until its next round', async ({ page }) => {
   await mountBoundedCategoryLabelHarness(page, {
     categoryDisplayOverride: 'In progress words'
   });
@@ -1024,7 +1157,7 @@ test('bounded in-progress continuation replaces the generic session label with t
     sessionWordIds: [2201, 2202]
   });
   expect(continuation.category).toBe('Animals');
-  expect(continuation.label).toBe('Animals');
+  expect(continuation.label).toBe('Travel');
   expect(continuation.sessionLabel).toBe('In progress words');
 });
 
@@ -1045,16 +1178,176 @@ test('bounded starred continuation refreshes the actual category instead of reta
 
   expect(continuation.result.success).toBeTruthy();
   expect(continuation.category).toBe('Animals');
-  expect(continuation.label).toBe('Animals');
+  expect(continuation.label).toBe('Travel');
 
   await page.evaluate(() => {
-    document.getElementById('ll-tools-category-display').textContent = 'Travel';
     const state = window.LLFlashcards.State;
     window.__boundedLabelRoundTarget = state.wordsByCategory.Animals[0];
     state.forceTransitionTo(state.STATES.QUIZ_READY, 'Prepare category-label round guard');
     window.LLFlashcards.Main.runQuizRound();
   });
   await page.waitForFunction(() => window.LLFlashcards.State.getState() === 'showing_question');
+  await expect(page.locator('#ll-tools-category-display')).toHaveText('Animals');
+});
+
+for (const viewport of [
+  { name: 'portrait', width: 390, height: 844 },
+  { name: 'wrapped portrait label', width: 320, height: 700, wraps: true },
+  { name: 'landscape', width: 844, height: 390 }
+]) {
+  test(`a bounded Practice round clears the category label without moving the replay button (${viewport.name})`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await mountBoundedCategoryLabelHarness(page, { categoryDisplayOverride: 'Hard words' });
+    for (const stylesheet of ['base', 'mode-learning']) {
+      await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/flashcard', stylesheet + '.css') });
+    }
+    const suffix = viewport.wraps ? ' – Günlük yaşamda sık karşılaşılan durumlar' : '';
+    const previousCategory = 'Sorunlar' + suffix;
+    const nextCategory = 'Sorular' + suffix;
+    await page.evaluate(async ({ previousCategory, nextCategory }) => {
+      document.body.classList.add('ll-tools-flashcard-open');
+      const popup = document.getElementById('ll-tools-flashcard-quiz-popup');
+      popup.classList.add('ll-practice-layout');
+      popup.dataset.llActiveQuizMode = 'practice';
+      const api = window.LLFlashcards;
+      const fainting = { id: 81747, title: 'She fainted', __categoryName: previousCategory };
+      const question = { id: 15535, title: 'A question', __categoryName: nextCategory };
+      api.State.wordsByCategory = { [previousCategory]: [fainting] };
+      api.State.currentCategoryName = previousCategory;
+      api.State.currentCategory = [fainting];
+      api.State.initialCategoryNames = [previousCategory];
+      api.State.categoryNames = [previousCategory];
+      api.State.currentPromptType = 'audio';
+      api.Selection.getCategoryConfig = () => ({ option_type: 'text', prompt_type: 'audio' });
+      api.Dom.restoreHeaderUI({ preserveProgress: true });
+      api.Dom.updateSimpleProgress(1, 4);
+      api.Dom.updateCategoryNameDisplay(previousCategory);
+      await api.Selection.fillQuizOptions(fainting);
+
+      window.FlashcardLoader.consumeBoundedPreloadedCategoryData = async () => {
+        api.State.wordsByCategory[nextCategory] = [question];
+        return { success: true };
+      };
+      window.__boundedLabelRoundTarget = question;
+      window.FlashcardLoader.loadResourcesForWord = () => new Promise((resolve) => {
+        window.__releaseTargetPreload = () => resolve({ ready: true });
+      });
+    }, { previousCategory, nextCategory });
+
+    const category = page.locator('#ll-tools-category-display');
+    const nextLabel = page.getByText(nextCategory, { exact: true });
+    const previousChoice = page.locator('.correct-card[data-word-id="81747"]');
+    const nextChoice = page.locator('.correct-card[data-word-id="15535"]');
+    const repeatButton = page.locator('#ll-tools-repeat-flashcard');
+    await expect(previousChoice).toBeVisible();
+    await expect(category).toHaveText(previousCategory);
+    await expect(repeatButton).toBeVisible();
+    if (viewport.wraps) {
+      expect(await category.evaluate(label => label.offsetHeight / parseFloat(getComputedStyle(label).lineHeight))).toBeGreaterThan(1);
+    }
+    const replayPosition = await repeatButton.boundingBox();
+    const expectReplayPosition = async () => {
+      const position = await repeatButton.boundingBox();
+      expect(position.y).toBeCloseTo(replayPosition.y, 1);
+      expect(position.x).toBeCloseTo(replayPosition.x, 1);
+    };
+
+    await page.evaluate(name => window.LLFlashcards.Main.appendBoundedSelectionChunk([name]), nextCategory);
+    await expect(previousChoice).toBeVisible();
+    await expect(nextLabel).toBeHidden();
+
+    await page.evaluate(() => window.LLFlashcards.Main.runQuizRound());
+    await page.waitForFunction(() => typeof window.__releaseTargetPreload === 'function');
+    await expect(nextChoice).toHaveCount(0);
+    await expect(category).toHaveText('');
+    await expect(category).toBeHidden();
+    await expectReplayPosition();
+    await page.evaluate(() => window.LLFlashcards.Dom.restoreHeaderUI({ preserveProgress: true }));
+    await expect(category).toHaveText('');
+    await expect(category).toBeHidden();
+    await expectReplayPosition();
+
+    await page.evaluate(() => window.__releaseTargetPreload());
+    await page.waitForFunction(() => window.LLFlashcards.State.getState() === 'showing_question');
+    await expect(nextChoice).toBeVisible();
+    await expect(previousChoice).toHaveCount(0);
+    await expect(category).toBeVisible();
+    await expect(category).toHaveText(nextCategory);
+    const nextReplayPosition = await repeatButton.boundingBox();
+    await page.evaluate(name => window.LLFlashcards.Dom.updateCategoryNameDisplay(name, { hasMixedCategoryOptions: true }), nextCategory);
+    await expect(category).toHaveText('');
+    await expect(category).toBeHidden();
+    const mixedReplayPosition = await repeatButton.boundingBox();
+    expect(mixedReplayPosition.y).toBeCloseTo(nextReplayPosition.y, 1);
+    expect(mixedReplayPosition.x).toBeCloseTo(nextReplayPosition.x, 1);
+  });
+}
+
+for (const hasMixedCategoryOptions of [false, true]) {
+  test(`learning conceals the pending target category before ${hasMixedCategoryOptions ? 'mixed' : 'same-category'} choices finish loading`, async ({ page }) => {
+    await mountBoundedCategoryLabelHarness(page, { categoryDisplayOverride: 'Hard words' });
+
+    await page.evaluate((mixed) => {
+      const api = window.LLFlashcards;
+      api.State.isLearningMode = true;
+      api.State.categoryNames = ['Travel', 'Animals'];
+      window.__boundedLabelRoundTarget = {
+        id: 2201, title: 'Cat', __categoryName: 'Animals'
+      };
+      window.__targetPreloadStarted = false;
+      window.FlashcardLoader.loadResourcesForWord = () => {
+        window.__targetPreloadStarted = true;
+        return new Promise((resolve) => {
+          window.__releaseTargetPreload = () => resolve({ ready: true });
+        });
+      };
+      const fillOptions = api.Selection.fillQuizOptions;
+      api.Selection.fillQuizOptions = (target) => {
+        const result = fillOptions(target);
+        // The selection regression exercises actual choice detection. Here the
+        // real Main + Dom own visibility throughout a deliberately held preload.
+        api.Dom.updateCategoryNameDisplay('Animals', { hasMixedCategoryOptions: mixed });
+        return result;
+      };
+      api.Main.runQuizRound();
+    }, hasMixedCategoryOptions);
+
+    await expect.poll(() => page.evaluate(() => window.__targetPreloadStarted)).toBe(true);
+    await expect(page.locator('#ll-tools-category-display')).toBeHidden();
+    await expect(page.locator('#ll-tools-category-display')).toHaveText('');
+    await page.evaluate(() => window.LLFlashcards.Dom.restoreHeaderUI());
+    await expect(page.locator('#ll-tools-category-display')).toBeHidden();
+
+    await page.evaluate(() => window.__releaseTargetPreload());
+    await page.waitForFunction(() => window.LLFlashcards.State.getState() === 'showing_question');
+    if (hasMixedCategoryOptions) {
+      await expect(page.locator('#ll-tools-category-display')).toBeHidden();
+    } else {
+      await expect(page.locator('#ll-tools-category-display')).toBeVisible();
+      await expect(page.locator('#ll-tools-category-display')).toHaveText('Animals');
+    }
+  });
+}
+
+test('learning keeps the introduction category visible before handing off introduction cards', async ({ page }) => {
+  await mountBoundedCategoryLabelHarness(page);
+  await page.evaluate(() => {
+    const api = window.LLFlashcards;
+    api.State.isLearningMode = true;
+    api.State.categoryNames = ['Travel', 'Animals'];
+    api.Modes.Learning = {
+      selectTargetWord() {
+        return [{ id: 2201, title: 'Cat', __categoryName: 'Animals' }];
+      },
+      handlePostSelection(target) {
+        window.__introductionSelected = Array.isArray(target);
+        return true;
+      }
+    };
+    api.Main.runQuizRound();
+  });
+  expect(await page.evaluate(() => window.__introductionSelected)).toBe(true);
+  await expect(page.locator('#ll-tools-category-display')).toBeVisible();
   await expect(page.locator('#ll-tools-category-display')).toHaveText('Animals');
 });
 
@@ -1119,12 +1412,20 @@ test('header restoration leaves practice progress visible when requested', async
 
   const display = await page.evaluate(() => {
     const progress = document.getElementById('ll-tools-learning-progress');
+    window.llToolsFlashcardsMessages = { progressCount: '%1$d / %2$d' };
     window.LLFlashcards.Dom.updateSimpleProgress(1, 3);
     window.LLFlashcards.Dom.restoreHeaderUI({ preserveProgress: true });
     return window.getComputedStyle(progress).display;
   });
 
   expect(display).not.toBe('none');
+  const bar = page.getByRole('progressbar');
+  await expect(bar).toHaveAttribute('aria-valuetext', '1 / 3');
+  await page.evaluate(() => {
+    window.llToolsFlashcardsMessages.progressCount = '%2$d öğeden %1$d tanesi';
+    window.LLFlashcards.Dom.updateSimpleProgress(2, 3);
+  });
+  await expect(bar).toHaveAttribute('aria-valuetext', '3 öğeden 2 tanesi');
 });
 
 test('practice progress reopens a completed word while its wrong-answer replay is pending', async ({ page }) => {
@@ -1317,14 +1618,82 @@ test('practice progress falls back to configured category counts before other ca
   expect(progressCalls.at(-1)).toEqual({ current: 0, total: 4 });
 });
 
-test('practice rounds skip an unready rendered image instead of showing a blank option', async ({ page }) => {
+for (const preserveWordOrder of [false, true]) {
+  test(`practice progress uses all 12 loaded words instead of the five-word launch threshold (${preserveWordOrder ? 'ordered' : 'random'})`, async ({ page }) => {
+    const targets = Array.from({ length: 12 }, (_, index) => ({
+      id: 501 + index,
+      title: `Word ${index + 1}`,
+      __categoryName: 'Kitchen'
+    }));
+    await mountPracticeProgressHarness(page, {
+      targets,
+      categories: [
+        { id: 11, name: 'Kitchen', slug: 'kitchen', prompt_type: 'image', option_type: 'text', word_count: 5 }
+      ]
+    });
+    await page.addScriptTag({ content: loaderSource });
+    await page.evaluate(async ({ targets, preserveWordOrder }) => {
+      Object.assign(window.llToolsFlashcardsData, {
+        runtimeMode: 'offline',
+        wordset: 'progress-fixture',
+        wordsetFallback: false,
+        preserveWordOrder,
+        orderedWordIds: preserveWordOrder ? targets.map((word) => word.id) : [],
+        offlineCategoryData: { Kitchen: targets }
+      });
+      await window.FlashcardLoader.loadResourcesForCategory('Kitchen', null, { skipCategoryPreload: true });
+      window.llToolsFlashcardsData.runtimeMode = 'wp';
+      window.LLFlashcards.Main.runQuizRound();
+    }, { targets, preserveWordOrder });
+    await page.waitForFunction(() => window.LLFlashcards.State.getState() === 'showing_question');
+
+    expect(await page.evaluate(() => window.__progressCalls.at(-1))).toEqual({ current: 0, total: 12 });
+    for (let answered = 1; answered <= targets.length; answered += 1) {
+      await page.evaluate(() => {
+        window.LLFlashcards.Main.onCorrectAnswer(window.__currentTarget, window.jQuery('.correct-card'));
+      });
+      await expect.poll(() => page.evaluate(() => window.__progressCalls.at(-1))).toEqual({ current: answered, total: 12 });
+      expect(await page.evaluate(() => window.__progressDisplayRatios.at(-1))).toBeCloseTo(answered / 12);
+      if (answered < targets.length) {
+        await page.waitForFunction(() => window.LLFlashcards.State.getState() === 'showing_question');
+      }
+    }
+    await page.waitForFunction(() => window.__showResultsCount === 1);
+  });
+}
+
+test('unready target media retains the round and resumes when the picture loads after Retry', async ({ page }) => {
   await mountRenderedImageReadinessHarness(page);
 
   await page.evaluate(() => {
+    window.jQuery('#quiz-results').html('<h2 id="quiz-results-title"></h2><p id="quiz-results-message"></p><button id="restart-quiz"></button>');
+    window.llToolsFlashcardsMessages = { retry: 'Yeniden Dene', sessionContinuationError: 'Lütfen yeniden deneyin.' };
+    window.LLFlashcards.State.quizResults.correctOnFirstTry = 3;
     window.LLFlashcards.Main.runQuizRound();
   });
 
-  await page.waitForFunction(() => window.__shownWordIds.includes(502));
+  const retry = page.locator('#restart-quiz');
+  await expect(retry).toBeVisible();
+  await expect(retry).toHaveText('Yeniden Dene');
+  const before = await page.evaluate(() => ({
+    selected: window.__targetSelectionCalls,
+    shown: window.__shownWordIds.slice(),
+    wordIds: window.LLFlashcards.State.wordsByCategory.Kitchen.map(word => word.id),
+    correct: window.LLFlashcards.State.quizResults.correctOnFirstTry
+  }));
+  expect(before).toEqual({ selected: 1, shown: [], wordIds: [501, 502], correct: 3 });
+
+  // A failed explicit retry must also retain the question and session membership.
+  await retry.click();
+  await expect(retry).toBeVisible();
+  expect(await page.evaluate(() => window.__targetSelectionCalls)).toBe(1);
+  await page.evaluate(() => {
+    window.__originalCards = Array.from(document.querySelectorAll('#ll-tools-flashcard .flashcard-container'));
+    const image = document.querySelector('#ll-tools-flashcard img');
+    image.src = document.querySelectorAll('#ll-tools-flashcard img')[1].src;
+  });
+  await page.waitForFunction(() => window.__shownWordIds.includes(501));
+  await expect(retry).toBeHidden();
 
   const result = await page.evaluate(() => {
     const images = Array.from(document.querySelectorAll('#ll-tools-flashcard img'));
@@ -1332,6 +1701,9 @@ test('practice rounds skip an unready rendered image instead of showing a blank 
       shownWordIds: window.__shownWordIds.slice(),
       loadImageCalls: window.__loadImageCalls.slice(),
       currentTargetId: window.__currentTarget ? Number(window.__currentTarget.id) : 0,
+      sameCards: window.__originalCards.every((card, index) => card === document.querySelectorAll('#ll-tools-flashcard .flashcard-container')[index]),
+      correct: window.LLFlashcards.State.quizResults.correctOnFirstTry,
+      wordIds: window.LLFlashcards.State.wordsByCategory.Kitchen.map(word => word.id),
       imageStates: images.map((img) => ({
         complete: img.complete,
         naturalWidth: img.naturalWidth,
@@ -1340,11 +1712,116 @@ test('practice rounds skip an unready rendered image instead of showing a blank 
     };
   });
 
-  expect(result.shownWordIds).toEqual([502]);
-  expect(result.currentTargetId).toBe(502);
+  expect(result.shownWordIds).toEqual([501]);
+  expect(result.currentTargetId).toBe(501);
+  expect(result.sameCards).toBe(true);
+  expect(result.correct).toBe(3);
+  expect(result.wordIds).toEqual([501, 502]);
   expect(result.loadImageCalls.some((call) => call.forceRetry && call.url.includes('this-is-not-a-valid-image'))).toBe(true);
   expect(result.imageStates.every((img) => img.complete && img.naturalWidth > 0)).toBe(true);
 });
+
+test('pending distractor downloads keep their original option instead of being replaced', async ({ page }) => {
+  await mountRenderedImageReadinessHarness(page);
+  await page.evaluate(() => {
+    window.jQuery('#quiz-results').html('<h2 id="quiz-results-title"></h2><p id="quiz-results-message"></p><button id="restart-quiz" style="display:none"></button>');
+    window.__targets.shift(); // The target image is healthy; only its distractor is pending.
+    const fillOptions = window.LLFlashcards.Selection.fillQuizOptions;
+    window.__fillCalls = 0;
+    window.LLFlashcards.Selection.fillQuizOptions = word => {
+      window.__fillCalls++;
+      const result = fillOptions(word);
+      const image = document.querySelector('[data-word-id="900"] img');
+      image.removeAttribute('src');
+      Object.defineProperty(image, 'complete', { get: () => false, configurable: true });
+      Object.defineProperty(image, 'naturalWidth', { get: () => 0, configurable: true });
+      window.__pendingImage = image;
+      return result;
+    };
+    window.LLFlashcards.Main.runQuizRound();
+  });
+  await expect(page.locator('#restart-quiz')).toBeVisible();
+  expect(await page.evaluate(() => ({
+    selections: window.__targetSelectionCalls,
+    fills: window.__fillCalls,
+    cards: Array.from(document.querySelectorAll('.flashcard-container')).map(card => card.getAttribute('data-word-id')),
+    retained: window.__pendingImage.isConnected
+  }))).toEqual({ selections: 1, fills: 1, cards: ['502', '900'], retained: true });
+});
+
+for (const missingTarget of [true, false]) {
+  test(`waking a phone restores interrupted ${missingTarget ? 'target and distractor' : 'distractor'} pictures in the same round`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mountRenderedImageReadinessHarness(page);
+    await page.evaluate(() => { window.__roundLoader = window.FlashcardLoader; });
+    await page.addScriptTag({ content: loaderSource });
+    await page.evaluate(() => {
+      window.__roundLoader.loadImage = window.FlashcardLoader.loadImage;
+      window.FlashcardLoader = window.__roundLoader;
+    });
+
+    const held = [];
+    let network = 'loading';
+    let resumedRequests = 0;
+    await page.route('https://quiz-pictures.test/*.svg', async route => {
+      if (network === 'loading') {
+        held.push(route);
+      } else if (network === 'asleep') {
+        await route.abort('connectionreset');
+      } else {
+        resumedRequests++;
+        await route.fulfill({
+          contentType: 'image/svg+xml',
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="40"><rect width="60" height="40" fill="green"/></svg>'
+        });
+      }
+    });
+    await page.evaluate(({ missingTarget, good }) => {
+      window.jQuery('#quiz-results').hide().html('<button id="restart-quiz" style="display:none">Retry</button>');
+      const state = window.LLFlashcards.State;
+      state.quizResults.correctOnFirstTry = 3;
+      const missing = new Set([missingTarget ? 501 : 901, 905]);
+      window.LLFlashcards.Selection.fillQuizOptions = target => {
+        window.__originalPictures = [target.id, 901, 902, 903, 904, 905].map(id => {
+          const card = document.createElement('div');
+          card.className = 'flashcard-container ll-answer-option-image-card';
+          card.dataset.wordId = id;
+          const image = new Image();
+          image.src = missing.has(id) ? 'https://quiz-pictures.test/' + id + '.svg' : good;
+          card.append(image);
+          document.getElementById('ll-tools-flashcard').append(card);
+          return image;
+        });
+        return Promise.resolve({ ready: true });
+      };
+      window.__setPhoneHidden = hidden => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: hidden ? 'hidden' : 'visible' });
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+      window.LLFlashcards.Main.runQuizRound();
+    }, { missingTarget, good: fixtureImage('#dcfce7', 'OK') });
+    await expect.poll(() => held.length).toBe(2);
+    await page.evaluate(() => window.__setPhoneHidden(true));
+    network = 'asleep';
+    await Promise.all(held.map(route => route.abort('connectionreset')));
+    await expect.poll(() => page.evaluate(() => window.__originalPictures.filter(img => img.complete && !img.naturalWidth).length)).toBe(2);
+    // Allow the normal retry/backoff to expire while the phone is locked.
+    await page.waitForTimeout(1500);
+    network = 'awake';
+    await page.evaluate(() => window.__setPhoneHidden(false));
+    await expect.poll(() => page.evaluate(() => ({
+      state: window.LLFlashcards.State.getState(),
+      shown: window.__shownWordIds,
+      selections: window.__targetSelectionCalls,
+      score: window.LLFlashcards.State.quizResults.correctOnFirstTry,
+      samePictures: window.__originalPictures.every((img, i) => document.querySelectorAll('#ll-tools-flashcard img')[i] === img && img.naturalWidth > 0),
+      resultDialog: window.jQuery('#quiz-results').is(':visible')
+    }))).toEqual({ state: 'showing_question', shown: [501], selections: 1, score: 3, samePictures: true, resultDialog: false });
+    expect(resumedRequests).toBeGreaterThanOrEqual(2);
+    expect(resumedRequests).toBeLessThanOrEqual(4);
+  });
+}
 
 test('practice rounds remove failed distractor images without dropping a healthy target', async ({ page }) => {
   const goodImage = fixtureImage('#dcfce7', 'OK');
@@ -1522,12 +1999,193 @@ test('practice rounds refill failed distractors from the hydrated reserve withou
   expect(result.errorState).toBe(false);
 });
 
-test('practice rounds limit failed distractor refills to one bounded attempt', async ({ page }) => {
+test('sleep during a distractor refill restores the original choices before resuming', async ({ page }) => {
+  await mountRenderedImageReadinessHarness(page);
+  await page.evaluate(good => {
+    const broken = 'data:image/png;base64,this-is-not-a-valid-image';
+    const state = window.LLFlashcards.State;
+    state.quizResults.correctOnFirstTry = 7;
+    window.LLFlashcards.Selection.fillQuizOptions = (target, options) => {
+      const container = document.querySelector('#ll-tools-flashcard');
+      container.innerHTML = `<button class="flashcard-container" data-word-id="${target.id}"><img src="${good}"></button>
+        <button class="flashcard-container" data-word-id="${options ? 901 : 900}"><img src="${options ? good : broken}"></button>`;
+      if (options) return new Promise(resolve => { window.__finishRefill = resolve; });
+      window.__originalCards = [...container.children];
+      return Promise.resolve({ ready: true });
+    };
+    window.LLFlashcards.Main.runQuizRound();
+  }, fixtureImage('#dcfce7', 'OK'));
+  await page.waitForFunction(() => !!window.__finishRefill);
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('pagehide'));
+    const [target, distractor] = window.__originalCards;
+    distractor.firstElementChild.src = target.firstElementChild.src;
+    window.__finishRefill({ ready: true });
+  });
+  await page.waitForFunction(() => window.__originalCards.every(el => el.isConnected));
+  expect(await page.evaluate(() => window.__shownWordIds)).toEqual([]);
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+  await expect.poll(() => page.evaluate(() => window.__shownWordIds)).toEqual([501]);
+  expect(await page.locator('#ll-tools-flashcard .flashcard-container').count()).toBe(2);
+  expect(await page.evaluate(() => window.__originalCards.every(el => el.isConnected))).toBe(true);
+  expect(await page.evaluate(() => [window.__targetSelectionCalls, window.LLFlashcards.State.quizResults.correctOnFirstTry])).toEqual([1, 7]);
+});
+
+for (const failureKind of ['throw', 'status', 'reject']) {
+  test(`exhausted distractor reserve retains the original options for same-round Retry (${failureKind})`, async ({ page }) => {
+    await mountRenderedImageReadinessHarness(page);
+    const goodImage = fixtureImage('#dcfce7', 'OK');
+    const brokenImage = 'data:image/png;base64,this-is-not-a-valid-image';
+    await page.evaluate(({ goodImage, brokenImage, failureKind }) => {
+      window.jQuery('#quiz-results').html('<h2 id="quiz-results-title"></h2><p id="quiz-results-message"></p><button id="restart-quiz" style="display:none"></button>');
+      window.llToolsFlashcardsMessages = { retry: 'Yeniden Dene', sessionContinuationError: 'Lütfen yeniden deneyin.' };
+      window.__targets.shift();
+      window.__fillCalls = 0;
+      window.__retainedHandlerCalls = 0;
+      const state = window.LLFlashcards.State;
+      state.quizResults = { correctOnFirstTry: 7, incorrect: [42], wordAttempts: {} };
+      state.usedWordIDs = [42];
+      state.categoryRoundCount = { Kitchen: 4 };
+      state.totalWordCount = 80;
+      window.LLFlashcards.Selection.fillQuizOptions = target => {
+        window.__fillCalls++;
+        const container = window.jQuery('#ll-tools-flashcard').empty();
+        const options = window.__fillCalls === 1 ? [
+          { id: target.id, image: goodImage },
+          { id: 900, image: brokenImage },
+          { id: 901, image: brokenImage }
+        ] : [{ id: target.id, image: goodImage }];
+        options.forEach(word => {
+          window.jQuery('<div class="flashcard-container"></div>')
+            .attr('data-word-id', word.id)
+            .append(window.jQuery('<img alt="">').attr('src', word.image))
+            .on('retained-handler', () => { window.__retainedHandlerCalls++; })
+            .appendTo(container);
+        });
+        if (window.__fillCalls === 1) {
+          window.__originalCards = container.children().toArray();
+          return Promise.resolve({ ready: true });
+        }
+        container.addClass('ll-options-preparing').attr('data-ll-option-reveal-token', 'failed-refill');
+        const error = new Error('Quiz round requires at least two options.');
+        error.code = 'LL_MINIMUM_OPTIONS_VIOLATION';
+        error.details = { chosenCount: 1, minimumRequired: 2 };
+        if (failureKind === 'throw') throw error;
+        if (failureKind === 'reject') return Promise.reject(error);
+        return Promise.resolve({ errorCode: error.code, details: error.details });
+      };
+      window.LLFlashcards.Main.runQuizRound();
+    }, { goodImage, brokenImage, failureKind });
+
+    const retry = page.locator('#restart-quiz');
+    await expect(retry).toBeVisible();
+    await expect(retry).toHaveText('Yeniden Dene');
+    await expect(page.locator('#quiz-results-message')).toHaveText('Lütfen yeniden deneyin.');
+    const snapshot = () => page.evaluate(() => ({
+      selections: window.__targetSelectionCalls,
+      fills: window.__fillCalls,
+      shown: window.__shownWordIds.slice(),
+      cards: Array.from(document.querySelectorAll('#ll-tools-flashcard .flashcard-container')).map(card => Number(card.getAttribute('data-word-id'))),
+      sameCards: window.__originalCards.every((card, index) => card === document.querySelectorAll('#ll-tools-flashcard .flashcard-container')[index]),
+      preparing: window.jQuery('#ll-tools-flashcard').hasClass('ll-options-preparing'),
+      revealToken: window.jQuery('#ll-tools-flashcard').attr('data-ll-option-reveal-token') || '',
+      correct: window.LLFlashcards.State.quizResults.correctOnFirstTry,
+      used: window.LLFlashcards.State.usedWordIDs.slice(),
+      rounds: window.LLFlashcards.State.categoryRoundCount.Kitchen,
+      total: window.LLFlashcards.State.totalWordCount,
+      words: window.LLFlashcards.State.wordsByCategory.Kitchen.map(word => word.id)
+    }));
+    const before = await snapshot();
+    expect(before).toEqual({ selections: 1, fills: 2, shown: [], cards: [502, 900, 901], sameCards: true, preparing: false, revealToken: '', correct: 7, used: [42], rounds: 4, total: 80, words: [501, 502] });
+    await page.evaluate(() => window.jQuery(window.__originalCards[1]).triggerHandler('retained-handler'));
+    expect(await page.evaluate(() => window.__retainedHandlerCalls)).toBe(1);
+    await retry.click();
+    await expect(retry).toBeVisible();
+    expect(await snapshot()).toEqual(before);
+    await page.evaluate(async goodImage => {
+      const first = document.querySelector('[data-word-id="900"] img');
+      first.src = goodImage;
+      await first.decode();
+    }, goodImage);
+    await expect(retry).toBeVisible();
+    expect(await snapshot()).toEqual(before);
+    await page.evaluate(goodImage => { document.querySelector('[data-word-id="901"] img').src = goodImage; }, goodImage);
+    await page.waitForFunction(() => window.LLFlashcards.State.getState() === 'showing_question');
+    await expect(retry).toBeHidden();
+    expect(await snapshot()).toEqual({ ...before, shown: [502] });
+  });
+}
+
+test('initially insufficient quiz options still fail closed without a media Retry', async ({ page }) => {
+  await mountRenderedImageReadinessHarness(page);
+  await page.evaluate(() => {
+    window.jQuery('#quiz-results').html('<h2 id="quiz-results-title"></h2><p id="quiz-results-message"></p><button id="restart-quiz" style="display:none"></button>');
+    window.LLFlashcards.Selection.fillQuizOptions = () => {
+      const error = new Error('Quiz round requires at least two options.');
+      error.code = 'LL_MINIMUM_OPTIONS_VIOLATION';
+      error.details = { chosenCount: 1, minimumRequired: 2 };
+      throw error;
+    };
+    window.LLFlashcards.Main.runQuizRound();
+  });
+  await expect(page.locator('#quiz-results-message')).toContainText('Round setup: 1 of 2 required options are available.');
+  await expect(page.locator('#restart-quiz')).toBeHidden();
+});
+
+for (const failureKind of ['status', 'reject']) {
+  test(`late distractor refill failure cannot replace a newer question (${failureKind})`, async ({ page }) => {
+    await mountRenderedImageReadinessHarness(page);
+    await page.evaluate(({ goodImage, brokenImage }) => {
+      window.jQuery('#quiz-results').html('<h2 id="quiz-results-title"></h2><p id="quiz-results-message"></p><button id="restart-quiz" style="display:none"></button>');
+      window.__targets.shift();
+      window.__fillCalls = 0;
+      window.LLFlashcards.Selection.fillQuizOptions = (target, options = {}) => {
+        window.__fillCalls++;
+        const container = window.jQuery('#ll-tools-flashcard').empty();
+        [{ id: target.id, image: goodImage }, { id: 900, image: target.id === 502 ? brokenImage : goodImage }].forEach(word => {
+          window.jQuery('<div class="flashcard-container"></div>').attr('data-word-id', word.id)
+            .append(window.jQuery('<img alt="">').attr('src', word.image)).appendTo(container);
+        });
+        if (options.excludedOptionWordIds) {
+          return new Promise((resolve, reject) => { window.__completeOldRefill = { resolve, reject }; });
+        }
+        return Promise.resolve({ ready: true });
+      };
+      window.LLFlashcards.Main.runQuizRound();
+    }, { goodImage: fixtureImage('#dcfce7', 'OK'), brokenImage: 'data:image/png;base64,this-is-not-a-valid-image' });
+    await expect.poll(() => page.evaluate(() => !!window.__completeOldRefill)).toBe(true);
+    await page.evaluate(() => {
+      window.__targets = [{ id: 503, title: 'Replacement target', __categoryName: 'Kitchen' }];
+      window.LLFlashcards.State.forceTransitionTo(window.LLFlashcards.State.STATES.QUIZ_READY);
+      window.LLFlashcards.Main.runQuizRound();
+    });
+    await page.waitForFunction(() => window.LLFlashcards.State.getState() === 'showing_question');
+    await page.evaluate(failureKind => {
+      window.__replacementCards = Array.from(document.querySelectorAll('#ll-tools-flashcard .flashcard-container'));
+      const error = new Error('Quiz round requires at least two options.');
+      error.code = 'LL_MINIMUM_OPTIONS_VIOLATION';
+      error.details = { chosenCount: 1, minimumRequired: 2 };
+      if (failureKind === 'reject') window.__completeOldRefill.reject(error);
+      else window.__completeOldRefill.resolve({ errorCode: error.code, details: error.details });
+    }, failureKind);
+    await page.waitForTimeout(100);
+    expect(await page.evaluate(() => ({
+      state: window.LLFlashcards.State.getState(),
+      shown: window.__shownWordIds.slice(),
+      selections: window.__targetSelectionCalls,
+      sameCards: window.__replacementCards.every((card, index) => card === document.querySelectorAll('#ll-tools-flashcard .flashcard-container')[index])
+    }))).toEqual({ state: 'showing_question', shown: [503], selections: 2, sameCards: true });
+    await expect(page.locator('#restart-quiz')).toBeHidden();
+  });
+}
+
+test('practice rounds limit failed distractor refills to one bounded attempt and allow Retry', async ({ page }) => {
   const goodImage = fixtureImage('#dcfce7', 'OK');
   const brokenImage = 'data:image/png;base64,this-is-not-a-valid-image';
   await mountRenderedImageReadinessHarness(page);
 
   await page.evaluate((bootstrap) => {
+    window.jQuery('#quiz-results').html('<h2 id="quiz-results-title"></h2><p id="quiz-results-message"></p><button id="restart-quiz" style="display:none"></button>');
     const target = {
       id: 711,
       title: 'Healthy target without a ready reserve',
@@ -1585,6 +2243,22 @@ test('practice rounds limit failed distractor refills to one bounded attempt', a
   expect(result.optionFillCalls).toEqual([[], ['911']]);
   expect(result.remainingWordIds).toEqual([711]);
   expect(result.errorState).toBe(true);
+  const retry = page.locator('#restart-quiz');
+  await expect(retry).toBeVisible();
+  await page.evaluate(goodImage => {
+    window.__refilledCards = Array.from(document.querySelectorAll('#ll-tools-flashcard .flashcard-container'));
+    document.getElementById('restart-quiz').addEventListener('click', () => {
+      document.querySelector('[data-word-id="912"] img').src = goodImage;
+    }, { once: true, capture: true });
+  }, goodImage);
+  await retry.click();
+  await page.waitForFunction(() => window.LLFlashcards.State.getState() === 'showing_question');
+  expect(await page.evaluate(() => ({
+    selections: window.__targetSelectionCalls,
+    fills: window.__optionFillCalls,
+    shown: window.__shownWordIds,
+    sameCards: window.__refilledCards.every((card, index) => card === document.querySelectorAll('#ll-tools-flashcard .flashcard-container')[index])
+  }))).toEqual({ selections: 1, fills: [[], ['911']], shown: [711], sameCards: true });
 });
 
 test('image retry rechecks mounted prompt audio before remounting it', async ({ page }) => {
@@ -1693,6 +2367,54 @@ test('image retry rechecks mounted prompt audio before remounting it', async ({ 
   expect(result.remainingWordIds).toEqual([705]);
 });
 
+for (const level of [2, 3]) {
+  test(`gender level ${level} plays one prompt when the picture's loading transition finishes`, async ({ page }) => {
+    const url = 'https://gender.test/quiz';
+    await page.route(url, route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+    await mountRenderedImageReadinessHarness(page, url);
+    await page.evaluate(level => {
+      const { State, Dom, Selection } = window.LLFlashcards;
+      const word = Object.assign(window.__targets[1], {
+        audio: 'noun.mp3', part_of_speech: ['noun'], grammatical_gender: 'masculine'
+      });
+      State.wordsByCategory = { Kitchen: [word] };
+      State.currentCategory = State.wordsByCategory.Kitchen;
+      Object.assign(window.llToolsFlashcardsData, {
+        genderOptions: ['masculine', 'feminine'],
+        genderSessionPlan: { level, word_ids: [word.id] }, genderSessionPlanArmed: true
+      });
+      Selection.getCategoryConfig = () => ({ prompt_type: 'image_audio', option_type: 'image' });
+      Dom.hideLoading = () => new Promise(resolve => { window.finishReveal = resolve; });
+      window.played = [];
+      const targetPlayer = { readyState: 4, paused: true, currentTime: 0 };
+      Object.assign(window.FlashcardAudio, {
+        selectBestAudio: (word, order) => order[0] === 'introduction' ? 'hint.mp3' : word.audio,
+        getCurrentTargetAudio: () => targetPlayer,
+        playAudio: () => { window.played.push('noun.mp3'); },
+        createIntroductionAudio: url => ({
+          playUntilEnd() {
+            window.played.push(url);
+            return new Promise(resolve => { window.finishClip = resolve; });
+          }
+        })
+      });
+    }, level);
+    await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/flashcard-widget/modes/gender.js') });
+    await page.evaluate(() => {
+      window.LLFlashcards.Modes.Gender.initialize();
+      window.LLFlashcards.Main.runQuizRound();
+    });
+    await page.waitForFunction(() => typeof window.finishReveal === 'function');
+    await page.evaluate(() => window.finishReveal());
+    await expect.poll(() => page.evaluate(() => window.played)).toEqual(['noun.mp3']);
+    if (level === 2) {
+      await page.evaluate(() => window.finishClip());
+      await expect(page.locator('.ll-gender-level2-countdown .digit')).toHaveText('3');
+      await expect.poll(() => page.evaluate(() => window.played)).toEqual(['noun.mp3', 'hint.mp3']);
+    }
+  });
+}
+
 test('practice round trusts playable mounted prompt audio when the preload probe reports false', async ({ page }) => {
   await mountRenderedImageReadinessHarness(page);
 
@@ -1790,7 +2512,424 @@ test('practice round trusts playable mounted prompt audio when the preload probe
   expect(result.remainingWordIds).toEqual([701]);
 });
 
-test('prompt-audio retry remounts the foreground element without another preload probe', async ({ page }) => {
+test('Practice recovers a cross-origin prompt cached by the vocabulary grid without replacing the question', async ({ page, browserName }) => {
+  // Routing through page.route() disables the browser cache. Separate loopback
+  // ports let Chromium reuse a real non-CORS response for a CORS media load.
+  const audio = fs.readFileSync(path.resolve(__dirname, '../../../media/right-answer.mp3'));
+  const resource = '/table.mp3?recording=table%2Bchairs&v=2';
+  const site = http.createServer((_, response) => response.writeHead(200, { 'content-type': 'text/html' }).end('<body></body>'));
+  const media = http.createServer((request, response) => {
+    if (request.url !== resource) return response.writeHead(404).end();
+    const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range || '');
+    const start = range ? Number(range[1]) : 0;
+    const end = range && range[2] ? Math.min(Number(range[2]), audio.length - 1) : audio.length - 1;
+    response.writeHead(range ? 206 : 200, {
+      'content-type': 'audio/mpeg', 'accept-ranges': 'bytes', 'content-length': end - start + 1,
+      'cache-control': 'public, max-age=3600', etag: '"table"', 'last-modified': 'Fri, 11 Jul 2025 13:10:00 GMT',
+      ...(range ? { 'content-range': `bytes ${start}-${end}/${audio.length}` } : {}),
+      // A grid request omits Origin. Its cached response lacks both CORS headers.
+      ...(request.headers.origin ? { 'access-control-allow-origin': request.headers.origin, vary: 'Origin' } : {})
+    });
+    response.end(audio.subarray(start, end + 1));
+  });
+  const servers = [site, media];
+  await Promise.all(servers.map(server => new Promise(resolve => server.listen(0, '127.0.0.1', resolve))));
+  try {
+    const url = `http://127.0.0.1:${media.address().port}${resource}`;
+    await mountRenderedImageReadinessHarness(page, `http://127.0.0.1:${site.address().port}/`);
+    await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/flashcard-widget/audio.js') });
+    await page.evaluate(async ({ url, image }) => {
+      const grid = new Audio(url);
+      grid.preload = 'auto';
+      grid.load();
+      if (!await window.FlashcardAudio.waitForAudioPlayable(grid)) throw new Error('Grid audio did not load');
+      grid.removeAttribute('src');
+      grid.load();
+
+      const { State, Selection, Util, Main } = window.LLFlashcards;
+      window.__targets = [{ id: 712, audio: url, __categoryName: 'Kitchen' }];
+      window.__mediaErrors = [];
+      window.__resultsVisits = 0;
+      State.onStateChange(next => { if (next === State.STATES.SHOWING_RESULTS) window.__resultsVisits++; });
+      const container = document.querySelector('#ll-tools-flashcard');
+      container.addEventListener('error', ({ target }) => {
+        if (target.tagName === 'AUDIO') window.__mediaErrors.push([target.crossOrigin, target.error?.code]);
+      }, true);
+      Util.getPromptAudioUrl = word => word.audio;
+      Selection.getCategoryConfig = () => ({ option_type: 'image', prompt_type: 'audio' });
+      Selection.fillQuizOptions = () => {
+        window.__choices = [712, 900].map(id => {
+          const card = document.createElement('button');
+          card.className = 'flashcard-container';
+          card.dataset.wordId = id;
+          card.appendChild(new Image()).src = image;
+          container.appendChild(card);
+          return card;
+        });
+        return Promise.resolve({ ready: true });
+      };
+      const start = document.createElement('button');
+      start.textContent = 'Start quiz';
+      start.onclick = Main.runQuizRound;
+      document.body.append(start);
+    }, { url, image: fixtureImage('#dcfce7', 'Table') });
+    await page.getByRole('button', { name: 'Start quiz' }).click();
+    await page.waitForFunction(() => window.__resultsVisits || window.FlashcardAudio.getCurrentTargetAudio()?.ended);
+    const played = await page.evaluate(() => {
+      const mounted = window.FlashcardAudio.getCurrentTargetAudio();
+      return {
+        errors: window.__mediaErrors, src: mounted.src, ended: mounted.ended, shown: window.__shownWordIds,
+        selections: window.__targetSelectionCalls, interruptions: window.__resultsVisits,
+        retained: window.__choices.every((el, i) => el === document.querySelectorAll('#ll-tools-flashcard button')[i])
+      };
+    });
+    if (browserName === 'chromium') expect(played.errors[0]).toEqual(['anonymous', 4]);
+    expect(played).toMatchObject({ src: url, ended: true, shown: [712], selections: 1, interruptions: 0, retained: true });
+  } finally {
+    await Promise.all(servers.map(server => new Promise(resolve => {
+      server.closeAllConnections();
+      server.close(resolve);
+    })));
+  }
+});
+
+test('an interrupted native prompt waits for its replacement to select and decode the source', async ({ page }) => {
+  // WebKit's native media process can bypass Playwright's page routes.
+  const audio = fs.readFileSync(path.resolve(__dirname, '../../../media/right-answer.mp3'));
+  const pending = [];
+  let offline = false;
+  let restored = false;
+  const server = http.createServer((request, response) => {
+    if (request.url === '/') return response.writeHead(200, { 'content-type': 'text/html' }).end('<body></body>');
+    if (request.url !== '/prompt.mp3') return response.writeHead(404).end();
+    if (!restored) {
+      if (offline) return response.writeHead(503).end();
+      pending.push(response);
+      return;
+    }
+    const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range || '');
+    const start = range ? Number(range[1]) : 0;
+    const end = range && range[2] ? Math.min(Number(range[2]), audio.length - 1) : audio.length - 1;
+    response.writeHead(range ? 206 : 200, {
+      'content-type': 'audio/mpeg', 'accept-ranges': 'bytes', 'content-length': end - start + 1,
+      ...(range ? { 'content-range': `bytes ${start}-${end}/${audio.length}` } : {})
+    });
+    response.end(audio.subarray(start, end + 1));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const url = origin + '/prompt.mp3';
+    await mountRenderedImageReadinessHarness(page, origin + '/');
+    await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/flashcard-widget/audio.js') });
+    await page.evaluate(url => {
+      window.__targets = [{ id: 711, audio: url, __categoryName: 'Kitchen' }];
+      window.LLFlashcards.Util.getPromptAudioUrl = word => word.audio;
+      window.LLFlashcards.Selection.getCategoryConfig = () => ({ option_type: 'text', prompt_type: 'audio' });
+      window.LLFlashcards.Selection.fillQuizOptions = () => {
+        window.jQuery('#ll-tools-flashcard').append('<button data-word-id="711">A</button><button data-word-id="900">B</button>');
+        window.__choices = [...document.querySelectorAll('#ll-tools-flashcard button')];
+        return Promise.resolve({ ready: true });
+      };
+      const start = document.createElement('button');
+      start.textContent = 'Start quiz';
+      start.onclick = window.LLFlashcards.Main.runQuizRound;
+      document.body.append(start);
+    }, url);
+    await page.getByRole('button', { name: 'Start quiz' }).click();
+    await expect.poll(() => pending.length).toBeGreaterThan(0);
+    await page.evaluate(() => {
+      window.__firstPrompt = window.FlashcardAudio.getCurrentTargetAudio();
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    offline = true;
+    pending.forEach(response => response.writeHead(503).end());
+    await page.waitForFunction(() => !!window.__firstPrompt.error);
+    restored = true;
+    await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+    await expect.poll(() => page.evaluate(() => window.__shownWordIds)).toEqual([711]);
+    expect(await page.evaluate(() => {
+      const mounted = window.FlashcardAudio.getCurrentTargetAudio();
+      return mounted !== window.__firstPrompt && mounted.readyState >= 2 && !mounted.error
+        && window.__choices.every(el => el.isConnected) && window.__targetSelectionCalls === 1;
+    })).toBe(true);
+  } finally {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+for (const outcome of ['ready while asleep', 'surviving download', 'failure delivered after wake', 'still unavailable', 'closed during sleep']) {
+  test(`a suspended prompt loading round handles ${outcome}`, async ({ page }) => {
+    await mountRenderedImageReadinessHarness(page);
+    await page.evaluate(outcome => {
+      const target = { id: 703, audio: 'https://media.test/phone.m4a', __categoryName: 'Kitchen' };
+      window.__targets = [target];
+      window.__mounts = 0;
+      window.__waits = 0;
+      window.__mayPlay = false;
+      window.jQuery('#quiz-results').hide().html('<button id="restart-quiz" type="button">Retry</button>');
+      window.LLFlashcards.Util.getPromptAudioUrl = word => word.audio;
+      window.LLFlashcards.Selection.getCategoryConfig = () => ({ option_type: 'text', prompt_type: 'audio' });
+      window.LLFlashcards.Selection.fillQuizOptions = () => {
+        window.jQuery('#ll-tools-flashcard').html('<button data-word-id="703">A</button><button data-word-id="900">B</button>');
+        window.__choices = Array.from(document.querySelectorAll('#ll-tools-flashcard button'));
+        return Promise.resolve({ ready: true });
+      };
+      window.FlashcardAudio.setTargetWordAudio = () => {
+        window.__mounts++;
+        window.__prompt = { readyState: window.__mayPlay ? 3 : 0, networkState: 2, error: null };
+        return Promise.resolve(window.__prompt);
+      };
+      window.FlashcardAudio.getCurrentTargetAudio = () => window.__prompt;
+      window.FlashcardAudio.waitForAudioPlayable = (audio, options) => {
+        if (++window.__waits === 1) return new Promise(resolve => { window.__settlePrompt = resolve; });
+        if (outcome === 'surviving download' && window.__waits === 2) {
+          window.__foregroundWait = options.timeoutMs;
+          return new Promise(resolve => {
+            window.__finishDownload = () => { audio.readyState = 3; resolve(true); };
+          });
+        }
+        return Promise.resolve(audio.readyState >= 2 && !audio.error);
+      };
+      window.LLFlashcards.State.quizResults.correctOnFirstTry = 2;
+      window.LLFlashcards.Main.runQuizRound();
+    }, outcome);
+    await page.waitForFunction(() => !!window.__settlePrompt);
+    await page.evaluate(outcome => {
+      window.__setHidden = hidden => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+      if (outcome === 'surviving download') window.dispatchEvent(new Event('pagehide'));
+      else window.__setHidden(true);
+      if (outcome === 'failure delivered after wake') return;
+      if (outcome === 'ready while asleep') window.__prompt.readyState = 3;
+      window.__settlePrompt(window.__prompt.readyState >= 2);
+    }, outcome);
+    expect(await page.evaluate(() => window.__shownWordIds)).toEqual([]);
+    await expect(page.locator('#quiz-results')).toBeHidden();
+    await page.evaluate(outcome => {
+      if (outcome === 'closed during sleep') {
+        window.LLFlashcards.State.widgetActive = false;
+        window.LLFlashcards.State.forceTransitionTo('idle', 'closed while suspended');
+      }
+      window.__mayPlay = outcome !== 'still unavailable';
+      window.__setHidden(false);
+      window.dispatchEvent(new Event('pageshow'));
+      if (outcome === 'failure delivered after wake') window.__settlePrompt(false);
+    }, outcome);
+    const retry = page.locator('#restart-quiz');
+    if (outcome === 'surviving download') {
+      await page.waitForFunction(() => !!window.__finishDownload);
+      expect(await page.evaluate(() => window.__foregroundWait)).toBe(5200);
+      await page.evaluate(() => window.__finishDownload());
+    }
+    if (outcome === 'still unavailable') {
+      await expect(retry).toBeVisible();
+      expect(await page.evaluate(() => window.__mounts)).toBe(2);
+      await page.evaluate(() => { window.__mayPlay = true; });
+      await retry.click();
+    }
+    if (outcome === 'closed during sleep') {
+      expect(await page.evaluate(() => window.LLFlashcards.State.getState())).toBe('idle');
+      expect(await page.evaluate(() => window.__shownWordIds)).toEqual([]);
+      expect(await page.evaluate(() => window.__mounts)).toBe(1);
+    } else {
+      await expect.poll(() => page.evaluate(() => window.__shownWordIds)).toEqual([703]);
+      const expectedMounts = { 'ready while asleep': 1, 'surviving download': 1, 'still unavailable': 3, 'failure delivered after wake': 2 };
+      expect(await page.evaluate(() => window.__mounts)).toBe(expectedMounts[outcome]);
+      expect(await page.evaluate(() => window.__choices.every((el, index) => el === document.querySelectorAll('#ll-tools-flashcard button')[index]))).toBe(true);
+    }
+    expect(await page.evaluate(() => [window.__targetSelectionCalls, window.LLFlashcards.State.quizResults.correctOnFirstTry])).toEqual([1, 2]);
+  });
+}
+
+for (const recovery of ['pending download', 'automatic remount', 'late loadeddata', 'late loadeddata while hidden', 'explicit retry', 'remount throws', 'closed before remount', 'closed retry']) {
+  test(`slow prompt audio preserves its round and handles ${recovery}`, async ({ page }) => {
+    await mountRenderedImageReadinessHarness(page);
+    await page.evaluate((recovery) => {
+      const target = { id: 703, title: 'Slow prompt', audio: 'https://media.test/slow.m4a', __categoryName: 'Kitchen' };
+      window.__targets = [target];
+      window.__targetMountCalls = 0;
+      window.__audioWaitCalls = 0;
+      window.__mountedAudio = null;
+      window.__resultsVisits = 0;
+      const state = window.LLFlashcards.State;
+      state.quizResults.correctOnFirstTry = 5;
+      state.onStateChange(next => { if (next === state.STATES.SHOWING_RESULTS) window.__resultsVisits++; });
+      window.jQuery('#quiz-results').html('<h2 id="quiz-results-title"></h2><p id="quiz-results-message"></p><button id="restart-quiz" style="display:none"></button>');
+      window.LLFlashcards.Util.getPromptAudioUrl = word => (word && word.audio) || '';
+      window.LLFlashcards.Selection.getCategoryConfig = () => ({ option_type: 'text', prompt_type: 'audio' });
+      window.LLFlashcards.Selection.fillQuizOptions = word => {
+        window.jQuery('#ll-tools-flashcard').append(`<button class="flashcard-container" data-word-id="${word.id}">Slow prompt</button><button class="flashcard-container" data-word-id="900">Other</button>`);
+        window.__retainedCards = Array.from(document.querySelectorAll('.flashcard-container'));
+        return Promise.resolve({ ready: true });
+      };
+      window.FlashcardAudio.setTargetWordAudio = () => {
+        window.__targetMountCalls++;
+        if (recovery === 'remount throws' && window.__targetMountCalls === 2) throw new Error('Audio mount failed');
+        window.__mountedAudio?.remove();
+        window.__mountedAudio = document.createElement('audio');
+        Object.defineProperties(window.__mountedAudio, {
+          readyState: { writable: true, value: 0 },
+          networkState: { value: 2 } // NETWORK_LOADING, with no terminal error.
+        });
+        document.querySelector('#ll-tools-flashcard').append(window.__mountedAudio);
+        return Promise.resolve(window.__mountedAudio);
+      };
+      window.FlashcardAudio.getCurrentTargetAudio = () => window.__mountedAudio;
+      window.FlashcardAudio.waitForAudioPlayable = audio => {
+        window.__audioWaitCalls++;
+        if (window.__audioWaitCalls === 1) return Promise.resolve(false);
+        if (recovery === 'pending download' || (recovery === 'automatic remount' && window.__targetMountCalls === 2)) {
+          audio.readyState = 3;
+          return Promise.resolve(true);
+        }
+        if (recovery === 'closed before remount' && window.__targetMountCalls === 1) {
+          return new Promise(resolve => { window.__finishStaleWait = () => resolve(false); });
+        }
+        if (window.__targetMountCalls <= 2) return Promise.resolve(false);
+        return new Promise(resolve => {
+          window.__resolveRetryAudio = () => { audio.readyState = 3; resolve(true); };
+        });
+      };
+      window.LLFlashcards.State.wordsByCategory = { Kitchen: [target] };
+      window.LLFlashcards.State.currentCategory = [target];
+      window.wordsByCategory = window.LLFlashcards.State.wordsByCategory;
+      window.LLFlashcards.Main.runQuizRound();
+    }, recovery);
+
+    if (recovery === 'closed before remount') {
+      await page.waitForFunction(() => typeof window.__finishStaleWait === 'function');
+      await page.evaluate(() => {
+        window.LLFlashcards.State.widgetActive = false;
+        window.LLFlashcards.State.forceTransitionTo('idle', 'closed during readiness wait');
+        window.__finishStaleWait();
+      });
+      expect(await page.evaluate(() => [window.__targetMountCalls, window.__resultsVisits])).toEqual([1, 0]);
+    } else if (recovery.startsWith('late loadeddata')) {
+      await expect(page.locator('#restart-quiz')).toBeVisible();
+      if (recovery === 'late loadeddata while hidden') await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+      await page.evaluate(() => {
+        window.__mountedAudio.readyState = 3;
+        window.__mountedAudio.dispatchEvent(new Event('loadeddata'));
+        window.__mountedAudio.dispatchEvent(new Event('canplay'));
+      });
+      if (recovery === 'late loadeddata while hidden') {
+        await expect(page.locator('#restart-quiz')).toBeVisible();
+        expect(await page.evaluate(() => window.__shownWordIds)).toEqual([]);
+        await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+      }
+      await expect(page.locator('#restart-quiz')).toBeHidden();
+    } else if (['explicit retry', 'remount throws', 'closed retry'].includes(recovery)) {
+      await expect(page.locator('#restart-quiz')).toBeVisible();
+      expect(await page.evaluate(() => [window.__targetMountCalls, window.__targetSelectionCalls, window.__resultsVisits])).toEqual([2, 1, 1]);
+      await page.locator('#restart-quiz').click();
+      await page.waitForFunction(() => typeof window.__resolveRetryAudio === 'function');
+      await page.evaluate((closed) => {
+        if (closed) {
+          window.LLFlashcards.State.widgetActive = false;
+          window.LLFlashcards.State.forceTransitionTo('idle', 'closed fixture');
+        }
+        window.__resolveRetryAudio();
+      }, recovery === 'closed retry');
+    }
+
+    if (recovery === 'closed retry' || recovery === 'closed before remount') {
+      await expect.poll(() => page.evaluate(() => window.LLFlashcards.State.getState())).toBe('idle');
+      expect(await page.evaluate(() => window.__shownWordIds)).toEqual([]);
+    } else {
+      await expect.poll(() => page.evaluate(() => window.__shownWordIds)).toEqual([703]);
+      const expectedMounts = { 'pending download': 1, 'automatic remount': 2, 'late loadeddata': 2, 'late loadeddata while hidden': 2, 'explicit retry': 3, 'remount throws': 3 };
+      const shouldVisitRetry = recovery === 'explicit retry' || recovery === 'remount throws' || recovery.startsWith('late loadeddata');
+      expect(await page.evaluate(() => [window.__targetMountCalls, window.__resultsVisits]))
+        .toEqual([expectedMounts[recovery], shouldVisitRetry ? 1 : 0]);
+      expect(await page.evaluate(() => window.__retainedCards.every((card, i) => card === document.querySelectorAll('.flashcard-container')[i]))).toBe(true);
+      expect(await page.evaluate(() => window.__mountedAudio.isConnected)).toBe(true);
+    }
+    expect(await page.evaluate(() => [window.__targetSelectionCalls, window.LLFlashcards.State.quizResults.correctOnFirstTry]))
+      .toEqual([1, 5]);
+  });
+}
+
+for (const outcome of ['automatic recovery', 'close during backoff', 'manual retry']) {
+  test(`two fast prompt audio errors preserve the Practice round through ${outcome}`, async ({ page }) => {
+    await page.clock.install();
+    await mountRenderedImageReadinessHarness(page);
+    await page.clock.pauseAt(new Date(Date.now() + 1000));
+    await page.evaluate(outcome => {
+      const { State, Selection, Util, Main } = window.LLFlashcards;
+      window.__targets = [{ id: 704, audio: 'https://media.test/road.mp3', __categoryName: 'Kitchen' }];
+      window.__mounts = [];
+      window.__resultsVisits = 0;
+      State.quizResults.correctOnFirstTry = 5;
+      window.llToolsFlashcardsMessages = { promptAudioError: 'No se pudo reproducir el audio.' };
+      State.onStateChange(next => { if (next === State.STATES.SHOWING_RESULTS) window.__resultsVisits++; });
+      window.jQuery('#quiz-results').hide().html('<p id="quiz-results-message"></p><button id="restart-quiz" type="button">Retry</button>');
+      Util.getPromptAudioUrl = word => word.audio;
+      Selection.getCategoryConfig = () => ({ option_type: 'text', prompt_type: 'audio' });
+      Selection.fillQuizOptions = () => {
+        window.jQuery('#ll-tools-flashcard').append('<button data-word-id="704">Road</button><button data-word-id="900">Table</button>');
+        window.__choices = [...document.querySelectorAll('#ll-tools-flashcard button')];
+        return Promise.resolve({ ready: true });
+      };
+      window.FlashcardAudio.setTargetWordAudio = word => {
+        window.__mounts.push(word.id);
+        const failed = window.__mounts.length <= 2 || (outcome === 'manual retry' && window.__mounts.length === 3);
+        window.__mountedAudio?.remove();
+        const audio = document.createElement('audio');
+        Object.defineProperties(audio, {
+          error: { value: failed ? { code: 2 } : null },
+          readyState: { value: failed ? 0 : 3 },
+          networkState: { value: failed ? 3 : 1 }
+        });
+        document.querySelector('#ll-tools-flashcard').append(audio);
+        window.__mountedAudio = audio;
+        return Promise.resolve(audio);
+      };
+      window.FlashcardAudio.getCurrentTargetAudio = () => window.__mountedAudio;
+      window.FlashcardAudio.waitForAudioPlayable = audio => Promise.resolve(!audio.error && audio.readyState >= 2);
+      window.FlashcardAudio.playAudio = () => Promise.resolve();
+      Main.runQuizRound();
+    }, outcome);
+
+    // The first two requests fail in the same turn. Neither a third request
+    // nor a visible error should happen until the recovery delay has elapsed.
+    expect(await page.evaluate(() => [window.__mounts, window.__resultsVisits])).toEqual([[704, 704], 0]);
+    if (outcome === 'close during backoff') {
+      await page.evaluate(() => {
+        const { State } = window.LLFlashcards;
+        State.widgetActive = false;
+        State.forceTransitionTo(State.STATES.IDLE, 'Closed while waiting for prompt recovery');
+      });
+    }
+    await page.clock.runFor(5000);
+    if (outcome === 'manual retry') {
+      await expect(page.locator('#restart-quiz')).toBeVisible();
+      await expect(page.locator('#quiz-results-message')).toHaveText('No se pudo reproducir el audio.');
+      expect(await page.evaluate(() => [window.__mounts, window.__shownWordIds])).toEqual([[704, 704, 704], []]);
+      await page.locator('#restart-quiz').evaluate(button => button.click());
+    }
+    const closed = outcome === 'close during backoff';
+    const manual = outcome === 'manual retry';
+    await expect(page.locator('#restart-quiz')).toBeHidden();
+    expect(await page.evaluate(() => ({
+      mounts: window.__mounts,
+      shown: window.__shownWordIds,
+      results: window.__resultsVisits,
+      selections: window.__targetSelectionCalls,
+      score: window.LLFlashcards.State.quizResults.correctOnFirstTry,
+      sameChoices: window.__choices.every((el, i) => el === document.querySelectorAll('#ll-tools-flashcard button')[i])
+    }))).toEqual({
+      mounts: Array(closed ? 2 : manual ? 4 : 3).fill(704),
+      shown: closed ? [] : [704], results: manual ? 1 : 0,
+      selections: 1, score: 5, sameChoices: true
+    });
+  });
+}
+
+test('prompt-audio retry remounts a failed foreground element without another preload probe', async ({ page }) => {
   await mountRenderedImageReadinessHarness(page);
 
   await page.evaluate(() => {
@@ -1800,7 +2939,7 @@ test('prompt-audio retry remounts the foreground element without another preload
       audio: 'https://media.test/donkey.m4a',
       __categoryName: 'Kitchen'
     };
-    const initialAudio = { readyState: 0, error: null };
+    const initialAudio = { readyState: 0, error: { code: 2 } };
     const retryAudio = { readyState: 3, error: null };
 
     window.__targets = [target];
@@ -1878,4 +3017,37 @@ test('prompt-audio retry remounts the foreground element without another preload
   expect(result.targetMountCalls).toBe(2);
   expect(result.targetLoaderRetryCalls).toBe(0);
   expect(result.remainingWordIds).toEqual([702]);
+});
+
+
+for (const mode of ['learning', 'self-check', 'gender']) {
+  test(`unsupported ${mode}-only lesson never falls back to disabled Practice`, async ({ page }) => {
+    await mountRestartHarness(page);
+    const result = await page.evaluate(async (requestedMode) => {
+      window.llToolsFlashcardsData.availableModes = [requestedMode];
+      window.LLFlashcards.Selection.isLearningSupportedForCategories = () => false;
+      window.LLFlashcards.Selection.isSelfCheckSupportedForCategories = () => false;
+      window.LLFlashcards.Selection.isGenderSupportedForCategories = () => false;
+      window.__lessonModeAttempts = [];
+      window.FlashcardLoader.beginQuizAttempt = (mode) => window.__lessonModeAttempts.push(mode);
+      window.LLFlashcards.Main.switchMode(requestedMode);
+      const switchState = window.LLFlashcards.State.getState();
+      await window.LLFlashcards.Main.initFlashcardWidget(['Kitchen'], requestedMode);
+      return { attempts: window.__lessonModeAttempts, switchState };
+    }, mode);
+    expect(result.attempts).toEqual([]);
+    expect(result.switchState).toBe('showing_results');
+  });
+}
+
+test('unsupported requested lesson mode falls back to another enabled supported mode', async ({ page }) => {
+  await mountRestartHarness(page);
+  await page.evaluate(() => {
+    window.llToolsFlashcardsData.availableModes = ['learning', 'practice'];
+    window.LLFlashcards.Selection.isLearningSupportedForCategories = () => false;
+    window.__lessonModeAttempts = [];
+    window.FlashcardLoader.beginQuizAttempt = (mode) => window.__lessonModeAttempts.push(mode);
+    window.LLFlashcards.Main.switchMode('learning');
+  });
+  await expect.poll(() => page.evaluate(() => window.__lessonModeAttempts)).toEqual(['practice']);
 });

@@ -14,11 +14,11 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
 
-class getid3_ac3 extends getid3_handler
+class LLTools_getid3_ac3 extends LLTools_getid3_handler
 {
 	/**
 	 * @var array
@@ -69,9 +69,9 @@ class getid3_ac3 extends getid3_handler
 
 		$this->fseek($info['avdataoffset']);
 		$tempAC3header = $this->fread(100); // should be enough to cover all data, there are some variable-length fields...?
-		$this->AC3header['syncinfo']  =     getid3_lib::BigEndian2Int(substr($tempAC3header, 0, 2));
-		$this->AC3header['bsi']       =     getid3_lib::BigEndian2Bin(substr($tempAC3header, 2));
-		$thisfile_ac3_raw_bsi['bsid'] = (getid3_lib::LittleEndian2Int(substr($tempAC3header, 5, 1)) & 0xF8) >> 3; // AC3 and E-AC3 put the "bsid" version identifier in the same place, but unfortnately the 4 bytes between the syncword and the version identifier are interpreted differently, so grab it here so the following code structure can make sense
+		$this->AC3header['syncinfo']  =     LLTools_getid3_lib::BigEndian2Int(substr($tempAC3header, 0, 2));
+		$this->AC3header['bsi']       =     LLTools_getid3_lib::BigEndian2Bin(substr($tempAC3header, 2));
+		$thisfile_ac3_raw_bsi['bsid'] = (LLTools_getid3_lib::LittleEndian2Int(substr($tempAC3header, 5, 1)) & 0xF8) >> 3; // AC3 and E-AC3 put the "bsid" version identifier in the same place, but unfortnately the 4 bytes between the syncword and the version identifier are interpreted differently, so grab it here so the following code structure can make sense
 		unset($tempAC3header);
 
 		if ($this->AC3header['syncinfo'] !== self::syncword) {
@@ -87,7 +87,7 @@ class getid3_ac3 extends getid3_handler
 
 		if ($thisfile_ac3_raw_bsi['bsid'] <= 8) {
 
-			$thisfile_ac3_raw_bsi['crc1']       = getid3_lib::Bin2Dec($this->readHeaderBSI(16));
+			$thisfile_ac3_raw_bsi['crc1']       = LLTools_getid3_lib::Bin2Dec($this->readHeaderBSI(16));
 			$thisfile_ac3_raw_bsi['fscod']      =                     $this->readHeaderBSI(2);   // 5.4.1.3
 			$thisfile_ac3_raw_bsi['frmsizecod'] =                     $this->readHeaderBSI(6);   // 5.4.1.4
 			if ($thisfile_ac3_raw_bsi['frmsizecod'] > 37) { // binary: 100101 - see Table 5.18 Frame Size Code Table (1 word = 16 bits)
@@ -190,7 +190,7 @@ class getid3_ac3 extends getid3_handler
 			if ($thisfile_ac3_raw_bsi['flags']['addbsi']) {
 				$thisfile_ac3_raw_bsi['addbsi_length'] = $this->readHeaderBSI(6) + 1; // This 6-bit code, which exists only if addbside is a 1, indicates the length in bytes of additional bit stream information. The valid range of addbsil is 0�63, indicating 1�64 additional bytes, respectively.
 
-				$this->AC3header['bsi'] .= getid3_lib::BigEndian2Bin($this->fread($thisfile_ac3_raw_bsi['addbsi_length']));
+				$this->AC3header['bsi'] .= LLTools_getid3_lib::BigEndian2Bin($this->fread($thisfile_ac3_raw_bsi['addbsi_length']));
 
 				$thisfile_ac3_raw_bsi['addbsi_data'] = substr($this->AC3header['bsi'], $this->BSIoffset, $thisfile_ac3_raw_bsi['addbsi_length'] * 8);
 				$this->BSIoffset += $thisfile_ac3_raw_bsi['addbsi_length'] * 8;
@@ -695,7 +695,7 @@ class getid3_ac3 extends getid3_handler
 		} else {
 			$log_gain = bindec(substr($fourbit, 1));
 		}
-		$log_gain = ($log_gain + 1) * getid3_lib::RGADamplitude2dB(2);
+		$log_gain = ($log_gain + 1) * LLTools_getid3_lib::RGADamplitude2dB(2);
 
 		// The value of Y is a linear representation of a gain change of up to -6 dB. Y is considered to
 		// be an unsigned fractional integer, with a leading value of 1, or: 0.1 Y4 Y5 Y6 Y7 (base 2). Y can

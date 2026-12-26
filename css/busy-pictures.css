@@ -1,0 +1,451 @@
+.ll-wordset-games-page [data-ll-busy-pictures-open]::before {
+    display: inline-block;
+    inline-size: 0;
+    block-size: 0;
+    margin-inline-end: 7px;
+    border-block: .33em solid transparent;
+    border-inline-start: .53em solid currentColor;
+    content: "";
+}
+
+/* Keep the modal visible if Chromium paints the fullscreen layer above it. */
+.ll-busy-shell:fullscreen,
+.ll-busy-shell:fullscreen::backdrop {
+    background: transparent;
+}
+
+.ll-busy-dialog {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: contain;
+    border: 0;
+    background: #16211b;
+    color: #fff;
+}
+
+.ll-busy-dialog::backdrop {
+    background: #16211b;
+}
+
+.ll-busy-dialog [hidden] {
+    display: none !important;
+}
+
+.ll-busy-world, .ll-busy-frame {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    isolation: isolate;
+}
+
+.ll-busy-world {
+    --ll-busy-safe-top: env(safe-area-inset-top, 0px);
+    --ll-busy-safe-right: env(safe-area-inset-right, 0px);
+    --ll-busy-safe-bottom: env(safe-area-inset-bottom, 0px);
+    touch-action: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+@media (orientation: portrait) and (pointer: coarse) {
+    .ll-busy-world {
+        --ll-busy-safe-top: env(safe-area-inset-right, 0px);
+        --ll-busy-safe-right: env(safe-area-inset-bottom, 0px);
+        --ll-busy-safe-bottom: env(safe-area-inset-left, 0px);
+        inset: 50% auto auto 50%;
+        width: 100vh;
+        height: 100vw;
+        width: 100dvh;
+        height: 100dvw;
+        transform: translate(-50%, -50%) rotate(90deg);
+    }
+}
+
+.ll-busy-artwork, .ll-busy-plane, .ll-busy-hotspots, .ll-busy-picture-status {
+    position: absolute;
+}
+
+.ll-busy-artwork {
+    inset: 0;
+    overflow: hidden;
+}
+
+.ll-busy-world img {
+    margin: 0;
+    border: 0;
+    pointer-events: none;
+    -webkit-user-drag: none;
+}
+
+.ll-busy-world img.ll-busy-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: contain;
+}
+
+.ll-busy-rooster, .ll-busy-rooster-neck, .ll-busy-rooster-call,
+.ll-busy-rabbit, .ll-busy-rabbit-ears {
+    position: absolute;
+    pointer-events: none;
+}
+
+.ll-busy-rooster, .ll-busy-rabbit {
+    inset: 0;
+}
+
+.ll-busy-rooster-call {
+    overflow: visible;
+    fill: none;
+    stroke: #fff6d0;
+    stroke-width: 3.6;
+    stroke-linecap: round;
+    filter: drop-shadow(0 1px 2px #8b5129);
+    transform-origin: left bottom;
+    animation: ll-busy-rooster-call 2.85s ease-out both;
+}
+
+@keyframes ll-busy-rooster-call {
+    0%, 4%, 14%, 23%, 100% { opacity: 0; transform: scale(.75); }
+    8%, 18%, 31% { opacity: 1; transform: scale(1); }
+    65% { opacity: .88; transform: scale(1.1); }
+    90% { opacity: 0; transform: scale(1.25); }
+}
+
+.ll-busy-hotspots {
+    inset: 0;
+    pointer-events: none;
+}
+
+.ll-busy-fish-bubbles {
+    position: absolute;
+    pointer-events: none;
+    overflow: visible;
+    fill: rgb(91 226 249 / 36%);
+    stroke: #d7fbff;
+    stroke-width: 2;
+}
+
+.ll-busy-fish-bubbles g {
+    --ll-busy-bubble-drift: 12px;
+    --ll-busy-bubble-delay: 0ms;
+    animation: ll-busy-fish-bubble 1.05s ease-out var(--ll-busy-bubble-delay) both;
+}
+
+.ll-busy-fish-bubbles g:nth-of-type(2) {
+    --ll-busy-bubble-drift: 26px;
+    --ll-busy-bubble-delay: 120ms;
+}
+
+.ll-busy-fish-bubbles g:nth-of-type(3) {
+    --ll-busy-bubble-drift: 40px;
+    --ll-busy-bubble-delay: 260ms;
+}
+
+.ll-busy-fish-bubbles g:nth-of-type(4) {
+    --ll-busy-bubble-drift: 20px;
+    --ll-busy-bubble-delay: 390ms;
+}
+
+.ll-busy-fish-bubbles g circle + circle {
+    fill: #effeff;
+    stroke: none;
+}
+
+.ll-busy-fish-ripple {
+    fill: none;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: ll-busy-fish-ripple 850ms ease-out both;
+}
+
+@keyframes ll-busy-fish-bubble {
+    0% { opacity: 0; transform: translate(0, 3px); }
+    18% { opacity: 1; }
+    68% { opacity: .9; }
+    100% { opacity: 0; transform: translate(var(--ll-busy-bubble-drift), -67px); }
+}
+
+@keyframes ll-busy-fish-ripple {
+    from { opacity: .95; transform: scale(.25); }
+    to { opacity: 0; transform: scale(1.65); }
+}
+
+.ll-busy-contours {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+}
+
+.ll-busy-dialog .ll-busy-object {
+    fill: transparent;
+    stroke: none;
+    stroke-linejoin: round;
+    pointer-events: fill;
+    outline: none;
+    cursor: pointer;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.ll-busy-object:focus-visible:not([data-feedback]) {
+    stroke: #fff;
+    stroke-width: 4px;
+    filter: drop-shadow(0 0 2px #16211b) drop-shadow(0 0 4px #fffe);
+}
+
+.ll-busy-glow {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    fill: #fff;
+    stroke: none;
+    animation: ll-busy-contour-glow var(--ll-busy-glow-duration) ease-in-out both;
+}
+
+@keyframes ll-busy-contour-glow {
+    0%, 100% { opacity: 0; }
+    9%, 62% { opacity: 1; }
+}
+
+.ll-busy-picture-status {
+    inset: 0;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 8px;
+    padding: 8px;
+    text-align: center;
+    background: #16211b;
+    color: #fff;
+}
+
+.ll-busy-spinner {
+    width: 27px;
+    height: 27px;
+    border: 3px solid rgb(255 255 255 / 26%);
+    border-top-color: white;
+    border-radius: 50%;
+    animation: ll-busy-spin .8s linear infinite;
+}
+
+@keyframes ll-busy-spin {
+    to { transform: rotate(360deg); }
+}
+
+.ll-busy-dialog button:is(.ll-busy-exit, .ll-busy-control) {
+    appearance: none !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    text-transform: none !important;
+    box-shadow: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.ll-busy-dialog .ll-busy-exit {
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.ll-busy-dialog button.ll-busy-exit {
+    position: absolute;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    overflow: visible;
+    border-radius: 12%;
+    background: transparent !important;
+    pointer-events: auto;
+    touch-action: none;
+}
+
+.ll-busy-dialog:not([data-pointer-input]) .ll-busy-frame:not([data-transitioning]) button.ll-busy-exit:focus-visible {
+    z-index: 2;
+    outline: 3px solid white;
+    outline-offset: -3px;
+    box-shadow: inset 0 0 0 5px #163a29;
+}
+
+.ll-busy-dialog .ll-busy-object[aria-hidden="true"] {
+    pointer-events: none;
+}
+
+.ll-busy-exit-region {
+    fill: transparent;
+    stroke: none;
+    pointer-events: fill;
+    cursor: pointer;
+    touch-action: none;
+}
+
+.ll-busy-dialog:not([data-pointer-input]) .ll-busy-frame:not([data-transitioning]) .ll-busy-exit:focus-visible .ll-busy-exit-region {
+    stroke: white;
+    stroke-width: 3px;
+    filter: drop-shadow(0 0 2px #163a29);
+}
+
+.ll-busy-dialog button.ll-busy-control {
+    display: inline-grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 999px;
+    background: rgb(22 33 27 / 84%) !important;
+    color: #fff !important;
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.15;
+}
+
+.ll-busy-dialog button.ll-busy-control:focus-visible {
+    outline: 3px solid #fff;
+    outline-offset: 2px;
+}
+
+.ll-busy-dialog button.ll-busy-control:disabled {
+    opacity: .65;
+    cursor: default;
+}
+
+.ll-busy-close, .ll-busy-fallback-next {
+    position: absolute;
+    z-index: 3;
+}
+
+.ll-busy-close {
+    top: max(10px, var(--ll-busy-safe-top));
+    right: max(10px, var(--ll-busy-safe-right));
+}
+
+.ll-busy-fallback-next {
+    bottom: max(10px, var(--ll-busy-safe-bottom));
+    right: max(10px, var(--ll-busy-safe-right));
+}
+
+.ll-busy-dialog button.ll-busy-indicator {
+    position: absolute;
+    z-index: 4;
+    bottom: max(10px, var(--ll-busy-safe-bottom));
+    left: 50%;
+    max-width: calc(100% - 24px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 7px 13px !important;
+    background: rgb(17 27 22 / 91%) !important;
+    color: #ff7670 !important;
+    transform: translateX(-50%);
+}
+
+.ll-busy-dialog button.ll-busy-indicator:is([data-microphone="off"], [data-microphone="download"]) {
+    color: white !important;
+}
+
+.ll-busy-dialog button.ll-busy-indicator:is([data-microphone="paused"], [data-microphone="starting"]) {
+    color: #f0b4ae !important;
+}
+
+.ll-busy-mic-spinner {
+    width: 17px;
+    height: 17px;
+    border-width: 2px;
+}
+
+.ll-busy-mic-symbol {
+    display: grid;
+}
+
+.ll-busy-mic-meter {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 27px;
+}
+
+.ll-busy-mic-meter i {
+    width: 4px;
+    height: 100%;
+    border-radius: 4px;
+    background: currentColor;
+    transform: scaleY(var(--ll-busy-mic-level, .18));
+    transition: transform .07s linear;
+}
+
+.ll-busy-dialog .ll-busy-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.ll-busy-celebration {
+    position: absolute;
+    pointer-events: none;
+}
+
+.ll-busy-celebration i {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 12px;
+    height: 6px;
+    border-radius: 1px;
+    background: var(--ll-busy-confetti-color);
+    animation: ll-busy-confetti-out 1.05s ease-out var(--ll-busy-confetti-delay) both;
+}
+
+.ll-busy-celebration i:nth-of-type(even) {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+
+.ll-busy-celebration i:nth-of-type(5n) {
+    width: 15px;
+    height: 15px;
+    clip-path: polygon(50% 0%, 62% 37%, 100% 50%, 62% 62%, 50% 100%, 37% 62%, 0% 50%, 37% 37%);
+}
+
+@keyframes ll-busy-confetti-out {
+    from { transform: translate(-50%, -50%) scale(.4); opacity: .75; }
+    28% { opacity: 1; }
+    67% { opacity: .95; }
+    to { transform: translate(var(--ll-busy-confetti-x), var(--ll-busy-confetti-y)) rotate(var(--ll-busy-confetti-spin)); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ll-busy-celebration {
+        display: none;
+    }
+
+    .ll-busy-spinner, .ll-busy-glow {
+        animation: none;
+    }
+
+    .ll-busy-mic-meter i {
+        transition: none;
+    }
+}

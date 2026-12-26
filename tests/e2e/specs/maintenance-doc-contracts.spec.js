@@ -428,7 +428,7 @@ test('Turkish translation avoids high-risk tone and glossary regressions', async
   const checks = [
     {
       name: 'formal second-person tone',
-      regex: /(?:hesab\u0131n\u0131z|\u015fifreniz|izniniz|yap\u0131n|misiniz|musunuz|unuz|\u00fcn\u00fcz)/iu
+      regex: /(?:hesab\u0131n\u0131z|\u015fifreniz|izniniz|yap\u0131n|misiniz|musunuz|unuz|\u00fcn\u00fcz|\b(?:ekleyin|yenileyin|daraltın|güncelleyin|yapıştırın)\b)/iu
     },
     {
       name: 'word set glossary',
@@ -520,11 +520,11 @@ test('PHP include and template files block direct web access', async () => {
 
 test('live smoke default admin-ajax allowlist is documented', async () => {
   const readme = fs.readFileSync(path.join(repoRoot, 'tests', 'README.md'), 'utf8');
-  const liveSmokeSpec = fs.readFileSync(
-    path.join(repoRoot, 'tests', 'e2e', 'live-smoke', 'live-sites.spec.js'),
+  const networkPolicy = fs.readFileSync(
+    path.join(repoRoot, 'tests', 'e2e', 'live-smoke', 'network-policy.js'),
     'utf8'
   );
-  const allowlistMatch = liveSmokeSpec.match(/const allowed = new Set\(\[([\s\S]*?)\]\);/);
+  const allowlistMatch = networkPolicy.match(/const allowed = new Set\(\[([\s\S]*?)\]\);/);
 
   expect(allowlistMatch, 'Could not find the live-smoke default admin-ajax allowlist.').not.toBeNull();
 
@@ -570,7 +570,7 @@ test('live smoke keeps entry-phase failures and asserts console errors', async (
   );
 });
 
-test('Windows PHP test wrappers prefer the Git Bash path converter', async () => {
+test('Windows PHP test wrappers share path conversion and subprocess command helpers', async () => {
   const scripts = [
     'tests/bin/php-local.sh',
     'tests/bin/run-tests.sh',
@@ -580,23 +580,11 @@ test('Windows PHP test wrappers prefer the Git Bash path converter', async () =>
   for (const relativePath of scripts) {
     const source = fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
 
-    for (const functionName of ['to_windows_path', 'to_posix_path']) {
-      const start = source.indexOf(`${functionName}() {`);
-      const end = source.indexOf('\n}', start);
-
-      expect(start, `${relativePath} is missing ${functionName}().`).toBeGreaterThanOrEqual(0);
-      expect(end, `${relativePath} has an incomplete ${functionName}().`).toBeGreaterThan(start);
-
-      const functionBody = source.slice(start, end);
-      const cygpathCheck = functionBody.indexOf('command -v cygpath');
-      const wslpathCall = functionBody.indexOf('wslpath -');
-
-      expect(cygpathCheck, `${relativePath}:${functionName}() must detect cygpath.`).toBeGreaterThanOrEqual(0);
-      expect(wslpathCall, `${relativePath}:${functionName}() must retain the WSL fallback.`).toBeGreaterThanOrEqual(0);
-      expect(
-        cygpathCheck,
-        `${relativePath}:${functionName}() must prefer cygpath before Windows' possibly unusable wslpath.exe shim.`
-      ).toBeLessThan(wslpathCall);
+    expect(source, `${relativePath} should source the shared Windows PHP runtime.`)
+      .toContain('source "$SCRIPT_DIR/windows-php-runtime.sh"');
+    for (const functionName of ['has_windows_path_converter', 'to_windows_path', 'to_posix_path', 'build_windows_php_command']) {
+      expect(source, `${relativePath} should not duplicate ${functionName}().`)
+        .not.toContain(`${functionName}() {`);
     }
   }
 
@@ -628,30 +616,76 @@ test('Windows PHP test wrappers prefer the Git Bash path converter', async () =>
   expect(e2eRunner).toContain('LL_TOOLS_E2E_SKIP_READINESS');
   expect(e2eRunner).toContain('LL_TOOLS_E2E_READINESS_TIMEOUT_SECONDS');
   expect(e2eRunner).toContain('readiness_url="${LL_E2E_BASE_URL%/}/wp-admin/"');
-  expect(e2eRunner).toContain('curl --fail --insecure --location --silent --show-error');
+  expect(e2eRunner).toContain('source "$SCRIPT_DIR/wordpress-readiness.sh"');
+  expect(e2eRunner).toContain('ll_tools_warm_wordpress "$readiness_url" "$readiness_timeout"');
   expect(e2eRunner).toContain('NPM_RUNNER=(node "$npm_cli_candidate")');
   expect(e2eRunner).toContain('PLAYWRIGHT_CLI="node_modules/@playwright/test/cli.js"');
   expect(e2eRunner).toContain('exec node "$PLAYWRIGHT_CLI" test');
   expect(e2eRunner).toContain('node "$PLAYWRIGHT_CLI" install chromium');
 });
 
-test('WordPress test bootstrap tolerates an unset USER and shares one canonical Windows PHP command', async () => {
-  const runnerPath = path.join(repoRoot, 'tests', 'bin', 'run-tests.sh');
+function runWindowsPhpRuntimeCase(script, args = []) {
+  const bash = process.platform === 'win32'
+    ? path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Git', 'bin', 'bash.exe')
+    : (process.env.BASH || 'bash');
+  return childProcess.spawnSync(bash, [
+    '-c',
+    `set -euo pipefail\nsource tests/bin/windows-php-runtime.sh\n${script}`,
+    'windows-php-runtime-contract',
+    ...args
+  ], { cwd: repoRoot, encoding: 'utf8', timeout: 10000 });
+}
+
+for (const available of ['both', 'cygpath', 'wslpath', 'neither']) {
+  test(`Windows PHP path conversion handles ${available} converters`, () => {
+    const result = runWindowsPhpRuntimeCase(`
+available="$1"
+command() {
+    if [[ "$1" == '-v' && ( "$2" == 'cygpath' || "$2" == 'wslpath' ) ]]; then
+        [[ "$available" == 'both' || "$available" == "$2" ]]
+    else
+        builtin command "$@"
+    fi
+}
+cygpath() { printf 'cygpath:%s:%s\\n' "$1" "$2"; }
+wslpath() { printf 'wslpath:%s:%s\\n' "$1" "$2"; }
+if has_windows_path_converter; then
+    to_windows_path '/fixture path/php.exe'
+    to_posix_path 'C:/fixture path/php.exe'
+else
+    printf 'unavailable\\n'
+fi
+`, [available]);
+    const converter = available === 'wslpath' ? 'wslpath' : 'cygpath';
+    expect({ status: result.status, signal: result.signal, stderr: result.stderr }).toEqual({
+      status: 0, signal: null, stderr: ''
+    });
+    expect(result.stdout.trim().split(/\r?\n/)).toEqual(available === 'neither'
+      ? ['unavailable']
+      : [`${converter}:-w:/fixture path/php.exe`, `${converter}:-u:C:/fixture path/php.exe`]);
+  });
+}
+
+test('Windows PHP subprocess commands preserve quoted paths and reject unconverted paths', () => {
+  const result = runWindowsPhpRuntimeCase(`
+has_windows_path_converter() { return 1; }
+build_windows_php_command 'C:/fixture path/php.exe'
+build_windows_php_command 'C:\\fixture path\\php.exe'
+if build_windows_php_command '/usr/bin/php'; then exit 90; fi
+if build_windows_php_command '//server/php.exe'; then exit 91; fi
+`);
+  const command = '"C:\\fixture path\\php.exe" -n -d extension_dir="C:\\fixture path\\ext" -d extension=php_openssl.dll -d extension=php_mbstring.dll -d extension=php_curl.dll -d extension=php_fileinfo.dll -d extension=php_zip.dll -d extension=php_mysqli.dll -d extension=php_pdo_mysql.dll';
+  expect({ status: result.status, signal: result.signal, stderr: result.stderr }).toEqual({
+    status: 0, signal: null, stderr: ''
+  });
+  expect(result.stdout.trim().split(/\r?\n/)).toEqual([command, command]);
+});
+
+test('WordPress test bootstrap tolerates an unset USER and uses the shared Windows PHP command', async () => {
   const installerPath = path.join(repoRoot, 'tests', 'bin', 'install-wp-tests.sh');
-  const runner = fs.readFileSync(runnerPath, 'utf8');
   const installer = fs.readFileSync(installerPath, 'utf8');
-  const functionBody = (source, name) => {
-    const start = source.indexOf(`${name}() {`);
-    const end = source.indexOf('\n}', start);
-    expect(start, `${name}() is missing.`).toBeGreaterThanOrEqual(0);
-    expect(end, `${name}() is incomplete.`).toBeGreaterThan(start);
-    return source.slice(start, end + 2);
-  };
 
   expect(installer).toContain('windows_user="${USER:-${USERNAME:-}}"');
-  expect(functionBody(installer, 'build_windows_php_command')).toBe(
-    functionBody(runner, 'build_windows_php_command')
-  );
 
   const bash = process.platform === 'win32'
     ? path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Git', 'bin', 'bash.exe')
@@ -691,6 +725,105 @@ test('WordPress test bootstrap tolerates an unset USER and shares one canonical 
     stderr: '',
     output: '"C:\\fixture\\php.exe" -n -d extension_dir="C:\\fixture\\ext" -d extension=php_openssl.dll -d extension=php_mbstring.dll -d extension=php_curl.dll -d extension=php_fileinfo.dll -d extension=php_zip.dll -d extension=php_mysqli.dll -d extension=php_pdo_mysql.dll'
   });
+});
+
+function runWordpressReadinessCase(responses, { timeout = '180', sleepElapsed = 1, url = 'https://readiness-fixture.invalid/wp-admin/' } = {}) {
+  const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'll-tools-readiness-'));
+  const bash = process.platform === 'win32'
+    ? path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Git', 'bin', 'bash.exe')
+    : (process.env.BASH || 'bash');
+  try {
+    fs.writeFileSync(path.join(fixture, 'responses'), responses.map(([status, code]) => `${status} ${code}`).join('\n') + '\n');
+    const script = `
+set -euo pipefail
+source tests/bin/wordpress-readiness.sh
+fixture_dir="$1"
+# Remove Bash's automatic wall-clock behavior before using a simulated clock.
+unset SECONDS
+SECONDS=0
+# Simulate elapsed time without sleeping or connecting to any server.
+clock_step="$4"
+sleep() { SECONDS=$((SECONDS + clock_step)); }
+curl() {
+    local attempt=0 status=000 code=99 row=0
+    if [[ -f "$fixture_dir/count" ]]; then read -r attempt < "$fixture_dir/count"; fi
+    attempt=$((attempt + 1))
+    printf '%s\\n' "$attempt" > "$fixture_dir/count"
+    printf '%s\\n' "$*" >> "$fixture_dir/calls"
+    while read -r status code; do
+        row=$((row + 1))
+        if (( row == attempt )); then printf '%s' "$status"; return "$code"; fi
+    done < "$fixture_dir/responses"
+    return 99
+}
+ll_tools_warm_wordpress "$2" "$3"
+`;
+    const result = childProcess.spawnSync(bash, ['-c', script, 'wordpress-readiness-contract', fixture.replace(/\\/g, '/'), url, timeout, String(sleepElapsed)], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      timeout: 10000
+    });
+    const callsPath = path.join(fixture, 'calls');
+    const calls = fs.existsSync(callsPath) ? fs.readFileSync(callsPath, 'utf8').trim().split(/\r?\n/) : [];
+    return { ...result, calls };
+  } finally {
+    fs.rmSync(fixture, { recursive: true, force: true });
+  }
+}
+
+for (const responses of [
+  [['502', 22], ['200', 0]],
+  [['503', 22], ['504', 22], ['200', 0]],
+  [['000', 7], ['200', 0]],
+  [['000', 56], ['200', 0]]
+]) {
+  test(`WordPress warmup recovers from transient ${responses.map(([status, code]) => `${status}/${code}`).join(' then ')}`, () => {
+    const result = runWordpressReadinessCase(responses);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.calls).toHaveLength(responses.length);
+    for (const call of result.calls) {
+      expect(call).toContain('--disable --fail --insecure --location --silent --show-error');
+      expect(call).toContain('https://readiness-fixture.invalid/wp-admin/');
+      expect(call).not.toMatch(/--(?:user|data|cookie|retry)\b/);
+    }
+  });
+}
+
+test('WordPress warmup caps persistent gateway failures at three attempts', () => {
+  const result = runWordpressReadinessCase([['502', 22], ['502', 22], ['502', 22], ['200', 0]]);
+  expect(result.status).toBe(1);
+  expect(result.calls).toHaveLength(3);
+  expect(result.stderr).toContain('WordPress did not become ready');
+});
+
+for (const [status, code] of [['400', 22], ['401', 22], ['403', 22], ['404', 22], ['500', 22], ['000', 60], ['000', 28]]) {
+  test(`WordPress warmup does not retry HTTP ${status} / curl ${code}`, () => {
+    const result = runWordpressReadinessCase([[status, code], ['200', 0]], { timeout: '3' });
+    expect(result.status).toBe(1);
+    expect(result.calls).toHaveLength(1);
+    expect(result.calls[0]).toContain('--max-time 3');
+    expect(result.stderr).not.toContain('retrying');
+  });
+}
+
+test('WordPress warmup gives retries only the time left in its original deadline', () => {
+  const result = runWordpressReadinessCase([['503', 22], ['503', 22], ['200', 0]], { timeout: '3', sleepElapsed: 2 });
+  expect(result.status).toBe(1);
+  expect(result.calls).toHaveLength(2);
+  expect(result.calls.map(call => Number(call.match(/--max-time (\d+)/)[1]))).toEqual([3, 1]);
+});
+
+test('WordPress warmup rejects credentials and invalid deadlines before invoking curl', () => {
+  for (const timeout of ['0', '601', '999999999999999999999999', 'not-a-number']) {
+    const result = runWordpressReadinessCase([['200', 0]], { timeout });
+    expect(result.status).toBe(1);
+    expect(result.calls).toEqual([]);
+    expect(result.stderr).toContain('integer from 1 to 600');
+  }
+  const result = runWordpressReadinessCase([['200', 0]], { url: 'https://fixture-user:fixture-secret@readiness-fixture.invalid/wp-admin/' });
+  expect(result.status).toBe(1);
+  expect(result.calls).toEqual([]);
+  expect(result.stdout + result.stderr).not.toContain('fixture-secret');
 });
 
 test('local test bootstrap resolves the matching active runtime without Python', async () => {

@@ -7,12 +7,71 @@
     --ll-vlp-muted: #6b6256;
     --ll-vlp-accent: #1f6b5c;
     color: var(--ll-vlp-text);
+    /* Fill flex-based theme wrappers regardless of guest/staff toolbar content. */
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
     padding: clamp(24px, 4vw, 48px) clamp(18px, 5vw, 60px) clamp(40px, 6vw, 70px);
     min-height: 70vh;
 }
 
 .ll-vocab-lesson-page * {
     box-sizing: border-box;
+}
+
+.ll-vocab-lesson-page .word-grid .ll-word-actions-row a.ll-lesson-word-link {
+    display: inline-flex;
+    position: relative;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    margin: 0;
+    color: #475569;
+    background: var(--ll-vlp-card);
+    border: 1px solid #cbd5e1;
+    border-radius: 50%;
+    box-shadow: none;
+    text-decoration: none;
+    touch-action: manipulation;
+}
+
+.ll-vocab-lesson-page .word-grid .ll-word-actions-row a.ll-lesson-word-link:is(:hover, :focus-visible) {
+    color: #1d4ed8;
+    border-color: currentColor;
+    background: #eff6ff;
+}
+
+.ll-vocab-lesson-page .ll-lesson-word-link svg { width: 18px; height: 18px; }
+.ll-vocab-lesson-page .ll-lesson-word-link:not(.is-copied) path:last-child,
+.ll-vocab-lesson-page .ll-lesson-word-link.is-copied path:first-child { display: none; }
+.ll-vocab-lesson-page .word-grid .ll-word-actions-row a.ll-lesson-word-link.is-copied {
+    color: #fff;
+    border-color: #15803d;
+    background: #15803d;
+}
+
+.ll-vocab-lesson-page .word-grid.ll-word-grid > .word-item.ll-lesson-word-target {
+    content-visibility: visible;
+    border-radius: 16px;
+    outline: 3px solid #2563eb;
+    outline-offset: -3px;
+    background: #eff6ff;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .ll-vocab-lesson-page .word-grid.ll-word-grid > .word-item.ll-lesson-word-target {
+        animation: ll-lesson-word-glow 1.35s ease-in-out .4s 2;
+    }
+}
+
+@keyframes ll-lesson-word-glow {
+    50% {
+        box-shadow: inset 0 0 26px rgba(37, 99, 235, .24), 0 0 18px rgba(37, 99, 235, .38);
+        background: #dbeafe;
+    }
 }
 
 .ll-vocab-lesson-hero {
@@ -212,7 +271,8 @@
     opacity: 0.72;
 }
 
-.ll-vocab-lesson-back {
+.ll-vocab-lesson-back,
+.ll-vocab-lesson-page a.ll-vocab-lesson-games {
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -234,12 +294,21 @@
 }
 
 .ll-vocab-lesson-back:focus-visible,
-.ll-vocab-lesson-back:hover {
+.ll-vocab-lesson-back:hover,
+.ll-vocab-lesson-page a.ll-vocab-lesson-games:is(:hover, :focus-visible) {
     border-color: rgba(29, 77, 153, 0.4);
     box-shadow: 0 10px 20px rgba(46, 42, 36, 0.12);
     transform: translateY(-2px);
     outline: none;
 }
+
+.ll-vocab-lesson-page a.ll-vocab-lesson-games { min-block-size: 44px; }
+.ll-vocab-lesson-page a.ll-vocab-lesson-games[hidden] { display: none !important; }
+.ll-vocab-lesson-page a.ll-vocab-lesson-games:focus-visible {
+    outline: 3px solid #2563eb;
+    outline-offset: 2px;
+}
+.ll-vocab-lesson-page .ll-vocab-lesson-games__icon { width: 28px; height: 28px; }
 
 .ll-vocab-lesson-back__icon {
     width: 24px;
@@ -500,6 +569,41 @@
 .ll-vocab-lesson-page .ll-study-btn:hover {
     transform: translateY(-1px);
     box-shadow: 0 8px 18px rgba(15, 23, 42, 0.1) !important;
+}
+
+.ll-vocab-lesson-hidden-control {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.ll-vocab-lesson-hidden-toggle[data-hidden="1"] .ll-vocab-lesson-hidden-toggle__hide,
+.ll-vocab-lesson-hidden-toggle[data-hidden="0"] .ll-vocab-lesson-hidden-toggle__unhide {
+    display: none;
+}
+
+.ll-vocab-lesson-page .ll-vocab-lesson-hidden-toggle[aria-disabled="true"] {
+    opacity: 0.6;
+    cursor: wait;
+    transform: none;
+}
+
+.ll-vocab-lesson-page .ll-vocab-lesson-hidden-toggle:focus-visible {
+    outline: 2px solid #1d4d99 !important;
+    outline-offset: 2px;
+}
+
+.ll-vocab-lesson-hidden-status {
+    color: #475569;
+    font-size: 0.8rem;
+}
+
+.ll-vocab-lesson-hidden-status:not(:empty) {
+    margin-inline-start: 8px;
+}
+
+.ll-vocab-lesson-hidden-status.is-error {
+    color: #991b1b;
 }
 
 .ll-vocab-lesson-page .ll-group-star {
@@ -844,6 +948,7 @@ body.ll-vocab-lesson-category-settings-open {
 }
 
 .ll-vocab-lesson-category-settings-panel.ll-tools-settings-panel select,
+.ll-vocab-lesson-category-settings-panel.ll-tools-settings-panel .ll-quiz-question-limit,
 .ll-vocab-lesson-category-settings-panel.ll-tools-settings-panel input[type="text"] {
     width: 100% !important;
     min-width: 0 !important;
@@ -857,6 +962,7 @@ body.ll-vocab-lesson-category-settings-open {
 }
 
 .ll-vocab-lesson-category-settings-panel.ll-tools-settings-panel select:focus,
+.ll-vocab-lesson-category-settings-panel.ll-tools-settings-panel .ll-quiz-question-limit:focus,
 .ll-vocab-lesson-category-settings-panel.ll-tools-settings-panel input[type="text"]:focus {
     border-color: #94a3b8 !important;
     outline: none !important;
@@ -1830,10 +1936,13 @@ body.ll-vocab-lesson-category-settings-open {
 
 .ll-vocab-lesson-prereq-options {
     display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    grid-auto-rows: max-content;
+    align-items: start;
     gap: 6px;
     max-height: 210px;
     overflow-y: auto;
-    padding-right: 2px;
+    padding: 2px;
 }
 
 .ll-vocab-lesson-prereq-options-empty {
@@ -1844,25 +1953,33 @@ body.ll-vocab-lesson-category-settings-open {
 
 .ll-vocab-lesson-tool-modal.ll-tools-settings-panel .ll-vocab-lesson-prereq-option.ll-vocab-lesson-prereq-option {
     width: 100% !important;
+    max-width: 100% !important;
     min-width: 0 !important;
-    min-height: 0 !important;
+    height: auto !important;
+    min-height: 36px !important;
     display: flex !important;
     align-items: center !important;
     justify-content: space-between !important;
     gap: 8px !important;
-    padding: 8px 10px !important;
-    border-radius: 10px !important;
+    padding: 7px 9px !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+    border-radius: 8px !important;
     border: 1px solid #dbe3ee !important;
     background: #ffffff !important;
     background-color: #ffffff !important;
     color: #0f172a !important;
     font-size: 13px !important;
+    font-weight: 400 !important;
     line-height: 1.35 !important;
     letter-spacing: normal !important;
     text-transform: none !important;
     text-align: left !important;
     text-decoration: none !important;
     box-shadow: none !important;
+    white-space: normal !important;
+    -webkit-appearance: none !important;
+    appearance: none !important;
     cursor: pointer !important;
 }
 
@@ -1909,6 +2026,7 @@ body.ll-vocab-lesson-category-settings-open {
 
 .ll-vocab-lesson-prereq-option-main {
     min-width: 0;
+    flex: 1 1 auto;
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -1919,6 +2037,7 @@ body.ll-vocab-lesson-category-settings-open {
     width: 18px;
     height: 18px;
     flex: 0 0 auto;
+    box-sizing: border-box;
     border-radius: 999px;
     border: 1px solid #94a3b8;
     background: #ffffff;
@@ -1998,10 +2117,8 @@ body.ll-vocab-lesson-category-settings-open {
     display: block;
     min-width: 0;
     line-height: 1.35;
-    padding-bottom: 2px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    white-space: normal;
 }
 
 .ll-vocab-lesson-prereq-option-level {
@@ -2276,6 +2393,22 @@ body.ll-vocab-lesson-category-settings-open {
     outline-offset: 2px;
 }
 
+.ll-vocab-lesson-mode-button[data-mode="learning"]:enabled {
+    background: var(--ll-study-learn-tint, #eceff3) !important;
+    border-color: rgba(73, 84, 99, 0.22) !important;
+}
+
+.ll-vocab-lesson-mode-button[data-mode="learning"]:enabled:is(:hover, :focus-visible) {
+    border-color: #64748b !important;
+    outline-color: #64748b;
+}
+
+.ll-tools-child-learning .ll-vocab-lesson-modes .ll-vocab-lesson-mode-button {
+    min-block-size: 56px;
+    padding: 10px 16px !important;
+    font-size: 1rem !important;
+}
+
 .ll-vocab-lesson-mode-icon {
     width: 28px;
     height: 28px;
@@ -2288,7 +2421,7 @@ body.ll-vocab-lesson-category-settings-open {
     line-height: 1;
     font-family: "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji", system-ui, sans-serif;
     -webkit-text-size-adjust: none;
-    color: var(--ll-vlp-text);
+    color: inherit;
 }
 
 .ll-vocab-lesson-mode-icon::before {
@@ -2299,8 +2432,6 @@ body.ll-vocab-lesson-category-settings-open {
     width: 16px;
     height: 16px;
     display: block;
-    fill: currentColor;
-    stroke: currentColor;
 }
 
 .ll-vocab-lesson-content {
@@ -3780,8 +3911,13 @@ body.ll-vocab-lesson-category-settings-open {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .ll-vocab-lesson-back {
+    .ll-vocab-lesson-back,
+    .ll-vocab-lesson-page a.ll-vocab-lesson-games {
         transition: none;
+    }
+
+    .ll-vocab-lesson-page a.ll-vocab-lesson-games:is(:hover, :focus-visible) {
+        transform: none;
     }
 
     .ll-vocab-lesson-mode-button,
@@ -3868,4 +4004,45 @@ body.ll-vocab-lesson-category-settings-open {
         padding-left: 0;
         padding-right: 0;
     }
+}
+
+
+/* An activity-first lesson reserves no space for the vocabulary answer grid. */
+.ll-vocab-lesson-page [data-ll-lesson-study-content][hidden],
+.ll-vocab-lesson-page [data-ll-lesson-activity-host][hidden],
+.ll-vocab-lesson-page .ll-vocab-lesson-modes[hidden] { display: none !important; }
+.ll-vocab-lesson-page .ll-vocab-lesson-embedded { width: 100%; min-width: 0; }
+/* Mask the child document from first paint until its activity is ready. */
+.ll-vocab-lesson-page .ll-vocab-lesson-embedded .ll-tools-iframe-state { background: transparent; }
+.ll-vocab-lesson-page .ll-vocab-lesson-embedded[data-iframe-state]:not([data-iframe-state="ready"]) .ll-vocab-lesson-activity-frame {
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+.ll-vocab-lesson-page .ll-vocab-lesson-embedded[data-iframe-state="loading"] .ll-tools-iframe-loading-status {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+.ll-vocab-lesson-page .ll-vocab-lesson-activity-frame {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: min(760px, 78svh);
+    min-height: 480px;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 12px;
+    background: transparent !important;
+}
+.ll-vocab-lesson-page .ll-vocab-lesson-mode-button[aria-pressed="true"] {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
 }

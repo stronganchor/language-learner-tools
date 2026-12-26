@@ -82,12 +82,13 @@
         isGenderMode: false,
         isSelfCheckMode: false,
         introducedWordIDs: [],
+        learningReviewWordIDs: [],
+        learningTurnsSinceReview: 0,
         wordIntroductionProgress: {},
         wordCorrectCounts: {},
         wordsToIntroduce: [],
         totalWordCount: 0,
         // Listening-mode layout cache to avoid flashes during skips
-        listeningLastHeight: 0,
         listeningLastAspectRatio: 0,
         listeningCurrentTarget: null,
         listeningHistory: [],
@@ -269,7 +270,8 @@
          * Reset all state
          */
         reset() {
-            // Set abort flag FIRST
+            // Stop this session immediately. The next launch, mode switch or
+            // restart releases the flag before initializing its own mode.
             this.abortAllOperations = true;
 
             // Clear timeouts immediately
@@ -311,6 +313,8 @@
             this.listeningHistory = [];
             this.listeningLoop = false;
             this.introducedWordIDs = [];
+            this.learningReviewWordIDs = [];
+            this.learningTurnsSinceReview = 0;
             this.wordIntroductionProgress = {};
             this.wordCorrectCounts = {};
             this.wordsToIntroduce = [];
@@ -328,11 +332,6 @@
             this.learningWordSets = [];
             this.learningWordSetIndex = 0;
             this.learningWordSetSignature = '';
-
-            // Clear abort flag after delay
-            setTimeout(() => {
-                this.abortAllOperations = false;
-            }, 200);
         },
 
         /**

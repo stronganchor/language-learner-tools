@@ -118,9 +118,9 @@
         return Object.assign({}, base, found || {});
     }
 
-    function applyLearningCategoryConfig(rawConfig) {
+    function applyLearningCategoryConfig(rawConfig, learning = State && parseBooleanFlag(State.isLearningMode)) {
         const cfg = Object.assign({}, rawConfig || {});
-        if (!State || !parseBooleanFlag(State.isLearningMode)) {
+        if (!learning) {
             return cfg;
         }
 
@@ -146,6 +146,18 @@
 
     function getCategoryConfig(name) {
         return applyLearningCategoryConfig(getRawCategoryConfig(name));
+    }
+
+    function isPreReaderQuizSupported(cfg) {
+        return (promptTypeHasAudio(cfg.prompt_type) || promptTypeHasImage(cfg.prompt_type))
+            && (optionTypeHasImage(cfg.option_type) || ['audio', 'text_audio'].includes(cfg.option_type));
+    }
+
+    function isPracticeSupportedForCategories(categoryNames) {
+        if (!isModeAllowed('practice')) return false;
+        if (!Util.isPreReader?.()) return true;
+        const names = Array.isArray(categoryNames) && categoryNames.length ? categoryNames : State.categoryNames;
+        return !Array.isArray(names) || names.every(name => isPreReaderQuizSupported(getRawCategoryConfig(name)));
     }
 
     function stripGenderVariation(value) {
@@ -634,32 +646,6 @@
         }
     }
 
-    function getGenderSafeBottomInset() {
-        const viewportWidth = Math.max(0, parseInt(root.innerWidth, 10) || 0);
-        const viewportHeight = Math.max(0, parseInt(root.innerHeight, 10) || 0);
-        if (viewportWidth > 420 && viewportHeight > 620) return 0;
-        const doc = root.document;
-        if (!doc) return 0;
-        const wrap = doc.getElementById('ll-tools-mode-switcher-wrap');
-        if (!wrap || typeof wrap.getBoundingClientRect !== 'function') return 0;
-        if (typeof root.getComputedStyle === 'function') {
-            const computed = root.getComputedStyle(wrap);
-            if (!computed || computed.display === 'none' || computed.visibility === 'hidden' || computed.opacity === '0') {
-                return 0;
-            }
-        }
-        const rect = wrap.getBoundingClientRect();
-        if (!rect || rect.top >= viewportHeight || rect.bottom <= 0) return 0;
-
-        // Keep the bottom safety inset bounded to the floating control's own footprint.
-        // On some mobile browsers `rect.top` can transiently report near 0 during URL-bar
-        // collapse/expand, which previously produced a viewport-sized inset and clipped
-        // gender choices out of view.
-        const overlapInset = Math.max(0, Math.ceil(viewportHeight - rect.top + 8));
-        const boundedInset = Math.max(0, Math.ceil((rect.height || 0) + 24));
-        return Math.min(overlapInset, boundedInset);
-    }
-
     function fitGenderLayoutToViewport() {
         const $ = root.jQuery;
         if (!$) return;
@@ -670,8 +656,6 @@
         const containerEl = $container[0];
         if (!contentEl || !containerEl || !contentEl.style || !containerEl.style) return;
 
-        const safeBottom = getGenderSafeBottomInset();
-        contentEl.style.setProperty('--ll-gender-safe-bottom', safeBottom + 'px');
 
         const MIN_LAYOUT_SCALE = 0.5;
         const SCALE_STEP = 0.04;
@@ -1086,6 +1070,17 @@
         }
 
         const normalizedOptionType = String(optionType || '').trim().toLowerCase();
+        const usesTranslationLabel = (Util && typeof Util.optionTypeUsesTranslationLabel === 'function')
+            ? Util.optionTypeUsesTranslationLabel(normalizedOptionType)
+            : (normalizedOptionType === 'image_text_translation' || normalizedOptionType === 'text_translation' || normalizedOptionType === 'text_audio');
+        // Keep fallback rendering and duplicate filtering aligned with the shared utility.
+        if (usesTranslationLabel) {
+            const translation = String(word.translation || '').trim();
+            if (translation) {
+                return translation;
+            }
+        }
+
         const activeRecordingType = normalizeRecordingTypeKey(
             promptRecordingType
                 || word.__activeOptionRecordingType
@@ -1094,26 +1089,12 @@
         );
         if (
             promptTypeHasAudio(promptType)
-            && (
-                (Util && typeof Util.optionTypeUsesTranslationLabel === 'function')
-                    ? Util.optionTypeUsesTranslationLabel(normalizedOptionType)
-                    : (normalizedOptionType === 'image_text_translation' || normalizedOptionType === 'text_translation' || normalizedOptionType === 'text_audio')
-            )
+            && usesTranslationLabel
             && activeRecordingType
         ) {
             const recordingTranslation = getRecordingTranslationForType(word, activeRecordingType);
             if (recordingTranslation) {
                 return recordingTranslation;
-            }
-        }
-
-        const usesTranslationLabel = (Util && typeof Util.optionTypeUsesTranslationLabel === 'function')
-            ? Util.optionTypeUsesTranslationLabel(normalizedOptionType)
-            : (normalizedOptionType === 'image_text_translation' || normalizedOptionType === 'text_translation' || normalizedOptionType === 'text_audio');
-        if (usesTranslationLabel) {
-            const translation = String(word.translation || '').trim();
-            if (translation) {
-                return translation;
             }
         }
 
@@ -1262,8 +1243,9 @@
         });
     }
 
-    function buildWordLookupById() {
+    function buildWordLookupById(replayOptions) {
         const lookup = {};
+        if (replayOptions) appendWordMapToLookup(lookup, { replay: replayOptions });
         appendWordMapToLookup(lookup, State.wordsByCategory || {});
         appendWordMapToLookup(lookup, getOptionWordsByCategory());
         appendWordMapToLookup(lookup, root.wordsByCategory || {});
@@ -1311,13 +1293,11 @@
 
     function getPromptTextValue(word, promptType) {
         if (!word || typeof word !== 'object') return '';
-        if (isTextPromptType(promptType)) {
-            const promptLabel = (typeof word.prompt_label === 'string') ? word.prompt_label.trim() : '';
-            if (promptLabel) return promptLabel;
-        }
+        const promptLabel = isTextPromptType(promptType) && typeof word.prompt_label === 'string' ? word.prompt_label.trim() : '';
         const label = (typeof word.label === 'string') ? word.label.trim() : '';
-        if (label) return label;
-        return (typeof word.title === 'string') ? word.title.trim() : '';
+        const value = promptLabel || label || (typeof word.title === 'string' ? word.title.trim() : '');
+        if (promptLabel && Util?.getPromptTextType?.(promptType) === 'text_translation') return value;
+        return OptionConflicts?.displayWordText ? OptionConflicts.displayWordText(word, value) : value;
     }
 
     function normalizeWordId(value) {
@@ -1325,16 +1305,15 @@
         return id > 0 ? id : 0;
     }
 
-    function getPracticeReplayCategoryOrder(preferredCategoryName) {
+    function getPracticeReplayCategoryOrder(preferredCategoryName, includeCachedCategories) {
         const out = [];
         const seen = {};
-        const activeWords = getActiveWordsByCategory() || {};
         const sourceLists = [
             preferredCategoryName ? [preferredCategoryName] : [],
             Array.isArray(State.categoryNames) ? State.categoryNames : [],
-            Array.isArray(State.initialCategoryNames) ? State.initialCategoryNames : [],
-            Object.keys(activeWords)
+            Array.isArray(State.initialCategoryNames) ? State.initialCategoryNames : []
         ];
+        if (includeCachedCategories) sourceLists.push(Object.keys(getActiveWordsByCategory()));
 
         sourceLists.forEach(function (list) {
             (Array.isArray(list) ? list : []).forEach(function (name) {
@@ -1373,6 +1352,84 @@
         return seenIds;
     }
 
+    // Ordinary Practice stays in its lesson. While a clean replay is owed,
+    // use the learner's selected targets across lessons to space it out.
+    function selectSpacedPracticeTarget(misses, options) {
+        const lastId = String(State.lastWordShownId || '');
+        const starMode = getStarMode();
+        const stars = getStarredLookup();
+        const data = root.llToolsFlashcardsData || {};
+        const logicalIds = data.logicalSessionWordIds || data.logical_session_word_ids;
+        const directIds = data.sessionWordIds || data.session_word_ids;
+        const hasLogicalIds = Array.isArray(logicalIds) && logicalIds.length > 0;
+        const sessionIds = normalizeWordIdSet(hasLogicalIds ? logicalIds : directIds);
+        const chunkScopedIds = !hasLogicalIds && parseBooleanFlag(data.boundedSelectionPlan || data.bounded_selection_plan);
+        const categories = getPracticeReplayCategoryOrder();
+        const seen = getSeenPracticeWordIdSet();
+        function canUse(word) {
+            if (!word || isWordBlockedFromPromptRounds(word)) return false;
+            if (starMode === 'only' && !stars[word.id]) return false;
+            // Older bounded launches expose only the current chunk's IDs. Their
+            // already answered targets still belong to this logical session.
+            if (chunkScopedIds && seen.has(normalizeWordId(word.id))) return true;
+            return !sessionIds.size || [word.id, word.answer_word_id, word.progress_word_id].some(id => sessionIds.has(normalizeWordId(id)));
+        }
+        function removeMiss(miss) {
+            const queue = State.categoryRepetitionQueues[miss.categoryName];
+            queue.splice(queue.indexOf(miss.entry), 1);
+            delete State.practiceForcedReplays[miss.entry.wordData.id];
+        }
+        function replay(miss) {
+            removeMiss(miss);
+            return commitSelectedTarget(miss.entry.wordData, miss.categoryName, { isForcedReplay: true, starredLookup: stars, starMode });
+        }
+        const playableMisses = misses.filter(miss => {
+            if (categories.includes(miss.categoryName) && canUse(miss.entry.wordData)) return true;
+            removeMiss(miss);
+            return false;
+        });
+        if (!playableMisses.length) return;
+
+        const due = playableMisses.find(({entry}) => String(entry.wordData.id) !== lastId && entry.interveningWordIds.length >= entry.replayGap);
+        if (due) return replay(due);
+
+        const waiting = playableMisses[0];
+        const excluded = new Set(waiting.entry.interveningWordIds);
+        playableMisses.forEach(({entry}) => excluded.add(String(entry.wordData.id)));
+        excluded.add(lastId);
+        const plays = getStarPlayCounts();
+        let bestRank = Infinity;
+        let candidates = [];
+        const rows = getActiveWordsByCategory();
+        categories.forEach(categoryName => {
+            (rows[categoryName] || []).forEach(word => {
+                if (!canUse(word) || excluded.has(String(word.id))) return;
+                const covered = seen.has(normalizeWordId(word.id)) || plays[word.id] > 0;
+                // Prefer fresh targets, then lessons other than the one with the miss.
+                const rank = (covered ? 2 : 0) + (categoryName === waiting.categoryName ? 1 : 0);
+                if (rank > bestRank) return;
+                if (rank < bestRank) {
+                    bestRank = rank;
+                    candidates = [];
+                }
+                candidates.push({ word, categoryName });
+            });
+        });
+        if (bestRank >= 2 && (options.hasLogicalSessionContinuation ||
+            categories.some(name => !State.completedCategories?.[name] && !isCategoryLoaded(name)))) {
+            // Let handleNoTarget hydrate fresh selected targets before reusing covered ones.
+            return null;
+        }
+        if (candidates.length) {
+            const picked = candidates[Math.floor(Math.random() * candidates.length)];
+            return commitSelectedTarget(picked.word, picked.categoryName, { starredLookup: stars, starMode });
+        }
+        // A small pool can run out of distinct intervening words. Release an
+        // owed replay without alternating the only available filler indefinitely.
+        const next = playableMisses.find(({entry}) => String(entry.wordData.id) !== lastId);
+        return next ? replay(next) : null;
+    }
+
     function findPracticeBridgeWord(excludedWordId, preferredCategoryName) {
         const excludedId = normalizeWordId(excludedWordId);
         const seenWordIds = getSeenPracticeWordIdSet();
@@ -1381,7 +1438,7 @@
         }
 
         const activeWords = getActiveWordsByCategory();
-        const categoryOrder = getPracticeReplayCategoryOrder(preferredCategoryName);
+        const categoryOrder = getPracticeReplayCategoryOrder(preferredCategoryName, true);
 
         for (let i = 0; i < categoryOrder.length; i += 1) {
             const categoryName = categoryOrder[i];
@@ -1545,6 +1602,7 @@
     }
 
     function wordsConflictForOptions(leftWord, rightWord, context) {
+        if (Util.isPreReader?.() && sameAnswerImage(leftWord, rightWord)) return true;
         if (OptionConflicts && typeof OptionConflicts.wordsConflictForOptions === 'function') {
             return OptionConflicts.wordsConflictForOptions(leftWord, rightWord, context);
         }
@@ -1589,33 +1647,73 @@
         return !!leftImage && leftImage === rightImage;
     }
 
+    function sameAnswerImage(left, right) {
+        const image = Util.getAnswerImageUrl?.(left) || left?.image;
+        return !!image && image === (Util.getAnswerImageUrl?.(right) || right?.image);
+    }
+
+    function isModeAllowed(mode) {
+        const allowed = (root.llToolsFlashcardsData || {}).availableModes;
+        return !Array.isArray(allowed) || allowed.indexOf(mode) !== -1;
+    }
+
+    function isListeningSupportedForCategories(categoryNames) {
+        if (!isModeAllowed('listening')) return false;
+        const names = Array.isArray(categoryNames) && categoryNames.length ? categoryNames : State.categoryNames;
+        if (!Array.isArray(names) || !names.length) return false;
+        return names.some(function (name) {
+            const cfg = getCategoryConfig(name);
+            if (Object.prototype.hasOwnProperty.call(cfg, 'listening_supported')) {
+                return parseBooleanFlag(cfg.listening_supported);
+            }
+            // Older offline packs have no availability flag. Inspect only the
+            // already loaded rows; do not fetch categories to build a menu.
+            const words = (State.wordsByCategory || root.wordsByCategory || {})[name];
+            if (Array.isArray(words) && words.length) {
+                return words.some(function (word) {
+                    return !!(word && (String(word.audio || word.prompt_audio || '').trim()
+                        || (Array.isArray(word.audio_files) && word.audio_files.some(function (file) {
+                            return !!String((file && (file.url || file.audio)) || '').trim();
+                        }))));
+                });
+            }
+            return false;
+        });
+    }
+
     function isLearningSupportedForCategories(categoryNames) {
+        if (!isModeAllowed('learning')) return false;
         try {
             const names = Array.isArray(categoryNames) && categoryNames.length ? categoryNames : State.categoryNames;
             if (!Array.isArray(names) || !names.length) return true;
             return names.every(function (name) {
-                const cfg = getCategoryConfig(name);
-                return cfg.learning_supported !== false;
+                if (!Util.isPreReader?.()) return getCategoryConfig(name).learning_supported !== false;
+                const raw = getRawCategoryConfig(name);
+                const cfg = applyLearningCategoryConfig(raw, true);
+                return raw.learning_supported !== false && cfg.learning_supported !== false && isPreReaderQuizSupported(cfg);
             });
         } catch (_) {
             return true;
         }
     }
 
-    function isSelfCheckSupportedForCategories(categoryNames) {
-        try {
-            const names = Array.isArray(categoryNames) && categoryNames.length ? categoryNames : State.categoryNames;
-            if (!Array.isArray(names) || !names.length) return true;
-            return names.every(function (name) {
-                const cfg = getCategoryConfig(name);
-                return cfg.self_check_supported !== false;
-            });
-        } catch (_) {
-            return true;
-        }
+    function isSelfCheckTarget(word) {
+        return !!word && !isWordBlockedFromPromptRounds(word) && !Util?.isPromptCard?.(word)
+            && !!root.LLToolsSelfCheckShared?.getReviewedIsolationReference?.(word);
+    }
+
+    function isSelfCheckSupportedForCategories(categoryNames, { requireLoadedTarget = false } = {}) {
+        if (!isModeAllowed('self-check')) return false;
+        const names = Array.isArray(categoryNames) && categoryNames.length ? categoryNames : State.categoryNames;
+        if (!Array.isArray(names) || !names.length) return !requireLoadedTarget;
+        if (names.some(name => getCategoryConfig(name).self_check_supported === false)) return false;
+        // Launch checks precede loading. At results, only offer a playable follow-up
+        // from this lesson, without requesting more categories or using the option pool.
+        return !requireLoadedTarget || names.some(name => State.wordsByCategory?.[name]?.some(isSelfCheckTarget));
     }
 
     function isGenderSupportedForCategories(categoryNames) {
+        if (!isModeAllowed('gender')) return false;
         if (!isGenderModeEnabled()) return false;
         try {
             const names = Array.isArray(categoryNames) && categoryNames.length ? categoryNames : State.categoryNames;
@@ -1634,6 +1732,13 @@
         }
     }
 
+    function getPromptAudioUrl(word) {
+        if (Util && typeof Util.getPromptAudioUrl === 'function') {
+            return Util.getPromptAudioUrl(word);
+        }
+        return String((word && (word.__runtimePromptAudio || word.prompt_audio || word.audio)) || '').trim();
+    }
+
     function renderPrompt(targetWord, cfg) {
         const promptConfig = cfg || getCategoryConfig(State.currentCategoryName);
         const categoryName = getTargetCategoryName(targetWord) || State.currentCategoryName;
@@ -1647,7 +1752,7 @@
         const isTextPrompt = isTextPromptType(promptType);
         const requirements = getGenderAssetRequirements(categoryName || State.currentCategoryName);
         const showImage = promptTypeHasImage(promptType) || (isGender && optionTypeHasImage(optionType));
-        const showText = isTextPrompt || (isGender && isTextOption);
+        const showText = !Util.isPreReader?.() && (isTextPrompt || (isGender && isTextOption));
         const hideAudioControls = (Util && typeof Util.isTextToTextQuizPresentation === 'function')
             ? !!Util.isTextToTextQuizPresentation(promptType, optionType)
             : (promptTypeHasText(promptType) && !promptTypeHasImage(promptType) && isPlainTextOptionType(optionType));
@@ -1690,9 +1795,7 @@
             return;
         }
         const labelText = showText ? getPromptTextValue(targetWord, promptType) : '';
-        const promptAudioUrl = (Util && typeof Util.getPromptAudioUrl === 'function')
-            ? Util.getPromptAudioUrl(targetWord)
-            : String((targetWord && targetWord.audio) || '').trim();
+        const promptAudioUrl = getPromptAudioUrl(targetWord);
         const promptImageUrl = (Util && typeof Util.getPromptImageUrl === 'function')
             ? Util.getPromptImageUrl(targetWord)
             : String((targetWord && targetWord.image) || '').trim();
@@ -1769,7 +1872,7 @@
             return null;
         }
         const isPromptEligibleWord = function (word) {
-            return !!word && !isWordBlockedFromPromptRounds(word);
+            return State.isSelfCheckMode ? isSelfCheckTarget(word) : !!word && !isWordBlockedFromPromptRounds(word);
         };
         let target = null;
         let didRecordPlay = false;
@@ -1950,8 +2053,21 @@
         return found;
     }
 
-    function selectTargetWordAndCategory() {
+    function selectTargetWordAndCategory(options) {
         let target = null;
+        if (!State.isLearningMode && !State.isListeningMode && !State.isGenderMode && !State.isSelfCheckMode &&
+            Object.keys(State.practiceForcedReplays || {}).length) {
+            const misses = [];
+            Object.entries(State.categoryRepetitionQueues || {}).forEach(([categoryName, queue]) => {
+                queue.forEach(entry => {
+                    if (entry.replayGap) misses.push({ entry, categoryName });
+                });
+            });
+            if (misses.length) {
+                const spaced = selectSpacedPracticeTarget(misses, options || {});
+                if (spaced !== undefined) return spaced;
+            }
+        }
         const stayInCategory = shouldCompleteCategoryBeforeSwitch();
         if (!Array.isArray(State.categoryNames) || State.categoryNames.length === 0) {
             return null;
@@ -2104,7 +2220,6 @@
         }
         if ($content.length && $content[0] && $content[0].style) {
             try { $content[0].style.setProperty('--ll-gender-layout-scale', '1'); } catch (_) { /* no-op */ }
-            try { $content[0].style.setProperty('--ll-gender-safe-bottom', '0px'); } catch (_) { /* no-op */ }
         }
         $('#ll-tools-prompt img').off('load.llGenderFit').on('load.llGenderFit', function () {
             scheduleGenderOptionTextScaleFit();
@@ -2216,6 +2331,38 @@
         return optionsReadyPromise;
     }
 
+    // A sign may be the only image on a word, or both sides of a text-only
+    // prompt card. Compare attachment IDs as well as URLs for resized/proxied media.
+    function signPicture(url, attachmentId) {
+        const src = String(url || '').trim().split('#')[0];
+        return { src, id: normalizeWordId(attachmentId) || extractMaskedImageAttachmentId(src) };
+    }
+
+    function sameSignPicture(left, right) {
+        return left.src === right.src || (left.id > 0 && left.id === right.id);
+    }
+
+    function signPromptPicture(word) {
+        return signPicture(word.prompt_image || word.image, word.prompt_image_attachment_id || word.image_attachment_id);
+    }
+
+    function signAnswerPicture(word, prompt) {
+        if (!word || isPromptCardPromptImageSupport(word)) return null;
+        const explicit = String(word.answer_image || word.option_image || '').trim();
+        // A paired card's animation flag belongs to the prompt. Ordinary
+        // answer-support rows have only the base image and its own flag.
+        const animated = explicit
+            ? word.answer_image_is_animated_webp || word.option_image_is_animated_webp
+            : word.image_is_animated_webp;
+        if (parseBooleanFlag(animated)) return null;
+        const picture = explicit
+            ? signPicture(explicit, word.answer_image_attachment_id || word.option_image_attachment_id)
+            : signPicture(word.image, word.image_attachment_id);
+        if (!picture.src || sameSignPicture(picture, prompt)) return null;
+        const paired = explicit || word.prompt_image || parseBooleanFlag(word.is_prompt_card) || word.prompt_card_id;
+        return paired && sameSignPicture(picture, signPromptPicture(word)) ? null : picture;
+    }
+
     function fillQuizOptions(targetWord, options) {
         let chosen = [];
         const fillOptions = (options && typeof options === 'object') ? options : {};
@@ -2230,7 +2377,6 @@
         }
         if ($layoutContent.length && $layoutContent[0] && $layoutContent[0].style) {
             try { $layoutContent[0].style.removeProperty('--ll-gender-layout-scale'); } catch (_) { /* no-op */ }
-            try { $layoutContent[0].style.removeProperty('--ll-gender-safe-bottom'); } catch (_) { /* no-op */ }
         }
 
         const targetCategoryName = getTargetCategoryName(targetWord) || State.currentCategoryName;
@@ -2247,8 +2393,56 @@
                 return genderFill;
             }
         }
-        const mode = config.option_type || getCategoryDisplayMode(targetCategoryName);
-        const promptType = getCategoryPromptType(targetCategoryName);
+        // In learning mode, select from introduced words across introduced categories.
+        // In other modes, keep options scoped to the target category pool only.
+        const activeWordsByCategory = getActiveWordsByCategory();
+        const optionWordsByCategory = getOptionWordsByCategory();
+        const replayOptions = root.FlashcardLoader?.getPracticeReplayOptions?.(targetWord);
+        let availableWords = [];
+
+        // A single new target still needs a choice. Borrow other answers from
+        // its lesson's option pool without adding them to the study session.
+        const singleNewWord = State.isLearningMode && State.wordsToIntroduce?.length === 1
+            && root.llToolsFlashcardsData?.lastLaunchPlan?.details?.priority_focus === 'new';
+        if (State.isLearningMode && !singleNewWord) {
+            const introducedIds = normalizeWordIdSet(State.introducedWordIDs);
+            // Familiar daily review words are available without a second introduction.
+            (State.learningReviewWordIDs || []).forEach(id => introducedIds.add(id));
+            State.categoryNames.forEach(catName => {
+                const catWords = activeWordsByCategory[catName] || [];
+                catWords.forEach(word => {
+                    const wordId = normalizeWordId(word && word.id);
+                    if (wordId && introducedIds.has(wordId)) {
+                        availableWords.push(word);
+                    }
+                });
+            });
+        } else {
+            // Keep distractors in the same category as the target word.
+            const categoryPool = replayOptions || optionWordsByCategory[targetCategoryName] || activeWordsByCategory[targetCategoryName] || [];
+            availableWords.push(...categoryPool);
+        }
+
+        let mode = config.option_type || getCategoryDisplayMode(targetCategoryName);
+        const signPrompt = parseBooleanFlag(config.sign_language_mode) && promptTypeHasImage(config.prompt_type);
+        const sign = signPrompt && optionTypeHasImage(mode) ? signPromptPicture(targetWord) : null;
+        const answer = sign && signAnswerPicture(targetWord, sign);
+        function usableSignDistractor(word) {
+            const id = normalizeWordId(word && word.id);
+            if (!id || id === targetWordId || excludedOptionWordIds.has(id)) return false;
+            const picture = signAnswerPicture(word, sign);
+            return picture && !sameSignPicture(picture, answer);
+        }
+        // Choose one format for the entire round before rendering or preloading
+        // any choices. A lone text answer among pictures would give it away.
+        const useSignLabels = sign && (!answer || !availableWords.some(usableSignDistractor));
+        if (useSignLabels) {
+            const original = getRawCategoryConfig(targetCategoryName).option_type;
+            mode = original === 'text_translation' || original === 'image_text_translation' ? 'text_translation' : 'text_title';
+        }
+        const cardsApi = root.LLFlashcards.Cards;
+        const phoneImageChoices = cardsApi.usesPhoneImageChoices && cardsApi.usesPhoneImageChoices(mode);
+        const promptType = useSignLabels ? 'image' : getCategoryPromptType(targetCategoryName);
         State.currentOptionType = mode;
         State.currentPromptType = promptType;
         const isTextOptionMode = (mode === 'text' || mode === 'text_title' || mode === 'text_translation' || mode === 'text_audio');
@@ -2256,7 +2450,12 @@
         const activePromptRecordingType = normalizeRecordingTypeKey(
             targetWord && (targetWord.__promptRecordingType || targetWord.__practiceRecordingType)
         );
-        renderPrompt(targetWord, config);
+        const activePromptAudio = promptTypeHasAudio(promptType) && OptionConflicts
+            && typeof OptionConflicts.findPromptAudioEntry === 'function'
+            ? OptionConflicts.findPromptAudioEntry(targetWord, getPromptAudioUrl(targetWord), activePromptRecordingType)
+            : null;
+        const imageOptions = optionTypeHasImage(mode);
+        renderPrompt(targetWord, useSignLabels ? { ...config, prompt_type: promptType, option_type: mode } : config);
 
         const isAudioLineLayout = promptTypeHasImage(promptType) && (mode === 'audio' || mode === 'text_audio');
         const $container = jQuery('#ll-tools-flashcard');
@@ -2311,30 +2510,6 @@
             optionPreloadPromises.push(promise);
             return promise;
         };
-
-        // In learning mode, select from introduced words across introduced categories.
-        // In other modes, keep options scoped to the target category pool only.
-        const activeWordsByCategory = getActiveWordsByCategory();
-        const optionWordsByCategory = getOptionWordsByCategory();
-        let availableWords = [];
-
-        if (State.isLearningMode) {
-            const introducedIds = normalizeWordIdSet(State.introducedWordIDs);
-            // Collect all introduced words from all categories
-            State.categoryNames.forEach(catName => {
-                const catWords = activeWordsByCategory[catName] || [];
-                catWords.forEach(word => {
-                    const wordId = normalizeWordId(word && word.id);
-                    if (wordId && introducedIds.has(wordId)) {
-                        availableWords.push(word);
-                    }
-                });
-            });
-        } else {
-            // Keep distractors in the same category as the target word.
-            const categoryPool = optionWordsByCategory[targetCategoryName] || activeWordsByCategory[targetCategoryName] || [];
-            availableWords.push(...categoryPool);
-        }
 
         const targetGroups = new Set();
         if (targetWord && Array.isArray(targetWord.option_groups)) {
@@ -2396,11 +2571,22 @@
             }
         }
 
+        // The category-level limits were calculated for pictures, not text.
+        if (useSignLabels) targetCount = Math.min(targetCount, 4);
         const desiredCount = Math.max(MINIMUM_QUIZ_OPTIONS, parseInt(targetCount, 10) || MINIMUM_QUIZ_OPTIONS);
+        const rejectedLayoutIds = new Set();
+        // Try a few shorter replacements without rendering an entire category
+        // when every remaining caption is too tall for the available space.
+        const maxLayoutRejections = 3;
+        // Authored wrong answers can exceed the adaptive count, so enforce the profile cap here too.
+        const profileOptionLimit = Number(root.llToolsFlashcardsData?.profileOptionLimit) || Infinity;
+        const canAddOption = () => chosen.length < profileOptionLimit && rejectedLayoutIds.size < maxLayoutRejections
+            && (phoneImageChoices ? chosen.length < 6 : root.FlashcardOptions.canAddMoreCards());
         const addCandidate = function (candidate, rules) {
             if (!candidate || typeof candidate !== 'object') return false;
             const candidateId = String(candidate.id || '');
             if (!candidateId) return false;
+            if (rejectedLayoutIds.has(candidateId)) return false;
             const normalizedCandidateId = normalizeWordId(candidate.id);
             if (
                 normalizedCandidateId &&
@@ -2415,12 +2601,32 @@
             const enforceConflict = !rules || rules.enforceConflict !== false;
             const enforceOwnerScope = !rules || rules.enforceOwnerScope !== false;
 
+            // Authored distractors and minimum-choice recovery must obey the same media rules.
+            if (sign && !useSignLabels && !usableSignDistractor(candidate)) return false;
+            if (signPrompt && isTextOptionMode && isPromptCardPromptImageSupport(candidate)) return false;
             if (enforceOwnerScope && !isWordAllowedAsWrongAnswerForTarget(candidate, targetWord)) return false;
 
             const isDup = chosen.some(function (word) {
                 return String(word && word.id) === candidateId;
             });
             if (isDup) return false;
+
+            if (imageOptions && Util.isPreReader?.() && chosen.some(word => sameAnswerImage(word, candidate))) {
+                return false;
+            }
+
+            if (activePromptAudio && OptionConflicts.promptAudioBlocksOption(activePromptAudio, candidate, imageOptions)) {
+                return false;
+            }
+
+            // A saved picture block still applies when other constraints are relaxed.
+            if (
+                imageOptions && OptionConflicts
+                && typeof OptionConflicts.wordsHaveBlockedOptionImages === 'function'
+                && chosen.some(function (word) {
+                    return OptionConflicts.wordsHaveBlockedOptionImages(word, candidate, activePromptRecordingType);
+                })
+            ) return false;
 
             if (enforceSimilarity) {
                 const isSim = chosen.some(function (word) {
@@ -2432,7 +2638,8 @@
             }
 
             const normalizedText = isTextOptionMode ? getNormalizedOptionText(candidate, mode, promptType, activePromptRecordingType) : '';
-            if (isTextOptionMode && enforceTextUniqueness && seenOptionTexts.has(normalizedText)) {
+            if (isTextOptionMode && signPrompt && !normalizedText) return false;
+            if (isTextOptionMode && (enforceTextUniqueness || signPrompt) && seenOptionTexts.has(normalizedText)) {
                 return false;
             }
 
@@ -2445,20 +2652,28 @@
                 if (hasOptionConflict) return false;
             }
 
+            prepareWordForOptionRendering(candidate, mode, promptType, activePromptRecordingType);
+            const $candidateCard = root.LLFlashcards.Cards.appendWordToContainer(candidate, mode, promptType);
+            if (!phoneImageChoices && mode === 'image_text_translation'
+                && typeof root.FlashcardOptions.canFitRenderedCards === 'function'
+                && !root.FlashcardOptions.canFitRenderedCards()) {
+                $candidateCard.remove();
+                rejectedLayoutIds.add(candidateId);
+                return false;
+            }
+
             chosen.push(candidate);
             if (isTextOptionMode) {
                 seenOptionTexts.add(normalizedText);
             }
-            prepareWordForOptionRendering(candidate, mode, promptType, activePromptRecordingType);
-            queueWordPreload(candidate);
-            root.LLFlashcards.Cards.appendWordToContainer(candidate, mode, promptType);
+            if (!phoneImageChoices) queueWordPreload(candidate);
             return true;
         };
         const fillFromAvailableWords = function (targetLength, rules) {
             const maxLength = Math.max(MINIMUM_QUIZ_OPTIONS, parseInt(targetLength, 10) || MINIMUM_QUIZ_OPTIONS);
             for (let candidate of availableWords) {
                 if (chosen.length >= maxLength) break;
-                if (!root.FlashcardOptions.canAddMoreCards()) break;
+                if (!canAddOption()) break;
                 addCandidate(candidate, rules);
             }
         };
@@ -2469,9 +2684,9 @@
         const specificWrongAnswerTexts = getWordSpecificWrongAnswerTexts(targetWord);
         const hasSpecificWrongAnswerTexts = isTextOptionMode && !optionRequiresAudio && specificWrongAnswerTexts.length > 0;
         if (optionRequiresAudio && hasSpecificWrongAnswerIds) {
-            const lookup = buildWordLookupById();
+            const lookup = buildWordLookupById(replayOptions);
             specificWrongAnswerIds.forEach(function (wrongId) {
-                if (!root.FlashcardOptions.canAddMoreCards()) return;
+                if (!canAddOption()) return;
                 const candidate = findWordById(wrongId, lookup);
                 if (!candidate || String(candidate.id) === String(targetWord.id)) return;
                 addCandidate(candidate, {
@@ -2483,7 +2698,7 @@
             });
         } else if (hasSpecificWrongAnswerTexts) {
             specificWrongAnswerTexts.forEach(function (wrongText, index) {
-                if (!root.FlashcardOptions.canAddMoreCards()) return;
+                if (!canAddOption()) return;
                 const syntheticId = String(targetWord.id) + '-wrong-text-' + String(index + 1);
                 const syntheticOption = {
                     id: syntheticId,
@@ -2499,9 +2714,9 @@
                 });
             });
         } else if (hasSpecificWrongAnswerIds) {
-            const lookup = buildWordLookupById();
+            const lookup = buildWordLookupById(replayOptions);
             specificWrongAnswerIds.forEach(function (wrongId) {
-                if (!root.FlashcardOptions.canAddMoreCards()) return;
+                if (!canAddOption()) return;
                 const candidate = findWordById(wrongId, lookup);
                 if (!candidate || String(candidate.id) === String(targetWord.id)) return;
                 addCandidate(candidate, {
@@ -2568,6 +2783,19 @@
                     : cards.sort(function () { return Math.random() - 0.5; });
                 jQuery('#ll-tools-flashcard').append(shuffledCards);
             }
+        }
+
+        if (imageOptions && cardsApi.prepareImageChoices) {
+            chosen = cardsApi.prepareImageChoices(chosen, mode);
+            if (phoneImageChoices) chosen.slice(1).forEach(queueWordPreload);
+        }
+
+        if (root.LLFlashcards.Dom && typeof root.LLFlashcards.Dom.updateCategoryNameDisplay === 'function') {
+            root.LLFlashcards.Dom.updateCategoryNameDisplay(targetCategoryName, {
+                hasMixedCategoryOptions: State.isLearningMode && chosen.some(function (word) {
+                    return getTargetCategoryName(word) !== targetCategoryName;
+                })
+            });
         }
 
         jQuery('.flashcard-container').each(function (idx) {
@@ -2698,7 +2926,7 @@
     window.LLFlashcards = window.LLFlashcards || {};
     root.LLFlashcards = root.LLFlashcards || {};
     root.LLFlashcards.Selection = {
-        getCategoryConfig, getCategoryDisplayMode, getCurrentDisplayMode, getCategoryPromptType, getTargetCategoryName, categoryRequiresAudio, isLearningSupportedForCategories, isSelfCheckSupportedForCategories, isGenderSupportedForCategories,
+        getCategoryConfig, getCategoryDisplayMode, getCurrentDisplayMode, getCategoryPromptType, getTargetCategoryName, categoryRequiresAudio, isModeAllowed, isListeningSupportedForCategories, isPracticeSupportedForCategories, isLearningSupportedForCategories, isSelfCheckSupportedForCategories, isGenderSupportedForCategories,
         selectTargetWordAndCategory, fillQuizOptions, wordsConflictForOptions,
         getGenderOptions, normalizeGenderValue, getGenderVisualForOption, buildGenderSymbolMarkup, applyGenderStyleVariables,
         selectLearningModeWord, initializeLearningMode, renderPrompt,

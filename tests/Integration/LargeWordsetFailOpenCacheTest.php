@@ -411,7 +411,7 @@ final class LargeWordsetFailOpenCacheTest extends LL_Tools_TestCase
             wp_set_post_terms($word_id, [$wordset_id], 'wordset', false);
 
             $owner_snapshot = $this->installCompleteOwnerMap();
-            $outer_cache_key = $this->outerCategoryCacheKey($wordset_id, 2, false);
+            $outer_cache_key = ll_tools_wordset_page_categories_cache_key($wordset_id, 2, false, $admin_id, true);
             wp_cache_delete($outer_cache_key, 'll_tools');
             delete_transient($outer_cache_key);
 
@@ -443,27 +443,31 @@ final class LargeWordsetFailOpenCacheTest extends LL_Tools_TestCase
             $previous_suppress = $wpdb->suppress_errors(true);
             add_filter('query', $break_uncategorized_count);
             try {
-                $failed_items = ll_tools_get_wordset_page_categories($wordset_id, 2);
+                $complete = true;
+                $failed_items = ll_tools_get_wordset_page_categories($wordset_id, 2, [], $complete);
             } finally {
                 remove_filter('query', $break_uncategorized_count);
                 $wpdb->suppress_errors($previous_suppress);
             }
 
             $this->assertTrue($injected, 'The fixture must interrupt the nested uncategorized count source.');
+            $this->assertFalse($complete);
             $this->assertFalse($this->containsUncategorizedCategory($failed_items));
             $this->assertFalse(wp_cache_get($outer_cache_key, 'll_tools'));
             $this->assertFalse(get_transient($outer_cache_key));
             $this->assertSame(
                 $outer_cache_key,
-                $this->outerCategoryCacheKey($wordset_id, 2, false),
+                ll_tools_wordset_page_categories_cache_key($wordset_id, 2, false, $admin_id, true),
                 'The nested-source retry must remain on the same outer payload generation.'
             );
 
-            $retry_items = ll_tools_get_wordset_page_categories($wordset_id, 2);
+            $retry_items = ll_tools_get_wordset_page_categories($wordset_id, 2, [], $complete);
+            $this->assertTrue($complete);
             $this->assertTrue(
                 $this->containsUncategorizedCategory($retry_items),
                 'The same outer cache key must retry and expose the uncategorized card after the nested source recovers.'
             );
+            $this->assertSame($retry_items, wp_cache_get($outer_cache_key, 'll_tools'));
             $this->assertNotFalse(get_transient($outer_cache_key));
         } finally {
             if ($outer_cache_key !== '') {
@@ -581,7 +585,7 @@ final class LargeWordsetFailOpenCacheTest extends LL_Tools_TestCase
             'use_titles' => $use_titles,
             'term_slug' => (string) ($category_context['slug'] ?? ''),
             'text_label_schema' => 8,
-            'prompt_card_schema' => 4,
+            'prompt_card_schema' => 5,
             'wordset_sign_language_mode' => !empty($config['sign_language_mode']),
             'image_animation_meta' => true,
             'masked_image_url' => function_exists('ll_tools_should_use_masked_image_proxy')
@@ -665,40 +669,6 @@ final class LargeWordsetFailOpenCacheTest extends LL_Tools_TestCase
         } else {
             delete_option(LL_TOOLS_SPECIFIC_WRONG_ANSWERS_OWNER_INTEGRITY_OPTION);
         }
-    }
-
-    private function outerCategoryCacheKey(int $wordset_id, int $preview_limit, bool $defer_previews): string
-    {
-        $translation_enabled = function_exists('ll_tools_is_category_translation_enabled')
-            ? (ll_tools_is_category_translation_enabled([$wordset_id]) ? '1' : '0')
-            : ((bool) get_option('ll_enable_category_translation', 0) ? '1' : '0');
-        $translation_target = function_exists('ll_tools_get_wordset_translation_language')
-            ? sanitize_key((string) ll_tools_get_wordset_translation_language([$wordset_id]))
-            : sanitize_key((string) get_option('ll_translation_language', ''));
-        $category_epoch = function_exists('ll_tools_get_category_cache_epoch')
-            ? max(1, (int) ll_tools_get_category_cache_epoch())
-            : 1;
-        $wordset_epoch = function_exists('ll_tools_get_wordset_cache_epoch')
-            ? max(1, (int) ll_tools_get_wordset_cache_epoch())
-            : 1;
-        $quiz_content_epoch = function_exists('ll_tools_get_quiz_content_cache_epoch')
-            ? ll_tools_get_quiz_content_cache_epoch([$wordset_id])
-            : (string) $category_epoch;
-
-        return ll_tools_wordset_page_build_cache_key('categories_user', [
-            'schema' => 9,
-            'wordset_id' => $wordset_id,
-            'preview_limit' => max(1, $preview_limit),
-            'preview_mode' => $defer_previews ? 'deferred' : 'eager',
-            'locale' => sanitize_key((string) get_locale()),
-            'translation_enabled' => $translation_enabled,
-            'translation_target' => $translation_target,
-            'category_epoch' => $category_epoch,
-            'wordset_epoch' => $wordset_epoch,
-            'quiz_content_epoch' => $quiz_content_epoch,
-            'user_id' => max(0, (int) get_current_user_id()),
-            'include_inactive' => 1,
-        ]);
     }
 
     private function containsUncategorizedCategory(array $items): bool

@@ -110,14 +110,8 @@ final class WordsetCanonicalUrlTest extends LL_Tools_TestCase
         );
 
         $rewrite_rules_before = get_option('rewrite_rules');
-        update_option('rewrite_rules', [
-            '^' . preg_quote($slug, '/') . '/?$' => 'index.php?ll_wordset_page=' . $slug,
-            '^' . preg_quote($slug, '/') . '/progress/?$' => 'index.php?ll_wordset_page=' . $slug . '&ll_wordset_view=progress',
-            '^' . preg_quote($slug, '/') . '/hidden-categories/?$' => 'index.php?ll_wordset_page=' . $slug . '&ll_wordset_view=hidden-categories',
-            '^' . preg_quote($slug, '/') . '/settings/?$' => 'index.php?ll_wordset_page=' . $slug . '&ll_wordset_view=settings',
-            '^' . preg_quote($slug, '/') . '/games/?$' => 'index.php?ll_wordset_page=' . $slug . '&ll_wordset_view=games',
-            '^' . preg_quote($slug, '/') . '/classes/?$' => 'index.php?ll_wordset_page=' . $slug . '&ll_wordset_view=classes',
-        ]);
+        update_option('ll_vocab_lesson_wordsets', [(int) $wordset->term_id]);
+        update_option('rewrite_rules', ll_tools_content_route_rules());
 
         try {
             $page_url = add_query_arg('from', 'legacy-nav', (string) get_permalink($page_id));

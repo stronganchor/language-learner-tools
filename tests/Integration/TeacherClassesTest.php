@@ -127,6 +127,116 @@ final class TeacherClassesTest extends LL_Tools_TestCase
         $this->assertSame([$class_id], ll_tools_teacher_class_get_ids_for_student($learner_id));
     }
 
+    public static function membershipReadFailureCases(): array
+    {
+        return [
+            'class source read' => ['post', false],
+            'learner source read' => ['user', false],
+            'empty class verification read' => ['post', true],
+            'empty learner verification read' => ['user', true],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('membershipReadFailureCases')]
+    public function test_membership_read_failure_preserves_both_sides_and_allows_retry(
+        string $meta_type,
+        bool $verification
+    ): void {
+        global $wpdb;
+
+        $learner_id = self::factory()->user->create(['role' => 'subscriber']);
+        $peer_id = self::factory()->user->create(['role' => 'subscriber']);
+        $class_id = (int) self::factory()->post->create([
+            'post_type' => LL_TOOLS_TEACHER_CLASS_POST_TYPE,
+            'post_status' => 'publish',
+            'post_title' => 'Membership source failure class',
+        ]);
+        $other_class_id = (int) self::factory()->post->create([
+            'post_type' => LL_TOOLS_TEACHER_CLASS_POST_TYPE,
+            'post_status' => 'publish',
+            'post_title' => 'Unrelated membership',
+        ]);
+        if (!$verification || $meta_type === 'user') {
+            $this->assertTrue(ll_tools_teacher_class_add_student($class_id, $peer_id));
+        }
+        if (!$verification || $meta_type === 'post') {
+            $this->assertTrue(ll_tools_teacher_class_add_student($other_class_id, $learner_id));
+        }
+        if ($verification) {
+            $this->assertTrue(ll_tools_teacher_class_add_student($class_id, $learner_id));
+        }
+
+        $roster_before = ll_tools_teacher_class_get_student_ids($class_id);
+        $classes_before = ll_tools_teacher_class_get_ids_for_student($learner_id);
+        $object_id = $meta_type === 'post' ? $class_id : $learner_id;
+        $meta_key = $meta_type === 'post'
+            ? LL_TOOLS_TEACHER_CLASS_STUDENT_IDS_META
+            : LL_TOOLS_STUDENT_CLASS_IDS_META;
+        $table = $meta_type === 'post' ? $wpdb->postmeta : $wpdb->usermeta;
+        $column = $meta_type . '_id';
+        $after_writes = false;
+        $armed = false;
+        $injected = false;
+        $observe_user_write = static function ($meta_id, int $user_id, string $key) use (
+            $learner_id,
+            &$after_writes
+        ): void {
+            if ($user_id === $learner_id && $key === LL_TOOLS_STUDENT_CLASS_IDS_META) {
+                $after_writes = true;
+            }
+        };
+        $arm_read = static function ($check, int $id, string $key) use (
+            $object_id,
+            $meta_key,
+            $verification,
+            &$after_writes,
+            &$armed
+        ) {
+            if ($id === $object_id && $key === $meta_key && (!$verification || $after_writes)) {
+                $armed = true;
+            }
+            return $check;
+        };
+        $fail_read = static function (string $query) use ($table, $column, $object_id, &$armed, &$injected): string {
+            if ($armed && !$injected && stripos($query, 'SELECT') === 0
+                && stripos($query, 'FROM ' . $table . ' ') !== false
+                && preg_match('/\\b' . $column . '\\s+IN\\s*\\(\\s*' . $object_id . '\\s*\\)/i', $query) === 1
+            ) {
+                $injected = true;
+                return 'SELECT * FROM ll_tools_test_missing_membership_source';
+            }
+            return $query;
+        };
+        add_filter('get_' . $meta_type . '_metadata', $arm_read, 10, 3);
+        add_filter('query', $fail_read);
+        add_action('updated_user_meta', $observe_user_write, 10, 3);
+        add_action('deleted_user_meta', $observe_user_write, 10, 3);
+        $was_suppressed = $wpdb->suppress_errors(true);
+        try {
+            $result = ll_tools_teacher_class_mutate_student_membership($class_id, $learner_id, !$verification);
+        } finally {
+            $wpdb->suppress_errors($was_suppressed);
+            remove_filter('get_' . $meta_type . '_metadata', $arm_read, 10);
+            remove_filter('query', $fail_read);
+            remove_action('updated_user_meta', $observe_user_write, 10);
+            remove_action('deleted_user_meta', $observe_user_write, 10);
+        }
+
+        $this->assertTrue($injected, 'The production membership read must reach the injected database failure.');
+        $this->assertFalse($result);
+        $this->assertSame($roster_before, ll_tools_teacher_class_get_student_ids($class_id));
+        $this->assertSame($classes_before, ll_tools_teacher_class_get_ids_for_student($learner_id));
+        $this->assertTrue(ll_tools_teacher_class_mutate_student_membership($class_id, $learner_id, !$verification));
+        $expected_roster = $verification
+            ? array_values(array_diff($roster_before, [$learner_id]))
+            : ll_tools_teacher_class_normalize_ids(array_merge($roster_before, [$learner_id]));
+        $expected_classes = $verification
+            ? array_values(array_diff($classes_before, [$class_id]))
+            : ll_tools_teacher_class_normalize_ids(array_merge($classes_before, [$class_id]));
+        $this->assertSame($expected_roster, ll_tools_teacher_class_get_student_ids($class_id));
+        $this->assertSame($expected_classes, ll_tools_teacher_class_get_ids_for_student($learner_id));
+    }
+
     public function test_privacy_fence_blocks_class_add_remove_and_delete_until_released(): void
     {
         $learner_id = self::factory()->user->create(['role' => 'subscriber']);
@@ -207,6 +317,7 @@ final class TeacherClassesTest extends LL_Tools_TestCase
         $original_get = $_GET;
         $original_request = $_REQUEST;
 
+        $original_post = $_POST;
         $_GET[LL_TOOLS_TEACHER_CLASS_INVITE_QUERY_ARG] = $token;
         $_REQUEST[LL_TOOLS_TEACHER_CLASS_INVITE_QUERY_ARG] = $token;
         ll_tools_teacher_class_reset_invite_request_context();
@@ -214,7 +325,16 @@ final class TeacherClassesTest extends LL_Tools_TestCase
         try {
             $this->assertTrue(ll_tools_is_learner_self_registration_available());
             $this->assertTrue(ll_tools_teacher_class_current_request_allows_signup_registration());
+            unset($_GET[LL_TOOLS_TEACHER_CLASS_INVITE_QUERY_ARG], $_REQUEST[LL_TOOLS_TEACHER_CLASS_INVITE_QUERY_ARG]);
+            ll_tools_teacher_class_reset_invite_request_context();
+            $_POST['redirect_to'] = add_query_arg(LL_TOOLS_TEACHER_CLASS_INVITE_QUERY_ARG, $token, home_url('/'));
+            $this->assertTrue(ll_tools_is_learner_self_registration_available());
+            $existing = ll_tools_teacher_class_build_invite_token((int) $class_id, ['mode' => 'existing', 'email' => 'assigned@example.org']);
+            $this->assertNotSame('', $existing);
+            $_POST['redirect_to'] = add_query_arg(LL_TOOLS_TEACHER_CLASS_INVITE_QUERY_ARG, $existing, home_url('/'));
+            $this->assertFalse(ll_tools_is_learner_self_registration_available());
         } finally {
+            $_POST = $original_post;
             $_GET = $original_get;
             $_REQUEST = $original_request;
             ll_tools_teacher_class_reset_invite_request_context();

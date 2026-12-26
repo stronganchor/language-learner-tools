@@ -6,8 +6,44 @@
 - Let LL Tools' own static caches handle known-safe anonymous pages where the plugin can refresh nonces and purge after content changes.
 - Keep browser/downstream cache lifetimes shorter than LL Tools' internal file-cache lifetimes unless a surface is proven safe for longer public caching.
 
+## Generated HTML storage
+
+Both HTML caches use private storage outside the web root. See
+[the rollout checks](PRIVATE_HTML_CACHE_ROLLOUT.md) for path validation,
+legacy uploads retirement and verification. The primary setting is
+`LL_TOOLS_STATIC_CACHE_PRIVATE_DIR`. Where it is absent, the existing
+`LL_TOOLS_STATIC_CACHE_BASE_DIR` setting and `ll_tools_static_cache_base_dir`
+filter select a base subject to the same checks. The installation and site
+share a private namespace across requests, CLI and cron. Use the same
+configuration for all workers. An unavailable base disables disk caching.
+Existing Apache deny rules are preserved.
+
+Before switching, deny direct HTTP reads of both current and retired folders
+at the origin and CDN, purge any cached copies, and retire the old generated
+files after active requests finish. Changing the base does not move or delete
+old files. Verify a known generated file fails with 403 or 404 through both
+paths and that the canonical public page and discovery URLs still work.
+
 ## Implemented Now
 
+- Dictionary HTML, browser data, AJAX payloads and crawler exports share one durable generation.
+  In-flight payloads keep the generation observed before source reads. The
+  numeric compatibility counter advances atomically, and persistent cache reads
+  and writes stop while the generation is unavailable or quarantined.
+- Dictionary schema 5 retires earlier generated HTML through the existing
+  maintenance job. Only canonical browse, visible entry details and populated
+  alphabet pages can publish files. Filter combinations render dynamically.
+  The default cold browse budgets are 60 requests per client and 240 per site
+  per search window, adjustable with `ll_tools_dictionary_html_browse_peer_limit`
+  and `ll_tools_dictionary_html_browse_site_limit`. A duplicate cold miss waits
+  briefly for the owner, then receives a retryable 503. Admission refusal
+  returns 429. Completed hits and valid stale responses are free.
+- Dictionary cache invalidation and final rename use an exclusive
+  publication lock. Cache reads and per-key SQL lease acquisition share the
+  same lock in shared mode, so they can proceed concurrently. Reads and final
+  rename retry briefly when a lock conflicts, and publication still checks the
+  exact generation and lease. Direct cache URLs in uploads require host-level
+  denial or a move outside the web root.
 - Dictionary static-cache files now default to a 7-day internal TTL because dictionary content changes relatively rarely and existing dictionary edit paths purge the cache.
 - Dictionary static-cache hits send a 5-minute browser/downstream `Cache-Control` max-age by default, so browsers and intermediary caches stay much shorter-lived than the 7-day internal file cache.
 - Static-cache purge helpers can optionally purge Cloudflare edge HTML when `LL_TOOLS_CLOUDFLARE_ZONE_ID` and `LL_TOOLS_CLOUDFLARE_API_TOKEN` are configured, or when equivalent filters provide those values. The default edge purge discovers the configured public dictionary page and purges that exact URL; sites can add more URLs with `ll_tools_cloudflare_static_cache_purge_urls`.
@@ -29,7 +65,54 @@
   - `ll_tools_cloudflare_static_cache_api_token`
   - `ll_tools_cloudflare_static_cache_purge_urls`
 
+- Anonymous free-text dictionary renders share an atomic per-client and site
+  budget and skip static HTML files, including searches on the front page.
+  The browser and CDN receive no-store headers. Canonical landing, letter, and
+  detail pages retain their cache paths. A cold same-key dictionary request
+  waits briefly for the existing builder before returning a retryable 503.
+  Public wordset auth and category-search recovery loads use the ordinary
+  public cold-render budget and retain their private no-store behavior.
+- Public static HTML uses hash-sharded storage and bounded background cleanup
+  with durable inventory and publication journals. The soft targets are
+  256 MiB and 10,000 entries, with seven-day obsolete retention and one-hour
+  abandoned-temp retention. Cleanup preserves usable current-generation
+  fallback, fences publication, and backs off individual failed rows while
+  continuing the inventory sweep.
+
+- Dictionary HTML files are scoped to the current generation and each render
+  holds an exact rebuild lease. Invalidation advances the generation before
+  deleting files. It also advances the generation for later edits in a bulk
+  request even when the directory scan has already run. A failed database
+  rotation quarantines dictionary HTML until a successful retry. Private
+  dictionary storage can serve the current generation while legacy uploads
+  retirement awaits a separate maintenance retry.
+
 ## Future Work
+
+- Review server rules for legacy uploads URLs that still need retirement and
+  plan resumable explicit public-cache purges.
+Public static HTML now has bounded background disk cleanup with durable
+inventory and publication journals. Defaults are a soft 256 MiB/10,000-entry
+target, seven-day obsolete retention and one-hour abandoned-temp retention.
+Current-generation usable stale fallback and uncertain files remain protected;
+the target never authorizes deleting current content. New writes use hash
+shards, while legacy root files move in bounded maintenance batches. See
+`PublicStaticCacheLifecycleTest` and `CODEBASE_ARCHITECTURE.md` for the exact
+publication/lease and I/O-budget contracts.
+
+Remaining lifecycle work: migrate explicit security purge to a resumable
+quarantine protocol before claiming bounded purge latency; design bounded
+storage cleanup for the separate dictionary cache; expose inventory totals,
+protected over-budget content and blocked foreign legacy prefixes in diagnostics.
+The October 23 Local measurement contained no HTML payloads and about 202 GiB
+free disk space. Production limits should be tuned from production measurements
+when deployment/operations work is requested.
+
+Individual public-cache cleanup failures now persist per-inventory-row backoff
+and advance the keyset cursor past unrelated entries. Malformed temporary names
+remain protected without blocking other keys. Retry/checkpoint persistence must
+succeed before making progress; this does not weaken publication recovery,
+generation/quarantine checks or the synchronous security-purge contract.
 
 - Add bounded prewarming after explicit cache purges or dictionary content changes. Start with canonical dictionary landing and letter pages, not arbitrary search/result combinations.
 - Add LL-owned static caching for public blog/article pages that contain LL shortcodes. These pages are intentionally excluded from generic page caches today, but a plugin-owned cache could safely refresh LL nonce placeholders while avoiding full PHP renders for mostly static article content.

@@ -13,18 +13,63 @@ final class PublicUiTranslationManifestTest extends LL_Tools_TestCase
         $comparison = ll_tools_i18n_compare_source_to_checked_pot($this->pluginRoot());
         $missing = array_map('ll_tools_i18n_source_pot_entry_label', $comparison['missing']);
         $stale = array_map('ll_tools_i18n_source_pot_entry_label', $comparison['stale']);
+        $references = array_map('ll_tools_i18n_source_pot_reference_drift_label', $comparison['reference_drift']);
 
         $this->assertTrue(
             $comparison['ok'],
             sprintf(
-                "Refresh the checked-in POT from source (missing: %d; stale: %d).\nMissing:\n%s\nStale:\n%s",
+                "Refresh the checked-in POT from source (missing: %d; stale: %d; stale references: %d).\nMissing:\n%s\nStale:\n%s\nReferences:\n%s",
                 count($missing),
                 count($stale),
+                count($comparison['reference_drift']),
                 implode("\n", array_slice($missing, 0, 10)),
-                implode("\n", array_slice($stale, 0, 10))
+                implode("\n", array_slice($stale, 0, 10)),
+                implode("\n", array_slice($references, 0, 10))
             )
         );
         $this->assertSame($comparison['generated_count'], $comparison['checked_count']);
+    }
+
+    public function test_source_pot_guard_rejects_stale_locations_without_key_changes(): void
+    {
+        $entry = array_merge(ll_tools_public_i18n_empty_entry(), [
+            'msgid' => 'Retry',
+            'references' => ['includes/example.php:100', 'includes/other.php:20'],
+        ]);
+        $moved = $entry;
+        $moved['references'] = ['includes/example.php:200', 'includes/other.php:20'];
+        $comparison = ll_tools_i18n_source_pot_compare_entries([$moved], [$entry]);
+        $this->assertFalse($comparison['ok']);
+        $this->assertSame([], $comparison['missing']);
+        $this->assertSame([], $comparison['stale']);
+        $this->assertCount(1, $comparison['reference_drift']);
+        $entry['references'] = array_reverse($moved['references']);
+        $this->assertTrue(ll_tools_i18n_source_pot_compare_entries([$moved], [$entry])['ok']);
+    }
+
+    public function test_source_pot_normalizes_windows_reference_roots_before_splitting(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'll-pot-reference-');
+        try {
+            file_put_contents($path, '#: C:\\Local Sites\\plugin\\includes\\example.php:20 C:/Local Sites/plugin/js/example.js:30'
+                . "\nmsgid \"Retry\"\nmsgstr \"\"\n");
+            $entries = ll_tools_public_i18n_parse_po_file($path, 'C:/Local Sites/plugin');
+            $this->assertSame(['includes/example.php:20', 'js/example.js:30'], $entries[0]['references']);
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function test_source_pot_guard_keeps_all_references_from_split_identity_entries(): void
+    {
+        $first = array_merge(ll_tools_public_i18n_empty_entry(), [
+            'msgid' => 'Retry', 'references' => ['includes/first.php:10'],
+        ]);
+        $second = array_merge($first, ['references' => ['includes/second.php:20']]);
+        $this->assertFalse(ll_tools_i18n_source_pot_compare_entries([$first, $second], [$second])['ok']);
+        $this->assertFalse(ll_tools_i18n_source_pot_compare_entries([$second], [$first, $second])['ok']);
+        $combined = array_merge($first, ['references' => ['includes/first.php:10', 'includes/second.php:20']]);
+        $this->assertTrue(ll_tools_i18n_source_pot_compare_entries([$first, $second], [$combined])['ok']);
     }
 
     public function test_source_pot_wp_cli_command_prefers_explicit_binary_over_local_autodiscovery(): void
@@ -304,7 +349,7 @@ final class PublicUiTranslationManifestTest extends LL_Tools_TestCase
             }
             if (preg_match('/\bquiz(?:zes)?\b/i', $msgid)) {
                 $this->assertDoesNotMatchRegularExpression(
-                    '/\b(?:sınav|test)(?:ler|lar|in|ın|un|ün|i|ı|u|ü)?\b/iu',
+                    '/\b(?:sınav|test)(?:ler|lar)?(?:in|ın|un|ün|i|ı|u|ü|de|da|den|dan)?\b/iu',
                     $translation,
                     'Keep the lightweight quiz feature named quiz in Turkish: ' . $msgid
                 );
@@ -357,6 +402,8 @@ final class PublicUiTranslationManifestTest extends LL_Tools_TestCase
         }
 
         $expected = [
+            'Find k immediately followed by i or e.' => 'Hemen ardından i veya e gelen k\'yi bul.',
+            'Find k immediately preceded by a, o, or u.' => 'Hemen önünde a, o veya u bulunan k\'yi bul.',
             'Could not link word "%1$s" to source word image "%2$s".' => '"%1$s" kelimesi "%2$s" kaynak kelime görseline bağlanamadı.',
             'Failed to create word "%s": %s' => '"%s" kelimesi oluşturulamadı: %s',
             'Failed to update audio "%1$s" for word "%2$s": %3$s' => '"%2$s" kelimesi için "%1$s" sesi güncellenemedi: %3$s',
@@ -371,17 +418,43 @@ final class PublicUiTranslationManifestTest extends LL_Tools_TestCase
             'Select a category from the left to preview crops and white-padding updates.' => 'Kırpmaları ve beyaz dolgu güncellemelerini önizlemek için soldan bir kategori seç.',
             'Split "%s" into two word posts by choosing which recordings move to the new word.' => '"%s" başlıklı kelimeyi iki kelime gönderisine bölmek için yeni kelimeye taşınacak ses kayıtlarını seç.',
             'Split Word & Return to Audio Processor' => 'Kelimeyi Böl ve Ses İşlemcisine Dön',
-            'The word "%1$s" was created but could not be assigned to the category: %2$s' => '"%1$s" kelimesi oluşturuldu ancak şu kategoriye atanamadı: %2$s',
-            'The word "%1$s" was created but could not be assigned to the word set: %2$s' => '"%1$s" kelimesi oluşturuldu ancak kelime setine atanamadı: %2$s',
+            'Could not save all fields for "%s". Retry this row.' => '"%s" için tüm alanlar kaydedilemedi. Bu satırı yeniden deneyin.',
+            'Could not save all fields for "%1$s". Check post #%2$d before retrying this row.' => '"%1$s" için tüm alanlar kaydedilemedi. Bu satırı yeniden denemeden önce %2$d numaralı yazıyı kontrol edin.',
             'Row %d: the recording does not belong to the specified word.' => 'Satır %d: kayıt belirtilen kelimeye ait değil.',
             'No match yet.' => 'Henüz eşleşme yok.',
-            'This game shows a picture or prompt text, listens for the learner to say the word, runs STT, and compares the result to the chosen target.' => 'Bu oyun bir resim veya metin gösterir, öğrencinin kelimeyi söylemesini dinler, STT\'yi çalıştırır ve sonucu seçilen hedefle karşılaştırır.',
+            'Paste a Google Fonts CSS URL (or another font stylesheet URL) to make that font available to LL Tools admin previews, quizzes, and wordset font overrides.' => "Bir Google Fonts CSS URL'sini (veya başka bir yazı tipi stil sayfasının URL'sini) yapıştırarak bu yazı tipini LL Tools yönetici önizlemelerinde, quizlerde ve kelime setine özel yazı tipi ayarlarında kullanılabilir hâle getir.",
+            'Speaking practice is now part of Self Check.' => 'Konuşma pratiğini artık Kontrol modunda yapabilirsin.',
+            '%s%% similarity' => 'Yüzde %s benzerlik',
         ];
         foreach ($expected as $msgid => $translation) {
             $this->assertSame($translation, $translations[$msgid] ?? null, $msgid);
         }
 
         $this->assertSame(['%s öğe', '%s öğe'], $plural_translations['%s item'] ?? []);
+    }
+
+    public function test_turkish_counts_keep_the_noun_singular_even_when_the_number_is_rendered_separately(): void
+    {
+        $mo = new MO();
+        $this->assertTrue($mo->import_from_file($this->pluginRoot() . '/languages/ll-tools-text-domain-tr_TR.mo'));
+
+        foreach ([0, 1, 2, 10] as $count) {
+            // These labels follow a separate number in the HTML.
+            $this->assertSame("$count kayıt tamamlandı", $count . ' ' . $mo->translate('recordings completed'));
+            $this->assertSame("$count karakter", $count . ' ' . $mo->translate('chars'));
+            $this->assertSame("$count farklı IP adresi", $count . ' ' . $mo->translate('Distinct IP addresses'));
+            $this->assertSame("$count kayıt silindi.", sprintf($mo->translate('Deleted %d recording(s).'), $count));
+            $this->assertSame("$count seçili kelime", sprintf($mo->translate('%d selected words'), $count));
+            $this->assertSame(
+                "$count gramer özelliği",
+                sprintf($mo->translate_plural('%d grammar feature', '%d grammar features', $count), $count)
+            );
+        }
+
+        $this->assertStringContainsString(
+            'tüm kayıtlar tamamlandı',
+            $mo->translate('All recordings completed for the selected set. Thank you!')
+        );
     }
 
     public function test_turkish_catalog_preserves_curated_verbatim_import_and_api_tokens(): void
@@ -402,6 +475,10 @@ final class PublicUiTranslationManifestTest extends LL_Tools_TestCase
         // input contract. These reviewed strings expose operational post-type
         // names, keys, field names, or filenames that must remain copyable.
         $contracts = [
+            'Choose one of the fonts that are already loaded on your site. If you want to add a custom font, add it with the Use Any Font plugin or enqueue it manually.' => ['Use Any Font'],
+            'No fonts found. Please ensure fonts are enqueued by your theme or the Use Any Font plugin.' => ['Use Any Font'],
+            'No site fonts were detected on this screen yet. Add a font via theme/Use Any Font, or set LL Tools Font stylesheet URL in settings, then reload this page.' => ['Use Any Font'],
+            'No site fonts were detected on this screen yet. Add a font via theme/Use Any Font, or set the LL Tools font stylesheet URL in settings, then reload this page.' => ['Use Any Font'],
             'Failed to create word_audio post: %s' => ['word_audio'],
             'Failed to delete word_audio post %d during undo.' => ['word_audio'],
             'Keep stable identifiers in every row: use word_id when possible, and use recording_id for recording fields when possible.'
@@ -422,7 +499,7 @@ final class PublicUiTranslationManifestTest extends LL_Tools_TestCase
                 => ['line_alignment.vtt', 'line_alignment.tsv', 'sentence_alignment.vtt', 'highlight_approx.json'],
         ];
 
-        $this->assertCount(11, $contracts);
+        $this->assertCount(15, $contracts);
         foreach ($contracts as $msgid => $tokens) {
             $this->assertArrayHasKey($msgid, $translations, 'Missing Turkish catalog entry: ' . $msgid);
             $translation = (string) $translations[$msgid];
@@ -665,9 +742,28 @@ final class PublicUiTranslationManifestTest extends LL_Tools_TestCase
         $this->assertContains('Sign in', $msgids);
         $this->assertContains('Search dictionary', $msgids);
         $this->assertContains('Star word', $msgids);
+        $this->assertContains('Unhide', $msgids);
+        $this->assertContains('Visible', $msgids);
+        $this->assertContains('Hide lesson', $msgids);
+        $this->assertContains('Lesson unhidden.', $msgids);
         $this->assertContains('Loading next recommendation...', $msgids);
+        $this->assertContains(
+            ll_tools_public_i18n_entry_key(['context' => 'daily vocabulary action', 'msgid' => 'Review']),
+            array_column((array) ($manifest['entries'] ?? []), 'key')
+        );
+        $this->assertContains('%1$d / %2$d learned', $msgids);
+        $this->assertContains('Course levels', $msgids);
+        $this->assertContains('Create an account to track your next lessons', $msgids);
+        $this->assertContains('Could not save this review interval. Please try again.', $msgids);
+        $this->assertContains('Word Rush', $msgids);
+        $this->assertContains('Loading the game', $msgids);
+        $this->assertContains('Tap the pictures you hear in any order before they leave the screen.', $msgids);
+        $this->assertContains('Connect account', $msgids);
+        $this->assertContains('Sync failed. Your local progress is still saved.', $msgids);
+        $this->assertContains('Some earlier activity could not be kept for sync.', $msgids);
 
         $this->assertNotContains('Create manager account', $msgids);
+        $this->assertNotContains('A day in the village', $msgids);
         $this->assertNotContains('Loading queue categories...', $msgids);
         $this->assertNotContains('Recording text', $msgids);
         $this->assertNotContains('Internal review note', $msgids);

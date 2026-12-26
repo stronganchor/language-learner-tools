@@ -50,7 +50,7 @@ function ll_tools_locate_template(string $relative): string {
         if (!is_string($file) || $file === '') {
             continue;
         }
-        if (is_readable($file)) {
+        if (is_file($file) && is_readable($file)) {
             return $file;
         }
     }
@@ -85,9 +85,17 @@ function ll_tools_render_template(string $relative, array $vars = []): void {
  * Handy if you ever need the HTML for a filter/email/API response.
  */
 function ll_tools_capture_template(string $relative, array $vars = []): string {
+    $initial_level = ob_get_level();
     ob_start();
-    ll_tools_render_template($relative, $vars);
-    return (string) ob_get_clean();
+    try {
+        ll_tools_render_template($relative, $vars);
+        return (string) ob_get_clean();
+    } catch (Throwable $error) {
+        while (ob_get_level() > $initial_level && (ob_get_status()['flags'] & PHP_OUTPUT_HANDLER_REMOVABLE)) {
+            ob_end_clean();
+        }
+        throw $error;
+    }
 }
 
 /** Convenience: does this template exist (after override resolution)? */

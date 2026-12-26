@@ -11,6 +11,43 @@ final class UserProgressPracticeRecordingTypesTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_word_rush_scores_isolation_hits_and_corrections_as_practice(): void
+    {
+        [$uid, $child] = self::factory()->user->create_many(2, ['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($uid, $child));
+        [$id, $cid, $ws] = $this->createScopedWordWithRecordingTypes([
+            'question' => 'Find this', 'isolation' => 'Example',
+        ]);
+        $target = [
+            'mode' => 'practice', 'word_id' => $id, 'category_id' => $cid, 'wordset_id' => $ws,
+            'payload' => [
+                'recording_type' => 'isolation', 'available_recording_types' => ['question', 'isolation'],
+                'game_slug' => 'word-rush', 'event_source' => 'word_rush',
+            ],
+        ];
+        // The first tap earns the exposure coin. A correction and a replayed batch earn no extra coins.
+        foreach ([[false, false, 1], [true, true, 1], [true, false, 2]] as [$correct, $retry, $coins]) {
+            $events = [];
+            if (!$retry) {
+                $events[] = $target + ['event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_exposure'];
+            }
+            $events[] = [
+                'event_uuid' => wp_generate_uuid4(), 'event_type' => 'word_outcome',
+                'is_correct' => $correct, 'had_wrong_before' => $retry,
+                'payload' => $target['payload'] + ['wrong_hit' => !$correct],
+            ] + $target;
+            $this->assertSame(count($events), ll_tools_process_progress_events_batch($uid, $events)['processed']);
+            $this->assertSame(count($events), ll_tools_process_progress_events_batch($uid, $events)['duplicates']);
+            $this->assertSame([$uid => $coins, $child => 0], array_column(ll_tools_family_points_standings($uid), 'points', 'id'));
+        }
+        $row = ll_tools_get_user_word_progress_rows($uid, [$id])[$id];
+        foreach (['incorrect', 'correct_after_retry', 'correct_clean'] as $counter) {
+            $this->assertSame(1, (int) $row[$counter], $counter);
+        }
+        $this->assertSame(['isolation'], $row['practice_correct_recording_types']);
+        $this->assertSame(['question', 'isolation'], $row['practice_required_recording_types_resolved']);
+    }
+
     public function test_practice_mastery_requires_all_recording_types_once_tracking_is_present(): void
     {
         $user_id = self::factory()->user->create(['role' => 'subscriber']);
@@ -130,7 +167,7 @@ final class UserProgressPracticeRecordingTypesTest extends LL_Tools_TestCase
                 'correct_after_retry' => 0,
                 'incorrect' => 0,
                 'lapse_count' => 0,
-                'stage' => 2,
+                'stage' => 1,
                 'due_at' => $now,
                 'updated_at' => $now,
             ], [
@@ -147,10 +184,61 @@ final class UserProgressPracticeRecordingTypesTest extends LL_Tools_TestCase
 
             $this->assertFalse(ll_tools_progress_row_has_practice_recording_tracking($row));
             $this->assertTrue(ll_tools_user_progress_word_is_mastered($row));
+            $this->assertSame(0, (int) $row['mastery_unlocked']);
+
+            $miss = $this->buildPracticeOutcomeEvent($word_id, $category_id, $wordset_id, false, false, [
+                'recording_type' => 'question',
+                'available_recording_types' => ['question', 'isolation'],
+            ]);
+            $stats = ll_tools_process_progress_events_batch($user_id, [$miss]);
+            $this->assertSame(1, (int) $stats['processed']);
+            $after_miss = ll_tools_get_user_word_progress_rows($user_id, [$word_id])[$word_id];
+            $this->assertSame(0, (int) $after_miss['stage']);
+            $this->assertSame(1, (int) $after_miss['mastery_unlocked']);
+            $this->assertSame('mastered', ll_tools_user_progress_word_status($after_miss));
+            $this->assertTrue(ll_tools_user_progress_word_is_hard($after_miss));
         } finally {
             remove_filter('ll_tools_user_progress_mastered_stage_threshold', $stage_filter);
             remove_filter('ll_tools_user_progress_mastered_clean_threshold', $clean_filter);
         }
+    }
+
+    public function test_a_legacy_hard_word_must_have_answered_all_current_recording_types_to_keep_mastery(): void
+    {
+        global $wpdb;
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        [$word, $category, $wordset] = $this->createScopedWordWithRecordingTypes([
+            'question' => 'Question text',
+            'isolation' => 'Isolation text',
+        ]);
+        $now = current_time('mysql', true);
+        $this->assertSame(1, $wpdb->insert(ll_tools_user_progress_table_names()['words'], [
+            'user_id' => $uid,
+            'word_id' => $word,
+            'wordset_id' => $wordset,
+            'category_id' => $category,
+            'first_seen_at' => $now,
+            'last_seen_at' => $now,
+            'updated_at' => $now,
+            'stage' => ll_tools_user_progress_mastered_stage_threshold(),
+            'correct_clean' => ll_tools_user_progress_mastered_clean_threshold(),
+            'incorrect' => 5,
+            'practice_correct_recording_types' => ll_tools_encode_practice_recording_types(['question']),
+        ]));
+
+        $row = ll_tools_get_user_word_progress_summary_rows($uid, [$word])[$word];
+        $this->assertTrue(ll_tools_user_progress_word_is_hard($row));
+        $this->assertSame('studied', ll_tools_user_progress_word_status($row));
+
+        $miss = $this->buildPracticeOutcomeEvent($word, $category, $wordset, false, false, [
+            'recording_type' => 'question',
+            'available_recording_types' => ['question', 'isolation'],
+        ]);
+        $stats = ll_tools_process_progress_events_batch($uid, [$miss]);
+        $this->assertSame(1, (int) $stats['processed']);
+        $after_miss = ll_tools_get_user_word_progress_rows($uid, [$word])[$word];
+        $this->assertSame(0, (int) $after_miss['mastery_unlocked']);
+        $this->assertSame('studied', ll_tools_user_progress_word_status($after_miss));
     }
 
     public function test_space_shooter_incorrect_outcomes_track_incorrect_without_stage_drop(): void
@@ -225,7 +313,7 @@ final class UserProgressPracticeRecordingTypesTest extends LL_Tools_TestCase
         $this->assertSame(['question'], $row['practice_correct_recording_types'] ?? []);
     }
 
-    public function test_mastery_unlock_returns_after_hard_state_clears_without_remeeting_threshold(): void
+    public function test_a_single_miss_flags_a_learned_word_through_correction_without_demoting_it(): void
     {
         $user_id = self::factory()->user->create(['role' => 'subscriber']);
         [$word_id, $category_id, $wordset_id] = $this->createScopedWordWithRecordingTypes([
@@ -268,32 +356,36 @@ final class UserProgressPracticeRecordingTypesTest extends LL_Tools_TestCase
             $this->assertSame('mastered', ll_tools_user_progress_word_status($mastered));
             $this->assertSame(1, (int) ($mastered['mastery_unlocked'] ?? 0));
 
-            $hardening_events = [
-                $this->buildPracticeOutcomeEvent($word_id, $category_id, $wordset_id, false, false, $base_payload),
-                $this->buildPracticeOutcomeEvent($word_id, $category_id, $wordset_id, false, false, $base_payload),
-            ];
-            $stats = ll_tools_process_progress_events_batch($user_id, $hardening_events);
-            $this->assertSame(2, (int) ($stats['processed'] ?? 0));
+            $miss = $this->buildPracticeOutcomeEvent($word_id, $category_id, $wordset_id, false, false, $base_payload);
+            $stats = ll_tools_process_progress_events_batch($user_id, [$miss]);
+            $this->assertSame(1, (int) $stats['processed']);
 
             $rows = ll_tools_get_user_word_progress_rows($user_id, [$word_id]);
             $this->assertArrayHasKey($word_id, $rows);
             $hard = $rows[$word_id];
+            $this->assertFalse(ll_tools_user_progress_row_meets_mastery_requirements($hard));
             $this->assertTrue(ll_tools_user_progress_word_is_hard($hard));
-            $this->assertSame('studied', ll_tools_user_progress_word_status($hard));
+            $this->assertSame('mastered', ll_tools_user_progress_word_status($hard));
             $this->assertSame(1, (int) ($hard['mastery_unlocked'] ?? 0));
 
-            $recovery_events = [
-                $this->buildPracticeOutcomeEvent($word_id, $category_id, $wordset_id, true, true, $base_payload),
-                $this->buildPracticeOutcomeEvent($word_id, $category_id, $wordset_id, true, true, $base_payload),
-            ];
-            $stats = ll_tools_process_progress_events_batch($user_id, $recovery_events);
-            $this->assertSame(2, (int) ($stats['processed'] ?? 0));
+            $correction = $this->buildPracticeOutcomeEvent($word_id, $category_id, $wordset_id, true, true, $base_payload + [
+                'audio_progress_ratio' => 0.6,
+                'answered_before_audio_end' => true,
+            ]);
+            $stats = ll_tools_process_progress_events_batch($user_id, [$correction]);
+            $this->assertSame(1, (int) $stats['processed']);
+            $corrected = ll_tools_get_user_word_progress_rows($user_id, [$word_id])[$word_id];
+            $this->assertSame(1, (int) $corrected['current_correct_streak']);
+            $this->assertTrue(ll_tools_user_progress_word_is_hard($corrected));
+            $this->assertSame('mastered', ll_tools_user_progress_word_status($corrected));
+
+            $review = $this->buildPracticeOutcomeEvent($word_id, $category_id, $wordset_id, true, false, $base_payload);
+            $stats = ll_tools_process_progress_events_batch($user_id, [$review]);
+            $this->assertSame(1, (int) $stats['processed']);
 
             $rows = ll_tools_get_user_word_progress_rows($user_id, [$word_id]);
             $this->assertArrayHasKey($word_id, $rows);
             $recovered = $rows[$word_id];
-            $this->assertSame(1, (int) ($recovered['stage'] ?? 0));
-            $this->assertFalse(ll_tools_user_progress_row_meets_mastery_requirements($recovered));
             $this->assertFalse(ll_tools_user_progress_word_is_hard($recovered));
             $this->assertSame('mastered', ll_tools_user_progress_word_status($recovered));
         } finally {
@@ -508,6 +600,63 @@ final class UserProgressPracticeRecordingTypesTest extends LL_Tools_TestCase
 
         $this->assertSame(['question', 'isolation'], $map[$word_id] ?? []);
         $this->assertSame(0, $word_audio_queries, 'Practice recording type resolution should not hydrate word_audio post rows.');
+    }
+
+    public function test_simulated_request_boundary_refreshes_empty_and_positive_recording_type_cache_entries(): void
+    {
+        [$empty_word_id] = $this->createScopedWordWithRecordingTypes([]);
+        [$positive_word_id] = $this->createScopedWordWithRecordingTypes(['question' => 'Original question']);
+        $ids = [$empty_word_id, $positive_word_id];
+        $queries = 0;
+        $observe = static function (string $sql) use (&$queries): string {
+            if (str_contains($sql, 'SELECT p.post_parent AS word_id, t.slug AS recording_type')) {
+                $queries++;
+            }
+            return $sql;
+        };
+        add_filter('query', $observe);
+        try {
+            $initial = ll_tools_get_word_practice_recording_types_map($ids);
+            $this->assertSame([], $initial[$empty_word_id]);
+            $this->assertSame(['question'], $initial[$positive_word_id]);
+            $this->assertSame($initial, ll_tools_get_word_practice_recording_types_map($ids));
+            $this->assertSame(1, $queries, 'Repeated reads in one request remain memoized and batched.');
+        } finally {
+            remove_filter('query', $observe);
+        }
+
+        foreach (['isolation', 'introduction'] as $slug) {
+            if (!term_exists($slug, 'recording_type')) {
+                $this->assertIsArray(wp_insert_term(ucfirst($slug), 'recording_type', ['slug' => $slug]));
+            }
+        }
+        $new_audio = self::factory()->post->create([
+            'post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $empty_word_id,
+            'post_title' => 'New question in next fixture state',
+        ]);
+        update_post_meta($new_audio, 'audio_file_path', '/wp-content/uploads/request-boundary-question.mp3');
+        $this->assertIsArray(wp_set_post_terms($new_audio, ['question'], 'recording_type', false));
+        $existing_audio = get_posts([
+            'post_type' => 'word_audio', 'post_status' => 'publish', 'post_parent' => $positive_word_id,
+            'numberposts' => 1, 'fields' => 'ids',
+        ]);
+        $this->assertCount(1, $existing_audio);
+        $this->assertIsArray(wp_set_post_terms((int) $existing_audio[0], ['isolation', 'introduction'], 'recording_type', false));
+
+        $this->completeLlToolsSimulatedRequest();
+        $queries = 0;
+        add_filter('query', $observe);
+        try {
+            $complete = false;
+            $next = ll_tools_get_word_practice_recording_types_map($ids, $complete);
+            $this->assertTrue($complete);
+            $this->assertSame(['question'], $next[$empty_word_id]);
+            $this->assertSame(['isolation', 'introduction'], $next[$positive_word_id]);
+            $this->assertSame($next, ll_tools_get_word_practice_recording_types_map($ids));
+            $this->assertSame(1, $queries, 'The new request reloads both reused IDs in one bounded query.');
+        } finally {
+            remove_filter('query', $observe);
+        }
     }
 
     /**

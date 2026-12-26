@@ -46,6 +46,31 @@ final class LocalePreferenceTest extends LL_Tools_TestCase
         parent::tearDown();
     }
 
+    public function test_locale_block_can_hide_content_from_all_child_profiles(): void
+    {
+        $parent = self::factory()->user->create(['role' => 'subscriber']);
+        $child = self::factory()->user->create(['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $child));
+        $hidden = static fn(): string => ll_locale_block_shortcode([
+            'lang' => ll_tools_language_switcher_current_language_key(),
+            'hide_for_children' => '1',
+        ], 'Contact');
+
+        wp_set_current_user(0);
+        $this->assertSame('Contact', $hidden());
+        wp_set_current_user($parent);
+        $this->assertSame('Contact', $hidden());
+
+        foreach (['0-4', '5-9', '10+'] as $age) {
+            $this->assertNotWPError(ll_tools_family_set_child_age_range($parent, $child, $age));
+            wp_set_current_user($child);
+            $this->assertSame('', $hidden());
+            $this->assertSame('Contact', ll_locale_block_shortcode([
+                'lang' => ll_tools_language_switcher_current_language_key(),
+            ], 'Contact'));
+        }
+    }
+
     public function test_filter_locale_prefers_logged_in_user_locale_over_conflicting_cookie(): void
     {
         $user_id = self::factory()->user->create();
@@ -408,6 +433,76 @@ final class LocalePreferenceTest extends LL_Tools_TestCase
         $this->assertStringContainsString('ll-lang-switcher--has-secondary', $html);
         $this->assertStringContainsString('data-ll-language-switcher-more', $html);
         $this->assertStringContainsString('ll-flag', $html);
+        $this->assertStringNotContainsString('ll-tools-compact-site-header', $html);
+    }
+
+    public function test_compact_site_header_is_opt_in_with_branding_and_account_access(): void
+    {
+        global $shortcode_tags;
+        $previous_account_shortcode = $shortcode_tags['ll_account_menu'] ?? null;
+        $test_logo_url = home_url('/wp-content/uploads/brand-logo.webp');
+        $site_icon = static function () use ($test_logo_url): string {
+            return $test_logo_url;
+        };
+        $front_page = self::factory()->post->create(['post_type' => 'page']);
+        $lesson_page = self::factory()->post->create(['post_type' => 'page']);
+        $previous_front_page = get_option('page_on_front');
+        $previous_front_display = get_option('show_on_front');
+        $previous_account_expansion = get_option('ll_tools_compact_header_expand_account', null);
+        $account_attributes = [];
+        add_shortcode('ll_account_menu', static function ($attributes) use (&$account_attributes): string {
+            $account_attributes = $attributes;
+            return '<nav data-test-account-menu></nav>';
+        });
+        add_filter('get_site_icon_url', $site_icon);
+
+        try {
+            $this->assertFalse(ll_tools_compact_site_header_is_enabled());
+            update_option('ll_tools_compact_site_header', 1);
+            $this->assertTrue(ll_tools_compact_site_header_is_enabled());
+
+            update_option('show_on_front', 'page');
+            update_option('page_on_front', $front_page);
+            $this->go_to(home_url('/'));
+            $this->assertTrue(is_front_page());
+            $switcher = '<nav data-test-language-menu></nav>';
+            $html = ll_tools_render_compact_site_header($switcher);
+
+            $this->assertStringContainsString('<header class="ll-tools-header-language-switcher ll-tools-compact-site-header">', $html);
+            $this->assertStringContainsString('<h1 class="ll-tools-compact-site-header__title">' . esc_html(get_bloginfo('name')) . '</h1>', $html);
+            $this->assertStringContainsString('href="' . esc_url(home_url('/')) . '"', $html);
+            $this->assertStringContainsString('src="' . esc_url($test_logo_url) . '"', $html);
+            $this->assertStringContainsString($switcher, $html);
+            $this->assertStringContainsString('<nav data-test-account-menu></nav>', $html);
+            $this->assertEmpty($account_attributes);
+
+            update_option('ll_tools_compact_header_expand_account', 1);
+            $this->assertStringContainsString('<nav data-test-account-menu></nav>', ll_tools_render_compact_site_header($switcher));
+            $this->assertSame('auto', $account_attributes['expand'] ?? null);
+
+            $this->go_to(get_permalink($lesson_page));
+            $lesson_header = ll_tools_render_compact_site_header($switcher);
+            $this->assertStringContainsString('<span class="ll-tools-compact-site-header__title">', $lesson_header);
+            $this->assertStringNotContainsString('<h1', $lesson_header);
+
+            remove_shortcode('ll_account_menu');
+            $this->assertFalse(ll_tools_compact_site_header_is_enabled());
+        } finally {
+            remove_filter('get_site_icon_url', $site_icon);
+            delete_option('ll_tools_compact_site_header');
+            if ($previous_account_expansion === null) {
+                delete_option('ll_tools_compact_header_expand_account');
+            } else {
+                update_option('ll_tools_compact_header_expand_account', $previous_account_expansion);
+            }
+            update_option('page_on_front', $previous_front_page);
+            update_option('show_on_front', $previous_front_display);
+            if ($previous_account_shortcode !== null) {
+                add_shortcode('ll_account_menu', $previous_account_shortcode);
+            } else {
+                remove_shortcode('ll_account_menu');
+            }
+        }
     }
 
     public function test_language_switcher_dropdown_display_renders_current_language_summary(): void
@@ -421,8 +516,11 @@ final class LocalePreferenceTest extends LL_Tools_TestCase
         $this->assertStringContainsString('ll-lang-switcher__summary', $html);
         $this->assertStringContainsString('&#127760;', $html);
         $this->assertStringContainsString('ll-lang-switcher__summary-current', $html);
-        $this->assertStringContainsString('English', $html);
-        $this->assertStringContainsString('ll-flag', $html);
+        $this->assertMatchesRegularExpression(
+            '~<span class="ll-lang-switcher__summary-current"><span class="ll-flag" aria-hidden="true">🇺🇸</span><span class="ll-label"[^>]*>English</span></span>~u',
+            $html
+        );
+        $this->assertStringContainsString('aria-label="Language: English"', $html);
         $this->assertStringNotContainsString('ll-lang-switcher__summary-label', $html);
         $this->assertStringNotContainsString('A/あ', $html);
         $this->assertStringContainsString('<form method="post" class="ll-lang-switcher__locale-form">', $html);
@@ -433,6 +531,65 @@ final class LocalePreferenceTest extends LL_Tools_TestCase
         $matches = [];
         $this->assertSame(1, preg_match('/name="ll_locale_nonce" value="([^"]+)"/', $html, $matches));
         $this->assertSame(1, wp_verify_nonce(html_entity_decode($matches[1], ENT_QUOTES), ll_tools_get_locale_switch_nonce_action()));
+    }
+
+    public function test_language_switcher_dropdown_keeps_its_name_and_globe_without_flags(): void
+    {
+        $html = ll_language_switcher_shortcode([
+            'display' => 'dropdown',
+            'show_flags' => '0',
+        ]);
+
+        $this->assertStringContainsString('aria-label="Language: English"', $html);
+        $this->assertStringContainsString('ll-lang-switcher__summary-icon" aria-hidden="true">&#127760;', $html);
+        $this->assertMatchesRegularExpression(
+            '~<span class="ll-lang-switcher__summary-current"><span class="ll-label"[^>]*>English</span></span>~',
+            $html
+        );
+        $this->assertStringNotContainsString('ll-flag', $html);
+    }
+
+    public function test_compact_header_uses_packaged_flags_and_base_language_codes(): void
+    {
+        $attributes = ['display' => 'dropdown', 'class' => 'll-lang-switcher--header'];
+        $previous_option = get_option('ll_tools_compact_site_header', null);
+        update_option('ll_tools_compact_site_header', 0);
+        $ordinary_header = ll_language_switcher_shortcode($attributes);
+        $this->assertStringNotContainsString('ll-lang-switcher__flag-image', $ordinary_header);
+        $this->assertStringNotContainsString('ll-lang-switcher__summary-code', $ordinary_header);
+
+        try {
+            update_option('ll_tools_compact_site_header', 1);
+            $html = ll_language_switcher_shortcode($attributes);
+            $this->assertStringContainsString('aria-label="Language: English"', $html);
+            $this->assertStringContainsString(
+                '<span class="ll-flag" aria-hidden="true"><img class="ll-lang-switcher__flag-image" src="' .
+                esc_url(LL_TOOLS_BASE_URL . 'media/language-flags/us.png') . '" width="24" height="16" alt=""></span>',
+                $html
+            );
+            $this->assertMatchesRegularExpression('~<span class="ll-lang-switcher__summary-code"[^>]* aria-hidden="true"[^>]*>EN</span>~', $html);
+            $this->assertFileExists(LL_TOOLS_BASE_PATH . 'media/language-flags/us.png');
+
+            $regional = ll_tools_language_switcher_current_summary_markup('pt_BR', 'native', true, true);
+            $this->assertStringContainsString('media/language-flags/br.png', $regional);
+            $this->assertStringContainsString('>Português (Brasil)</span>', $regional);
+            $this->assertMatchesRegularExpression('~<span class="ll-lang-switcher__summary-code"[^>]* aria-hidden="true"[^>]*>PT</span>~', $regional);
+            $this->assertFileExists(LL_TOOLS_BASE_PATH . 'media/language-flags/br.png');
+
+            $standalone = ll_language_switcher_shortcode(['display' => 'dropdown']);
+            $this->assertStringNotContainsString('ll-lang-switcher__flag-image', $standalone);
+            $this->assertStringNotContainsString('ll-lang-switcher__summary-code', $standalone);
+            $unflagged = ll_tools_language_switcher_current_summary_markup('zz_ZZ', 'native', true, true);
+            $this->assertStringNotContainsString('ll-flag', $unflagged);
+            $this->assertMatchesRegularExpression('~<span class="ll-lang-switcher__summary-code"[^>]* aria-hidden="true"[^>]*>ZZ</span>~', $unflagged);
+            $this->assertStringNotContainsString('ll-lang-switcher__summary-code', ll_language_switcher_shortcode($attributes + ['show_current' => '0']));
+        } finally {
+            if ($previous_option === null) {
+                delete_option('ll_tools_compact_site_header');
+            } else {
+                update_option('ll_tools_compact_site_header', $previous_option);
+            }
+        }
     }
 
     public function test_language_switcher_list_defaults_to_first_three_languages_then_more_button(): void
@@ -571,7 +728,7 @@ final class LocalePreferenceTest extends LL_Tools_TestCase
             $css
         );
         $this->assertMatchesRegularExpression(
-            '/\.ll-lang-switcher--dropdown \.ll-lang-switcher__details > \.ll-lang-switcher__list,\s*\.ll-lang-switcher--button \.ll-lang-switcher__details > \.ll-lang-switcher__list\s*\{[^}]*z-index:\s*100000;[^}]*min-width:\s*100%;[^}]*width:\s*max-content;[^}]*overflow-x:\s*hidden;/',
+            '/\.ll-lang-switcher--dropdown \.ll-lang-switcher__details > \.ll-lang-switcher__list,\s*\.ll-lang-switcher--button \.ll-lang-switcher__details > \.ll-lang-switcher__list\s*\{[^}]*z-index:\s*100000;[^}]*width:\s*max-content;[^}]*max-width:\s*min\([^;]*100vw[^;]*\);[^}]*overflow-x:\s*hidden;/',
             $css
         );
         $this->assertMatchesRegularExpression(

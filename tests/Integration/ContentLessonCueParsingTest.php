@@ -74,6 +74,35 @@ TSV;
         $this->assertSame(2750, $json_cues[0]['end_ms']);
     }
 
+    public function test_practice_links_sort_numbered_quizzes_without_changing_relations_or_mixed_lists(): void
+    {
+        $wordset_id = $this->ensureTerm('wordset', 'Practice order', 'practice-order');
+        update_option('ll_vocab_lesson_wordsets', [$wordset_id], false);
+        $ids = [];
+        foreach (['Quiz 2.1', 'Quiz 1.10', 'Quiz 1.2', 'Quiz 1.1', 'Story'] as $index => $name) {
+            $id = $this->ensureTerm('word-category', $name, 'practice-order-' . $index);
+            $post_id = self::factory()->post->create([
+                'post_type' => 'll_vocab_lesson',
+                'post_status' => 'publish',
+                'post_title' => $name,
+            ]);
+            update_post_meta($post_id, LL_TOOLS_VOCAB_LESSON_WORDSET_META, $wordset_id);
+            update_post_meta($post_id, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, $id);
+            $ids[] = $id;
+        }
+
+        $numbered = array_slice($ids, 0, 4);
+        $lesson_id = $this->createPublishedContentLesson($wordset_id, 'Video', $numbered, ['media_type' => 'video']);
+        $items = ll_tools_get_content_lesson_related_vocab_items($lesson_id);
+        $this->assertSame(['Quiz 1.1', 'Quiz 1.2', 'Quiz 1.10', 'Quiz 2.1'], array_column($items, 'label'));
+        $this->assertSame(array_reverse($numbered), array_column($items, 'id'));
+        $this->assertSame($numbered, ll_tools_get_content_lesson_related_category_ids($lesson_id));
+
+        $mixed_id = $this->createPublishedContentLesson($wordset_id, 'Mixed', $ids);
+        $mixed = ll_tools_get_content_lesson_related_vocab_items($mixed_id);
+        $this->assertSame($ids, array_column($mixed, 'id'));
+    }
+
     public function test_content_lesson_relationship_helpers_link_wordset_and_vocab_pages(): void
     {
         $wordset = wp_insert_term('Story Wordset', 'wordset', ['slug' => 'story-wordset']);

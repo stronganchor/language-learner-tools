@@ -15,10 +15,10 @@
 //                                                            ///
 /////////////////////////////////////////////////////////////////
 
-if (!defined('GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
+if (!defined('LLTools_GETID3_INCLUDEPATH')) { // prevent path-exposing attacks that access modules directly on public webservers
 	exit;
 }
-class getid3_jpg extends getid3_handler
+class LLTools_getid3_jpg extends LLTools_getid3_handler
 {
 	/**
 	 * @return bool
@@ -35,8 +35,7 @@ class getid3_jpg extends getid3_handler
 		$this->fseek($info['avdataoffset']);
 
 		$imageinfo = array();
-		//list($width, $height, $type) = getid3_lib::GetDataImageSize($this->fread($info['filesize']), $imageinfo);
-		list($width, $height, $type) = getimagesize($info['filenamepath'], $imageinfo); // https://www.getid3.org/phpBB3/viewtopic.php?t=1474
+		[$width, $height, $type] = getimagesize($info['filenamepath'], $imageinfo);
 
 
 		if (isset($imageinfo['APP13'])) {
@@ -45,7 +44,7 @@ class getid3_jpg extends getid3_handler
 			$iptc_parsed = iptcparse($imageinfo['APP13']);
 			if (is_array($iptc_parsed)) {
 				foreach ($iptc_parsed as $iptc_key_raw => $iptc_values) {
-					list($iptc_record, $iptc_tagkey) = explode('#', $iptc_key_raw);
+					[$iptc_record, $iptc_tagkey] = explode('#', $iptc_key_raw);
 					$iptc_tagkey = intval(ltrim($iptc_tagkey, '0'));
 					foreach ($iptc_values as $key => $value) {
 						$IPTCrecordName = $this->IPTCrecordName($iptc_record);
@@ -84,7 +83,7 @@ class getid3_jpg extends getid3_handler
 							$this->warning('exif_read_data() cannot parse non-EXIF data in APP1 (expected "Exif", found "'.substr($imageinfo['APP1'], 0, 4).'")');
 						}
 					} else {
-						$this->warning('EXIF parsing only available when '.(GETID3_OS_ISWINDOWS ? 'php_exif.dll enabled' : 'compiled with --enable-exif'));
+						$this->warning('EXIF parsing only available when '.(LLTools_GETID3_OS_ISWINDOWS ? 'php_exif.dll enabled' : 'compiled with --enable-exif'));
 					}
 				}
 				$returnOK = true;
@@ -116,15 +115,16 @@ class getid3_jpg extends getid3_handler
 			}
 
 			if (isset($info['jpg']['exif']['GPS']['GPSDateStamp'])) {
+				$computed_time = array(0=>0, 1=>0, 2=>0, 3=>0, 4=>0, 5=>0);
+
 				$explodedGPSDateStamp = explode(':', $info['jpg']['exif']['GPS']['GPSDateStamp']);
-				$computed_time[5] = (isset($explodedGPSDateStamp[0]) ? $explodedGPSDateStamp[0] : '');
+				$computed_time[5] = $explodedGPSDateStamp[0];
 				$computed_time[3] = (isset($explodedGPSDateStamp[1]) ? $explodedGPSDateStamp[1] : '');
 				$computed_time[4] = (isset($explodedGPSDateStamp[2]) ? $explodedGPSDateStamp[2] : '');
 
-				$computed_time = array(0=>0, 1=>0, 2=>0, 3=>0, 4=>0, 5=>0);
 				if (isset($info['jpg']['exif']['GPS']['GPSTimeStamp']) && is_array($info['jpg']['exif']['GPS']['GPSTimeStamp'])) {
 					foreach ($info['jpg']['exif']['GPS']['GPSTimeStamp'] as $key => $value) {
-						$computed_time[$key] = getid3_lib::DecimalizeFraction($value);
+						$computed_time[$key] = LLTools_getid3_lib::DecimalizeFraction($value);
 					}
 				}
 				$info['jpg']['exif']['GPS']['computed']['timestamp'] = gmmktime($computed_time[0], $computed_time[1], $computed_time[2], $computed_time[3], $computed_time[4], $computed_time[5]);
@@ -134,7 +134,7 @@ class getid3_jpg extends getid3_handler
 				$direction_multiplier = ((isset($info['jpg']['exif']['GPS']['GPSLatitudeRef']) && ($info['jpg']['exif']['GPS']['GPSLatitudeRef'] == 'S')) ? -1 : 1);
 				$computed_latitude = array();
 				foreach ($info['jpg']['exif']['GPS']['GPSLatitude'] as $key => $value) {
-					$computed_latitude[$key] = getid3_lib::DecimalizeFraction($value);
+					$computed_latitude[$key] = LLTools_getid3_lib::DecimalizeFraction($value);
 				}
 				$info['jpg']['exif']['GPS']['computed']['latitude'] = $direction_multiplier * ($computed_latitude[0] + ($computed_latitude[1] / 60) + ($computed_latitude[2] / 3600));
 			}
@@ -143,7 +143,7 @@ class getid3_jpg extends getid3_handler
 				$direction_multiplier = ((isset($info['jpg']['exif']['GPS']['GPSLongitudeRef']) && ($info['jpg']['exif']['GPS']['GPSLongitudeRef'] == 'W')) ? -1 : 1);
 				$computed_longitude = array();
 				foreach ($info['jpg']['exif']['GPS']['GPSLongitude'] as $key => $value) {
-					$computed_longitude[$key] = getid3_lib::DecimalizeFraction($value);
+					$computed_longitude[$key] = LLTools_getid3_lib::DecimalizeFraction($value);
 				}
 				$info['jpg']['exif']['GPS']['computed']['longitude'] = $direction_multiplier * ($computed_longitude[0] + ($computed_longitude[1] / 60) + ($computed_longitude[2] / 3600));
 			}
@@ -152,19 +152,19 @@ class getid3_jpg extends getid3_handler
 			}
 			if (isset($info['jpg']['exif']['GPS']['GPSAltitude'])) {
 				$direction_multiplier = (!empty($info['jpg']['exif']['GPS']['GPSAltitudeRef']) ? -1 : 1);           // 0 = above sea level; 1 = below sea level
-				$info['jpg']['exif']['GPS']['computed']['altitude'] = $direction_multiplier * getid3_lib::DecimalizeFraction($info['jpg']['exif']['GPS']['GPSAltitude']);
+				$info['jpg']['exif']['GPS']['computed']['altitude'] = $direction_multiplier * LLTools_getid3_lib::DecimalizeFraction($info['jpg']['exif']['GPS']['GPSAltitude']);
 			}
 
 		}
 
 
-		getid3_lib::IncludeDependency(GETID3_INCLUDEPATH.'module.tag.xmp.php', __FILE__, true);
+		LLTools_getid3_lib::IncludeDependency(LLTools_GETID3_INCLUDEPATH.'module.tag.xmp.php', __FILE__, true);
 		if (isset($info['filenamepath'])) {
-			$image_xmp = new Image_XMP($info['filenamepath']);
+			$image_xmp = new LLTools_Image_XMP($info['filenamepath']);
 			$xmp_raw = $image_xmp->getAllTags();
 			foreach ($xmp_raw as $key => $value) {
 				if (strpos($key, ':')) {
-					list($subsection, $tagname) = explode(':', $key);
+					[$subsection, $tagname] = explode(':', $key);
 					$info['xmp'][$subsection][$tagname] = $this->CastAsAppropriate($value);
 				} else {
 					$this->warning('XMP: expecting "<subsection>:<tagname>", found "'.$key.'"');
@@ -188,9 +188,9 @@ class getid3_jpg extends getid3_handler
 		if (is_array($value) || is_null($value)) {
 			return $value;
 		} elseif (preg_match('#^[0-9]+/[0-9]+$#', $value)) {
-			return getid3_lib::DecimalizeFraction($value);
+			return LLTools_getid3_lib::DecimalizeFraction($value);
 		} elseif (preg_match('#^[0-9]+$#', $value)) {
-			return getid3_lib::CastAsInt($value);
+			return LLTools_getid3_lib::CastAsInt($value);
 		} elseif (preg_match('#^[0-9\.]+$#', $value)) {
 			return (float) $value;
 		}

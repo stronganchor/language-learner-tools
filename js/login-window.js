@@ -123,15 +123,13 @@
 
     function requestServerSuggestion() {
       var email = String(emailInput.value || "").trim();
-      var currentRequest;
+      var currentRequest = requestId;
       var body;
 
       if (isCustomUsername() || !ajaxConfig.ajaxUrl || !ajaxConfig.suggestUsernameNonce || !/.+@.+\..+/.test(email)) {
         return;
       }
 
-      currentRequest = requestId + 1;
-      requestId = currentRequest;
       body = new URLSearchParams();
       body.set("action", "ll_tools_suggest_learner_username");
       body.set("nonce", ajaxConfig.suggestUsernameNonce);
@@ -169,6 +167,8 @@
     function updateFromEmail() {
       var localSuggestion;
 
+      requestId += 1;
+      window.clearTimeout(debounceTimer);
       if (isCustomUsername()) {
         return;
       }
@@ -176,7 +176,6 @@
       localSuggestion = localUsernameSuggestion(emailInput.value);
       setSuggestedUsername(localSuggestion);
 
-      window.clearTimeout(debounceTimer);
       debounceTimer = window.setTimeout(requestServerSuggestion, 250);
     }
 
@@ -230,6 +229,16 @@
       syncMode(true);
     });
 
+    var signIn = registerSection.querySelector("[data-ll-switch-to-login]");
+    if (signIn) {
+      signIn.addEventListener("click", function (event) {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        toggle.checked = false;
+        syncMode(true);
+      });
+    }
+
     syncMode(false);
   }
 
@@ -244,17 +253,117 @@
     focusModeField(root, focusMode);
   }
 
+  function initRegistrationChildren(root) {
+    var section = root.querySelector("[data-ll-register-children]");
+    if (!section) {
+      return;
+    }
+    var rows = section.querySelector("[data-ll-register-child-rows]");
+    var template = section.querySelector("[data-ll-register-child-template]");
+    var add = section.querySelector("[data-ll-register-child-add]");
+    var addLabel = add.querySelector("[data-ll-register-child-add-label]");
+    var limit = Number(section.dataset.llRegisterChildren);
+    var nextIndex = rows.children.length;
+    var nameField = '[data-ll-register-child-field="first_name"]';
+    var pictureField = '[data-ll-register-child-field="avatar"]';
+    var locale = (window.llToolsLoginWindow || {}).locale || document.documentElement.lang;
+    var turkishCasing = /^tr(?:[-_]|$)/i.test(locale);
+    var segmenter = typeof Intl.Segmenter === "function"
+      ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+      : null;
+
+    function syncAvailability() {
+      var taken = new Set(Array.from(rows.querySelectorAll(pictureField + ":checked"), function (radio) {
+        return radio.value;
+      }));
+      rows.querySelectorAll(pictureField).forEach(function (radio) {
+        radio.disabled = !!radio.value && !radio.checked && taken.has(radio.value);
+      });
+      add.hidden = rows.children.length >= limit;
+      addLabel.textContent = rows.children.length ? add.dataset.anotherLabel : add.dataset.firstLabel;
+    }
+
+    function showPicture(radio) {
+      var row = radio.closest("[data-ll-register-child-row]");
+      var picture = radio.parentElement.querySelector("[data-ll-register-child-photo]");
+      row.querySelector("[data-ll-register-child-preview-picture]").replaceChildren(picture.cloneNode(true));
+    }
+
+    add.addEventListener("click", function () {
+      if (rows.children.length >= limit) {
+        return;
+      }
+      var row = template.content.firstElementChild.cloneNode(true);
+      var index = nextIndex++;
+      row.dataset.llRegisterChildRow = String(index);
+      row.querySelectorAll("[data-ll-register-child-field]").forEach(function (field) {
+        field.name = "ll_tools_register_children[" + index + "][" + field.dataset.llRegisterChildField + "]";
+      });
+      rows.append(row);
+      syncAvailability();
+      var free = Array.from(row.querySelectorAll(pictureField + ":enabled")).filter(function (radio) {
+        return !!radio.value;
+      });
+      if (free.length) {
+        var pick = free[Math.floor(Math.random() * free.length)];
+        pick.checked = true;
+        showPicture(pick);
+        syncAvailability();
+      }
+      row.querySelector(nameField).focus();
+    });
+    rows.addEventListener("change", function (event) {
+      if (event.target.matches(pictureField)) {
+        showPicture(event.target);
+        syncAvailability();
+      }
+    });
+    rows.addEventListener("input", function (event) {
+      if (event.target.matches(nameField)) {
+        var name = event.target.value.trim();
+        var initial = "";
+        if (name) {
+          var first = segmenter ? segmenter.segment(name).containing(0).segment : Array.from(name)[0];
+          initial = turkishCasing ? first.toLocaleUpperCase("tr") : first.toUpperCase();
+        }
+        var row = event.target.closest("[data-ll-register-child-row]");
+        var badge = row.querySelector("[data-ll-register-child-initial]");
+        badge.textContent = initial;
+        badge.hidden = initial === "";
+      }
+    });
+    rows.addEventListener("click", function (event) {
+      var remove = event.target.closest("[data-ll-register-child-remove]");
+      if (remove) {
+        var row = remove.closest("[data-ll-register-child-row]");
+        var next = row.nextElementSibling || row.previousElementSibling;
+        row.remove();
+        syncAvailability();
+        (next ? next.querySelector(nameField) : add).focus();
+      }
+    });
+    section.hidden = false;
+    syncAvailability();
+  }
+
   function initLoginWindow(root) {
     initAuthToggle(root);
     initPasswordField(root);
     initUsernameSuggestion(root);
+    initRegistrationChildren(root);
     initFocus(root);
   }
 
-  document.addEventListener("DOMContentLoaded", function () {
+  function initLoginWindows() {
     var roots = document.querySelectorAll("[data-ll-tools-login-window]");
     for (var i = 0; i < roots.length; i += 1) {
       initLoginWindow(roots[i]);
     }
-  });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initLoginWindows, { once: true });
+  } else {
+    initLoginWindows();
+  }
 })();

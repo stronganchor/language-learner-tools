@@ -7,6 +7,10 @@ const wordsetScriptSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/wordset-pages.js'),
   'utf8'
 );
+const progressTrackerSource = fs.readFileSync(
+  path.resolve(__dirname, '../../../js/flashcard-widget/progress-tracker.js'),
+  'utf8'
+);
 
 function buildWordsetMarkup() {
   return `
@@ -15,9 +19,10 @@ function buildWordsetMarkup() {
         <button type="button" data-ll-wordset-start-mode data-mode="practice">Practice</button>
         <button type="button" data-ll-wordset-start-mode data-mode="listening">Listen</button>
         <button type="button" data-ll-wordset-start-mode data-mode="gender">Gender</button>
-        <button type="button" data-ll-wordset-category-mode data-mode="practice" data-cat-id="11">Cat A Practice</button>
-        <button type="button" data-ll-wordset-category-mode data-mode="learning" data-cat-id="11">Cat A Learn</button>
-        <button type="button" data-ll-wordset-select-all>Select all</button>
+        <article class="ll-wordset-card" data-cat-id="11">
+          <button type="button" data-ll-wordset-category-mode data-mode="practice" data-cat-id="11">Cat A Practice</button>
+          <button type="button" data-ll-wordset-category-mode data-mode="learning" data-cat-id="11">Cat A Learn</button>
+        </article>
         <label><input type="checkbox" data-ll-wordset-select value="11" />Cat A</label>
         <label><input type="checkbox" data-ll-wordset-select value="22" />Cat B</label>
         <label><input type="checkbox" data-ll-wordset-select value="33" />Cat C</label>
@@ -37,6 +42,12 @@ function buildWordsetMarkup() {
 
       <div data-ll-wordset-selection-bar hidden>
         <span data-ll-wordset-selection-text>Select categories to study together</span>
+        <button type="button" data-ll-wordset-select-all hidden>Select all</button>
+        <label class="ll-wordset-selection-bar__priority-toggle ll-wordset-selection-bar__priority-toggle--new" hidden>
+          <input type="checkbox" data-ll-wordset-selection-new-only />
+          <span class="ll-wordset-selection-bar__priority-icon" aria-hidden="true"></span>
+          <span class="ll-wordset-selection-bar__priority-text">New words only</span>
+        </label>
         <label class="ll-wordset-selection-bar__priority-toggle" hidden>
           <input type="checkbox" data-ll-wordset-selection-priority-only />
           <span data-ll-wordset-selection-priority-icon></span>
@@ -55,6 +66,7 @@ function buildWordsetMarkup() {
         <button type="button" data-ll-wordset-selection-mode data-mode="practice">Selection Practice</button>
         <button type="button" data-ll-wordset-selection-mode data-mode="learning">Selection Learn</button>
         <button type="button" data-ll-wordset-selection-mode data-mode="listening">Selection Listen</button>
+        <button type="button" data-ll-wordset-selection-mode data-mode="gender">Selection Gender</button>
         <button type="button" data-ll-wordset-selection-mode data-mode="self-check">Selection Self Check</button>
         <button type="button" data-ll-wordset-selection-clear>Clear</button>
       </div>
@@ -212,6 +224,18 @@ function buildBoundedChunkFixture() {
       recommendationQueue: []
     }
   };
+}
+
+function buildLastNewWordFixture() {
+  const { wordsByCategory, configPatch } = buildBoundedChunkFixture();
+  wordsByCategory[11][0].status = 'new';
+  configPatch.summaryCounts = { studied: 29, new: 1 };
+  configPatch.categories = buildPageConfig({ isLoggedIn: true }).categories.map((category) => ({
+    ...category, count: 10, gender_supported: true
+  }));
+  configPatch.gender = { enabled: true, options: ['masculine', 'feminine'], min_count: 2 };
+  configPatch.goals.enabled_modes.push('gender');
+  return { isLoggedIn: true, wordsByCategory, configPatch };
 }
 
 function buildBoundedLearningPlan(chunks, compatibilityKey = 'ratio:1_1|audio->image') {
@@ -490,6 +514,8 @@ async function mountWordsetPage(page, options = {}) {
   if (options.configPatch && typeof options.configPatch === 'object') {
     config = Object.assign({}, config, options.configPatch);
   }
+  // These launch fixtures model audio-bearing production category metadata.
+  config.categories = (config.categories || []).map((category) => Object.assign({ listening_supported: true }, category));
   const wordsByCategoryName = {};
   (Array.isArray(config.categories) ? config.categories : []).forEach((cat) => {
     const cid = Number(cat && cat.id) || 0;
@@ -524,7 +550,7 @@ async function mountWordsetPage(page, options = {}) {
     window.__llFailPublicCategoryOnce = '';
     window.__llFailPublicCategoryRemaining = {};
     window.__llHangPublicCategoryOnce = '';
-    window.__llPartialPublicCategoryOnce = null;
+    window.__llPartialPublicCategory = null;
     window.__llInitAttempts = [];
     window.__llInitFailureOnce = '';
     window.__llBoundedSessionAppends = [];
@@ -737,14 +763,16 @@ async function mountWordsetPage(page, options = {}) {
             ? bootstrap.wordsByCategoryName[categoryName]
             : [];
           let responseRows = categoryRows;
-          const partialSpec = window.__llPartialPublicCategoryOnce;
+          const partialSpec = window.__llPartialPublicCategory;
           if (
             partialSpec
             && typeof partialSpec === 'object'
             && String(partialSpec.categoryName || '') === categoryName
           ) {
             const omitId = Number(partialSpec.omitId) || 0;
-            window.__llPartialPublicCategoryOnce = null;
+            if (--partialSpec.remaining === 0) {
+              window.__llPartialPublicCategory = null;
+            }
             responseRows = categoryRows.filter((row) => (Number(row && row.id) || 0) !== omitId);
           }
           deferred.resolve({
@@ -793,7 +821,8 @@ async function mountWordsetPage(page, options = {}) {
         window.__llSelectionPlanRequests.push({
           categoryIds: Array.isArray(request.category_ids) ? request.category_ids.slice() : [],
           criteria: String(request.criteria || ''),
-          mode: String(request.mode || '')
+          mode: String(request.mode || ''),
+          ...(request.pending_outcome_word_ids && { pendingOutcomeWordIds: JSON.parse(request.pending_outcome_word_ids) })
         });
         let planRequestSettled = false;
         let planRequestTimer = null;
@@ -1018,8 +1047,13 @@ async function mountWordsetPage(page, options = {}) {
   await page.addScriptTag({ content: wordsetScriptSource });
 }
 
+async function selectAllCategories(page) {
+  await page.locator('[data-ll-wordset-select]').first().check();
+  await page.locator('[data-ll-wordset-selection-bar]').getByRole('button', { name: 'Select all', exact: true }).click();
+}
+
 async function startInProgressPracticeSelection(page) {
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-priority-only]').check();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 }
@@ -1062,7 +1096,8 @@ async function invokeBoundedSessionContinuation(page, callCount = 1) {
 test('logged-out select-all shows real word count and allows listening launch', async ({ page }) => {
   await mountWordsetPage(page, { isLoggedIn: false });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
+  await expect(page.locator('[data-ll-wordset-selection-new-only]')).toBeHidden();
 
   await expect.poll(async () => {
     return page.locator('[data-ll-wordset-selection-text]').innerText();
@@ -1089,13 +1124,70 @@ test('logged-out select-all shows real word count and allows listening launch', 
   expect(launch.categoryIds.slice().sort((a, b) => a - b)).toEqual([11, 22, 33]);
 });
 
+test('guest top Practice hands all visible mixed lessons to the widget without fetching every category first', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const config = buildPageConfig({ isLoggedIn: false });
+  const categories = config.categories.map(category => ({ ...category, count: 8 }));
+  Object.assign(categories[1], { mode: 'text', option_type: 'text', aspect_bucket: 'text' });
+  categories[2].aspect_bucket = 'ratio:16_9';
+  categories.push(
+    { ...categories[0], id: 44, slug: 'cat-d', name: 'Cat D' },
+    { ...categories[0], id: 55, slug: 'ignored', name: 'Ignored', hidden: true },
+    { ...categories[0], id: 66, slug: 'private', name: 'Private', is_public: false }
+  );
+  await mountWordsetPage(page, {
+    isLoggedIn: false,
+    wordsByCategory: Object.fromEntries(categories.map(({ id, count }) => [id, buildCategoryWordRows(id, count)])),
+    configPatch: {
+      categories,
+      visibleCategoryIds: [11, 22, 33, 44],
+      hiddenCategoryIds: [55],
+      goals: { ...config.goals, ignored_category_ids: [55] },
+      nextActivity: null,
+      recommendationQueue: []
+    }
+  });
+
+  await page.locator('[data-ll-wordset-start-mode][data-mode="practice"]').click();
+  await expect.poll(() => page.evaluate(() => window.__llLaunches.length)).toBe(1);
+  const { launch, requests, alerts } = await page.evaluate(() => ({
+    launch: window.__llLaunches[0],
+    requests: window.__llPublicCategoryRequests.categories,
+    alerts: window.__llAlerts
+  }));
+  expect(requests).toEqual([]);
+  expect(alerts).toEqual([]);
+  expect(launch.mode).toBe('practice');
+  expect(launch.catNames.sort()).toEqual(['Cat A', 'Cat B', 'Cat C', 'Cat D']);
+  expect(launch.categoryIds.sort((a, b) => a - b)).toEqual([11, 22, 33, 44]);
+  expect(launch.sessionWordIds).toEqual([]);
+  expect(launch.boundedSelectionPlan).toBe(false);
+});
+
+test('guest lesson Practice gives just the chosen category to the widget once', async ({ page }) => {
+  const config = buildPageConfig({ isLoggedIn: false });
+  config.categories[0].count = 8;
+  await mountWordsetPage(page, {
+    isLoggedIn: false,
+    wordsByCategory: { 11: buildCategoryWordRows(11, 8) },
+    configPatch: { categories: config.categories }
+  });
+  await page.locator('[data-ll-wordset-category-mode][data-mode="practice"][data-cat-id="11"]').click();
+  await expect.poll(() => page.evaluate(() => window.__llLaunches.length)).toBe(1);
+  expect(await page.evaluate(() => ({
+    ids: window.__llLaunches[0].categoryIds,
+    incremental: window.llToolsFlashcardsData.incrementalPractice,
+    requests: window.__llPublicCategoryRequests.categories
+  }))).toEqual({ ids: [11], incremental: true, requests: [] });
+});
+
 test('logged-out public practice hydration serializes category cache misses', async ({ page }) => {
   await mountWordsetPage(page, {
     isLoggedIn: false,
     publicCategoryDelayMs: 100
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 
   await expect.poll(async () => {
@@ -1117,7 +1209,7 @@ test('ordinary selection hydration applies its deadline and retries one timeout'
     window.__llHangPublicCategoryOnce = 'Cat A';
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
   await expect.poll(async () => page.evaluate(() => window.__llLaunches.length)).toBe(1);
 
@@ -1142,7 +1234,7 @@ test('ordinary selection hydration exposes an error after transient retries are 
     window.__llFailPublicCategoryRemaining = { 'Cat A': 3 };
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
   await expect.poll(async () => page.evaluate(() => window.__llAlerts.length), { timeout: 10000 }).toBe(1);
 
@@ -1210,7 +1302,7 @@ test('logged-out public practice keeps loading while a category cache warms', as
     publicCategoryWarmingResponses: 1
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 
   await expect(page.locator('#ll-tools-flashcard-quiz-popup')).toHaveAttribute('aria-busy', 'true');
@@ -1229,7 +1321,7 @@ test('logged-out public practice keeps warming beyond five materializer batches'
     publicCategoryWarmingResponses: 6
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 
   await expect(page.locator('#ll-tools-flashcard-quiz-popup')).toHaveAttribute('aria-busy', 'true');
@@ -1249,7 +1341,7 @@ test('a listening replacement cancels public warming without a late practice lau
     publicCategoryWarmingResponses: 20
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 
   await expect(page.locator('#ll-tools-flashcard-quiz-popup')).toHaveAttribute('aria-busy', 'true');
@@ -1292,7 +1384,7 @@ test('a bounded replacement cancels public warming without a stale launch', asyn
     publicCategoryDelayMs: 10000
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
   await expect.poll(async () => page.evaluate(() => window.__llPublicCategoryRequests.active)).toBe(1);
 
@@ -1332,7 +1424,7 @@ test('closing logged-out practice aborts an active hydration without a late laun
     publicCategoryDelayMs: 1000
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 
   await expect(page.locator('#ll-tools-flashcard-quiz-popup')).toHaveAttribute('aria-busy', 'true');
@@ -1683,7 +1775,7 @@ test('logged-in listening launches ignore recommendation chunk IDs for top and s
   expect(topLaunch.sessionWordIds).toEqual([]);
   expect(topLaunch.categoryIds.slice().sort((a, b) => a - b)).toEqual([11, 22, 33]);
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(page.locator('[data-ll-wordset-selection-mode][data-mode="listening"]')).toBeEnabled();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="listening"]').click();
 
@@ -1767,7 +1859,7 @@ test('selection listening launch skips dashboard bulk word fetch and opens immed
     };
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(page.locator('[data-ll-wordset-selection-mode][data-mode="listening"]')).toBeEnabled();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="listening"]').click();
 
@@ -1856,7 +1948,7 @@ test('practice selection opens loading popup before selected categories finish l
     };
   }, responseWords);
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]')).toBeEnabled();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 
@@ -2279,9 +2371,136 @@ test('selection keeps starred-only hidden when fewer than eight starred words ar
     }
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
 
   await expect(page.locator('.ll-wordset-selection-bar__starred-toggle')).toBeHidden();
+});
+
+test('new words only uses lesson metrics when the home page omits individual word rows', async ({ page }) => {
+  const fixture = buildLastNewWordFixture();
+  fixture.configPatch.analytics = { scope: { category_ids: [11, 22, 33] }, words_omitted: true };
+  fixture.configPatch.categories.forEach(cat => { cat.new_words = cat.id === 11 ? 1 : 0; });
+  fixture.configPatch.goals.priority_focus = 'starred';
+  await mountWordsetPage(page, fixture);
+  const newOnly = page.locator('[data-ll-wordset-selection-new-only]');
+  await page.locator('[data-ll-wordset-select][value="22"]').check();
+  await expect(newOnly).toBeHidden();
+  await page.locator('[data-ll-wordset-select][value="11"]').check();
+  await newOnly.check();
+  await expect(page.locator('[data-ll-wordset-selection-text]')).toHaveText(/^1\b/);
+  await newOnly.uncheck();
+  await expect(page.locator('[data-ll-wordset-selection-text]')).toHaveText('20 words');
+});
+
+test('new words only appears for one new word and resets when its lesson is removed', async ({ page }) => {
+  const fixture = buildLastNewWordFixture();
+  fixture.configPatch.analytics = {
+    scope: { category_ids: [11, 22, 33] },
+    words: Object.values(fixture.wordsByCategory).flat()
+  };
+  await mountWordsetPage(page, fixture);
+
+  const newOnly = page.locator('[data-ll-wordset-selection-new-only]');
+  const count = page.locator('[data-ll-wordset-selection-text]');
+  const first = page.locator('[data-ll-wordset-select][value="11"]');
+  await page.locator('[data-ll-wordset-select][value="22"]').check();
+  await expect(newOnly).toBeHidden();
+  await first.check();
+  await newOnly.check();
+  await expect(count).toHaveText(/^1\b/);
+  await first.uncheck();
+  await expect(newOnly).toBeHidden();
+  await expect(newOnly).not.toBeChecked();
+  await expect(count).toHaveText('10 words');
+});
+
+test('new words only replaces other filters and launches just the new words across selected lessons', async ({ page }) => {
+  const { wordsByCategory, configPatch } = buildLastNewWordFixture();
+  const newWords = [...wordsByCategory[11].slice(0, 4), ...wordsByCategory[22].slice(0, 4)];
+  newWords.forEach((row) => { row.status = 'new'; });
+  configPatch.summaryCounts = { studied: 22, new: 8, starred: 10, hard: 5 };
+  await mountWordsetPage(page, { isLoggedIn: true, wordsByCategory, configPatch });
+  await selectAllCategories(page);
+
+  const newOnly = page.getByRole('checkbox', { name: 'New words only' });
+  const count = page.locator('[data-ll-wordset-selection-text]');
+  for (const filter of ['priority', 'starred', 'hard']) {
+    const other = page.locator(`[data-ll-wordset-selection-${filter}-only]`);
+    await other.check();
+    await expect(newOnly).not.toBeChecked();
+    await newOnly.check();
+    await expect(other).not.toBeChecked();
+    await expect(count).toHaveText('8 words');
+  }
+  await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
+  await expect.poll(() => page.evaluate(() => window.__llLaunches.length)).toBe(1);
+  expect(await page.evaluate(() => window.__llSelectionPlanRequests)).toEqual([
+    { categoryIds: [11, 22, 33], criteria: 'new', mode: 'practice' }
+  ]);
+  expect(await page.evaluate(() => window.__llLaunches[0].sessionWordIds)).toEqual(newWords.map((row) => row.id));
+});
+
+test('new words only appears once when new words are already the study focus', async ({ page }) => {
+  const fixture = buildLastNewWordFixture();
+  fixture.configPatch.goals.priority_focus = 'new';
+  await mountWordsetPage(page, fixture);
+  await selectAllCategories(page);
+  const newOnly = page.getByRole('checkbox', { name: 'New words only' });
+  await expect(newOnly).toHaveCount(1);
+  await newOnly.check();
+  await expect(page.locator('[data-ll-wordset-selection-text]')).toHaveText(/^1\b/);
+});
+
+for (const mode of ['learning', 'practice', 'listening', 'gender', 'self-check']) {
+  test(`new words only launches a single remaining word in ${mode}`, async ({ page }) => {
+    const fixture = buildLastNewWordFixture();
+    if (mode === 'learning') {
+      fixture.recommendationDelayMs = 1;
+      fixture.selectionLaunchPlan = {
+        ...buildBoundedLearningPlan([{ category_ids: [11], target_word_ids: [1101] }]),
+        minimum_words: 1,
+        criteria: 'new'
+      };
+    }
+    await mountWordsetPage(page, fixture);
+    await selectAllCategories(page);
+    await page.getByRole('checkbox', { name: 'New words only' }).check();
+    const launchButton = page.locator(`[data-ll-wordset-selection-mode][data-mode="${mode}"]`);
+    await expect(launchButton).toBeEnabled();
+    await launchButton.click();
+    await expect.poll(() => page.evaluate(() => window.__llLaunches.length)).toBe(1);
+    expect(await page.evaluate(() => window.__llSelectionPlanRequests)).toEqual([
+      { categoryIds: [11, 22, 33], criteria: 'new', mode }
+    ]);
+    expect(await page.evaluate(() => window.__llLaunches[0])).toMatchObject({
+      mode,
+      sessionWordIds: [1101],
+      ...(mode === 'learning' ? { targetWordIds: [1101] } : {})
+    });
+    if (mode === 'learning') {
+      await page.evaluate(() => {
+        window.jQuery(document).trigger('lltools:flashcard-results-shown', [{ mode: 'learning' }]);
+      });
+      await page.locator('#ll-study-results-same-chunk').click();
+      await expect.poll(() => page.evaluate(() => window.__llLaunches[1]?.sessionWordIds)).toEqual([1101]);
+    }
+  });
+}
+
+test('new words only rejects a Learn plan padded with familiar words', async ({ page }) => {
+  const fixture = buildLastNewWordFixture();
+  fixture.selectionLaunchPlan = {
+    ...buildBoundedLearningPlan([{ category_ids: [11], target_word_ids: [1101], word_ids: [1101, 1102] }]),
+    minimum_words: 1,
+    criteria: 'new'
+  };
+  await mountWordsetPage(page, fixture);
+  await selectAllCategories(page);
+  await page.getByRole('checkbox', { name: 'New words only' }).check();
+  await page.locator('[data-ll-wordset-selection-mode][data-mode="learning"]').click();
+  await expect.poll(() => page.evaluate(() => window.__llAlerts)).toEqual(['Something went wrong. Please try again.']);
+  expect(await page.evaluate(() => window.__llPublicCategoryRequests.requests)).toEqual([]);
+  expect(await page.evaluate(() => window.__llLaunches)).toEqual([]);
 });
 
 test('priority-only practice selection filters to the current study focus', async ({ page }) => {
@@ -2389,8 +2608,8 @@ test('priority-only practice selection filters to the current study focus', asyn
   });
 
   const selectionPracticeButton = page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]');
-  await page.locator('[data-ll-wordset-select-all]').click();
-  await expect(page.locator('.ll-wordset-selection-bar__priority-toggle')).toBeVisible();
+  await selectAllCategories(page);
+  await expect(page.locator('[data-ll-wordset-selection-priority-only]')).toBeVisible();
   await expect(page.locator('[data-ll-wordset-selection-priority-label]')).toHaveText('In progress only');
   await page.locator('[data-ll-wordset-selection-priority-only]').check();
   await expect(selectionPracticeButton).toBeEnabled();
@@ -2615,7 +2834,7 @@ test('bounded Listen sessions expose serial continuation and append the next chu
     configPatch: fixture.configPatch
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-priority-only]').check();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="listening"]').click();
 
@@ -2654,6 +2873,59 @@ test('bounded Listen sessions expose serial continuation and append the next chu
   expect(appended.continuationType).toBe('undefined');
 });
 
+test('starred Self Check relaunch supplies completed words while the progress request is still in flight', async ({ page }) => {
+  const fixture = buildBoundedChunkFixture();
+  await mountWordsetPage(page, {
+    isLoggedIn: true,
+    wordsByCategory: fixture.wordsByCategory,
+    selectionLaunchPlan: { ...fixture.selectionLaunchPlan, mode: 'self-check', criteria: 'starred' },
+    configPatch: {
+      ...fixture.configPatch,
+      state: { wordset_id: 77, category_ids: [], starred_word_ids: fixture.allPlannedWordIds, star_mode: 'normal' },
+      summaryCounts: { ...fixture.configPatch.summaryCounts, starred: fixture.allPlannedWordIds.length }
+    }
+  });
+  await page.evaluate(() => {
+    const post = window.jQuery.post;
+    window.jQuery.post = function (url, data) {
+      if (data.action === 'll_user_study_progress_batch') {
+        window.__llHeldProgressBatch = window.jQuery.Deferred();
+        return window.__llHeldProgressBatch.promise();
+      }
+      return post.apply(this, arguments);
+    };
+  });
+  await page.addScriptTag({ content: progressTrackerSource });
+
+  const launchStarredSelfCheck = async () => {
+    await selectAllCategories(page);
+    await page.locator('[data-ll-wordset-selection-starred-only]').check();
+    await page.locator('[data-ll-wordset-selection-mode][data-mode="self-check"]').click();
+  };
+  await launchStarredSelfCheck();
+  await expect.poll(() => page.evaluate(() => window.__llLaunches.length)).toBe(1);
+
+  const [checked, practiced, anotherWordset] = fixture.firstChunkWordIds;
+  await page.evaluate(({ checked, practiced, anotherWordset }) => {
+    const tracker = window.LLFlashcards.ProgressTracker;
+    tracker.setAuthContext({ isUserLoggedIn: true, ajaxUrl: '/wp-admin/admin-ajax.php', nonce: 'test-nonce' });
+    tracker.setContext({ mode: 'self-check', wordsetId: 77, categoryIds: [11] });
+    tracker.trackWordOutcome({ wordId: checked, isCorrect: true });
+    tracker.trackWordOutcome({ wordId: practiced, mode: 'practice', isCorrect: true });
+    tracker.trackWordOutcome({ wordId: anotherWordset, wordsetId: 55, isCorrect: true });
+    tracker.flush();
+    window.jQuery(document).trigger('lltools:flashcard-closed');
+  }, { checked, practiced, anotherWordset });
+
+  await launchStarredSelfCheck();
+  await expect.poll(() => page.evaluate(() => window.__llLaunches.length)).toBe(2);
+  const requests = await page.evaluate(() => window.__llSelectionPlanRequests);
+  expect(requests[0]).toMatchObject({ criteria: 'starred', mode: 'self-check' });
+  expect(requests[0]).not.toHaveProperty('pendingOutcomeWordIds');
+  expect(requests[1]).toMatchObject({ criteria: 'starred', mode: 'self-check', pendingOutcomeWordIds: [checked] });
+  expect(await page.evaluate(() => window.__llHeldProgressBatch.state())).toBe('pending');
+});
+
 test('bounded Self Check sessions append continuously and show results only after the logical scope is exhausted', async ({ page }) => {
   const fixture = buildBoundedChunkFixture();
   fixture.selectionLaunchPlan = Object.assign({}, fixture.selectionLaunchPlan, {
@@ -2666,7 +2938,7 @@ test('bounded Self Check sessions append continuously and show results only afte
     configPatch: fixture.configPatch
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-priority-only]').check();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="self-check"]').click();
   await expect.poll(async () => page.evaluate(() => window.__llLaunches.length)).toBe(1);
@@ -2828,7 +3100,7 @@ test('mode switching aborts an in-flight bounded Self Check continuation', async
     configPatch: fixture.configPatch
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-priority-only]').check();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="self-check"]').click();
   await expect.poll(async () => page.evaluate(() => window.__llLaunches.length)).toBe(1);
@@ -2934,7 +3206,7 @@ test('deferred-category select all hands one 342-word runtime session to bounded
   expect(chunks[0].category_ids.filter((categoryId) => !renderedCategoryIds.includes(categoryId)))
     .toEqual([44, 77]);
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(page.locator('[data-ll-wordset-selection-text]')).toHaveText('342 words');
   await expect(page.locator('[data-ll-wordset-selection-priority-label]')).toHaveText('In progress only');
   await page.locator('[data-ll-wordset-selection-priority-only]').check();
@@ -3310,7 +3582,38 @@ test('final repeat restarts the first bounded batch with the full logical scope'
   await expect(page.locator('#ll-study-results-next-chunk')).toBeHidden();
 });
 
-test('partial bounded hydration fails closed and refetches the same batch on continuation retry', async ({ page }) => {
+test('partial bounded hydration refetches the exact continuation batch automatically', async ({ page }) => {
+  const fixture = buildBoundedChunkFixture();
+  await mountWordsetPage(page, {
+    isLoggedIn: true,
+    wordsByCategory: fixture.wordsByCategory,
+    selectionLaunchPlan: fixture.selectionLaunchPlan,
+    configPatch: fixture.configPatch
+  });
+  await startInProgressPracticeSelection(page);
+  await expect.poll(() => page.evaluate(() => window.__llLaunches.length)).toBe(1);
+  await page.evaluate((omitId) => {
+    window.__llPartialPublicCategory = { categoryName: 'Cat C', omitId, remaining: 1 };
+  }, fixture.wordsByCategory[33][0].id);
+
+  const continuation = await invokeBoundedSessionContinuation(page);
+  expect(continuation.samePromise).toBe(true);
+  expect(continuation.outcomes).toEqual([{
+    status: 'fulfilled',
+    value: { success: true, index: 1, chunk_count: 2 }
+  }]);
+  const state = await page.evaluate(() => ({
+    appends: window.__llBoundedSessionAppends.map((append) => append.sessionWordIds),
+    requests: window.__llPublicCategoryRequests.requests.slice(2)
+  }));
+  expect(state.appends).toEqual([fixture.secondChunkWordIds]);
+  expect(state.requests.map((request) => request.categoryName)).toEqual(['Cat B', 'Cat C', 'Cat B', 'Cat C']);
+  for (const request of state.requests) {
+    expect(request.candidateIds).toEqual(fixture.secondChunkWordIds);
+  }
+});
+
+test('persistently partial bounded hydration fails closed and preserves the same batch for manual retry', async ({ page }) => {
   const fixture = buildBoundedChunkFixture();
   const omittedWordId = fixture.wordsByCategory[33][0].id;
   await mountWordsetPage(page, {
@@ -3323,9 +3626,10 @@ test('partial bounded hydration fails closed and refetches the same batch on con
   await startInProgressPracticeSelection(page);
   await expect.poll(async () => page.evaluate(() => window.__llLaunches.length)).toBe(1);
   await page.evaluate(({ omitId }) => {
-    window.__llPartialPublicCategoryOnce = {
+    window.__llPartialPublicCategory = {
       categoryName: 'Cat C',
-      omitId
+      omitId,
+      remaining: 2
     };
   }, { omitId: omittedWordId });
   const failedContinuation = await invokeBoundedSessionContinuation(page);
@@ -3355,8 +3659,8 @@ test('partial bounded hydration fails closed and refetches the same batch on con
   expect(failedState.launches).toHaveLength(1);
   expect(failedState.initAttempts).toHaveLength(1);
   expect(failedState.appends).toHaveLength(0);
-  expect(failedState.categories).toEqual(['Cat A', 'Cat B', 'Cat B', 'Cat C']);
-  expect(failedState.requests.slice(-2).every((request) => (
+  expect(failedState.categories).toEqual(['Cat A', 'Cat B', 'Cat B', 'Cat C', 'Cat B', 'Cat C']);
+  expect(failedState.requests.slice(2).every((request) => (
     JSON.stringify(request.candidateIds) === JSON.stringify(fixture.secondChunkWordIds)
   ))).toBeTruthy();
   expect(failedState.maxActive).toBe(1);
@@ -3382,7 +3686,7 @@ test('partial bounded hydration fails closed and refetches the same batch on con
   expect(result.appends).toHaveLength(1);
   expect(result.appends[0].catNames.slice().sort()).toEqual(['Cat B', 'Cat C']);
   expect(result.appends[0].sessionWordIds).toEqual(fixture.secondChunkWordIds);
-  expect(result.categories).toEqual(['Cat A', 'Cat B', 'Cat B', 'Cat C', 'Cat B', 'Cat C']);
+  expect(result.categories).toEqual(['Cat A', 'Cat B', 'Cat B', 'Cat C', 'Cat B', 'Cat C', 'Cat B', 'Cat C']);
   expect(result.requests.slice(-2).every((request) => (
     request.candidateIds.length === 15
       && JSON.stringify(request.candidateIds) === JSON.stringify(fixture.secondChunkWordIds)
@@ -3597,7 +3901,7 @@ test('bounded starred prompt-card launch relies on the exact plan without wrappe
     }
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-starred-only]').check();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
   await expect.poll(async () => page.evaluate(() => window.__llLaunches.length)).toBe(1);
@@ -3755,7 +4059,7 @@ test('empty bounded selection plan keeps the criteria-specific no-matches messag
     }
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-priority-only]').check();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 
@@ -3822,7 +4126,7 @@ test('bounded plan below the quiz minimum keeps the no-matches path', async ({ p
     }
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-priority-only]').check();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 
@@ -3887,7 +4191,7 @@ test('malformed explicit bounded chunks still fail closed', async ({ page }) => 
     }
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-priority-only]').check();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 
@@ -3950,7 +4254,7 @@ test('priority-only practice stops cleanly when the bounded launch plan is rate-
     }
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await page.locator('[data-ll-wordset-selection-priority-only]').check();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]').click();
 
@@ -4073,7 +4377,7 @@ test('starred-only practice selection launches one bounded filtered activity', a
   });
 
   const selectionPracticeButton = page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]');
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(page.locator('.ll-wordset-selection-bar__starred-toggle')).toBeVisible();
   await page.locator('[data-ll-wordset-selection-starred-only]').check();
   await expect(selectionPracticeButton).toBeEnabled();
@@ -4176,7 +4480,7 @@ test('practice selection launches the full selected category scope', async ({ pa
   });
 
   const selectionPracticeButton = page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]');
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(selectionPracticeButton).toBeEnabled();
   await selectionPracticeButton.click();
 
@@ -4287,7 +4591,7 @@ test('starred-only practice selection caps a multi-category activity at fifteen 
   });
 
   const selectionPracticeButton = page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]');
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(page.locator('.ll-wordset-selection-bar__starred-toggle')).toBeVisible();
   await page.locator('[data-ll-wordset-selection-starred-only]').check();
   await expect(selectionPracticeButton).toBeEnabled();
@@ -4418,7 +4722,7 @@ test('selection shows hard-only only when at least five hard words are in select
     }
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(hardToggle).toBeHidden();
 
   await mountWordsetPage(page, {
@@ -4434,7 +4738,7 @@ test('selection shows hard-only only when at least five hard words are in select
     }
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(hardToggle).toBeVisible();
 });
 
@@ -4667,7 +4971,7 @@ test('learning starred selection mixes only compatible categories and fills to e
     }
   });
 
-  await page.locator('[data-ll-wordset-select-all]').click();
+  await selectAllCategories(page);
   await expect(page.locator('.ll-wordset-selection-bar__starred-toggle')).toBeVisible();
   await page.locator('[data-ll-wordset-selection-starred-only]').check();
   await page.locator('[data-ll-wordset-selection-mode][data-mode="learning"]').click();
@@ -4836,6 +5140,97 @@ test('signed-in multi-select Learn preserves every server-planned target across 
   expect(state.alerts).toEqual([]);
 });
 
+test('a completed five-word category can open Learn again and repeat the same words', async ({ page }) => {
+  const words = buildCategoryWordRows(11, 5).map((word) => ({
+    ...word,
+    status: 'mastered'
+  }));
+  const [catA, catB] = buildPageConfig({ isLoggedIn: true }).categories;
+  const categories = [{ ...catA, count: words.length }, { ...catB, count: 2 }];
+  const wordIds = words.map((word) => word.id);
+  const selectionLaunchPlan = {
+    ...buildBoundedLearningPlan([{ category_ids: [11], target_word_ids: wordIds }]),
+    minimum_words: 5
+  };
+  await mountWordsetPage(page, {
+    isLoggedIn: true,
+    wordsByCategory: { 11: words },
+    selectionLaunchPlan,
+    recommendationDelayMs: 1,
+    configPatch: { categories, visibleCategoryIds: [11, 22], nextActivity: null }
+  });
+
+  const catASelection = page.locator('[data-ll-wordset-select][value="11"]');
+  const catBSelection = page.locator('[data-ll-wordset-select][value="22"]');
+  const selectionLearn = page.locator('[data-ll-wordset-selection-mode][data-mode="learning"]');
+  await catASelection.check();
+  await expect(selectionLearn).toBeEnabled();
+  await catBSelection.check();
+  await expect(selectionLearn).toBeDisabled();
+  await catBSelection.uncheck();
+  await expect(selectionLearn).toBeEnabled();
+  await catASelection.uncheck();
+
+  await page.locator('[data-ll-wordset-category-mode][data-mode="learning"][data-cat-id="11"]').click();
+  await expect.poll(() => page.evaluate(() => window.__llLaunches.length)).toBe(1);
+  await page.evaluate(() => {
+    window.jQuery(document).trigger('lltools:flashcard-results-shown', [{ mode: 'learning' }]);
+  });
+  await page.locator('#ll-study-results-same-chunk').click();
+  await expect.poll(() => page.evaluate(() => window.__llLaunches.length)).toBe(2);
+
+  const state = await page.evaluate(() => ({
+    plans: window.__llSelectionPlanRequests,
+    requests: window.__llPublicCategoryRequests.requests,
+    launches: window.__llLaunches,
+    alerts: window.__llAlerts
+  }));
+  expect(state.plans).toEqual([{ categoryIds: [11], criteria: '', mode: 'learning' }]);
+  expect(state.requests).toEqual([expect.objectContaining({ categoryName: 'Cat A', candidateIds: wordIds })]);
+  expect(state.launches).toEqual([
+    expect.objectContaining({
+      source: 'wordset_category_start',
+      mode: 'learning',
+      categoryIds: [11],
+      sessionWordIds: wordIds,
+      targetWordIds: wordIds,
+      boundedSelectionPlan: true
+    }),
+    expect.objectContaining({
+      source: 'wordset_results_repeat',
+      mode: 'learning',
+      categoryIds: [11],
+      sessionWordIds: wordIds,
+      targetWordIds: wordIds
+    })
+  ]);
+  expect(state.alerts).toEqual([]);
+});
+
+test('a short Learn category plan with a filler fails before requesting any words', async ({ page }) => {
+  const words = buildCategoryWordRows(11, 5);
+  const wordIds = words.map((word) => word.id);
+  const selectionLaunchPlan = {
+    ...buildBoundedLearningPlan([{
+      category_ids: [11],
+      word_ids: wordIds,
+      target_word_ids: wordIds.slice(0, 4)
+    }]),
+    minimum_words: 5
+  };
+  await mountWordsetPage(page, {
+    isLoggedIn: true,
+    wordsByCategory: { 11: words },
+    selectionLaunchPlan
+  });
+
+  await page.locator('[data-ll-wordset-category-mode][data-mode="learning"][data-cat-id="11"]').click();
+  await expect.poll(() => page.evaluate(() => window.__llAlerts)).toEqual(['Something went wrong. Please try again.']);
+  await expect(page.locator('#ll-tools-flashcard-popup')).toBeHidden();
+  expect(await page.evaluate(() => window.__llPublicCategoryRequests.requests)).toEqual([]);
+  expect(await page.evaluate(() => window.__llLaunches)).toEqual([]);
+});
+
 test('large single-category Learn card follows every bounded server chunk exactly once', async ({ page }) => {
   const wordsByCategory = {
     11: buildCategoryWordRows(11, 36, 'LargeLearn')
@@ -4939,4 +5334,17 @@ test('large single-category Learn card follows every bounded server chunk exactl
     candidateIds
   })));
   expect(state.alerts).toEqual([]);
+});
+
+
+test('a silent selected category hides Listen while keeping Practice available', async ({ page }) => {
+  await mountWordsetPage(page, { isLoggedIn: false, configPatch: { categories: [{
+    id: 11, name: 'Cat A', slug: 'cat-a', count: 30,
+    prompt_type: 'text_title', option_type: 'text_translation', learning_supported: true,
+    self_check_supported: true, listening_supported: false, is_public: true
+  }] } });
+  await page.locator('[data-ll-wordset-select][value="11"]').check();
+  await expect(page.locator('[data-ll-wordset-selection-mode][data-mode="listening"]')).toBeHidden();
+  await expect(page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]')).toBeVisible();
+  await expect(page.locator('[data-ll-wordset-selection-mode][data-mode="practice"]')).toBeEnabled();
 });

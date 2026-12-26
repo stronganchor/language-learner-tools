@@ -55,7 +55,7 @@ async function expectNoHorizontalOverflow(page) {
   expect(overflow.overflowingElements, JSON.stringify(overflow, null, 2)).toEqual([]);
 }
 
-test('Site Tools frontend exposes admin forms and maintenance actions', async ({ page }) => {
+test('Site Tools frontend exposes activity reporting, admin forms and maintenance actions', async ({ page }) => {
   test.skip(!hasAdminCredentials(), 'LL_E2E_ADMIN_USER and LL_E2E_ADMIN_PASS are required for Site Tools E2E tests.');
 
   const createdPage = await createWpPage(page, {
@@ -123,7 +123,38 @@ test('Site Tools frontend exposes admin forms and maintenance actions', async ({
       await expect(managedPagesCard.locator('form.ll-site-tools-page-item__form button').first()).toBeVisible();
     }
 
+    const siteToolsUrl = new URL(page.url());
+    const activityReportLink = root.getByRole('link', { name: 'Activity Report' });
+    await expect(activityReportLink).toBeVisible();
+    const activityReportUrl = new URL(await activityReportLink.getAttribute('href'), siteToolsUrl);
+    expect(activityReportUrl.origin).toBe(siteToolsUrl.origin);
+    expect(activityReportUrl.pathname).toBe(siteToolsUrl.pathname);
+
+    const [activityReportResponse] = await Promise.all([
+      page.waitForResponse((response) => response.request().isNavigationRequest() && response.url() === activityReportUrl.href),
+      activityReportLink.click()
+    ]);
+    await expect(page).toHaveURL(activityReportUrl.href);
+    expect(activityReportResponse.headers()['cache-control']).toMatch(/\bno-store\b/i);
+    expect(activityReportResponse.headers()['cache-control']).toMatch(/\bprivate\b/i);
+    await expect(root.getByRole('heading', { name: 'Activity Report', level: 1 })).toBeVisible();
+    await expect(root.getByRole('heading', { name: 'Signed-in Learners', exact: true })).toBeVisible();
+    await expect(root.getByRole('heading', { name: 'Guest Activity', exact: true })).toBeVisible();
+    const learnerTable = root.locator('table.ll-site-tools-learner-table');
+    await expect(learnerTable.getByRole('columnheader', { name: 'Rounds (30d)' })).toBeVisible();
+    await expect(learnerTable.getByRole('columnheader', { name: 'Outcomes (30d)' })).toBeVisible();
+    await expect(root.locator('#ll-site-tools-learner-search')).toBeVisible();
+    await expect(root.locator('#ll-site-tools-learner-wordset')).toBeVisible();
+    await expect(root.locator('a[href*="page=ll-tools-user-progress-report"]')).toHaveCount(0);
+
     await page.setViewportSize({ width: 390, height: 844 });
+    const reportOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(reportOverflow).toBeLessThanOrEqual(2);
+
+    await root.getByRole('link', { name: 'Back to Site Tools' }).click();
+    await expect(page).toHaveURL(siteToolsUrl.href);
+    await expect(root.getByRole('heading', { name: 'Site Tools', level: 1 })).toBeVisible();
+
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(root).toBeVisible({ timeout: 60000 });
     await expect(root.getByRole('button', { name: 'Save Study Defaults' })).toBeVisible();

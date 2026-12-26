@@ -9,6 +9,24 @@ function ll_tools_site_tools_user_can_access(): bool {
     return is_user_logged_in() && current_user_can('view_ll_tools');
 }
 
+function ll_tools_site_tools_current_user_can_view_activity(): bool {
+    return ll_tools_site_tools_user_can_access()
+        && current_user_can('manage_options')
+        && ll_tools_current_user_can_view_user_progress_report();
+}
+
+function ll_tools_site_tools_is_activity_view(): bool {
+    return isset($_GET['ll_site_tools_view']) && $_GET['ll_site_tools_view'] === 'activity';
+}
+
+add_filter('wp_headers', static function (array $headers): array {
+    if (ll_tools_site_tools_is_activity_view() && ll_tools_site_tools_current_user_can_view_activity()) {
+        $headers['Cache-Control'] = 'private, no-store, no-cache, must-revalidate, max-age=0';
+    }
+
+    return $headers;
+});
+
 function ll_tools_get_site_tools_settings_capability(): string {
     return (string) apply_filters('ll_tools_site_tools_settings_capability', 'manage_options');
 }
@@ -92,6 +110,14 @@ function ll_tools_site_tools_current_user_can_save_section(string $section): boo
 }
 
 function ll_tools_site_tools_get_current_url(): string {
+    $queried_post = get_queried_object();
+    if ($queried_post instanceof WP_Post) {
+        $permalink = get_permalink($queried_post);
+        if (is_string($permalink) && $permalink !== '') {
+            return esc_url_raw(add_query_arg(wp_unslash($_GET), $permalink));
+        }
+    }
+
     $current_url = function_exists('ll_tools_get_current_request_url')
         ? (string) ll_tools_get_current_request_url()
         : '';
@@ -591,6 +617,9 @@ function ll_tools_handle_save_site_tools_action(): void {
             : max(30, min(1095, absint($_POST[$retention_option_name] ?? 180)));
 
         update_option($retention_option_name, $retention_days);
+        if (ll_tools_site_tools_current_user_can_view_activity() && isset($_POST[LL_TOOLS_GUEST_ACTIVITY_ENABLED_OPTION])) {
+            update_option(LL_TOOLS_GUEST_ACTIVITY_ENABLED_OPTION, $_POST[LL_TOOLS_GUEST_ACTIVITY_ENABLED_OPTION] === '1' ? 1 : 0);
+        }
     } elseif ($section === 'plugin-updates') {
         if (!function_exists('ll_tools_user_can_manage_plugin_updates') || !ll_tools_user_can_manage_plugin_updates()) {
             $redirect_error('plugin_update_permission');
@@ -881,7 +910,7 @@ function ll_tools_handle_site_tools_maintenance_action(): void {
 }
 add_action('admin_post_ll_tools_run_site_tools_maintenance', 'll_tools_handle_site_tools_maintenance_action');
 
-function ll_tools_site_tools_get_workspace_links(): array {
+function ll_tools_site_tools_get_workspace_links(string $current_url): array {
     $links = [];
     $current_user_id = get_current_user_id();
 
@@ -894,6 +923,14 @@ function ll_tools_site_tools_get_workspace_links(): array {
                 'description' => __('This page for global settings and maintenance.', 'll-tools-text-domain'),
             ];
         }
+    }
+
+    if (ll_tools_site_tools_current_user_can_view_activity()) {
+        $links[] = [
+            'label' => __('Activity Report', 'll-tools-text-domain'),
+            'url' => add_query_arg('ll_site_tools_view', 'activity', $current_url),
+            'description' => __('Review signed-in learner progress and guest activity.', 'll-tools-text-domain'),
+        ];
     }
 
     if (function_exists('ll_get_editor_hub_redirect_url')) {
@@ -932,6 +969,199 @@ function ll_tools_site_tools_get_workspace_links(): array {
     return $links;
 }
 
+function ll_tools_site_tools_render_learner_activity(string $current_url): void {
+    $search_query = $_GET['ll_learner_search'] ?? '';
+    $search = is_string($search_query) ? wp_html_excerpt(sanitize_text_field(wp_unslash($search_query)), 160) : '';
+    $wordset_query = $_GET['ll_learner_wordset'] ?? '';
+    $wordset_id = is_string($wordset_query) ? max(0, (int) $wordset_query) : 0;
+    $page_query = $_GET['ll_learner_page'] ?? '';
+    $per_page = 20;
+    $page = is_string($page_query) ? max(1, min(intdiv(PHP_INT_MAX, $per_page), (int) $page_query)) : 1;
+    $now = time();
+    $learners = ll_tools_user_progress_report_query_users($wordset_id, $search, $page, $per_page, true, $now);
+    $stats = ll_tools_user_progress_report_stats_for_users($learners['user_ids'], $wordset_id, $now);
+    $total_pages = max(1, (int) ceil($learners['total'] / $per_page));
+    $columns = [
+        'rounds_30d' => __('Rounds (30d)', 'll-tools-text-domain'),
+        'outcomes_30d' => __('Outcomes (30d)', 'll-tools-text-domain'),
+        'sessions_30d' => __('Sessions (30d)', 'll-tools-text-domain'),
+        'studied_words' => __('Studied', 'll-tools-text-domain'),
+        'mastered_words' => __('Mastered', 'll-tools-text-domain'),
+        'hard_words' => __('Hard', 'll-tools-text-domain'),
+        'last_activity' => __('Last activity (UTC)', 'll-tools-text-domain'),
+    ];
+
+    [$form_url, $query_string] = array_pad(explode('?', $current_url, 2), 2, '');
+    wp_parse_str($query_string, $query_args);
+    unset($query_args['ll_learner_search'], $query_args['ll_learner_wordset'], $query_args['ll_learner_page']);
+    ?>
+    <section class="ll-site-tools-card">
+        <div class="ll-site-tools-card__head">
+            <h2 class="ll-site-tools-card__title" id="ll-site-tools-learner-title"><?php esc_html_e('Signed-in Learners', 'll-tools-text-domain'); ?></h2>
+        </div>
+        <form class="ll-site-tools-learner-filters" method="get" action="<?php echo esc_url($form_url); ?>">
+            <?php foreach ($query_args as $key => $value) : ?>
+                <?php if (is_string($value)) : ?>
+                    <input type="hidden" name="<?php echo esc_attr($key); ?>" value="<?php echo esc_attr($value); ?>" />
+                <?php endif; ?>
+            <?php endforeach; ?>
+            <label class="ll-site-tools-field" for="ll-site-tools-learner-search">
+                <span><?php esc_html_e('Search learners', 'll-tools-text-domain'); ?></span>
+                <input type="search" id="ll-site-tools-learner-search" name="ll_learner_search" maxlength="160" value="<?php echo esc_attr($search); ?>" />
+            </label>
+            <label class="ll-site-tools-field" for="ll-site-tools-learner-wordset">
+                <span><?php esc_html_e('Word set', 'll-tools-text-domain'); ?></span>
+                <select id="ll-site-tools-learner-wordset" name="ll_learner_wordset">
+                    <option value="0"><?php esc_html_e('All word sets', 'll-tools-text-domain'); ?></option>
+                    <?php foreach (ll_tools_user_progress_report_wordsets() as $wordset) : ?>
+                        <option value="<?php echo esc_attr((string) $wordset->term_id); ?>" <?php selected($wordset_id, $wordset->term_id); ?>>
+                            <?php echo esc_html($wordset->name); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+            <button type="submit" class="ll-site-tools-button ll-site-tools-button--secondary"><?php esc_html_e('Filter', 'll-tools-text-domain'); ?></button>
+        </form>
+        <div class="ll-site-tools-learner-table-scroll" tabindex="0" role="region" aria-labelledby="ll-site-tools-learner-title">
+            <table class="ll-site-tools-activity-table ll-site-tools-learner-table">
+                <thead>
+                    <tr>
+                        <th scope="col"><?php esc_html_e('Learner', 'll-tools-text-domain'); ?></th>
+                        <?php foreach ($columns as $metric => $label) : ?>
+                            <th scope="col"<?php if ($metric === 'rounds_30d') : ?> aria-sort="descending"<?php endif; ?>>
+                                <?php echo esc_html($label); ?>
+                                <?php if ($metric === 'rounds_30d') : ?><span aria-hidden="true">&darr;</span><?php endif; ?>
+                            </th>
+                        <?php endforeach; ?>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if ($learners['query_failed'] || empty($learners['users'])) : ?>
+                        <tr>
+                            <td colspan="<?php echo esc_attr((string) (count($columns) + 1)); ?>">
+                                <?php echo esc_html($learners['query_failed']
+                                    ? __('Learner activity is temporarily unavailable.', 'll-tools-text-domain')
+                                    : __('No learner progress data matched the current filters.', 'll-tools-text-domain')); ?>
+                            </td>
+                        </tr>
+                    <?php endif; ?>
+                    <?php foreach ($learners['users'] as $learner) : ?>
+                        <?php $row_stats = $stats[(int) $learner->ID] ?? ['query_failed' => true]; ?>
+                        <tr>
+                            <th scope="row">
+                                <?php echo esc_html($learner->display_name ?: $learner->user_login); ?>
+                                <?php if ($learner->display_name && $learner->display_name !== $learner->user_login) : ?>
+                                    <small class="ll-site-tools-learner-login"><?php echo esc_html($learner->user_login); ?></small>
+                                <?php endif; ?>
+                            </th>
+                            <?php foreach (array_keys($columns) as $metric) : ?>
+                                <?php $display = ll_tools_user_progress_report_stat_display_data($row_stats, $metric); ?>
+                                <td data-ll-learner-metric="<?php echo esc_attr($metric); ?>"><?php echo esc_html($display['label']); ?></td>
+                            <?php endforeach; ?>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php if (!$learners['query_failed'] && ($total_pages > 1 || $page > 1)) : ?>
+            <nav class="ll-site-tools-learner-pagination" aria-label="<?php esc_attr_e('Learner activity pages', 'll-tools-text-domain'); ?>">
+                <?php if ($page > 1) : ?>
+                    <a href="<?php echo esc_url(add_query_arg('ll_learner_page', min($page - 1, $total_pages), $current_url)); ?>"><?php esc_html_e('Previous', 'll-tools-text-domain'); ?></a>
+                <?php endif; ?>
+                <?php if ($page < $total_pages) : ?>
+                    <a href="<?php echo esc_url(add_query_arg('ll_learner_page', $page + 1, $current_url)); ?>"><?php esc_html_e('Next', 'll-tools-text-domain'); ?></a>
+                <?php endif; ?>
+            </nav>
+        <?php endif; ?>
+    </section>
+    <?php
+}
+
+function ll_tools_site_tools_render_activity_report(string $current_url, string $utility_nav): string {
+    if (!ll_tools_site_tools_current_user_can_view_activity()) {
+        return $utility_nav . '<div class="ll-site-tools"><p>' .
+            esc_html__('You do not have permission to view activity reports.', 'll-tools-text-domain') .
+            '</p></div>';
+    }
+
+    $days = isset($_GET['ll_activity_days']) && $_GET['ll_activity_days'] === '7' ? 7 : 30;
+    $report = ll_tools_get_guest_activity_report($days);
+    $site_tools_url = remove_query_arg(['ll_site_tools_view', 'll_activity_days', 'll_learner_search', 'll_learner_wordset', 'll_learner_page'], $current_url);
+
+    ob_start();
+    ?>
+    <?php echo $utility_nav; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+    <section class="ll-site-tools" data-ll-site-tools>
+        <header class="ll-site-tools__hero ll-site-tools__hero--activity">
+            <div class="ll-site-tools__hero-copy">
+                <h1 class="ll-site-tools__title"><?php esc_html_e('Activity Report', 'll-tools-text-domain'); ?></h1>
+            </div>
+            <a class="ll-site-tools-button ll-site-tools-button--ghost" href="<?php echo esc_url($site_tools_url); ?>"><?php esc_html_e('Back to Site Tools', 'll-tools-text-domain'); ?></a>
+        </header>
+
+        <div class="ll-site-tools__grid ll-site-tools__grid--activity">
+            <?php ll_tools_site_tools_render_learner_activity($current_url); ?>
+
+            <section class="ll-site-tools-card">
+                <div class="ll-site-tools-card__head">
+                    <h2 class="ll-site-tools-card__title"><?php esc_html_e('Guest Activity', 'll-tools-text-domain'); ?></h2>
+                    <p class="ll-site-tools-card__description"><?php esc_html_e('Guest quiz and listening activity grouped by IP address. These counts reflect network addresses, which visitors may share.', 'll-tools-text-domain'); ?></p>
+                </div>
+                <?php if (is_wp_error($report)) : ?>
+                    <p class="ll-site-tools-card__empty"><?php esc_html_e('Guest activity is temporarily unavailable.', 'll-tools-text-domain'); ?></p>
+                <?php elseif (empty($report['enabled'])) : ?>
+                    <p class="ll-site-tools-card__empty"><?php esc_html_e('Guest activity reporting is turned off. You can turn it on in Privacy & Retention.', 'll-tools-text-domain'); ?></p>
+                <?php else : ?>
+                    <nav class="ll-site-tools-card__meta" aria-label="<?php esc_attr_e('Guest activity date range', 'll-tools-text-domain'); ?>">
+                        <?php foreach ([7, 30] as $period) : ?>
+                            <a class="ll-site-tools-button <?php echo $period === $days ? 'll-site-tools-button--secondary' : 'll-site-tools-button--ghost'; ?>"
+                                href="<?php echo esc_url(add_query_arg('ll_activity_days', $period, $current_url)); ?>"
+                                <?php if ($period === $days) : ?>aria-current="true"<?php endif; ?>>
+                                <?php
+                                printf(
+                                    /* translators: %d: number of days */
+                                    esc_html__('Last %d days', 'll-tools-text-domain'),
+                                    (int) $period
+                                );
+                                ?>
+                            </a>
+                        <?php endforeach; ?>
+                    </nav>
+                    <p class="ll-site-tools-activity-total">
+                        <strong><?php echo esc_html(number_format_i18n((int) $report['unique_addresses'])); ?></strong>
+                        <?php esc_html_e('Distinct IP addresses', 'll-tools-text-domain'); ?>
+                    </p>
+                    <?php if (!empty($report['limited'])) : ?>
+                        <p class="ll-site-tools-card__description"><?php esc_html_e('Guest activity counts may be incomplete on days that reached the daily limit.', 'll-tools-text-domain'); ?></p>
+                    <?php endif; ?>
+                    <?php if (empty($report['unique_addresses'])) : ?>
+                        <p class="ll-site-tools-card__empty"><?php esc_html_e('No guest activity recorded for this period.', 'll-tools-text-domain'); ?></p>
+                    <?php else : ?>
+                        <table class="ll-site-tools-activity-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col"><?php esc_html_e('Date (UTC)', 'll-tools-text-domain'); ?></th>
+                                    <th scope="col"><?php esc_html_e('Active IP addresses', 'll-tools-text-domain'); ?></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($report['daily'] as $day) : ?>
+                                    <tr>
+                                        <th scope="row"><time datetime="<?php echo esc_attr($day['date']); ?>"><?php echo esc_html($day['date']); ?></time></th>
+                                        <td><?php echo esc_html(number_format_i18n((int) $day['addresses'])); ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    <?php endif; ?>
+                <?php endif; ?>
+            </section>
+        </div>
+    </section>
+    <?php
+    return (string) ob_get_clean();
+}
+
 function ll_site_tools_shortcode($atts): string {
     unset($atts);
 
@@ -960,12 +1190,16 @@ function ll_site_tools_shortcode($atts): string {
 
     ll_enqueue_asset_by_timestamp('/css/site-tools.css', 'll-site-tools-css');
 
+    if (ll_tools_site_tools_is_activity_view()) {
+        return ll_tools_site_tools_render_activity_report($current_url, $utility_nav);
+    }
+
     $can_manage_settings = ll_tools_site_tools_current_user_can_manage_settings();
     $can_run_maintenance = ll_tools_site_tools_current_user_can_run_maintenance();
     $can_manage_api_settings = ll_tools_site_tools_current_user_can_manage_api_settings();
     $can_manage_recording_types = ll_tools_site_tools_current_user_can_manage_recording_types();
     $can_manage_plugin_updates = function_exists('ll_tools_user_can_manage_plugin_updates') && ll_tools_user_can_manage_plugin_updates();
-    $workspace_links = ll_tools_site_tools_get_workspace_links();
+    $workspace_links = ll_tools_site_tools_get_workspace_links($current_url);
     $page_manager_rows = ll_tools_site_tools_get_page_manager_rows();
     $recording_type_rows = ll_tools_site_tools_get_recording_type_rows();
     $notice_html = ll_tools_site_tools_render_notice();
@@ -1325,7 +1559,7 @@ function ll_site_tools_shortcode($atts): string {
             <section class="ll-site-tools-card">
                 <div class="ll-site-tools-card__head">
                     <h2 class="ll-site-tools-card__title"><?php echo esc_html__('Privacy & Retention', 'll-tools-text-domain'); ?></h2>
-                    <p class="ll-site-tools-card__description"><?php echo esc_html__('Move the learner progress retention control out of the dashboard settings table and into the front-end admin workspace.', 'll-tools-text-domain'); ?></p>
+                    <p class="ll-site-tools-card__description"><?php esc_html_e('Manage learner event retention and guest activity reporting.', 'll-tools-text-domain'); ?></p>
                 </div>
                 <div class="ll-site-tools-card__meta">
                     <span class="ll-site-tools-pill">
@@ -1354,6 +1588,14 @@ function ll_site_tools_shortcode($atts): string {
                         </label>
 
                         <p class="ll-site-tools-note"><?php echo esc_html__('Detailed learner activity rows older than this are deleted automatically. Summary progress remains attached to the learner account until that account is removed or erased.', 'll-tools-text-domain'); ?></p>
+
+                        <?php if (ll_tools_site_tools_current_user_can_view_activity()) : ?>
+                            <label class="ll-site-tools-checkbox">
+                                <input type="hidden" name="<?php echo esc_attr(LL_TOOLS_GUEST_ACTIVITY_ENABLED_OPTION); ?>" value="0" />
+                                <input type="checkbox" name="<?php echo esc_attr(LL_TOOLS_GUEST_ACTIVITY_ENABLED_OPTION); ?>" value="1" <?php checked(ll_tools_guest_activity_enabled()); ?> />
+                                <span><?php esc_html_e('Collect guest activity statistics for up to 30 days', 'll-tools-text-domain'); ?></span>
+                            </label>
+                        <?php endif; ?>
 
                         <button type="submit" class="ll-site-tools-button"><?php echo esc_html__('Save Retention Settings', 'll-tools-text-domain'); ?></button>
                     </form>

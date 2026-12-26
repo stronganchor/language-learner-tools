@@ -29,6 +29,21 @@ final class AudioRecorderUiLayoutMarkupTest extends LL_Tools_TestCase
         parent::tearDown();
     }
 
+    public function test_recorder_page_enqueues_layout_styles_before_the_shortcode_renders(): void
+    {
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $page = self::factory()->post->create(['post_type' => 'page', 'post_content' => '[audio_recording_interface]']);
+        $this->go_to(get_permalink($page));
+        $handles = ['ll-tools-frontend-utility-menu-css', 'll-recording-interface', 'll-recording-history'];
+        foreach ($handles as $handle) {
+            wp_dequeue_style($handle);
+        }
+        do_action('wp_enqueue_scripts');
+        foreach ($handles as $handle) {
+            $this->assertTrue(wp_style_is($handle, 'enqueued'), $handle);
+        }
+    }
+
     public function test_utility_menu_includes_recorder_context_class(): void
     {
         $markup = ll_tools_render_frontend_user_utility_menu([
@@ -36,6 +51,78 @@ final class AudioRecorderUiLayoutMarkupTest extends LL_Tools_TestCase
         ]);
 
         $this->assertStringContainsString('ll-wordset-utility-bar--context-recorder', $markup);
+    }
+
+    public function test_cached_recorder_overview_renders_only_categories_that_need_recordings(): void
+    {
+        ll_tools_register_or_refresh_audio_recorder_role();
+        $admin_id = self::factory()->user->create(['role' => 'administrator']);
+        wp_set_current_user($admin_id);
+
+        $wordset_id = $this->ensure_term('wordset', 'Cached Recorder Overview', 'cached-recorder-overview');
+        $recording_type_id = $this->ensure_term('recording_type', 'Isolation', 'isolation');
+        $pending_category_id = $this->ensure_term('word-category', 'Pending Recorder Category', 'pending-recorder-category');
+        $complete_category_id = $this->ensure_term('word-category', 'Complete Recorder Category', 'complete-recorder-category');
+        foreach ([$pending_category_id, $complete_category_id] as $category_id) {
+            update_term_meta($category_id, 'll_desired_recording_types', ['isolation']);
+            ll_tools_set_category_wordset_owner($category_id, $wordset_id, $category_id);
+        }
+
+        $pending_word_id = self::factory()->post->create([
+            'post_type' => 'words',
+            'post_status' => 'publish',
+            'post_title' => 'Pending Recorder Word',
+        ]);
+        wp_set_object_terms($pending_word_id, [$wordset_id], 'wordset', false);
+        wp_set_object_terms($pending_word_id, [$pending_category_id], 'word-category', false);
+
+        $complete_word_id = self::factory()->post->create([
+            'post_type' => 'words',
+            'post_status' => 'publish',
+            'post_title' => 'Complete Recorder Word',
+        ]);
+        wp_set_object_terms($complete_word_id, [$wordset_id], 'wordset', false);
+        wp_set_object_terms($complete_word_id, [$complete_category_id], 'word-category', false);
+        $recording_id = self::factory()->post->create([
+            'post_type' => 'word_audio',
+            'post_status' => 'publish',
+            'post_parent' => $complete_word_id,
+        ]);
+        wp_set_object_terms($recording_id, [$recording_type_id], 'recording_type', false);
+
+        $catalog_complete = true;
+        $categories = ll_tools_wordset_page_get_recorder_queue_summary_categories(
+            $wordset_id,
+            $admin_id,
+            $catalog_complete
+        );
+        $this->assertTrue($catalog_complete);
+        $warm_status = [];
+        $warm_states = [];
+        $groups = ll_tools_wordset_page_build_recorder_queue_summary_groups(
+            $categories,
+            $wordset_id,
+            $admin_id,
+            '',
+            '',
+            count($categories),
+            $warm_status,
+            $warm_states
+        );
+        $this->assertCount(1, $groups);
+        $this->assertSame('pending-recorder-category', (string) ($groups[0]['slug'] ?? ''));
+
+        $output = do_shortcode('[audio_recording_interface wordset="cached-recorder-overview"]');
+
+        $this->assertStringContainsString('data-recorder-queue-category="pending-recorder-category"', $output);
+        $this->assertStringContainsString('data-recorder-queue-count="1"', $output);
+        $this->assertStringContainsString('ll_record_category=pending-recorder-category', $output);
+        $this->assertMatchesRegularExpression(
+            '/<a\s+class="[^"]*ll-recorder-category-card[^"]*"\s+href="[^"]*ll_record_category=pending-recorder-category"/s',
+            $output
+        );
+        $this->assertStringNotContainsString('data-recorder-queue-category="complete-recorder-category"', $output);
+        $this->assertStringNotContainsString('data-ll-recorder-queue-summary-placeholder="true"', $output);
     }
 
     public function test_audio_recording_shortcode_renders_overlay_shells_and_core_controls(): void
@@ -105,11 +192,17 @@ final class AudioRecorderUiLayoutMarkupTest extends LL_Tools_TestCase
         $this->assertStringContainsString('id="ll-upload-feedback"', $output);
         $this->assertStringContainsString('id="ll-upload-progress-bar"', $output);
         $this->assertStringContainsString('data-ll-recorder-category-overview', $output);
+        $this->assertStringNotContainsString('class="ll-recorder-workspace"', $output);
         $this->assertStringContainsString('data-ll-recorder-category-grid', $output);
         $this->assertStringContainsString('data-ll-recorder-queue-summary-placeholder="true"', $output);
-        $this->assertStringContainsString('ll-wordset-recorder-queue-category-card__title-skeleton', $output);
-        $this->assertStringContainsString('aria-label="Loading recording category"', $output);
-        $this->assertStringNotContainsString('data-recorder-queue-category-name=', $output);
+        $this->assertStringContainsString('ll-recorder-category-card', $output);
+        $this->assertStringContainsString('ll-wordset-recorder-queue-category-card__count-skeleton', $output);
+        $this->assertStringContainsString('ll-wordset-preview-item--lazy-skeleton', $output);
+        $this->assertStringContainsString('data-recorder-queue-category-name=', $output);
+        $this->assertStringContainsString('Recorder UI Layout Category', $output);
+        $this->assertStringContainsString('ll_record_category=recorder-ui-layout-category', $output);
+        $this->assertStringNotContainsString('ll-wordset-recorder-queue-category-card__title-skeleton', $output);
+        $this->assertStringNotContainsString('aria-label="Loading recording category"', $output);
 
         $this->assertTrue(wp_script_is('ll-audio-recorder', 'enqueued'));
         $localized = wp_scripts()->get_data('ll-audio-recorder', 'data');
@@ -117,6 +210,7 @@ final class AudioRecorderUiLayoutMarkupTest extends LL_Tools_TestCase
         $this->assertStringContainsString('checking_upload', $localized);
         $this->assertStringContainsString('"category_overview"', $localized);
         $this->assertStringContainsString('"action":"ll_tools_recorder_queue_summaries"', $localized);
+        $this->assertStringContainsString('"category_url_base"', $localized);
         $this->assertStringContainsString('"view":"overview"', $localized);
         $this->assertStringContainsString('"images":[]', $localized);
         $this->assertStringContainsString('"initial_category":""', $localized);
@@ -129,6 +223,7 @@ final class AudioRecorderUiLayoutMarkupTest extends LL_Tools_TestCase
         $this->assertStringContainsString('type="hidden" id="ll-category-select" value="recorder-ui-layout-category"', $fixed_category_output);
         $this->assertStringNotContainsString('<select id="ll-category-select"', $fixed_category_output);
         $this->assertStringNotContainsString('data-ll-recorder-category-back', $fixed_category_output);
+        $this->assertStringNotContainsString('class="ll-recorder-workspace"', $fixed_category_output);
         $this->assertStringContainsString('class="ll-recording-progress"', $fixed_category_output);
 
         $_GET['ll_record_category'] = 'recorder-ui-layout-category';
@@ -136,6 +231,9 @@ final class AudioRecorderUiLayoutMarkupTest extends LL_Tools_TestCase
             '[audio_recording_interface wordset="' . $wordset_slug . '"]'
         );
         $this->assertStringContainsString('data-ll-recorder-category-back', $launched_category_output);
+        $this->assertStringContainsString('<dialog class="ll-recorder-workspace" open aria-label="Record Audio">', $launched_category_output);
+        $this->assertStringNotContainsString('ll-wordset-utility-bar--context-recorder', $launched_category_output);
+        $this->assertStringContainsString('<details class="ll-recorder-workspace-menu">', $launched_category_output);
         $this->assertStringContainsString('<a class="ll-recorder-category-back"', $launched_category_output);
         $this->assertStringNotContainsString('ll-btn-secondary ll-recorder-category-back', $launched_category_output);
         $this->assertStringContainsString('aria-label="Back to categories"', $launched_category_output);
@@ -158,6 +256,8 @@ final class AudioRecorderUiLayoutMarkupTest extends LL_Tools_TestCase
         $category_id = $this->ensure_term('word-category', 'Recorder Launch Category', 'recorder-launch-category');
         $this->ensure_term('recording_type', 'Isolation', 'isolation');
         update_term_meta($category_id, 'll_desired_recording_types', ['isolation']);
+        update_term_meta($wordset_id, LL_TOOLS_WORDSET_TRANSLATION_LANGUAGE_META_KEY, 'tr');
+        update_term_meta($wordset_id, LL_TOOLS_WORDSET_WORD_TITLE_LANGUAGE_ROLE_META_KEY, 'translation');
 
         $first_word_id = self::factory()->post->create([
             'post_type' => 'words',
@@ -174,6 +274,8 @@ final class AudioRecorderUiLayoutMarkupTest extends LL_Tools_TestCase
         ]);
         wp_set_object_terms($start_word_id, [$wordset_id], 'wordset', false);
         wp_set_object_terms($start_word_id, [$category_id], 'word-category', false);
+        ll_tools_update_word_target_text($start_word_id, 'Doman', false);
+        ll_tools_update_word_translation_for_locale($start_word_id, 'tr', 'Çocuk');
 
         $_GET = [
             'll_record_wordset' => (string) $wordset_id,
@@ -197,6 +299,13 @@ final class AudioRecorderUiLayoutMarkupTest extends LL_Tools_TestCase
         $this->assertIsInt($start_position);
         $this->assertIsInt($first_position);
         $this->assertLessThan($first_position, $start_position);
+
+        $this->assertGreaterThan(0, preg_match_all('/^var ll_recorder_data = (.+);$/m', $localized, $matches));
+        $starting_queue = json_decode(end($matches[1]), true, 512, JSON_THROW_ON_ERROR);
+        $started = $starting_queue['images'][0];
+        $this->assertSame($start_word_id, $started['word_id']);
+        $this->assertSame('Doman', $started['word_text_target']);
+        $this->assertSame('Çocuk', $started['word_text_translation']);
     }
 
     public function test_default_recorder_bootstrap_is_category_neutral_and_does_not_hydrate_a_queue(): void

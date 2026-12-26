@@ -67,6 +67,19 @@ async function openHarnessPage(page) {
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 15000 });
 }
 
+async function mountSessionProgressBar(page) {
+  await page.addScriptTag({ content: jquerySource });
+  await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/flashcard-widget/dom.js') });
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="ll-tools-learning-progress"></div>');
+    window.readGenderProgress = () => {
+      const bar = document.querySelector('#ll-tools-learning-progress [role="progressbar"]');
+      return [Number(bar.getAttribute('aria-valuenow')), Number(bar.getAttribute('aria-valuemax')),
+        bar.querySelector('.simple-fill').style.width];
+    };
+  });
+}
+
 function bootstrapGenderHarness(page, options = {}) {
   const wordsetId = Number(options.wordsetId || 77);
   const categoryWords = options.categoryWords || {};
@@ -268,6 +281,7 @@ test('gender mode treats "I do not know" as wrong and requires two consecutive c
     }
   });
 
+  await mountSessionProgressBar(page);
   await page.addScriptTag({ content: fs.readFileSync(genderScriptPath, 'utf8') });
 
   const result = await page.evaluate(async () => {
@@ -275,12 +289,16 @@ test('gender mode treats "I do not know" as wrong and requires two consecutive c
     Gender.initialize();
 
     const first = Gender.selectTargetWord();
+    const progress = [window.readGenderProgress()];
+    await Gender.handleAnswer({ targetWord: first, isCorrect: false, isDontKnow: false });
+    progress.push(window.readGenderProgress());
     const wrong = await Gender.handleAnswer({
-      targetWord: first,
+      targetWord: Gender.selectTargetWord(),
       isCorrect: false,
       isDontKnow: true
     });
 
+    progress.push(window.readGenderProgress());
     const second = Gender.selectTargetWord();
     const firstCorrect = await Gender.handleAnswer({
       targetWord: second,
@@ -288,6 +306,7 @@ test('gender mode treats "I do not know" as wrong and requires two consecutive c
       isDontKnow: false
     });
 
+    progress.push(window.readGenderProgress());
     const third = Gender.selectTargetWord();
     const secondCorrect = await Gender.handleAnswer({
       targetWord: third,
@@ -301,6 +320,7 @@ test('gender mode treats "I do not know" as wrong and requires two consecutive c
     const entry = (saved.words && saved.words['101']) || {};
 
     return {
+      progress: [...progress, window.readGenderProgress()],
       wrongCompleted: !!wrong.completed,
       firstCorrectCompleted: !!firstCorrect.completed,
       secondCorrectCompleted: !!secondCorrect.completed,
@@ -310,12 +330,53 @@ test('gender mode treats "I do not know" as wrong and requires two consecutive c
     };
   });
 
+  expect(result.progress).toEqual([
+    [0, 1, '0%'], // before answering
+    [0, 1, '0%'], // wrong
+    [0, 1, '0%'], // I don't know
+    [0, 1, '0%'], // first correct retry
+    [1, 1, '100%'] // passed on the second consecutive correct answer
+  ]);
   expect(result.wrongCompleted).toBe(false);
   expect(result.firstCorrectCompleted).toBe(false);
   expect(result.secondCorrectCompleted).toBe(true);
   expect(result.wrongMarkedDontKnow).toBe(true);
   expect(result.dontKnowCount).toBeGreaterThanOrEqual(1);
   expect(result.levelAfterRun).toBe(3);
+});
+
+test('a direct Gender repeat starts a fresh progress bar for the same word', async ({ page }) => {
+  await openHarnessPage(page);
+  await bootstrapGenderHarness(page, {
+    wordsetId: 77,
+    categoryWords: { CatA: [makeNounWord(101, 'CatA', 'masculine', {
+      gender_progress: makeGenderProgress({ level: 3 })
+    })] },
+    sessionPlan: { level: 3, word_ids: [101], launch_source: 'direct' }
+  });
+  await mountSessionProgressBar(page);
+  await page.addScriptTag({ path: genderScriptPath });
+
+  const result = await page.evaluate(async () => {
+    const Gender = window.LLFlashcards.Modes.Gender;
+    Gender.initialize();
+    const first = Gender.selectTargetWord();
+    const outcome = await Gender.handleAnswer({ targetWord: first, isCorrect: true });
+    const previousProgress = window.readGenderProgress();
+    const reason = Gender.getResultsActions().primary.plan.reason_code;
+    const queued = Gender.queueResultsAction('primary');
+    Gender.initialize();
+    const repeated = Gender.selectTargetWord();
+    const repeatProgress = window.readGenderProgress();
+    await Gender.handleAnswer({ targetWord: repeated, isCorrect: false });
+    return { completed: outcome.completed, previousProgress, reason, queued, repeatedId: repeated.id,
+      repeatProgress, afterMiss: window.readGenderProgress() };
+  });
+
+  expect(result).toEqual({
+    completed: true, previousProgress: [1, 1, '100%'], reason: 'repeat_level', queued: true, repeatedId: 101,
+    repeatProgress: [0, 1, '0%'], afterMiss: [0, 1, '0%']
+  });
 });
 
 test('gender mode abort suppresses delayed intro replay after a wrong answer', async ({ page }) => {
@@ -623,7 +684,7 @@ test('level-one intro sequence plays three clips when only one recording is avai
   expect(introStats.introCalls).toBe(3);
 });
 
-test('level-one intro clears compact gender-option layout state before rendering intro cards', async ({ page }) => {
+test('level-one intro clears the compact answer layout and clips photos to the colored borders', async ({ page }) => {
   await openHarnessPage(page);
   await page.setContent(`
     <!doctype html>
@@ -637,15 +698,18 @@ test('level-one intro clears compact gender-option layout state before rendering
     </html>
   `);
   await page.addScriptTag({ content: jquerySource });
+  for (const stylesheet of ['base', 'mode-gender']) {
+    await page.addStyleTag({ path: path.resolve(__dirname, `../../../css/flashcard/${stylesheet}.css`) });
+  }
 
   await bootstrapGenderHarness(page, {
     wordsetId: 690,
     categoryWords: {
-      CatA: [makeNounWord(6901, 'CatA', 'feminine')]
+      CatA: [makeNounWord(6901, 'CatA', 'feminine'), makeNounWord(6902, 'CatA', 'masculine')]
     },
     sessionPlan: {
       level: 1,
-      word_ids: [6901],
+      word_ids: [6901, 6902],
       launch_source: 'direct',
       force_intro: true,
       reason_code: 'test_intro_clears_compact_layout_state'
@@ -663,7 +727,6 @@ test('level-one intro clears compact gender-option layout state before rendering
     contentEl.classList.add('ll-gender-options-mode', 'll-gender-layout-compact');
     containerEl.classList.add('ll-gender-options-layout');
     contentEl.style.setProperty('--ll-gender-layout-scale', '0.68');
-    contentEl.style.setProperty('--ll-gender-safe-bottom', '42px');
     containerEl.style.setProperty('--ll-gender-layout-scale', '0.68');
 
     const intro = Gender.selectTargetWord();
@@ -674,9 +737,18 @@ test('level-one intro clears compact gender-option layout state before rendering
       hasCompactMode: contentEl.classList.contains('ll-gender-layout-compact'),
       hasOptionsLayout: containerEl.classList.contains('ll-gender-options-layout'),
       contentLayoutScale: contentEl.style.getPropertyValue('--ll-gender-layout-scale'),
-      contentSafeBottom: contentEl.style.getPropertyValue('--ll-gender-safe-bottom'),
       containerLayoutScale: containerEl.style.getPropertyValue('--ll-gender-layout-scale'),
-      introCardCount: containerEl.querySelectorAll('.ll-gender-intro-card').length
+      introCards: Array.from(containerEl.querySelectorAll('.ll-gender-intro-card'), (card) => {
+        const style = getComputedStyle(card);
+        const imgStyle = getComputedStyle(card.querySelector('img'));
+        return {
+          role: card.dataset.llGenderRole,
+          borderColor: style.borderTopColor,
+          borderRadius: style.borderRadius,
+          overflow: style.overflow,
+          imageRadius: imgStyle.borderRadius
+        };
+      })
     };
   });
 
@@ -684,9 +756,12 @@ test('level-one intro clears compact gender-option layout state before rendering
   expect(result.hasCompactMode).toBe(false);
   expect(result.hasOptionsLayout).toBe(false);
   expect(result.contentLayoutScale).toBe('');
-  expect(result.contentSafeBottom).toBe('');
   expect(result.containerLayoutScale).toBe('');
-  expect(result.introCardCount).toBe(1);
+  expect(result.introCards).toHaveLength(2);
+  expect(result.introCards).toEqual(expect.arrayContaining([
+    { role: 'feminine', borderColor: 'rgba(236, 72, 153, 0.38)', borderRadius: '10px', overflow: 'hidden', imageRadius: '0px' },
+    { role: 'masculine', borderColor: 'rgba(29, 77, 153, 0.38)', borderRadius: '10px', overflow: 'hidden', imageRadius: '0px' }
+  ]));
 });
 
 test('level-one requires three correct answers before a word is marked complete', async ({ page }) => {
@@ -702,7 +777,6 @@ test('level-one requires three correct answers before a word is marked complete'
       </body>
     </html>
   `);
-  await page.addScriptTag({ content: jquerySource });
 
   await bootstrapGenderHarness(page, {
     wordsetId: 79,
@@ -718,14 +792,21 @@ test('level-one requires three correct answers before a word is marked complete'
     }
   });
 
+  await mountSessionProgressBar(page);
   await page.addScriptTag({ content: fs.readFileSync(genderScriptPath, 'utf8') });
 
   const result = await page.evaluate(async () => {
     const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     const Gender = window.LLFlashcards.Modes.Gender;
+    window.llToolsFlashcardsMessages = {
+      genderProgressTitle: 'Cinsiyet', genderProgressLevel1: 'Seviye 1', genderProgressLevel2: 'Seviye 2'
+    };
     Gender.initialize();
 
     const intro = Gender.selectTargetWord();
+    const progress = [window.readGenderProgress()];
+    const progressLabel = () => document.querySelector('#ll-tools-learning-progress [role="progressbar"]').getAttribute('aria-label');
+    const initialLabel = progressLabel();
     Gender.handlePostSelection(intro, { startQuizRound: function () {} });
     let one = null;
     for (let i = 0; i < 240; i++) {
@@ -743,12 +824,14 @@ test('level-one requires three correct answers before a word is marked complete'
         thirdCompleted: false
       };
     }
+    progress.push(window.readGenderProgress());
     const first = await Gender.handleAnswer({
       targetWord: one,
       isCorrect: true,
       isDontKnow: false
     });
 
+    progress.push(window.readGenderProgress());
     const two = Gender.selectTargetWord();
     const second = await Gender.handleAnswer({
       targetWord: two,
@@ -756,6 +839,7 @@ test('level-one requires three correct answers before a word is marked complete'
       isDontKnow: false
     });
 
+    progress.push(window.readGenderProgress());
     const three = Gender.selectTargetWord();
     const third = await Gender.handleAnswer({
       targetWord: three,
@@ -763,16 +847,33 @@ test('level-one requires three correct answers before a word is marked complete'
       isDontKnow: false
     });
 
+    progress.push(window.readGenderProgress());
+    const nextDifficulty = Gender.getResultsActions().primary.plan.level;
+    Gender.queueResultsAction('primary');
+    Gender.initialize();
+    const next = Gender.selectTargetWord();
+    const nextProgress = window.readGenderProgress();
+
     return {
+      progress, nextDifficulty, nextId: next.id, nextProgress, initialLabel, nextLabel: progressLabel(),
       firstCompleted: !!first.completed,
       secondCompleted: !!second.completed,
       thirdCompleted: !!third.completed
     };
   });
 
+  // Hearing the introduction and the first two correct repetitions do not pass this word.
+  expect(result.progress).toEqual([
+    [0, 1, '0%'], [0, 1, '0%'], [0, 1, '0%'], [0, 1, '0%'], [1, 1, '100%']
+  ]);
   expect(result.firstCompleted).toBe(false);
   expect(result.secondCompleted).toBe(false);
   expect(result.thirdCompleted).toBe(true);
+  expect(result.initialLabel).toBe('Cinsiyet · Seviye 1');
+  expect(result.nextLabel).toBe('Cinsiyet · Seviye 2');
+  expect(result.nextDifficulty).toBe(2);
+  expect(result.nextId).toBe(791);
+  expect(result.nextProgress).toEqual([0, 1, '0%']);
 });
 
 test('level-one does not introduce the next word immediately after the first correct answer on a newly introduced word', async ({ page }) => {
@@ -1739,7 +1840,6 @@ test('bounded gender checkpoints emit mode completion once at the final logical 
     <!doctype html>
     <html>
       <body>
-        <div id="ll-tools-mode-switcher-wrap"></div>
         <div id="ll-tools-prompt"></div>
         <div id="ll-tools-flashcard"></div>
         <div id="ll-quiz-star-row"></div>
@@ -1932,6 +2032,7 @@ test('gender bounded append consumes an explicit homogeneous plan and keeps logi
       reason_code: 'bounded_level_chunk'
     }
   });
+  await mountSessionProgressBar(page);
   await page.addScriptTag({ content: fs.readFileSync(genderScriptPath, 'utf8') });
 
   const result = await page.evaluate(async () => {
@@ -1939,8 +2040,10 @@ test('gender bounded append consumes an explicit homogeneous plan and keeps logi
     const data = window.llToolsFlashcardsData;
     const progress = [];
     const playedIds = [];
+    const renderProgress = window.LLFlashcards.Dom.updateSimpleProgress;
     window.LLFlashcards.Dom.updateSimpleProgress = function (current, total) {
-      progress.push([Number(current) || 0, Number(total) || 0]);
+      renderProgress(current, total);
+      progress.push(window.readGenderProgress());
     };
     data.logicalSessionWordIds = [961, 962, 963, 964];
     data.logical_session_word_ids = [961, 962, 963, 964];
@@ -1980,8 +2083,11 @@ test('gender bounded append consumes an explicit homogeneous plan and keeps logi
       !data.genderSessionPlanArmed &&
       !data.gender_session_plan_armed;
 
+    const targetToRetry = Gender.selectTargetWord();
+    await Gender.handleAnswer({ targetWord: targetToRetry, isCorrect: false, isDontKnow: false });
+    const afterMiss = window.readGenderProgress();
     let secondOutcome = null;
-    for (let i = 0; i < 2; i += 1) {
+    for (let i = 0; i < 6 && !secondOutcome?.completed; i += 1) {
       const target = Gender.selectTargetWord();
       playedIds.push(Number(target && target.id) || 0);
       secondOutcome = await Gender.handleAnswer({
@@ -2000,6 +2106,7 @@ test('gender bounded append consumes an explicit homogeneous plan and keeps logi
       autoContinuesBeforeAnswer,
       autoContinuesFinalChunk: Gender.shouldAutoContinue(),
       appended,
+      afterMiss,
       planWasConsumed,
       playedIds,
       progress,
@@ -2015,12 +2122,14 @@ test('gender bounded append consumes an explicit homogeneous plan and keeps logi
   expect(result.appended).toBe(true);
   expect(result.planWasConsumed).toBe(true);
   expect(new Set(result.playedIds)).toEqual(new Set([961, 962, 963, 964]));
-  expect(result.progress.length).toBeGreaterThan(0);
+  expect(result.afterMiss).toEqual([2, 4, '50%']);
+  expect(result.progress).toContainEqual([1, 4, '25%']);
+  expect(result.progress).toContainEqual([3, 4, '75%']);
   expect(result.progress.every((entry) => entry[1] === 4)).toBe(true);
   expect(result.progress.map((entry) => entry[0])).toEqual(
     result.progress.map((entry) => entry[0]).slice().sort((left, right) => left - right)
   );
-  expect(result.progress[result.progress.length - 1]).toEqual([4, 4]);
+  expect(result.progress[result.progress.length - 1]).toEqual([4, 4, '100%']);
   expect(result.resultCategories).toEqual(['CatB']);
 });
 
