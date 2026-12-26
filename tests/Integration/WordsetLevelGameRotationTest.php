@@ -73,7 +73,7 @@ final class WordsetLevelGameRotationTest extends LL_Tools_TestCase
         $this->assertNull($this->game($uid, $ws, $cid, 'speaking-stack', $ids));
     }
 
-    public function test_speaking_prefers_learned_and_picture_games_prefer_in_progress_across_lessons(): void {
+    public function test_level_and_speaking_games_rank_daily_targets_then_in_progress_across_lessons(): void {
         global $wpdb;
         [$uid, $ws, $cid, $ids] = $this->course();
         $table = ll_tools_user_progress_table_names()['words'];
@@ -88,24 +88,41 @@ final class WordsetLevelGameRotationTest extends LL_Tools_TestCase
         $categories = [$cid => ['id' => $cid], $other => ['id' => $other]];
         $this->completeLlToolsSimulatedRequest();
 
-        foreach (['speaking-stack', 'bubble-pop'] as $slug) {
-            $budget = 6;
-            $activity = ll_tools_wordset_level_game_for_slug($ws, $uid, $slug, $categories, $members, [], $budget);
-            $entry = ll_tools_wordset_level_game_entry($ws, $uid, $activity);
-            $statuses = array_column($entry['words'], 'progress_status', 'id');
-            $this->assertSame('studied', $statuses[$ids[0]]);
-            $this->assertSame('mastered', $statuses[$ids[1]]);
-            $this->assertArrayNotHasKey($ids[6], $statuses);
-            $this->assertSame($slug === 'speaking-stack' ? $ids[1] : $ids[0], array_key_first($statuses));
+        // The in-progress word is in the last lesson and appears after a
+        // learned word in the curated list. Neither input order sets priority.
+        $settings = ['cardIds' => [$ids[1], $ids[0], $ids[6]]];
+        foreach ([false, true] as $has_goal) {
+            if ($has_goal) {
+                update_user_meta($uid, ll_tools_wordset_level_daily_meta_key(), [
+                    'day' => ll_tools_wordset_level_day_start(time())->format('Y-m-d'),
+                    'goals' => [$ws => ['items' => ['due' => ['target' => 1, 'ids' => [$ids[1], $ids[6]]]]]],
+                ]);
+                $this->completeLlToolsSimulatedRequest();
+            }
+            $order = $has_goal ? [$ids[1], $ids[0]] : [$ids[0], $ids[1]];
+            foreach (['speaking-stack', 'bubble-pop'] as $slug) {
+                $budget = 6;
+                $activity = ll_tools_wordset_level_game_for_slug($ws, $uid, $slug, $categories, $members, [], $budget);
+                $this->assertSame($order, array_slice($activity['session_word_ids'], 0, 2), $slug);
+                $entry = ll_tools_wordset_level_game_entry($ws, $uid, $activity);
+                $statuses = array_column($entry['words'], 'progress_status', 'id');
+                $this->assertSame('studied', $statuses[$ids[0]]);
+                $this->assertSame('mastered', $statuses[$ids[1]]);
+                $this->assertArrayNotHasKey($ids[6], $statuses);
+                $this->assertSame($order, array_slice(array_keys($statuses), 0, 2), $slug);
+            }
+            foreach (['speaking-practice', 'speaking-stack'] as $slug) {
+                $cards = ll_tools_zipa_build_cards($ws, $settings, $slug);
+                $this->assertSame($order, array_column($cards, 'id'), $slug);
+                $this->assertSame('studied', $cards[$ids[0]]['progress_status']);
+                $this->assertSame('mastered', $cards[$ids[1]]['progress_status']);
+                $this->assertSame(1, $cards[$ids[0]]['game_priority']);
+                $this->assertSame($has_goal, $cards[$ids[1]]['game_priority'] > 2);
+            }
         }
         $starter = self::factory()->term->create(['taxonomy' => 'word-category', 'name' => 'Hayvanlar 1']);
         wp_set_post_terms($ids[6], [$starter], 'word-category');
         ll_tools_set_category_wordset_owner($starter, $ws);
-        $settings = ['cardIds' => [$ids[0], $ids[1], $ids[6]]];
-        foreach (['speaking-practice', 'speaking-stack'] as $slug) {
-            $cards = ll_tools_zipa_build_cards($ws, $settings, $slug);
-            $this->assertSame([$ids[1] => 'mastered', $ids[0] => 'studied'], array_column($cards, 'progress_status', 'id'));
-        }
         foreach ([0, self::factory()->user->create(['role' => 'subscriber'])] as $beginner) {
             wp_set_current_user($beginner);
             $this->completeLlToolsSimulatedRequest();
