@@ -20,7 +20,7 @@ async function mount(page, config = {}) {
     }
     const header = cfg.admin ? '<div class="wrap"><h1>Transcription Manager</h1></div>' : '<header><span data-ll-zza-slot></span></header>';
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body:
-      '<html lang="tr"><head><script>window.llZzaConfig=' + JSON.stringify(cfg) + ';' + runtime + '</script></head>' +
+      '<html lang="tr"><head><meta charset="utf-8"><script>window.llZzaConfig=' + JSON.stringify(cfg) + ';' + runtime + '</script></head>' +
       '<body class="tools_page_ll-ipa-keyboard">' + header +
       '<div data-ll-zza><span id="text">Dayki kêynek vana bıdı.</span><i lang="tr">İç</i><i lang="zza-fonipa">i</i></div>' +
       '<input value="İç"><span id="prompt">İç</span></body></html>' });
@@ -139,7 +139,7 @@ test('the compact language, alphabet and points controls share a touch size and 
     const slot = header.querySelector('[data-ll-zza-slot]');
     header.innerHTML = '<div class="ll-tools-compact-site-header__inner">' +
       '<a class="ll-tools-compact-site-header__brand"><img class="ll-tools-compact-site-header__logo" alt="">' +
-      '<span class="ll-tools-compact-site-header__title">Zazaca Öğren</span></a>' +
+      '<span class="ll-tools-compact-site-header__title">Zazaca Öğren <span class="ll-zza-subtitle" lang="zza" data-ll-zza>Zazaki Bımus</span></span></a>' +
       '<div class="ll-tools-compact-site-header__controls">' +
       '<nav class="ll-lang-switcher"><details class="ll-lang-switcher__details"><summary class="ll-lang-switcher__summary">' +
       '<span class="ll-lang-switcher__summary-current"><span class="ll-flag">🇹🇷</span>' +
@@ -156,14 +156,18 @@ test('the compact language, alphabet and points controls share a touch size and 
   }
   const triggers = page.locator('.ll-lang-switcher__summary, [data-ll-zza-switch], .ll-family-points__trigger');
   await expect(triggers).toHaveCount(3);
-  for (const width of [1280, 390, 320]) {
+  for (const width of [1280, 430, 390, 360, 320]) {
     await page.setViewportSize({ width, height: 800 });
+    const subtitle = await page.locator('.ll-zza-subtitle').boundingBox();
+    expect(subtitle.height).toBeGreaterThan(10);
+    expect(subtitle.width).toBeGreaterThan(50);
     const values = await triggers.evaluateAll(elements => elements.map(e => {
       const { height, width, top, left, right } = e.getBoundingClientRect();
       const s = getComputedStyle(e);
       return { height, width, top, left, right, style: [s.border, s.borderRadius, s.backgroundColor, s.color, s.font] };
     }));
     for (const [i, item] of values.entries()) {
+      expect(item.top >= subtitle.y + subtitle.height || item.left >= subtitle.x + subtitle.width - .5).toBeTruthy();
       expect(item.height).toBeGreaterThanOrEqual(44);
       expect(item.width).toBeGreaterThanOrEqual(44);
       expect(item.height).toBe(values[0].height);

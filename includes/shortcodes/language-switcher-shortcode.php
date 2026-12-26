@@ -1244,7 +1244,12 @@ function ll_tools_render_compact_site_header(string $language_switcher): string 
                 <?php elseif ($pictorial) : ?>
                     <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true" focusable="false"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z" stroke-linejoin="round"/></svg>
                 <?php endif; ?>
-                <<?php echo esc_html($title_tag); ?> class="<?php echo $pictorial ? 'screen-reader-text' : 'll-tools-compact-site-header__title'; ?>"><?php echo esc_html(get_bloginfo('name')); ?></<?php echo esc_html($title_tag); ?>>
+                <<?php echo esc_html($title_tag); ?> class="<?php echo $pictorial ? 'screen-reader-text' : 'll-tools-compact-site-header__title'; ?>"><?php
+                    echo esc_html(get_bloginfo('name'));
+                    if (!$pictorial) {
+                        echo ll_tools_zza_subtitle(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+                    }
+                ?></<?php echo esc_html($title_tag); ?>>
             </a>
             <div class="ll-tools-compact-site-header__controls">
                 <?php if (!$pictorial) echo $language_switcher . ll_tools_zza_switch(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>

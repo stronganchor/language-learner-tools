@@ -33,6 +33,43 @@ final class ZazakiAlphabetTest extends LL_Tools_TestCase
         $this->assertSame('', ll_tools_zza_markup(''));
     }
 
+    public function test_subtitles_are_scoped_and_do_not_change_navigation_or_course_titles(): void
+    {
+        $hani = get_term(wp_insert_term('Hani', 'wordset')['term_id'], 'wordset');
+        add_filter('ll_tools_zza_alphabet_enabled', '__return_true');
+        update_option('blogname', 'Another school');
+        $this->assertSame('', ll_tools_zza_subtitle());
+        $this->assertSame('', ll_tools_zza_subtitle($hani));
+        update_option('blogname', 'Zazaca Öğren');
+        $header = ll_tools_render_compact_site_header('');
+        $this->assertStringContainsString('Zazaca Öğren <span class="ll-zza-subtitle" lang="zza" data-ll-zza>Zazaki Bımus</span>', $header);
+        foreach ([
+            'bingol-merkez' => 'Merkezê Çoligi',
+            'genc-sivan' => 'Dara Hêni – Siwan',
+            'dicle' => 'Piran',
+            'dersim' => 'Dêrsım',
+            'aksaray' => 'Aqserayiye',
+        ] as $slug => $text) {
+            $term = get_term(wp_insert_term($slug, 'wordset', ['slug' => $slug])['term_id'], 'wordset');
+            $this->assertStringContainsString('>' . $text . '</span>', ll_tools_zza_subtitle($term));
+        }
+        $meb = get_term(wp_insert_term('MEB Zazaki', 'wordset', ['slug' => 'meb'])['term_id'], 'wordset');
+        $this->assertSame('', ll_tools_zza_subtitle($meb));
+        $this->assertSame('Hani', ll_tools_get_wordset_page_display_title($hani));
+        $item = ['term' => $hani, 'lesson_count' => 31];
+        foreach ([
+            ll_tools_wordset_buttons_shortcode_card_html($item, true),
+            ll_tools_wordset_buttons_shortcode_card_html($item, false, 2),
+            ll_tools_render_wordset_page_content($hani),
+        ] as $html) {
+            $this->assertSame(1, substr_count($html, '>Hêni</span>'));
+            $this->assertMatchesRegularExpression('/aria-describedby="(ll-[-\\w]+)"[^>]*>.*?Hani <span class="ll-zza-subtitle" lang="zza" id="\\1">Hêni<\\/span>/s', $html);
+        }
+        remove_filter('ll_tools_zza_alphabet_enabled', '__return_true');
+        add_filter('ll_tools_zza_alphabet_enabled', '__return_false');
+        $this->assertSame('', ll_tools_zza_subtitle($hani));
+    }
+
     public function test_preference_is_personal_and_validated(): void
     {
         add_filter('ll_tools_zza_alphabet_enabled', '__return_true');

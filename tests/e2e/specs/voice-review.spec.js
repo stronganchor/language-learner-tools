@@ -407,7 +407,7 @@ test('the recorder and review share one equal-width row below the mobile alphabe
   <header class="ll-tools-header-language-switcher ll-tools-compact-site-header">
     <div class="ll-tools-compact-site-header__inner">
       <a class="ll-tools-compact-site-header__brand"><img class="ll-tools-compact-site-header__logo" alt="">
-        <span class="ll-tools-compact-site-header__title">Zazaca Öğren</span></a>
+        <span class="ll-tools-compact-site-header__title">Zazaca Öğren <span class="ll-zza-subtitle" lang="zza" data-ll-zza>Zazaki Bımus</span></span></a>
       <div class="ll-tools-compact-site-header__controls">
         <nav><span class="ll-lang-switcher__summary">TR</span></nav>
         <span data-ll-zza-slot><span data-ll-zza-switch>ı · i</span></span>
@@ -425,9 +425,12 @@ test('the recorder and review share one equal-width row below the mobile alphabe
     const bounds = await page.evaluate(() => {
       const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
       return { row: rect('.ll-tools-compact-site-header__inner'), alphabet: rect('[data-ll-zza-slot]'),
+        subtitle: rect('.ll-zza-subtitle'), language: rect('.ll-lang-switcher__summary'),
         recorder: rect('.zo-recorder-link'), review: rect('.ll-voice-launch') };
     });
     const { row, alphabet, recorder, review } = bounds;
+    expect(bounds.subtitle.height).toBeGreaterThan(10);
+    expect(bounds.subtitle.right <= bounds.language.left || bounds.subtitle.bottom <= bounds.language.top).toBeTruthy();
     expect(recorder.left).toBeCloseTo(row.left, 0);
     expect(review.right).toBeCloseTo(row.right, 0);
     expect(review.top).toBeCloseTo(recorder.top, 0);

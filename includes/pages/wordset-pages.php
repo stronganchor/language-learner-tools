@@ -29197,8 +29197,12 @@ JS
                                 </span>
                             </a>
                         <?php endif; ?>
+                        <?php
+                        $subtitle_id = wp_unique_id('ll-course-place-');
+                        $subtitle = ll_tools_zza_subtitle($wordset_term, $subtitle_id);
+                        ?>
                         <details class="ll-wordset-menu">
-                            <summary aria-label="<?php echo esc_attr($wordset_page_title . ' · ' . __('Menu', 'll-tools-text-domain')); ?>">
+                            <summary aria-label="<?php echo esc_attr($wordset_page_title . ' · ' . __('Menu', 'll-tools-text-domain')); ?>"<?php if ($subtitle !== '') : ?> aria-describedby="<?php echo esc_attr($subtitle_id); ?>"<?php endif; ?>>
                                 <h1 class="ll-wordset-title ll-wordset-hero__title-wrap">
                                     <?php if (!empty($wordset_profile['image']['url'])) : ?>
                                         <img class="ll-wordset-hero__image" src="<?php echo esc_url($wordset_profile['image']['url']); ?>" height="52" alt="" decoding="async" draggable="false" />
@@ -29210,7 +29214,7 @@ JS
                                             <span class="ll-wordset-hero__dot"></span>
                                         </span>
                                     <?php endif; ?>
-                                    <span class="ll-wordset-menu__title"><?php echo esc_html($wordset_page_title); ?></span>
+                                    <span class="ll-wordset-menu__title"><?php echo esc_html($wordset_page_title) . $subtitle; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
                                     <span class="ll-wordset-menu__toggle" aria-hidden="true">
                                         <svg viewBox="0 0 20 20" width="20" height="20" fill="none" focusable="false"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
                                     </span>

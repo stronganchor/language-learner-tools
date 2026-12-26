@@ -2123,6 +2123,8 @@ function ll_tools_wordset_buttons_shortcode_card_html(array $item, bool $count_l
         return '';
     }
 
+    $subtitle_id = wp_unique_id('ll-card-place-' . $term_id . '-');
+    $subtitle = ll_tools_zza_subtitle($term, $subtitle_id);
     $button_image = function_exists('ll_tools_get_wordset_button_image_preview_data')
         ? ll_tools_get_wordset_button_image_preview_data($term, 'large', true)
         : ['attachment_id' => 0, 'url' => ''];
@@ -2193,6 +2195,7 @@ function ll_tools_wordset_buttons_shortcode_card_html(array $item, bool $count_l
             class="<?php echo esc_attr(implode(' ', $button_classes)); ?>"
             href="<?php echo esc_url($url); ?>"
             aria-label="<?php echo esc_attr($link_aria_label); ?>"
+            <?php if ($subtitle !== '') : ?>aria-describedby="<?php echo esc_attr($subtitle_id); ?>"<?php endif; ?>
             data-ll-wordset-id="<?php echo esc_attr((string) $term_id); ?>"
             data-ll-wordset-card-state="<?php echo $count_loading ? 'hydrating' : 'ready'; ?>"
             <?php if ($count_loading) : ?>aria-busy="true"<?php endif; ?>
@@ -2203,7 +2206,7 @@ function ll_tools_wordset_buttons_shortcode_card_html(array $item, bool $count_l
                 </span>
             <?php endif; ?>
             <span class="ll-wordset-buttons-shortcode__label-wrap">
-                <span class="ll-wordset-buttons-shortcode__label"><?php echo esc_html($term_name); ?></span>
+                <span class="ll-wordset-buttons-shortcode__label"><?php echo esc_html($term_name) . $subtitle; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
                 <?php if ($is_private) : ?>
                     <span class="ll-wordset-buttons-shortcode__privacy-badge" aria-hidden="true" title="<?php echo esc_attr($privacy_label); ?>"></span>
                 <?php endif; ?>

@@ -4,6 +4,8 @@ For the Zazaki alphabet switch on Zazaca Öğren, start with `includes/lib/zazak
 
 The compact header and Transcription Manager mount the same alphabet disclosure in `[data-ll-zza-slot]`. Keep the `[data-ll-zza-switch]` summary and the two pressed-state options in `js/zazaki-alphabet.js` and `css/zazaki-alphabet.css` aligned with the language menu. The language switcher uses its own selectors.
 
+On Zazaca Öğren, `ll_tools_zza_subtitle()` supplies the compact brand line and the same local names on wordset cards and course headings. Key the names by course slug independently of the lesson text language. Keep Turkish navigation, metadata and browser titles unchanged. Check both alphabets, the loading and complete cards, and the narrowest header with the account controls present.
+
 Use `bindInput` for editable text, compare drafts in the selected alphabet and call `toSource` at the save boundary with the previous source and only unchanged reviewed IPA. Preserve existing ğ/x, default new x to x and use ğ only with clear aligned ʁ or ɣ. Cancel `lltools:zza-before-switch` while edits, recordings or saves are pending. See `ZazakiAlphabetTest`, `ZazakiReaderSurfacesTest`, `zazaki-alphabet.spec.js`, `zazaki-recording-editors.spec.js` and `transcription-manager-review-filter-regression.spec.js`.
 
 For any new or changed interface, follow [the UI guide](../USER_INTERFACE_GUIDE.md) before choosing layout, controls, or copy.

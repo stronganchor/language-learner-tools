@@ -39,6 +39,33 @@ function ll_tools_zza_markup(string $escaped): string {
     return ($escaped === '' || !ll_tools_zza_enabled()) ? $escaped : '<span lang="zza" data-ll-zza>' . $escaped . '</span>';
 }
 
+/** Display names only. Keep Turkish titles and the course/lesson language settings intact. */
+function ll_tools_zza_subtitle(?WP_Term $wordset = null, string $id = ''): string {
+    if (!ll_tools_zza_enabled() || get_option('blogname') !== 'Zazaca Öğren') {
+        return '';
+    }
+
+    $slug = $wordset->slug ?? null;
+    $text = match ($slug) {
+        null => 'Zazaki Bımus',
+        'bingol-merkez' => 'Merkezê Çoligi',
+        'hani' => 'Hêni',
+        'genc-sivan' => 'Dara Hêni – Siwan',
+        'aksaray' => 'Aqserayiye',
+        'dicle' => 'Piran',
+        'dersim' => 'Dêrsım',
+        default => '',
+    };
+    if ($text === '') {
+        return '';
+    }
+    // Hêni and Aqserayiye are also written this way in the alternative alphabet.
+    $project = !in_array($slug, ['hani', 'aksaray'], true);
+    return ' <span class="ll-zza-subtitle" lang="zza"'
+        . ($id !== '' ? ' id="' . esc_attr($id) . '"' : '')
+        . ($project ? ' data-ll-zza' : '') . '>' . esc_html($text) . '</span>';
+}
+
 function ll_tools_zza_switch(): string {
     return ll_tools_zza_enabled() ? '<span data-ll-zza-slot></span>' : '';
 }
