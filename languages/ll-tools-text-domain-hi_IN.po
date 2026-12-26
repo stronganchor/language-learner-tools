@@ -56,7 +56,7 @@ msgstr "भाषा सीखने के उपकरण"
 msgid "Language Learning Tools Settings"
 msgstr "भाषा सीखने के उपकरण सेटिंग्स"
 
-#: includes/admin/admin-dashboard-menu.php:158 includes/admin/admin-dashboard-menu.php:471 includes/admin/audio-processor-admin.php:1789 includes/admin/audio-processor-admin.php:3379 includes/pages/wordset-audio-processor.php:41 includes/pages/wordset-pages.php:14731
+#: includes/admin/admin-dashboard-menu.php:158 includes/admin/admin-dashboard-menu.php:471 includes/admin/audio-processor-admin.php:1789 includes/admin/audio-processor-admin.php:3379 includes/pages/wordset-audio-processor.php:41 includes/pages/wordset-pages.php:14748
 msgid "Audio Processor"
 msgstr "ऑडियो प्रोसेसर"
 
@@ -88,7 +88,7 @@ msgstr "थोक अनुवाद"
 msgid "Export"
 msgstr "निर्यात"
 
-#: includes/admin/admin-dashboard-menu.php:166 includes/admin/admin-dashboard-menu.php:561 includes/admin/export-import.php:4519 includes/admin/word-option-rules-admin.php:2608 includes/pages/wordset-pages.php:14719
+#: includes/admin/admin-dashboard-menu.php:166 includes/admin/admin-dashboard-menu.php:561 includes/admin/export-import.php:4519 includes/admin/word-option-rules-admin.php:2608 includes/pages/wordset-pages.php:14736
 msgid "Import"
 msgstr "आयात"
 
@@ -96,7 +96,7 @@ msgstr "आयात"
 msgid "Site Sync"
 msgstr "साइट सिंक"
 
-#: includes/admin/admin-dashboard-menu.php:168 includes/admin/admin-dashboard-menu.php:579 includes/pages/wordset-pages.php:14794
+#: includes/admin/admin-dashboard-menu.php:168 includes/admin/admin-dashboard-menu.php:579 includes/pages/wordset-pages.php:14811
 msgid "Offline App Export"
 msgstr "ऑफ़लाइन ऐप निर्यात"
 
@@ -148,7 +148,7 @@ msgstr "AssemblyAI API कुंजी"
 msgid "LL Tools Languages"
 msgstr "LL Tools भाषाएँ"
 
-#: includes/admin/admin-dashboard-menu.php:186 includes/admin/admin-dashboard-menu.php:388 includes/admin/teacher-classes-page.php:36 includes/admin/teacher-classes-page.php:37 includes/admin/teacher-classes-page.php:674 includes/pages/wordset-pages.php:13141 includes/pages/wordset-pages.php:13246 includes/pages/wordset-pages.php:14413 includes/pages/wordset-pages.php:29243 includes/teacher-classes.php:26
+#: includes/admin/admin-dashboard-menu.php:186 includes/admin/admin-dashboard-menu.php:388 includes/admin/teacher-classes-page.php:36 includes/admin/teacher-classes-page.php:37 includes/admin/teacher-classes-page.php:674 includes/pages/wordset-pages.php:13158 includes/pages/wordset-pages.php:13263 includes/pages/wordset-pages.php:14430 includes/pages/wordset-pages.php:29260 includes/teacher-classes.php:26
 msgid "Classes"
 msgstr "कक्षाएँ"
 
@@ -184,7 +184,7 @@ msgstr "क्विज़ पृष्ठ"
 msgid "Review generated public quiz pages without mixing them into normal Pages."
 msgstr "बनाए गए सार्वजनिक क्विज़ पेजों की समीक्षा करें, उन्हें सामान्य पेजों में मिलाए बिना।"
 
-#: includes/admin/admin-dashboard-menu.php:357 includes/admin/admin-dashboard-menu.php:835 includes/admin/admin-dashboard-menu.php:836 includes/admin/audio-processor-admin.php:3461 includes/admin/bulk-translation-admin.php:150 includes/admin/image-aspect-normalizer-admin.php:111 includes/admin/user-progress-report.php:942 includes/lib/wordset-level-labels.php:40 includes/pages/wordset-editor.php:4663 includes/pages/wordset-pages.php:28242 includes/pages/wordset-pages.php:28526 includes/post-types/words-post-type.php:22 includes/post-types/words-post-type.php:27 includes/wordset-isolation.php:5501
+#: includes/admin/admin-dashboard-menu.php:357 includes/admin/admin-dashboard-menu.php:835 includes/admin/admin-dashboard-menu.php:836 includes/admin/audio-processor-admin.php:3461 includes/admin/bulk-translation-admin.php:150 includes/admin/image-aspect-normalizer-admin.php:111 includes/admin/user-progress-report.php:942 includes/lib/wordset-level-labels.php:40 includes/pages/wordset-editor.php:4663 includes/pages/wordset-pages.php:28259 includes/pages/wordset-pages.php:28543 includes/post-types/words-post-type.php:22 includes/post-types/words-post-type.php:27 includes/wordset-isolation.php:5501
 msgid "Words"
 msgstr "शब्द"
 
@@ -224,7 +224,7 @@ msgstr "शिक्षक कक्षाएँ बनाएँ, विद्�
 msgid "Open the utilities menu for import/export, processing, and maintenance workflows."
 msgstr "आयात/निर्यात, प्रसंस्करण और रखरखाव वर्कफ़्लो के लिए उपयोगिता मेनू खोलें।"
 
-#: includes/admin/admin-dashboard-menu.php:406 includes/admin/admin-dashboard-menu.php:868 includes/family-profiles-ui.php:123 includes/pages/wordset-pages.php:14749 language-learner-tools.php:1212
+#: includes/admin/admin-dashboard-menu.php:406 includes/admin/admin-dashboard-menu.php:868 includes/family-profiles-ui.php:123 includes/pages/wordset-pages.php:14766 language-learner-tools.php:1212
 msgid "Settings"
 msgstr "सेटिंग्स"
 
@@ -300,27 +300,27 @@ msgstr "लाइव शब्द सेट को staging में खीं�
 msgid "Build a one-wordset offline quiz bundle that can be turned into an Android APK."
 msgstr "एक शब्द सेट वाला ऑफलाइन क्विज़ बंडल बनाएं जिसे Android APK में बदला जा सके."
 
-#: includes/admin/audio-image-matcher.php:59 includes/admin/category-video-export.php:34 includes/lib/word-copy.php:460 includes/pages/wordset-busy-pictures.php:674 includes/pages/wordset-pages.php:28002 includes/pages/wordset-transcription-review.php:283 includes/shortcodes/editor-hub-shortcode.php:1066
+#: includes/admin/audio-image-matcher.php:59 includes/admin/category-video-export.php:34 includes/lib/word-copy.php:460 includes/pages/wordset-busy-pictures.php:674 includes/pages/wordset-pages.php:28019 includes/pages/wordset-transcription-review.php:283 includes/shortcodes/editor-hub-shortcode.php:1066
 msgid "Loading…"
 msgstr "लोड हो रहा है…"
 
-#: includes/admin/audio-image-matcher.php:70 includes/admin/image-aspect-normalizer-admin.php:141 includes/admin/image-aspect-normalizer-admin.php:89 includes/admin/ipa-keyboard-admin.php:452 includes/flashcard-shell.php:79 includes/pages/wordset-pages.php:24707 includes/pages/wordset-pages.php:28312 includes/pages/wordset-pages.php:29020 includes/post-types/content-lesson-post-type.php:1875 includes/shortcodes/flashcard-widget.php:851 templates/audio-image-matcher-template.php:72
+#: includes/admin/audio-image-matcher.php:70 includes/admin/image-aspect-normalizer-admin.php:141 includes/admin/image-aspect-normalizer-admin.php:89 includes/admin/ipa-keyboard-admin.php:452 includes/flashcard-shell.php:79 includes/pages/wordset-pages.php:24724 includes/pages/wordset-pages.php:28329 includes/pages/wordset-pages.php:29037 includes/post-types/content-lesson-post-type.php:1875 includes/shortcodes/flashcard-widget.php:851 templates/audio-image-matcher-template.php:72
 msgid "Load more"
 msgstr "और लोड करें"
 
-#: includes/admin/audio-image-matcher.php:74 includes/admin/bulk-word-import-admin.php:170 includes/admin/bulk-word-import-admin.php:218 includes/pages/wordset-pages.php:29006
+#: includes/admin/audio-image-matcher.php:74 includes/admin/bulk-word-import-admin.php:170 includes/admin/bulk-word-import-admin.php:218 includes/pages/wordset-pages.php:29023
 msgid "Could not load categories."
 msgstr "श्रेणियाँ लोड नहीं हो सकीं।"
 
-#: includes/admin/audio-image-matcher.php:75 includes/admin/audio-processor-admin.php:234 includes/admin/offline-app-export.php:2831 includes/pages/wordset-pages.php:25686
+#: includes/admin/audio-image-matcher.php:75 includes/admin/audio-processor-admin.php:234 includes/admin/offline-app-export.php:2831 includes/pages/wordset-pages.php:25703
 msgid "The request timed out. Please try again."
 msgstr "अनुरोध का समय खत्म हो गया। फिर से कोशिश करें।"
 
-#: includes/admin/audio-image-matcher.php:76 includes/admin/audio-processor-admin.php:1736 includes/admin/audio-processor-admin.php:222 includes/admin/bulk-word-import-admin.php:232 includes/admin/ipa-keyboard-admin.php:436 includes/admin/site-sync-admin.php:2034 includes/admin/site-sync-admin.php:729 includes/admin/word-option-rules-admin.php:297 includes/content-lesson-cloze.php:289 includes/lib/recording-history.php:287 includes/lib/word-copy.php:465 includes/lib/wordset-level-labels.php:53 includes/lms/assignment-experience.php:626 includes/pages/content-lesson-pages.php:1321 includes/pages/quiz-pages.php:1132 includes/pages/quiz-pages.php:2167 includes/pages/vocab-lesson-pages.php:4826 includes/pages/voice-review.php:47 includes/pages/wordset-pages.php:13830 includes/pages/wordset-pages.php:25366 includes/pages/wordset-pages.php:25429 includes/pages/wordset-pages.php:28200 includes/pages/wordset-pages.php:28321 includes/pages/wordset-pages.php:28461 includes/pages/wordset-pages.php:28890 includes/pages/wordset-pages.php:29007 includes/pages/wordset-pages.php:29539 includes/shortcodes/audio-recording-shortcode.php:1659 includes/shortcodes/audio-recording-shortcode.php:1930 includes/shortcodes/dictionary-shortcode.php:345 includes/shortcodes/flashcard-widget.php:850 includes/shortcodes/quiz-pages-shortcodes.php:2407 includes/taxonomies/word-category-taxonomy.php:3673 templates/audio-image-matcher-template.php:57 templates/quiz-page-template.php:25 templates/vocab-lesson-template.php:491
+#: includes/admin/audio-image-matcher.php:76 includes/admin/audio-processor-admin.php:1736 includes/admin/audio-processor-admin.php:222 includes/admin/bulk-word-import-admin.php:232 includes/admin/ipa-keyboard-admin.php:436 includes/admin/site-sync-admin.php:2034 includes/admin/site-sync-admin.php:729 includes/admin/word-option-rules-admin.php:297 includes/content-lesson-cloze.php:289 includes/lib/recording-history.php:287 includes/lib/word-copy.php:465 includes/lib/wordset-level-labels.php:53 includes/lms/assignment-experience.php:626 includes/pages/content-lesson-pages.php:1321 includes/pages/quiz-pages.php:1132 includes/pages/quiz-pages.php:2167 includes/pages/vocab-lesson-pages.php:4826 includes/pages/voice-review.php:47 includes/pages/wordset-pages.php:13847 includes/pages/wordset-pages.php:25383 includes/pages/wordset-pages.php:25446 includes/pages/wordset-pages.php:28217 includes/pages/wordset-pages.php:28338 includes/pages/wordset-pages.php:28478 includes/pages/wordset-pages.php:28907 includes/pages/wordset-pages.php:29024 includes/pages/wordset-pages.php:29556 includes/shortcodes/audio-recording-shortcode.php:1659 includes/shortcodes/audio-recording-shortcode.php:1930 includes/shortcodes/dictionary-shortcode.php:345 includes/shortcodes/flashcard-widget.php:850 includes/shortcodes/quiz-pages-shortcodes.php:2407 includes/taxonomies/word-category-taxonomy.php:3673 templates/audio-image-matcher-template.php:57 templates/quiz-page-template.php:25 templates/vocab-lesson-template.php:491
 msgid "Retry"
 msgstr "दोबारा प्रयास करें"
 
-#: includes/admin/audio-processor-admin.php:143 includes/admin/audio-processor-admin.php:168 includes/admin/ipa-keyboard-admin.php:381 includes/content-lesson-cloze.php:305 includes/pages/content-lesson-pages.php:1317 includes/pages/wordset-pages.php:28198 includes/pages/wordset-pages.php:28315 includes/shortcodes/audio-recording-shortcode.php:1675 includes/shortcodes/content-lesson-index-shortcode.php:388 includes/shortcodes/dictionary-shortcode.php:342 includes/shortcodes/word-grid-shortcode.php:3901 templates/vocab-lesson-template.php:210 templates/vocab-lesson-template.php:505
+#: includes/admin/audio-processor-admin.php:143 includes/admin/audio-processor-admin.php:168 includes/admin/ipa-keyboard-admin.php:381 includes/content-lesson-cloze.php:305 includes/pages/content-lesson-pages.php:1317 includes/pages/wordset-pages.php:28215 includes/pages/wordset-pages.php:28332 includes/shortcodes/audio-recording-shortcode.php:1675 includes/shortcodes/content-lesson-index-shortcode.php:388 includes/shortcodes/dictionary-shortcode.php:342 includes/shortcodes/word-grid-shortcode.php:3901 templates/vocab-lesson-template.php:210 templates/vocab-lesson-template.php:505
 msgid "Saving..."
 msgstr "सहेजा जा रहा है..."
 
@@ -328,7 +328,7 @@ msgstr "सहेजा जा रहा है..."
 msgid "Cancel"
 msgstr "रद्द करें"
 
-#: includes/admin/audio-processor-admin.php:162 includes/admin/audio-processor-admin.php:1633 includes/admin/bulk-translation-admin.php:202 includes/admin/bulk-translation-admin.php:224 includes/admin/export-import.php:4677 includes/admin/ipa-keyboard-admin.php:412 includes/admin/ipa-keyboard-admin.php:454 includes/admin/missing-audio-admin-page.php:940 includes/admin/orphan-media-admin.php:987 includes/admin/user-progress-report.php:980 includes/admin/word-option-rules-admin.php:2275 includes/pages/voice-review.php:30 includes/pages/wordset-editor.php:4884 includes/pages/wordset-editor.php:4925 includes/pages/wordset-pages.php:28221 includes/pages/wordset-pages.php:28683 includes/pages/wordset-pages.php:28685 includes/post-types/word-audio-post-type.php:114 includes/post-types/words-post-type.php:23 includes/privacy.php:1090 includes/privacy.php:921 includes/shortcodes/editor-hub-shortcode.php:1052 includes/shortcodes/editor-hub-shortcode.php:510 includes/shortcodes/ranked-word-list-shortcode.php:635 includes/shortcodes/ranked-word-list-shortcode.php:654 includes/shortcodes/word-grid-shortcode.php:5750
+#: includes/admin/audio-processor-admin.php:162 includes/admin/audio-processor-admin.php:1633 includes/admin/bulk-translation-admin.php:202 includes/admin/bulk-translation-admin.php:224 includes/admin/export-import.php:4677 includes/admin/ipa-keyboard-admin.php:412 includes/admin/ipa-keyboard-admin.php:454 includes/admin/missing-audio-admin-page.php:940 includes/admin/orphan-media-admin.php:987 includes/admin/user-progress-report.php:980 includes/admin/word-option-rules-admin.php:2275 includes/pages/voice-review.php:30 includes/pages/wordset-editor.php:4884 includes/pages/wordset-editor.php:4925 includes/pages/wordset-pages.php:28238 includes/pages/wordset-pages.php:28700 includes/pages/wordset-pages.php:28702 includes/post-types/word-audio-post-type.php:114 includes/post-types/words-post-type.php:23 includes/privacy.php:1090 includes/privacy.php:921 includes/shortcodes/editor-hub-shortcode.php:1052 includes/shortcodes/editor-hub-shortcode.php:510 includes/shortcodes/ranked-word-list-shortcode.php:635 includes/shortcodes/ranked-word-list-shortcode.php:654 includes/shortcodes/word-grid-shortcode.php:5750
 msgid "Word"
 msgstr "शब्द"
 
@@ -336,54 +336,54 @@ msgstr "शब्द"
 msgid "Translation"
 msgstr "अनुवाद"
 
-#: includes/admin/audio-processor-admin.php:205 includes/admin/ipa-keyboard-admin.php:482 includes/admin/teacher-classes-page.php:1038 includes/admin/teacher-classes-page.php:1099 includes/admin/word-option-rules-admin.php:2262 includes/admin/word-option-rules-admin.php:2443 includes/admin/word-option-rules-admin.php:290 includes/lib/family-registration-ui.php:70 includes/pages/wordset-pages.php:13511 includes/pages/wordset-pages.php:13537
+#: includes/admin/audio-processor-admin.php:205 includes/admin/ipa-keyboard-admin.php:482 includes/admin/teacher-classes-page.php:1038 includes/admin/teacher-classes-page.php:1099 includes/admin/word-option-rules-admin.php:2262 includes/admin/word-option-rules-admin.php:2443 includes/admin/word-option-rules-admin.php:290 includes/lib/family-registration-ui.php:70 includes/pages/wordset-pages.php:13528 includes/pages/wordset-pages.php:13554
 msgid "Remove"
 msgstr "हटाएं"
 
-#: includes/admin/audio-processor-admin.php:207 includes/admin/missing-audio-admin-page.php:658 includes/admin/orphan-media-admin.php:2075 includes/admin/recording-types-admin.php:163 includes/admin/teacher-classes-page.php:843 includes/admin/teacher-classes-page.php:878 includes/pages/wordset-pages.php:13301 includes/pages/wordset-pages.php:28154 includes/shortcodes/site-tools-shortcode.php:1523
+#: includes/admin/audio-processor-admin.php:207 includes/admin/missing-audio-admin-page.php:658 includes/admin/orphan-media-admin.php:2075 includes/admin/recording-types-admin.php:163 includes/admin/teacher-classes-page.php:843 includes/admin/teacher-classes-page.php:878 includes/pages/wordset-pages.php:13318 includes/pages/wordset-pages.php:28171 includes/shortcodes/site-tools-shortcode.php:1523
 msgid "Delete"
 msgstr "मिटाएँ"
 
-#: includes/admin/audio-processor-admin.php:1745 includes/admin/audio-processor-admin.php:228 includes/admin/image-webp-optimizer-admin.php:1460 includes/admin/ipa-keyboard-admin.php:474 includes/admin/site-sync-admin.php:1228 includes/admin/teacher-classes-page.php:497 includes/admin/voice-review-archive.php:332 includes/admin/word-option-rules-admin.php:1968 includes/admin/word-option-rules-admin.php:2572 includes/lib/interlinear.php:1764 includes/lib/interlinear.php:1768 includes/pages/content-lesson-pages.php:1101 includes/pages/content-lesson-pages.php:1157 includes/pages/family-tree.php:200 includes/pages/wordset-pages.php:13182 includes/pages/wordset-pages.php:13313 includes/pages/wordset-pages.php:13550 includes/pages/wordset-pages.php:18157 includes/pages/wordset-pages.php:24693 includes/pages/wordset-pages.php:24966 includes/pages/wordset-transcription-review.php:308 includes/shortcodes/audio-credit-grid-shortcode.php:407 includes/shortcodes/content-lesson-index-shortcode.php:542 includes/shortcodes/content-lesson-index-shortcode.php:708 includes/shortcodes/dictionary-shortcode.php:2940 includes/shortcodes/image-copyright-grid-shortcode.php:590 includes/shortcodes/site-tools-shortcode.php:1069 includes/shortcodes/source-glossary.php:13 includes/taxonomies/word-category-taxonomy.php:3664
+#: includes/admin/audio-processor-admin.php:1745 includes/admin/audio-processor-admin.php:228 includes/admin/image-webp-optimizer-admin.php:1460 includes/admin/ipa-keyboard-admin.php:474 includes/admin/site-sync-admin.php:1228 includes/admin/teacher-classes-page.php:497 includes/admin/voice-review-archive.php:332 includes/admin/word-option-rules-admin.php:1968 includes/admin/word-option-rules-admin.php:2572 includes/lib/interlinear.php:1764 includes/lib/interlinear.php:1768 includes/pages/content-lesson-pages.php:1101 includes/pages/content-lesson-pages.php:1157 includes/pages/family-tree.php:200 includes/pages/wordset-pages.php:13199 includes/pages/wordset-pages.php:13330 includes/pages/wordset-pages.php:13567 includes/pages/wordset-pages.php:18174 includes/pages/wordset-pages.php:24710 includes/pages/wordset-pages.php:24983 includes/pages/wordset-transcription-review.php:308 includes/shortcodes/audio-credit-grid-shortcode.php:407 includes/shortcodes/content-lesson-index-shortcode.php:542 includes/shortcodes/content-lesson-index-shortcode.php:708 includes/shortcodes/dictionary-shortcode.php:2940 includes/shortcodes/image-copyright-grid-shortcode.php:590 includes/shortcodes/site-tools-shortcode.php:1069 includes/shortcodes/source-glossary.php:13 includes/taxonomies/word-category-taxonomy.php:3664
 msgid "Previous"
 msgstr "पिछला"
 
-#: includes/admin/audio-processor-admin.php:1749 includes/admin/audio-processor-admin.php:229 includes/admin/image-webp-optimizer-admin.php:1461 includes/admin/ipa-keyboard-admin.php:475 includes/admin/site-sync-admin.php:1231 includes/admin/teacher-classes-page.php:502 includes/admin/voice-review-archive.php:333 includes/admin/word-option-rules-admin.php:1975 includes/admin/word-option-rules-admin.php:2582 includes/flashcard-shell.php:162 includes/lib/interlinear.php:1780 includes/lib/interlinear.php:1784 includes/pages/content-lesson-pages.php:1104 includes/pages/content-lesson-pages.php:1158 includes/pages/wordset-gender-game.php:239 includes/pages/wordset-pages.php:13186 includes/pages/wordset-pages.php:13317 includes/pages/wordset-pages.php:13554 includes/pages/wordset-pages.php:13800 includes/pages/wordset-pages.php:13831 includes/pages/wordset-pages.php:18163 includes/pages/wordset-pages.php:24707 includes/pages/wordset-pages.php:24981 includes/pages/wordset-pages.php:30593 includes/pages/wordset-pages.php:30718 includes/pages/wordset-transcription-review.php:309 includes/shortcodes/audio-credit-grid-shortcode.php:408 includes/shortcodes/content-lesson-index-shortcode.php:722 includes/shortcodes/dictionary-shortcode.php:2963 includes/shortcodes/flashcard-widget.php:813 includes/shortcodes/image-copyright-grid-shortcode.php:591 includes/shortcodes/site-tools-shortcode.php:1072 includes/shortcodes/source-glossary.php:13 includes/taxonomies/word-category-taxonomy.php:3665
+#: includes/admin/audio-processor-admin.php:1749 includes/admin/audio-processor-admin.php:229 includes/admin/image-webp-optimizer-admin.php:1461 includes/admin/ipa-keyboard-admin.php:475 includes/admin/site-sync-admin.php:1231 includes/admin/teacher-classes-page.php:502 includes/admin/voice-review-archive.php:333 includes/admin/word-option-rules-admin.php:1975 includes/admin/word-option-rules-admin.php:2582 includes/flashcard-shell.php:162 includes/lib/interlinear.php:1780 includes/lib/interlinear.php:1784 includes/pages/content-lesson-pages.php:1104 includes/pages/content-lesson-pages.php:1158 includes/pages/wordset-gender-game.php:239 includes/pages/wordset-pages.php:13203 includes/pages/wordset-pages.php:13334 includes/pages/wordset-pages.php:13571 includes/pages/wordset-pages.php:13817 includes/pages/wordset-pages.php:13848 includes/pages/wordset-pages.php:18180 includes/pages/wordset-pages.php:24724 includes/pages/wordset-pages.php:24998 includes/pages/wordset-pages.php:30610 includes/pages/wordset-pages.php:30735 includes/pages/wordset-transcription-review.php:309 includes/shortcodes/audio-credit-grid-shortcode.php:408 includes/shortcodes/content-lesson-index-shortcode.php:722 includes/shortcodes/dictionary-shortcode.php:2963 includes/shortcodes/flashcard-widget.php:813 includes/shortcodes/image-copyright-grid-shortcode.php:591 includes/shortcodes/site-tools-shortcode.php:1072 includes/shortcodes/source-glossary.php:13 includes/taxonomies/word-category-taxonomy.php:3665
 msgid "Next"
 msgstr "अगला"
 
 #. translators: %d: current queue page number
 #. translators: %d: current queue page
 #. translators: %d: current lesson-index page
-#: includes/admin/audio-processor-admin.php:231 includes/pages/wordset-pages.php:13184 includes/pages/wordset-pages.php:13315 includes/pages/wordset-pages.php:13552 includes/pages/wordset-pages.php:24700 includes/shortcodes/content-lesson-index-shortcode.php:546 includes/shortcodes/content-lesson-index-shortcode.php:715
+#: includes/admin/audio-processor-admin.php:231 includes/pages/wordset-pages.php:13201 includes/pages/wordset-pages.php:13332 includes/pages/wordset-pages.php:13569 includes/pages/wordset-pages.php:24717 includes/shortcodes/content-lesson-index-shortcode.php:546 includes/shortcodes/content-lesson-index-shortcode.php:715
 msgid "Page %d"
 msgstr "पृष्ठ %d"
 
-#: includes/admin/audio-processor-admin.php:240 includes/lib/wordset-level-labels.php:65 includes/pages/wordset-pages.php:13811 includes/pages/wordset-pages.php:30591 includes/shortcodes/audio-recording-shortcode.php:2160 includes/shortcodes/editor-hub-shortcode.php:1073 includes/shortcodes/editor-hub-shortcode.php:1146 templates/audio-image-matcher-template.php:52
+#: includes/admin/audio-processor-admin.php:240 includes/lib/wordset-level-labels.php:65 includes/pages/wordset-pages.php:13828 includes/pages/wordset-pages.php:30608 includes/shortcodes/audio-recording-shortcode.php:2160 includes/shortcodes/editor-hub-shortcode.php:1073 includes/shortcodes/editor-hub-shortcode.php:1146 templates/audio-image-matcher-template.php:52
 msgid "Skip"
 msgstr "छोड़ें"
 
-#: includes/admin/audio-processor-admin.php:251 includes/lms/assignment-experience.php:631 includes/pages/vocab-lesson-pages.php:2045 includes/pages/vocab-lesson-pages.php:2066 includes/pages/wordset-gender-game.php:263 includes/pages/wordset-pages.php:28252 includes/shortcodes/flashcard-widget.php:785 includes/shortcodes/flashcard-widget.php:790 includes/shortcodes/ranked-word-list-shortcode.php:377 includes/shortcodes/ranked-word-list-shortcode.php:383 includes/shortcodes/word-audio-shortcode.php:232 includes/taxonomies/word-category-taxonomy.php:2912
+#: includes/admin/audio-processor-admin.php:251 includes/lms/assignment-experience.php:631 includes/pages/vocab-lesson-pages.php:2045 includes/pages/vocab-lesson-pages.php:2066 includes/pages/wordset-gender-game.php:263 includes/pages/wordset-pages.php:28269 includes/shortcodes/flashcard-widget.php:785 includes/shortcodes/flashcard-widget.php:790 includes/shortcodes/ranked-word-list-shortcode.php:377 includes/shortcodes/ranked-word-list-shortcode.php:383 includes/shortcodes/word-audio-shortcode.php:232 includes/taxonomies/word-category-taxonomy.php:2912
 msgid "Play audio"
 msgstr "ऑडियो चलाएँ"
 
-#: includes/admin/audio-processor-admin.php:252 includes/pages/wordset-game-demos.php:352 includes/pages/wordset-pages.php:28039 includes/pages/wordset-pages.php:28216 includes/pages/wordset-pages.php:28227 includes/pages/wordset-pages.php:28433 includes/pages/wordset-pages.php:28524 includes/pages/wordset-pages.php:28576 includes/pages/wordset-pages.php:30633 includes/pages/wordset-pages.php:7424 includes/shortcodes/editor-hub-shortcode.php:1102 includes/shortcodes/flashcard-widget.php:816
+#: includes/admin/audio-processor-admin.php:252 includes/pages/wordset-game-demos.php:352 includes/pages/wordset-pages.php:28056 includes/pages/wordset-pages.php:28233 includes/pages/wordset-pages.php:28244 includes/pages/wordset-pages.php:28450 includes/pages/wordset-pages.php:28541 includes/pages/wordset-pages.php:28593 includes/pages/wordset-pages.php:30650 includes/pages/wordset-pages.php:7441 includes/shortcodes/editor-hub-shortcode.php:1102 includes/shortcodes/flashcard-widget.php:816
 msgid "Progress"
 msgstr "प्रगति"
 
-#: includes/admin/audio-processor-admin.php:2218 includes/lib/voice-review-replace.php:9 includes/pages/wordset-games.php:6935 includes/pages/wordset-zipa-games.php:516 includes/shortcodes/audio-recording-shortcode.php:464 includes/shortcodes/audio-recording-shortcode.php:6070 includes/shortcodes/audio-recording-shortcode.php:9997 includes/shortcodes/word-grid-shortcode.php:8081
+#: includes/admin/audio-processor-admin.php:2218 includes/lib/voice-review-replace.php:9 includes/pages/wordset-games.php:6935 includes/pages/wordset-zipa-games.php:516 includes/shortcodes/audio-recording-shortcode.php:464 includes/shortcodes/audio-recording-shortcode.php:6070 includes/shortcodes/audio-recording-shortcode.php:9978 includes/shortcodes/word-grid-shortcode.php:8081
 msgid "Invalid audio upload."
 msgstr "अमान्य ऑडियो अपलोड।"
 
-#: includes/admin/bulk-translation-admin.php:154 includes/admin/category-video-export.php:102 includes/admin/image-webp-optimizer-admin.php:1520 includes/admin/user-progress-report.php:941 includes/admin/word-option-rules-admin.php:1888 includes/pages/wordset-editor.php:4711 includes/pages/wordset-pages.php:18470 includes/pages/wordset-pages.php:28222 includes/pages/wordset-pages.php:28570 includes/pages/wordset-pages.php:28689 includes/pages/wordset-pages.php:28697 includes/post-types/prompt-card-post-type.php:1352 includes/privacy.php:1012 includes/privacy.php:1094 includes/privacy.php:923 includes/shortcodes/audio-recording-shortcode.php:1992 includes/shortcodes/editor-hub-shortcode.php:1077 includes/shortcodes/editor-hub-shortcode.php:1109 includes/shortcodes/image-copyright-grid-shortcode.php:222 includes/taxonomies/wordset-taxonomy.php:3023 templates/vocab-lesson-template.php:1163
+#: includes/admin/bulk-translation-admin.php:154 includes/admin/category-video-export.php:102 includes/admin/image-webp-optimizer-admin.php:1520 includes/admin/user-progress-report.php:941 includes/admin/word-option-rules-admin.php:1888 includes/pages/wordset-editor.php:4711 includes/pages/wordset-pages.php:18487 includes/pages/wordset-pages.php:28239 includes/pages/wordset-pages.php:28587 includes/pages/wordset-pages.php:28706 includes/pages/wordset-pages.php:28714 includes/post-types/prompt-card-post-type.php:1356 includes/privacy.php:1012 includes/privacy.php:1094 includes/privacy.php:923 includes/shortcodes/audio-recording-shortcode.php:1992 includes/shortcodes/editor-hub-shortcode.php:1077 includes/shortcodes/editor-hub-shortcode.php:1109 includes/shortcodes/image-copyright-grid-shortcode.php:222 includes/taxonomies/wordset-taxonomy.php:3023 templates/vocab-lesson-template.php:1163
 msgid "Category"
 msgstr "श्रेणी"
 
-#: includes/admin/bulk-translation-admin.php:156 includes/admin/bulk-translation-admin.php:166 includes/admin/bulk-translation-admin.php:325 includes/pages/wordset-editor.php:4273 includes/pages/wordset-editor.php:4315 includes/pages/wordset-editor.php:4718 includes/pages/wordset-editor.php:4728 includes/pages/wordset-editor.php:4736 includes/pages/wordset-pages.php:13778 includes/pages/wordset-pages.php:28237 includes/pages/wordset-pages.php:28244 includes/pages/wordset-pages.php:28650 includes/pages/wordset-pages.php:30387
+#: includes/admin/bulk-translation-admin.php:156 includes/admin/bulk-translation-admin.php:166 includes/admin/bulk-translation-admin.php:325 includes/pages/wordset-editor.php:4273 includes/pages/wordset-editor.php:4315 includes/pages/wordset-editor.php:4718 includes/pages/wordset-editor.php:4728 includes/pages/wordset-editor.php:4736 includes/pages/wordset-pages.php:13795 includes/pages/wordset-pages.php:28254 includes/pages/wordset-pages.php:28261 includes/pages/wordset-pages.php:28667 includes/pages/wordset-pages.php:30404
 msgid "All"
 msgstr "सभी"
 
-#: includes/admin/bulk-translation-admin.php:172 includes/admin/image-webp-optimizer-admin.php:1530 includes/admin/ipa-keyboard-admin.php:433 includes/admin/ipa-keyboard-admin.php:629 includes/admin/ipa-keyboard-admin.php:655 includes/admin/ipa-keyboard-admin.php:678 includes/admin/teacher-classes-page.php:704 includes/admin/teacher-classes-page.php:819 includes/admin/word-option-rules-admin.php:1944 includes/pages/wordset-pages.php:13176 includes/pages/wordset-pages.php:13258 includes/pages/wordset-pages.php:17960 includes/pages/wordset-transcription-review.php:303 includes/post-types/content-lesson-post-type.php:1874 includes/shortcodes/dictionary-shortcode.php:4682 includes/shortcodes/image-copyright-grid-shortcode.php:196 includes/taxonomies/word-category-taxonomy.php:3662
+#: includes/admin/bulk-translation-admin.php:172 includes/admin/image-webp-optimizer-admin.php:1530 includes/admin/ipa-keyboard-admin.php:433 includes/admin/ipa-keyboard-admin.php:629 includes/admin/ipa-keyboard-admin.php:655 includes/admin/ipa-keyboard-admin.php:678 includes/admin/teacher-classes-page.php:704 includes/admin/teacher-classes-page.php:819 includes/admin/word-option-rules-admin.php:1944 includes/pages/wordset-pages.php:13193 includes/pages/wordset-pages.php:13275 includes/pages/wordset-pages.php:17977 includes/pages/wordset-transcription-review.php:303 includes/post-types/content-lesson-post-type.php:1874 includes/shortcodes/dictionary-shortcode.php:4682 includes/shortcodes/image-copyright-grid-shortcode.php:196 includes/taxonomies/word-category-taxonomy.php:3662
 msgid "Search"
 msgstr "खोजें"
 
@@ -391,11 +391,11 @@ msgstr "खोजें"
 msgid "Filter"
 msgstr "फ़िल्टर"
 
-#: includes/admin/bulk-translation-admin.php:207 includes/admin/ipa-keyboard-admin.php:577 includes/admin/lti-integration.php:177 includes/admin/split-word-admin.php:421 includes/admin/user-progress-report.php:982 includes/lms/assignments.php:2062 includes/pages/wordset-editor.php:4716 includes/pages/wordset-pages.php:28257 includes/pages/wordset-pages.php:28727 includes/pages/wordset-pages.php:28735 includes/privacy.php:1018 includes/privacy.php:929
+#: includes/admin/bulk-translation-admin.php:207 includes/admin/ipa-keyboard-admin.php:577 includes/admin/lti-integration.php:177 includes/admin/split-word-admin.php:421 includes/admin/user-progress-report.php:982 includes/lms/assignments.php:2062 includes/pages/wordset-editor.php:4716 includes/pages/wordset-pages.php:28274 includes/pages/wordset-pages.php:28744 includes/pages/wordset-pages.php:28752 includes/privacy.php:1018 includes/privacy.php:929
 msgid "Status"
 msgstr "स्थिति"
 
-#: includes/admin/bulk-translation-admin.php:242 includes/admin/ipa-keyboard-admin.php:396 includes/admin/ipa-keyboard-admin.php:544 includes/admin/word-option-rules-admin.php:1946 includes/pages/wordset-pages.php:17962 includes/pages/wordset-pages.php:28196 includes/post-types/prompt-card-post-type.php:1171 includes/shortcodes/image-copyright-grid-shortcode.php:239 templates/vocab-lesson-template.php:737
+#: includes/admin/bulk-translation-admin.php:242 includes/admin/ipa-keyboard-admin.php:396 includes/admin/ipa-keyboard-admin.php:544 includes/admin/word-option-rules-admin.php:1946 includes/pages/wordset-pages.php:17979 includes/pages/wordset-pages.php:28213 includes/post-types/prompt-card-post-type.php:1175 includes/shortcodes/image-copyright-grid-shortcode.php:239 templates/vocab-lesson-template.php:737
 msgid "Clear"
 msgstr "स्पष्ट"
 
@@ -403,7 +403,7 @@ msgstr "स्पष्ट"
 msgid "You do not have permission."
 msgstr "आपके पास अनुमति नहीं है।"
 
-#: includes/admin/category-video-export.php:101 includes/admin/export-import.php:4360 includes/admin/export-import.php:4456 includes/admin/ipa-keyboard-admin.php:611 includes/admin/teacher-classes-page.php:743 includes/admin/word-option-rules-admin.php:1876 includes/pages/voice-review.php:19 includes/pages/wordset-pages.php:13215 includes/post-types/content-lesson-post-type.php:1990 includes/privacy.php:1014 includes/privacy.php:1096 includes/privacy.php:471 includes/privacy.php:925 includes/shortcodes/audio-recording-shortcode.php:1782 includes/shortcodes/image-copyright-grid-shortcode.php:207 includes/shortcodes/site-tools-shortcode.php:1013 templates/content-lesson-template.php:138 templates/content-lesson-template.php:144 templates/vocab-lesson-template.php:175
+#: includes/admin/category-video-export.php:101 includes/admin/export-import.php:4360 includes/admin/export-import.php:4456 includes/admin/ipa-keyboard-admin.php:611 includes/admin/teacher-classes-page.php:743 includes/admin/word-option-rules-admin.php:1876 includes/pages/voice-review.php:19 includes/pages/wordset-pages.php:13232 includes/post-types/content-lesson-post-type.php:1990 includes/privacy.php:1014 includes/privacy.php:1096 includes/privacy.php:471 includes/privacy.php:925 includes/shortcodes/audio-recording-shortcode.php:1782 includes/shortcodes/image-copyright-grid-shortcode.php:207 includes/shortcodes/site-tools-shortcode.php:1013 templates/content-lesson-template.php:138 templates/content-lesson-template.php:144 templates/vocab-lesson-template.php:175
 msgid "Word set"
 msgstr "शब्द समूह"
 
@@ -411,11 +411,11 @@ msgstr "शब्द समूह"
 msgid "Speaker"
 msgstr "वक्ता"
 
-#: includes/admin/category-video-export.php:111 includes/admin/ipa-keyboard-admin.php:573 includes/pages/wordset-pages.php:28905 includes/pages/wordset-pages.php:29593 includes/shortcodes/flashcard-widget.php:861 templates/offline-app-shell-template.php:833
+#: includes/admin/category-video-export.php:111 includes/admin/ipa-keyboard-admin.php:573 includes/pages/wordset-pages.php:28922 includes/pages/wordset-pages.php:29610 includes/shortcodes/flashcard-widget.php:861 templates/offline-app-shell-template.php:833
 msgid "Clear selection"
 msgstr "स्पष्ट चयन"
 
-#: includes/admin/category-video-export.php:114 includes/pages/wordset-pages.php:28282 includes/pages/wordset-pages.php:28882
+#: includes/admin/category-video-export.php:114 includes/pages/wordset-pages.php:28299 includes/pages/wordset-pages.php:28899
 msgid "Load more words"
 msgstr "और शब्द लोड करें"
 
@@ -471,11 +471,11 @@ msgstr "स्रोत"
 msgid "Completed"
 msgstr "पूर्ण"
 
-#: includes/admin/dictionary-import-admin.php:3122 includes/admin/duplicate-category-words-admin.php:850 includes/admin/offline-app-export.php:766 includes/admin/teacher-classes-page.php:837 includes/admin/teacher-classes-page.php:908 includes/admin/uploads/upload-scope.php:71 includes/pages/wordset-pages.php:14707 includes/pages/wordset-pages.php:15251 includes/pages/wordset-pages.php:26504 includes/post-types/dictionary-entry-post-type.php:1961 includes/post-types/words-post-type.php:2028 includes/taxonomies/wordset-taxonomy.php:1487 includes/user-roles/audio-recorder-role.php:134 includes/user-roles/audio-recorder-role.php:280
+#: includes/admin/dictionary-import-admin.php:3122 includes/admin/duplicate-category-words-admin.php:850 includes/admin/offline-app-export.php:766 includes/admin/teacher-classes-page.php:837 includes/admin/teacher-classes-page.php:908 includes/admin/uploads/upload-scope.php:71 includes/pages/wordset-pages.php:14724 includes/pages/wordset-pages.php:15268 includes/pages/wordset-pages.php:26521 includes/post-types/dictionary-entry-post-type.php:1961 includes/post-types/words-post-type.php:2028 includes/taxonomies/wordset-taxonomy.php:1487 includes/user-roles/audio-recorder-role.php:134 includes/user-roles/audio-recorder-role.php:280
 msgid "Word Set"
 msgstr "शब्द सेट"
 
-#: includes/admin/export-import.php:182 includes/pages/wordset-pages.php:13446 templates/vocab-lesson-template.php:489
+#: includes/admin/export-import.php:182 includes/pages/wordset-pages.php:13463 templates/vocab-lesson-template.php:489
 msgid "Copied"
 msgstr "कॉपी हो गया"
 
@@ -495,15 +495,15 @@ msgstr "परिचय"
 msgid "Sentence"
 msgstr "वाक्य"
 
-#: includes/admin/export-import.php:4692 includes/admin/export-import.php:596 includes/admin/orphan-media-admin.php:1981 includes/admin/orphan-media-admin.php:2055 includes/admin/site-sync-admin.php:1159 includes/admin/uploads/audio-upload-form.php:570 includes/admin/uploads/image-upload-form.php:639 includes/admin/word-option-rules-admin.php:2274 includes/admin/word-option-rules-admin.php:2317 includes/pages/wordset-pages.php:14746 includes/post-types/content-lesson-post-type.php:2032 includes/shortcodes/editor-hub-shortcode.php:1082 includes/shortcodes/ranked-word-list-shortcode.php:638 includes/shortcodes/ranked-word-list-shortcode.php:667 includes/taxonomies/word-category-taxonomy.php:2925 includes/taxonomies/word-category-taxonomy.php:4514 includes/taxonomies/word-category-taxonomy.php:4629
+#: includes/admin/export-import.php:4692 includes/admin/export-import.php:596 includes/admin/orphan-media-admin.php:1981 includes/admin/orphan-media-admin.php:2055 includes/admin/site-sync-admin.php:1159 includes/admin/uploads/audio-upload-form.php:570 includes/admin/uploads/image-upload-form.php:639 includes/admin/word-option-rules-admin.php:2274 includes/admin/word-option-rules-admin.php:2317 includes/pages/wordset-pages.php:14763 includes/post-types/content-lesson-post-type.php:2032 includes/shortcodes/editor-hub-shortcode.php:1082 includes/shortcodes/ranked-word-list-shortcode.php:638 includes/shortcodes/ranked-word-list-shortcode.php:667 includes/taxonomies/word-category-taxonomy.php:2925 includes/taxonomies/word-category-taxonomy.php:4514 includes/taxonomies/word-category-taxonomy.php:4629
 msgid "Audio"
 msgstr "ऑडियो"
 
-#: includes/admin/export-import.php:1648 includes/pages/wordset-pages.php:13770
+#: includes/admin/export-import.php:1648 includes/pages/wordset-pages.php:13787
 msgid "Paused"
 msgstr "ठहरा हुआ"
 
-#: includes/admin/export-import.php:14365 includes/admin/export-import.php:14397 includes/admin/export-import.php:3405 includes/lib/wordset-language-settings.php:1261 includes/pages/voice-review.php:32 includes/pages/wordset-pages.php:18259 includes/pages/wordset-pages.php:27357 includes/pages/wordset-transcription-review.php:289 includes/shortcodes/word-grid-shortcode.php:3921
+#: includes/admin/export-import.php:14365 includes/admin/export-import.php:14397 includes/admin/export-import.php:3405 includes/lib/wordset-language-settings.php:1261 includes/pages/voice-review.php:32 includes/pages/wordset-pages.php:18276 includes/pages/wordset-pages.php:27374 includes/pages/wordset-transcription-review.php:289 includes/shortcodes/word-grid-shortcode.php:3921
 msgid "Recording text"
 msgstr "रिकॉर्डिंग पाठ"
 
@@ -518,7 +518,7 @@ msgstr "सभी श्रेणियाँ"
 msgid "Play %s recording"
 msgstr "%s रिकॉर्डिंग चलाएँ"
 
-#: includes/admin/export-import.php:4937 includes/admin/user-progress-report.php:915 includes/lib/wordset-level-labels.php:35 includes/pages/wordset-pages.php:13923 includes/pages/wordset-pages.php:26930 includes/pages/wordset-pages.php:28232 includes/pages/wordset-pages.php:28246 includes/pages/wordset-pages.php:28247 includes/pages/wordset-pages.php:28250 includes/pages/wordset-pages.php:7482
+#: includes/admin/export-import.php:4937 includes/admin/user-progress-report.php:915 includes/lib/wordset-level-labels.php:35 includes/pages/wordset-pages.php:13940 includes/pages/wordset-pages.php:26947 includes/pages/wordset-pages.php:28249 includes/pages/wordset-pages.php:28263 includes/pages/wordset-pages.php:28264 includes/pages/wordset-pages.php:28267 includes/pages/wordset-pages.php:7499
 msgid "New"
 msgstr "नया"
 
@@ -530,11 +530,11 @@ msgstr "पाठ"
 msgid "Invalid category."
 msgstr "अमान्य श्रेणी।"
 
-#: includes/admin/google-classroom-integration.php:267 includes/admin/teacher-classes-page.php:927 includes/pages/wordset-pages.php:27624 includes/pages/wordset-pages.php:27635 includes/shortcodes/content-lesson-index-shortcode.php:627
+#: includes/admin/google-classroom-integration.php:267 includes/admin/teacher-classes-page.php:927 includes/pages/wordset-pages.php:27641 includes/pages/wordset-pages.php:27652 includes/shortcodes/content-lesson-index-shortcode.php:627
 msgid "Ready"
 msgstr "तैयार"
 
-#: includes/admin/google-classroom-integration.php:267 includes/pages/wordset-pages.php:27578 includes/pages/wordset-pages.php:27579
+#: includes/admin/google-classroom-integration.php:267 includes/pages/wordset-pages.php:27595 includes/pages/wordset-pages.php:27596
 msgid "Not ready"
 msgstr "तैयार नहीं"
 
@@ -547,7 +547,7 @@ msgid "Loading categories..."
 msgstr "श्रेणियाँ लोड हो रही हैं..."
 
 #. translators: 1: current page, 2: total pages
-#: includes/admin/image-webp-optimizer-admin.php:1459 includes/pages/content-lesson-pages.php:1117 includes/pages/wordset-pages.php:18160 includes/pages/wordset-pages.php:24973
+#: includes/admin/image-webp-optimizer-admin.php:1459 includes/pages/content-lesson-pages.php:1117 includes/pages/wordset-pages.php:18177 includes/pages/wordset-pages.php:24990
 msgid "Page %1$d of %2$d"
 msgstr "पृष्ठ %1$d, %2$d का"
 
@@ -559,7 +559,7 @@ msgstr "समीक्षा नोट सहेजा जा रहा है.
 msgid "Saved."
 msgstr "सहेज लिया गया।"
 
-#: includes/admin/ipa-keyboard-admin.php:383 includes/api/word-metadata-plan-rest.php:877 includes/lib/user-study-stars.php:38 includes/lib/user-study-stars.php:50 includes/offline-app-sync.php:1421 includes/pages/wordset-busy-pictures.php:685 includes/pages/wordset-pages.php:28209 includes/shortcodes/flashcard-widget.php:848 includes/shortcodes/quiz-pages-shortcodes.php:1882 includes/user-progress.php:10138 includes/user-progress.php:1289 includes/user-progress.php:7558 includes/user-progress.php:7620 includes/user-progress.php:7840 includes/user-progress.php:7890 includes/user-progress.php:8568 includes/user-progress.php:9454 includes/user-progress.php:9487 includes/user-progress.php:9513 includes/user-progress.php:9552 includes/user-progress.php:9608 includes/user-progress.php:9662 includes/user-progress.php:9704 includes/user-progress.php:9768 includes/user-progress.php:9793 includes/user-progress.php:9944 includes/user-study.php:1502 includes/user-study.php:1527
+#: includes/admin/ipa-keyboard-admin.php:383 includes/api/word-metadata-plan-rest.php:877 includes/lib/user-study-stars.php:38 includes/lib/user-study-stars.php:50 includes/offline-app-sync.php:1421 includes/pages/wordset-busy-pictures.php:685 includes/pages/wordset-pages.php:28226 includes/shortcodes/flashcard-widget.php:848 includes/shortcodes/quiz-pages-shortcodes.php:1882 includes/user-progress.php:10079 includes/user-progress.php:1262 includes/user-progress.php:7499 includes/user-progress.php:7561 includes/user-progress.php:7781 includes/user-progress.php:7831 includes/user-progress.php:8509 includes/user-progress.php:9395 includes/user-progress.php:9428 includes/user-progress.php:9454 includes/user-progress.php:9493 includes/user-progress.php:9549 includes/user-progress.php:9603 includes/user-progress.php:9645 includes/user-progress.php:9709 includes/user-progress.php:9734 includes/user-progress.php:9885 includes/user-study.php:1502 includes/user-study.php:1527
 msgid "Something went wrong. Please try again."
 msgstr "कुछ गलत हो गया। कृपया फिर से प्रयास करें।"
 
@@ -571,19 +571,19 @@ msgstr "उदाहरण"
 msgid "Recording"
 msgstr "रिकॉर्डिंग"
 
-#: includes/admin/ipa-keyboard-admin.php:457 includes/admin/offline-app-export.php:782 includes/admin/user-progress-report.php:934 includes/flashcard-shell.php:175 includes/flashcard-shell.php:70 includes/pages/wordset-editor.php:4888 includes/pages/wordset-editor.php:4949 includes/pages/wordset-pages.php:14710 includes/pages/wordset-pages.php:17869 includes/pages/wordset-pages.php:25765 includes/pages/wordset-pages.php:26052 includes/pages/wordset-pages.php:28149 includes/pages/wordset-pages.php:28165 includes/pages/wordset-pages.php:28241 includes/pages/wordset-pages.php:28525 includes/post-types/word-audio-post-type.php:115 includes/post-types/word-image-post-type.php:1220 includes/post-types/words-post-type.php:2026 includes/shortcodes/flashcard-widget.php:766 includes/shortcodes/word-grid-shortcode.php:5755
+#: includes/admin/ipa-keyboard-admin.php:457 includes/admin/offline-app-export.php:782 includes/admin/user-progress-report.php:934 includes/flashcard-shell.php:175 includes/flashcard-shell.php:70 includes/pages/wordset-editor.php:4888 includes/pages/wordset-editor.php:4949 includes/pages/wordset-pages.php:14727 includes/pages/wordset-pages.php:17886 includes/pages/wordset-pages.php:25782 includes/pages/wordset-pages.php:26069 includes/pages/wordset-pages.php:28166 includes/pages/wordset-pages.php:28182 includes/pages/wordset-pages.php:28258 includes/pages/wordset-pages.php:28542 includes/post-types/word-audio-post-type.php:115 includes/post-types/word-image-post-type.php:1220 includes/post-types/words-post-type.php:2026 includes/shortcodes/flashcard-widget.php:766 includes/shortcodes/word-grid-shortcode.php:5755
 msgid "Categories"
 msgstr "श्रेणियाँ"
 
-#: includes/admin/ipa-keyboard-admin.php:524 includes/pages/wordset-pages.php:28180 includes/pages/wordset-pages.php:7588 includes/pages/wordset-pages.php:7597
+#: includes/admin/ipa-keyboard-admin.php:524 includes/pages/wordset-pages.php:28197 includes/pages/wordset-pages.php:7605 includes/pages/wordset-pages.php:7614
 msgid "Hide %s"
 msgstr "%s छिपाएँ"
 
-#: includes/admin/ipa-keyboard-admin.php:572 includes/flashcard-shell.php:73 includes/pages/wordset-pages.php:28177 includes/pages/wordset-pages.php:28274 includes/pages/wordset-pages.php:29557 includes/shortcodes/flashcard-widget.php:862 templates/offline-app-shell-template.php:810
+#: includes/admin/ipa-keyboard-admin.php:572 includes/flashcard-shell.php:73 includes/pages/wordset-pages.php:28194 includes/pages/wordset-pages.php:28291 includes/pages/wordset-pages.php:29574 includes/shortcodes/flashcard-widget.php:862 templates/offline-app-shell-template.php:810
 msgid "Select all"
 msgstr "सभी चुनें"
 
-#: includes/admin/ipa-keyboard-admin.php:723 includes/admin/ipa-keyboard-admin.php:737 includes/admin/site-sync-admin.php:1155 includes/lib/wordset-language-settings.php:1316 includes/lib/wordset-language-settings.php:1317 includes/lib/wordset-language-settings.php:1331 includes/lib/wordset-language-settings.php:1336 includes/lib/wordset-language-settings.php:896 includes/lib/wordset-language-settings.php:932 includes/pages/wordset-editor.php:1262 includes/pages/wordset-games.php:5919 includes/pages/wordset-pages.php:27364 includes/pages/wordset-transcription-review.php:280 includes/shortcodes/editor-hub-shortcode.php:1039 includes/shortcodes/editor-hub-shortcode.php:1040 includes/shortcodes/editor-hub-shortcode.php:644 includes/shortcodes/editor-hub-shortcode.php:645 includes/shortcodes/interlinear-shortcode.php:304 includes/shortcodes/word-grid-shortcode.php:5726 includes/shortcodes/word-grid-shortcode.php:5740
+#: includes/admin/ipa-keyboard-admin.php:723 includes/admin/ipa-keyboard-admin.php:737 includes/admin/site-sync-admin.php:1155 includes/lib/wordset-language-settings.php:1316 includes/lib/wordset-language-settings.php:1317 includes/lib/wordset-language-settings.php:1331 includes/lib/wordset-language-settings.php:1336 includes/lib/wordset-language-settings.php:896 includes/lib/wordset-language-settings.php:932 includes/pages/wordset-editor.php:1262 includes/pages/wordset-games.php:5919 includes/pages/wordset-pages.php:27381 includes/pages/wordset-transcription-review.php:280 includes/shortcodes/editor-hub-shortcode.php:1039 includes/shortcodes/editor-hub-shortcode.php:1040 includes/shortcodes/editor-hub-shortcode.php:644 includes/shortcodes/editor-hub-shortcode.php:645 includes/shortcodes/interlinear-shortcode.php:304 includes/shortcodes/word-grid-shortcode.php:5726 includes/shortcodes/word-grid-shortcode.php:5740
 msgid "IPA"
 msgstr "आईपीए"
 
@@ -598,7 +598,7 @@ msgstr "आईपीए प्रतीक"
 msgid "%1$d of %2$d"
 msgstr "%1$d %2$d"
 
-#: includes/admin/lti-integration.php:178 includes/admin/lti-integration.php:281 includes/lib/wordset-language-settings.php:1238 includes/pages/wordset-pages.php:18244 includes/pages/wordset-pages.php:18362 includes/pages/wordset-pages.php:27354
+#: includes/admin/lti-integration.php:178 includes/admin/lti-integration.php:281 includes/lib/wordset-language-settings.php:1238 includes/pages/wordset-pages.php:18261 includes/pages/wordset-pages.php:18379 includes/pages/wordset-pages.php:27371
 msgid "Disabled"
 msgstr "अक्षम"
 
@@ -606,23 +606,23 @@ msgstr "अक्षम"
 msgid "Display name"
 msgstr "दिखने वाला नाम"
 
-#: includes/admin/lti-integration.php:240 includes/pages/wordset-pages.php:28225 includes/pages/wordset-pages.php:28582
+#: includes/admin/lti-integration.php:240 includes/pages/wordset-pages.php:28242 includes/pages/wordset-pages.php:28599
 msgid "Activity"
 msgstr "गतिविधि"
 
-#: includes/admin/lti-integration.php:257 includes/flashcard-shell.php:53 includes/lib/wordset-level-labels.php:20 includes/pages/family-tree.php:192 includes/pages/picture-parts.php:262 includes/pages/wordset-pages.php:26570 includes/pages/wordset-pages.php:28305 includes/pages/wordset-pages.php:6993 includes/shortcodes/flashcard-widget.php:796 includes/shortcodes/flashcard-widget.php:801 includes/shortcodes/flashcard-widget.php:865 includes/shortcodes/flashcard-widget.php:870 includes/shortcodes/flashcard-widget.php:899 templates/content-lesson-template.php:284 templates/offline-app-shell-template.php:821 templates/vocab-lesson-template.php:239
+#: includes/admin/lti-integration.php:257 includes/flashcard-shell.php:53 includes/lib/wordset-level-labels.php:20 includes/pages/family-tree.php:192 includes/pages/picture-parts.php:262 includes/pages/wordset-pages.php:26587 includes/pages/wordset-pages.php:28322 includes/pages/wordset-pages.php:7010 includes/shortcodes/flashcard-widget.php:796 includes/shortcodes/flashcard-widget.php:801 includes/shortcodes/flashcard-widget.php:865 includes/shortcodes/flashcard-widget.php:870 includes/shortcodes/flashcard-widget.php:899 templates/content-lesson-template.php:284 templates/offline-app-shell-template.php:821 templates/vocab-lesson-template.php:239
 msgid "Practice"
 msgstr "अभ्यास"
 
-#: includes/admin/missing-audio-admin-page.php:602 includes/admin/word-images-fixer.php:159 includes/admin/word-option-rules-admin.php:2628 includes/pages/wordset-pages.php:28163 includes/pages/wordset-pages.php:28408 includes/pages/wordset-pages.php:30498 includes/shortcodes/audio-recording-shortcode.php:1260 includes/shortcodes/editor-hub-shortcode.php:1007 includes/shortcodes/site-tools-shortcode.php:1180 templates/vocab-lesson-template.php:794
+#: includes/admin/missing-audio-admin-page.php:602 includes/admin/word-images-fixer.php:159 includes/admin/word-option-rules-admin.php:2628 includes/pages/wordset-pages.php:28180 includes/pages/wordset-pages.php:28425 includes/pages/wordset-pages.php:30515 includes/shortcodes/audio-recording-shortcode.php:1260 includes/shortcodes/editor-hub-shortcode.php:1007 includes/shortcodes/site-tools-shortcode.php:1180 templates/vocab-lesson-template.php:794
 msgid "Continue"
 msgstr "जारी रखें"
 
-#: includes/admin/offline-app-export.php:811 includes/pages/wordset-pages.php:25808
+#: includes/admin/offline-app-export.php:811 includes/pages/wordset-pages.php:25825
 msgid "Used in the offline app shell and Android build metadata."
 msgstr "ऑफ़लाइन ऐप शेल और Android बिल्ड मेटाडेटा में इस्तेमाल होता है."
 
-#: includes/admin/offline-app-export.php:1691 includes/api/automation-rest.php:8557 includes/lib/quiz-sampling.php:135 includes/lib/quiz-sampling.php:32 includes/lib/user-study-stars.php:32 includes/lib/wordset-level-daily-transcription-approval.php:84 includes/lib/wordset-level-daily-transcription.php:242 includes/lib/wordset-level-daily-transcription.php:255 includes/offline-app-sync.php:2136 includes/pages/vocab-lesson-pages.php:5491 includes/pages/vocab-lesson-pages.php:6235 includes/pages/vocab-lesson-pages.php:6250 includes/pages/vocab-lesson-pages.php:6266 includes/pages/vocab-lesson-pages.php:6281 includes/pages/vocab-lesson-pages.php:6296 includes/pages/vocab-lesson-pages.php:6311 includes/pages/vocab-lesson-pages.php:6344 includes/pages/vocab-lesson-pages.php:6396 includes/pages/vocab-lesson-pages.php:6511 includes/pages/vocab-lesson-pages.php:8744 includes/pages/vocab-lesson-pages.php:8749 includes/pages/vocab-lesson-pages.php:8755 includes/pages/vocab-lesson-pages.php:8872 includes/pages/vocab-lesson-pages.php:8941 includes/pages/wordset-pages.php:7810 includes/pages/wordset-pages.php:7817 includes/pages/wordset-transcription-review.php:106 includes/pages/wordset-transcription-review.php:167 includes/pages/wordset-transcription-review.php:237 includes/post-types/word-audio-post-type.php:491 includes/post-types/word-audio-post-type.php:507 includes/post-types/word-audio-post-type.php:517 includes/shortcodes/dictionary-shortcode.php:161 includes/shortcodes/dictionary-shortcode.php:170 includes/shortcodes/dictionary-shortcode.php:183 includes/shortcodes/dictionary-shortcode.php:193 includes/shortcodes/dictionary-shortcode.php:208 includes/shortcodes/dictionary-shortcode.php:217 includes/shortcodes/dictionary-shortcode.php:3852 includes/shortcodes/flashcard-widget.php:2882 includes/shortcodes/quiz-pages-shortcodes.php:1873 includes/shortcodes/quiz-pages-shortcodes.php:1901 includes/taxonomies/word-category-taxonomy.php:11843 includes/taxonomies/word-category-taxonomy.php:11859 includes/taxonomies/word-category-taxonomy.php:11869 includes/taxonomies/word-category-taxonomy.php:1729 includes/taxonomies/word-category-taxonomy.php:1745 includes/taxonomies/word-category-taxonomy.php:1749 includes/taxonomies/word-category-taxonomy.php:3849 includes/taxonomies/word-category-taxonomy.php:4117 includes/taxonomies/word-category-taxonomy.php:4131 includes/taxonomies/word-category-taxonomy.php:771 includes/user-progress.php:10003 includes/user-progress.php:10012 includes/user-progress.php:10015 includes/user-progress.php:1183 includes/user-progress.php:7615 includes/user-progress.php:7716 includes/user-progress.php:9420 includes/user-progress.php:9432 includes/user-progress.php:9971 includes/user-progress.php:9981
+#: includes/admin/offline-app-export.php:1691 includes/api/automation-rest.php:8557 includes/lib/quiz-sampling.php:135 includes/lib/quiz-sampling.php:32 includes/lib/user-study-stars.php:32 includes/lib/wordset-level-daily-transcription-approval.php:84 includes/lib/wordset-level-daily-transcription.php:242 includes/lib/wordset-level-daily-transcription.php:255 includes/offline-app-sync.php:2136 includes/pages/vocab-lesson-pages.php:5491 includes/pages/vocab-lesson-pages.php:6235 includes/pages/vocab-lesson-pages.php:6250 includes/pages/vocab-lesson-pages.php:6266 includes/pages/vocab-lesson-pages.php:6281 includes/pages/vocab-lesson-pages.php:6296 includes/pages/vocab-lesson-pages.php:6311 includes/pages/vocab-lesson-pages.php:6344 includes/pages/vocab-lesson-pages.php:6396 includes/pages/vocab-lesson-pages.php:6511 includes/pages/vocab-lesson-pages.php:8744 includes/pages/vocab-lesson-pages.php:8749 includes/pages/vocab-lesson-pages.php:8755 includes/pages/vocab-lesson-pages.php:8872 includes/pages/vocab-lesson-pages.php:8941 includes/pages/wordset-pages.php:7827 includes/pages/wordset-pages.php:7834 includes/pages/wordset-transcription-review.php:106 includes/pages/wordset-transcription-review.php:167 includes/pages/wordset-transcription-review.php:237 includes/post-types/word-audio-post-type.php:491 includes/post-types/word-audio-post-type.php:507 includes/post-types/word-audio-post-type.php:517 includes/shortcodes/dictionary-shortcode.php:161 includes/shortcodes/dictionary-shortcode.php:170 includes/shortcodes/dictionary-shortcode.php:183 includes/shortcodes/dictionary-shortcode.php:193 includes/shortcodes/dictionary-shortcode.php:208 includes/shortcodes/dictionary-shortcode.php:217 includes/shortcodes/dictionary-shortcode.php:3852 includes/shortcodes/flashcard-widget.php:2882 includes/shortcodes/quiz-pages-shortcodes.php:1873 includes/shortcodes/quiz-pages-shortcodes.php:1901 includes/taxonomies/word-category-taxonomy.php:11843 includes/taxonomies/word-category-taxonomy.php:11859 includes/taxonomies/word-category-taxonomy.php:11869 includes/taxonomies/word-category-taxonomy.php:1729 includes/taxonomies/word-category-taxonomy.php:1745 includes/taxonomies/word-category-taxonomy.php:1749 includes/taxonomies/word-category-taxonomy.php:3849 includes/taxonomies/word-category-taxonomy.php:4117 includes/taxonomies/word-category-taxonomy.php:4131 includes/taxonomies/word-category-taxonomy.php:771 includes/user-progress.php:1156 includes/user-progress.php:7556 includes/user-progress.php:7657 includes/user-progress.php:9361 includes/user-progress.php:9373 includes/user-progress.php:9912 includes/user-progress.php:9922 includes/user-progress.php:9944 includes/user-progress.php:9953 includes/user-progress.php:9956
 msgid "Invalid request."
 msgstr "अमान्य अनुरोध।"
 
@@ -672,7 +672,7 @@ msgstr "हाल की प्रगति इस डिवाइस पर स
 msgid "Connect to Sync"
 msgstr "सिंक से कनेक्ट करें"
 
-#: includes/admin/offline-app-export.php:2836 includes/login-window.php:2831 includes/pages/wordset-pages.php:15343 includes/pages/wordset-pages.php:25594 templates/offline-app-shell-template.php:673
+#: includes/admin/offline-app-export.php:2836 includes/login-window.php:2831 includes/pages/wordset-pages.php:15360 includes/pages/wordset-pages.php:25611 templates/offline-app-shell-template.php:673
 msgid "Username or email"
 msgstr "उपयोगकर्ता नाम या ईमेल"
 
@@ -680,7 +680,7 @@ msgstr "उपयोगकर्ता नाम या ईमेल"
 msgid "Password"
 msgstr "पासवर्ड"
 
-#: includes/admin/offline-app-export.php:2838 includes/login-window.php:2607 includes/login-window.php:2609 includes/login-window.php:2874 includes/login-window.php:3018 includes/login-window.php:448 includes/pages/wordset-pages.php:30464 templates/offline-app-shell-template.php:693
+#: includes/admin/offline-app-export.php:2838 includes/login-window.php:2607 includes/login-window.php:2609 includes/login-window.php:2874 includes/login-window.php:3018 includes/login-window.php:448 includes/pages/wordset-pages.php:30481 templates/offline-app-shell-template.php:693
 msgid "Sign in"
 msgstr "साइन इन"
 
@@ -714,35 +714,35 @@ msgstr "पासवर्ड छिपाएँ"
 msgid "Showing %1$d-%2$d of %3$d"
 msgstr "%1$d - %2$d दिखा रहा है, %3$d में से"
 
-#: includes/admin/teacher-classes-page.php:775 includes/admin/teacher-classes-page.php:839 includes/admin/teacher-classes-page.php:906 includes/pages/wordset-pages.php:13226 includes/privacy.php:472 includes/user-roles/teacher-role.php:36
+#: includes/admin/teacher-classes-page.php:775 includes/admin/teacher-classes-page.php:839 includes/admin/teacher-classes-page.php:906 includes/pages/wordset-pages.php:13243 includes/privacy.php:472 includes/user-roles/teacher-role.php:36
 msgid "Teacher"
 msgstr "शिक्षक"
 
-#: includes/admin/teacher-classes-page.php:795 includes/pages/wordset-pages.php:13238
+#: includes/admin/teacher-classes-page.php:795 includes/pages/wordset-pages.php:13255
 msgid "Create class"
 msgstr "कक्षा बनाएँ"
 
-#: includes/admin/teacher-classes-page.php:924 includes/lib/wordset-level-labels.php:79 includes/lib/wordset-level-progress.php:348 includes/pages/wordset-pages.php:25973 includes/pages/wordset-pages.php:26152 includes/pages/wordset-pages.php:28195 includes/pages/wordset-pages.php:28265
+#: includes/admin/teacher-classes-page.php:924 includes/lib/wordset-level-labels.php:79 includes/lib/wordset-level-progress.php:358 includes/pages/wordset-pages.php:25990 includes/pages/wordset-pages.php:26169 includes/pages/wordset-pages.php:28212 includes/pages/wordset-pages.php:28282
 msgid "Hard words"
 msgstr "कठिन शब्द"
 
-#: includes/admin/teacher-classes-page.php:1030 includes/admin/user-progress-report.php:732 includes/login-window.php:2899 includes/pages/wordset-pages.php:13476
+#: includes/admin/teacher-classes-page.php:1030 includes/admin/user-progress-report.php:732 includes/login-window.php:2899 includes/pages/wordset-pages.php:13493
 msgid "Email"
 msgstr "ईमेल"
 
-#: includes/admin/teacher-classes-page.php:1035 includes/admin/user-progress-report.php:741 includes/admin/user-progress-report.php:911 includes/admin/user-progress-report.php:944 includes/pages/wordset-pages.php:13360 includes/pages/wordset-pages.php:13495 includes/shortcodes/site-tools-shortcode.php:989
+#: includes/admin/teacher-classes-page.php:1035 includes/admin/user-progress-report.php:741 includes/admin/user-progress-report.php:911 includes/admin/user-progress-report.php:944 includes/pages/wordset-pages.php:13377 includes/pages/wordset-pages.php:13512 includes/shortcodes/site-tools-shortcode.php:989
 msgid "Mastered"
 msgstr "सीखे हुए"
 
-#: includes/admin/teacher-classes-page.php:1036 includes/admin/user-progress-report.php:742 includes/admin/user-progress-report.php:917 includes/lib/wordset-level-labels.php:36 includes/pages/wordset-pages.php:13364 includes/pages/wordset-pages.php:13501 includes/pages/wordset-pages.php:13928 includes/pages/wordset-pages.php:26942 includes/pages/wordset-pages.php:28234 includes/shortcodes/site-tools-shortcode.php:990
+#: includes/admin/teacher-classes-page.php:1036 includes/admin/user-progress-report.php:742 includes/admin/user-progress-report.php:917 includes/lib/wordset-level-labels.php:36 includes/pages/wordset-pages.php:13381 includes/pages/wordset-pages.php:13518 includes/pages/wordset-pages.php:13945 includes/pages/wordset-pages.php:26959 includes/pages/wordset-pages.php:28251 includes/shortcodes/site-tools-shortcode.php:990
 msgid "Hard"
 msgstr "कठिन"
 
-#: includes/admin/teacher-classes-page.php:1092 includes/pages/wordset-pages.php:13530
+#: includes/admin/teacher-classes-page.php:1092 includes/pages/wordset-pages.php:13547
 msgid "Remove %s from this class?"
 msgstr "%s को इस कक्षा से हटाएं?"
 
-#: includes/admin/uploads/audio-upload-form.php:571 includes/admin/uploads/image-upload-form.php:640 includes/pages/wordset-pages.php:26214 includes/taxonomies/word-category-taxonomy.php:2927 includes/taxonomies/word-category-taxonomy.php:4515 includes/taxonomies/word-category-taxonomy.php:4630
+#: includes/admin/uploads/audio-upload-form.php:571 includes/admin/uploads/image-upload-form.php:640 includes/pages/wordset-pages.php:26231 includes/taxonomies/word-category-taxonomy.php:2927 includes/taxonomies/word-category-taxonomy.php:4515 includes/taxonomies/word-category-taxonomy.php:4630
 msgid "Text + audio pairs"
 msgstr "टेक्स्ट + ऑडियो जोड़े"
 
@@ -762,19 +762,19 @@ msgstr "दोहराएँ"
 msgid "All word sets"
 msgstr "सभी शब्द समूह"
 
-#: includes/admin/user-progress-report.php:983 includes/pages/wordset-pages.php:28746 includes/pages/wordset-pages.php:28758
+#: includes/admin/user-progress-report.php:983 includes/pages/wordset-pages.php:28763 includes/pages/wordset-pages.php:28775
 msgid "Difficulty"
 msgstr "कठिनाई"
 
-#: includes/admin/word-option-rules-admin.php:1941 includes/admin/word-option-rules-admin.php:2381 includes/admin/word-option-rules-admin.php:2397 includes/pages/wordset-pages.php:28637 includes/shortcodes/word-grid-shortcode.php:5798 includes/taxonomies/word-category-taxonomy.php:3661
+#: includes/admin/word-option-rules-admin.php:1941 includes/admin/word-option-rules-admin.php:2381 includes/admin/word-option-rules-admin.php:2397 includes/pages/wordset-pages.php:28654 includes/shortcodes/word-grid-shortcode.php:5798 includes/taxonomies/word-category-taxonomy.php:3661
 msgid "Search words"
 msgstr "खोज शब्द"
 
-#: includes/admin/word-option-rules-admin.php:2501 includes/pages/wordset-pages.php:13761
+#: includes/admin/word-option-rules-admin.php:2501 includes/pages/wordset-pages.php:13778
 msgid "Locked"
 msgstr "ताला लगा"
 
-#: includes/admin/word-option-rules-admin.php:2537 includes/lib/family-registration-ui.php:80 includes/pages/wordset-pages.php:30365
+#: includes/admin/word-option-rules-admin.php:2537 includes/lib/family-registration-ui.php:80 includes/pages/wordset-pages.php:30382
 msgid "Automatic"
 msgstr "अपने आप"
 
@@ -1056,7 +1056,7 @@ msgstr "शब्द रख दिया गया है।"
 msgid "Word returned to the bank."
 msgstr "शब्द सूची में वापस रख दिया गया है।"
 
-#: includes/content-lesson-cloze.php:97 includes/pages/wordset-pages.php:13799 includes/pages/wordset-pages.php:30592
+#: includes/content-lesson-cloze.php:97 includes/pages/wordset-pages.php:13816 includes/pages/wordset-pages.php:30609
 msgid "Check"
 msgstr "जाँचें"
 
@@ -1096,11 +1096,11 @@ msgstr "उत्तरों की जाँच नहीं हो सकी�
 msgid "This lesson changed. Reload the page to try the latest version."
 msgstr "इस पाठ में बदलाव हुआ है। नवीनतम संस्करण के लिए पेज फिर से लोड करें।"
 
-#: includes/content-lesson-cloze.php:107 includes/flashcard-shell.php:128 includes/pages/vocab-lesson-pages.php:2001 includes/pages/vocab-lesson-pages.php:2074 includes/pages/wordset-gender-game.php:249 includes/pages/wordset-pages.php:13825
+#: includes/content-lesson-cloze.php:107 includes/flashcard-shell.php:128 includes/pages/vocab-lesson-pages.php:2001 includes/pages/vocab-lesson-pages.php:2074 includes/pages/wordset-gender-game.php:249 includes/pages/wordset-pages.php:13842
 msgid "Correct"
 msgstr "सही"
 
-#: includes/content-lesson-cloze.php:108 includes/family-points-ui.php:85 includes/family-profiles-ui.php:189 includes/family-profiles-ui.php:193 includes/pages/family-tree.php:201 includes/pages/family-tree.php:203 includes/pages/wordset-busy-pictures.php:677 includes/pages/wordset-game-demos.php:353 includes/pages/wordset-pages.php:13751 includes/pages/wordset-pages.php:13827 includes/pages/wordset-pages.php:28003 includes/pages/wordset-pages.php:30715 includes/pages/wordset-zipa-games.php:108 includes/shortcodes/wordset-buttons-shortcode.php:2680 includes/shortcodes/wordset-buttons-shortcode.php:2717 includes/shortcodes/wordset-buttons-shortcode.php:2731
+#: includes/content-lesson-cloze.php:108 includes/family-points-ui.php:85 includes/family-profiles-ui.php:189 includes/family-profiles-ui.php:193 includes/pages/family-tree.php:201 includes/pages/family-tree.php:203 includes/pages/wordset-busy-pictures.php:677 includes/pages/wordset-game-demos.php:353 includes/pages/wordset-pages.php:13768 includes/pages/wordset-pages.php:13844 includes/pages/wordset-pages.php:28020 includes/pages/wordset-pages.php:30732 includes/pages/wordset-zipa-games.php:108 includes/shortcodes/wordset-buttons-shortcode.php:2680 includes/shortcodes/wordset-buttons-shortcode.php:2717 includes/shortcodes/wordset-buttons-shortcode.php:2731
 msgid "Try again"
 msgstr "फिर से कोशिश करें"
 
@@ -1164,7 +1164,7 @@ msgstr "आप इस पाठ की प्रगति अपडेट नह
 msgid "Complete the fill-in-the-blank activity to save progress."
 msgstr "प्रगति सहेजने के लिए खाली स्थान भरने की गतिविधि पूरी करें।"
 
-#: includes/content-lesson-progress.php:546 includes/content-lesson-progress.php:557 includes/pages/content-lesson-pages.php:1319 includes/shortcodes/content-lesson-index-shortcode.php:390 includes/user-progress.php:3195 includes/user-progress.php:3223 includes/user-progress.php:3470
+#: includes/content-lesson-progress.php:546 includes/content-lesson-progress.php:557 includes/pages/content-lesson-pages.php:1319 includes/shortcodes/content-lesson-index-shortcode.php:390 includes/user-progress.php:3168 includes/user-progress.php:3196 includes/user-progress.php:3443
 msgid "Lesson progress could not be saved."
 msgstr "पाठ की प्रगति सहेजी नहीं जा सकी।"
 
@@ -1244,7 +1244,7 @@ msgstr "तस्वीर सहेज ली गई।"
 msgid "Saving…"
 msgstr "सहेजा जा रहा है…"
 
-#: includes/family-profiles-ui.php:211 includes/pages/wordset-pages.php:24754 includes/post-types/content-lesson-post-type.php:1876
+#: includes/family-profiles-ui.php:211 includes/pages/wordset-pages.php:24771 includes/post-types/content-lesson-post-type.php:1876
 msgid "Loading..."
 msgstr "लोड हो रहा है..."
 
@@ -1360,31 +1360,31 @@ msgstr "बच्चे की प्रोफ़ाइल नहीं बन �
 msgid "This page has expired. Refresh it and try again."
 msgstr "इस पेज की समय सीमा समाप्त हो गई है। पेज रीफ़्रेश करके फिर कोशिश करें।"
 
-#: includes/flashcard-shell.php:49 includes/pages/picture-parts.php:218 includes/pages/wordset-gender-game.php:235 includes/pages/wordset-pages.php:26572 includes/pages/wordset-pages.php:28307 includes/pages/wordset-pages.php:6995 includes/shortcodes/flashcard-widget.php:799 includes/shortcodes/flashcard-widget.php:867 includes/shortcodes/flashcard-widget.php:914 includes/shortcodes/quiz-pages-shortcodes.php:2921 templates/offline-app-shell-template.php:824 templates/offline-app-shell-template.php:855 templates/vocab-lesson-template.php:243
+#: includes/flashcard-shell.php:49 includes/pages/picture-parts.php:218 includes/pages/wordset-gender-game.php:235 includes/pages/wordset-pages.php:26589 includes/pages/wordset-pages.php:28324 includes/pages/wordset-pages.php:7012 includes/shortcodes/flashcard-widget.php:799 includes/shortcodes/flashcard-widget.php:867 includes/shortcodes/flashcard-widget.php:914 includes/shortcodes/quiz-pages-shortcodes.php:2921 templates/offline-app-shell-template.php:824 templates/offline-app-shell-template.php:855 templates/vocab-lesson-template.php:243
 msgid "Listen"
 msgstr "सुनो"
 
-#: includes/flashcard-shell.php:54 includes/lib/wordset-level-labels.php:19 includes/pages/picture-parts.php:258 includes/pages/wordset-pages.php:26571 includes/pages/wordset-pages.php:28306 includes/pages/wordset-pages.php:6994 includes/shortcodes/flashcard-widget.php:797 includes/shortcodes/flashcard-widget.php:866 includes/shortcodes/flashcard-widget.php:871 includes/shortcodes/flashcard-widget.php:904 templates/offline-app-shell-template.php:818 templates/vocab-lesson-template.php:240
+#: includes/flashcard-shell.php:54 includes/lib/wordset-level-labels.php:19 includes/pages/picture-parts.php:258 includes/pages/wordset-pages.php:26588 includes/pages/wordset-pages.php:28323 includes/pages/wordset-pages.php:7011 includes/shortcodes/flashcard-widget.php:797 includes/shortcodes/flashcard-widget.php:866 includes/shortcodes/flashcard-widget.php:871 includes/shortcodes/flashcard-widget.php:904 templates/offline-app-shell-template.php:818 templates/vocab-lesson-template.php:240
 msgid "Learn"
 msgstr "सीखें"
 
-#: includes/flashcard-shell.php:55 includes/lib/wordset-level-daily-layout.php:50 includes/pages/wordset-pages.php:26573 includes/pages/wordset-pages.php:28309 includes/pages/wordset-pages.php:6996 includes/shortcodes/flashcard-widget.php:767 includes/shortcodes/flashcard-widget.php:798 includes/shortcodes/flashcard-widget.php:803 includes/shortcodes/flashcard-widget.php:869 includes/shortcodes/flashcard-widget.php:909 templates/offline-app-shell-template.php:830 templates/vocab-lesson-template.php:241
+#: includes/flashcard-shell.php:55 includes/lib/wordset-level-daily-layout.php:50 includes/pages/wordset-pages.php:26590 includes/pages/wordset-pages.php:28326 includes/pages/wordset-pages.php:7013 includes/shortcodes/flashcard-widget.php:767 includes/shortcodes/flashcard-widget.php:798 includes/shortcodes/flashcard-widget.php:803 includes/shortcodes/flashcard-widget.php:869 includes/shortcodes/flashcard-widget.php:909 templates/offline-app-shell-template.php:830 templates/vocab-lesson-template.php:241
 msgid "Self check"
 msgstr "स्व-जाँच"
 
-#: includes/flashcard-shell.php:57 includes/lib/wordset-level-daily-layout.php:49 includes/pages/wordset-editor.php:1025 includes/pages/wordset-pages.php:26574 includes/pages/wordset-pages.php:28289 includes/pages/wordset-pages.php:28299 includes/pages/wordset-pages.php:28308 includes/pages/wordset-pages.php:28515 includes/pages/wordset-pages.php:6997 includes/shortcodes/editor-hub-shortcode.php:1059 includes/shortcodes/editor-hub-shortcode.php:515 includes/shortcodes/flashcard-widget.php:800 includes/shortcodes/flashcard-widget.php:805 includes/shortcodes/flashcard-widget.php:868 includes/shortcodes/flashcard-widget.php:919 includes/shortcodes/word-grid-shortcode.php:6521 templates/offline-app-shell-template.php:827 templates/vocab-lesson-template.php:242 templates/vocab-lesson-template.php:862 templates/vocab-lesson-template.php:887
+#: includes/flashcard-shell.php:57 includes/lib/wordset-level-daily-layout.php:49 includes/pages/wordset-editor.php:1025 includes/pages/wordset-pages.php:26591 includes/pages/wordset-pages.php:28306 includes/pages/wordset-pages.php:28316 includes/pages/wordset-pages.php:28325 includes/pages/wordset-pages.php:28532 includes/pages/wordset-pages.php:7014 includes/shortcodes/editor-hub-shortcode.php:1059 includes/shortcodes/editor-hub-shortcode.php:515 includes/shortcodes/flashcard-widget.php:800 includes/shortcodes/flashcard-widget.php:805 includes/shortcodes/flashcard-widget.php:868 includes/shortcodes/flashcard-widget.php:919 includes/shortcodes/word-grid-shortcode.php:6521 templates/offline-app-shell-template.php:827 templates/vocab-lesson-template.php:242 templates/vocab-lesson-template.php:862 templates/vocab-lesson-template.php:887
 msgid "Gender"
 msgstr "लिंग"
 
-#: includes/flashcard-shell.php:72 includes/pages/wordset-pages.php:28178 includes/pages/wordset-pages.php:28275 includes/shortcodes/flashcard-widget.php:863
+#: includes/flashcard-shell.php:72 includes/pages/wordset-pages.php:28195 includes/pages/wordset-pages.php:28292 includes/shortcodes/flashcard-widget.php:863
 msgid "Deselect all"
 msgstr "सभी को अनचुनें"
 
-#: includes/flashcard-shell.php:82 includes/pages/wordset-pages.php:13824 templates/flashcard-widget-template.php:30 templates/flashcard-widget-template.php:31
+#: includes/flashcard-shell.php:82 includes/pages/wordset-pages.php:13841 templates/flashcard-widget-template.php:30 templates/flashcard-widget-template.php:31
 msgid "Start"
 msgstr "शुरू करें"
 
-#: includes/flashcard-shell.php:83 includes/flashcard-shell.php:97 includes/lib/word-copy.php:463 includes/lib/wordset-level-labels.php:75 includes/pages/picture-parts.php:217 includes/pages/quiz-pages.php:2160 includes/pages/vocab-lesson-pages.php:4821 includes/pages/voice-review.php:18 includes/pages/wordset-audio-processor.php:46 includes/pages/wordset-busy-pictures.php:669 includes/pages/wordset-game-demos.php:414 includes/pages/wordset-pages.php:13826 includes/pages/wordset-pages.php:27995 includes/pages/wordset-pages.php:30557 includes/pages/wordset-pages.php:30774 includes/pages/wordset-pages.php:30779 includes/shortcodes/audio-recording-shortcode.php:1949 includes/shortcodes/audio-recording-shortcode.php:1974
+#: includes/flashcard-shell.php:83 includes/flashcard-shell.php:97 includes/lib/word-copy.php:463 includes/lib/wordset-level-labels.php:75 includes/pages/picture-parts.php:217 includes/pages/quiz-pages.php:2160 includes/pages/vocab-lesson-pages.php:4821 includes/pages/voice-review.php:18 includes/pages/wordset-audio-processor.php:46 includes/pages/wordset-busy-pictures.php:669 includes/pages/wordset-game-demos.php:414 includes/pages/wordset-pages.php:13843 includes/pages/wordset-pages.php:28012 includes/pages/wordset-pages.php:30574 includes/pages/wordset-pages.php:30791 includes/pages/wordset-pages.php:30796 includes/shortcodes/audio-recording-shortcode.php:1949 includes/shortcodes/audio-recording-shortcode.php:1974
 msgid "Close"
 msgstr "बंद करें"
 
@@ -1396,7 +1396,7 @@ msgstr "क्विज़"
 msgid "Play"
 msgstr "बजाएँ"
 
-#: includes/flashcard-shell.php:114 includes/pages/quiz-pages.php:1131 includes/pages/quiz-pages.php:2163 includes/pages/wordset-pages.php:28338 includes/shortcodes/quiz-pages-shortcodes.php:2401 includes/shortcodes/quiz-pages-shortcodes.php:2405 templates/quiz-page-template.php:21 templates/vocab-lesson-template.php:1664
+#: includes/flashcard-shell.php:114 includes/pages/quiz-pages.php:1131 includes/pages/quiz-pages.php:2163 includes/pages/wordset-pages.php:28355 includes/shortcodes/quiz-pages-shortcodes.php:2401 includes/shortcodes/quiz-pages-shortcodes.php:2405 templates/quiz-page-template.php:21 templates/vocab-lesson-template.php:1664
 msgid "Loading quiz..."
 msgstr "क्विज़ लोड हो रहा है..."
 
@@ -1404,19 +1404,19 @@ msgstr "क्विज़ लोड हो रहा है..."
 msgid "Quiz Results"
 msgstr "क्विज़ परिणाम"
 
-#: includes/flashcard-shell.php:165 includes/pages/wordset-pages.php:28164 includes/shortcodes/flashcard-widget.php:814
+#: includes/flashcard-shell.php:165 includes/pages/wordset-pages.php:28181 includes/shortcodes/flashcard-widget.php:814
 msgid "Next Set"
 msgstr "अगला सेट"
 
-#: includes/flashcard-shell.php:172 includes/pages/wordset-pages.php:28162 includes/shortcodes/flashcard-widget.php:824
+#: includes/flashcard-shell.php:172 includes/pages/wordset-pages.php:28179 includes/shortcodes/flashcard-widget.php:824
 msgid "Repeat"
 msgstr "दोहराएँ"
 
-#: includes/flashcard-shell.php:178 includes/lib/wordset-language-settings.php:133 includes/pages/wordset-pages.php:28166 includes/pages/wordset-pages.php:29356 includes/shortcodes/flashcard-widget.php:873 templates/offline-app-shell-template.php:728
+#: includes/flashcard-shell.php:178 includes/lib/wordset-language-settings.php:133 includes/pages/wordset-pages.php:28183 includes/pages/wordset-pages.php:29373 includes/shortcodes/flashcard-widget.php:873 templates/offline-app-shell-template.php:728
 msgid "Recommended"
 msgstr "अनुशंसित"
 
-#: includes/flashcard-shell.php:181 includes/pages/wordset-gender-game.php:237 includes/pages/wordset-pages.php:13784 includes/pages/wordset-pages.php:30778
+#: includes/flashcard-shell.php:181 includes/pages/wordset-gender-game.php:237 includes/pages/wordset-pages.php:13801 includes/pages/wordset-pages.php:30795
 msgid "Replay"
 msgstr "दोबारा चलाएँ"
 
@@ -1990,7 +1990,7 @@ msgstr "स्रोत"
 msgid "Text view"
 msgstr "पाठ दृश्य"
 
-#: includes/lib/interlinear.php:1830 includes/pages/wordset-pages.php:15131 includes/pages/wordset-pages.php:4362 includes/taxonomies/wordset-taxonomy.php:3824
+#: includes/lib/interlinear.php:1830 includes/pages/wordset-pages.php:15148 includes/pages/wordset-pages.php:4362 includes/taxonomies/wordset-taxonomy.php:3824
 msgid "Translation language"
 msgstr "अनुवाद भाषा"
 
@@ -2142,11 +2142,11 @@ msgid_plural "Cleared LL Tools static caches. %d cache files were removed."
 msgstr[0] "एलएल टूल्स के स्टैटिक कैश साफ़ कर दिए गए। %d कैश फ़ाइल हटा दी गई।"
 msgstr[1] "एलएल टूल्स के स्टैटिक कैश साफ़ किए गए। %d कैश फ़ाइलें हटा दी गईं।"
 
-#: includes/lib/recording-history.php:163 includes/pages/wordset-editor.php:4137 includes/pages/wordset-editor.php:4722 includes/pages/wordset-pages.php:15265 includes/pages/wordset-pages.php:27418 includes/taxonomies/word-category-taxonomy.php:2568 includes/taxonomies/word-category-taxonomy.php:2609 includes/taxonomies/wordset-taxonomy.php:3908 templates/vocab-lesson-template.php:1201
+#: includes/lib/recording-history.php:163 includes/pages/wordset-editor.php:4137 includes/pages/wordset-editor.php:4722 includes/pages/wordset-pages.php:15282 includes/pages/wordset-pages.php:27435 includes/taxonomies/word-category-taxonomy.php:2568 includes/taxonomies/word-category-taxonomy.php:2609 includes/taxonomies/wordset-taxonomy.php:3908 templates/vocab-lesson-template.php:1201
 msgid "Private"
 msgstr "निजी"
 
-#: includes/lib/recording-history.php:291 includes/pages/wordset-pages.php:28270
+#: includes/lib/recording-history.php:291 includes/pages/wordset-pages.php:28287
 msgid "Older"
 msgstr "पुराना"
 
@@ -2158,7 +2158,7 @@ msgstr "ताज़ा करें"
 msgid "Cached reference STT"
 msgstr "कैश किया हुआ संदर्भ ट्रांसक्रिप्शन"
 
-#: includes/lib/wordset-language-settings.php:899 includes/lib/wordset-language-settings.php:929 includes/pages/wordset-games.php:3052 includes/pages/wordset-games.php:3055 includes/pages/wordset-games.php:4588 includes/pages/wordset-games.php:4593 includes/pages/wordset-games.php:5922 includes/pages/wordset-pages.php:18193
+#: includes/lib/wordset-language-settings.php:899 includes/lib/wordset-language-settings.php:929 includes/pages/wordset-games.php:3052 includes/pages/wordset-games.php:3055 includes/pages/wordset-games.php:4588 includes/pages/wordset-games.php:4593 includes/pages/wordset-games.php:5922 includes/pages/wordset-pages.php:18210
 msgid "Written text"
 msgstr "लिखा हुआ पाठ"
 
@@ -2170,7 +2170,7 @@ msgstr "IPA सुझाव"
 msgid "Transliteration"
 msgstr "प्रतिलिपिलिपि"
 
-#: includes/lib/wordset-language-settings.php:1368 includes/lib/wordset-language-settings.php:1369 includes/lib/wordset-language-settings.php:1381 includes/lib/wordset-language-settings.php:1386 includes/lib/wordset-level-labels.php:62 includes/pages/wordset-pages.php:14734 includes/pages/wordset-pages.php:18230
+#: includes/lib/wordset-language-settings.php:1368 includes/lib/wordset-language-settings.php:1369 includes/lib/wordset-language-settings.php:1381 includes/lib/wordset-language-settings.php:1386 includes/lib/wordset-level-labels.php:62 includes/pages/wordset-pages.php:14751 includes/pages/wordset-pages.php:18247
 msgid "Transcription"
 msgstr "प्रतिलिपि"
 
@@ -2260,7 +2260,7 @@ msgstr "स्तर का विवरण"
 msgid "%1$d / %2$d learned"
 msgstr "%2$d में से %1$d सीखे"
 
-#: includes/lib/wordset-level-labels.php:31 includes/pages/wordset-pages.php:26948 includes/pages/wordset-pages.php:28235
+#: includes/lib/wordset-level-labels.php:31 includes/pages/wordset-pages.php:26965 includes/pages/wordset-pages.php:28252
 msgid "Due for review"
 msgstr "दोहराने का समय"
 
@@ -2268,15 +2268,15 @@ msgstr "दोहराने का समय"
 msgid "These words are due because your review interval has passed."
 msgstr "इन शब्दों का पिछली बार अभ्यास करने के बाद से इन्हें दोहराने का तय अंतराल बीत चुका है।"
 
-#: includes/lib/wordset-level-labels.php:33 includes/pages/wordset-pages.php:13913 includes/pages/wordset-pages.php:26918 includes/pages/wordset-pages.php:28230 includes/pages/wordset-pages.php:28248 includes/pages/wordset-pages.php:7480
+#: includes/lib/wordset-level-labels.php:33 includes/pages/wordset-pages.php:13930 includes/pages/wordset-pages.php:26935 includes/pages/wordset-pages.php:28247 includes/pages/wordset-pages.php:28265 includes/pages/wordset-pages.php:7497
 msgid "Learned"
 msgstr "सीखे हुए"
 
-#: includes/lib/wordset-level-labels.php:34 includes/pages/wordset-pages.php:13918 includes/pages/wordset-pages.php:26924 includes/pages/wordset-pages.php:28231 includes/pages/wordset-pages.php:28249 includes/pages/wordset-pages.php:7481
+#: includes/lib/wordset-level-labels.php:34 includes/pages/wordset-pages.php:13935 includes/pages/wordset-pages.php:26941 includes/pages/wordset-pages.php:28248 includes/pages/wordset-pages.php:28266 includes/pages/wordset-pages.php:7498
 msgid "In progress"
 msgstr "प्रगति में"
 
-#: includes/lib/wordset-level-labels.php:37 includes/pages/wordset-pages.php:26936 includes/pages/wordset-pages.php:28233 includes/pages/wordset-pages.php:28256 includes/pages/wordset-pages.php:28673
+#: includes/lib/wordset-level-labels.php:37 includes/pages/wordset-pages.php:26953 includes/pages/wordset-pages.php:28250 includes/pages/wordset-pages.php:28273 includes/pages/wordset-pages.php:28690
 msgid "Starred"
 msgstr "पसंदीदा"
 
@@ -2312,7 +2312,7 @@ msgstr "दिन"
 msgid "The interval starts again each time you study a word."
 msgstr "हर बार जब आप किसी शब्द का अभ्यास करते हैं, उस शब्द के लिए अंतराल फिर से शुरू हो जाता है।"
 
-#: includes/lib/wordset-level-labels.php:48 includes/pages/voice-review.php:45 includes/pages/wordset-pages.php:28199 includes/pages/wordset-transcription-review.php:284 includes/shortcodes/audio-recording-shortcode.php:1676
+#: includes/lib/wordset-level-labels.php:48 includes/pages/voice-review.php:45 includes/pages/wordset-pages.php:28216 includes/pages/wordset-transcription-review.php:284 includes/shortcodes/audio-recording-shortcode.php:1676
 msgid "Saved"
 msgstr "सहेजा गया"
 
@@ -2397,11 +2397,11 @@ msgstr "सीखे हुए शब्द"
 msgid "Words in progress"
 msgstr "सीखे जा रहे शब्द"
 
-#: includes/lib/wordset-level-labels.php:78 includes/pages/wordset-pages.php:25969 includes/pages/wordset-pages.php:26134 includes/pages/wordset-pages.php:28191
+#: includes/lib/wordset-level-labels.php:78 includes/pages/wordset-pages.php:25986 includes/pages/wordset-pages.php:26151 includes/pages/wordset-pages.php:28208
 msgid "New words"
 msgstr "नए शब्द"
 
-#: includes/lib/wordset-level-labels.php:80 includes/pages/wordset-pages.php:25972 includes/pages/wordset-pages.php:26147 includes/pages/wordset-pages.php:28161 includes/pages/wordset-pages.php:28194
+#: includes/lib/wordset-level-labels.php:80 includes/pages/wordset-pages.php:25989 includes/pages/wordset-pages.php:26164 includes/pages/wordset-pages.php:28178 includes/pages/wordset-pages.php:28211
 msgid "Starred words"
 msgstr "पसंदीदा शब्द"
 
@@ -2410,7 +2410,7 @@ msgid "New and in progress"
 msgstr "नए शब्द और वे जिन्हें आप सीख रहे हैं"
 
 #. translators: %d: number of words in the activity.
-#: includes/lib/wordset-level-labels.php:83 includes/pages/wordset-pages.php:28171 includes/pages/wordset-pages.php:28215 includes/shortcodes/flashcard-widget.php:820 includes/shortcodes/flashcard-widget.php:864 includes/shortcodes/flashcard-widget.php:878
+#: includes/lib/wordset-level-labels.php:83 includes/pages/wordset-pages.php:28188 includes/pages/wordset-pages.php:28232 includes/shortcodes/flashcard-widget.php:820 includes/shortcodes/flashcard-widget.php:864 includes/shortcodes/flashcard-widget.php:878
 msgid "%d words"
 msgstr "%d शब्द"
 
@@ -2436,7 +2436,7 @@ msgstr[0] "%d सीखा हुआ शब्द"
 msgstr[1] "%d सीखे हुए शब्द"
 
 #. translators: %d: number of words in the activity.
-#: includes/lib/wordset-level-labels.php:116 includes/pages/wordset-pages.php:24309 includes/pages/wordset-pages.php:24737 includes/pages/wordset-pages.php:28170 includes/pages/wordset-pages.php:7755
+#: includes/lib/wordset-level-labels.php:116 includes/pages/wordset-pages.php:24326 includes/pages/wordset-pages.php:24754 includes/pages/wordset-pages.php:28187 includes/pages/wordset-pages.php:7772
 msgid "%d word"
 msgid_plural "%d words"
 msgstr[0] "%d शब्द"
@@ -2466,11 +2466,11 @@ msgstr "अपनी प्रगति देखने के लिए सा�
 msgid "Reload this page to update your levels."
 msgstr "अपने स्तरों को अपडेट करने के लिए यह पेज दोबारा लोड करें।"
 
-#: includes/lib/wordset-level-page.php:423 includes/lib/wordset-level-page.php:513 includes/pages/wordset-pages.php:28202 includes/user-progress.php:8542 includes/user-progress.php:9078 includes/user-progress.php:9471 includes/user-progress.php:9500 includes/user-progress.php:9529 includes/user-progress.php:9780 includes/user-progress.php:9881
+#: includes/lib/wordset-level-page.php:423 includes/lib/wordset-level-page.php:513 includes/pages/wordset-pages.php:28219 includes/user-progress.php:8483 includes/user-progress.php:9019 includes/user-progress.php:9412 includes/user-progress.php:9441 includes/user-progress.php:9470 includes/user-progress.php:9721 includes/user-progress.php:9822
 msgid "No quiz words are available for this selection."
 msgstr "इस चयन के लिए कोई प्रश्न शब्द उपलब्ध नहीं हैं।"
 
-#: includes/lib/wordset-level-page.php:491 includes/pages/wordset-busy-pictures.php:676 includes/pages/wordset-games.php:7158 includes/pages/wordset-games.php:7433 includes/pages/wordset-games.php:7444 includes/pages/wordset-games.php:7460 includes/pages/wordset-gender-game.php:265 includes/pages/wordset-pages.php:28004 includes/pages/wordset-pages.php:30367
+#: includes/lib/wordset-level-page.php:491 includes/pages/wordset-busy-pictures.php:676 includes/pages/wordset-games.php:7158 includes/pages/wordset-games.php:7433 includes/pages/wordset-games.php:7444 includes/pages/wordset-games.php:7460 includes/pages/wordset-gender-game.php:265 includes/pages/wordset-pages.php:28021 includes/pages/wordset-pages.php:30384
 msgid "Game is unavailable right now."
 msgstr "खेल अभी उपलब्ध नहीं है।"
 
@@ -2654,7 +2654,7 @@ msgstr "अपने अगले पाठों का रिकॉर्ड �
 msgid "Too many sign-up attempts from this connection. Please try again in a few minutes."
 msgstr "इस कनेक्शन से बहुत अधिक साइन-अप प्रयास हो चुके हैं। कृपया कुछ मिनटों में फिर से प्रयास करें।"
 
-#: includes/login-window.php:1238 includes/login-window.php:1254 includes/pages/wordset-pages.php:11283 includes/pages/wordset-pages.php:11493
+#: includes/login-window.php:1238 includes/login-window.php:1254 includes/pages/wordset-pages.php:11300 includes/pages/wordset-pages.php:11510
 msgid "Please enter a valid email address."
 msgstr "कृपया एक वैध ईमेल पता दर्ज करें।"
 
@@ -2766,7 +2766,7 @@ msgstr "आपका खाता बन गया है, लेकिन ह�
 msgid "Sign in to continue."
 msgstr "जारी रखने के लिए साइन इन करें।"
 
-#: includes/login-window.php:2614 includes/login-window.php:2616 includes/login-window.php:2690 includes/login-window.php:2812 includes/login-window.php:3011 includes/pages/wordset-pages.php:28419 includes/pages/wordset-pages.php:28445 includes/pages/wordset-pages.php:30502
+#: includes/login-window.php:2614 includes/login-window.php:2616 includes/login-window.php:2690 includes/login-window.php:2812 includes/login-window.php:3011 includes/pages/wordset-pages.php:28436 includes/pages/wordset-pages.php:28462 includes/pages/wordset-pages.php:30519
 msgid "Create account"
 msgstr "खाता बनाएँ"
 
@@ -2795,7 +2795,7 @@ msgstr "उपयोगकर्ता नाम"
 msgid "Show"
 msgstr "दिखाएँ"
 
-#: includes/login-window.php:2938 includes/login-window.php:2940 includes/login-window.php:2950 includes/pages/wordset-pages.php:24081 includes/pages/wordset-pages.php:28153 includes/pages/wordset-pages.php:28182
+#: includes/login-window.php:2938 includes/login-window.php:2940 includes/login-window.php:2950 includes/pages/wordset-pages.php:24098 includes/pages/wordset-pages.php:28170 includes/pages/wordset-pages.php:28199
 msgid "Hide"
 msgstr "छिपाएँ"
 
@@ -2839,15 +2839,15 @@ msgstr "ऑडियो पाठ"
 msgid "Texts"
 msgstr "पाठ"
 
-#: includes/pages/content-lesson-pages.php:829 includes/pages/wordset-pages.php:29390
+#: includes/pages/content-lesson-pages.php:829 includes/pages/wordset-pages.php:29407
 msgid "Main Lessons"
 msgstr "मुख्य सबक"
 
-#: includes/pages/content-lesson-pages.php:832 includes/pages/wordset-pages.php:28311 includes/pages/wordset-pages.php:5735 includes/shortcodes/content-lesson-index-shortcode.php:615
+#: includes/pages/content-lesson-pages.php:832 includes/pages/wordset-pages.php:28328 includes/pages/wordset-pages.php:5752 includes/shortcodes/content-lesson-index-shortcode.php:615
 msgid "Open lesson"
 msgstr "पाठ खोलें"
 
-#: includes/pages/content-lesson-pages.php:867 includes/pages/wordset-pages.php:5776
+#: includes/pages/content-lesson-pages.php:867 includes/pages/wordset-pages.php:5793
 msgid "%d vocab lesson"
 msgid_plural "%d vocab lessons"
 msgstr[0] "%d शब्दावली का पाठ"
@@ -2918,7 +2918,7 @@ msgstr "अमान्य श्रेणी निर्दिष्ट की
 msgid "Pause"
 msgstr "रोकें"
 
-#: includes/pages/family-tree.php:199 includes/pages/wordset-game-demos.php:496 includes/pages/wordset-pages.php:13769
+#: includes/pages/family-tree.php:199 includes/pages/wordset-game-demos.php:496 includes/pages/wordset-pages.php:13786
 msgid "Resume"
 msgstr "जारी रखें"
 
@@ -3010,7 +3010,7 @@ msgstr "फिर से कोशिश करें।"
 msgid "Practice complete!"
 msgstr "अभ्यास पूरा!"
 
-#: includes/pages/picture-parts.php:225 includes/pages/wordset-gender-game.php:234 includes/pages/wordset-pages.php:27998 includes/pages/wordset-pages.php:28038
+#: includes/pages/picture-parts.php:225 includes/pages/wordset-gender-game.php:234 includes/pages/wordset-pages.php:28015 includes/pages/wordset-pages.php:28055
 msgid "Play again"
 msgstr "फिर से खेलें"
 
@@ -3112,11 +3112,11 @@ msgstr "क्विज़ तैयार है।"
 msgid "The quiz could not be loaded."
 msgstr "क्विज़ लोड नहीं हो सका।"
 
-#: includes/pages/quiz-pages.php:2166 includes/pages/wordset-pages.php:28210
+#: includes/pages/quiz-pages.php:2166 includes/pages/wordset-pages.php:28227
 msgid "The quiz is taking too long to load."
 msgstr "क्विज़ लोड होने में बहुत ज़्यादा समय लग रहा है।"
 
-#: includes/pages/quiz-pages.php:2168 includes/pages/wordset-game-demos.php:499 includes/pages/wordset-pages.php:28211 includes/pages/wordset-transcription-review.php:291 templates/vocab-lesson-template.php:1463
+#: includes/pages/quiz-pages.php:2168 includes/pages/wordset-game-demos.php:499 includes/pages/wordset-pages.php:28228 includes/pages/wordset-transcription-review.php:291 templates/vocab-lesson-template.php:1463
 msgid "Reload"
 msgstr "दोबारा लोड करें"
 
@@ -3124,7 +3124,7 @@ msgstr "दोबारा लोड करें"
 msgid "Go to Quiz Pages"
 msgstr "क्विज़ पृष्ठों पर जाएँ"
 
-#: includes/pages/site-tools-page.php:16 includes/pages/wordset-pages.php:14291 includes/shortcodes/site-tools-shortcode.php:1274 includes/shortcodes/site-tools-shortcode.php:921
+#: includes/pages/site-tools-page.php:16 includes/pages/wordset-pages.php:14308 includes/shortcodes/site-tools-shortcode.php:1274 includes/shortcodes/site-tools-shortcode.php:921
 msgid "Site Tools"
 msgstr "साइट टूल"
 
@@ -3145,7 +3145,7 @@ msgstr "उद्धृत वस्तु"
 msgid "Answer options"
 msgstr "उत्तर विकल्प"
 
-#: includes/pages/vocab-lesson-pages.php:2002 includes/pages/vocab-lesson-pages.php:2075 includes/pages/wordset-pages.php:13938 includes/pages/wordset-pages.php:28262 includes/pages/wordset-pages.php:28798 includes/pages/wordset-pages.php:28809 includes/pages/wordset-pages.php:28810
+#: includes/pages/vocab-lesson-pages.php:2002 includes/pages/vocab-lesson-pages.php:2075 includes/pages/wordset-pages.php:13955 includes/pages/wordset-pages.php:28279 includes/pages/wordset-pages.php:28815 includes/pages/wordset-pages.php:28826 includes/pages/wordset-pages.php:28827
 msgid "Wrong"
 msgstr "गलत"
 
@@ -3153,7 +3153,7 @@ msgstr "गलत"
 msgid "Invalid word set."
 msgstr "अमान्य शब्द सेट।"
 
-#: includes/pages/vocab-lesson-pages.php:5277 includes/pages/vocab-lesson-pages.php:6524 includes/pages/vocab-lesson-pages.php:6551 includes/pages/wordset-pages.php:10207 includes/pages/wordset-pages.php:10354 includes/pages/wordset-pages.php:11854 includes/pages/wordset-pages.php:11963 includes/pages/wordset-pages.php:2962 includes/pages/wordset-pages.php:9241 includes/pages/wordset-pages.php:9292 includes/pages/wordset-pages.php:9374 includes/pages/wordset-pages.php:9439 includes/pages/wordset-pages.php:9524 includes/pages/wordset-pages.php:9626 includes/shortcodes/site-tools-shortcode.php:445 includes/taxonomies/word-category-taxonomy.php:4145 includes/taxonomies/word-category-taxonomy.php:4158
+#: includes/pages/vocab-lesson-pages.php:5277 includes/pages/vocab-lesson-pages.php:6524 includes/pages/vocab-lesson-pages.php:6551 includes/pages/wordset-pages.php:10224 includes/pages/wordset-pages.php:10371 includes/pages/wordset-pages.php:11871 includes/pages/wordset-pages.php:11980 includes/pages/wordset-pages.php:2962 includes/pages/wordset-pages.php:9258 includes/pages/wordset-pages.php:9309 includes/pages/wordset-pages.php:9391 includes/pages/wordset-pages.php:9456 includes/pages/wordset-pages.php:9541 includes/pages/wordset-pages.php:9643 includes/shortcodes/site-tools-shortcode.php:445 includes/taxonomies/word-category-taxonomy.php:4145 includes/taxonomies/word-category-taxonomy.php:4158
 msgid "Your session expired. Please try again."
 msgstr "आपका सत्र समाप्त हो गया है। कृपया फिर से प्रयास करें।"
 
@@ -3165,11 +3165,11 @@ msgstr "पाठ नहीं मिला।"
 msgid "Category settings were saved. This category no longer has a vocab lesson page for the current setup."
 msgstr "श्रेणी सेटिंग्स सहेजी गईं। वर्तमान सेटअप के लिए इस श्रेणी में अब शब्दावली पाठ पृष्ठ नहीं है।"
 
-#: includes/pages/vocab-lesson-pages.php:5457 includes/pages/wordset-pages.php:13796 includes/taxonomies/word-category-taxonomy.php:3670
+#: includes/pages/vocab-lesson-pages.php:5457 includes/pages/wordset-pages.php:13813 includes/taxonomies/word-category-taxonomy.php:3670
 msgid "Move earlier"
 msgstr "जल्दी हिलें"
 
-#: includes/pages/vocab-lesson-pages.php:5458 includes/pages/wordset-pages.php:13797 includes/taxonomies/word-category-taxonomy.php:3671
+#: includes/pages/vocab-lesson-pages.php:5458 includes/pages/wordset-pages.php:13814 includes/taxonomies/word-category-taxonomy.php:3671
 msgid "Move later"
 msgstr "बाद में हिलना"
 
@@ -3275,30 +3275,30 @@ msgstr[1] "%d जगहें"
 msgid "Explore in 3D. Tap to hear a word, then listen and find it."
 msgstr "3D में खोजो। शब्द सुनने के लिए टैप करो, फिर सुनो और उसे ढूँढो।"
 
-#: includes/pages/wordset-busy-pictures.php:788 includes/pages/wordset-busy-pictures.php:806 includes/pages/wordset-gender-game.php:233 includes/pages/wordset-pages.php:13760 includes/pages/wordset-pages.php:27996 includes/pages/wordset-pages.php:30457
+#: includes/pages/wordset-busy-pictures.php:788 includes/pages/wordset-busy-pictures.php:806 includes/pages/wordset-gender-game.php:233 includes/pages/wordset-pages.php:13777 includes/pages/wordset-pages.php:28013 includes/pages/wordset-pages.php:30474
 msgctxt "launch game action"
 msgid "Play"
 msgstr "खेलें"
 
-#: includes/pages/wordset-editor.php:996 includes/pages/wordset-pages.php:13960 includes/pages/wordset-pages.php:28224 includes/pages/wordset-pages.php:28708
+#: includes/pages/wordset-editor.php:996 includes/pages/wordset-pages.php:13977 includes/pages/wordset-pages.php:28241 includes/pages/wordset-pages.php:28725
 msgid "POS"
 msgstr "पीओएस"
 
-#: includes/pages/wordset-editor.php:4279 includes/pages/wordset-pages.php:15566 includes/pages/wordset-pages.php:17874 includes/pages/wordset-pages.php:25103 includes/pages/wordset-pages.php:25286 includes/pages/wordset-pages.php:27509
+#: includes/pages/wordset-editor.php:4279 includes/pages/wordset-pages.php:15583 includes/pages/wordset-pages.php:17891 includes/pages/wordset-pages.php:25120 includes/pages/wordset-pages.php:25303 includes/pages/wordset-pages.php:27526
 msgid "%d category"
 msgid_plural "%d categories"
 msgstr[0] "%d श्रेणी"
 msgstr[1] "%d श्रेणियाँ"
 
-#: includes/pages/wordset-editor.php:4647 includes/pages/wordset-pages.php:28168 includes/shortcodes/dictionary-shortcode.php:3623 includes/shortcodes/dictionary-shortcode.php:3637
+#: includes/pages/wordset-editor.php:4647 includes/pages/wordset-pages.php:28185 includes/shortcodes/dictionary-shortcode.php:3623 includes/shortcodes/dictionary-shortcode.php:3637
 msgid "%d selected"
 msgstr "%d चयनित"
 
-#: includes/pages/wordset-editor.php:4834 includes/pages/wordset-pages.php:7882
+#: includes/pages/wordset-editor.php:4834 includes/pages/wordset-pages.php:7899
 msgid "Add category"
 msgstr "श्रेणी जोड़ें"
 
-#: includes/pages/wordset-editor.php:4923 includes/pages/wordset-pages.php:28179 includes/pages/wordset-pages.php:7558
+#: includes/pages/wordset-editor.php:4923 includes/pages/wordset-pages.php:28196 includes/pages/wordset-pages.php:7575
 msgid "Select %s"
 msgstr "चुनें %s"
 
@@ -3306,15 +3306,15 @@ msgstr "चुनें %s"
 msgid "Hungry Monsters"
 msgstr "भूखे राक्षस"
 
-#: includes/pages/wordset-game-demos.php:348 includes/pages/wordset-games.php:335 includes/pages/wordset-pages.php:28036
+#: includes/pages/wordset-game-demos.php:348 includes/pages/wordset-games.php:335 includes/pages/wordset-pages.php:28053
 msgid "Dragon Hatchery"
 msgstr "ड्रैगन के अंडे"
 
-#: includes/pages/wordset-game-demos.php:351 includes/pages/wordset-pages.php:28001
+#: includes/pages/wordset-game-demos.php:351 includes/pages/wordset-pages.php:28018
 msgid "Sound effects"
 msgstr "ध्वनि प्रभाव"
 
-#: includes/pages/wordset-game-demos.php:355 includes/pages/wordset-pages.php:28037
+#: includes/pages/wordset-game-demos.php:355 includes/pages/wordset-pages.php:28054
 msgid "All your dragons have hatched!"
 msgstr "तुम्हारे सभी ड्रैगन अंडों से बाहर आ गए!"
 
@@ -3414,7 +3414,7 @@ msgstr "ऑडियो नहीं चल सका। अपना इंट�
 msgid "Practice progress is waiting to sync."
 msgstr "अभ्यास की प्रगति सिंक होने की प्रतीक्षा में है।"
 
-#: includes/pages/wordset-games.php:16 includes/pages/wordset-games.php:19 includes/pages/wordset-pages.php:13750 includes/pages/wordset-pages.php:30762
+#: includes/pages/wordset-games.php:16 includes/pages/wordset-games.php:19 includes/pages/wordset-pages.php:13767 includes/pages/wordset-pages.php:30779
 msgid "Preparing game..."
 msgstr "गेम तैयार हो रहा है..."
 
@@ -3462,7 +3462,7 @@ msgstr "सुराग देखो। अक्षरों को सही �
 msgid "Line Up"
 msgstr "कार्ड क्रम में लगाएँ"
 
-#: includes/pages/wordset-games.php:378 includes/pages/wordset-pages.php:13794 includes/pages/wordset-pages.php:30577
+#: includes/pages/wordset-games.php:378 includes/pages/wordset-pages.php:13811 includes/pages/wordset-pages.php:30594
 msgid "Put the cards in the correct order."
 msgstr "कार्डों को सही क्रम में लगाएँ।"
 
@@ -3478,7 +3478,7 @@ msgstr "ढेर ऊपर पहुँचने से पहले तस्�
 msgid "All games"
 msgstr "सभी खेल"
 
-#: includes/pages/wordset-games.php:502 includes/pages/wordset-pages.php:13765 includes/pages/wordset-pages.php:30332
+#: includes/pages/wordset-games.php:502 includes/pages/wordset-pages.php:13782 includes/pages/wordset-pages.php:30349
 msgid "Open speaking settings"
 msgstr "बोलने की सेटिंग खोलें"
 
@@ -3523,7 +3523,7 @@ msgstr "होस्टेड STT API संदर्भ ट्रांसक�
 msgid "Invalid word or word set."
 msgstr "अमान्य शब्द या शब्द समूह।"
 
-#: includes/pages/wordset-games.php:6216 includes/pages/wordset-games.php:6869 includes/pages/wordset-games.php:7138 includes/pages/wordset-pages.php:14265 templates/wordset-page-template.php:14 templates/wordset-page-template.php:35
+#: includes/pages/wordset-games.php:6216 includes/pages/wordset-games.php:6869 includes/pages/wordset-games.php:7138 includes/pages/wordset-pages.php:14282 templates/wordset-page-template.php:14 templates/wordset-page-template.php:35
 msgid "Word set not found."
 msgstr "शब्द समूह नहीं मिला।"
 
@@ -3592,7 +3592,7 @@ msgstr "इस खाते की साप्ताहिक बोलने �
 msgid "Too many speaking attempts in a short time. Please wait a few minutes and try again."
 msgstr "कम समय में बहुत अधिक बोलने के प्रयास हुए। कृपया कुछ मिनट प्रतीक्षा करें और फिर प्रयास करें।"
 
-#: includes/pages/wordset-games.php:6849 includes/pages/wordset-games.php:7129 includes/user-progress.php:10057 includes/user-progress.php:7469 includes/user-progress.php:7531 includes/user-progress.php:7584 includes/user-progress.php:7707 includes/user-progress.php:7859 includes/user-progress.php:7928 includes/user-progress.php:9962 includes/user-study.php:1390 includes/user-study.php:1428 includes/user-study.php:1546
+#: includes/pages/wordset-games.php:6849 includes/pages/wordset-games.php:7129 includes/user-progress.php:7410 includes/user-progress.php:7472 includes/user-progress.php:7525 includes/user-progress.php:7648 includes/user-progress.php:7800 includes/user-progress.php:7869 includes/user-progress.php:9903 includes/user-progress.php:9998 includes/user-study.php:1390 includes/user-study.php:1428 includes/user-study.php:1546
 msgid "Login required."
 msgstr "लॉगिन आवश्यक है।"
 
@@ -3644,11 +3644,11 @@ msgstr "बहुत बढ़िया!"
 msgid "Keep practicing!"
 msgstr "अभ्यास करते रहो!"
 
-#: includes/pages/wordset-gender-game.php:257 includes/pages/wordset-pages.php:13786 includes/pages/wordset-pages.php:30779
+#: includes/pages/wordset-gender-game.php:257 includes/pages/wordset-pages.php:13803 includes/pages/wordset-pages.php:30796
 msgid "Back to games"
 msgstr "खेलों पर वापस"
 
-#: includes/pages/wordset-gender-game.php:259 includes/pages/wordset-pages.php:30363
+#: includes/pages/wordset-gender-game.php:259 includes/pages/wordset-pages.php:30380
 msgid "Choose a lesson"
 msgstr "एक पाठ चुनें"
 
@@ -3668,19 +3668,19 @@ msgstr "इस शब्द समूह में बिना श्रेण�
 msgid "The uncategorized lesson is a system view and cannot be deleted."
 msgstr "बिना श्रेणी वाला पाठ एक सिस्टम दृश्य है और इसे हटाया नहीं जा सकता।"
 
-#: includes/pages/wordset-pages.php:17386 includes/pages/wordset-pages.php:17399 includes/pages/wordset-pages.php:2217 includes/pages/wordset-pages.php:2227 includes/pages/wordset-pages.php:2236
+#: includes/pages/wordset-pages.php:17403 includes/pages/wordset-pages.php:17416 includes/pages/wordset-pages.php:2217 includes/pages/wordset-pages.php:2227 includes/pages/wordset-pages.php:2236
 msgid "Unable to remove this category from its words right now."
 msgstr "इस श्रेणी को अभी इसके शब्दों से हटाया नहीं जा सकता।"
 
-#: includes/pages/wordset-pages.php:17817 includes/pages/wordset-pages.php:3200 includes/pages/wordset-pages.php:9352
+#: includes/pages/wordset-pages.php:17834 includes/pages/wordset-pages.php:3200 includes/pages/wordset-pages.php:9369
 msgid "Category updated."
 msgstr "श्रेणी अपडेट हो गई।"
 
-#: includes/pages/wordset-pages.php:3202 includes/pages/wordset-pages.php:9328
+#: includes/pages/wordset-pages.php:3202 includes/pages/wordset-pages.php:9345
 msgid "Category hidden."
 msgstr "श्रेणी छिपी हुई है।"
 
-#: includes/pages/wordset-pages.php:28151 includes/pages/wordset-pages.php:3230 includes/pages/wordset-pages.php:3329 includes/pages/wordset-pages.php:5640 includes/pages/wordset-pages.php:7518
+#: includes/pages/wordset-pages.php:28168 includes/pages/wordset-pages.php:3230 includes/pages/wordset-pages.php:3329 includes/pages/wordset-pages.php:5657 includes/pages/wordset-pages.php:7535
 msgid "Not public yet."
 msgstr "अभी सार्वजनिक नहीं।"
 
@@ -3692,1468 +3692,1468 @@ msgstr "इस शब्द समूह के बारे में"
 msgid "Language code"
 msgstr "भाषा कोड"
 
-#: includes/pages/wordset-pages.php:5737
+#: includes/pages/wordset-pages.php:5754
 msgid "Open %s"
 msgstr "%s खोलें"
 
-#: includes/pages/wordset-pages.php:28310 includes/pages/wordset-pages.php:5759
+#: includes/pages/wordset-pages.php:28327 includes/pages/wordset-pages.php:5776
 msgid "Main lesson"
 msgstr "मुख्य पाठ"
 
-#: includes/pages/wordset-pages.php:5790
+#: includes/pages/wordset-pages.php:5807
 msgid "Lesson actions for %s"
 msgstr "%s के लिए पाठ क्रियाएँ"
 
-#: includes/pages/wordset-pages.php:28314 includes/pages/wordset-pages.php:29824 includes/pages/wordset-pages.php:29863 includes/pages/wordset-pages.php:29870 includes/pages/wordset-pages.php:29877 includes/pages/wordset-pages.php:29913 includes/pages/wordset-pages.php:6179 includes/pages/wordset-pages.php:6185 includes/pages/wordset-pages.php:6189 includes/pages/wordset-pages.php:6196 includes/pages/wordset-pages.php:6199 includes/pages/wordset-pages.php:7808
+#: includes/pages/wordset-pages.php:28331 includes/pages/wordset-pages.php:29841 includes/pages/wordset-pages.php:29880 includes/pages/wordset-pages.php:29887 includes/pages/wordset-pages.php:29894 includes/pages/wordset-pages.php:29930 includes/pages/wordset-pages.php:6196 includes/pages/wordset-pages.php:6202 includes/pages/wordset-pages.php:6206 includes/pages/wordset-pages.php:6213 includes/pages/wordset-pages.php:6216 includes/pages/wordset-pages.php:7825
 msgid "Could not load more cards right now."
 msgstr "अभी और कार्ड लोड नहीं किए जा सके।"
 
 #. translators: %1$d is the number of earned stars, %2$d is the total available.
-#: includes/pages/wordset-pages.php:28229 includes/pages/wordset-pages.php:7420
+#: includes/pages/wordset-pages.php:28246 includes/pages/wordset-pages.php:7437
 msgid "%1$d of %2$d stars"
 msgstr "%2$d में से %1$d सितारे"
 
-#: includes/pages/wordset-pages.php:28150 includes/pages/wordset-pages.php:7522
+#: includes/pages/wordset-pages.php:28167 includes/pages/wordset-pages.php:7539
 msgid "Not public"
 msgstr "सार्वजनिक नहीं"
 
-#: includes/pages/wordset-pages.php:28160 includes/pages/wordset-pages.php:7592
+#: includes/pages/wordset-pages.php:28177 includes/pages/wordset-pages.php:7609
 msgid "Category management for %s"
 msgstr "%s के लिए श्रेणी प्रबंधन"
 
-#: includes/pages/wordset-pages.php:28186 includes/pages/wordset-pages.php:7607
+#: includes/pages/wordset-pages.php:28203 includes/pages/wordset-pages.php:7624
 msgid "Delete %s"
 msgstr "%s को हटाएँ"
 
-#: includes/pages/wordset-pages.php:28155 includes/pages/wordset-pages.php:7612
+#: includes/pages/wordset-pages.php:28172 includes/pages/wordset-pages.php:7629
 msgid "Delete this category and any linked vocab lesson? This cannot be undone."
 msgstr "इस श्रेणी और किसी भी लिंक किए गए शब्दावली पाठ को मिटाएँ? इसे वापस नहीं किया जा सकता."
 
-#: includes/pages/wordset-pages.php:7636
+#: includes/pages/wordset-pages.php:7653
 msgid "%1$d starred word in %2$s"
 msgid_plural "%1$d starred words in %2$s"
 msgstr[0] "%2$s में %1$d पसंदीदा शब्द"
 msgstr[1] "%2$s में %1$d पसंदीदा शब्द"
 
-#: includes/pages/wordset-pages.php:28189 includes/pages/wordset-pages.php:7731
+#: includes/pages/wordset-pages.php:28206 includes/pages/wordset-pages.php:7748
 msgid "Quiz modes for %s"
 msgstr "%s के लिए क्विज़ मोड"
 
-#: includes/pages/wordset-pages.php:28190 includes/pages/wordset-pages.php:7745 includes/shortcodes/flashcard-widget.php:882
+#: includes/pages/wordset-pages.php:28207 includes/pages/wordset-pages.php:7762 includes/shortcodes/flashcard-widget.php:882
 msgid "%1$s: %2$s"
 msgstr "%1$s: %2$s"
 
-#: includes/pages/wordset-pages.php:18489 includes/pages/wordset-pages.php:28184 includes/pages/wordset-pages.php:7754 includes/shortcodes/audio-recording-shortcode.php:1842 includes/shortcodes/word-grid-shortcode.php:6330
+#: includes/pages/wordset-pages.php:18506 includes/pages/wordset-pages.php:28201 includes/pages/wordset-pages.php:7771 includes/shortcodes/audio-recording-shortcode.php:1842 includes/shortcodes/word-grid-shortcode.php:6330
 msgid "Hidden"
 msgstr "छिपी हुई"
 
-#: includes/pages/wordset-pages.php:28181 includes/pages/wordset-pages.php:7757
+#: includes/pages/wordset-pages.php:28198 includes/pages/wordset-pages.php:7774
 msgid "Unhide %s"
 msgstr "%s दिखाएँ"
 
-#: includes/pages/wordset-pages.php:24081 includes/pages/wordset-pages.php:28183 includes/pages/wordset-pages.php:7760 includes/shortcodes/audio-recording-shortcode.php:1710
+#: includes/pages/wordset-pages.php:24098 includes/pages/wordset-pages.php:28200 includes/pages/wordset-pages.php:7777 includes/shortcodes/audio-recording-shortcode.php:1710
 msgid "Unhide"
 msgstr "दिखाएँ"
 
-#: includes/pages/wordset-pages.php:17934 includes/pages/wordset-pages.php:7888
+#: includes/pages/wordset-pages.php:17951 includes/pages/wordset-pages.php:7905
 msgid "Add Category"
 msgstr "श्रेणी जोड़ें"
 
-#: includes/pages/wordset-pages.php:7889
+#: includes/pages/wordset-pages.php:7906
 msgid "Create a fresh lesson category."
 msgstr "एक नई पाठ श्रेणी बनाएँ।"
 
-#: includes/pages/wordset-pages.php:9211
+#: includes/pages/wordset-pages.php:9228
 msgid "the selected category"
 msgstr "चुनी हुई श्रेणी"
 
-#: includes/pages/wordset-pages.php:9215
+#: includes/pages/wordset-pages.php:9232
 msgid "Progress was reset for %s."
 msgstr "%s के लिए प्रगति रीसेट कर दी गई।"
 
-#: includes/pages/wordset-pages.php:9222
+#: includes/pages/wordset-pages.php:9239
 msgid "Progress was reset for all categories in this word set."
 msgstr "इस शब्द सेट में सभी श्रेणियों के लिए प्रगति रीसेट कर दी गई थी।"
 
-#: includes/pages/wordset-pages.php:9228
+#: includes/pages/wordset-pages.php:9245
 msgid "Progress was reset."
 msgstr "प्रगति रीसेट हो गई।"
 
-#: includes/pages/wordset-pages.php:9235
+#: includes/pages/wordset-pages.php:9252
 msgid "You do not have permission to reset progress."
 msgstr "आपको प्रगति रीसेट करने की अनुमति नहीं है।"
 
-#: includes/pages/wordset-pages.php:9247
+#: includes/pages/wordset-pages.php:9264
 msgid "Please choose a valid category with recorded progress."
 msgstr "कृपया दर्ज की गई प्रगति वाली एक मान्य श्रेणी चुनें।"
 
-#: includes/pages/wordset-pages.php:9253
+#: includes/pages/wordset-pages.php:9270
 msgid "Reset all categories requires progress in at least two categories."
 msgstr "सभी श्रेणियों को रीसेट करने के लिए कम से कम दो श्रेणियों में प्रगति आवश्यक है।"
 
-#: includes/pages/wordset-pages.php:12880 includes/pages/wordset-pages.php:9259
+#: includes/pages/wordset-pages.php:12897 includes/pages/wordset-pages.php:9276
 msgid "Unable to reset progress right now."
 msgstr "अभी प्रगति रीसेट नहीं की जा सकती।"
 
-#: includes/pages/wordset-pages.php:12043 includes/pages/wordset-pages.php:12081
+#: includes/pages/wordset-pages.php:12060 includes/pages/wordset-pages.php:12098
 msgid "%d file failed."
 msgid_plural "%d files failed."
 msgstr[0] "%d फ़ाइल विफल रही."
 msgstr[1] "%d फ़ाइलें विफल रहीं."
 
-#: includes/pages/wordset-pages.php:12048
+#: includes/pages/wordset-pages.php:12065
 msgid "Audio upload completed with no processed files."
 msgstr "ऑडियो अपलोड पूरा हुआ, लेकिन कोई फ़ाइल संसाधित नहीं हुई।"
 
-#: includes/pages/wordset-pages.php:12075
+#: includes/pages/wordset-pages.php:12092
 msgid "Image upload: %d file succeeded."
 msgid_plural "Image upload: %d files succeeded."
 msgstr[0] "छवि अपलोड: %d फ़ाइल सफल रही।"
 msgstr[1] "छवि अपलोड: %d फ़ाइलें सफल रहीं।"
 
-#: includes/pages/wordset-pages.php:12086
+#: includes/pages/wordset-pages.php:12103
 msgid "Image upload completed with no processed files."
 msgstr "छवि अपलोड पूरा हुआ, लेकिन कोई फ़ाइल संसाधित नहीं हुई."
 
-#: includes/pages/wordset-pages.php:13133 includes/pages/wordset-pages.php:28425 includes/pages/wordset-pages.php:28987 includes/pages/wordset-pages.php:29032 includes/pages/wordset-pages.php:30347 templates/content-lesson-template.php:129 templates/content-lesson-template.php:138 templates/vocab-lesson-template.php:641
+#: includes/pages/wordset-pages.php:13150 includes/pages/wordset-pages.php:28442 includes/pages/wordset-pages.php:29004 includes/pages/wordset-pages.php:29049 includes/pages/wordset-pages.php:30364 templates/content-lesson-template.php:129 templates/content-lesson-template.php:138 templates/vocab-lesson-template.php:641
 msgid "Back to %s"
 msgstr "%s पर वापस"
 
-#: includes/pages/wordset-pages.php:13150 includes/pages/wordset-pages.php:29239
+#: includes/pages/wordset-pages.php:13167 includes/pages/wordset-pages.php:29256
 msgid "Open classes"
 msgstr "कक्षाएँ खोलें"
 
-#: includes/pages/wordset-pages.php:13507 includes/pages/wordset-pages.php:28259 includes/pages/wordset-pages.php:28286 includes/pages/wordset-pages.php:28588 includes/pages/wordset-pages.php:28824 includes/pages/wordset-pages.php:28832
+#: includes/pages/wordset-pages.php:13524 includes/pages/wordset-pages.php:28276 includes/pages/wordset-pages.php:28303 includes/pages/wordset-pages.php:28605 includes/pages/wordset-pages.php:28841 includes/pages/wordset-pages.php:28849
 msgid "Last"
 msgstr "अंतिम"
 
-#: includes/pages/wordset-pages.php:13749 includes/pages/wordset-pages.php:30442
+#: includes/pages/wordset-pages.php:13766 includes/pages/wordset-pages.php:30459
 msgid "Checking game availability..."
 msgstr "खेल की उपलब्धता जाँच..."
 
-#: includes/pages/wordset-pages.php:13752 includes/pages/wordset-pages.php:30443 includes/pages/wordset-pages.php:30493
+#: includes/pages/wordset-pages.php:13769 includes/pages/wordset-pages.php:30460 includes/pages/wordset-pages.php:30510
 msgid "Sign in to play with your in-progress words."
 msgstr "अपने चल रहे शब्दों के साथ खेलने के लिए साइन इन करें।"
 
-#: includes/pages/wordset-pages.php:13753
+#: includes/pages/wordset-pages.php:13770
 msgid "Unable to load games right now."
 msgstr "अभी गेम लोड नहीं हो सके."
 
-#: includes/pages/wordset-pages.php:13754
+#: includes/pages/wordset-pages.php:13771
 msgid "%d words ready"
 msgstr "%d शब्द तैयार"
 
-#: includes/pages/wordset-pages.php:13755
+#: includes/pages/wordset-pages.php:13772
 msgid "%d sequences ready"
 msgstr "%d क्रम तैयार हैं"
 
-#: includes/pages/wordset-pages.php:13756
+#: includes/pages/wordset-pages.php:13773
 msgid "Need %1$d more words to unlock this game."
 msgstr "इस गेम को अनलॉक करने के लिए %1$d और शब्द चाहिए।"
 
-#: includes/pages/wordset-pages.php:13757
+#: includes/pages/wordset-pages.php:13774
 msgid "Need %1$d more learned words to unlock this game."
 msgstr "इस गेम को अनलॉक करने के लिए %1$d और सीखे हुए शब्द चाहिए।"
 
-#: includes/pages/wordset-pages.php:13758
+#: includes/pages/wordset-pages.php:13775
 msgid "This word set does not have a playable mix of picture cards yet."
 msgstr "इस शब्द सेट में अभी तक चित्र कार्डों का खेलने योग्य मिश्रण नहीं है।"
 
-#: includes/pages/wordset-pages.php:13759
+#: includes/pages/wordset-pages.php:13776
 msgid "Each Line-Up sequence needs at least %d cards."
 msgstr "प्रत्येक लाइन-अप अनुक्रम के लिए कम से कम %d कार्ड्स की आवश्यकता होती है।"
 
-#: includes/pages/wordset-pages.php:13762 includes/pages/wordset-pages.php:30450
+#: includes/pages/wordset-pages.php:13779 includes/pages/wordset-pages.php:30467
 msgid "Eligible words"
 msgstr "योग्य शब्द"
 
-#: includes/pages/wordset-pages.php:13763
+#: includes/pages/wordset-pages.php:13780
 msgid "Speaking games are hidden because the speaking service for this word set is not responding on this device."
 msgstr "बोलने वाले गेम छिपे हुए हैं क्योंकि इस शब्द-समूह के लिए बोलने की सेवा इस डिवाइस पर प्रतिक्रिया नहीं दे रही है।"
 
-#: includes/pages/wordset-pages.php:13764
+#: includes/pages/wordset-pages.php:13781
 msgid "Speaking games are hidden because this word set speaking setup is not available right now."
 msgstr "स्पीकिंग गेम्स छिपे हुए हैं क्योंकि यह वर्ड सेट स्पीकिंग सेटअप अभी उपलब्ध नहीं है।"
 
-#: includes/pages/wordset-pages.php:13766 includes/pages/wordset-pages.php:30355 templates/offline-app-shell-template.php:715 templates/vocab-lesson-template.php:1375 templates/vocab-lesson-template.php:653
+#: includes/pages/wordset-pages.php:13783 includes/pages/wordset-pages.php:30372 templates/offline-app-shell-template.php:715 templates/vocab-lesson-template.php:1375 templates/vocab-lesson-template.php:653
 msgid "Games"
 msgstr "खेल"
 
-#: includes/pages/wordset-pages.php:13767 includes/pages/wordset-pages.php:30530
+#: includes/pages/wordset-pages.php:13784 includes/pages/wordset-pages.php:30547
 msgid "Replay prompt"
 msgstr "संकेत दोबारा चलाएँ"
 
-#: includes/pages/wordset-pages.php:13768 includes/pages/wordset-pages.php:30553
+#: includes/pages/wordset-pages.php:13785 includes/pages/wordset-pages.php:30570
 msgid "Pause run"
 msgstr "रन को रोकें"
 
-#: includes/pages/wordset-pages.php:13771
+#: includes/pages/wordset-pages.php:13788
 msgid "Paused after %d rounds without input."
 msgstr "इनपुट के बिना %d राउंड्स के बाद रुका।"
 
-#: includes/pages/wordset-pages.php:13772 includes/pages/wordset-pages.php:30515
+#: includes/pages/wordset-pages.php:13789 includes/pages/wordset-pages.php:30532
 msgid "Coins"
 msgstr "सिक्के"
 
-#: includes/pages/wordset-pages.php:13773 includes/pages/wordset-pages.php:30520
+#: includes/pages/wordset-pages.php:13790 includes/pages/wordset-pages.php:30537
 msgid "Lives"
 msgstr "जीवन"
 
-#: includes/pages/wordset-pages.php:13774 includes/pages/wordset-pages.php:30730
+#: includes/pages/wordset-pages.php:13791 includes/pages/wordset-pages.php:30747
 msgid "Move left"
 msgstr "बाएँ जाएँ"
 
-#: includes/pages/wordset-pages.php:13775 includes/pages/wordset-pages.php:30748
+#: includes/pages/wordset-pages.php:13792 includes/pages/wordset-pages.php:30765
 msgid "Move right"
 msgstr "दाएँ जाएँ"
 
-#: includes/pages/wordset-pages.php:13776 includes/pages/wordset-pages.php:30738
+#: includes/pages/wordset-pages.php:13793 includes/pages/wordset-pages.php:30755
 msgid "Fire"
 msgstr "फ़ायर करें"
 
-#: includes/pages/wordset-pages.php:13777 includes/pages/wordset-pages.php:30378 includes/pages/wordset-pages.php:30379 includes/pages/wordset-pages.php:30380
+#: includes/pages/wordset-pages.php:13794 includes/pages/wordset-pages.php:30395 includes/pages/wordset-pages.php:30396 includes/pages/wordset-pages.php:30397
 msgid "Words per game"
 msgstr "प्रति खेल शब्द"
 
-#: includes/pages/wordset-pages.php:13779 includes/pages/wordset-pages.php:30390
+#: includes/pages/wordset-pages.php:13796 includes/pages/wordset-pages.php:30407
 msgid "All available words"
 msgstr "सभी उपलब्ध शब्द"
 
-#: includes/pages/wordset-pages.php:13780
+#: includes/pages/wordset-pages.php:13797
 msgid "Run Complete"
 msgstr "खेल पूरा हुआ"
 
-#: includes/pages/wordset-pages.php:13781
+#: includes/pages/wordset-pages.php:13798
 msgid "Coins: %1$d · Prompts: %2$d"
 msgstr "सिक्के: %1$d · संकेत: %2$d"
 
-#: includes/pages/wordset-pages.php:13782
+#: includes/pages/wordset-pages.php:13799
 msgid "You win"
 msgstr "तुम जीत गए"
 
-#: includes/pages/wordset-pages.php:13783
+#: includes/pages/wordset-pages.php:13800
 msgid "Completed: %1$d of %2$d · Coins: %3$d"
 msgstr "पूरा: %1$d/%2$d · सिक्के: %3$d"
 
-#: includes/pages/wordset-pages.php:13785
+#: includes/pages/wordset-pages.php:13802
 msgid "New game"
 msgstr "नया खेल"
 
-#: includes/pages/wordset-pages.php:13787 includes/pages/wordset-pages.php:30570
+#: includes/pages/wordset-pages.php:13804 includes/pages/wordset-pages.php:30587
 msgid "Wordset game board"
 msgstr "शब्दसमूह खेल बोर्ड"
 
-#: includes/pages/wordset-pages.php:13788
+#: includes/pages/wordset-pages.php:13805
 msgid "Space Shooter game board"
 msgstr "स्पेस शूटर गेम बोर्ड"
 
-#: includes/pages/wordset-pages.php:13789
+#: includes/pages/wordset-pages.php:13806
 msgid "Bubble Pop game board"
 msgstr "बबल पॉप गेम बोर्ड"
 
-#: includes/pages/wordset-pages.php:13790
+#: includes/pages/wordset-pages.php:13807
 msgid "Line-Up sequence board"
 msgstr "लाइन-अप अनुक्रम बोर्ड"
 
-#: includes/pages/wordset-pages.php:13791
+#: includes/pages/wordset-pages.php:13808
 msgid "Unscramble game board"
 msgstr "अनस्क्रैम्बल गेम बोर्ड"
 
-#: includes/pages/wordset-pages.php:13792
+#: includes/pages/wordset-pages.php:13809
 msgid "Speaking practice panel"
 msgstr "बोलने के अभ्यास का पैनल"
 
-#: includes/pages/wordset-pages.php:13793
+#: includes/pages/wordset-pages.php:13810
 msgid "Word Stack game board"
 msgstr "वर्ड स्टैक गेम बोर्ड"
 
-#: includes/pages/wordset-pages.php:13795 includes/pages/wordset-pages.php:30574
+#: includes/pages/wordset-pages.php:13812 includes/pages/wordset-pages.php:30591
 msgid "Sequence %1$d of %2$d"
 msgstr "क्रम %1$d/%2$d"
 
-#: includes/pages/wordset-pages.php:13798 includes/pages/wordset-pages.php:30590
+#: includes/pages/wordset-pages.php:13815 includes/pages/wordset-pages.php:30607
 msgid "Shuffle"
 msgstr "शफल"
 
-#: includes/pages/wordset-pages.php:13801
+#: includes/pages/wordset-pages.php:13818
 msgid "Finish"
 msgstr "समाप्त करें"
 
-#: includes/pages/wordset-pages.php:13802
+#: includes/pages/wordset-pages.php:13819
 msgid "Correct order."
 msgstr "सही क्रम।"
 
-#: includes/pages/wordset-pages.php:13803
+#: includes/pages/wordset-pages.php:13820
 msgid "Not quite yet. %1$d of %2$d are in the right place."
 msgstr "अभी पूरा नहीं हुआ। %1$d/%2$d सही जगह पर हैं।"
 
-#: includes/pages/wordset-pages.php:13804
+#: includes/pages/wordset-pages.php:13821
 msgid "Line-Up complete"
 msgstr "लाइन-अप पूरा"
 
-#: includes/pages/wordset-pages.php:13805
+#: includes/pages/wordset-pages.php:13822
 msgid "Perfect: %1$d of %2$d · Retries: %3$d"
 msgstr "परफेक्ट: %1$d का %2$d · पुनः प्रयास: %3$d"
 
-#: includes/pages/wordset-pages.php:13806
+#: includes/pages/wordset-pages.php:13823
 msgid "Put the tiles back in the right order."
 msgstr "टाइलें सही क्रम में वापस रखें।"
 
-#: includes/pages/wordset-pages.php:13807 includes/pages/wordset-pages.php:13817
+#: includes/pages/wordset-pages.php:13824 includes/pages/wordset-pages.php:13834
 msgid "Word %1$d of %2$d"
 msgstr "शब्द %1$d/%2$d"
 
-#: includes/pages/wordset-pages.php:13808 includes/pages/wordset-pages.php:30583
+#: includes/pages/wordset-pages.php:13825 includes/pages/wordset-pages.php:30600
 msgid "Clue"
 msgstr "सुराग"
 
-#: includes/pages/wordset-pages.php:13809
+#: includes/pages/wordset-pages.php:13826
 msgid "%1$d of %2$d letters are in the right place."
 msgstr "%1$d/%2$d अक्षर सही जगह पर हैं।"
 
-#: includes/pages/wordset-pages.php:13810
+#: includes/pages/wordset-pages.php:13827
 msgid "Solved."
 msgstr "सुलझाया गया।"
 
-#: includes/pages/wordset-pages.php:13812
+#: includes/pages/wordset-pages.php:13829
 msgid "Fixed tile"
 msgstr "स्थिर टाइल"
 
-#: includes/pages/wordset-pages.php:13813
+#: includes/pages/wordset-pages.php:13830
 msgid "Unscramble complete"
 msgstr "अनस्क्रैम्बल पूरा"
 
-#: includes/pages/wordset-pages.php:13814
+#: includes/pages/wordset-pages.php:13831
 msgid "Solved: %1$d of %2$d · Moves: %3$d"
 msgstr "समाधान: %2$d का %1$d · चालें: %3$d"
 
-#: includes/pages/wordset-pages.php:13815
+#: includes/pages/wordset-pages.php:13832
 msgid "Checking speaking game connection..."
 msgstr "बोलने वाले खेल का कनेक्शन जाँच रहे हैं..."
 
-#: includes/pages/wordset-pages.php:13816
+#: includes/pages/wordset-pages.php:13833
 msgid "Speaking practice is unavailable on this device right now."
 msgstr "इस डिवाइस पर अभी बोलने का अभ्यास उपलब्ध नहीं है।"
 
-#: includes/pages/wordset-pages.php:13818
+#: includes/pages/wordset-pages.php:13835
 msgid "Say the word for this picture."
 msgstr "इस तस्वीर का शब्द बोलें।"
 
-#: includes/pages/wordset-pages.php:13819
+#: includes/pages/wordset-pages.php:13836
 msgid "Say the word for this prompt."
 msgstr "इस प्रॉम्प्ट के लिए शब्द कहें।"
 
-#: includes/pages/wordset-pages.php:13820 includes/pages/wordset-pages.php:30647
+#: includes/pages/wordset-pages.php:13837 includes/pages/wordset-pages.php:30664
 msgid "Get ready..."
 msgstr "तैयार हो जाइए..."
 
-#: includes/pages/wordset-pages.php:13821
+#: includes/pages/wordset-pages.php:13838
 msgid "Listening..."
 msgstr "सुन रहे हैं..."
 
-#: includes/pages/wordset-pages.php:13822 includes/shortcodes/audio-recording-shortcode.php:1681 includes/shortcodes/word-grid-shortcode.php:3989
+#: includes/pages/wordset-pages.php:13839 includes/shortcodes/audio-recording-shortcode.php:1681 includes/shortcodes/word-grid-shortcode.php:3989
 msgid "Transcribing..."
 msgstr "प्रतिलेखन..."
 
-#: includes/pages/wordset-pages.php:13823 includes/pages/wordset-pages.php:13842
+#: includes/pages/wordset-pages.php:13840 includes/pages/wordset-pages.php:13859
 msgid "Matching your audio..."
 msgstr "आपके ऑडियो की तुलना की जा रही है..."
 
-#: includes/pages/wordset-pages.php:13828 includes/pages/wordset-pages.php:30670
+#: includes/pages/wordset-pages.php:13845 includes/pages/wordset-pages.php:30687
 msgid "You said"
 msgstr "आपने कहा"
 
-#: includes/pages/wordset-pages.php:13829 includes/shortcodes/flashcard-widget.php:783
+#: includes/pages/wordset-pages.php:13846 includes/shortcodes/flashcard-widget.php:783
 msgid "Similarity"
 msgstr "सादृश्यता"
 
-#: includes/pages/wordset-pages.php:13832 includes/pages/wordset-pages.php:13845
+#: includes/pages/wordset-pages.php:13849 includes/pages/wordset-pages.php:13862
 msgid "Microphone access failed."
 msgstr "माइक्रोफ़ोन तक पहुँच विफल हो गई।"
 
-#: includes/pages/wordset-pages.php:13833
+#: includes/pages/wordset-pages.php:13850
 msgid "Transcription failed. Try again."
 msgstr "प्रतिलेखन विफल हो गया। फिर से प्रयास करें।"
 
-#: includes/pages/wordset-pages.php:13834
+#: includes/pages/wordset-pages.php:13851
 msgid "That was too quiet. Try again."
 msgstr "आवाज़ बहुत धीमी थी। फिर से कोशिश करें।"
 
-#: includes/pages/wordset-pages.php:13835
+#: includes/pages/wordset-pages.php:13852
 msgid "This browser cannot record audio for speaking practice."
 msgstr "यह ब्राउज़र बोलने के अभ्यास के लिए ऑडियो रिकॉर्ड नहीं कर सकता।"
 
-#: includes/pages/wordset-pages.php:13836
+#: includes/pages/wordset-pages.php:13853
 msgid "Speaking round complete"
 msgstr "बोलने का दौर पूरा हुआ"
 
-#: includes/pages/wordset-pages.php:13837
+#: includes/pages/wordset-pages.php:13854
 msgid "Right: %1$d · Close: %2$d · Wrong: %3$d"
 msgstr "सही: %1$d · बंद: %2$d · गलत: %3$d"
 
-#: includes/pages/wordset-pages.php:13838 includes/pages/wordset-pages.php:30609
+#: includes/pages/wordset-pages.php:13855 includes/pages/wordset-pages.php:30626
 msgid "%1$d left"
 msgstr "%1$d बाकी"
 
-#: includes/pages/wordset-pages.php:13839 includes/pages/wordset-pages.php:30607
+#: includes/pages/wordset-pages.php:13856 includes/pages/wordset-pages.php:30624
 msgid "Mic ready"
 msgstr "माइक तैयार"
 
-#: includes/pages/wordset-pages.php:13840
+#: includes/pages/wordset-pages.php:13857
 msgid "Listening for the next word..."
 msgstr "अगले शब्द को सुन रहे हैं..."
 
-#: includes/pages/wordset-pages.php:13841
+#: includes/pages/wordset-pages.php:13858
 msgid "Checking your word..."
 msgstr "आपके शब्द की जाँच..."
 
-#: includes/pages/wordset-pages.php:13843
+#: includes/pages/wordset-pages.php:13860
 msgid "No clear word detected."
 msgstr "कोई स्पष्ट शब्द नहीं मिला।"
 
-#: includes/pages/wordset-pages.php:13844
+#: includes/pages/wordset-pages.php:13861
 msgid "No match yet."
 msgstr "अभी तक कोई मेल नहीं मिला।"
 
-#: includes/pages/wordset-pages.php:13846 includes/pages/wordset-pages.php:30622
+#: includes/pages/wordset-pages.php:13863 includes/pages/wordset-pages.php:30639
 msgid "Heard"
 msgstr "सुना"
 
-#: includes/pages/wordset-pages.php:13847
+#: includes/pages/wordset-pages.php:13864
 #, php-format
 msgid "Blast (%1$d)"
 msgstr "उड़ाएँ (%1$d)"
 
-#: includes/pages/wordset-pages.php:13848
+#: includes/pages/wordset-pages.php:13865
 msgid "Choose a box"
 msgstr "एक डिब्बा चुनें"
 
-#: includes/pages/wordset-pages.php:13849
+#: includes/pages/wordset-pages.php:13866
 #, php-format
 msgid "Blast box %1$d"
 msgstr "डिब्बा %1$d उड़ाएँ"
 
-#: includes/pages/wordset-pages.php:13850
+#: includes/pages/wordset-pages.php:13867
 msgid "Box cleared"
 msgstr "डिब्बा हट गया"
 
-#: includes/pages/wordset-pages.php:13851
+#: includes/pages/wordset-pages.php:13868
 msgid "You cleared the stack"
 msgstr "आपने स्टैक साफ़ कर दिया।"
 
-#: includes/pages/wordset-pages.php:13852
+#: includes/pages/wordset-pages.php:13869
 msgid "The stack reached the top"
 msgstr "स्टैक शीर्ष पर पहुँच गया।"
 
-#: includes/pages/wordset-pages.php:13853
+#: includes/pages/wordset-pages.php:13870
 msgid "Time ran out"
 msgstr "समय समाप्त हो गया"
 
-#: includes/pages/wordset-pages.php:13854
+#: includes/pages/wordset-pages.php:13871
 msgid "Cleared: %1$d of %2$d"
 msgstr "समाप्त: %1$d का %2$d"
 
-#: includes/pages/wordset-pages.php:13933 includes/pages/wordset-pages.php:28261 includes/pages/wordset-pages.php:28772 includes/pages/wordset-pages.php:28783 includes/pages/wordset-pages.php:28784
+#: includes/pages/wordset-pages.php:13950 includes/pages/wordset-pages.php:28278 includes/pages/wordset-pages.php:28789 includes/pages/wordset-pages.php:28800 includes/pages/wordset-pages.php:28801
 msgid "Seen"
 msgstr "देखा गया"
 
-#: includes/pages/wordset-pages.php:13947
+#: includes/pages/wordset-pages.php:13964
 msgid "Word table key"
 msgstr "शब्द तालिका कुंजी"
 
-#: includes/pages/wordset-pages.php:13948
+#: includes/pages/wordset-pages.php:13965
 msgid "Key"
 msgstr "मुख्य"
 
-#: includes/pages/wordset-pages.php:13998 includes/pages/wordset-pages.php:28174
+#: includes/pages/wordset-pages.php:14015 includes/pages/wordset-pages.php:28191
 msgid "New words only"
 msgstr "केवल नए शब्द"
 
-#: includes/pages/wordset-pages.php:14001 includes/pages/wordset-pages.php:28175
+#: includes/pages/wordset-pages.php:14018 includes/pages/wordset-pages.php:28192
 msgid "In progress only"
 msgstr "केवल प्रगति में"
 
-#: includes/pages/wordset-pages.php:14004 includes/pages/wordset-pages.php:28176
+#: includes/pages/wordset-pages.php:14021 includes/pages/wordset-pages.php:28193
 msgid "Learned only"
 msgstr "केवल सीखे हुए"
 
-#: includes/pages/wordset-pages.php:14006 includes/pages/wordset-pages.php:29551
+#: includes/pages/wordset-pages.php:14023 includes/pages/wordset-pages.php:29568
 msgid "Priority words only"
 msgstr "केवल प्राथमिकता वाले शब्द"
 
-#: includes/pages/wordset-pages.php:14285 includes/pages/wordset-pages.php:14725 includes/pages/wordset-pages.php:26490 includes/shortcodes/site-tools-shortcode.php:951
+#: includes/pages/wordset-pages.php:14302 includes/pages/wordset-pages.php:14742 includes/pages/wordset-pages.php:26507 includes/shortcodes/site-tools-shortcode.php:951
 msgid "Recorder"
 msgstr "रिकॉर्डर"
 
 #. translators: %s: word set name
-#: includes/pages/wordset-pages.php:14467
+#: includes/pages/wordset-pages.php:14484
 msgid "Manage %s"
 msgstr "%s प्रबंधित करें"
 
-#: includes/pages/wordset-pages.php:14533 includes/pages/wordset-pages.php:14544
+#: includes/pages/wordset-pages.php:14550 includes/pages/wordset-pages.php:14561
 msgid "User menu"
 msgstr "उपयोगकर्ता मेनू"
 
-#: includes/pages/wordset-pages.php:14541 includes/pages/wordset-pages.php:14579
+#: includes/pages/wordset-pages.php:14558 includes/pages/wordset-pages.php:14596
 msgid "Signed in"
 msgstr "साइन इन"
 
-#: includes/pages/wordset-pages.php:14541 includes/pages/wordset-pages.php:14593
+#: includes/pages/wordset-pages.php:14558 includes/pages/wordset-pages.php:14610
 msgid "Guest"
 msgstr "मेहमान"
 
-#: includes/pages/wordset-pages.php:14584 includes/pages/wordset-pages.php:14590
+#: includes/pages/wordset-pages.php:14601 includes/pages/wordset-pages.php:14607
 msgid "Log out"
 msgstr "लॉग आउट करें"
 
-#: includes/pages/wordset-pages.php:14630
+#: includes/pages/wordset-pages.php:14647
 msgid "Log in"
 msgstr "लॉग इन"
 
-#: includes/pages/wordset-pages.php:14634
+#: includes/pages/wordset-pages.php:14651
 msgid "Sign up"
 msgstr "साइन अप करें"
 
-#: includes/pages/wordset-pages.php:14701 templates/offline-app-shell-template.php:711
+#: includes/pages/wordset-pages.php:14718 templates/offline-app-shell-template.php:711
 msgid "Study"
 msgstr "अध्ययन"
 
-#: includes/pages/wordset-pages.php:14704 includes/shortcodes/language-switcher-shortcode.php:1050 includes/shortcodes/language-switcher-shortcode.php:1075 includes/shortcodes/language-switcher-shortcode.php:1081 includes/shortcodes/language-switcher-shortcode.php:1272 includes/shortcodes/language-switcher-shortcode.php:1292 includes/taxonomies/language-taxonomy.php:12 includes/taxonomies/wordset-taxonomy.php:1561
+#: includes/pages/wordset-pages.php:14721 includes/shortcodes/language-switcher-shortcode.php:1050 includes/shortcodes/language-switcher-shortcode.php:1075 includes/shortcodes/language-switcher-shortcode.php:1081 includes/shortcodes/language-switcher-shortcode.php:1272 includes/shortcodes/language-switcher-shortcode.php:1292 includes/taxonomies/language-taxonomy.php:12 includes/taxonomies/wordset-taxonomy.php:1561
 msgid "Language"
 msgstr "भाषा"
 
-#: includes/pages/wordset-pages.php:14755
+#: includes/pages/wordset-pages.php:14772
 msgid "Study Settings"
 msgstr "अध्ययन सेटिंग्स"
 
-#: includes/pages/wordset-pages.php:14797 includes/pages/wordset-pages.php:29157
+#: includes/pages/wordset-pages.php:14814 includes/pages/wordset-pages.php:29174
 msgid "Image Upload"
 msgstr "चित्र अपलोड"
 
-#: includes/pages/wordset-pages.php:14800 includes/pages/wordset-pages.php:29159
+#: includes/pages/wordset-pages.php:14817 includes/pages/wordset-pages.php:29176
 msgid "Audio Upload"
 msgstr "ऑडियो अपलोड"
 
-#: includes/pages/wordset-pages.php:14803 includes/pages/wordset-pages.php:26498 includes/pages/wordset-pages.php:29029
+#: includes/pages/wordset-pages.php:14820 includes/pages/wordset-pages.php:26515 includes/pages/wordset-pages.php:29046
 msgid "Word Set Tools"
 msgstr "शब्द समूह टूल"
 
-#: includes/pages/wordset-pages.php:14809
+#: includes/pages/wordset-pages.php:14826
 msgid "Practice preferences, learning modes, and next activities."
 msgstr "अभ्यास प्राथमिकताएँ, सीखने के तरीके, और अगली गतिविधियाँ।"
 
-#: includes/pages/wordset-pages.php:14996
+#: includes/pages/wordset-pages.php:15013
 msgid "Choose a tool for this word set."
 msgstr "इस शब्द समूह के लिए एक उपकरण चुनें।"
 
-#: includes/pages/wordset-pages.php:15264 includes/pages/wordset-pages.php:27418 includes/taxonomies/word-category-taxonomy.php:2567 includes/taxonomies/word-category-taxonomy.php:2608 includes/taxonomies/wordset-taxonomy.php:3907 templates/vocab-lesson-template.php:1200
+#: includes/pages/wordset-pages.php:15281 includes/pages/wordset-pages.php:27435 includes/taxonomies/word-category-taxonomy.php:2567 includes/taxonomies/word-category-taxonomy.php:2608 includes/taxonomies/wordset-taxonomy.php:3907 templates/vocab-lesson-template.php:1200
 msgid "Public"
 msgstr "सार्वजनिक"
 
-#: includes/pages/wordset-pages.php:15549 includes/pages/wordset-pages.php:27457 includes/taxonomies/wordset-taxonomy.php:2958
+#: includes/pages/wordset-pages.php:15566 includes/pages/wordset-pages.php:27474 includes/taxonomies/wordset-taxonomy.php:2958
 msgid "Manual order"
 msgstr "मैन्युअल क्रम"
 
-#: includes/pages/wordset-pages.php:15550 includes/pages/wordset-pages.php:27459 includes/taxonomies/wordset-taxonomy.php:3025 templates/vocab-lesson-template.php:1267
+#: includes/pages/wordset-pages.php:15567 includes/pages/wordset-pages.php:27476 includes/taxonomies/wordset-taxonomy.php:3025 templates/vocab-lesson-template.php:1267
 msgid "Prerequisites"
 msgstr "पूर्वापेक्षाएँ"
 
-#: includes/pages/wordset-pages.php:15574 includes/pages/wordset-pages.php:27469
+#: includes/pages/wordset-pages.php:15591 includes/pages/wordset-pages.php:27486
 msgid "%d grammar feature"
 msgid_plural "%d grammar features"
 msgstr[0] "%d व्याकरण सुविधा"
 msgstr[1] "%d व्याकरण सुविधाएँ"
 
-#: includes/pages/wordset-pages.php:15581 includes/pages/wordset-pages.php:27483
+#: includes/pages/wordset-pages.php:15598 includes/pages/wordset-pages.php:27500
 msgid "Original audio kept"
 msgstr "मूल ऑडियो रखा गया"
 
-#: includes/pages/wordset-pages.php:15643 includes/pages/wordset-pages.php:27477
+#: includes/pages/wordset-pages.php:15660 includes/pages/wordset-pages.php:27494
 msgid "Intro blurb"
 msgstr "परिचय पाठ"
 
-#: includes/pages/wordset-pages.php:17950 includes/pages/wordset-pages.php:28552 includes/pages/wordset-pages.php:28558 includes/shortcodes/word-grid-shortcode.php:5756
+#: includes/pages/wordset-pages.php:17967 includes/pages/wordset-pages.php:28569 includes/pages/wordset-pages.php:28575 includes/shortcodes/word-grid-shortcode.php:5756
 msgid "Search categories"
 msgstr "श्रेणियाँ खोजें"
 
-#: includes/pages/wordset-pages.php:17980 includes/pages/wordset-pages.php:29532 includes/shortcodes/flashcard-widget.php:879
+#: includes/pages/wordset-pages.php:17997 includes/pages/wordset-pages.php:29549 includes/shortcodes/flashcard-widget.php:879
 msgid "No categories match this search."
 msgstr "इस खोज से कोई श्रेणी मेल नहीं खाती।"
 
-#: includes/pages/wordset-pages.php:17998
+#: includes/pages/wordset-pages.php:18015
 msgid "Delete this category? Words in it will become uncategorized and any linked vocab lesson will be deleted. This cannot be undone."
 msgstr "इस श्रेणी को हटाएँ? इसके शब्द बिना श्रेणी के हो जाएँगे और कोई भी जुड़ा शब्दावली पाठ हटा दिया जाएगा। इसे पूर्ववत नहीं किया जा सकता।"
 
-#: includes/pages/wordset-pages.php:18001 templates/vocab-lesson-template.php:1248
+#: includes/pages/wordset-pages.php:18018 templates/vocab-lesson-template.php:1248
 msgid "Delete Category"
 msgstr "श्रेणी हटाएँ"
 
-#: includes/pages/wordset-pages.php:24796 includes/taxonomies/wordset-taxonomy.php:3926
+#: includes/pages/wordset-pages.php:24813 includes/taxonomies/wordset-taxonomy.php:3926
 msgid "Recorder text visibility"
 msgstr "रिकॉर्डिंग पाठ की दृश्यता"
 
 #. translators: %s: effective recorder text state.
-#: includes/pages/wordset-pages.php:24807
+#: includes/pages/wordset-pages.php:24824
 msgid "Current effective recorder state: %s. Applies to every recorder assigned to this word set."
 msgstr "वर्तमान प्रभावी रिकॉर्डर स्थिति: %s। यह इस शब्द समूह को असाइन हर रिकॉर्डर पर लागू होती है।"
 
-#: includes/pages/wordset-pages.php:24814
+#: includes/pages/wordset-pages.php:24831
 msgid "Save recorder text setting"
 msgstr "रिकॉर्डर टेक्स्ट सेटिंग सहेजें"
 
-#: includes/pages/wordset-pages.php:25174
+#: includes/pages/wordset-pages.php:25191
 msgid "Recorder text"
 msgstr "रिकॉर्डिंग पाठ"
 
-#: includes/pages/wordset-pages.php:25363 includes/shortcodes/flashcard-widget.php:1713 includes/shortcodes/flashcard-widget.php:1759
+#: includes/pages/wordset-pages.php:25380 includes/shortcodes/flashcard-widget.php:1713 includes/shortcodes/flashcard-widget.php:1759
 msgid "The category catalog is temporarily unavailable. Please try again."
 msgstr "श्रेणी कैटलॉग अस्थायी रूप से अनुपलब्ध है। कृपया फिर से प्रयास करें।"
 
-#: includes/pages/wordset-pages.php:25438
+#: includes/pages/wordset-pages.php:25455
 msgid "Hidden by Category"
 msgstr "श्रेणी के अनुसार छिपाए गए"
 
-#: includes/pages/wordset-pages.php:25440
+#: includes/pages/wordset-pages.php:25457
 msgid "No hidden words for this recorder."
 msgstr "इस रिकॉर्ड करने वाले व्यक्ति के लिए कोई छिपे हुए शब्द नहीं हैं।"
 
-#: includes/pages/wordset-pages.php:25498
+#: includes/pages/wordset-pages.php:25515
 msgid "No audio recorder users are currently assigned to this word set."
 msgstr "इस शब्द समूह के लिए अभी कोई ऑडियो रिकॉर्डर उपयोगकर्ता असाइन नहीं है।"
 
-#: includes/pages/wordset-pages.php:25604
+#: includes/pages/wordset-pages.php:25621
 msgid "Find an existing user by username or email, add the Audio Recorder role, and assign them to this word set in one step."
 msgstr "किसी मौजूदा उपयोगकर्ता को उपयोगकर्ता नाम या ईमेल से खोजें, Audio Recorder भूमिका जोड़ें, और उन्हें एक ही चरण में इस शब्द समूह को असाइन करें।"
 
-#: includes/pages/wordset-pages.php:25607
+#: includes/pages/wordset-pages.php:25624
 msgid "Enable Recorder Access"
 msgstr "रिकॉर्डर एक्सेस सक्षम करें"
 
-#: includes/pages/wordset-pages.php:25613
+#: includes/pages/wordset-pages.php:25630
 msgid "Invite Recorder By Email"
 msgstr "ईमेल से रिकॉर्डर को आमंत्रित करें"
 
-#: includes/pages/wordset-pages.php:25624
+#: includes/pages/wordset-pages.php:25641
 msgid "Recorder email"
 msgstr "रिकॉर्डर ईमेल"
 
-#: includes/pages/wordset-pages.php:25634
+#: includes/pages/wordset-pages.php:25651
 msgid "This sends a special signup link that creates or connects a recorder account and assigns that person to this word set."
 msgstr "यह एक विशेष साइनअप लिंक भेजता है, जो रिकॉर्डर खाता बनाता या जोड़ता है और उस व्यक्ति को इस शब्द सेट से असाइन करता है।"
 
-#: includes/pages/wordset-pages.php:25637
+#: includes/pages/wordset-pages.php:25654
 msgid "Send Recorder Invite"
 msgstr "रिकॉर्डर आमंत्रण भेजें"
 
-#: includes/pages/wordset-pages.php:25662
+#: includes/pages/wordset-pages.php:25679
 msgid "This upload tool is unavailable right now."
 msgstr "यह अपलोड टूल अभी उपलब्ध नहीं है।"
 
-#: includes/pages/wordset-pages.php:25794
+#: includes/pages/wordset-pages.php:25811
 msgid "Bundle details"
 msgstr "बंडल विवरण"
 
-#: includes/pages/wordset-pages.php:25798
+#: includes/pages/wordset-pages.php:25815
 msgid "App name"
 msgstr "ऐप का नाम"
 
-#: includes/pages/wordset-pages.php:25813
+#: includes/pages/wordset-pages.php:25830
 msgid "Android app ID suffix"
 msgstr "Android ऐप ID प्रत्यय"
 
-#: includes/pages/wordset-pages.php:25822
+#: includes/pages/wordset-pages.php:25839
 msgid "Letters, numbers, underscores, and dots are allowed. The exporter sanitizes this automatically."
 msgstr "अक्षर, अंक, अंडरस्कोर और डॉट की अनुमति है। एक्सपोर्टर इसे अपने आप साफ़ कर देता है।"
 
-#: includes/pages/wordset-pages.php:25827
+#: includes/pages/wordset-pages.php:25844
 msgid "Version name"
 msgstr "संस्करण नाम"
 
-#: includes/pages/wordset-pages.php:25841
+#: includes/pages/wordset-pages.php:25858
 msgid "Version code"
 msgstr "संस्करण कोड"
 
-#: includes/pages/wordset-pages.php:25853
+#: includes/pages/wordset-pages.php:25870
 msgid "Increase this integer when distributing an updated Android build."
 msgstr "अपडेट किया हुआ Android बिल्ड वितरित करते समय इस पूर्णांक को बढ़ाएँ."
 
-#: includes/pages/wordset-pages.php:25859
+#: includes/pages/wordset-pages.php:25876
 msgid "Export notes"
 msgstr "निर्यात नोट्स"
 
-#: includes/pages/wordset-pages.php:25861
+#: includes/pages/wordset-pages.php:25878
 msgid "Uses current site icon"
 msgstr "मौजूदा साइट आइकन इस्तेमाल करता है"
 
-#: includes/pages/wordset-pages.php:25861
+#: includes/pages/wordset-pages.php:25878
 msgid "No site icon set"
 msgstr "साइट आइकन सेट नहीं है"
 
-#: includes/pages/wordset-pages.php:25862
+#: includes/pages/wordset-pages.php:25879
 msgid "Offline speaking disabled in exports"
 msgstr "निर्यात में ऑफ़लाइन उच्चारण अभ्यास बंद है"
 
-#: includes/pages/wordset-pages.php:25868
+#: includes/pages/wordset-pages.php:25885
 msgid "This export uses the current site icon automatically. Advanced one-off icon overrides can stay in the dashboard exporter until we migrate that piece too."
 msgstr "यह निर्यात मौजूदा साइट आइकन को अपने आप इस्तेमाल करता है। उन्नत एकबारगी आइकन बदलाव डैशबोर्ड एक्सपोर्टर में रह सकते हैं, जब तक हम उस हिस्से को भी माइग्रेट नहीं कर देते।"
 
-#: includes/pages/wordset-pages.php:25869
+#: includes/pages/wordset-pages.php:25886
 msgid "No site icon is set for this site, so the Android builder keeps its default launcher icon unless you add one later."
 msgstr "इस साइट के लिए कोई साइट आइकन सेट नहीं है, इसलिए Android बिल्डर अपना डिफ़ॉल्ट लॉन्चर आइकन रखता है, जब तक तुम बाद में कोई आइकन नहीं जोड़ते।"
 
-#: includes/pages/wordset-pages.php:25873
+#: includes/pages/wordset-pages.php:25890
 msgid "The offline bundle includes the standalone shell plus bundled media for supported quiz modes. Learners can keep using the app locally, then link a site account later to sync study state and progress."
 msgstr "ऑफ़लाइन बंडल में समर्थित क्विज़ मोड के लिए स्टैंडअलोन शेल और बंडल की गई मीडिया शामिल है। विद्यार्थी ऐप को स्थानीय रूप से इस्तेमाल करते रह सकते हैं, फिर अध्ययन स्थिति और प्रगति सिंक करने के लिए बाद में साइट खाते को लिंक कर सकते हैं।"
 
-#: includes/pages/wordset-pages.php:25875
+#: includes/pages/wordset-pages.php:25892
 msgid "Export Offline App"
 msgstr "ऑफ़लाइन ऐप निर्यात करें"
 
-#: includes/pages/wordset-pages.php:25970 includes/pages/wordset-pages.php:26138 includes/pages/wordset-pages.php:28192
+#: includes/pages/wordset-pages.php:25987 includes/pages/wordset-pages.php:26155 includes/pages/wordset-pages.php:28209
 msgid "In progress words"
 msgstr "प्रगति में शब्द"
 
-#: includes/pages/wordset-pages.php:25971 includes/pages/wordset-pages.php:26142 includes/pages/wordset-pages.php:28193
+#: includes/pages/wordset-pages.php:25988 includes/pages/wordset-pages.php:26159 includes/pages/wordset-pages.php:28210
 msgid "Learned words"
 msgstr "सीखे हुए शब्द"
 
-#: includes/pages/wordset-pages.php:25979
+#: includes/pages/wordset-pages.php:25996
 msgid "Upcoming activities"
 msgstr "आगामी गतिविधियाँ"
 
-#: includes/pages/wordset-pages.php:26089 includes/pages/wordset-pages.php:28214
+#: includes/pages/wordset-pages.php:26106 includes/pages/wordset-pages.php:28231
 msgid "Remove activity"
 msgstr "गतिविधि हटाएँ"
 
-#: includes/pages/wordset-pages.php:26096 includes/pages/wordset-pages.php:28213
+#: includes/pages/wordset-pages.php:26113 includes/pages/wordset-pages.php:28230
 msgid "No upcoming activities yet."
 msgstr "अभी तक कोई आगामी गतिविधियाँ नहीं हैं।"
 
-#: includes/pages/wordset-pages.php:26128
+#: includes/pages/wordset-pages.php:26145
 msgid "Study priorities"
 msgstr "अध्ययन प्राथमिकताएँ"
 
-#: includes/pages/wordset-pages.php:26130
+#: includes/pages/wordset-pages.php:26147
 msgid "Select one focus (optional)"
 msgstr "एक फोकस चुनें (वैकल्पिक)"
 
-#: includes/pages/wordset-pages.php:26131
+#: includes/pages/wordset-pages.php:26148
 msgid "Study priority focus"
 msgstr "अध्ययन प्राथमिकता फोकस"
 
-#: includes/pages/wordset-pages.php:26159 includes/pages/wordset-pages.php:26160
+#: includes/pages/wordset-pages.php:26176 includes/pages/wordset-pages.php:26177
 msgid "Transition speed"
 msgstr "परिवर्तन की गति"
 
-#: includes/pages/wordset-pages.php:26161
+#: includes/pages/wordset-pages.php:26178
 msgid "Standard"
 msgstr "मानक"
 
-#: includes/pages/wordset-pages.php:26162
+#: includes/pages/wordset-pages.php:26179
 msgid "Faster"
 msgstr "तेज़"
 
-#: includes/pages/wordset-pages.php:26167
+#: includes/pages/wordset-pages.php:26184
 msgid "Learning goals"
 msgstr "सीखने के लक्ष्य"
 
-#: includes/pages/wordset-pages.php:26168 includes/privacy.php:815
+#: includes/pages/wordset-pages.php:26185 includes/privacy.php:815
 msgid "Enabled modes"
 msgstr "सक्षम मोड"
 
-#: includes/pages/wordset-pages.php:26187
+#: includes/pages/wordset-pages.php:26204
 msgid "Quiz display"
 msgstr "क्विज़ प्रदर्शन"
 
-#: includes/pages/wordset-pages.php:26197
+#: includes/pages/wordset-pages.php:26214
 msgid "Sign language"
 msgstr "सांकेतिक भाषा"
 
-#: includes/pages/wordset-pages.php:26206
+#: includes/pages/wordset-pages.php:26223
 msgid "Use sign language quiz defaults and disable audio requirements for this word set."
 msgstr "इस शब्द समूह के लिए सांकेतिक भाषा क्विज़ डिफ़ॉल्ट इस्तेमाल करें और ऑडियो आवश्यकताएँ बंद करें।"
 
-#: includes/pages/wordset-pages.php:26209
+#: includes/pages/wordset-pages.php:26226
 msgid "Categories default to image prompts with image answer options. Category quiz settings can still use image prompts with text answers."
 msgstr "श्रेणियाँ डिफ़ॉल्ट रूप से छवि संकेतों और छवि उत्तर विकल्पों का उपयोग करती हैं। श्रेणी क्विज़ सेटिंग्स अब भी छवि संकेतों के साथ पाठ उत्तरों का उपयोग कर सकती हैं।"
 
-#: includes/pages/wordset-pages.php:26223 includes/taxonomies/wordset-taxonomy.php:3949
+#: includes/pages/wordset-pages.php:26240 includes/taxonomies/wordset-taxonomy.php:3949
 msgid "Automatically play the audio for text + audio answer options during quizzes."
 msgstr "क्विज़ के दौरान टेक्स्ट + ऑडियो उत्तर विकल्पों का ऑडियो अपने-आप चलाएँ."
 
-#: includes/pages/wordset-pages.php:26226 includes/taxonomies/wordset-taxonomy.php:3951
+#: includes/pages/wordset-pages.php:26243 includes/taxonomies/wordset-taxonomy.php:3951
 msgid "When this is off, learners can play text + audio answer options manually. Audio-only answer options still auto-play."
 msgstr "जब यह बंद हो, तो सीखने वाले टेक्स्ट + ऑडियो उत्तर विकल्पों को मैन्युअल रूप से चला सकते हैं. केवल-ऑडियो उत्तर विकल्प फिर भी अपने-आप चलते हैं."
 
-#: includes/pages/wordset-pages.php:26231
+#: includes/pages/wordset-pages.php:26248
 msgid "Lesson and word-grid text"
 msgstr "पाठ और शब्द-ग्रिड टेक्स्ट"
 
-#: includes/pages/wordset-pages.php:26240
+#: includes/pages/wordset-pages.php:26257
 msgid "Hide word text on lesson pages and word grids when the category quiz uses only images or audio."
 msgstr "जब श्रेणी क्विज़ केवल चित्र या ऑडियो का उपयोग करे, तो पाठ पृष्ठों और शब्द ग्रिड में शब्द टेक्स्ट छिपाएँ."
 
-#: includes/pages/wordset-pages.php:26243 includes/taxonomies/wordset-taxonomy.php:3920
+#: includes/pages/wordset-pages.php:26260 includes/taxonomies/wordset-taxonomy.php:3920
 msgid "Categories can override this in their quiz settings."
 msgstr "श्रेणियाँ अपनी क्विज़ सेटिंग में इसे बदल सकती हैं."
 
-#: includes/pages/wordset-pages.php:26266
+#: includes/pages/wordset-pages.php:26283
 msgid "Save Study Settings"
 msgstr "अध्ययन सेटिंग सहेजें"
 
-#: includes/pages/wordset-pages.php:27185
+#: includes/pages/wordset-pages.php:27202
 msgid "This will permanently delete your progress for all categories in this word set. This cannot be undone. Continue?"
 msgstr "इस शब्द समूह की सभी श्रेणियों के लिए आपकी प्रगति स्थायी रूप से हट जाएगी। इसे पूर्ववत नहीं किया जा सकता। जारी रखें?"
 
-#: includes/pages/wordset-pages.php:27186
+#: includes/pages/wordset-pages.php:27203
 msgid "This will permanently delete your progress for %s. This cannot be undone. Continue?"
 msgstr "%s के लिए आपकी प्रगति स्थायी रूप से हट जाएगी। इसे पूर्ववत नहीं किया जा सकता। जारी रखें?"
 
-#: includes/pages/wordset-pages.php:27187
+#: includes/pages/wordset-pages.php:27204
 msgid "Reset progress for %s"
 msgstr "%s के लिए प्रगति रीसेट करें"
 
-#: includes/pages/wordset-pages.php:27374
+#: includes/pages/wordset-pages.php:27391
 msgid "%d mode enabled"
 msgid_plural "%d modes enabled"
 msgstr[0] "%d मोड सक्षम"
 msgstr[1] "%d मोड सक्षम"
 
-#: includes/pages/wordset-pages.php:27381
+#: includes/pages/wordset-pages.php:27398
 msgid "%d activity queued"
 msgid_plural "%d activities queued"
 msgstr[0] "%d गतिविधि कतार में है"
 msgstr[1] "%d गतिविधियाँ कतार में हैं"
 
-#: includes/pages/wordset-pages.php:27398
+#: includes/pages/wordset-pages.php:27415
 msgid "Add target language"
 msgstr "लक्षित भाषा जोड़ें"
 
-#: includes/pages/wordset-pages.php:27403
+#: includes/pages/wordset-pages.php:27420
 msgid "Category translations"
 msgstr "श्रेणी अनुवाद"
 
-#: includes/pages/wordset-pages.php:27432
+#: includes/pages/wordset-pages.php:27449
 msgid "%d hidden"
 msgid_plural "%d hidden"
 msgstr[0] "%d छिपा हुआ"
 msgstr[1] "%d छिपे हुए"
 
-#: includes/pages/wordset-pages.php:27474
+#: includes/pages/wordset-pages.php:27491
 msgid "Profile image"
 msgstr "प्रोफ़ाइल छवि"
 
-#: includes/pages/wordset-pages.php:27480
+#: includes/pages/wordset-pages.php:27497
 msgid "Large images"
 msgstr "बड़ी छवियाँ"
 
-#: includes/pages/wordset-pages.php:27491
+#: includes/pages/wordset-pages.php:27508
 msgid "Defaults"
 msgstr "डिफ़ॉल्ट"
 
-#: includes/pages/wordset-pages.php:27515
+#: includes/pages/wordset-pages.php:27532
 msgid "%d image"
 msgid_plural "%d images"
 msgstr[0] "%d छवि"
 msgstr[1] "%d छवियाँ"
 
-#: includes/pages/wordset-pages.php:27527
+#: includes/pages/wordset-pages.php:27544
 msgid "No template content yet"
 msgstr "अभी कोई टेम्पलेट सामग्री नहीं"
 
-#: includes/pages/wordset-pages.php:27596
+#: includes/pages/wordset-pages.php:27613
 msgid "Zip unavailable"
 msgstr "ZIP उपलब्ध नहीं"
 
-#: includes/pages/wordset-pages.php:27600
+#: includes/pages/wordset-pages.php:27617
 msgid "%d category ready"
 msgid_plural "%d categories ready"
 msgstr[0] "%d श्रेणी तैयार"
 msgstr[1] "%d श्रेणियां तैयार"
 
-#: includes/pages/wordset-pages.php:27603
+#: includes/pages/wordset-pages.php:27620
 msgid "No exportable categories"
 msgstr "कोई निर्यात योग्य श्रेणियां नहीं"
 
-#: includes/pages/wordset-pages.php:27606
+#: includes/pages/wordset-pages.php:27623
 msgid "Admin permission required"
 msgstr "एडमिन अनुमति आवश्यक"
 
-#: includes/pages/wordset-pages.php:27625 includes/pages/wordset-pages.php:27636
+#: includes/pages/wordset-pages.php:27642 includes/pages/wordset-pages.php:27653
 msgid "Upload permission required"
 msgstr "अपलोड अनुमति आवश्यक"
 
-#: includes/pages/wordset-pages.php:27643
+#: includes/pages/wordset-pages.php:27660
 msgid "Enable lesson pages"
 msgstr "पाठ पृष्ठ सक्षम करें"
 
-#: includes/pages/wordset-pages.php:27651
+#: includes/pages/wordset-pages.php:27668
 msgid "Generate lesson pages"
 msgstr "पाठ पृष्ठ बनाएँ"
 
-#: includes/pages/wordset-pages.php:27997
+#: includes/pages/wordset-pages.php:28014
 msgid "Listen again"
 msgstr "फिर से सुनो"
 
-#: includes/pages/wordset-pages.php:27999
+#: includes/pages/wordset-pages.php:28016
 msgid "You crossed the pond!"
 msgstr "तुमने तालाब पार कर लिया!"
 
-#: includes/pages/wordset-pages.php:28000
+#: includes/pages/wordset-pages.php:28017
 msgid "Game over"
 msgstr "खेल खत्म"
 
-#: includes/pages/wordset-pages.php:28005
+#: includes/pages/wordset-pages.php:28022
 msgid "Crossing progress"
 msgstr "तालाब पार करने की प्रगति"
 
-#: includes/pages/wordset-pages.php:28006
+#: includes/pages/wordset-pages.php:28023
 msgid "Lily pad"
 msgstr "कुमुदिनी का पत्ता"
 
-#: includes/pages/wordset-pages.php:28007
+#: includes/pages/wordset-pages.php:28024
 msgid "Change prompt type"
 msgstr "सवाल का प्रकार बदलें"
 
-#: includes/pages/wordset-pages.php:28008
+#: includes/pages/wordset-pages.php:28025
 msgid "Listen and choose a picture"
 msgstr "सुनो और एक तस्वीर चुनो"
 
-#: includes/pages/wordset-pages.php:28009
+#: includes/pages/wordset-pages.php:28026
 msgid "Look and choose a word"
 msgstr "देखो और एक शब्द चुनो"
 
-#: includes/pages/wordset-pages.php:28010
+#: includes/pages/wordset-pages.php:28027
 msgid "Read and choose a picture"
 msgstr "पढ़ो और एक तस्वीर चुनो"
 
-#: includes/pages/wordset-pages.php:28145 includes/pages/wordset-pages.php:28146 includes/pages/wordset-pages.php:29362 includes/shortcodes/flashcard-widget.php:874 templates/offline-app-shell-template.php:734
+#: includes/pages/wordset-pages.php:28162 includes/pages/wordset-pages.php:28163 includes/pages/wordset-pages.php:29379 includes/shortcodes/flashcard-widget.php:874 templates/offline-app-shell-template.php:734
 msgid "Loading next recommendation..."
 msgstr "अगली सिफारिश लोड हो रही है..."
 
-#: includes/pages/wordset-pages.php:28147 includes/shortcodes/flashcard-widget.php:876
+#: includes/pages/wordset-pages.php:28164 includes/shortcodes/flashcard-widget.php:876
 msgid "Recommended: %1$s in %2$s (%3$d words)."
 msgstr "अनुशंसित: %1$s, %2$s में (%3$d शब्द)।"
 
-#: includes/pages/wordset-pages.php:28148 includes/shortcodes/flashcard-widget.php:877
+#: includes/pages/wordset-pages.php:28165 includes/shortcodes/flashcard-widget.php:877
 msgid "Recommended: %1$s in %2$s."
 msgstr "अनुशंसित: %1$s, %2$s में।"
 
-#: includes/pages/wordset-pages.php:28167 includes/pages/wordset-pages.php:29555 includes/shortcodes/flashcard-widget.php:859 templates/offline-app-shell-template.php:815
+#: includes/pages/wordset-pages.php:28184 includes/pages/wordset-pages.php:29572 includes/shortcodes/flashcard-widget.php:859 templates/offline-app-shell-template.php:815
 msgid "Select categories to study together"
 msgstr "एक साथ अध्ययन करने के लिए श्रेणियाँ चुनें"
 
-#: includes/pages/wordset-pages.php:28169
+#: includes/pages/wordset-pages.php:28186
 msgid "%1$d selected · %2$d words"
 msgstr "%1$d चयनित · %2$d शब्द"
 
-#: includes/pages/wordset-pages.php:28172 includes/pages/wordset-pages.php:28263 includes/pages/wordset-pages.php:29570 includes/pages/wordset-pages.php:29573
+#: includes/pages/wordset-pages.php:28189 includes/pages/wordset-pages.php:28280 includes/pages/wordset-pages.php:29587 includes/pages/wordset-pages.php:29590
 msgid "Starred only"
 msgstr "केवल पसंदीदा"
 
-#: includes/pages/wordset-pages.php:28173 includes/pages/wordset-pages.php:29576 includes/pages/wordset-pages.php:29579
+#: includes/pages/wordset-pages.php:28190 includes/pages/wordset-pages.php:29593 includes/pages/wordset-pages.php:29596
 msgid "Hard words only"
 msgstr "केवल कठोर शब्द"
 
-#: includes/pages/wordset-pages.php:28185
+#: includes/pages/wordset-pages.php:28202
 msgid "Visible"
 msgstr "दिख रही है"
 
-#: includes/pages/wordset-pages.php:28187
+#: includes/pages/wordset-pages.php:28204
 msgid "Starred words in %s"
 msgstr "%s में पसंदीदा शब्द"
 
-#: includes/pages/wordset-pages.php:28188 includes/pages/wordset-pages.php:29342 templates/vocab-lesson-template.php:1597
+#: includes/pages/wordset-pages.php:28205 includes/pages/wordset-pages.php:29359 templates/vocab-lesson-template.php:1597
 msgid "Quiz modes"
 msgstr "क्विज़ मोड्स"
 
-#: includes/pages/wordset-pages.php:28197 includes/pages/wordset-pages.php:28317 includes/shortcodes/flashcard-widget.php:795
+#: includes/pages/wordset-pages.php:28214 includes/pages/wordset-pages.php:28334 includes/shortcodes/flashcard-widget.php:795
 msgid "Unable to save right now."
 msgstr "अभी सहेज नहीं पा रहा हूँ।"
 
-#: includes/pages/wordset-pages.php:28201 includes/user-progress.php:9449
+#: includes/pages/wordset-pages.php:28218 includes/user-progress.php:9390
 msgid "Select at least one category."
 msgstr "कम से कम एक श्रेणी चुनें।"
 
-#: includes/pages/wordset-pages.php:28203
+#: includes/pages/wordset-pages.php:28220
 msgid "No starred words are available for this selection."
 msgstr "इस चयन के लिए कोई पसंदीदा शब्द उपलब्ध नहीं हैं।"
 
-#: includes/pages/wordset-pages.php:28204
+#: includes/pages/wordset-pages.php:28221
 msgid "No hard words are available for this selection."
 msgstr "इस चयन के लिए कोई कठिन शब्द उपलब्ध नहीं हैं।"
 
-#: includes/pages/wordset-pages.php:28205
+#: includes/pages/wordset-pages.php:28222
 msgid "No new words are available for this selection."
 msgstr "इस चयन के लिए कोई नए शब्द उपलब्ध नहीं हैं।"
 
-#: includes/pages/wordset-pages.php:28206
+#: includes/pages/wordset-pages.php:28223
 msgid "No in progress words are available for this selection."
 msgstr "इस चयन के लिए कोई चल रहे शब्द उपलब्ध नहीं हैं।"
 
-#: includes/pages/wordset-pages.php:28207
+#: includes/pages/wordset-pages.php:28224
 msgid "No learned words are available for this selection."
 msgstr "इस चयन के लिए कोई सीखे हुए शब्द उपलब्ध नहीं हैं।"
 
-#: includes/pages/wordset-pages.php:28208
+#: includes/pages/wordset-pages.php:28225
 msgid "No starred hard words are available for this selection."
 msgstr "इस चयन के लिए कोई पसंदीदा कठिन शब्द उपलब्ध नहीं हैं।"
 
-#: includes/pages/wordset-pages.php:28212 includes/pages/wordset-pages.php:28995 includes/pages/wordset-pages.php:29228 templates/vocab-lesson-template.php:183
+#: includes/pages/wordset-pages.php:28229 includes/pages/wordset-pages.php:29012 includes/pages/wordset-pages.php:29245 templates/vocab-lesson-template.php:183
 msgid "Hidden Categories"
 msgstr "छिपी हुई श्रेणियाँ"
 
-#: includes/pages/wordset-pages.php:28217 includes/pages/wordset-pages.php:28460
+#: includes/pages/wordset-pages.php:28234 includes/pages/wordset-pages.php:28477
 msgid "Loading progress..."
 msgstr "लोड हो रहा है..."
 
-#: includes/pages/wordset-pages.php:28218
+#: includes/pages/wordset-pages.php:28235
 msgid "Progress is unavailable right now."
 msgstr "प्रगति अभी उपलब्ध नहीं है।"
 
-#: includes/pages/wordset-pages.php:28219
+#: includes/pages/wordset-pages.php:28236
 msgid "Selected categories (%d)"
 msgstr "चुनी हुई श्रेणियाँ (%d)"
 
-#: includes/pages/wordset-pages.php:28220
+#: includes/pages/wordset-pages.php:28237
 msgid "All categories (%d)"
 msgstr "सभी श्रेणियाँ (%d)"
 
-#: includes/pages/wordset-pages.php:28223 includes/pages/wordset-pages.php:28716 includes/post-types/dictionary-entry-post-type.php:1487 includes/shortcodes/editor-hub-shortcode.php:1058 includes/shortcodes/editor-hub-shortcode.php:514 includes/shortcodes/word-grid-shortcode.php:6501 templates/vocab-lesson-template.php:841
+#: includes/pages/wordset-pages.php:28240 includes/pages/wordset-pages.php:28733 includes/post-types/dictionary-entry-post-type.php:1487 includes/shortcodes/editor-hub-shortcode.php:1058 includes/shortcodes/editor-hub-shortcode.php:514 includes/shortcodes/word-grid-shortcode.php:6501 templates/vocab-lesson-template.php:841
 msgid "Part of speech"
 msgstr "वाक्य में शब्द का प्रकार"
 
-#: includes/pages/wordset-pages.php:28226 includes/pages/wordset-pages.php:28576
+#: includes/pages/wordset-pages.php:28243 includes/pages/wordset-pages.php:28593
 msgid "Word Progress"
 msgstr "शब्द प्रगति"
 
-#: includes/pages/wordset-pages.php:28236 includes/pages/wordset-pages.php:28649
+#: includes/pages/wordset-pages.php:28253 includes/pages/wordset-pages.php:28666
 msgid "Select"
 msgstr "चुनें"
 
-#: includes/pages/wordset-pages.php:28238
+#: includes/pages/wordset-pages.php:28255
 msgid "Filtered"
 msgstr "फ़िल्टर किए गए"
 
-#: includes/pages/wordset-pages.php:28239 includes/pages/wordset-pages.php:28466
+#: includes/pages/wordset-pages.php:28256 includes/pages/wordset-pages.php:28483
 msgid "Last 14 days"
 msgstr "पिछले 14 दिन"
 
-#: includes/pages/wordset-pages.php:28240
+#: includes/pages/wordset-pages.php:28257
 msgid "No activity yet."
 msgstr "अभी तक कोई गतिविधि नहीं।"
 
-#: includes/pages/wordset-pages.php:28243
+#: includes/pages/wordset-pages.php:28260
 msgid "No data yet."
 msgstr "अभी तक कोई डेटा नहीं।"
 
-#: includes/pages/wordset-pages.php:28245
+#: includes/pages/wordset-pages.php:28262
 msgid "Hardest"
 msgstr "सबसे कठिन"
 
-#: includes/pages/wordset-pages.php:28251
+#: includes/pages/wordset-pages.php:28268
 msgid "Play audio for %s"
 msgstr "%s के लिए ऑडियो चलाएँ"
 
-#: includes/pages/wordset-pages.php:28253 includes/shortcodes/flashcard-widget.php:794 includes/shortcodes/word-grid-shortcode.php:3895 includes/shortcodes/word-grid-shortcode.php:6252
+#: includes/pages/wordset-pages.php:28270 includes/shortcodes/flashcard-widget.php:794 includes/shortcodes/word-grid-shortcode.php:3895 includes/shortcodes/word-grid-shortcode.php:6252
 msgid "Star word"
 msgstr "शब्द को पसंदीदा बनाएँ"
 
-#: includes/pages/wordset-pages.php:28254 includes/shortcodes/word-grid-shortcode.php:3896 includes/shortcodes/word-grid-shortcode.php:6251
+#: includes/pages/wordset-pages.php:28271 includes/shortcodes/word-grid-shortcode.php:3896 includes/shortcodes/word-grid-shortcode.php:6251
 msgid "Unstar word"
 msgstr "पसंदीदा से हटाएँ"
 
-#: includes/pages/wordset-pages.php:28255
+#: includes/pages/wordset-pages.php:28272
 msgid "Any"
 msgstr "कोई भी"
 
-#: includes/pages/wordset-pages.php:28258 includes/pages/wordset-pages.php:28710 includes/pages/wordset-pages.php:28722
+#: includes/pages/wordset-pages.php:28275 includes/pages/wordset-pages.php:28727 includes/pages/wordset-pages.php:28739
 msgid "Filter by part of speech"
 msgstr "वाक्य-भेद के अनुसार छाँटें"
 
-#: includes/pages/wordset-pages.php:28260 includes/pages/wordset-pages.php:28757
+#: includes/pages/wordset-pages.php:28277 includes/pages/wordset-pages.php:28774
 msgid "Difficulty Score"
 msgstr "कठिनाई स्कोर"
 
-#: includes/pages/wordset-pages.php:28264
+#: includes/pages/wordset-pages.php:28281
 msgid "Unstarred only"
 msgstr "केवल गैर-पसंदीदा"
 
-#: includes/pages/wordset-pages.php:28266 includes/pages/wordset-pages.php:28656
+#: includes/pages/wordset-pages.php:28283 includes/pages/wordset-pages.php:28673
 msgid "Clear filters"
 msgstr "फ़िल्टर साफ़ करें"
 
-#: includes/pages/wordset-pages.php:28267
+#: includes/pages/wordset-pages.php:28284
 msgid "Last 24h"
 msgstr "पिछले 24 घंटे"
 
-#: includes/pages/wordset-pages.php:28268
+#: includes/pages/wordset-pages.php:28285
 msgid "Last 7d"
 msgstr "पिछले 7 दिन"
 
-#: includes/pages/wordset-pages.php:28269
+#: includes/pages/wordset-pages.php:28286
 msgid "Last 30d"
 msgstr "पिछले 30 दिन"
 
-#: includes/pages/wordset-pages.php:28271 includes/pages/wordset-pages.php:28287
+#: includes/pages/wordset-pages.php:28288 includes/pages/wordset-pages.php:28304
 msgid "Never"
 msgstr "कभी नहीं"
 
-#: includes/pages/wordset-pages.php:28272
+#: includes/pages/wordset-pages.php:28289
 msgid "Sort ascending"
 msgstr "आरोही क्रम में लगाएँ"
 
-#: includes/pages/wordset-pages.php:28273
+#: includes/pages/wordset-pages.php:28290
 msgid "Sort descending"
 msgstr "अवरोही क्रम में लगाएँ"
 
-#: includes/pages/wordset-pages.php:28276
+#: includes/pages/wordset-pages.php:28293
 msgid "Select all: %1$s"
 msgstr "सभी चुनें: %1$s"
 
-#: includes/pages/wordset-pages.php:28277
+#: includes/pages/wordset-pages.php:28294
 msgid "Deselect all: %1$s"
 msgstr "सभी अचयनित करें: %1$s"
 
-#: includes/pages/wordset-pages.php:28278
+#: includes/pages/wordset-pages.php:28295
 msgid "Filtered words"
 msgstr "फ़िल्टर किए गए शब्द"
 
-#: includes/pages/wordset-pages.php:28279 includes/pages/wordset-pages.php:28886
+#: includes/pages/wordset-pages.php:28296 includes/pages/wordset-pages.php:28903
 msgid "%d selected words"
 msgstr "%d चुने हुए शब्द"
 
-#: includes/pages/wordset-pages.php:28280
+#: includes/pages/wordset-pages.php:28297
 msgid "Showing %1$d of %2$d words"
 msgstr "%2$d में से %1$d शब्द दिखाए जा रहे हैं"
 
-#: includes/pages/wordset-pages.php:28281
+#: includes/pages/wordset-pages.php:28298
 msgid "Showing %1$d of %2$d matching words"
 msgstr "%2$d में से %1$d मिलते-जुलते शब्द दिखाए जा रहे हैं"
 
-#: includes/pages/wordset-pages.php:28283
+#: includes/pages/wordset-pages.php:28300
 msgid "Loading words..."
 msgstr "शब्द लोड हो रहे हैं..."
 
-#: includes/pages/wordset-pages.php:28284
+#: includes/pages/wordset-pages.php:28301
 msgid "Load more matching words"
 msgstr "और मिलते-जुलते शब्द लोड करें"
 
-#: includes/pages/wordset-pages.php:28285
+#: includes/pages/wordset-pages.php:28302
 msgid "Loading matching words..."
 msgstr "मिलते-जुलते शब्द लोड हो रहे हैं..."
 
-#: includes/pages/wordset-pages.php:28288
+#: includes/pages/wordset-pages.php:28305
 msgid "%1$d rounds, %2$d words"
 msgstr "%1$d राउंड, %2$d शब्द"
 
-#: includes/pages/wordset-pages.php:28290 includes/pages/wordset-pages.php:28516
+#: includes/pages/wordset-pages.php:28307 includes/pages/wordset-pages.php:28533
 msgid "Only words with marked gender are counted."
 msgstr "केवल चिह्नित लिंग वाले शब्द ही गिने जाते हैं।"
 
-#: includes/pages/wordset-pages.php:28291
+#: includes/pages/wordset-pages.php:28308
 msgid "%d tracked words"
 msgstr "%d ट्रैक किए गए शब्द"
 
-#: includes/pages/wordset-pages.php:28292
+#: includes/pages/wordset-pages.php:28309
 msgid "Tracked"
 msgstr "ट्रैक किए गए"
 
-#: includes/pages/wordset-pages.php:28293
+#: includes/pages/wordset-pages.php:28310
 msgid "Not started"
 msgstr "शुरू नहीं"
 
-#: includes/pages/wordset-pages.php:28294 includes/shortcodes/flashcard-widget.php:821 includes/shortcodes/flashcard-widget.php:827
+#: includes/pages/wordset-pages.php:28311 includes/shortcodes/flashcard-widget.php:821 includes/shortcodes/flashcard-widget.php:827
 msgid "Level 1"
 msgstr "स्तर 1"
 
-#: includes/pages/wordset-pages.php:28295 includes/shortcodes/flashcard-widget.php:822 includes/shortcodes/flashcard-widget.php:825 includes/shortcodes/flashcard-widget.php:828
+#: includes/pages/wordset-pages.php:28312 includes/shortcodes/flashcard-widget.php:822 includes/shortcodes/flashcard-widget.php:825 includes/shortcodes/flashcard-widget.php:828
 msgid "Level 2"
 msgstr "स्तर 2"
 
-#: includes/pages/wordset-pages.php:28296 includes/shortcodes/flashcard-widget.php:823 includes/shortcodes/flashcard-widget.php:826
+#: includes/pages/wordset-pages.php:28313 includes/shortcodes/flashcard-widget.php:823 includes/shortcodes/flashcard-widget.php:826
 msgid "Level 3"
 msgstr "स्तर 3"
 
-#: includes/pages/wordset-pages.php:28297
+#: includes/pages/wordset-pages.php:28314
 msgid "Last practiced"
 msgstr "अंतिम अभ्यास"
 
-#: includes/pages/wordset-pages.php:28298 includes/privacy.php:945 includes/shortcodes/flashcard-widget.php:815
+#: includes/pages/wordset-pages.php:28315 includes/privacy.php:945 includes/shortcodes/flashcard-widget.php:815
 msgid "Gender progress"
 msgstr "व्याकरणिक लिंग प्रगति"
 
-#: includes/pages/wordset-pages.php:28300 includes/taxonomies/wordset-taxonomy.php:3024 templates/vocab-lesson-template.php:1277
+#: includes/pages/wordset-pages.php:28317 includes/taxonomies/wordset-taxonomy.php:3024 templates/vocab-lesson-template.php:1277
 msgid "Level"
 msgstr "स्तर"
 
-#: includes/pages/wordset-pages.php:28301
+#: includes/pages/wordset-pages.php:28318
 msgid "Show gender progress in the tables"
 msgstr "तालिकाओं में व्याकरणिक लिंग प्रगति दिखाएँ"
 
-#: includes/pages/wordset-pages.php:28302
+#: includes/pages/wordset-pages.php:28319
 msgid "Show general progress in the tables"
 msgstr "तालिकाओं में सामान्य प्रगति दिखाएँ"
 
-#: includes/pages/wordset-pages.php:28303
+#: includes/pages/wordset-pages.php:28320
 msgid "Filter gender"
 msgstr "व्याकरणिक लिंग फ़िल्टर करें"
 
-#: includes/pages/wordset-pages.php:28304
+#: includes/pages/wordset-pages.php:28321
 msgid "Filter level"
 msgstr "स्तर फ़िल्टर करें"
 
-#: includes/pages/wordset-pages.php:28313
+#: includes/pages/wordset-pages.php:28330
 msgid "Loading more cards..."
 msgstr "और कार्ड लोड हो रहे हैं..."
 
-#: includes/pages/wordset-pages.php:28316
+#: includes/pages/wordset-pages.php:28333
 msgid "Saved!"
 msgstr "सहेजा गया!"
 
-#: includes/pages/wordset-pages.php:28404
+#: includes/pages/wordset-pages.php:28421
 msgid "Sign in or create an account"
 msgstr "साइन इन करें या खाता बनाएँ"
 
-#: includes/pages/wordset-pages.php:28406
+#: includes/pages/wordset-pages.php:28423
 msgid "Use the invited email address to manage this word set."
 msgstr "इस शब्द समूह को प्रबंधित करने के लिए आमंत्रित ईमेल पते का इस्तेमाल करें."
 
-#: includes/pages/wordset-pages.php:28407
+#: includes/pages/wordset-pages.php:28424
 msgid "Use an account to save your progress and keep learning from this page."
 msgstr "अपना खाता उपयोग करें ताकि आप अपनी प्रगति सहेज सकें और इस पृष्ठ से सीखना जारी रख सकें।"
 
-#: includes/pages/wordset-pages.php:28412 includes/pages/wordset-pages.php:28418
+#: includes/pages/wordset-pages.php:28429 includes/pages/wordset-pages.php:28435
 msgid "Create manager account"
 msgstr "प्रबंधक खाता बनाएँ"
 
-#: includes/pages/wordset-pages.php:28413 includes/pages/wordset-pages.php:28444 includes/pages/wordset-pages.php:30501
+#: includes/pages/wordset-pages.php:28430 includes/pages/wordset-pages.php:28461 includes/pages/wordset-pages.php:30518
 msgid "Create learner account"
 msgstr "सीखने वाले का खाता बनाएँ"
 
-#: includes/pages/wordset-pages.php:28415
+#: includes/pages/wordset-pages.php:28432
 msgid "This invite can create or connect a Word Set Manager account for this word set."
 msgstr "यह आमंत्रण इस शब्द समूह के लिए Word Set Manager खाता बना या जोड़ सकता है."
 
-#: includes/pages/wordset-pages.php:28439
+#: includes/pages/wordset-pages.php:28456
 msgid "Sign in to view progress"
 msgstr "प्रगति देखने के लिए साइन इन करें"
 
-#: includes/pages/wordset-pages.php:28440
+#: includes/pages/wordset-pages.php:28457
 msgid "Use your account to view wordset progress and keep your learning history."
 msgstr "शब्दसमूह की प्रगति देखने और अपनी सीखने का इतिहास रखने के लिए अपने खाते का उपयोग करें।"
 
-#: includes/pages/wordset-pages.php:28441 includes/pages/wordset-pages.php:29278
+#: includes/pages/wordset-pages.php:28458 includes/pages/wordset-pages.php:29295
 msgid "Open progress"
 msgstr "प्रगति देखें"
 
-#: includes/pages/wordset-pages.php:28546
+#: includes/pages/wordset-pages.php:28563
 msgid "Reset all categories"
 msgstr "सभी श्रेणियों को रीसेट करें"
 
-#: includes/pages/wordset-pages.php:28643 includes/pages/wordset-pages.php:29443 includes/pages/wordset-pages.php:29449 templates/offline-app-shell-template.php:745 templates/offline-app-shell-template.php:751
+#: includes/pages/wordset-pages.php:28660 includes/pages/wordset-pages.php:29460 includes/pages/wordset-pages.php:29466 templates/offline-app-shell-template.php:745 templates/offline-app-shell-template.php:751
 msgid "Search words or translations"
 msgstr "शब्द या अनुवाद खोजें"
 
-#: includes/pages/wordset-pages.php:28648
+#: includes/pages/wordset-pages.php:28665
 msgid "Select words"
 msgstr "शब्द चुनें"
 
-#: includes/pages/wordset-pages.php:28668 includes/pages/wordset-pages.php:28677
+#: includes/pages/wordset-pages.php:28685 includes/pages/wordset-pages.php:28694
 msgid "Filter star status"
 msgstr "पसंदीदा स्थिति से फ़िल्टर करें"
 
-#: includes/pages/wordset-pages.php:28691 includes/pages/wordset-pages.php:28703
+#: includes/pages/wordset-pages.php:28708 includes/pages/wordset-pages.php:28720
 msgid "Filter category"
 msgstr "श्रेणी फ़िल्टर करें"
 
-#: includes/pages/wordset-pages.php:28729 includes/pages/wordset-pages.php:28741
+#: includes/pages/wordset-pages.php:28746 includes/pages/wordset-pages.php:28758
 msgid "Filter status"
 msgstr "फ़िल्टर स्थिति"
 
-#: includes/pages/wordset-pages.php:28751 includes/pages/wordset-pages.php:28767
+#: includes/pages/wordset-pages.php:28768 includes/pages/wordset-pages.php:28784
 msgid "Filter difficulty score"
 msgstr "कठिनाई स्कोर फ़िल्टर करें"
 
-#: includes/pages/wordset-pages.php:28777 includes/pages/wordset-pages.php:28793
+#: includes/pages/wordset-pages.php:28794 includes/pages/wordset-pages.php:28810
 msgid "Filter seen count"
 msgstr "देखे गए की संख्या फ़िल्टर करें"
 
-#: includes/pages/wordset-pages.php:28803 includes/pages/wordset-pages.php:28819
+#: includes/pages/wordset-pages.php:28820 includes/pages/wordset-pages.php:28836
 msgid "Filter wrong count"
 msgstr "गलत गिनती को फ़िल्टर करें"
 
-#: includes/pages/wordset-pages.php:28826 includes/pages/wordset-pages.php:28838
+#: includes/pages/wordset-pages.php:28843 includes/pages/wordset-pages.php:28855
 msgid "Filter last seen"
 msgstr "अंतिम बार देखे गए को फ़िल्टर करें"
 
-#: includes/pages/wordset-pages.php:28999
+#: includes/pages/wordset-pages.php:29016
 msgid "Sign in to manage hidden categories."
 msgstr "छिपी हुई श्रेणियाँ प्रबंधित करने के लिए साइन इन करें।"
 
-#: includes/pages/wordset-pages.php:29011
+#: includes/pages/wordset-pages.php:29028
 msgid "No hidden categories in this word set."
 msgstr "इस शब्द समूह में कोई छिपी हुई श्रेणियाँ नहीं हैं।"
 
-#: includes/pages/wordset-pages.php:29031
+#: includes/pages/wordset-pages.php:29048
 msgid "Back to word set tools"
 msgstr "शब्द समूह टूल पर वापस जाएँ"
 
-#: includes/pages/wordset-pages.php:29082
+#: includes/pages/wordset-pages.php:29099
 msgid "Sign in to open word set tools."
 msgstr "शब्द समूह टूल खोलने के लिए साइन इन करें."
 
-#: includes/pages/wordset-pages.php:29157
+#: includes/pages/wordset-pages.php:29174
 msgid "Upload images and optionally auto-create draft words in this word set when the category supports image-to-text quizzes."
 msgstr "चित्र अपलोड करें और वैकल्पिक रूप से इस शब्द समूह में ड्राफ़्ट शब्द अपने आप बनाएँ, जब श्रेणी चित्र-से-पाठ क्विज़ का समर्थन करती हो."
 
-#: includes/pages/wordset-pages.php:29159
+#: includes/pages/wordset-pages.php:29176
 msgid "Bulk upload audio files and create or match draft words in this word set."
 msgstr "ऑडियो फ़ाइलें बल्क में अपलोड करें और इस शब्द समूह में ड्राफ़्ट शब्द बनाएँ या मिलाएँ."
 
-#: includes/pages/wordset-pages.php:29164
+#: includes/pages/wordset-pages.php:29181
 msgid "No settings tools are available for this word set right now."
 msgstr "इस शब्द समूह के लिए अभी कोई सेटिंग टूल उपलब्ध नहीं है."
 
-#: includes/pages/wordset-pages.php:29181
+#: includes/pages/wordset-pages.php:29198
 msgid "Open games"
 msgstr "गेम खोलें"
 
-#: includes/pages/wordset-pages.php:29188
+#: includes/pages/wordset-pages.php:29205
 msgid "Menu"
 msgstr "मेनू"
 
-#: includes/pages/wordset-pages.php:29250
+#: includes/pages/wordset-pages.php:29267
 msgid "Update Language Learner Tools to version %s"
 msgstr "Language Learner Tools को संस्करण %s पर अपडेट करें"
 
 #. translators: %s: available plugin version
-#: includes/pages/wordset-pages.php:29253 language-learner-tools.php:906
+#: includes/pages/wordset-pages.php:29270 language-learner-tools.php:906
 msgid "Update to %s"
 msgstr "%s पर अपडेट करें"
 
-#: includes/pages/wordset-pages.php:29258
+#: includes/pages/wordset-pages.php:29275
 msgid "Word set tools"
 msgstr "शब्द समूह टूल"
 
-#: includes/pages/wordset-pages.php:29316 includes/shortcodes/word-grid-shortcode.php:3908 includes/shortcodes/word-grid-shortcode.php:5782 includes/shortcodes/wordset-buttons-shortcode.php:2176
+#: includes/pages/wordset-pages.php:29333 includes/shortcodes/word-grid-shortcode.php:3908 includes/shortcodes/word-grid-shortcode.php:5782 includes/shortcodes/wordset-buttons-shortcode.php:2176
 msgid "Process audio"
 msgstr "ऑडियो प्रोसेस करें"
 
-#: includes/pages/wordset-pages.php:29367
+#: includes/pages/wordset-pages.php:29384
 msgid "Remove recommendation"
 msgstr "सिफ़ारिश हटाएँ"
 
-#: includes/pages/wordset-pages.php:29378
+#: includes/pages/wordset-pages.php:29395
 msgid "Main lessons"
 msgstr "मुख्य पाठ"
 
-#: includes/pages/wordset-pages.php:29408
+#: includes/pages/wordset-pages.php:29425
 msgid "Lesson pages are not enabled for this word set yet."
 msgstr "इस शब्द-समूह के लिए पाठ पृष्ठ अभी तक सक्षम नहीं किए गए हैं।"
 
-#: includes/pages/wordset-pages.php:29430 includes/pages/wordset-pages.php:29432
+#: includes/pages/wordset-pages.php:29447 includes/pages/wordset-pages.php:29449
 msgid "No lesson categories yet."
 msgstr "अभी तक कोई पाठ श्रेणियाँ नहीं हैं।"
 
-#: includes/pages/wordset-pages.php:29460 includes/taxonomies/word-category-taxonomy.php:3663 templates/vocab-lesson-template.php:1304
+#: includes/pages/wordset-pages.php:29477 includes/taxonomies/word-category-taxonomy.php:3663 templates/vocab-lesson-template.php:1304
 msgid "Clear search"
 msgstr "खोज साफ़ करें"
 
-#: includes/pages/wordset-pages.php:29477 includes/pages/wordset-pages.php:29478 includes/shortcodes/word-grid-shortcode.php:5757 templates/offline-app-shell-template.php:763 templates/offline-app-shell-template.php:764
+#: includes/pages/wordset-pages.php:29494 includes/pages/wordset-pages.php:29495 includes/shortcodes/word-grid-shortcode.php:5757 templates/offline-app-shell-template.php:763 templates/offline-app-shell-template.php:764
 msgid "Sort categories"
 msgstr "श्रेणियाँ क्रमबद्ध करें"
 
-#: includes/pages/wordset-pages.php:29488 templates/offline-app-shell-template.php:779
+#: includes/pages/wordset-pages.php:29505 templates/offline-app-shell-template.php:779
 msgid "Default"
 msgstr "डिफ़ॉल्ट"
 
-#: includes/pages/wordset-pages.php:29492 includes/shortcodes/word-grid-shortcode.php:5759 templates/offline-app-shell-template.php:783
+#: includes/pages/wordset-pages.php:29509 includes/shortcodes/word-grid-shortcode.php:5759 templates/offline-app-shell-template.php:783
 msgid "A-Z"
 msgstr "ए-जेड"
 
-#: includes/pages/wordset-pages.php:29496 templates/offline-app-shell-template.php:787
+#: includes/pages/wordset-pages.php:29513 templates/offline-app-shell-template.php:787
 msgid "Z-A"
 msgstr "ज़ेड-ए"
 
-#: includes/pages/wordset-pages.php:29500 templates/offline-app-shell-template.php:791
+#: includes/pages/wordset-pages.php:29517 templates/offline-app-shell-template.php:791
 msgid "More learned"
 msgstr "ज़्यादा सीखे हुए"
 
-#: includes/pages/wordset-pages.php:29504 templates/offline-app-shell-template.php:795
+#: includes/pages/wordset-pages.php:29521 templates/offline-app-shell-template.php:795
 msgid "Less learned"
 msgstr "कम सीखे हुए"
 
-#: includes/pages/wordset-pages.php:29508 templates/offline-app-shell-template.php:799
+#: includes/pages/wordset-pages.php:29525 templates/offline-app-shell-template.php:799
 msgid "Recently studied"
 msgstr "हाल ही में अध्ययन किया गया"
 
-#: includes/pages/wordset-pages.php:29512 templates/offline-app-shell-template.php:803
+#: includes/pages/wordset-pages.php:29529 templates/offline-app-shell-template.php:803
 msgid "Not recently studied"
 msgstr "हाल ही में अध्ययन नहीं किया गया"
 
-#: includes/pages/wordset-pages.php:29537 includes/pages/wordset-pages.php:29647 includes/pages/wordset-pages.php:29654 includes/pages/wordset-pages.php:29661 includes/pages/wordset-pages.php:29682
+#: includes/pages/wordset-pages.php:29554 includes/pages/wordset-pages.php:29664 includes/pages/wordset-pages.php:29671 includes/pages/wordset-pages.php:29678 includes/pages/wordset-pages.php:29699
 msgid "Could not search this word set right now."
 msgstr "इस शब्द सेट में अभी खोज नहीं की जा सकी।"
 
-#: includes/pages/wordset-pages.php:29711 includes/shortcodes/dictionary-shortcode.php:3484
+#: includes/pages/wordset-pages.php:29728 includes/shortcodes/dictionary-shortcode.php:3484
 msgid "Search results are still being prepared. Please try again in a moment."
 msgstr "खोज परिणाम अभी भी तैयार किए जा रहे हैं। कृपया कुछ ही देर में फिर से प्रयास करें।"
 
-#: includes/pages/wordset-pages.php:29722
+#: includes/pages/wordset-pages.php:29739
 msgid "Too many search requests. Please wait a few minutes and try again."
 msgstr "बहुत अधिक खोज अनुरोध हैं। कृपया कुछ मिनट प्रतीक्षा करें और फिर से कोशिश करें।"
 
-#: includes/pages/wordset-pages.php:29785
+#: includes/pages/wordset-pages.php:29802
 msgid "Search is still preparing. Please try again."
 msgstr "खोज अभी भी तैयार हो रही है। कृपया फिर से प्रयास करें।"
 
-#: includes/pages/wordset-pages.php:29922 includes/pages/wordset-pages.php:29988
+#: includes/pages/wordset-pages.php:29939 includes/pages/wordset-pages.php:30005
 msgid "Card previews are still being prepared. Please try again in a moment."
 msgstr "कार्ड पूर्वावलोकन अभी तैयार हो रहे हैं। कृपया थोड़ी देर में फिर कोशिश करें।"
 
-#: includes/pages/wordset-pages.php:29970
+#: includes/pages/wordset-pages.php:29987
 msgid "Too many card loading requests. Please wait a few minutes and try again."
 msgstr "बहुत अधिक कार्ड लोड करने के अनुरोध हैं। कृपया कुछ मिनट प्रतीक्षा करें और फिर से कोशिश करें।"
 
 #. translators: %s: number of words per game
-#: includes/pages/wordset-pages.php:30393
+#: includes/pages/wordset-pages.php:30410
 msgid "%s words per game"
 msgstr "प्रति खेल %s शब्द"
 
-#: includes/pages/wordset-pages.php:30494
+#: includes/pages/wordset-pages.php:30511
 msgid "Sign in to play games"
 msgstr "गेम खेलने के लिए साइन इन करें"
 
-#: includes/pages/wordset-pages.php:30496
+#: includes/pages/wordset-pages.php:30513
 msgid "Save results to your practice history."
 msgstr "परिणामों को अपने अभ्यास इतिहास में सहेजें।"
 
-#: includes/pages/wordset-pages.php:30497
+#: includes/pages/wordset-pages.php:30514
 msgid "Games use your in-progress words and save results to your practice history."
 msgstr "गेम्स आपके चल रहे शब्दों का उपयोग करते हैं और परिणामों को आपके अभ्यास इतिहास में सहेजते हैं।"
 
-#: includes/pages/wordset-pages.php:30510
+#: includes/pages/wordset-pages.php:30527
 msgid "Wordset game"
 msgstr "शब्दसमूह खेल"
 
-#: includes/pages/wordset-pages.php:30625
+#: includes/pages/wordset-pages.php:30642
 msgid "Expected"
 msgstr "अपेक्षित"
 
-#: includes/pages/wordset-pages.php:30654
+#: includes/pages/wordset-pages.php:30671
 msgid "Start recording"
 msgstr "रिकॉर्डिंग शुरू करें"
 
-#: includes/pages/wordset-pages.php:30675
+#: includes/pages/wordset-pages.php:30692
 msgid "Play your recording"
 msgstr "अपनी रिकॉर्डिंग चलाएँ"
 
-#: includes/pages/wordset-pages.php:30688
+#: includes/pages/wordset-pages.php:30705
 msgid "Correct audio"
 msgstr "सही ऑडियो"
 
-#: includes/pages/wordset-pages.php:30693
+#: includes/pages/wordset-pages.php:30710
 msgid "Play correct audio"
 msgstr "सही ऑडियो बजाएँ"
 
@@ -5681,7 +5681,7 @@ msgstr "फ़्लैशकार्ड डेटा बदल गया ह�
 msgid "Invalid flashcard page cursor."
 msgstr "अमान्य फ्लैशकार्ड पृष्ठ कर्सर।"
 
-#: includes/shortcodes/flashcard-widget.php:2619 includes/shortcodes/flashcard-widget.php:2636 includes/shortcodes/flashcard-widget.php:2739 includes/user-progress.php:862
+#: includes/shortcodes/flashcard-widget.php:2619 includes/shortcodes/flashcard-widget.php:2636 includes/shortcodes/flashcard-widget.php:2739 includes/user-progress.php:835
 msgid "Flashcard data is temporarily unavailable."
 msgstr "फ़्लैशकार्ड डेटा अस्थायी रूप से अनुपलब्ध है।"
 
