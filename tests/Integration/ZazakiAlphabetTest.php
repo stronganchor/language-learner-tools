@@ -48,12 +48,12 @@ final class ZazakiAlphabetTest extends LL_Tools_TestCase
             'genc-sivan' => 'Darê Yêni – Siwan',
             'dicle' => 'Piran',
             'dersim' => 'Dêrsım',
-            'aksaray' => 'Kurdasî Sukke Aksaray',
+            'aksaray' => 'Sukê Aksaray',
         ] as $slug => $text) {
             $term = get_term(wp_insert_term($slug, 'wordset', ['slug' => $slug])['term_id'], 'wordset');
             $subtitle = ll_tools_zza_subtitle($term);
             $this->assertStringContainsString('>' . $text . '</span>', $subtitle);
-            $this->assertSame($slug !== 'aksaray', str_contains($subtitle, 'data-ll-zza'));
+            $this->assertStringContainsString('data-ll-zza', $subtitle);
         }
         $meb = get_term(wp_insert_term('MEB Zazaki', 'wordset', ['slug' => 'meb'])['term_id'], 'wordset');
         $this->assertSame('', ll_tools_zza_subtitle($meb));

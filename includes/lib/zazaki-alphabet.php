@@ -51,7 +51,7 @@ function ll_tools_zza_subtitle(?WP_Term $wordset = null, string $id = ''): strin
         'bingol-merkez' => 'Merkezê Çolig',
         'hani' => 'Hêni',
         'genc-sivan' => 'Darê Yêni – Siwan',
-        'aksaray' => 'Kurdasî Sukke Aksaray',
+        'aksaray' => 'Sukê Aksaray',
         'dicle' => 'Piran',
         'dersim' => 'Dêrsım',
         default => '',
@@ -59,8 +59,8 @@ function ll_tools_zza_subtitle(?WP_Term $wordset = null, string $id = ''): strin
     if ($text === '') {
         return '';
     }
-    // Keep Hani's local spelling and the original Aksaray wordset wording in both alphabets.
-    $project = !in_array($slug, ['hani', 'aksaray'], true);
+    // Keep Hani's local spelling in both alphabets.
+    $project = $slug !== 'hani';
     return ' <span class="ll-zza-subtitle" lang="zza"'
         . ($id !== '' ? ' id="' . esc_attr($id) . '"' : '')
         . ($project ? ' data-ll-zza' : '') . '>' . esc_html($text) . '</span>';
