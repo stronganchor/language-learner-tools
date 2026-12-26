@@ -64,8 +64,10 @@
     let wordPageDatabase = null;
     let wordReadback = null;
     let wordReadbackBusy = false;
+    let pendingSessionSync = null;
     let pagedRemoteWords = {};
     let publishedWordReadbackId = '';
+    let offlinePackIndex = null;
     let wordPageStorageFailed = false;
     let syncRetryNotBeforeMs = 0;
     let syncRetryFailureCode = '';
@@ -855,6 +857,24 @@
         emitDocumentEvent('lltools:offline-sync-state-changed', getSyncState());
     }
 
+    function resetOfflineSyncContext(token) {
+        // An older session may still own a write or a paged read. Only the
+        // newest login can request a follow-up, even when the journal is empty.
+        pendingSessionSync?.release?.(false);
+        pendingSessionSync = token && (inFlight || wordReadbackBusy) ? { token } : null;
+        clearPublishedWordReadback();
+        wordReadback = null;
+        wordPageStorageFailed = false;
+        resetSyncRetryBackoff(true);
+        savePendingEvents();
+    }
+
+    function releasePendingSessionSync() {
+        if (!pendingSessionSync || inFlight || wordReadbackBusy) return;
+        pendingSessionSync.release?.(true);
+        pendingSessionSync = null;
+    }
+
     function setOfflineSyncSession(rawSession) {
         const session = (rawSession && typeof rawSession === 'object') ? rawSession : {};
         const store = getSessionStore();
@@ -866,11 +886,7 @@
         store.expires_at = sanitizeString(session.expires_at || session.expiresAt || '');
         store.user = (session.user && typeof session.user === 'object') ? cloneValue(session.user) : {};
         if (store.auth_token !== previousToken) {
-            clearPublishedWordReadback();
-            wordReadback = null;
-            wordPageStorageFailed = false;
-            resetSyncRetryBackoff(true);
-            savePendingEvents();
+            resetOfflineSyncContext(store.auth_token);
         }
         saveSessionStore();
         emitDocumentEvent('lltools:offline-auth-context-updated', getSyncState());
@@ -888,11 +904,7 @@
         store.expires_at = '';
         store.user = {};
         if (hadToken) {
-            clearPublishedWordReadback();
-            wordReadback = null;
-            wordPageStorageFailed = false;
-            resetSyncRetryBackoff(true);
-            savePendingEvents();
+            resetOfflineSyncContext('');
         }
         saveSessionStore();
         emitDocumentEvent('lltools:offline-auth-context-updated', getSyncState());
@@ -1010,6 +1022,10 @@
             return mysqlUtcFromMs(base + (12 * 60 * 60 * 1000));
         }
         return mysqlUtcFromMs(base + (days * 24 * 60 * 60 * 1000));
+    }
+
+    function pendingEventUuids() {
+        return new Set(queue.concat(inFlightBatch).map(event => event.event_uuid));
     }
 
     function getLocalRow(wordId, pendingUuids) {
@@ -1148,8 +1164,41 @@
         word.prompt_card_progress_status = status;
     }
 
+    // Exported card identities are fixed. Index the pack once so an answer,
+    // its acknowledgement and an incremental sync touch only the affected
+    // cards, including every prompt linked to the same progress word.
+    function getOfflinePackIndex() {
+        const categories = Object.values(getFlashData().offlineCategoryData || {}).filter(Array.isArray);
+        const cached = offlinePackIndex;
+        if (cached && cached.categories.length === categories.length && categories.every((cards, i) =>
+            cached.categories[i] === cards && cached.sizes[i] === cards.length)) return cached;
+
+        const words = new Map();
+        const prompts = new Map();
+        function add(index, id, card) {
+            if (!id) return;
+            const entries = index.get(id);
+            if (entries) entries.push(card);
+            else index.set(id, [card]);
+        }
+        for (const cards of categories) {
+            for (const card of cards) {
+                add(words, wordIdFromWord(card), card);
+                add(prompts, promptCardIdFromWord(card), card);
+            }
+        }
+        offlinePackIndex = {
+            categories, sizes: categories.map(cards => cards.length),
+            words, prompts, wordIds: Array.from(words.keys())
+        };
+        return offlinePackIndex;
+    }
+
     function updateLoadedProgress(wordRows, promptRows) {
-        const visited = new Set();
+        const pack = getOfflinePackIndex();
+        wordRows?.forEach((row, id) => pack.words.get(id)?.forEach(word => applyRowToWord(word, row)));
+        promptRows?.forEach((row, id) => pack.prompts.get(id)?.forEach(word => applyPromptCardRowToWord(word, row)));
+        const visited = new Set(pack.categories);
         function applyToWords(words) {
             if (!Array.isArray(words) || visited.has(words)) {
                 return;
@@ -1170,8 +1219,7 @@
         const flash = getFlashData();
         applyToWords(flash.firstCategoryData);
         [root.wordsByCategory, root.optionWordsByCategory,
-            root.LLFlashcards.State && root.LLFlashcards.State.wordsByCategory,
-            flash.offlineCategoryData].forEach(function (collection) {
+            root.LLFlashcards.State && root.LLFlashcards.State.wordsByCategory].forEach(function (collection) {
             Object.values(collection || {}).forEach(applyToWords);
         });
     }
@@ -1180,8 +1228,9 @@
         if (!Array.isArray(words) || !words.length || !canPersistLocally()) {
             return words;
         }
+        const pending = publishedWordReadbackId && words.length > 1 ? pendingEventUuids() : null;
         words.forEach(function (word) {
-            const row = getLocalRow(wordIdFromWord(word));
+            const row = getLocalRow(wordIdFromWord(word), pending);
             if (row) {
                 applyRowToWord(word, row);
             }
@@ -1439,12 +1488,14 @@
             return 0;
         }
         const changed = new Map();
-        Object.keys(rows).forEach(function (key) {
+        const keys = Object.keys(rows);
+        const pending = publishedWordReadbackId && keys.length > 1 ? pendingEventUuids() : null;
+        keys.forEach(function (key) {
             const wordId = toInt(key);
             if (!wordId || !rows[key] || typeof rows[key] !== 'object') {
                 return;
             }
-            const existing = getLocalRow(wordId) || {};
+            const existing = getLocalRow(wordId, pending) || {};
             const remote = rows[key];
             const existingTs = parseTimestampMs(existing.updated_at || existing.last_seen_at, 0);
             const remoteTs = parseTimestampMs(remote.updated_at || remote.last_seen_at, 0);
@@ -1670,6 +1721,10 @@
             (flash.userStudyState && typeof flash.userStudyState === 'object') ? cloneValue(flash.userStudyState) : {},
             stored
         );
+        // Launcher choices are persisted separately from the progress journal.
+        if (Array.isArray(flash.userStudyState?.category_ids)) {
+            state.category_ids = flash.userStudyState.category_ids.slice();
+        }
         const prefs = root.llToolsStudyPrefs && typeof root.llToolsStudyPrefs === 'object'
             ? root.llToolsStudyPrefs
             : {};
@@ -1683,26 +1738,22 @@
         return state;
     }
 
+    function preserveOfflineEdits(received, submitted) {
+        const current = getOfflineStatePayload();
+        for (const key of ['category_ids', 'starred_word_ids']) {
+            const ids = current[key];
+            if (ids && (ids.length !== submitted[key]?.length || ids.some((id, i) => id !== submitted[key][i]))) {
+                received[key] = ids;
+            }
+        }
+        if (current.fast_transitions !== submitted.fast_transitions) {
+            received.fast_transitions = current.fast_transitions;
+        }
+    }
+
     function collectOfflineWordIds(categoryRows) {
-        const flash = getFlashData();
-        const offlineCategoryData = (flash.offlineCategoryData && typeof flash.offlineCategoryData === 'object')
-            ? flash.offlineCategoryData
-            : {};
-        const ids = [];
-        const seen = {};
-        const collections = Array.isArray(categoryRows) ? [categoryRows] : Object.values(offlineCategoryData);
-        collections.forEach(function (words) {
-            if (!Array.isArray(words)) return;
-            words.forEach(function (word) {
-                const wordId = wordIdFromWord(word);
-                if (!wordId || seen[wordId]) {
-                    return;
-                }
-                seen[wordId] = true;
-                ids.push(wordId);
-            });
-        });
-        return ids;
+        if (!Array.isArray(categoryRows)) return getOfflinePackIndex().wordIds.slice();
+        return Array.from(new Set(categoryRows.map(wordIdFromWord).filter(Boolean)));
     }
 
     function handleSyncSuccess(data, deferSnapshot) {
@@ -1743,6 +1794,7 @@
             // while the request was in flight. UUID de-duplication ensures an
             // event restored from a journal cannot be replayed twice locally.
             queue = deduplicatePendingEvents(batch.concat(queue));
+            inFlightBatch = [];
             savePendingEvents();
         }
         const store = getLocalStore();
@@ -1786,7 +1838,7 @@
         return failedBatch.length < failedCount ? batch.slice() : failedBatch;
     }
 
-    function postBatch(batch, options) {
+    function postBatch(batch, options, submittedState) {
         const opts = (options && typeof options === 'object') ? options : {};
         if (isOfflineRuntime()) {
             const cfg = getOfflineSyncConfig();
@@ -1797,7 +1849,7 @@
                 auth_token: sanitizeString(session.auth_token || ''),
                 ...(opts.requestWordPages ? { word_progress_version: '1' } : {}),
                 events: JSON.stringify(batch || [], function (key, value) { return key === 'local_sync_attempted' ? undefined : value; }),
-                state: JSON.stringify(getOfflineStatePayload()),
+                state: JSON.stringify(submittedState),
                 word_ids: JSON.stringify(wordIds)
             });
         }
@@ -1859,7 +1911,7 @@
         inFlight = true;
         const batchJournalGeneration = progressJournalGeneration;
         const offlineToken = isOfflineRuntime() ? getOfflineSyncSession().auth_token : null;
-        const batch = opts.allowEmpty ? queue.slice(0, MAX_BATCH_SIZE) : queue.slice(0, MAX_BATCH_SIZE);
+        const batch = queue.slice(0, MAX_BATCH_SIZE);
         if (offlineToken) batch.forEach(event => { event.local_sync_attempted = true; });
         inFlightBatch = batch.slice();
         queue = queue.slice(batch.length);
@@ -1887,6 +1939,7 @@
                 if (queue.length && canSyncNow() && (!failed || requestedFollowUp)) {
                     scheduleFlush(50);
                 }
+                releasePendingSessionSync();
                 emitSyncStateChanged();
                 resolve(result);
             }
@@ -1929,8 +1982,10 @@
                 }
             }, getSyncRequestTimeoutMs());
 
+            let submittedState;
             try {
-                request = postBatch(batch, opts);
+                if (offlineToken) submittedState = getOfflineStatePayload();
+                request = postBatch(batch, opts, submittedState);
             } catch (_) {
                 if (settleStaleContext()) return;
                 handleSyncFailure(batch);
@@ -1944,6 +1999,9 @@
             request.done(function (res) {
                 if (settled || settleStaleContext(res)) return;
                 if (res && res.success && res.data) {
+                    if (submittedState && res.data.state && typeof res.data.state === 'object') {
+                        preserveOfflineEdits(res.data.state, submittedState);
+                    }
                     if (opts.partialWordSnapshot) res.data.word_progress_partial = true;
                     handleSyncSuccess(res.data, opts.requestWordPages && toInt(res.data.word_progress_page_size) > 0);
                     const failedBatch = getFailedBatchEvents(batch, res.data);
@@ -2113,7 +2171,7 @@
         publishedWordReadbackId = state.header.id || '';
         const changes = new Map();
         const rows = {};
-        const pending = new Set(queue.concat(inFlightBatch).map(event => event.event_uuid));
+        const pending = pendingEventUuids();
         const store = getLocalStore();
         const unsent = new Map();
         for (const event of queue) {
@@ -2213,6 +2271,7 @@
             return Object.assign(result, { failed: true, error: code, retry_after_ms: delay, local_storage_failed: wordPageStorageFailed });
         } finally {
             wordReadbackBusy = false;
+            releasePendingSessionSync();
             emitSyncStateChanged();
             if (queue.length && canSyncNow()) scheduleFlush(50);
         }
@@ -2220,21 +2279,29 @@
 
     function flush(options) {
         const opts = options || {};
+        if (wordReadbackBusy) return Promise.resolve({ queued: queue.length, in_flight: true });
         if (!isOfflineRuntime() || (!queue.length && !opts.allowEmpty) || !canSyncNow() || !getLocalStore()
             || getSyncRetryAfterMs() > 0 || !wordReadbackKey()) return flushBatch(opts);
-        const ids = toIntList(opts.wordIds || opts.word_ids || collectOfflineWordIds());
-        if (ids.length <= 1000) return flushBatch(opts);
+        const requested = opts.wordIds || opts.word_ids;
+        const ids = requested ? toIntList(requested) : getOfflinePackIndex().wordIds;
+        if (ids.length <= 1000) return flushBatch({ ...opts, wordIds: ids });
         if (!opts.allowEmpty) {
-            if (wordReadbackBusy) return Promise.resolve({ queued: queue.length, in_flight: true });
             const changedIds = toIntList(queue.slice(0, MAX_BATCH_SIZE).map(function (event) { return event.word_id; }));
             return flushBatch(Object.assign({}, opts, { wordIds: changedIds, partialWordSnapshot: true }));
         }
-        if (wordReadbackBusy || inFlight) return Promise.resolve({ queued: queue.length, in_flight: true });
+        if (inFlight) return Promise.resolve({ queued: queue.length, in_flight: true });
         return syncWordPages(ids, opts, wordReadbackKey());
     }
 
     function syncFromServer(options) {
-        return flush(Object.assign({}, options || {}, { allowEmpty: true }));
+        const opts = { ...options, allowEmpty: true };
+        const pending = pendingSessionSync;
+        if (!pending) return flush(opts);
+        if (!pending.promise) {
+            pending.promise = new Promise(resolve => { pending.release = resolve; }).then(current =>
+                current && getSessionStore()?.auth_token === pending.token ? flush(opts) : { stale_context: true });
+        }
+        return pending.promise;
     }
 
     function setContext(nextContext) {
@@ -2447,7 +2514,7 @@
         const retryAfterMs = getSyncRetryAfterMs();
         return {
             queued: queue.length,
-            pending: queue.length,
+            pending: queue.length + inFlightBatch.length,
             reading_word_progress: wordReadbackBusy,
             queue_at_capacity: queue.length + inFlightBatch.length >= MAX_QUEUE,
             queue_was_truncated: bufferedQueueWasTruncated || !!(store && store.queue_was_truncated),

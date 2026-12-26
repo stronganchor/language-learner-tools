@@ -91,6 +91,113 @@ async function persistedQueue(page) {
   return page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}').queue?.map(event => event.event_uuid) || [], queueKey);
 }
 
+test('offline sync posts the launcher selection and preserves newer edits through acknowledgement', async ({ page }) => {
+  await installServer(page);
+  await openTracker(page);
+  const result = await page.evaluate(async () => {
+    const tracker = window.LLFlashcards.ProgressTracker;
+    const flash = window.llToolsFlashcardsData;
+    tracker.saveStudyState({ category_ids: [1], starred_word_ids: [11] });
+    // The offline launcher writes its own small selection record and updates
+    // the runtime, leaving the much larger progress journal alone.
+    flash.userStudyState.category_ids = [2, 3];
+    const request = jQuery.Deferred();
+    let sent, published;
+    jQuery.post = (_url, payload) => { sent = JSON.parse(payload.state); return request; };
+    jQuery(document).on('lltools:remote-sync-snapshot', (_event, data) => { published = data.state; });
+    const first = tracker.syncFromServer({ wordIds: [1, 2] });
+    flash.userStudyState.category_ids = [];
+    window.llToolsStudyPrefs = { starredWordIds: [12], fastTransitions: false };
+    request.resolve({ success: true, data: { state: { ...sent, fast_transitions: true } } });
+    await first;
+    return { sent, published, runtime: flash.userStudyState, saved: tracker.getStoredStudyState() };
+  });
+  expect(result.sent).toMatchObject({ category_ids: [2, 3], starred_word_ids: [11] });
+  for (const state of [result.published, result.runtime, result.saved]) {
+    expect(state).toMatchObject({ category_ids: [], starred_word_ids: [12], fast_transitions: true });
+  }
+});
+
+test('incremental offline activity updates matching cards without repeatedly walking an exported pack', async ({ page }) => {
+  const requests = await installServer(page);
+  await openTracker(page);
+  const result = await page.evaluate(async () => {
+    const tracker = window.LLFlashcards.ProgressTracker;
+    let reads = 0;
+    const cards = Array.from({ length: 5000 }, (_, index) => ({
+      get id() { reads++; return index + 1; }
+    }));
+    const linked = { is_prompt_card: true, prompt_card_id: 400, progress_word_id: 7 };
+    const pack = window.llToolsFlashcardsData.offlineCategoryData = { cards, prompts: [linked] };
+    tracker.trackWordExposure({ word: linked, flushDelay: 120000 });
+    reads = 0;
+    tracker.trackWordExposure({ word: linked, flushDelay: 120000 });
+    const coverage = [cards[6].progress_total_coverage, linked.progress_total_coverage, linked.prompt_card_progress.exposure_total];
+    await tracker.flush();
+    const incrementalReads = reads;
+    pack.prompts = [{ is_prompt_card: true, prompt_card_id: 401, progress_word_id: 9000 }];
+    tracker.trackWordExposure({ word: pack.prompts[0], flushDelay: 120000 });
+    return { incrementalReads, coverage, updated: pack.prompts[0].progress_total_coverage,
+      last: tracker.collectOfflineWordIds().at(-1) };
+  });
+  expect(result.coverage).toEqual([2, 2, 2]);
+  expect(result.incrementalReads).toBeLessThan(20);
+  expect(result.updated).toBe(1);
+  expect(result.last).toBe(9000);
+  expect(requests.map(({ first, count }) => [first, count])).toEqual([[7, 1]]);
+});
+
+for (const size of [2, 1001]) {
+  test(`a replacement session gets one complete ${size}-word readback after the old one settles`, async ({ page }) => {
+    await installServer(page);
+    await openTracker(page);
+    await page.evaluate(wordIds => {
+      const tracker = window.LLFlashcards.ProgressTracker;
+      const post = jQuery.post;
+      window.calls = [];
+      jQuery.post = (url, data) => {
+        const scope = JSON.parse(data.word_ids);
+        window.calls.push([data.auth_token, scope[0]]);
+        if (data.auth_token === 'synthetic-auth' && scope[0] === (wordIds.length > 1000 ? 1001 : 1)) {
+          const held = jQuery.Deferred();
+          window.releaseOld = () => held.reject({ status: 429, getResponseHeader: () => '300' });
+          return held;
+        }
+        return post(url, data);
+      };
+      window.startSync = () => tracker.syncFromServer({ wordIds });
+      window.oldSync = window.startSync();
+    }, ids.slice(0, size));
+    await page.waitForFunction(() => !!window.releaseOld);
+    const oldCalls = await page.evaluate(() => {
+      const tracker = window.LLFlashcards.ProgressTracker;
+      tracker.clearOfflineSyncSession();
+      tracker.setOfflineSyncSession({ auth_token: 'superseded', user: { id: 10 } });
+      window.superseded = window.startSync();
+      tracker.clearOfflineSyncSession();
+      tracker.setOfflineSyncSession({ auth_token: 'replacement', user: { id: 11 } });
+      window.fresh = [window.startSync(), window.startSync()];
+      return window.calls;
+    });
+    const offsets = size > 1000 ? [1, 1001] : [1];
+    expect(oldCalls).toEqual(offsets.map(offset => ['synthetic-auth', offset]));
+    const result = await page.evaluate(async () => {
+      window.releaseOld();
+      const [old, superseded, ...fresh] = await Promise.all([window.oldSync, window.superseded, ...window.fresh]);
+      return {
+        stale: [old.stale_context, superseded.stale_context],
+        lengths: fresh.map(sync => sync.data?.scope_word_ids?.length),
+        state: window.LLFlashcards.ProgressTracker.getSyncState()
+      };
+    });
+    expect(result.stale).toEqual([true, true]);
+    expect(result.lengths).toEqual([size, size]);
+    expect(result.state).toMatchObject({ pending: 0, backing_off: false, reading_word_progress: false });
+    await page.waitForTimeout(150); // Also cover the 50 ms activity follow-up timer.
+    expect(await page.evaluate(() => window.calls)).toEqual([...oldCalls, ...offsets.map(offset => ['replacement', offset])]);
+  });
+}
+
 for (const outcome of ['rate limit', 'timeout', 'partial success']) {
   test(`a late ${outcome} preserves unacknowledged activity without changing the replacement offline session`, async ({ page }) => {
     await installServer(page);

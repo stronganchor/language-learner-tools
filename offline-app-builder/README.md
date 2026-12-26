@@ -205,12 +205,28 @@ WordPress-side coverage lives outside the builder: `OfflineAppExportTest` and
 `offline-app-export-job-progress.spec.js`,
 `wordset-offline-export-job-progress.spec.js`,
 `offline-app-shell-launcher.spec.js`, `offline-progress-pagination.spec.js` and
-`offline-app-sync-error-wp.spec.js` under `../tests/e2e/specs/`. The pagination
-spec checks that late requests preserve unacknowledged activity without carrying
-errors into a replacement session. It also verifies that a newer incremental
-update wins a timestamp tie with the preceding snapshot across reloads and yields
-to the next full snapshot. Follow `../tests/AI_TESTING_PLAYBOOK.md` before running
-the WordPress or browser tests.
+`offline-app-sync-error-wp.spec.js` under `../tests/e2e/specs/`. Follow
+`../tests/AI_TESTING_PLAYBOOK.md` before running the WordPress or browser tests.
+
+### Offline launcher and progress checks
+
+- `offline-app-shell-launcher.spec.js` covers the exported Study and Games
+  views. Select All toggles the lessons matching the search. Clear removes
+  every selection, including hidden lessons. Filtering and sorting reuse lesson
+  metrics until a full or incremental progress update arrives.
+- `offline-progress-pagination.spec.js` checks that sync preserves edits made
+  while a request is pending and keeps errors out of a replacement session.
+  If the learner switches accounts during sync, wait for the old request to
+  finish, then refresh the latest account once, even with no queued answers.
+  An incremental update wins a timestamp tie with the preceding snapshot
+  across reloads and yields to the next full snapshot.
+- The tracker indexes exported cards by progress word and prompt ID. Card IDs
+  stay fixed within each exported lesson array. Replace the array when replacing
+  its cards so the tracker can refresh its index. The pagination spec checks
+  that a second answer and its sync avoid rescanning a 5,000-card pack.
+- `prompt-card-progress-tracker.spec.js` covers linked cards, queue capacity
+  and recovery after a reload. Pending activity includes events already sent
+  until the server acknowledges them.
 
 ## Notes
 

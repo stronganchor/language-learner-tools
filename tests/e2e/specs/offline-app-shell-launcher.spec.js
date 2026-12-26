@@ -372,6 +372,13 @@ async function mountOfflineLauncher(page, options = {}) {
     if (mountOptions.availableModes) {
       window.llToolsOfflineData.flashcards.availableModes = mountOptions.availableModes;
     }
+    if (mountOptions.extraLesson) {
+      const lesson = { id: 33, name: 'Trees', word_count: 1 };
+      const pack = window.llToolsOfflineData;
+      pack.app.launcher.categories.push(lesson);
+      pack.flashcards.categories.push(lesson);
+      pack.flashcards.offlineCategoryData.Trees = [{id: 301, title: 'pine'}];
+    }
     if (mountOptions.modeUi) {
       window.llToolsOfflineData.flashcards.modeUi = mountOptions.modeUi;
     }
@@ -438,6 +445,53 @@ test('offline app launcher filters, sorts, selects, and launches the real shell 
   expect(launch.lastLaunchPlan.session_word_ids).toEqual([]);
   expect(launch.userStudyState.wordset_id).toBe(777);
   expect(launch.userStudyState.category_ids).toEqual([11, 22]);
+});
+
+test('offline bulk selection toggles just the matches and Clear drops hidden choices too', async ({page}) => {
+  await mountOfflineLauncher(page, {extraLesson: true});
+  const search = page.locator('#ll-offline-category-search');
+  const toggle = page.locator('#ll-offline-select-all');
+  const selected = () => page.evaluate(() => window.llToolsFlashcardsData.userStudyState.category_ids);
+  await search.fill('a');
+  await expect(page.locator('.ll-wordset-card__title')).toHaveText(['Animals', 'Market']);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await toggle.click();
+  expect(await selected()).toEqual([]);
+  await search.fill('');
+  await toggle.click();
+  await search.fill('a');
+  await toggle.click();
+  expect(await selected()).toEqual([33]);
+  await search.fill('no match');
+  await page.locator('#ll-offline-selection-clear').click();
+  expect(await selected()).toEqual([]);
+  await expect(page.locator('#ll-offline-selection-bar')).toBeHidden();
+});
+
+test('offline sorting and filtering reuse one metrics pass per snapshot without saving selections', async ({ page }) => {
+  await mountOfflineLauncher(page);
+  await page.evaluate(() => {
+    window.reads = window.selectionWrites = 0;
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith('lltools_offline_app_state_')) window.selectionWrites++;
+      return setItem.call(this, key, value);
+    };
+    window.publishProgress = id => {
+      const row = {get progress_status() { window.reads++; return 'mastered'; }};
+      window.jQuery(document).trigger('lltools:remote-sync-snapshot', [{ progress_words: {[id]: row} }]);
+    };
+    window.publishProgress(201);
+  });
+  await page.locator('[data-ll-offline-sort-toggle]').click();
+  await page.locator('[data-ll-offline-sort-option="progress-desc"]').click();
+  await expect(page.locator('.ll-wordset-card__title')).toHaveText(['Market', 'Animals']);
+  await page.locator('#ll-offline-category-search').fill('bread');
+  await page.locator('#ll-offline-category-search').fill('');
+  await page.evaluate(() => window.publishProgress(101));
+  await expect(page.locator('.ll-wordset-card__title')).toHaveText(['Animals', 'Market']);
+  expect(await page.evaluate(() => [window.reads, window.selectionWrites])).toEqual([2, 0]);
 });
 
 test('offline games use current local progress and retain authored Line Up order after backfill', async ({ page }) => {
@@ -756,6 +810,42 @@ test('closing offline sign-in cancels its request without affecting a reopened s
   expect(await page.evaluate(() => window.LLFlashcards.ProgressTracker.getSyncState().connected)).toBe(false);
   await page.evaluate(() => { window.__releaseReopenedLogin(); });
   await expect(page.locator('#ll-offline-sync-status')).toHaveText('Connected as Offline Learner');
+});
+
+test('offline sync applies the acknowledged selection only once and keeps a newer local choice', async ({page}) => {
+  await mountOfflineLauncher(page, {enableSync: true});
+  await page.evaluate(() => {
+    const tracker = window.LLFlashcards.ProgressTracker;
+    const snapshot = tracker.syncFromServer;
+    tracker.syncFromServer = async options => {
+      const result = await snapshot(options);
+      window.jQuery(document).trigger('lltools:remote-sync-snapshot', [result.data]);
+      document.querySelector('[data-ll-offline-category-select][data-cat-id="22"]').click();
+      return result;
+    };
+  });
+  await submitOfflineLogin(page);
+  await expect(page.locator('#ll-offline-sync-feedback')).toHaveText('All caught up');
+  expect(await page.evaluate(() => window.llToolsFlashcardsData.userStudyState.category_ids)).toEqual([11, 22]);
+});
+
+test('a stale offline sync completion leaves the disconnected panel alone', async ({page}) => {
+  await mountOfflineLauncher(page, {enableSync: true});
+  await page.evaluate(() => {
+    const tracker = window.LLFlashcards.ProgressTracker;
+    tracker.syncFromServer = () => new Promise(resolve => {
+      window.finishDisconnectedSync = () => {
+        window.jQuery(document).trigger('lltools:offline-sync-state-changed', [tracker.getSyncState()]);
+        resolve({stale_context: true});
+      };
+    });
+  });
+  await submitOfflineLogin(page);
+  await page.waitForFunction(() => !!window.finishDisconnectedSync);
+  await page.locator('#ll-offline-sync-disconnect').click();
+  await expect(page.locator('#ll-offline-sync-feedback')).toHaveText('Disconnected locally');
+  await page.evaluate(() => window.finishDisconnectedSync());
+  expect(await page.locator('#ll-offline-sync-feedback').textContent()).toBe('Disconnected locally');
 });
 
 test('offline disconnect clears locally while stalled logout cannot clear a new session', async ({ page }) => {

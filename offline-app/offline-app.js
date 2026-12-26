@@ -1464,6 +1464,8 @@
         let sheetReturnFocus = null;
         let loginGeneration = 0;
         let activeLoginRequest = null;
+        let stateSnapshotVersion = 0;
+        let disconnectedLocally = false;
 
         function setFeedback(element, message, isError) {
             if (!element) {
@@ -1512,16 +1514,17 @@
             const auth = (state.auth && typeof state.auth === 'object') ? state.auth : {};
             const user = (auth.user && typeof auth.user === 'object') ? auth.user : null;
             const connected = !!(state.connected && user && user.id);
+            if (connected) disconnectedLocally = false;
             const pending = Math.max(0, parseInt(state.pending, 10) || 0);
             statusEl.textContent = connected
                 ? formatMessage(syncMessages.connectedAsLabel, [user.display_name || user.login || ''])
                 : syncMessages.localOnlyLabel;
 
-            if (state.reading_word_progress) {
+            if (connected && state.reading_word_progress) {
                 metaEl.textContent = syncMessages.syncInProgressLabel;
             } else if (pending > 0) {
                 metaEl.textContent = formatMessage(syncMessages.syncPendingLabel, [pending]);
-            } else if (auth.last_sync_at) {
+            } else if (connected && auth.last_sync_at) {
                 metaEl.textContent = syncMessages.syncIdleLabel;
             } else {
                 metaEl.textContent = '';
@@ -1540,7 +1543,11 @@
                 setFeedback(queueWarningEl, queueWarning, true);
             }
             const syncError = auth.last_error || state.retry_error;
-            setFeedback(feedbackEl, syncError ? getSyncFailureMessage(syncError, state) : '', !!syncError);
+            if (disconnectedLocally) {
+                setFeedback(feedbackEl, syncMessages.syncSignedOutLabel, false);
+            } else {
+                setFeedback(feedbackEl, syncError ? getSyncFailureMessage(syncError, state) : '', !!syncError);
+            }
         }
 
         function getSyncFailureMessage(code, state) {
@@ -1619,14 +1626,19 @@
         function syncNow(options) {
             const opts = (options && typeof options === 'object') ? options : {};
             const silent = !!opts.silent;
+            const generation = loginGeneration;
+            const version = stateSnapshotVersion;
             if (!silent) {
                 setFeedback(feedbackEl, syncMessages.syncInProgressLabel, false);
             }
             return tracker.syncFromServer({
                 wordIds: collectOfflineWordIds()
             }).then(function (result) {
+                if (generation !== loginGeneration || result?.stale_context) return result;
                 const payload = result && result.data && typeof result.data === 'object' ? result.data : null;
-                if (payload && payload.state) {
+                // The bundled tracker publishes settings before the promise
+                // resolves. Only older trackers need the response fallback.
+                if (payload && payload.state && version === stateSnapshotVersion) {
                     applyOfflineStudyState(payload.state);
                 }
                 const state = tracker.getSyncState();
@@ -1642,12 +1654,13 @@
                         setFeedback(feedbackEl, syncMessages.syncInProgressLabel, false);
                     } else if (Math.max(0, parseInt(state.pending, 10) || 0) > 0) {
                         setFeedback(feedbackEl, formatMessage(syncMessages.syncPendingLabel, [state.pending]), false);
-                    } else if (result && !result.deferred && !result.skipped && !result.stale_context) {
+                    } else if (result && !result.deferred && !result.skipped) {
                         setFeedback(feedbackEl, syncMessages.syncIdleLabel, false);
                     }
                 }
                 return result;
             }).catch(function (error) {
+                if (generation !== loginGeneration) return { stale_context: true };
                 const state = tracker.getSyncState();
                 updatePanel(state);
                 if (!silent) {
@@ -1753,9 +1766,9 @@
             const auth = state && state.auth ? state.auth : {};
             const token = String(auth.token || '');
             const clearLocal = function () {
+                disconnectedLocally = true;
                 tracker.clearOfflineSyncSession();
                 updatePanel();
-                setFeedback(feedbackEl, syncMessages.syncSignedOutLabel, false);
             };
 
             if (!token) {
@@ -1779,6 +1792,7 @@
             });
             $(document).on('lltools:remote-sync-snapshot', function (_event, payload) {
                 if (payload && payload.state && typeof payload.state === 'object') {
+                    stateSnapshotVersion++;
                     applyOfflineStudyState(payload.state);
                 }
                 updatePanel();
@@ -1858,9 +1872,10 @@
                 ].join(' ').toLowerCase()
             });
         });
-        let selectedIds = Array.isArray((flashData.userStudyState && flashData.userStudyState.category_ids) || [])
-            ? flashData.userStudyState.category_ids.map(toInt).filter(Boolean)
-            : [];
+        const categoriesById = new Map(categories.map(category => [category.id, category]));
+        const categoryMetrics = new Map();
+        let visibleCategories = [];
+        let selectedIds = [];
         let searchQuery = '';
         let sortKey = loadOfflineLauncherSortKey();
         let nextActivity = null;
@@ -1869,16 +1884,7 @@
         let categoryProgressById = {};
 
         function getCategoryById(categoryId) {
-            const targetId = parseInt(categoryId, 10) || 0;
-            if (!targetId) {
-                return null;
-            }
-            for (let index = 0; index < categories.length; index += 1) {
-                if ((parseInt(categories[index] && categories[index].id, 10) || 0) === targetId) {
-                    return categories[index];
-                }
-            }
-            return null;
+            return categoriesById.get(toInt(categoryId)) || null;
         }
 
         function compareCategoryLabels(left, right) {
@@ -1888,54 +1894,25 @@
             });
         }
 
-        function getCategoryLastSeenAt(category) {
-            const cat = (category && typeof category === 'object') ? category : {};
-            const snapshot = categoryProgressById[cat.id] && typeof categoryProgressById[cat.id] === 'object'
-                ? categoryProgressById[cat.id]
-                : {};
-            let lastSeenAt = String(snapshot.last_seen_at || '').trim();
-
-            (Array.isArray(cat.word_ids) ? cat.word_ids : []).forEach(function (wordId) {
-                const row = wordProgressById[wordId] && typeof wordProgressById[wordId] === 'object'
-                    ? wordProgressById[wordId]
-                    : {};
-                const candidate = String(row.last_seen_at || row.updated_at || '').trim();
-                if (candidate && (!lastSeenAt || candidate > lastSeenAt)) {
-                    lastSeenAt = candidate;
-                }
-            });
-
-            return lastSeenAt;
-        }
-
-        function getCategoryExposureTotal(category) {
-            const cat = (category && typeof category === 'object') ? category : {};
-            const snapshot = categoryProgressById[cat.id] && typeof categoryProgressById[cat.id] === 'object'
-                ? categoryProgressById[cat.id]
-                : {};
-            return Math.max(0, parseInt(snapshot.exposure_total, 10) || 0);
-        }
-
+        // Sorting and card rendering share a single pass over each visible
+        // lesson's word IDs until the next full or partial progress snapshot.
         function buildCategoryMetrics(category) {
-            const cat = (category && typeof category === 'object') ? category : {};
-            const totalWords = Math.max(0, parseInt(cat.word_count, 10) || 0);
+            if (categoryMetrics.has(category.id)) return categoryMetrics.get(category.id);
+            const snapshot = categoryProgressById[category.id] || {};
+            let lastSeenAt = String(snapshot.last_seen_at || '').trim();
+            const totalWords = Math.max(0, parseInt(category.word_count, 10) || 0);
             let masteredWords = 0;
             let studiedTotal = 0;
 
-            (Array.isArray(cat.word_ids) ? cat.word_ids : []).forEach(function (wordId) {
-                const row = wordProgressById[wordId] && typeof wordProgressById[wordId] === 'object'
-                    ? wordProgressById[wordId]
-                    : {};
+            for (const wordId of category.word_ids) {
+                const row = wordProgressById[wordId];
+                if (!row) continue;
+                const candidate = String(row.last_seen_at || row.updated_at || '').trim();
+                if (candidate > lastSeenAt) lastSeenAt = candidate;
                 const status = String(row.progress_status || '').trim().toLowerCase();
-                if (status === 'mastered') {
-                    masteredWords += 1;
-                    studiedTotal += 1;
-                    return;
-                }
-                if (status === 'studied') {
-                    studiedTotal += 1;
-                }
-            });
+                if (status === 'mastered') masteredWords++;
+                if (status === 'mastered' || status === 'studied') studiedTotal++;
+            }
 
             const studiedWords = Math.max(0, studiedTotal - masteredWords);
             const newWords = Math.max(0, totalWords - studiedTotal);
@@ -1943,16 +1920,18 @@
                 ? (((masteredWords * 2) + studiedWords) / (totalWords * 2))
                 : 0;
 
-            return {
+            const metrics = {
                 total_words: totalWords,
                 mastered_words: masteredWords,
                 studied_total: studiedTotal,
                 studied_words: studiedWords,
                 new_words: newWords,
                 progress_score: progressScore,
-                exposure_total: getCategoryExposureTotal(cat),
-                last_seen_at: getCategoryLastSeenAt(cat)
+                exposure_total: Math.max(0, parseInt(snapshot.exposure_total, 10) || 0),
+                last_seen_at: lastSeenAt
             };
+            categoryMetrics.set(category.id, metrics);
+            return metrics;
         }
 
         function buildCategoryProgressMarkup(category) {
@@ -1981,7 +1960,9 @@
                 return String(category.search_text || '').indexOf(query) !== -1;
             });
 
-            return filtered.slice().sort(function (left, right) {
+            const normalizedSort = normalizeLauncherSortKey(sortKey);
+            if (normalizedSort === 'default') return filtered;
+            return filtered.sort(function (left, right) {
                 const fallbackCompare = function () {
                     const defaultCompare = (parseInt(left.default_order, 10) || 0) - (parseInt(right.default_order, 10) || 0);
                     if (defaultCompare !== 0) {
@@ -1989,11 +1970,6 @@
                     }
                     return compareCategoryLabels(left.name, right.name);
                 };
-                const normalizedSort = normalizeLauncherSortKey(sortKey);
-
-                if (normalizedSort === 'default') {
-                    return fallbackCompare();
-                }
 
                 if (normalizedSort === 'alpha-asc' || normalizedSort === 'alpha-desc') {
                     const alphaCompare = compareCategoryLabels(left.name, right.name);
@@ -2048,10 +2024,6 @@
 
                 return fallbackCompare();
             });
-        }
-
-        function getVisibleCategories() {
-            return getFilteredAndSortedCategories();
         }
 
         function getRecommendationCategories(activity) {
@@ -2204,7 +2176,6 @@
                     return normalizeRecommendationActivity(item);
                 }).filter(Boolean);
             }
-            renderRecommendationCard();
         }
 
         function renderRecommendationCard() {
@@ -2283,6 +2254,7 @@
                 }
             });
             categoryProgressById = nextCategoryProgress;
+            categoryMetrics.clear();
         }
 
         function closeSortMenu() {
@@ -2351,75 +2323,33 @@
             });
         }
 
-        function setSelectedIds(nextIds) {
-            const nextLookup = {};
-            (Array.isArray(nextIds) ? nextIds : []).forEach(function (categoryId) {
-                const normalizedId = parseInt(categoryId, 10) || 0;
-                if (normalizedId > 0) {
-                    nextLookup[normalizedId] = true;
-                }
-            });
-
-            selectedIds = categories.map(function (category) {
-                return category.id;
-            }).filter(function (categoryId) {
-                return !!nextLookup[categoryId];
-            });
-
-            Array.prototype.forEach.call(launcherEl.querySelectorAll('[data-ll-offline-category-select]'), function (input) {
-                const categoryId = parseInt(input.getAttribute('data-cat-id') || '', 10) || 0;
-                input.checked = !!nextLookup[categoryId];
-            });
-            persistSelectedCategoryIds(selectedIds.slice());
+        function setSelectedIds(nextIds, persist = true) {
+            const wanted = new Set(uniqueIntList(nextIds));
+            selectedIds = categories.filter(category => wanted.has(category.id)).map(category => category.id);
+            if (persist) persistSelectedCategoryIds(selectedIds);
         }
 
-        function getSelectedCategories() {
-            const selectedLookup = {};
-            selectedIds.forEach(function (categoryId) {
-                selectedLookup[categoryId] = true;
-            });
-
-            return categories.filter(function (category) {
-                return !!selectedLookup[category.id];
-            });
-        }
-
-        function setAllSelections(checked) {
-            const visibleCategoryIds = getVisibleCategories().map(function (category) {
-                return category.id;
-            });
-
-            if (checked) {
-                setSelectedIds(uniqueIntList(selectedIds.concat(visibleCategoryIds)));
-                return;
-            }
-
-            if (searchQuery.trim() !== '') {
-                setSelectedIds(selectedIds.filter(function (categoryId) {
-                    return visibleCategoryIds.indexOf(categoryId) === -1;
-                }));
-                return;
-            }
-
-            setSelectedIds([]);
+        function toggleVisibleSelections() {
+            const visible = new Set(visibleCategories.map(category => category.id));
+            const selected = new Set(selectedIds);
+            const allSelected = visibleCategories.every(category => selected.has(category.id));
+            setSelectedIds(allSelected
+                ? selectedIds.filter(id => !visible.has(id))
+                : selectedIds.concat([...visible]));
         }
 
         function syncSelectionUi() {
-            const selectedCategories = getSelectedCategories();
-            const visibleCategories = getVisibleCategories();
-            const visibleLookup = {};
-            visibleCategories.forEach(function (category) {
-                visibleLookup[category.id] = true;
-            });
+            const selectedCategories = selectedIds.map(getCategoryById);
+            const selected = new Set(selectedIds);
+            for (const input of gridEl.querySelectorAll('[data-ll-offline-category-select]')) {
+                input.checked = selected.has(toInt(input.getAttribute('data-cat-id')));
+            }
             const selectedCount = selectedCategories.length;
             const selectedWordCount = selectedCategories.reduce(function (total, category) {
                 return total + Math.max(0, parseInt(category.word_count, 10) || 0);
             }, 0);
             const selectionActive = selectedCount > 0;
-            const selectedVisibleCount = selectedCategories.reduce(function (total, category) {
-                return total + (visibleLookup[category.id] ? 1 : 0);
-            }, 0);
-            const allSelected = visibleCategories.length > 0 && selectedVisibleCount === visibleCategories.length;
+            const allSelected = visibleCategories.length > 0 && visibleCategories.every(category => selected.has(category.id));
 
             launcherEl.classList.toggle('ll-wordset-selection-active', selectionActive);
             rootEl.classList.toggle('ll-wordset-selection-active', selectionActive);
@@ -2440,27 +2370,15 @@
         }
 
         function renderCategoryCards() {
-            const visibleCategories = getVisibleCategories();
-
-            if (!categories.length) {
-                emptyEl.hidden = false;
-                emptyEl.textContent = launcherMessages.noCategories;
-                gridEl.innerHTML = '';
-                selectAllButton.hidden = true;
-                syncSelectionUi();
-                renderRecommendationCard();
-                return;
-            }
+            visibleCategories = getFilteredAndSortedCategories();
 
             if (!visibleCategories.length) {
                 emptyEl.hidden = false;
-                emptyEl.textContent = searchQuery.trim() !== ''
+                emptyEl.textContent = categories.length && searchQuery.trim() !== ''
                     ? launcherMessages.noMatchingCategories
                     : launcherMessages.noCategories;
                 gridEl.innerHTML = '';
-                selectAllButton.hidden = true;
                 syncSelectionUi();
-                renderRecommendationCard();
                 return;
             }
 
@@ -2497,9 +2415,7 @@
                     '</article>';
             }).join('');
 
-            setSelectedIds(selectedIds);
             syncSelectionUi();
-            renderRecommendationCard();
         }
 
         launcherEl.addEventListener('change', function (event) {
@@ -2567,14 +2483,13 @@
             }
 
             if (target.closest('#ll-offline-selection-clear')) {
-                setAllSelections(false);
+                setSelectedIds([]);
                 syncSelectionUi();
                 return;
             }
 
             if (target.closest('#ll-offline-select-all')) {
-                const shouldSelectAll = selectedIds.length !== categories.length;
-                setAllSelections(shouldSelectAll);
+                toggleVisibleSelections();
                 syncSelectionUi();
             }
         });
@@ -2582,7 +2497,7 @@
         documentRef.addEventListener('lltools:offline-app-state-updated', function (event) {
             const detail = event && event.detail && typeof event.detail === 'object' ? event.detail : {};
             const state = detail.state && typeof detail.state === 'object' ? detail.state : {};
-            setSelectedIds(Array.isArray(state.category_ids) ? state.category_ids : []);
+            setSelectedIds(state.category_ids, false);
             syncSelectionUi();
         });
 
@@ -2637,9 +2552,9 @@
             });
         }
 
+        setSelectedIds(flashData.userStudyState?.category_ids, false);
         syncSortUi();
         renderCategoryCards();
-        renderRecommendationCard();
     }
 
     if (documentRef) {

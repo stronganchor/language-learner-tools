@@ -2044,7 +2044,7 @@ test('offline queue reports its bound, retained truncation, and storage write re
     return { restored, whileSyncing, belowLimit, writeFailed, writeRecovered: tracker.getSyncState() };
   }, key);
   expect(recovered.restored).toMatchObject({ queue_at_capacity: true, queue_was_truncated: true });
-  expect(recovered.whileSyncing.queue_at_capacity).toBe(true);
+  expect(recovered.whileSyncing).toMatchObject({ queue_at_capacity: true, queued: 2300, pending: 2500 });
   expect(recovered.belowLimit).toMatchObject({ queue_at_capacity: false, queue_was_truncated: true });
   expect(recovered.writeFailed.local_storage_failed).toBe(true);
   expect(recovered.writeRecovered).toMatchObject({ local_storage_failed: false, queue_was_truncated: true });
