@@ -457,12 +457,7 @@ function ll_tools_enqueue_jquery_ui_autocomplete_assets() {
  * Enqueue canvas-confetti only for experiences that use it.
  */
 function ll_tools_enqueue_confetti_asset() {
-    static $enqueued = false;
-    if ($enqueued) {
-        return;
-    }
-    $enqueued = true;
-
+    // WordPress deduplicates handles in the current queue, even after a registry reset.
     wp_enqueue_script(
         'll-confetti',
         'https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.4/dist/confetti.browser.min.js',
