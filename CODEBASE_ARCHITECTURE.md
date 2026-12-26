@@ -1176,7 +1176,7 @@ wordset can opt into it.
 - AJAX and POST handlers must verify nonces and capabilities.
 - Slugs are public contracts: `words`, `word_images`, `word_audio`, `word-category`, `wordset`, `recording_type`.
 - Auto quiz pages rely on `_ll_tools_word_category_id` meta and the generated `ll_quiz_page` CPT with `/quiz/<category>` rewrites; do not create ordinary child Pages for new quiz pages.
-- Standalone quiz grids and wordset hubs keep the WordPress-generated widget tags in a template until the first launch. `js/flashcard-asset-loader.js` activates them in dependency order and preserves their localized settings. Pages with an embedded widget use its existing bootstrap. See `quiz-popup-text-translation-options.spec.js`.
+- Standalone quiz grids, native wordset hubs and signed-in Progress pages keep the remaining WordPress widget tags in a template until the first launch. `js/flashcard-asset-loader.js` activates them in dependency order. Progress loads the tracker with its localized settings immediately so a reload can retry pending answers. An embedded widget owns the popup and its settings in either shortcode order. See `FlashcardWidgetQuizPagesShellDedupTest`, `wordset-page-progress-loading.spec.js` and `quiz-popup-text-translation-options.spec.js`.
 - Learning-mode round/queue state belongs to the browser runtime. Learner exposure, outcome, and mode-completion events are persisted through `js/flashcard-widget/progress-tracker.js` and `includes/user-progress.php`; keep transient round control separate from durable study/progress and LMS attempt state.
 - Word publish guard depends on `ll_tools_get_category_quiz_config()` and `ll_tools_quiz_requires_audio()`.
 - Use `ll_enqueue_asset_by_timestamp()` and `LL_TOOLS_BASE_*` constants for paths/URLs.

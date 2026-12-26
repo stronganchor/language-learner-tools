@@ -1271,20 +1271,31 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
     ];
 
     $messages = ll_flashcards_get_messages();
+    $globals = [
+        'll-tools-flashcard-audio' => ['llToolsFlashcardsData', $localized_data],
+        'll-flc-util' => ['llToolsFlashcardsMessages', $messages],
+    ];
+    // Native dashboard fallbacks already own the popup at footer priority 19.
+    // Progress and child games can use shared dependencies before the quiz opens.
+    // A quiz grid must still give any independent widget first choice of data.
+    $localize_late = $defer_assets && ($atts['launch_context'] ?? '') !== 'dashboard';
+    if (!$localize_late) {
+        foreach ($globals as $handle => [$name, $data]) {
+            wp_localize_script($handle, $name, $data);
+        }
+    }
     if ($defer_assets) {
         ll_enqueue_asset_by_timestamp('/js/flashcard-asset-loader.js', 'll-tools-flashcard-asset-loader', [], true);
         // Let regular widgets and shared dependencies print first, in either shortcode order.
         // WordPress emits only the remaining handles, with their normal localization and filters.
-        add_action('wp_footer', static function () use ($styles, $localized_data, $messages) {
+        add_action('wp_footer', static function () use ($styles, $globals, $localize_late) {
             $scripts = wp_scripts();
             // Launchers can extend the catalog before the learner opens a quiz.
-            $globals = [
-                'll-tools-flashcard-audio' => ['llToolsFlashcardsData', $localized_data],
-                'll-flc-util' => ['llToolsFlashcardsMessages', $messages],
-            ];
             foreach ($globals as $handle => [$name, $data]) {
                 if (!wp_script_is($handle, 'done')) {
-                    wp_localize_script($handle, $name, $data);
+                    if ($localize_late) {
+                        wp_localize_script($handle, $name, $data);
+                    }
                     $scripts->print_extra_script($handle);
                     $scripts->add_data($handle, 'data', '');
                 }
@@ -1297,9 +1308,6 @@ function ll_flashcards_enqueue_and_localize(array $atts, array $categories, bool
                 echo '<template data-ll-quiz-assets>' . $markup . '</template>';
             }
         }, 100);
-    } else {
-        wp_localize_script('ll-tools-flashcard-audio', 'llToolsFlashcardsData', $localized_data);
-        wp_localize_script('ll-flc-util', 'llToolsFlashcardsMessages', $messages);
     }
 
     return $localized_data;

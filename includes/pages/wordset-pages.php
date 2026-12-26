@@ -28929,14 +28929,6 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                         </div>
                     </div>
                 </section>
-                <div class="ll-wordset-flashcard-host" data-ll-wordset-flashcard-host>
-                    <?php
-                    echo do_shortcode(sprintf(
-                        '[flashcard_widget embed="false" wordset="%s" wordset_fallback="false" quiz_mode="practice" launch_context="dashboard"]',
-                        esc_attr($wordset_term->slug)
-                    ));
-                    ?>
-                </div>
             <?php endif; ?>
         <?php elseif ($view === 'games') : ?>
             <?php
@@ -29617,11 +29609,13 @@ JS
             </div>
 
             <?php endif; ?>
+        <?php endif; ?>
+        <?php if ($is_main_view || ($view === 'progress' && $is_study_user)) : ?>
             <?php if (!empty($args['defer_quiz_assets']) && ($GLOBALS['shortcode_tags']['flashcard_widget'] ?? null) === 'll_tools_flashcard_widget') : ?>
                 <?php
                 // Let any standalone widget in the theme own the single popup and its configuration.
-                // Print the hub fallback immediately before WordPress prints its footer scripts.
-                add_action('wp_footer', static function () use ($wordset_term) {
+                // Both the grid and Progress can load quiz assets on the first selection launch.
+                add_action('wp_footer', static function () use ($wordset_term, $view) {
                     if (ll_tools_flashcard_widget_is_rendered_once()) {
                         return;
                     }
@@ -29630,6 +29624,10 @@ JS
                         'wordset' => $wordset_term->slug,
                         'launch_context' => 'dashboard',
                     ], true);
+                    if ($view === 'progress') {
+                        // Replay this learner's pending answers even if they never open a quiz.
+                        wp_enqueue_script('ll-flc-progress-tracker');
+                    }
                     echo '</div>';
                 }, 19);
                 ?>

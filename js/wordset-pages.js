@@ -17655,6 +17655,9 @@
     }
 
     function openFlashcardLaunchLoadingState(mode) {
+        // Progress resolves IDs and media before launchFlashcards. Resume the
+        // listening context now while the selection or Retry click is active.
+        if (view === 'progress' && mode === 'listening') warmupFlashcardVisualizerContext();
         $('#ll-wordset-quiz-reload').remove();
         pauseMainCategorySearchForFlashcardLaunch();
         const $popup = $('#ll-tools-flashcard-popup');

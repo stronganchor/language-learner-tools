@@ -23,15 +23,29 @@ final class FlashcardWidgetQuizPagesShellDedupTest extends LL_Tools_TestCase
         return [['grid'], ['widget then grid'], ['grid then widget']];
     }
 
-    public static function hubLayouts(): array
+    public static function nativePageLayouts(): array
     {
-        return [['hub'], ['widget then hub'], ['hub then widget']];
+        return [['standalone'], ['widget first'], ['widget last']];
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('hubLayouts')]
+    #[\PHPUnit\Framework\Attributes\DataProvider('nativePageLayouts')]
     public function test_native_hub_lets_an_independent_widget_own_the_popup(string $layout): void
     {
+        $this->assertNativePagePopupOwnership('', $layout);
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('nativePageLayouts')]
+    public function test_native_signed_in_progress_lets_an_independent_widget_own_the_popup(string $layout): void
+    {
+        $this->assertNativePagePopupOwnership('progress', $layout);
+    }
+
+    private function assertNativePagePopupOwnership(string $view, string $layout): void
+    {
         $wordset = self::factory()->term->create_and_get(['taxonomy' => 'wordset']);
+        $previous_user = get_current_user_id();
+        $previous_page = get_query_var('ll_wordset_page');
+        $previous_view = get_query_var('ll_wordset_view');
         $previous_scripts = wp_scripts();
         $previous_styles = wp_styles();
         $previous_footer = $GLOBALS['wp_filter']['wp_footer'];
@@ -39,29 +53,61 @@ final class FlashcardWidgetQuizPagesShellDedupTest extends LL_Tools_TestCase
         $GLOBALS['wp_scripts'] = new WP_Scripts();
         $GLOBALS['wp_styles'] = new WP_Styles();
         try {
+            if ($view === 'progress') {
+                wp_set_current_user(self::factory()->user->create(['role' => 'subscriber']));
+            }
+            set_query_var('ll_wordset_page', $wordset->slug);
+            set_query_var('ll_wordset_view', $view);
             add_action('wp_footer', static function () {
                 wp_styles()->do_items();
                 wp_scripts()->do_items();
             }, 20);
             $widget = '[flashcard_widget embed="true" quiz_mode="learning"]';
             ob_start();
-            if ($layout === 'widget then hub') {
+            if ($layout === 'widget first') {
                 echo do_shortcode($widget);
             }
-            echo ll_tools_render_wordset_page_content($wordset, ['defer_quiz_assets' => true]);
-            if ($layout === 'hub then widget') {
+            $page = ll_tools_render_wordset_page_content($wordset, ['defer_quiz_assets' => true]);
+            echo $page;
+            if ($layout === 'widget last') {
                 echo do_shortcode($widget);
             }
+            $body = (string) ob_get_clean();
+            $standalone = $layout === 'standalone';
+            if ($view === 'progress') {
+                $this->assertStringContainsString('data-ll-wordset-progress-summary', $page);
+            }
+            $this->assertStringNotContainsString('id="ll-tools-flashcard-popup"', $page);
+            $this->assertSame(!$standalone, wp_script_is('ll-flc-main', 'enqueued'));
+            $this->assertSame(!$standalone, wp_style_is('ll-tools-flashcard-style', 'enqueued'));
+
+            ob_start();
             do_action('wp_footer');
-            $html = (string) ob_get_clean();
+            $html = $body . (string) ob_get_clean();
             $this->assertSame(1, substr_count($html, 'id="ll-tools-flashcard-popup"'));
+            $this->assertSame(1, substr_count($html, 'id="ll-flc-main-js"') + substr_count($html, "id='ll-flc-main-js'"));
             $this->assertSame(1, substr_count($html, 'var llToolsFlashcardsData ='));
-            $this->assertSame($layout === 'hub', str_contains($html, '<template data-ll-quiz-assets>'));
+            $this->assertSame($standalone ? 1 : 0, substr_count($html, '<template data-ll-quiz-assets>'));
+            $this->assertSame(1, substr_count($html, 'var llToolsFlashcardsMessages ='));
+            $this->assertSame(1, substr_count($html, 'progress-tracker.js?'));
+            if ($standalone) {
+                [$initial, $deferred] = explode('<template data-ll-quiz-assets>', $html, 2);
+                $this->assertStringContainsString('ll-flc-main-js', $deferred);
+                $this->assertStringContainsString('var llToolsFlashcardsData =', $initial);
+                $this->assertStringContainsString('var llToolsFlashcardsMessages =', $initial);
+                $this->assertSame($view === 'progress', str_contains($initial, 'progress-tracker.js?'));
+                if ($view === 'progress') {
+                    $this->assertLessThan(strpos($initial, 'progress-tracker.js?'), strpos($initial, 'var llToolsFlashcardsData ='));
+                }
+            }
             $this->assertStringContainsString(
-                $layout === 'hub' ? '"quiz_mode":"practice"' : '"quiz_mode":"learning"',
+                $standalone ? '"quiz_mode":"practice"' : '"quiz_mode":"learning"',
                 $html
             );
         } finally {
+            set_query_var('ll_wordset_page', $previous_page);
+            set_query_var('ll_wordset_view', $previous_view);
+            wp_set_current_user($previous_user);
             $GLOBALS['wp_scripts'] = $previous_scripts;
             $GLOBALS['wp_styles'] = $previous_styles;
             $GLOBALS['wp_filter']['wp_footer'] = $previous_footer;

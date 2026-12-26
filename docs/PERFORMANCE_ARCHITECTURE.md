@@ -95,6 +95,10 @@ of sending the whole plugin to an external model.
 
 ### Progress and course membership
 
+The native course grid and signed-in Progress view share a popup fallback at `wp_footer` priority 19. Check for a standalone widget first. Register the dashboard data before WordPress prints shared scripts. Progress needs `ll-flc-progress-tracker` immediately to replay unsent answers. Child games can also load the tracker early. Keep the remaining quiz tags in `template[data-ll-quiz-assets]` until the first launch. A quiz grid can appear before a separate widget, so its fallback localization waits until the footer checks which scripts already ran.
+
+Check popup ownership in both shortcode orders with `FlashcardWidgetQuizPagesShellDedupTest`. On Progress, reload with a pending answer and verify that it syncs without opening a quiz. Start Listen from a filtered selection, delay the word IDs and quiz scripts, then cancel and retry. Audio must start warming during the click. See `wordset-page-progress-loading.spec.js`.
+
 The route and shortcode can enqueue `ll-wordset-pages-js` before the course renders. Attach `ll-wordset-levels-js` to that registered footer script once the renderer has a curriculum or a staff transcription review. Ordinary course grids skip the controller. Keep the early level stylesheet for the initial layout and the independent child feedback scripts for lesson stars. Check guest, learner and staff requests with `WordsetPageDeferredStudyCatalogResourceTest`.
 
 For future work on the large shared `js/wordset-pages.js` file, measure a guest course grid and a signed-in Progress page separately. A useful next split is the Progress table and filter UI. Keep shared quiz launches, lesson ordering and summary counts available on the grid. Compare transferred bytes and time to the first usable card with the same compression and throttle settings before moving more code.

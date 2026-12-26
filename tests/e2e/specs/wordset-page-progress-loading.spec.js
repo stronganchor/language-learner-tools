@@ -3397,6 +3397,41 @@ test('progress all-filtered launch failure shows inline Retry without a native a
   expect(await page.evaluate(() => window.__llAlerts.slice())).toEqual([]);
 });
 
+test('Progress Listen warms audio in the click and Escape cancels pending assets and word IDs', async ({ page }) => {
+  const { allMatchingIds } = await prepareAllFilteredProgressSelection(page);
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<template data-ll-quiz-assets></template>');
+    window.__launchOrder = [];
+    window.AudioContext = class {
+      state = 'suspended';
+      resume() {
+        window.__launchOrder.push('resume');
+        this.state = 'running';
+        return Promise.resolve();
+      }
+    };
+    window.llToolsLoadFlashcardAssets = () => new Promise(resolve => {
+      window.__launchOrder.push('assets');
+      window.__finishAssets = resolve;
+    });
+    document.querySelector('[data-ll-wordset-progress-selection-mode][data-mode="listening"]').click();
+    window.__launchOrder.push('click returned');
+  });
+  expect(await page.evaluate(() => window.__launchOrder)).toEqual(['resume', 'assets', 'click returned']);
+  const [index] = await waitForAllFilteredLaunchRequestCount(page, 1);
+  await expectFlashcardLaunchUiOpen(page);
+  await page.keyboard.press('Escape');
+  await expectFlashcardLaunchUiClosed(page);
+  await expect(page.locator('[data-ll-wordset-progress-selection-bar]')).toHaveAttribute('aria-busy', 'false');
+  expect(await page.evaluate(({index, payload}) => {
+    window.__finishAssets();
+    window.__resolveAnalyticsRequest(index, payload);
+    return window.__llAnalyticsRequests[index].aborted;
+  }, {index, payload: buildAllFilteredWordIdAnalytics(allMatchingIds)})).toBe(true);
+  await expectFlashcardLaunchUiClosed(page);
+  expect(await page.evaluate(() => window.__llFlashcardLaunches)).toEqual([]);
+});
+
 test('closing the prelaunch modal cancels pending word IDs and ignores the late response', async ({ page }) => {
   const { allMatchingIds } = await prepareAllFilteredProgressSelection(page);
   await page.locator('[data-ll-wordset-progress-selection-mode][data-mode="practice"]').click();
