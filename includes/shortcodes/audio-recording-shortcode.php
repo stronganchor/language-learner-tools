@@ -6223,7 +6223,54 @@ function ll_translate_recording_text_handler() {
     ]);
 }
 
-// AJAX: verify a recording exists after a possibly misleading 500
+/**
+ * Resolve a recorder read without creating a draft, attaching an image or
+ * normalizing categories. A request can arrive before the upload even starts.
+ */
+function ll_tools_recorder_lookup_existing_request_word(array $wordset_ids): int {
+    $image_id = (int) ($_POST['image_id'] ?? 0);
+    $word_id = (int) ($_POST['word_id'] ?? 0);
+    $user_id = get_current_user_id();
+    if ($image_id) {
+        $image_post = get_post($image_id);
+        if (!$image_post || $image_post->post_type !== 'word_images') {
+            wp_send_json_error(__('Invalid image ID.', 'll-tools-text-domain'));
+        }
+        if (!ll_tools_recorder_resolve_accessible_category_context(0, $image_id, $user_id, $wordset_ids)) {
+            wp_send_json_error(__('You do not have access to that category.', 'll-tools-text-domain'), 403);
+        }
+        if ($word_id && !ll_tools_recorder_word_matches_image_request($word_id, $image_id, $wordset_ids, true)) {
+            return 0;
+        }
+        if (!$word_id) {
+            $match = ll_find_or_create_word_for_image($image_id, $image_post, $wordset_ids, true);
+            if (is_wp_error($match)) {
+                wp_send_json_error($match->get_error_message());
+            }
+            $word_id = (int) $match;
+        }
+    } elseif (!$word_id) {
+        $title = ll_sanitize_word_title_text(sanitize_text_field($_POST['word_title'] ?? ''));
+        if ($title === '') {
+            wp_send_json_error(__('Missing image_id or word_id.', 'll-tools-text-domain'));
+        }
+        $match = ll_tools_find_existing_word_post_by_title_in_wordsets($title, $wordset_ids);
+        $word_id = (int) ($match->ID ?? 0);
+    }
+
+    if ($word_id) {
+        if (get_post_type($word_id) !== 'words') {
+            wp_send_json_error(__('Invalid word ID.', 'll-tools-text-domain'));
+        }
+        if (!ll_tools_recorder_resolve_accessible_category_context($word_id, 0, $user_id, $wordset_ids)) {
+            wp_send_json_error(__('You do not have access to that category.', 'll-tools-text-domain'), 403);
+        }
+    }
+    return $word_id;
+}
+
+// AJAX: confirm the uploaded bytes after a lost response. An earlier take
+// of the same type is never proof that this one was saved.
 add_action('wp_ajax_ll_verify_recording', 'll_verify_recording_handler');
 
 function ll_verify_recording_handler() {
@@ -6237,111 +6284,72 @@ function ll_verify_recording_handler() {
         wp_send_json_error(__('You do not have permission to verify recordings.', 'll-tools-text-domain'), 403);
     }
 
-    $image_id       = intval($_POST['image_id'] ?? 0);
-    $word_id        = intval($_POST['word_id'] ?? 0);
     $prompt_card_id = absint($_POST['prompt_card_id'] ?? 0);
     $recording_type = sanitize_text_field($_POST['recording_type'] ?? '');
-    $word_title     = sanitize_text_field($_POST['word_title'] ?? '');
-    $wordset_ids    = ll_tools_get_recording_wordset_ids_from_request();
-    $type_filters   = ll_tools_get_recording_type_filters_from_request();
-    $filtered_types = $type_filters['filtered_types'];
-    $request_category_slug = sanitize_title((string) ($_POST['category_slug'] ?? ($_POST['active_category'] ?? '')));
+    $wordset_ids = ll_tools_get_recording_wordset_ids_from_request();
+    $user_id = get_current_user_id();
+    $upload_sha1 = $_POST['upload_sha1'] ?? '';
+    if (!is_string($upload_sha1) || !preg_match('/^[a-f0-9]{40}$/D', $upload_sha1) || $recording_type === '') {
+        wp_send_json_success(['found_audio_post_id' => 0]);
+    }
 
     if ($prompt_card_id > 0) {
-        if (!ll_tools_prompt_card_audio_recording_is_accessible($prompt_card_id, $wordset_ids, get_current_user_id(), $request_category_slug)) {
+        $category = sanitize_title((string) ($_POST['category_slug'] ?? ($_POST['active_category'] ?? '')));
+        if (!ll_tools_prompt_card_audio_recording_is_accessible($prompt_card_id, $wordset_ids, $user_id, $category)) {
             wp_send_json_error(__('You do not have access to that prompt card.', 'll-tools-text-domain'), 403);
         }
 
-        $attachment_id = defined('LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_ATTACHMENT_ID_META_KEY')
-            ? ll_tools_normalize_prompt_card_audio_attachment_id(get_post_meta($prompt_card_id, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_ATTACHMENT_ID_META_KEY, true))
-            : 0;
-        $prompt_audio_url = function_exists('ll_tools_get_prompt_card_prompt_audio_url')
-            ? ll_tools_get_prompt_card_prompt_audio_url($prompt_card_id)
-            : '';
+        $attachment_id = ll_tools_recorder_prompt_upload_status($prompt_card_id, $user_id, $upload_sha1)['matching_attachment_id'];
+        if (!$attachment_id || $recording_type !== ll_tools_prompt_audio_recording_type_slug()) {
+            wp_send_json_success(['found_audio_post_id' => 0]);
+        }
 
         wp_send_json_success([
-            'found_audio_post_id' => ($attachment_id > 0 || $prompt_audio_url !== '') ? max(1, $attachment_id) : 0,
+            'found_audio_post_id' => $attachment_id,
             'attachment_id'       => $attachment_id,
             'prompt_card_id'      => $prompt_card_id,
-            'recording_type'      => ll_tools_prompt_audio_recording_type_slug(),
+            'recording_type'      => $recording_type,
+            'upload_sha1'         => $upload_sha1,
             'remaining_types'     => [],
         ]);
     }
 
-    if (!$image_id && !$word_id) {
-        if ($word_title === '') {
-            wp_send_json_error(__('Missing image_id or word_id.', 'll-tools-text-domain'));
-        }
+    $word_id = ll_tools_recorder_lookup_existing_request_word($wordset_ids);
+    if (!$word_id) {
+        wp_send_json_success(['found_audio_post_id' => 0]);
     }
 
-    if ($image_id) {
-        $image_post = get_post($image_id);
-        if (!$image_post || $image_post->post_type !== 'word_images') {
-            wp_send_json_error(__('Invalid image ID.', 'll-tools-text-domain'));
-        }
-        $word_id = ll_tools_resolve_recorder_word_for_image_request($image_id, $image_post, $word_id, $wordset_ids);
-        if (is_wp_error($word_id)) {
-            wp_send_json_error(sprintf(
-                /* translators: %s: word creation error */
-                __('Failed to find/create word: %s', 'll-tools-text-domain'),
-                $word_id->get_error_message()
-            ));
-        }
-        $word_id = (int) $word_id;
-    } else {
-        if ($word_id) {
-            $word_post = get_post($word_id);
-            if (!$word_post || $word_post->post_type !== 'words') {
-                wp_send_json_error(__('Invalid word ID.', 'll-tools-text-domain'));
-            }
-        } else {
-            $created_word_id = ll_find_or_create_word_by_title($word_title, $wordset_ids);
-            if (is_wp_error($created_word_id)) {
-                wp_send_json_error(sprintf(
-                    /* translators: %s: word creation error */
-                    __('Failed to create word: %s', 'll-tools-text-domain'),
-                    $created_word_id->get_error_message()
-                ));
-            }
-            $word_id = (int) $created_word_id;
-        }
-    }
-
-    // Rebuild filtered type list just like the UI
-    // Look for a recent child "word_audio" with this type
-    $args = [
+    // A new upload already has its fingerprint. Do not read files or backfill
+    // metadata for older recordings during a verification request.
+    $matched = get_posts([
         'post_type'      => 'word_audio',
-        'post_status'    => ['draft','pending','publish','private','inherit'],
-        'perm'           => 'any', // allow detection even if the current user can't read drafts
+        'post_status'    => ['draft', 'pending', 'publish', 'private', 'inherit'],
+        'perm'           => 'any',
         'posts_per_page' => 1,
-        'orderby'        => 'date',
-        'order'          => 'DESC',
+        'fields'         => 'ids',
         'post_parent'    => $word_id,
+        'author'         => $user_id,
         'tax_query'      => [[
             'taxonomy' => 'recording_type',
             'field'    => 'slug',
-            'terms'    => $recording_type ? [$recording_type] : $filtered_types,
+            'terms'    => [$recording_type],
         ]],
-    ];
-    $latest = get_posts($args);
-    $audio_post_id = !empty($latest) ? (int) $latest[0] : 0;
-
-    $remaining_missing = ll_tools_get_recorder_remaining_recording_types($word_id, $filtered_types, get_current_user_id());
-
-    // If this exact type was requested and it still appears in remaining, then treat as not found.
-    $found = 0;
-    if ($audio_post_id) {
-        if ($recording_type && in_array($recording_type, $remaining_missing, true)) {
-            $found = 0;
-        } else {
-            $found = $audio_post_id;
-        }
+        'meta_query'     => [
+            ['key' => ll_tools_get_recording_upload_sha1_meta_key(), 'value' => $upload_sha1],
+            ['key' => 'speaker_user_id', 'value' => $user_id],
+        ],
+    ]);
+    if (!$matched) {
+        wp_send_json_success(['found_audio_post_id' => 0]);
     }
 
+    $filtered_types = ll_tools_get_recording_type_filters_from_request()['filtered_types'];
     wp_send_json_success([
-        'found_audio_post_id' => $found,
+        'found_audio_post_id' => (int) $matched[0],
         'word_id'             => $word_id,
-        'remaining_types'     => ll_sort_recording_type_slugs($remaining_missing),
+        'recording_type'      => $recording_type,
+        'upload_sha1'         => $upload_sha1,
+        'remaining_types'     => ll_tools_get_recorder_remaining_recording_types($word_id, $filtered_types, $user_id),
     ]);
 }
 
@@ -9047,61 +9055,77 @@ function ll_tools_prompt_card_audio_recording_is_accessible(int $prompt_card_id,
     return !empty(ll_tools_prompt_card_recorder_category_context($prompt_card_id, $wordset_ids, $user_id, $category_slug));
 }
 
+/**
+ * Read the prompt's single audio slot in one fresh query. A competing upload
+ * may have committed after this request cached the prompt's metadata.
+ */
+function ll_tools_recorder_prompt_upload_status(int $prompt_card_id, int $user_id, string $upload_sha1): array {
+    $rows = ll_tools_get_prompt_card_meta_map([$prompt_card_id], [
+        LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_ATTACHMENT_ID_META_KEY,
+        LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_URL_META_KEY,
+        LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_RECORDED_BY_META_KEY,
+        LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_UPLOAD_SHA1_META_KEY,
+    ], $complete);
+    $meta = $rows[$prompt_card_id] ?? [];
+    $attachment_id = ll_tools_normalize_prompt_card_audio_attachment_id(
+        $meta[LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_ATTACHMENT_ID_META_KEY] ?? 0,
+        $attachment_complete
+    );
+    $complete = $complete && $attachment_complete;
+    $matched = $complete && $upload_sha1 !== '' && $user_id > 0
+        && $user_id === (int) ($meta[LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_RECORDED_BY_META_KEY] ?? 0)
+        && $upload_sha1 === ($meta[LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_UPLOAD_SHA1_META_KEY] ?? '');
+    return [
+        'complete' => $complete,
+        'matching_attachment_id' => $matched ? $attachment_id : 0,
+        'available' => $complete && !$attachment_id && empty($meta[LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_URL_META_KEY]),
+    ];
+}
+
 function ll_tools_handle_prompt_card_recording_upload(int $prompt_card_id, array $file, array $upload_validation, array $wordset_ids, int $current_user_id, string $category_slug = ''): void {
     $prompt_card_id = (int) $prompt_card_id;
     if (!ll_tools_prompt_card_audio_recording_is_accessible($prompt_card_id, $wordset_ids, $current_user_id, $category_slug)) {
         wp_send_json_error(__('You do not have access to that prompt card.', 'll-tools-text-domain'), 403);
     }
 
-    $existing_attachment_id = defined('LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_ATTACHMENT_ID_META_KEY')
-        ? ll_tools_normalize_prompt_card_audio_attachment_id(get_post_meta($prompt_card_id, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_ATTACHMENT_ID_META_KEY, true))
-        : 0;
-    $existing_audio_url = function_exists('ll_tools_get_prompt_card_prompt_audio_url')
-        ? ll_tools_get_prompt_card_prompt_audio_url($prompt_card_id)
-        : '';
-    if ($existing_attachment_id > 0 || $existing_audio_url !== '') {
-        wp_send_json_success([
-            'attachment_id'       => $existing_attachment_id,
-            'prompt_card_id'      => $prompt_card_id,
-            'recording_type'      => ll_tools_prompt_audio_recording_type_slug(),
-            'remaining_types'     => [],
-            'deduped'             => true,
-        ]);
-    }
-
     $upload_sha1 = ll_tools_get_recording_upload_sha1_for_file((string) ($file['tmp_name'] ?? ''));
-    $upload_lock_signature = '';
-    if ($upload_sha1 !== '') {
-        $upload_lock_signature = implode('|', [
-            'prompt_card',
-            (string) $prompt_card_id,
-            (string) max(0, $current_user_id),
-            $upload_sha1,
-        ]);
+    if ($upload_sha1 === '') {
+        wp_send_json_error(__('Failed to save file', 'll-tools-text-domain'), 400);
     }
-    $upload_lock_acquired = false;
-    if ($upload_lock_signature !== '') {
-        $upload_lock_acquired = ll_tools_acquire_recording_upload_lock($upload_lock_signature);
-        if (!$upload_lock_acquired) {
-            for ($attempt = 0; $attempt < 8; $attempt++) {
-                $existing_audio_url = ll_tools_get_prompt_card_prompt_audio_url($prompt_card_id);
-                if ($existing_audio_url !== '') {
-                    $existing_attachment_id = ll_tools_normalize_prompt_card_audio_attachment_id(get_post_meta($prompt_card_id, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_ATTACHMENT_ID_META_KEY, true));
-                    wp_send_json_success([
-                        'attachment_id'   => $existing_attachment_id,
-                        'prompt_card_id'  => $prompt_card_id,
-                        'recording_type'  => ll_tools_prompt_audio_recording_type_slug(),
-                        'remaining_types' => [],
-                        'deduped'         => true,
-                    ]);
-                }
-                if ($attempt < 7) {
-                    usleep(250000);
-                }
-            }
 
+    // All takes compete for the same slot, even across different speakers.
+    $upload_lock_signature = 'prompt_card|' . $prompt_card_id;
+    $upload_lock_acquired = ll_tools_acquire_recording_upload_lock($upload_lock_signature);
+    for ($attempt = 0; $attempt < 8; $attempt++) {
+        $status = ll_tools_recorder_prompt_upload_status($prompt_card_id, $current_user_id, $upload_sha1);
+        if ($upload_lock_acquired || $status['matching_attachment_id'] || !$status['complete']) {
+            break;
+        }
+        if ($attempt < 7) {
+            usleep(250000);
+        }
+    }
+    if (!$upload_lock_acquired || !$status['available']) {
+        if ($upload_lock_acquired) {
+            ll_tools_release_recording_upload_lock($upload_lock_signature);
+        }
+        if ($status['matching_attachment_id']) {
+            wp_send_json_success([
+                'attachment_id' => $status['matching_attachment_id'],
+                'prompt_card_id' => $prompt_card_id,
+                'recording_type' => ll_tools_prompt_audio_recording_type_slug(),
+                'remaining_types' => [],
+                'deduped' => true,
+                'upload_sha1' => $upload_sha1,
+            ]);
+        }
+        if (!$status['complete']) {
+            wp_send_json_error(__('Could not check prompt audio. Please try again.', 'll-tools-text-domain'), 503);
+        }
+        if (!$upload_lock_acquired) {
             wp_send_json_error(__('This recording is already uploading. Please wait a moment and try again.', 'll-tools-text-domain'), 409);
         }
+        wp_send_json_error(__('This prompt already has audio. Your take was not saved.', 'll-tools-text-domain'), 409);
     }
 
     $prompt_text = defined('LL_TOOLS_PROMPT_CARD_PROMPT_TEXT_META_KEY')
@@ -9210,12 +9234,11 @@ function ll_tools_handle_prompt_card_recording_upload(int $prompt_card_id, array
     delete_post_meta($prompt_card_id, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_URL_META_KEY);
     update_post_meta($prompt_card_id, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_RECORDED_BY_META_KEY, $current_user_id);
     update_post_meta($prompt_card_id, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_RECORDED_AT_META_KEY, current_time('mysql'));
-    if ($upload_sha1 !== '') {
-        update_post_meta($prompt_card_id, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_UPLOAD_SHA1_META_KEY, $upload_sha1);
-    }
-
-    if ($upload_lock_acquired) {
-        ll_tools_release_recording_upload_lock($upload_lock_signature);
+    update_post_meta($prompt_card_id, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_UPLOAD_SHA1_META_KEY, $upload_sha1);
+    $status = ll_tools_recorder_prompt_upload_status($prompt_card_id, $current_user_id, $upload_sha1);
+    ll_tools_release_recording_upload_lock($upload_lock_signature);
+    if ($status['matching_attachment_id'] !== (int) $attachment_id) {
+        wp_send_json_error(__('Could not check prompt audio. Please try again.', 'll-tools-text-domain'), 503);
     }
 
     wp_send_json_success([
@@ -9284,54 +9307,12 @@ function ll_skip_recording_type_handler() {
         wp_send_json_error(__('You do not have permission to skip recordings.', 'll-tools-text-domain'), 403);
     }
 
-    $image_id       = intval($_POST['image_id'] ?? 0);
-    $word_id        = intval($_POST['word_id'] ?? 0);
     $recording_type = sanitize_text_field($_POST['recording_type'] ?? '');
-    $word_title     = sanitize_text_field($_POST['word_title'] ?? '');
-    $posted_ids     = ll_tools_get_recording_wordset_ids_from_request();
-    $type_filters   = ll_tools_get_recording_type_filters_from_request();
-    $filtered_types = $type_filters['filtered_types'];
-
-    if (!$image_id && !$word_id) {
-        if ($word_title === '') {
-            wp_send_json_error(__('Missing image_id or word_id.', 'll-tools-text-domain'));
-        }
-    }
-
-    if ($image_id) {
-        $image_post = get_post($image_id);
-        if (!$image_post || $image_post->post_type !== 'word_images') {
-            wp_send_json_error(__('Invalid image ID.', 'll-tools-text-domain'));
-        }
-        $word_id = ll_tools_resolve_recorder_word_for_image_request($image_id, $image_post, $word_id, $posted_ids);
-        if (is_wp_error($word_id)) {
-            wp_send_json_error(sprintf(
-                /* translators: %s: word creation error */
-                __('Failed to find/create word post: %s', 'll-tools-text-domain'),
-                $word_id->get_error_message()
-            ));
-        }
-        $word_id = (int) $word_id;
-    } else {
-        if ($word_id) {
-            $word_post = get_post($word_id);
-            if (!$word_post || $word_post->post_type !== 'words') {
-                wp_send_json_error(__('Invalid word ID.', 'll-tools-text-domain'));
-            }
-        } else {
-            $created_word_id = ll_find_or_create_word_by_title($word_title, $posted_ids);
-            if (is_wp_error($created_word_id)) {
-                wp_send_json_error(sprintf(
-                    /* translators: %s: word creation error */
-                    __('Failed to create word post: %s', 'll-tools-text-domain'),
-                    $created_word_id->get_error_message()
-                ));
-            }
-            $word_id = (int) $created_word_id;
-        }
-    }
-
-    $remaining_missing = ll_tools_get_recorder_remaining_recording_types($word_id, $filtered_types, get_current_user_id());
+    $word_id = ll_tools_recorder_lookup_existing_request_word(ll_tools_get_recording_wordset_ids_from_request());
+    $filtered_types = ll_tools_get_recording_type_filters_from_request()['filtered_types'];
+    $remaining_missing = $word_id
+        ? ll_tools_get_recorder_remaining_recording_types($word_id, $filtered_types, get_current_user_id())
+        : $filtered_types;
     // Drop the skipped type for this session so the UI can move on, but do not persist anything.
     if ($recording_type) {
         $remaining_missing = array_values(array_diff($remaining_missing, [$recording_type]));
@@ -10042,6 +10023,9 @@ function ll_handle_recording_upload() {
         $title = $image_post->post_title;
         $word_id = ll_tools_resolve_recorder_word_for_image_request($image_id, $image_post, $word_id, $posted_ids);
         if (is_wp_error($word_id)) {
+            if ($word_id->get_error_code() === 'invalid_word_id') {
+                wp_send_json_error($word_id->get_error_message(), 409);
+            }
             error_log('Upload step: Failed to find/create word post: ' . $word_id->get_error_message());
             wp_send_json_error(sprintf(
                 __('Failed to find/create word post: %s', 'll-tools-text-domain'),
@@ -10386,7 +10370,22 @@ function ll_tools_recorder_word_is_in_wordset_scope(int $word_id, array $wordset
     return !empty(array_intersect($word_wordset_ids, $wordset_ids));
 }
 
-function ll_tools_recorder_word_matches_image_request(int $word_id, int $image_id, array $wordset_ids): bool {
+// Reads may use an existing wordset copy but must never create one.
+function ll_tools_recorder_resolve_image_id(int $image_id, int $wordset_id, bool $lookup_only): int {
+    if ($wordset_id <= 0 || !function_exists('ll_tools_get_effective_word_image_id_for_wordset')) {
+        return $image_id;
+    }
+    if (!$lookup_only) {
+        return ll_tools_get_effective_word_image_id_for_wordset($image_id, $wordset_id) ?: $image_id;
+    }
+    if (!ll_tools_is_wordset_isolation_enabled() || ll_tools_get_word_image_wordset_owner_id($image_id) === $wordset_id) {
+        return $image_id;
+    }
+    $source = ll_tools_get_word_image_isolation_source_id($image_id);
+    return ll_tools_get_existing_isolated_word_image_copy_id($source, $wordset_id) ?: $image_id;
+}
+
+function ll_tools_recorder_word_matches_image_request(int $word_id, int $image_id, array $wordset_ids, bool $lookup_only = false): bool {
     $word_id = (int) $word_id;
     $image_id = (int) $image_id;
     if ($word_id <= 0 || $image_id <= 0) {
@@ -10406,20 +10405,13 @@ function ll_tools_recorder_word_matches_image_request(int $word_id, int $image_i
         return false;
     }
 
-    $image_ids_to_match = [$image_id];
     $wordset_ids = ll_tools_recorder_normalize_wordset_ids($wordset_ids);
     $primary_wordset_id = (int) ($wordset_ids[0] ?? 0);
-    if ($primary_wordset_id > 0 && function_exists('ll_tools_get_effective_word_image_id_for_wordset')) {
-        $effective_image_id = (int) ll_tools_get_effective_word_image_id_for_wordset($image_id, $primary_wordset_id);
-        if ($effective_image_id > 0) {
-            $image_ids_to_match[] = $effective_image_id;
-        }
-    }
-    $image_ids_to_match = array_values(array_unique(array_filter(array_map('intval', $image_ids_to_match), static function (int $id): bool {
-        return $id > 0;
-    })));
+    $effective_id = ll_tools_recorder_resolve_image_id($image_id, $primary_wordset_id, $lookup_only);
+    $image_ids_to_match = array_unique([$image_id, $effective_id]);
 
-    $canonical_image_id = function_exists('ll_tools_get_canonical_word_image_post_id_for_word')
+    // Canonical resolution can backfill image metadata for older words.
+    $canonical_image_id = !$lookup_only && function_exists('ll_tools_get_canonical_word_image_post_id_for_word')
         ? (int) ll_tools_get_canonical_word_image_post_id_for_word($word_id, true)
         : 0;
     if ($canonical_image_id > 0 && in_array($canonical_image_id, $image_ids_to_match, true)) {
@@ -10446,26 +10438,26 @@ function ll_tools_recorder_word_matches_image_request(int $word_id, int $image_i
 }
 
 function ll_tools_resolve_recorder_word_for_image_request(int $image_id, $image_post, int $posted_word_id, array $wordset_ids) {
-    $posted_word_id = (int) $posted_word_id;
-    if ($posted_word_id > 0 && ll_tools_recorder_word_matches_image_request($posted_word_id, (int) $image_id, $wordset_ids)) {
-        return $posted_word_id;
+    // A stale queue must never redirect a take to another word sharing the
+    // picture. Only image-only prompts may find or create a word.
+    if ($posted_word_id !== 0) {
+        return ll_tools_recorder_word_matches_image_request($posted_word_id, $image_id, $wordset_ids, true)
+            ? $posted_word_id
+            : new WP_Error('invalid_word_id', __('Invalid word ID.', 'll-tools-text-domain'));
     }
 
     return ll_find_or_create_word_for_image($image_id, $image_post, $wordset_ids);
 }
 
-function ll_find_or_create_word_for_image($image_id, $image_post, $wordset_ids) {
+function ll_find_or_create_word_for_image($image_id, $image_post, $wordset_ids, bool $lookup_only = false) {
     $wordset_ids = array_values(array_filter(array_map('intval', (array) $wordset_ids), static function (int $id): bool {
         return $id > 0;
     }));
     $primary_wordset_id = (int) ($wordset_ids[0] ?? 0);
     $requested_image_id = (int) $image_id;
-    if ($primary_wordset_id > 0 && function_exists('ll_tools_get_effective_word_image_id_for_wordset')) {
-        $effective_image_id = (int) ll_tools_get_effective_word_image_id_for_wordset((int) $image_id, $primary_wordset_id);
-        if ($effective_image_id > 0) {
-            $image_id = $effective_image_id;
-            $image_post = get_post($image_id);
-        }
+    $image_id = ll_tools_recorder_resolve_image_id($requested_image_id, $primary_wordset_id, $lookup_only);
+    if ($image_id !== $requested_image_id) {
+        $image_post = get_post($image_id);
     }
 
     $attachment_id = get_post_thumbnail_id($image_id);
@@ -10505,6 +10497,9 @@ function ll_find_or_create_word_for_image($image_id, $image_post, $wordset_ids) 
         $linked_words = get_posts($linked_query_args);
         if (!empty($linked_words)) {
             $linked_word_id = (int) $linked_words[0];
+            if ($lookup_only) {
+                return $linked_word_id;
+            }
             if ($linked_word_id > 0 && function_exists('ll_tools_normalize_word_categories_for_isolation')) {
                 ll_tools_normalize_word_categories_for_isolation($linked_word_id, false);
             }
@@ -10534,6 +10529,9 @@ function ll_find_or_create_word_for_image($image_id, $image_post, $wordset_ids) 
     }
 
     $existing_words = get_posts($query_args);
+    if ($lookup_only) {
+        return (int) ($existing_words[0] ?? 0);
+    }
 
     if (!empty($existing_words)) {
         $existing_word_id = (int) $existing_words[0];

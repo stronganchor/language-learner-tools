@@ -1458,13 +1458,13 @@
             const reviewTrim = approval && approval.length === originalBuffer.length && approval.sampleRate === originalBuffer.sampleRate
                 ? { start: approval.trimStart, end: approval.trimEnd }
                 : frontendReviewTrim(recording.reviewTrim, originalBuffer);
-            const { start, end } = reviewTrim || (options.enableTrim ? detectSilenceBoundaries(originalBuffer) : {
+            const { start, end } = reviewTrim || (options.enableTrim ? window.LLRecordingAudio.detectSilenceBoundaries(originalBuffer) : {
                 start: 0,
                 end: originalBuffer.length
             });
             const data = createReviewData(recording, {
                 originalBuffer,
-                processedBuffer: options.enableTrim ? trimSilence(originalBuffer, start, end) : originalBuffer,
+                processedBuffer: options.enableTrim ? window.LLRecordingAudio.trim(state.audioContext, originalBuffer, start, end) : originalBuffer,
                 manualBoundaries: !!reviewTrim,
                 trimStart: start,
                 trimEnd: end
@@ -1903,10 +1903,10 @@
         let trimEnd = originalBuffer.length;
 
         if (options.enableTrim) {
-            const trimResult = detectSilenceBoundaries(originalBuffer);
+            const trimResult = window.LLRecordingAudio.detectSilenceBoundaries(originalBuffer);
             trimStart = trimResult.start;
             trimEnd = trimResult.end;
-            processedBuffer = trimSilence(originalBuffer, trimStart, trimEnd);
+            processedBuffer = window.LLRecordingAudio.trim(state.audioContext, originalBuffer, trimStart, trimEnd);
         }
 
         if (options.enableNoise) {
@@ -1923,64 +1923,6 @@
             trimStart,
             trimEnd
         };
-    }
-
-    function detectSilenceBoundaries(audioBuffer) {
-        const channelData = audioBuffer.getChannelData(0);
-        const sampleRate = audioBuffer.sampleRate;
-        const threshold = 0.02;
-        const windowSize = Math.floor(0.01 * sampleRate);
-
-        let startIndex = 0;
-        for (let i = 0; i < channelData.length - windowSize; i++) {
-            let sum = 0;
-            for (let j = 0; j < windowSize; j++) {
-                sum += Math.abs(channelData[i + j]);
-            }
-            const average = sum / windowSize;
-            if (average > threshold) {
-                startIndex = Math.max(0, i - Math.floor(0.1 * sampleRate));
-                break;
-            }
-        }
-
-        let endIndex = channelData.length;
-        for (let i = channelData.length - windowSize; i >= 0; i--) {
-            let sum = 0;
-            for (let j = 0; j < windowSize; j++) {
-                sum += Math.abs(channelData[i + j]);
-            }
-            const average = sum / windowSize;
-            if (average > threshold) {
-                endIndex = Math.min(channelData.length, i + windowSize + Math.floor(0.3 * sampleRate));
-                break;
-            }
-        }
-
-        return { start: startIndex, end: endIndex };
-    }
-
-    function trimSilence(audioBuffer, startIndex, endIndex) {
-        if (endIndex <= startIndex) {
-            return audioBuffer;
-        }
-
-        const trimmedLength = endIndex - startIndex;
-        const trimmedBuffer = state.audioContext.createBuffer(
-            audioBuffer.numberOfChannels,
-            trimmedLength,
-            audioBuffer.sampleRate
-        );
-
-        for (let channel = 0; channel < audioBuffer.numberOfChannels; channel++) {
-            const sourceData = audioBuffer.getChannelData(channel);
-            const targetData = trimmedBuffer.getChannelData(channel);
-            for (let i = 0; i < trimmedLength; i++) {
-                targetData[i] = sourceData[startIndex + i];
-            }
-        }
-
-        return trimmedBuffer;
     }
 
     async function reduceNoise(audioBuffer) {
@@ -2367,31 +2309,8 @@
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
         const channelData = audioBuffer.getChannelData(0);
-        const samplesPerPixel = Math.max(1, Math.floor(channelData.length / width));
-        const centerY = height / 2;
-
         ctx.fillStyle = '#2ecc71';
-        ctx.strokeStyle = '#27ae60';
-        ctx.lineWidth = 1;
-
-        for (let x = 0; x < width; x++) {
-            const start = x * samplesPerPixel;
-            const end = start + samplesPerPixel;
-            let min = 1;
-            let max = -1;
-
-            for (let i = start; i < end && i < channelData.length; i++) {
-                const sample = channelData[i];
-                if (sample < min) min = sample;
-                if (sample > max) max = sample;
-            }
-
-            const yTop = centerY - (max * centerY);
-            const yBottom = centerY - (min * centerY);
-            const height = yBottom - yTop;
-
-            ctx.fillRect(x, yTop, 1, height);
-        }
+        window.LLRecordingAudio.drawWaveform(ctx, channelData, width, height);
 
         return true;
     }
@@ -2509,7 +2428,7 @@
         const audio = container.querySelector('audio');
         if (!audio) return;
 
-        const blob = audioBufferToWav(audioBuffer);
+        const blob = window.LLRecordingAudio.toWav(audioBuffer);
         const previousUrl = audio.getAttribute('src');
         const url = URL.createObjectURL(blob);
         audio.src = url;
@@ -2786,7 +2705,7 @@
             let shouldRerender = false;
 
             if (enableTrim && !data.manualBoundaries && (!data.options || !data.options.enableTrim)) {
-                const detected = detectSilenceBoundaries(data.originalBuffer);
+                const detected = window.LLRecordingAudio.detectSilenceBoundaries(data.originalBuffer);
                 trimStart = detected.start;
                 trimEnd = detected.end;
                 data.trimStart = trimStart;
@@ -2797,7 +2716,7 @@
             let processedBuffer = data.originalBuffer;
 
             if (enableTrim) {
-                processedBuffer = trimSilence(data.originalBuffer, trimStart, trimEnd);
+                processedBuffer = window.LLRecordingAudio.trim(state.audioContext, data.originalBuffer, trimStart, trimEnd);
             }
 
             if (enableNoise) {
@@ -2851,51 +2770,6 @@
                 }
             }
         }
-    }
-
-    function audioBufferToWav(audioBuffer) {
-        const numChannels = audioBuffer.numberOfChannels;
-        const sampleRate = audioBuffer.sampleRate;
-        const format = 1;
-        const bitDepth = 16;
-        const bytesPerSample = bitDepth / 8;
-        const blockAlign = numChannels * bytesPerSample;
-
-        const channels = Array.from({ length: numChannels }, (_, channel) => audioBuffer.getChannelData(channel));
-        const dataLength = audioBuffer.length * blockAlign;
-        const buffer = new ArrayBuffer(44 + dataLength);
-        const view = new DataView(buffer);
-
-        const writeString = (offset, string) => {
-            for (let i = 0; i < string.length; i++) {
-                view.setUint8(offset + i, string.charCodeAt(i));
-            }
-        };
-
-        writeString(0, 'RIFF');
-        view.setUint32(4, 36 + dataLength, true);
-        writeString(8, 'WAVE');
-        writeString(12, 'fmt ');
-        view.setUint32(16, 16, true);
-        view.setUint16(20, format, true);
-        view.setUint16(22, numChannels, true);
-        view.setUint32(24, sampleRate, true);
-        view.setUint32(28, sampleRate * blockAlign, true);
-        view.setUint16(32, blockAlign, true);
-        view.setUint16(34, bitDepth, true);
-        writeString(36, 'data');
-        view.setUint32(40, dataLength, true);
-
-        let offset = 44;
-        for (let i = 0; i < audioBuffer.length; i++) {
-            for (const channel of channels) {
-                const sample = Math.max(-1, Math.min(1, channel[i]));
-                view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7FFF, true);
-                offset += bytesPerSample;
-            }
-        }
-
-        return new Blob([buffer], { type: 'audio/wav' });
     }
 
     async function deleteSelectedRecordings() {
@@ -3800,7 +3674,7 @@
             audioBlob = await encodeToMP3(finalBuffer);
             filename = `${sanitizeFilename(recording.title)}_processed.mp3`;
         } else {
-            audioBlob = audioBufferToWav(finalBuffer);
+            audioBlob = window.LLRecordingAudio.toWav(finalBuffer);
             filename = `${sanitizeFilename(recording.title)}_processed.wav`;
         }
 

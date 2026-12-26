@@ -3,6 +3,11 @@ const path = require('path');
 
 const audioProcessorJsPath = path.resolve(__dirname, '../../../js/audio-processor.js');
 
+async function loadAudioProcessor(page) {
+  await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/audio-loudness.js') });
+  await page.addScriptTag({ path: audioProcessorJsPath });
+}
+
 function buildMarkup(recordingCount) {
   const cards = Array.from({length: recordingCount}, (_, index) => {
     const id = index + 1;
@@ -99,7 +104,7 @@ test('audio review retains only failed or unconfirmed saves and retries their ex
     confirmations.push(dialog.message());
     await dialog.accept();
   });
-  await page.addScriptTag({path: audioProcessorJsPath});
+  await loadAudioProcessor(page);
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', {bubbles: true})));
   await page.locator('#ll-enable-trim').setChecked(false);
   await page.locator('#ll-enable-noise').setChecked(false);
@@ -221,7 +226,7 @@ test('audio review Delete All bounds concurrency and retries only failed recordi
   }, recordingCount);
 
   page.on('dialog', (dialog) => dialog.accept());
-  await page.addScriptTag({path: audioProcessorJsPath});
+  await loadAudioProcessor(page);
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', {bubbles: true})));
   await page.locator('#ll-enable-trim').setChecked(false);
   await page.locator('#ll-enable-noise').setChecked(false);
@@ -288,7 +293,7 @@ test('individual queue deletion moves focus to the next surviving recording acti
   }, recordingCount);
 
   page.on('dialog', (dialog) => dialog.accept());
-  await page.addScriptTag({path: audioProcessorJsPath});
+  await loadAudioProcessor(page);
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', {bubbles: true})));
 
   await page.locator('.ll-delete-recording[data-post-id="1"]').click();
@@ -342,7 +347,7 @@ test('removing a review card skips its slide-and-fade delay under reduced motion
     window.fetch = () => Promise.resolve({arrayBuffer: async () => new ArrayBuffer(16)});
   }, recordingCount);
 
-  await page.addScriptTag({path: audioProcessorJsPath});
+  await loadAudioProcessor(page);
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', {bubbles: true})));
   await page.locator('#ll-enable-trim').setChecked(false);
   await page.locator('#ll-enable-noise').setChecked(false);
@@ -457,7 +462,7 @@ test('remove is synchronous and individual deletion holds the shared delete mute
   }, recordingCount);
 
   page.on('dialog', (dialog) => dialog.accept());
-  await page.addScriptTag({path: audioProcessorJsPath});
+  await loadAudioProcessor(page);
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', {bubbles: true})));
   await page.locator('#ll-enable-trim').setChecked(false);
   await page.locator('#ll-enable-noise').setChecked(false);
@@ -563,7 +568,7 @@ test('individual deletion stays fenced while audio processing is in flight', asy
   });
 
   page.on('dialog', (dialog) => dialog.accept());
-  await page.addScriptTag({path: audioProcessorJsPath});
+  await loadAudioProcessor(page);
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', {bubbles: true})));
   await page.locator('#ll-enable-trim').setChecked(false);
   await page.locator('#ll-enable-noise').setChecked(false);

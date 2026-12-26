@@ -420,7 +420,8 @@ async function mountNewWordRecorderFixture(page, options = {}) {
           this.responseText = JSON.stringify({
             success: true,
             data: {
-              word_id: 501,
+              audio_post_id: 801,
+              word_id: Number(body.get('word_id')) || 501,
               recording_type: recordingType,
               remaining_types: Array.isArray(mountOptions.remainingTypesAfterUpload)
                 ? mountOptions.remainingTypesAfterUpload

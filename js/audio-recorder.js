@@ -320,45 +320,6 @@
         }
     }
 
-    function fetchWithDeadline(url, options = {}, timeoutMs = requestTimeoutMs) {
-        const requestOptions = { ...options };
-        const upstreamSignal = requestOptions.signal || null;
-        const controller = typeof AbortController === 'function' ? new AbortController() : null;
-        let upstreamAbort = null;
-        let timeoutId = null;
-
-        if (controller) {
-            requestOptions.signal = controller.signal;
-            if (upstreamSignal) {
-                upstreamAbort = () => controller.abort();
-                if (upstreamSignal.aborted) {
-                    controller.abort();
-                } else {
-                    upstreamSignal.addEventListener('abort', upstreamAbort, { once: true });
-                }
-            }
-        }
-
-        const timeoutPromise = new Promise((resolve, reject) => {
-            timeoutId = window.setTimeout(() => {
-                if (controller) controller.abort();
-                const error = new Error(i18n.request_failed || 'Request failed');
-                error.name = 'TimeoutError';
-                reject(error);
-            }, Math.max(50, Math.min(120000, Number(timeoutMs) || requestTimeoutMs)));
-        });
-
-        return Promise.race([
-            fetch(url, requestOptions),
-            timeoutPromise,
-        ]).finally(() => {
-            if (timeoutId !== null) window.clearTimeout(timeoutId);
-            if (upstreamSignal && upstreamAbort) {
-                upstreamSignal.removeEventListener('abort', upstreamAbort);
-            }
-        });
-    }
-
     function fetchJsonWithDeadline(url, options = {}, timeoutMs = requestTimeoutMs) {
         const requestOptions = { ...options };
         const upstreamSignal = requestOptions.signal || null;
@@ -3324,7 +3285,7 @@
         }
     }
 
-    function getPositiveRecorderWordId(value) {
+    function getPositiveRecorderId(value) {
         if (typeof value !== 'number' && !(typeof value === 'string' && /^[0-9]+$/.test(value))) return 0;
         const id = Number(value);
         return Number.isSafeInteger(id) && id > 0 ? id : 0;
@@ -3363,7 +3324,7 @@
     }
 
     function normalizeRecorderTextReceipt(payload, wordId) {
-        if (!payload || getPositiveRecorderWordId(payload.word_id) !== wordId
+        if (!payload || getPositiveRecorderId(payload.word_id) !== wordId
             || typeof payload.word_text_target !== 'string' || typeof payload.word_translation !== 'string'
             || typeof payload.text_revision !== 'string' || !payload.text_revision || payload.text_revision.length > 256) return null;
         return {
@@ -3512,9 +3473,9 @@
     async function checkCurrentNewWordText() {
         if (newWordTextRecoveryBusy || newWordSubmitInFlight || newWordTextSavePromise || !newWordPrepared) return;
         const generation = newWordTextSaveGeneration;
-        const wordId = getPositiveRecorderWordId(images[currentImageIndex]?.word_id);
+        const wordId = getPositiveRecorderId(images[currentImageIndex]?.word_id);
         const isCurrent = () => generation === newWordTextSaveGeneration && newWordPrepared
-            && getPositiveRecorderWordId(images[currentImageIndex]?.word_id) === wordId;
+            && getPositiveRecorderId(images[currentImageIndex]?.word_id) === wordId;
         newWordTextRecoveryBusy = true;
         showNewWordStatus(i18n.new_word_prepare_recovering || '', 'info');
         renderNewWordRecoveryControls();
@@ -4137,7 +4098,7 @@
                 if (!contentType.includes('application/json')) {
                     throw new Error(i18n.invalid_response || fallbackMessage);
                 }
-                const data = await response.json();
+                const data = await Promise.race([response.json(), timeoutPromise]);
                 if (
                     controller.signal.aborted
                     || requestGeneration !== newWordCategoryTypeRequestGeneration
@@ -4432,7 +4393,7 @@
             }
 
             const word = data.data?.word;
-            const preparedWordId = getPositiveRecorderWordId(word?.word_id);
+            const preparedWordId = getPositiveRecorderId(word?.word_id);
             if (!word || typeof word !== 'object' || Array.isArray(word)
                 || !Number.isSafeInteger(preparedWordId) || preparedWordId <= 0) {
                 throw new Error(i18n.new_word_missing_data || 'Missing word data');
@@ -4518,69 +4479,29 @@
         }
     }
 
-    // Fit text inside its container for text-only cards
-    function fitTextToContainer(el, attempt = 0) {
-        if (!el) return;
+    // Measure the actual wrapped prompt, including the theme's font and padding.
+    // Binary search needs at most six layouts, regardless of the word count.
+    function fitTextToContainer(el) {
+        if (!el?.textContent || el.style.display === 'none') return;
         const card = el.closest('.flashcard-container');
-        if (!card) return;
+        const width = card?.clientWidth;
+        const height = card?.clientHeight;
+        if (!width || !height) return;
 
-        const rect = card.getBoundingClientRect();
-        if (rect.width <= 5 || rect.height <= 5) {
-            if (attempt < 4) {
-                requestAnimationFrame(() => fitTextToContainer(el, attempt + 1));
-            }
-            return;
+        Object.assign(el.style, {
+            minWidth: '0', maxWidth: '100%', lineHeight: '1',
+            whiteSpace: 'normal', wordBreak: 'normal', overflowWrap: 'normal'
+        });
+        let low = 12;
+        let high = 56;
+        while (low < high) {
+            const size = Math.ceil((low + high) / 2);
+            el.style.fontSize = size + 'px';
+            if (el.scrollWidth <= width && el.scrollHeight <= height) low = size;
+            else high = size - 1;
         }
-
-        const computed = getComputedStyle(el);
-        const paddingX = (parseFloat(computed.paddingLeft) || 0) + (parseFloat(computed.paddingRight) || 0);
-        const paddingY = (parseFloat(computed.paddingTop) || 0) + (parseFloat(computed.paddingBottom) || 0);
-
-        // Match quiz sizing: measure available box and shrink until it fits
-        const boxH = Math.max(1, rect.height - paddingY);
-        const boxW = Math.max(1, rect.width - paddingX);
-        const fontFamily = (window.LLFlashcards && LLFlashcards.Util && typeof LLFlashcards.Util.measureTextWidth === 'function')
-            ? null
-            : (getComputedStyle(el).fontFamily || 'sans-serif');
-
-        const measureWidth = (text, fs, nowrap) => {
-            if (window.LLFlashcards && LLFlashcards.Util && typeof LLFlashcards.Util.measureTextWidth === 'function') {
-                return LLFlashcards.Util.measureTextWidth(text, fs + 'px ' + (fontFamily || getComputedStyle(el).fontFamily || 'sans-serif'));
-            }
-            // Fallback: approximate using a hidden clone
-            const clone = el.cloneNode(true);
-            clone.style.visibility = 'hidden';
-            clone.style.position = 'absolute';
-            clone.style.fontSize = fs + 'px';
-            clone.style.lineHeight = fs + 'px';
-            clone.style.whiteSpace = nowrap ? 'nowrap' : 'normal';
-            clone.style.maxWidth = nowrap ? 'none' : rect.width + 'px';
-            clone.style.width = 'auto';
-            card.appendChild(clone);
-            const w = clone.scrollWidth;
-            card.removeChild(clone);
-            return w;
-        };
-
-        const text = el.textContent || '';
-        const words = text.trim().split(/\s+/).filter(Boolean);
-        const maxSize = 56;
-        const minSize = 12;
-        for (let fs = maxSize; fs >= minSize; fs--) {
-            const longestWordWidth = words.length
-                ? Math.max(...words.map(word => measureWidth(word, fs, true)))
-                : measureWidth(text, fs, true);
-            if (longestWordWidth > boxW) continue;
-            el.style.fontSize = fs + 'px';
-            el.style.lineHeight = fs + 'px';
-            el.style.maxWidth = rect.width + 'px';
-            el.style.whiteSpace = 'normal';
-            el.style.wordBreak = 'normal';
-            el.style.overflowWrap = 'break-word';
-            if ((el.scrollHeight - paddingY) <= boxH) {
-                break;
-            }
-        }
+        el.style.fontSize = low + 'px';
+        el.style.overflowWrap = 'break-word';
     }
 
     function setTypeForCurrentImage() {
@@ -4713,12 +4634,18 @@
         }
     }
 
+    function suspendRecorderControls(controls) {
+        const enabled = controls.filter(control => control && !control.disabled);
+        enabled.forEach(control => { control.disabled = true; });
+        return () => enabled.forEach(control => { control.disabled = false; });
+    }
+
     function beginUploadLock() {
         const el = window.llRecorder;
         if (!el) return;
         if (uploadLockState) return;
 
-        const controls = [
+        uploadLockState = suspendRecorderControls([
             el.categorySelect,
             el.wordsetSelect,
             el.recordingTypeSelect,
@@ -4737,16 +4664,7 @@
             el.newWordRedoBtn,
             el.newWordTextTarget,
             el.newWordTextTranslation,
-        ].filter(Boolean);
-
-        uploadLockState = controls.map(control => ({
-            control,
-            disabled: !!control.disabled,
-        }));
-
-        uploadLockState.forEach(entry => {
-            entry.control.disabled = true;
-        });
+        ]);
 
         if (el.status) {
             el.status.textContent = '';
@@ -4756,13 +4674,7 @@
     }
 
     function endUploadLock() {
-        if (Array.isArray(uploadLockState)) {
-            uploadLockState.forEach(entry => {
-                if (entry?.control) {
-                    entry.control.disabled = !!entry.disabled;
-                }
-            });
-        }
+        uploadLockState?.();
         uploadLockState = null;
         clearUploadFeedback();
         renderRecordingTypeChoices();
@@ -4904,9 +4816,6 @@
             setTypeForCurrentImage();
             resetRecordingState();
             refreshCurrentImageDisplay();
-            if (images[currentImageIndex]?.is_text_only && window.llRecorder?.textDisplay) {
-                requestAnimationFrame(() => fitTextToContainer(window.llRecorder.textDisplay));
-            }
             scrollToTop();
             showStatus(i18n.saved_next_type || 'Saved. Next type selected.', 'success');
             return true; // Signal that we're staying on this image
@@ -4919,13 +4828,16 @@
         setNewWordTextFieldsDisabled(newWordUploadTransition);
         const completedGeneration = newWordTextSaveGeneration;
         resetRecordingState();
+        // A new take started during the success message would otherwise be
+        // discarded by the delayed advance, even on an existing word.
+        const restore = suspendRecorderControls([
+            el.newWordRecordBtn, el.newWordRedoBtn, el.newWordBackBtn, el.newWordToggle,
+            el.recordBtn, el.redoBtn, el.skipBtn, el.hideBtn, el.categorySelect, el.wordsetSelect
+        ]);
         showStatus(successMessage, 'success');
-        if (newWordUploadTransition) {
-            [el.newWordRecordBtn, el.newWordRedoBtn, el.newWordBackBtn,
-                el.recordBtn, el.redoBtn, el.skipBtn, el.hideBtn].filter(Boolean).forEach(control => { control.disabled = true; });
-        }
         setTimeout(() => {
             if (completedGeneration !== newWordTextSaveGeneration || images[currentImageIndex] !== currentImage) return;
+            restore();
             loadImage(currentImageIndex + 1);
         }, 800);
         return false; // Signal that we're moving to next image
@@ -5327,6 +5239,10 @@
                 el.textDisplay.className = 'quiz-text ll-text-display';
                 el.textDisplay.dir = 'auto';
                 card.appendChild(el.textDisplay);
+                if (typeof ResizeObserver === 'function') {
+                    const observer = new ResizeObserver(() => fitTextToContainer(el.textDisplay));
+                    observer.observe(card);
+                }
             }
             if (el.textDisplay) {
                 el.textDisplay.style.display = 'block';
@@ -5375,11 +5291,15 @@
     function loadImage(index) {
         if (index >= images.length) {
             const loadToken = beginDisplayLoading();
+            const el = window.llRecorder;
+            const restore = suspendRecorderControls([
+                el.recordBtn, el.skipBtn, el.hideBtn, el.newWordToggle, el.categorySelect, el.wordsetSelect
+            ]);
             loadNextCategoryQueuePage().then(loaded => {
+                if (loadToken !== displayLoadToken) return;
+                restore();
                 endDisplayLoading(loadToken);
-                if (loaded?.stale) {
-                    return;
-                }
+                if (loaded?.stale) return;
                 if (loaded && typeof loaded === 'object') {
                     loadImage(loaded.resetQueue ? currentImageIndex : index);
                     return;
@@ -6119,10 +6039,10 @@
         let trimEnd = originalBuffer.length;
 
         if (options.enableTrim) {
-            const trimResult = detectSilenceBoundaries(originalBuffer);
+            const trimResult = window.LLRecordingAudio.detectSilenceBoundaries(originalBuffer);
             trimStart = trimResult.start;
             trimEnd = trimResult.end;
-            processedBuffer = trimSilence(originalBuffer, trimStart, trimEnd);
+            processedBuffer = window.LLRecordingAudio.trim(getProcessingContext(), originalBuffer, trimStart, trimEnd);
         }
 
         if (options.enableNoise) {
@@ -6190,15 +6110,8 @@
         formData.append('hide_key', hideKey);
 
         try {
-            const response = await fetchWithDeadline(ajaxUrl, { method: 'POST', body: formData });
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-            }
-            const data = await response.json();
-            if (!data?.success) {
-                const message = (typeof data?.data === 'string' ? data.data : data?.data?.message) || (i18n.request_failed || 'Request failed');
-                throw new Error(message);
-            }
+            const { response, payload: data } = await fetchJsonWithDeadline(ajaxUrl, { method: 'POST', body: formData });
+            if (!response.ok || !data?.success) throw recorderServerError(data);
 
             setHiddenWordsFromServer(data.data);
             refreshRecordingTotal();
@@ -6208,13 +6121,13 @@
                 window.location.reload();
             }
         } catch (err) {
-            const detail = err?.message || '';
+            const detail = getRecorderMutationErrorMessage(err, i18n.request_failed || 'Request failed');
             showStatus(`${i18n.unhide_failed || 'Unhide failed:'} ${detail}`.trim(), 'error');
         }
     }
 
     async function hideCurrentItem() {
-        if (newWordMode) return;
+        if (newWordMode || uploadLockState) return;
         if (!ajaxUrl || !nonce) return;
         if (mediaRecorder && mediaRecorder.state === 'recording') {
             showStatus(i18n.hide_while_recording || 'Stop recording before hiding this word.', 'error');
@@ -6231,8 +6144,10 @@
             return;
         }
 
+        const restore = suspendRecorderControls([
+            el.recordBtn, el.skipBtn, el.hideBtn, el.submitBtn, el.redoBtn, el.newWordToggle, el.categorySelect, el.wordsetSelect
+        ]);
         showStatus(i18n.hiding || 'Hiding...', 'info');
-        if (el?.hideBtn) el.hideBtn.disabled = true;
 
         const formData = new FormData();
         formData.append('action', 'll_hide_recording_word');
@@ -6247,15 +6162,8 @@
         formData.append('category_slug', img.category_slug || '');
 
         try {
-            const response = await fetchWithDeadline(ajaxUrl, { method: 'POST', body: formData });
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-            }
-            const data = await response.json();
-            if (!data?.success) {
-                const message = (typeof data?.data === 'string' ? data.data : data?.data?.message) || (i18n.request_failed || 'Request failed');
-                throw new Error(message);
-            }
+            const { response, payload: data } = await fetchJsonWithDeadline(ajaxUrl, { method: 'POST', body: formData });
+            if (!response.ok || !data?.success) throw recorderServerError(data);
 
             setHiddenWordsFromServer(data.data);
 
@@ -6274,13 +6182,15 @@
             }
 
             currentImageIndex = Math.max(0, currentImageIndex - removedBeforeCurrent);
-            showStatus(i18n.hidden_success || 'Word hidden. Moving to the next item.', 'success');
-            loadImage(currentImageIndex);
         } catch (err) {
-            const detail = err?.message || '';
+            const detail = getRecorderMutationErrorMessage(err, i18n.request_failed || 'Request failed');
             showStatus(`${i18n.hide_failed || 'Hide failed:'} ${detail}`.trim(), 'error');
-            if (el?.hideBtn) el.hideBtn.disabled = false;
+            return;
+        } finally {
+            restore();
         }
+        showStatus(i18n.hidden_success || 'Word hidden. Moving to the next item.', 'success');
+        loadImage(currentImageIndex);
     }
 
     function getAjaxErrorMessage(payload, fallback = '') {
@@ -6373,7 +6283,7 @@
             }
         }
         const autoProcessed = autoProcessEnabled && !!processingState?.processedBuffer && !!processingState?.reviewReady;
-        const uploadBlob = autoProcessed ? audioBufferToWav(processingState.processedBuffer) : currentBlob;
+        const uploadBlob = autoProcessed ? window.LLRecordingAudio.toWav(processingState.processedBuffer) : currentBlob;
 
         const wordsetIds = Array.isArray(window.ll_recorder_data?.wordset_ids) ? window.ll_recorder_data.wordset_ids : [];
         const wordsetLegacy = window.ll_recorder_data?.wordset || '';
@@ -6412,6 +6322,10 @@
             }
         }
 
+        let receipt = null;
+        let uploadErrorMessage = '';
+        let fingerprint;
+        const uploadFingerprint = () => fingerprint ??= recordingUploadFingerprint(uploadBlob);
         try {
             const response = await postFormDataWithUploadProgress(formData, progress => {
                 if (progress?.lengthComputable) {
@@ -6422,106 +6336,76 @@
             });
 
             const data = response.data;
-
-            if (response.ok && data?.success) {
-                endUploadLock();
-                if (data.data?.word_id && !img.word_id) {
-                    img.word_id = data.data.word_id;
+            if (response.ok && data?.success === true &&
+                await validUploadReceipt(data.data, img, recordingType, uploadFingerprint)) {
+                receipt = data.data;
+            } else {
+                uploadErrorMessage = getAjaxErrorMessage(data);
+                if (data?.success === false && uploadErrorMessage && response.status < 500) {
+                    endUploadLock();
+                    showUploadError(uploadErrorMessage);
+                    return;
                 }
-                const remaining = Array.isArray(data.data?.remaining_types) ? data.data.remaining_types : [];
-                handleSuccessfulUpload(data.data?.recording_type || recordingType, remaining, autoProcessed);
-                return;
             }
-
-            const uploadErrorMessage = getAjaxErrorMessage(data);
-            if (data && uploadErrorMessage !== '' && response.status < 500) {
-                endUploadLock();
-                showUploadError(uploadErrorMessage);
-                return;
-            }
-
-            await verifyAfterError({
-                img,
-                recordingType,
-                wordsetIds,
-                wordsetLegacy,
-                includeTypes,
-                excludeTypes,
-                autoProcessed,
-                uploadErrorMessage
-            });
-        } catch (err) {
-            await verifyAfterError({
-                img,
-                recordingType,
-                wordsetIds,
-                wordsetLegacy,
-                includeTypes,
-                excludeTypes,
-                autoProcessed,
-                uploadErrorMessage: err?.message || ''
-            });
+        } catch (_) {
+            uploadErrorMessage = i18n.request_failed || 'Request failed';
         }
+
+        if (!receipt) {
+            setUploadFeedback(i18n.checking_upload || 'Checking upload...', null, { indeterminate: true });
+            try {
+                receipt = await verifyRecordingUpload(formData, img, recordingType, uploadFingerprint);
+            } catch (_) {
+                // A failed check cannot authorize discarding or replaying the take.
+            }
+        }
+        endUploadLock();
+        if (!receipt) {
+            showUploadError(uploadErrorMessage || i18n.verify_failed || 'Verify failed');
+            return;
+        }
+        if (receipt.word_id && !img.word_id) img.word_id = receipt.word_id;
+        handleSuccessfulUpload(recordingType, receipt.remaining_types, autoProcessed);
     }
 
-    async function verifyAfterError({ img, recordingType, wordsetIds, wordsetLegacy, includeTypes, excludeTypes, autoProcessed, uploadErrorMessage = '' }) {
-        const el = window.llRecorder;
-        const activeCategory = isNewWordPanelActive()
-            ? (img?.category_slug || el?.newWordCategory?.value || '')
-            : (el?.categorySelect?.value || '');
-        const verifyController = typeof AbortController === 'function' ? new AbortController() : null;
-        let verifyTimeoutId = null;
-        setUploadFeedback(i18n.checking_upload || 'Checking upload...', null, { indeterminate: true });
-        try {
-            const fd = new FormData();
-            fd.append('action', 'll_verify_recording');
-            fd.append('nonce', nonce);
-            appendRequestLocale(fd);
-            fd.append('image_id', img.id || 0);
-            fd.append('word_id', img.word_id || 0);
-            fd.append('prompt_card_id', img.prompt_card_id || 0);
-            fd.append('recording_type', recordingType);
-            fd.append('wordset_ids', JSON.stringify(wordsetIds));
-            fd.append('wordset', wordsetLegacy);
-            fd.append('include_types', includeTypes);
-            fd.append('exclude_types', excludeTypes);
-            fd.append('word_title', img.word_title || img.title || '');
-            fd.append('active_category', activeCategory);
-
-            const verifyTimeout = new Promise((resolve, reject) => {
-                verifyTimeoutId = setTimeout(() => {
-                    if (verifyController) {
-                        verifyController.abort();
-                    }
-                    reject(new Error(i18n.request_failed || 'Request failed'));
-                }, verifyRequestTimeoutMs);
-            });
-            const verifyRequest = fetch(ajaxUrl, {
-                method: 'POST',
-                body: fd,
-                ...(verifyController ? { signal: verifyController.signal } : {}),
-            });
-            const verifyResp = await Promise.race([verifyRequest, verifyTimeout]);
-            if (!verifyResp.ok) throw new Error(`HTTP ${verifyResp.status}: ${verifyResp.statusText}`);
-            const verifyData = await verifyResp.json();
-
-            if (verifyData?.success && verifyData.data?.found_audio_post_id) {
-                endUploadLock();
-                const remaining = Array.isArray(verifyData.data.remaining_types) ? verifyData.data.remaining_types : [];
-                handleSuccessfulUpload(verifyData.data?.recording_type || recordingType, remaining, autoProcessed);
-                return;
-            }
-
-            showUploadError(uploadErrorMessage || (i18n.verify_no_recording_found || 'HTTP 500 (no recording found)'));
-        } catch (e) {
-            console.error('Verify error:', e);
-            showUploadError(uploadErrorMessage || e.message || (i18n.verify_failed || 'Verify failed'));
-        } finally {
-            if (verifyTimeoutId !== null) {
-                clearTimeout(verifyTimeoutId);
-            }
-            endUploadLock();
+    async function validUploadReceipt(receipt, img, recordingType, uploadFingerprint) {
+        if (receipt?.recording_type !== recordingType || !Array.isArray(receipt.remaining_types)) return false;
+        const promptId = getPositiveRecorderId(img.prompt_card_id);
+        if (promptId) {
+            if (getPositiveRecorderId(receipt.prompt_card_id) !== promptId ||
+                !getPositiveRecorderId(receipt.attachment_id)) return false;
+            if (!receipt.deduped) return true;
+            // Older servers acknowledged any occupied prompt. A matching
+            // retry now carries the fingerprint checked by the server.
+            return /^[a-f0-9]{40}$/.test(receipt.upload_sha1) &&
+                (!window.crypto?.subtle || receipt.upload_sha1 === await uploadFingerprint());
         }
+        const wordId = getPositiveRecorderId(receipt.word_id);
+        return wordId > 0 && (!Number(img.word_id) || wordId === Number(img.word_id)) &&
+            getPositiveRecorderId(receipt.audio_post_id) > 0;
+    }
+
+    async function recordingUploadFingerprint(blob) {
+        if (!window.crypto?.subtle) return null;
+        const digest = await window.crypto.subtle.digest('SHA-1', await blob.arrayBuffer());
+        return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function verifyRecordingUpload(upload, img, recordingType, uploadFingerprint) {
+        const sha1 = await uploadFingerprint();
+        if (!sha1) return null;
+        const body = new FormData();
+        upload.forEach((value, key) => {
+            if (typeof value === 'string') body.append(key, value);
+        });
+        body.set('action', 'll_verify_recording');
+        body.set('upload_sha1', sha1);
+        const { response, payload } = await fetchJsonWithDeadline(ajaxUrl, { method: 'POST', body }, verifyRequestTimeoutMs);
+        const data = payload?.data;
+        if (!response.ok || payload?.success !== true || data?.upload_sha1 !== sha1 ||
+            !getPositiveRecorderId(data.found_audio_post_id)) return null;
+        const receipt = { ...data, audio_post_id: data.found_audio_post_id };
+        return await validUploadReceipt(receipt, img, recordingType, uploadFingerprint) ? receipt : null;
     }
 
     // Auto-processing review helpers
@@ -6615,31 +6499,8 @@
         ctx.scale(dpr, dpr);
 
         const channelData = audioBuffer.getChannelData(0);
-        const samplesPerPixel = Math.floor(channelData.length / rect.width);
-        const centerY = rect.height / 2;
-
         ctx.fillStyle = '#2ecc71';
-        ctx.strokeStyle = '#27ae60';
-        ctx.lineWidth = 1;
-
-        for (let x = 0; x < rect.width; x++) {
-            const start = x * samplesPerPixel;
-            const end = start + samplesPerPixel;
-            let min = 1;
-            let max = -1;
-
-            for (let i = start; i < end && i < channelData.length; i++) {
-                const sample = channelData[i];
-                if (sample < min) min = sample;
-                if (sample > max) max = sample;
-            }
-
-            const yTop = centerY - (max * centerY);
-            const yBottom = centerY - (min * centerY);
-            const height = yBottom - yTop;
-
-            ctx.fillRect(x, yTop, 1, height);
-        }
+        window.LLRecordingAudio.drawWaveform(ctx, channelData, rect.width, rect.height);
 
         addTrimBoundaries(waveformContainer, trimStart, trimEnd, audioBuffer.length);
     }
@@ -6682,7 +6543,7 @@
         const audio = container.querySelector('audio');
         if (!audio) return;
 
-        const blob = audioBufferToWav(audioBuffer);
+        const blob = window.LLRecordingAudio.toWav(audioBuffer);
         setAudioBlob(audio, blob);
     }
 
@@ -6815,7 +6676,7 @@
         audio.style.opacity = '0.5';
         status.textContent = i18n.processing_short || 'Processing...';
         try {
-            let processed = trimSilence(review.originalBuffer, trimStart, trimEnd);
+            let processed = window.LLRecordingAudio.trim(getProcessingContext(), review.originalBuffer, trimStart, trimEnd);
             if (review.options.enableNoise) {
                 processed = await reduceNoise(processed);
             }
@@ -6850,65 +6711,6 @@
         }
     }
 
-    function detectSilenceBoundaries(audioBuffer) {
-        const channelData = audioBuffer.getChannelData(0);
-        const sampleRate = audioBuffer.sampleRate;
-        const threshold = 0.02;
-        const windowSize = Math.floor(0.01 * sampleRate);
-
-        let startIndex = 0;
-        for (let i = 0; i < channelData.length - windowSize; i++) {
-            let sum = 0;
-            for (let j = 0; j < windowSize; j++) {
-                sum += Math.abs(channelData[i + j]);
-            }
-            const average = sum / windowSize;
-            if (average > threshold) {
-                startIndex = Math.max(0, i - Math.floor(0.1 * sampleRate));
-                break;
-            }
-        }
-
-        let endIndex = channelData.length;
-        for (let i = channelData.length - windowSize; i >= 0; i--) {
-            let sum = 0;
-            for (let j = 0; j < windowSize; j++) {
-                sum += Math.abs(channelData[i + j]);
-            }
-            const average = sum / windowSize;
-            if (average > threshold) {
-                endIndex = Math.min(channelData.length, i + windowSize + Math.floor(0.3 * sampleRate));
-                break;
-            }
-        }
-
-        return { start: startIndex, end: endIndex };
-    }
-
-    function trimSilence(audioBuffer, startIndex, endIndex) {
-        if (endIndex <= startIndex) {
-            return audioBuffer;
-        }
-
-        const trimmedLength = endIndex - startIndex;
-        const context = getProcessingContext();
-        const trimmedBuffer = context.createBuffer(
-            audioBuffer.numberOfChannels,
-            trimmedLength,
-            audioBuffer.sampleRate
-        );
-
-        for (let channel = 0; channel < audioBuffer.numberOfChannels; channel++) {
-            const sourceData = audioBuffer.getChannelData(channel);
-            const targetData = trimmedBuffer.getChannelData(channel);
-            for (let i = 0; i < trimmedLength; i++) {
-                targetData[i] = sourceData[startIndex + i];
-            }
-        }
-
-        return trimmedBuffer;
-    }
-
     async function reduceNoise(audioBuffer) {
         const offlineContext = new OfflineAudioContext(
             audioBuffer.numberOfChannels,
@@ -6941,55 +6743,6 @@
         } finally {
             window.clearTimeout(timer);
         }
-    }
-
-    function audioBufferToWav(audioBuffer) {
-        const numChannels = audioBuffer.numberOfChannels;
-        const sampleRate = audioBuffer.sampleRate;
-        const format = 1;
-        const bitDepth = 16;
-        const bytesPerSample = bitDepth / 8;
-        const blockAlign = numChannels * bytesPerSample;
-
-        const data = [];
-        for (let i = 0; i < audioBuffer.length; i++) {
-            for (let channel = 0; channel < numChannels; channel++) {
-                const sample = Math.max(-1, Math.min(1, audioBuffer.getChannelData(channel)[i]));
-                data.push(sample < 0 ? sample * 0x8000 : sample * 0x7FFF);
-            }
-        }
-
-        const dataLength = data.length * bytesPerSample;
-        const buffer = new ArrayBuffer(44 + dataLength);
-        const view = new DataView(buffer);
-
-        const writeString = (offset, string) => {
-            for (let i = 0; i < string.length; i++) {
-                view.setUint8(offset + i, string.charCodeAt(i));
-            }
-        };
-
-        writeString(0, 'RIFF');
-        view.setUint32(4, 36 + dataLength, true);
-        writeString(8, 'WAVE');
-        writeString(12, 'fmt ');
-        view.setUint32(16, 16, true);
-        view.setUint16(20, format, true);
-        view.setUint16(22, numChannels, true);
-        view.setUint32(24, sampleRate, true);
-        view.setUint32(28, sampleRate * blockAlign, true);
-        view.setUint16(32, blockAlign, true);
-        view.setUint16(34, bitDepth, true);
-        writeString(36, 'data');
-        view.setUint32(40, dataLength, true);
-
-        let offset = 44;
-        for (let i = 0; i < data.length; i++) {
-            view.setInt16(offset, data[i], true);
-            offset += 2;
-        }
-
-        return new Blob([buffer], { type: 'audio/wav' });
     }
 
     function escapeHtml(text) {

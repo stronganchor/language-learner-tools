@@ -845,11 +845,17 @@ test('new-word recording waits for the current category type and ignores an abor
   await expect(recordButton).toHaveClass(/recording/);
 });
 
-test('new-word category type timeout aborts the lookup and restores a usable recorder', async ({ page }) => {
+for (const phase of ['headers', 'body']) {
+  test(`new-word category type timeout at ${phase} aborts the lookup and restores a usable recorder`, async ({ page }) => {
+    await checkCategoryTypeTimeout(page, phase);
+  });
+}
+
+async function checkCategoryTypeTimeout(page, phase) {
   await installFakeRecorderRuntime(page);
   await mountNewWordRecorderFixture(page);
   await page.clock.install();
-  await page.evaluate(() => {
+  await page.evaluate(phase => {
     const originalFetch = window.fetch;
     window.__llNeverResolvingCategoryTypeRequest = {
       aborted: false,
@@ -869,9 +875,12 @@ test('new-word category type timeout aborts the lookup and restores a usable rec
           window.__llNeverResolvingCategoryTypeRequest.aborted = true;
         }, { once: true });
       }
+      if (phase === 'body') {
+        return Promise.resolve({ ok: true, headers: { get: () => 'application/json' }, json: () => new Promise(() => {}) });
+      }
       return new Promise(() => {});
     };
-  });
+  }, phase);
 
   await openNewWordPanel(page);
   await expect.poll(() => page.evaluate(() => window.__llNeverResolvingCategoryTypeRequest.requests)).toBe(1);
@@ -929,7 +938,7 @@ test('new-word category type timeout aborts the lookup and restores a usable rec
   await expect.poll(() => page.evaluate(() => window.__llGetUserMediaCalls)).toBe(1);
   await page.evaluate(() => window.__llResolveRecorderMic?.());
   await expect(recordButton).toHaveClass(/recording/);
-});
+}
 
 test('new-word recording locks its category and type context until capture is discarded', async ({ page }) => {
   await installFakeRecorderRuntime(page);

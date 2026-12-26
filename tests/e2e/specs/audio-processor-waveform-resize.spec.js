@@ -300,6 +300,83 @@ test('a short spoken word keeps its dynamics and the upload matches the normaliz
   })).toBe(true);
 });
 
+test('shared trim matches the original sample order, threshold and edge padding with bounded silence scans', async ({ page }) => {
+  await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/audio-loudness.js') });
+  const result = await page.evaluate(() => {
+    const { detectSilenceBoundaries } = window.LLRecordingAudio;
+    const mismatches = [];
+    const check = (samples, sampleRate) => {
+      // Independent reference, intentionally summing each window from scratch.
+      const size = Math.floor(sampleRate * 0.01);
+      const active = offset => {
+        let sum = 0;
+        for (let i = 0; i < size; i++) sum += Math.abs(samples[offset + i]);
+        return sum / size > 0.02;
+      };
+      let start = 0;
+      let end = samples.length;
+      for (let i = 0; i < samples.length - size; i++) {
+        if (active(i)) { start = Math.max(0, i - Math.floor(0.1 * sampleRate)); break; }
+      }
+      for (let i = samples.length - size; i >= 0; i--) {
+        if (active(i)) { end = Math.min(samples.length, i + size + Math.floor(0.3 * sampleRate)); break; }
+      }
+      const actual = detectSilenceBoundaries({ sampleRate, getChannelData: () => samples });
+      if (actual.start !== start || actual.end !== end) mismatches.push({ sampleRate, start, end, actual });
+    };
+    for (const rate of [8000, 44100, 48000]) {
+      const size = Math.floor(rate / 100);
+      for (const n of [1, size - 1, size, size + 1]) check(new Float32Array(n).fill(-0.5), rate);
+      const mixed = new Float32Array(rate);
+      for (let i = rate / 4; i < rate / 2; i++) mixed[i] = Math.sin(i * 0.1) * 0.1;
+      check(mixed, rate);
+    }
+    const threshold = new Float32Array(10000);
+    threshold[2000] = 1;
+    threshold[2001] = -1; // Exactly 0.02 for 100 samples.
+    threshold[9997] = threshold[9998] = threshold[9999] = 1;
+    check(threshold, 10000);
+    threshold[2002] = 1e-12;
+    check(threshold, 10000);
+    let reads = 0;
+    const silence = new Proxy({ length: 48000 }, {
+      get: (target, key) => key === 'length' ? target.length : (++reads, 0)
+    });
+    const full = detectSilenceBoundaries({ sampleRate: 48000, getChannelData: () => silence });
+    return { mismatches, full, reads };
+  });
+  expect(result.mismatches).toEqual([]);
+  expect(result.full).toEqual({ start: 0, end: 48000 });
+  expect(result.reads).toBeLessThanOrEqual(3 * 48000);
+});
+
+test('shared PCM helpers preserve stereo samples, interleave signed WAV data and include the waveform tail', async ({ page }) => {
+  await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/audio-loudness.js') });
+  const result = await page.evaluate(async () => {
+    const { trim, toWav, drawWaveform } = window.LLRecordingAudio;
+    const context = new OfflineAudioContext(2, 8, 8000);
+    const input = context.createBuffer(2, 8, 8000);
+    input.getChannelData(0).set([0, -1, 0.5, 1.5, 0, 0, 0, 0]);
+    input.getChannelData(1).set([0, 1, -0.5, -1.5, 0, 0, 0, 0]);
+    const clip = trim(context, input, 1, 4);
+    const wav = new DataView(await toWav(clip).arrayBuffer());
+    const columns = [];
+    const context2d = { fillRect: (...args) => columns.push(args) };
+    drawWaveform(context2d, [0, 0, 0, -0.5, 1], 2, 20);
+    drawWaveform(context2d, [0.5], 3, 20);
+    return {
+      unchanged: input === trim(context, input, 0, input.length),
+      channels: wav.getUint16(22, true), rate: wav.getUint32(24, true), dataLength: wav.getUint32(40, true),
+      samples: Array.from({ length: 6 }, (_, i) => wav.getInt16(44 + 2 * i, true)), columns
+    };
+  });
+  expect(result).toEqual({
+    unchanged: true, channels: 2, rate: 8000, dataLength: 12,
+    samples: [-32768, 32767, 16383, -16384, 32767, -32768],
+    columns: [[0, 10, 1, 1], [1, 0, 1, 15], [0, 5, 1, 1], [1, 5, 1, 1], [2, 5, 1, 1]]
+  });
+});
+
 test('shared loudness control handles a 400 ms stereo clip, faint noise and isolated peaks', async ({ page }) => {
   await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/audio-loudness.js') });
   const values = await page.evaluate(() => {

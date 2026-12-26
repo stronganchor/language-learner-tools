@@ -58,7 +58,7 @@ test('editor hub sends canonical text while leaving the Turkish prompt and IPA a
     window.ll_editor_hub_data = { ajax_url: '/fake', nonce: 'nonce', wordset_id: 7, items: [
       { word_id: 20, word_text: 'İç', recordings: [{ id: 1, text: 'ğele xiyar', translation: 'İç', ipa: 'ʁɛlɪ' }] }
     ] };
-    window.jQuery.post = (_, data) => { window.writes.push(data); return window.jQuery.Deferred().promise(); };
+    window.jQuery.ajax = ({ data }) => { window.writes.push(data); return window.jQuery.Deferred().promise(); };
   });
   await page.addScriptTag({ content: script('editor-hub') });
   const input = page.locator('[data-recording-field="text"]');
@@ -104,8 +104,9 @@ test('wordset review retains new typing while canonical autosaves are in flight'
   await page.evaluate(() => {
     window.llWordsetTranscriptionReview = { ajaxUrl: '/fake', nonce: 'nonce', wordsetId: 7, saveDelayMs: 20 };
     const row = { recording_id: 1, word_text: 'İç', recording_text: 'ğele xiyar', recording_ipa: 'ʁɛlɪ',
-      review_note: 'Keep this', review_fields: { recording_ipa: true }, revisions: { recording_text: 'r1' } };
-    const ok = data => ({ ok: true, json: async () => ({ success: true, data }) });
+      review_note: 'Keep this', needs_review: true, review_fields: { recording_ipa: true },
+      revisions: { recording_text: 'r1', recording_ipa: 'i1', review_note: 'n1', review_fields: 'f1' } };
+    const ok = data => ({ ok: true, json: async () => ({ success: true, data: structuredClone(data) }) });
     window.fetch = async (_, opts) => {
       const body = Object.fromEntries(opts.body.entries());
       if (!body.field) return ok({ recordings: [row], next_cursor: 0 });
@@ -214,7 +215,7 @@ test('editor hub converts only the configured target title and individual record
     window.ll_editor_hub_data = { ajax_url: '/fake', nonce: 'nonce', wordset_id: 7970, items: [
       { word_id: 20, word_text: 'ğele xiyar', word_translation: 'İç' }
     ] };
-    window.jQuery.post = (_, data) => { window.writes.push(data); return window.jQuery.Deferred().promise(); };
+    window.jQuery.ajax = ({ data }) => { window.writes.push(data); return window.jQuery.Deferred().promise(); };
   });
   await page.addScriptTag({ content: script('editor-hub') });
   const input = page.locator('[data-word-field="word_text"]');

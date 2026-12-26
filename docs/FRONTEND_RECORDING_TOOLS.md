@@ -30,6 +30,29 @@ The recorder asks the device to turn off automatic gain control, noise
 suppression and echo cancellation for clearer word beginnings. Browsers may
 apply their own settings. Check the first few takes by ear on each device.
 
+If the upload response is lost, keep the recorder open while it checks for
+the same take. It compares the audio you submitted with the saved recording
+for your account, prompt and recording type. The check sends a fingerprint
+without uploading the audio a second time. If the check fails, the recorder
+keeps the take available for you to play or submit again.
+
+Each prompt card has one recording slot. Retrying the same take from the
+same account confirms the original attachment. If another take or an audio
+URL already fills that slot, the recorder keeps your take open and reports
+the conflict. Editing the prompt attachment clears the old fingerprint.
+
+If a queued word no longer belongs to its picture or course, the upload
+stops and preserves the take. Only prompts without a word ID can look up
+or create a word from the image.
+
+The `ll_verify_recording` and `ll_skip_recording_type` handlers use
+`ll_tools_recorder_lookup_existing_request_word()` for word and image lookups.
+Neither creates a draft. Verification requires the existing upload fingerprint
+(`upload_sha1`), including for processed audio and prompt cards. A tab opened
+before this update can still upload. Older clients that omit the fingerprint
+receive no match after an uncertain upload. See `RecordingWorkflowTest` and
+`audio-recorder-new-word-submit.spec.js`.
+
 ## Process recordings
 
 The **Process audio** button shows the number of pending recordings in the
@@ -54,6 +77,12 @@ edits queued without interrupting the current recording. Skipping leaves
 the recording in the queue.
 
 The WordPress admin processor continues to support batch review and saving.
+
+The recorder, processor and word editors share `LLRecordingAudio` from
+`js/audio-loudness.js` for silence detection, trimming, waveform drawing and
+WAV encoding. Silence detection reuses the energy of overlapping windows
+and recalculates near the cutoff to keep the same trim points. See
+`audio-processor-waveform-resize.spec.js` for sample and boundary checks.
 
 ## Category privacy and prerequisites
 

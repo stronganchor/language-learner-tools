@@ -1256,6 +1256,24 @@ test('empty rebased continuation replaces the stale queue and keeps scanning', a
     .toBe('expired.cursor|rebased.cursor');
 });
 
+test('a stalled hide response restores the prompt and prevents starting a take it could discard', async ({ page }) => {
+  await mountRecorder(page, { requestTimeoutMs: 150 });
+  await page.evaluate(() => {
+    const fetch = window.fetch;
+    window.fetch = (url, options) => options.body?.get('action') === 'll_hide_recording_word'
+      ? Promise.resolve({ ok: true, json: () => new Promise(() => {}) })
+      : fetch(url, options);
+  });
+  const controls = await page.evaluate(() => {
+    document.querySelector('#ll-hide-btn').click();
+    return ['ll-record-btn', 'll-skip-btn', 'll-hide-btn'].map(id => document.getElementById(id).disabled);
+  });
+  expect(controls).toEqual([true, true, true]);
+  await expect(page.locator('#ll-upload-status')).toHaveText('Hide failed: Request failed');
+  await expect(page.locator('#ll-image-title')).toHaveText('calf');
+  for (const id of ['ll-record-btn', 'll-skip-btn', 'll-hide-btn']) await expect(page.locator('#' + id)).toBeEnabled();
+});
+
 test('hiding the last buffered item loads its continuation before completion', async ({ page }) => {
   const hiddenItem = buildQueueItem('baby-animals', 'Baby animals', 'calf', {
     word_id: 401
@@ -1349,6 +1367,39 @@ test('native focused-read errors use localized feedback and retain the current p
   await page.locator('#ll-skip-btn').click();
   await expect(page.locator('#ll-image-title')).toHaveText('foal');
   expect(await page.evaluate(() => window.__requestedQueueCursors)).toEqual(['retry.cursor', 'retry.cursor', 'retry.cursor']);
+});
+
+test('text prompts use the available lines without cloning the card for each word', async ({ page }) => {
+  const text = 'one two three four five six';
+  await mountRecorder(page, { initialImages: [
+    buildQueueItem('baby-animals', 'Baby animals', 'calf'),
+    buildQueueItem('baby-animals', 'Baby animals', text, { word_id: 402 })
+  ] });
+  await page.addStyleTag({ content: `
+    .flashcard-container { width: 240px; height: 150px; display: flex; align-items: center; overflow: hidden; }
+    .ll-text-display { width: 100%; padding: 20px; font: bold 18px Arial; box-sizing: border-box; }
+  ` });
+  await page.evaluate(() => {
+    window.measuringCopies = 0;
+    new MutationObserver(records => {
+      for (const record of records) window.measuringCopies += record.addedNodes.length;
+    }).observe(document.querySelector('.flashcard-container'), { childList: true });
+  });
+  await page.locator('#ll-skip-btn').click();
+  const prompt = page.locator('.ll-text-display');
+  await expect(prompt).toHaveText(text);
+  await expect(page.locator('.ll-recording-image-container')).not.toHaveClass(/is-loading/);
+  expect(await page.evaluate(() => window.measuringCopies)).toBe(0);
+  const measured = () => prompt.evaluate(node => ({
+    size: parseFloat(getComputedStyle(node).fontSize),
+    fits: node.scrollHeight <= node.parentNode.clientHeight && node.scrollWidth <= node.parentNode.clientWidth
+  }));
+  const wide = await measured();
+  expect(wide.fits).toBe(true);
+  expect(wide.size).toBeGreaterThan(24);
+  await page.locator('.flashcard-container').evaluate(node => { node.style.width = '160px'; });
+  await expect.poll(async () => (await measured()).size).toBeLessThan(wide.size);
+  expect((await measured()).fits).toBe(true);
 });
 
 test('recorder text setting hides image-backed word text but keeps text-only prompts usable', async ({ page }) => {

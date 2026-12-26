@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
+const { createHash } = require('node:crypto');
 
 const recorderJsSource = fs.readFileSync(
   path.resolve(__dirname, '../../../js/audio-recorder.js'),
@@ -184,7 +185,10 @@ function buildRecorderMarkup() {
 }
 
 async function mountRecorder(page, options = {}) {
-  await page.goto('about:blank');
+  // Recovery compares the exact uploaded bytes using the browser's Web Crypto API.
+  const origin = 'https://ll-recorder-fixture.test/';
+  await page.route(origin + '**', route => route.fulfill({ contentType: 'text/html', body: '<html></html>' }));
+  await page.goto(origin);
   await page.setContent(buildRecorderMarkup());
 
   await page.evaluate((mountOptions) => {
@@ -399,6 +403,9 @@ async function mountRecorder(page, options = {}) {
 
       if (action === 'll_verify_recording') {
         window.__llTestState.verifyRequests += 1;
+        window.__llTestState.verifyPayload = Object.fromEntries(body.entries());
+        if (mountOptions.hangVerifyBody) return { ok: true, json: () => new Promise(() => {}) };
+        if (mountOptions.verifyReceipt) return Promise.resolve(makeJsonResponse({ success: true, data: mountOptions.verifyReceipt }));
         if (!mountOptions.hangVerify) {
           return Promise.resolve(makeJsonResponse({ success: true, data: {} }));
         }
@@ -521,9 +528,10 @@ async function mountRecorder(page, options = {}) {
           this.statusText = 'OK';
           this.responseText = JSON.stringify({
             success: true,
-            data: {
-              audio_post_id: 801,
-              word_id: 501,
+            data: mountOptions.uploadReceipt || {
+              ...(Number(uploadPayload.prompt_card_id) > 0
+                ? { attachment_id: 801, prompt_card_id: Number(uploadPayload.prompt_card_id) }
+                : { audio_post_id: 801, word_id: Number(uploadPayload.word_id) || 501 }),
               recording_type: recordingType,
               remaining_types: remainingTypes
             }
@@ -1328,8 +1336,9 @@ test('final required type upload advances to the next word when remaining types 
   await expect(page.locator('#ll-recording-type')).toHaveValue('isolation');
 });
 
-test('prompt-card queue item uploads prompt audio by prompt card id and advances', async ({ page }) => {
+async function submitQueuedPrompt(page, uploadReceipt) {
   await mountRecorder(page, {
+    uploadReceipt,
     images: [
       {
         id: 0,
@@ -1395,12 +1404,47 @@ test('prompt-card queue item uploads prompt audio by prompt card id and advances
     recording_type: 'prompt',
     word_title: 'Is this a horse?'
   });
+}
+
+async function expectPromptSaved(page) {
   await expect(page.locator('#ll-image-title')).toHaveText('Second word');
   await expect(page.locator('#ll-recording-type')).toHaveValue('isolation');
+  expect(await page.evaluate(() => window.__llTestState.verifyRequests)).toBe(0);
+}
+
+test('prompt-card queue item uploads prompt audio by prompt card id and advances', async ({ page }) => {
+  await submitQueuedPrompt(page);
+  await expectPromptSaved(page);
 });
 
-test('hung upload and verification requests time out and restore recorder controls', async ({ page }) => {
-  await mountRecorder(page, {
+test('an exact retry of a prompt recording advances once', async ({ page }) => {
+  await submitQueuedPrompt(page, {
+    prompt_card_id: 901, attachment_id: 801, recording_type: 'prompt', remaining_types: [], deduped: true,
+    upload_sha1: createHash('sha1').update('fake-audio').digest('hex')
+  });
+  await expectPromptSaved(page);
+});
+
+for (const [label, receipt] of [
+  ['URL only', { attachment_id: 0 }],
+  ['an unverified attachment', { attachment_id: 801 }],
+  ['a different recording', { attachment_id: 801, upload_sha1: createHash('sha1').update('other').digest('hex') }]
+]) {
+  test(`an occupied prompt with ${label} keeps the current take available`, async ({ page }) => {
+    await submitQueuedPrompt(page, {
+      prompt_card_id: 901, recording_type: 'prompt', remaining_types: [], deduped: true, ...receipt
+    });
+    await expect.poll(() => page.evaluate(() => window.__llTestState.verifyRequests), { timeout: 2000 }).toBe(1);
+    await expect(page.locator('#ll-submit-btn')).toBeVisible();
+    await expect(page.locator('#ll-submit-btn')).toBeEnabled();
+    await expect(page.locator('#ll-redo-btn')).toBeEnabled();
+    await expect(page.locator('#ll-image-title')).toHaveText('Is this a horse?');
+    await expect(page.locator('#ll-recording-type')).toHaveValue('prompt');
+  });
+}
+
+function recoveryFixture() {
+  return {
     images: [{
       id: 101,
       title: 'Existing word',
@@ -1411,28 +1455,74 @@ test('hung upload and verification requests time out and restore recorder contro
       word_title: 'Existing word',
       word_translation: 'Existing translation',
       use_word_display: true,
-      missing_types: ['isolation'],
+      missing_types: ['isolation', 'introduction'],
       existing_types: [],
-      prompt_types: ['isolation'],
+      prompt_types: ['isolation', 'introduction'],
       my_existing_types: [],
       is_text_only: true
     }],
     hangUpload: true,
-    hangVerify: true,
     stopDelayMs: 100,
     uploadTimeoutMs: 50,
     verifyTimeoutMs: 50
+  };
+}
+
+for (const delay of ['hangVerify', 'hangVerifyBody']) {
+  test(`upload timeout restores controls even when verification stalls at ${delay === 'hangVerifyBody' ? 'body' : 'headers'}`, async ({ page }) => {
+    await mountRecorder(page, { ...recoveryFixture(), [delay]: true });
+
+    await recordAndSubmitCurrentType(page);
+
+    await expect.poll(async () => page.evaluate(() => window.__llTestState.uploadRequests)).toBe(1);
+    await expect.poll(async () => page.evaluate(() => window.__llTestState.verifyRequests)).toBe(1);
+    await expect(page.locator('#ll-upload-status')).toContainText('Request failed');
+    await expect(page.locator('#ll-submit-btn')).toBeEnabled();
+    await expect(page.locator('#ll-redo-btn')).toBeEnabled();
+    await page.waitForTimeout(100);
+    await expect.poll(async () => page.evaluate(() => window.__llTestState.uploadRequests)).toBe(1);
   });
+}
 
+test('an ambiguous upload verifies the exact take without retransmitting audio', async ({ page }) => {
+  const sha1 = createHash('sha1').update('fake-audio').digest('hex');
+  await mountRecorder(page, {
+    ...recoveryFixture(),
+    verifyReceipt: { found_audio_post_id: 801, word_id: 501, recording_type: 'isolation',
+      remaining_types: ['introduction'], upload_sha1: sha1 }
+  });
   await recordAndSubmitCurrentType(page);
+  await expect(page.locator('#ll-recording-type')).toHaveValue('introduction');
+  const state = await page.evaluate(() => window.__llTestState);
+  expect(state.verifyPayload).toMatchObject({ word_id: '501', recording_type: 'isolation', upload_sha1: sha1 });
+  expect(state.verifyPayload).not.toHaveProperty('audio');
+  expect(state.verifyRequests).toBe(1);
+  expect(state.uploadRequests).toBe(1);
+});
 
-  await expect.poll(async () => page.evaluate(() => window.__llTestState.uploadRequests)).toBe(1);
-  await expect.poll(async () => page.evaluate(() => window.__llTestState.verifyRequests)).toBe(1);
-  await expect(page.locator('#ll-upload-status')).toContainText('Request failed');
+test('advancing after the final type blocks accidental recording on the completed word', async ({ page }) => {
+  const options = recoveryFixture();
+  options.images.push({ ...options.images[0], id: 102, word_id: 502, title: 'Next', word_title: 'Next' });
+  await mountRecorder(page, { ...options, hangUpload: false, uploadRemainingTypes: [] });
+  await recordAndSubmitCurrentType(page);
+  await expect(page.locator('#ll-upload-status')).toContainText('Success');
+  expect(await page.locator('#ll-record-btn').isDisabled()).toBe(true);
+  await expect(page.locator('#ll-image-title')).toHaveText('Next');
+  await expect(page.locator('#ll-record-btn')).toBeEnabled();
+});
+
+test('a malformed success and an older verification receipt retain the unsaved take', async ({ page }) => {
+  await mountRecorder(page, {
+    ...recoveryFixture(), hangUpload: false,
+    uploadReceipt: { word_id: 501, recording_type: 'isolation', remaining_types: ['introduction'] },
+    verifyReceipt: { found_audio_post_id: 801, word_id: 501, recording_type: 'isolation',
+      remaining_types: ['introduction'], upload_sha1: createHash('sha1').update('other').digest('hex') }
+  });
+  await recordAndSubmitCurrentType(page);
+  await expect.poll(() => page.evaluate(() => window.__llTestState.verifyRequests)).toBe(1);
+  await expect(page.locator('#ll-submit-btn')).toBeVisible();
   await expect(page.locator('#ll-submit-btn')).toBeEnabled();
-  await expect(page.locator('#ll-redo-btn')).toBeEnabled();
-  await page.waitForTimeout(100);
-  await expect.poll(async () => page.evaluate(() => window.__llTestState.uploadRequests)).toBe(1);
+  await expect(page.locator('#ll-recording-type')).toHaveValue('isolation');
 });
 
 test('pending new-word transcription does not block save and advances to the intro type', async ({ page }) => {

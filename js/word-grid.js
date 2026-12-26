@@ -1949,39 +1949,6 @@
         return Math.max(min, Math.min(max, numeric));
     }
 
-    function detectLessonEditSilenceBoundaries(audioBuffer) {
-        const channelData = audioBuffer.getChannelData(0);
-        const sampleRate = audioBuffer.sampleRate;
-        const threshold = 0.02;
-        const windowSize = Math.max(1, Math.floor(0.01 * sampleRate));
-
-        let startIndex = 0;
-        for (let i = 0; i < channelData.length - windowSize; i++) {
-            let sum = 0;
-            for (let j = 0; j < windowSize; j++) {
-                sum += Math.abs(channelData[i + j]);
-            }
-            if ((sum / windowSize) > threshold) {
-                startIndex = Math.max(0, i - Math.floor(0.1 * sampleRate));
-                break;
-            }
-        }
-
-        let endIndex = channelData.length;
-        for (let i = channelData.length - windowSize; i >= 0; i--) {
-            let sum = 0;
-            for (let j = 0; j < windowSize; j++) {
-                sum += Math.abs(channelData[i + j]);
-            }
-            if ((sum / windowSize) > threshold) {
-                endIndex = Math.min(channelData.length, i + windowSize + Math.floor(0.3 * sampleRate));
-                break;
-            }
-        }
-
-        return { start: startIndex, end: endIndex };
-    }
-
     function getLessonEditProcessingSourceUrl($recording) {
         if (!$recording || !$recording.length) { return ''; }
         return ($recording.attr('data-ll-processing-source-audio-url') || $recording.attr('data-ll-current-audio-url') || '').toString();
@@ -2009,7 +1976,7 @@
     function resetLessonEditProcessingBounds($recording, state) {
         if (!state || !state.originalBuffer) { return; }
         if (isLessonEditAutoTrimEnabled($recording)) {
-            const detected = detectLessonEditSilenceBoundaries(state.originalBuffer);
+            const detected = window.LLRecordingAudio.detectSilenceBoundaries(state.originalBuffer);
             state.trimStart = clampLessonEditSample(detected.start, 0, Math.max(0, state.originalBuffer.length - 1));
             state.trimEnd = clampLessonEditSample(detected.end, state.trimStart + 1, state.originalBuffer.length);
         } else {
@@ -2077,26 +2044,7 @@
         gradient.addColorStop(1, '#2563eb');
         ctx.fillStyle = gradient;
 
-        const samplesPerPixel = Math.max(1, Math.floor(channelData.length / width));
-        const centerY = height / 2;
-
-        for (let x = 0; x < width; x += 1) {
-            const start = x * samplesPerPixel;
-            const end = Math.min(start + samplesPerPixel, channelData.length);
-            let min = 1;
-            let max = -1;
-
-            for (let i = start; i < end; i += 1) {
-                const sample = channelData[i];
-                if (sample < min) { min = sample; }
-                if (sample > max) { max = sample; }
-            }
-
-            const yTop = centerY - (max * centerY * 0.86);
-            const yBottom = centerY - (min * centerY * 0.86);
-            ctx.fillRect(x, yTop, 1, Math.max(1, yBottom - yTop));
-        }
-
+        window.LLRecordingAudio.drawWaveform(ctx, channelData, width, height, 0.86);
         return true;
     }
 
@@ -2372,25 +2320,6 @@
         }
     }
 
-    function trimLessonEditAudioBuffer(ctx, audioBuffer, startIndex, endIndex) {
-        const start = clampLessonEditSample(Math.floor(startIndex), 0, audioBuffer.length);
-        const end = clampLessonEditSample(Math.ceil(endIndex), start + 1, audioBuffer.length);
-        if (end <= start || (start === 0 && end === audioBuffer.length)) {
-            return audioBuffer;
-        }
-
-        const trimmedLength = end - start;
-        const trimmedBuffer = ctx.createBuffer(audioBuffer.numberOfChannels, trimmedLength, audioBuffer.sampleRate);
-        for (let channel = 0; channel < audioBuffer.numberOfChannels; channel++) {
-            const sourceData = audioBuffer.getChannelData(channel);
-            const targetData = trimmedBuffer.getChannelData(channel);
-            for (let i = 0; i < trimmedLength; i++) {
-                targetData[i] = sourceData[start + i];
-            }
-        }
-        return trimmedBuffer;
-    }
-
     async function reduceLessonEditNoise(audioBuffer) {
         const OfflineCtor = window.OfflineAudioContext || window.webkitOfflineAudioContext;
         if (!OfflineCtor) { return audioBuffer; }
@@ -2410,52 +2339,6 @@
         return await offlineContext.startRendering();
     }
 
-    function lessonEditAudioBufferToWav(audioBuffer) {
-        const numChannels = audioBuffer.numberOfChannels;
-        const sampleRate = audioBuffer.sampleRate;
-        const bitDepth = 16;
-        const bytesPerSample = bitDepth / 8;
-        const blockAlign = numChannels * bytesPerSample;
-        const data = [];
-
-        for (let i = 0; i < audioBuffer.length; i++) {
-            for (let channel = 0; channel < numChannels; channel++) {
-                const sample = Math.max(-1, Math.min(1, audioBuffer.getChannelData(channel)[i]));
-                data.push(sample < 0 ? sample * 0x8000 : sample * 0x7FFF);
-            }
-        }
-
-        const dataLength = data.length * bytesPerSample;
-        const buffer = new ArrayBuffer(44 + dataLength);
-        const view = new DataView(buffer);
-        const writeString = function (offset, string) {
-            for (let i = 0; i < string.length; i++) {
-                view.setUint8(offset + i, string.charCodeAt(i));
-            }
-        };
-
-        writeString(0, 'RIFF');
-        view.setUint32(4, 36 + dataLength, true);
-        writeString(8, 'WAVE');
-        writeString(12, 'fmt ');
-        view.setUint32(16, 16, true);
-        view.setUint16(20, 1, true);
-        view.setUint16(22, numChannels, true);
-        view.setUint32(24, sampleRate, true);
-        view.setUint32(28, sampleRate * blockAlign, true);
-        view.setUint16(32, blockAlign, true);
-        view.setUint16(34, bitDepth, true);
-        writeString(36, 'data');
-        view.setUint32(40, dataLength, true);
-
-        let offset = 44;
-        for (let i = 0; i < data.length; i++) {
-            view.setInt16(offset, data[i], true);
-            offset += 2;
-        }
-
-        return new Blob([buffer], { type: 'audio/wav' });
-    }
     const orderMessages = {
         saving: orderI18n.saving || 'Saving order...',
         saved: orderI18n.saved || 'Order saved.',
@@ -4152,7 +4035,7 @@
         if (options.enableTrim || hasManualTrim) {
             trimStart = clampLessonEditSample(Math.floor(state.trimStart), 0, Math.max(0, originalBuffer.length - 1));
             trimEnd = clampLessonEditSample(Math.ceil(state.trimEnd), trimStart + 1, originalBuffer.length);
-            processedBuffer = trimLessonEditAudioBuffer(ctx, originalBuffer, trimStart, trimEnd);
+            processedBuffer = window.LLRecordingAudio.trim(ctx, originalBuffer, trimStart, trimEnd);
         }
 
         if (options.enableNoise) {
@@ -4163,7 +4046,7 @@
         }
 
         return {
-            audioBlob: lessonEditAudioBufferToWav(processedBuffer),
+            audioBlob: window.LLRecordingAudio.toWav(processedBuffer),
             trimStart: trimStart,
             trimEnd: trimEnd,
             sourceSamples: originalBuffer.length,
@@ -5773,28 +5656,8 @@
         const channelData = audioBuffer.getChannelData(0);
         if (!channelData || !channelData.length) { return; }
 
-        const samplesPerPixel = Math.max(1, Math.floor(channelData.length / width));
-        const centerY = height / 2;
-
         ctx.fillStyle = '#2ecc71';
-
-        for (let x = 0; x < width; x++) {
-            const start = x * samplesPerPixel;
-            const end = Math.min(start + samplesPerPixel, channelData.length);
-            let min = 1;
-            let max = -1;
-
-            for (let i = start; i < end; i += 1) {
-                const sample = channelData[i];
-                if (sample < min) { min = sample; }
-                if (sample > max) { max = sample; }
-            }
-
-            const yTop = centerY - (max * centerY);
-            const yBottom = centerY - (min * centerY);
-            const height = yBottom - yTop;
-            ctx.fillRect(x, yTop, 1, height);
-        }
+        window.LLRecordingAudio.drawWaveform(ctx, channelData, width, height);
     }
 
     function renderIpaWaveform($recording) {

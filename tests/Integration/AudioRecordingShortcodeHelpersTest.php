@@ -483,6 +483,19 @@ final class AudioRecordingShortcodeHelpersTest extends LL_Tools_TestCase
             [$wordset_id]
         );
         $this->assertSame((int) $matching_word_id, (int) $resolved_word_id);
+
+        $stale_word_id = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'draft']);
+        wp_set_post_terms($stale_word_id, [$wordset_id], 'wordset', false);
+        foreach ([$stale_word_id, $out_of_scope_word_id] as $posted_id) {
+            $result = ll_tools_resolve_recorder_word_for_image_request(
+                $word_image_id, get_post($word_image_id), $posted_id, [$wordset_id]
+            );
+            $this->assertWPError($result);
+            $this->assertSame('invalid_word_id', $result->get_error_code());
+        }
+        $this->assertSame($matching_word_id, ll_tools_resolve_recorder_word_for_image_request(
+            $word_image_id, get_post($word_image_id), 0, [$wordset_id]
+        ));
     }
 
     public function test_recorder_category_context_rejects_word_ids_outside_requested_wordset(): void

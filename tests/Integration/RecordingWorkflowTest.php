@@ -3,6 +3,181 @@ declare(strict_types=1);
 
 final class RecordingWorkflowTest extends LL_Tools_TestCase
 {
+    private function recorder_request(array $data, string $handler = 'll_verify_recording_handler'): array
+    {
+        $_REQUEST = $_POST = ['nonce' => wp_create_nonce('ll_upload_recording')] + $data;
+        try {
+            return $this->run_json_endpoint($handler);
+        } finally {
+            $_REQUEST = $_POST = [];
+        }
+    }
+
+    public function test_upload_recovery_requires_the_exact_recording_and_speaker_in_scope(): void
+    {
+        $speaker = self::factory()->user->create(['role' => 'administrator']);
+        wp_set_current_user($speaker);
+        $wordset = $this->ensure_term('wordset', 'Recovery', 'recovery');
+        $other_wordset = $this->ensure_term('wordset', 'Other', 'other');
+        $this->ensure_term('recording_type', 'Isolation', 'isolation');
+        $this->ensure_term('recording_type', 'Question', 'question');
+        $word = self::factory()->post->create(['post_type' => 'words', 'post_status' => 'draft']);
+        wp_set_object_terms($word, [$wordset], 'wordset');
+        $audio = self::factory()->post->create([
+            'post_type' => 'word_audio', 'post_status' => 'draft', 'post_parent' => $word, 'post_author' => $speaker,
+        ]);
+        wp_set_object_terms($audio, 'isolation', 'recording_type');
+        update_post_meta($audio, 'speaker_user_id', $speaker);
+        update_post_meta($audio, ll_tools_get_recording_upload_sha1_meta_key(), sha1('my take'));
+        $request = [
+            'word_id' => $word, 'wordset_ids' => wp_json_encode([$wordset]),
+            'recording_type' => 'isolation', 'upload_sha1' => sha1('my take'),
+        ];
+
+        $result = $this->recorder_request($request);
+        $this->assertTrue($result['success']);
+        $this->assertSame($audio, $result['data']['found_audio_post_id']);
+        $this->assertSame(sha1('my take'), $result['data']['upload_sha1']);
+        $image = self::factory()->post->create(['post_type' => 'word_images', 'post_status' => 'publish']);
+        update_post_meta($image, '_thumbnail_id', 999);
+        update_post_meta($word, '_thumbnail_id', 999);
+        delete_post_meta($word, '_ll_autopicked_image_id');
+        foreach ([$word, 0] as $posted_word_id) {
+            $result = $this->recorder_request(['image_id' => $image, 'word_id' => $posted_word_id] + $request);
+            $this->assertSame($audio, $result['data']['found_audio_post_id']);
+            $this->assertFalse(metadata_exists('post', $word, '_ll_autopicked_image_id'));
+        }
+        foreach ([
+            ['upload_sha1' => sha1('different take')], ['upload_sha1' => ''], ['recording_type' => 'question'],
+        ] as $override) {
+            $result = $this->recorder_request($override + $request);
+            $this->assertSame(0, $result['data']['found_audio_post_id']);
+        }
+        $result = $this->recorder_request(['wordset_ids' => wp_json_encode([$other_wordset])] + $request);
+        $this->assertFalse($result['success']);
+        $this->assertIsString($result['data']);
+
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $result = $this->recorder_request($request);
+        $this->assertSame(0, $result['data']['found_audio_post_id']);
+    }
+
+    public function test_prompt_upload_recovery_checks_the_saved_attachment_and_fingerprint(): void
+    {
+        $speaker = self::factory()->user->create(['role' => 'administrator']);
+        wp_set_current_user($speaker);
+        $wordset = $this->ensure_term('wordset', 'Prompts', 'prompts');
+        $prompt = self::factory()->post->create(['post_type' => LL_TOOLS_PROMPT_CARD_POST_TYPE]);
+        wp_set_object_terms($prompt, [$wordset], 'wordset');
+        $audio = self::factory()->post->create([
+            'post_type' => 'attachment', 'post_mime_type' => 'audio/wav', 'post_parent' => $prompt, 'post_status' => 'inherit',
+        ]);
+        update_post_meta($prompt, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_ATTACHMENT_ID_META_KEY, $audio);
+        update_post_meta($prompt, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_RECORDED_BY_META_KEY, $speaker);
+        update_post_meta($prompt, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_UPLOAD_SHA1_META_KEY, sha1('prompt'));
+        $request = [
+            'prompt_card_id' => $prompt, 'wordset_ids' => wp_json_encode([$wordset]),
+            'recording_type' => ll_tools_prompt_audio_recording_type_slug(), 'upload_sha1' => sha1('prompt'),
+        ];
+        $result = $this->recorder_request($request);
+        $this->assertTrue($result['success']);
+        $this->assertSame($audio, $result['data']['found_audio_post_id']);
+        $this->assertSame($prompt, $result['data']['prompt_card_id']);
+        $result = $this->recorder_request(['upload_sha1' => sha1('another prompt')] + $request);
+        $this->assertSame(0, $result['data']['found_audio_post_id']);
+    }
+
+    public function test_prompt_upload_only_acknowledges_the_same_speakers_exact_retry(): void
+    {
+        $speaker = self::factory()->user->create(['role' => 'administrator']);
+        wp_set_current_user($speaker);
+        $wordset = $this->ensure_term('wordset', 'Prompt retry', 'prompt-retry');
+        $prompt = self::factory()->post->create(['post_type' => LL_TOOLS_PROMPT_CARD_POST_TYPE]);
+        wp_set_object_terms($prompt, [$wordset], 'wordset');
+        $attachment = [
+            'post_type' => 'attachment', 'post_mime_type' => 'audio/wav', 'post_parent' => $prompt, 'post_status' => 'inherit',
+        ];
+        $audio = self::factory()->post->create($attachment);
+        update_post_meta($prompt, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_ATTACHMENT_ID_META_KEY, $audio);
+        update_post_meta($prompt, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_RECORDED_BY_META_KEY, $speaker);
+        update_post_meta($prompt, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_UPLOAD_SHA1_META_KEY, sha1('first'));
+
+        $path = tempnam(sys_get_temp_dir(), 'll_prompt_');
+        $this->assertNotFalse($path);
+        $retry = function (string $bytes) use ($path, $wordset, $prompt): array {
+            file_put_contents($path, $bytes);
+            return $this->run_json_endpoint(static function () use ($path, $wordset, $prompt): void {
+                ll_tools_handle_prompt_card_recording_upload(
+                    $prompt, ['tmp_name' => $path], [], [$wordset], get_current_user_id()
+                );
+            });
+        };
+        $lock = 'prompt_card|' . $prompt;
+        $lock_option = ll_tools_get_recording_upload_lock_option_name($lock);
+        try {
+            $result = $retry('first');
+            $this->assertTrue($result['success']);
+            $this->assertTrue($result['data']['deduped']);
+            $this->assertSame($audio, $result['data']['attachment_id']);
+            $this->assertSame(sha1('first'), $result['data']['upload_sha1']);
+            $this->assertFalse(get_option($lock_option));
+            $this->assertTrue(ll_tools_acquire_recording_upload_lock($lock));
+            $this->assertTrue($retry('first')['success']);
+            $this->assertNotFalse(get_option($lock_option), 'A waiter cannot release the writer’s lock.');
+            ll_tools_release_recording_upload_lock($lock);
+
+            $this->assertFalse($retry('different')['success']);
+            wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+            $this->assertFalse($retry('first')['success']);
+            wp_set_current_user($speaker);
+            $this->assertSame($audio, (int) get_post_meta($prompt, LL_TOOLS_PROMPT_CARD_PROMPT_AUDIO_ATTACHMENT_ID_META_KEY, true));
+
+            ll_tools_update_prompt_card_configuration($prompt, ['prompt_audio_attachment_id' => self::factory()->post->create($attachment)]);
+            $this->assertFalse($retry('first')['success']);
+            ll_tools_update_prompt_card_configuration($prompt, [
+                'prompt_audio_attachment_id' => 0, 'prompt_audio_url' => 'https://example.org/other.wav',
+            ]);
+            $this->assertFalse($retry('first')['success']);
+            $this->assertFalse(get_option($lock_option));
+        } finally {
+            ll_tools_release_recording_upload_lock($lock);
+            unlink($path);
+        }
+    }
+
+    public function test_recorder_processor_and_editors_load_shared_audio_helpers(): void
+    {
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $wordset = $this->ensure_term('wordset', 'Recordings', 'recordings');
+        ll_enqueue_recording_assets(true);
+        ll_audio_processor_enqueue_assets($wordset);
+        ll_tools_word_grid_enqueue_frontend_assets_for_context(['can_edit_words' => true, 'wordset_id' => $wordset]);
+        ll_tools_word_edit_modal_enqueue_assets($wordset, [], false);
+        foreach (['ll-audio-recorder', 'll-audio-processor-js', 'll-tools-word-grid', 'll-tools-word-edit-modal'] as $handle) {
+            $this->assertContains('ll-tools-audio-loudness', wp_scripts()->registered[$handle]->deps ?? [], $handle);
+        }
+        $this->assertTrue(wp_script_is('ll-tools-audio-loudness'));
+    }
+
+    public function test_session_only_skip_and_upload_verification_do_not_create_drafts(): void
+    {
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $wordset = $this->ensure_term('wordset', 'Read only', 'read-only');
+        $this->ensure_term('recording_type', 'Isolation', 'isolation');
+        $request = [
+            'word_title' => 'Never uploaded', 'wordset_ids' => wp_json_encode([$wordset]),
+            'recording_type' => 'isolation', 'upload_sha1' => sha1('lost take'),
+        ];
+        $before = (int) wp_count_posts('words')->draft;
+        $result = $this->recorder_request($request);
+        $this->assertSame(0, $result['data']['found_audio_post_id']);
+        $this->assertSame($before, (int) wp_count_posts('words')->draft);
+        $result = $this->recorder_request($request, 'll_skip_recording_type_handler');
+        $this->assertTrue($result['success']);
+        $this->assertNotContains('isolation', $result['data']['remaining_types']);
+        $this->assertSame($before, (int) wp_count_posts('words')->draft);
+    }
+
     public function test_processor_visit_preserves_due_summary_and_worker_delivers_it_once(): void
     {
         $hook = 'll_tools_send_recording_notification_event';
