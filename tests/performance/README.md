@@ -100,6 +100,28 @@ The runner:
 7. Runs `tests/e2e/specs/performance-benchmark.spec.js` and writes history and
    reports for the selected profile, subject to `LL_E2E_PERF_WRITE_HISTORY`.
 
+### Comparing changes within one plugin version
+
+The saved fixture checksum describes the course data. A public HTML cache hit
+can still contain a previous checkout's script list when the plugin version
+stays the same. Disabling the browser cache does not invalidate that HTML.
+
+Before timing an enqueue change, inspect the rendered script tags and the
+`X-LL-Public-Static-Cache` header. On the disposable site, resolve the selected
+fixture's wordset IDs and confirm their fixture markers. If the list is
+nonempty, use `ll_tools_purge_public_static_cache(['wordset_ids' => $ids])`
+to refresh just those pages. An empty criteria array would purge the entire
+public cache. Verify the expected scripts on the next render and subsequent
+cache hit, then run the same warmups and throttle profile for each revision.
+Compare `totalResourceTransferBytes` alongside first actionable time. This
+metric covers subresources and excludes the HTML document.
+
+For a plain course with no curriculum or staff review, expect
+`wordset-pages.js` without `wordset-levels.js`. Verify curriculum and
+transcription-only pages with `WordsetPageDeferredStudyCatalogResourceTest`.
+
+### Fixture validation
+
 Manifest checksums use recursively key-sorted canonical JSON, so Git/Windows
 CRLF conversion, indentation, and object-key order do not split otherwise
 comparable benchmark history. Run the lightweight PHP contract directly with
