@@ -44,6 +44,8 @@
     const INACTIVITY_ROUND_PAUSE_LIMIT = 3;
     const RESUME_ACTION_NEXT_PROMPT = 'next-prompt';
     const PAUSE_REASON_INACTIVITY = 'inactivity';
+    const PAUSE_REASON_AUDIO = 'prompt-audio';
+    const SILENT_CLIP = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
     const BUBBLE_RELEASE_MAX_SPEED = 116;
     const BUBBLE_CORRECT_RELEASE_MAX_SPEED = 1040;
     const BUBBLE_DECORATIVE_MAX_SPEED = 52;
@@ -1221,8 +1223,8 @@
         return normalizeGameSlug(run && run.slug) === DEFAULT_GAME_SLUG;
     }
 
-    function getAssetPreloadTimeoutMs(ctx, runOrSlug) {
-        const gameConfig = getGameConfig(ctx, runOrSlug);
+    function getAssetPreloadTimeoutMs(ctx) {
+        const gameConfig = getGameConfig(ctx, ctx.run);
         return Math.max(1000, toInt(gameConfig && gameConfig.assetPreloadTimeoutMs) || ASSET_PRELOAD_TIMEOUT_MS);
     }
 
@@ -1763,6 +1765,7 @@
             explosion.x = clamp(explosion.x, 0, run.width);
             explosion.y = clamp(explosion.y, 0, run.height);
         });
+        if (run.paused) renderRun(ctx, currentTimestamp());
     }
 
     function getTracker() {
@@ -2018,6 +2021,7 @@
             let timeoutId = 0;
 
             const cleanup = function () {
+                resource.cancel = null;
                 image.removeEventListener('load', onLoad);
                 image.removeEventListener('error', onError);
                 if (timeoutId) {
@@ -2057,11 +2061,13 @@
                 finish(false);
             };
 
+            resource.cancel = function () {
+                finish(false);
+                image.removeAttribute('src');
+            };
             image.addEventListener('load', onLoad);
             image.addEventListener('error', onError);
-            timeoutId = root.setTimeout(function () {
-                finish(false);
-            }, getAssetPreloadTimeoutMs(ctx));
+            timeoutId = root.setTimeout(resource.cancel, getAssetPreloadTimeoutMs(ctx));
 
             try {
                 image.src = url;
@@ -2109,6 +2115,7 @@
             let timeoutId = 0;
 
             const cleanup = function () {
+                resource.cancel = null;
                 audio.removeEventListener('canplaythrough', onReady);
                 audio.removeEventListener('canplay', onReady);
                 audio.removeEventListener('loadeddata', onReady);
@@ -2137,13 +2144,16 @@
                 finish(false);
             };
 
+            resource.cancel = function () {
+                finish(false);
+                audio.removeAttribute('src');
+                audio.load();
+            };
             audio.addEventListener('canplaythrough', onReady);
             audio.addEventListener('canplay', onReady);
             audio.addEventListener('loadeddata', onReady);
             audio.addEventListener('error', onError);
-            timeoutId = root.setTimeout(function () {
-                finish(false);
-            }, getAssetPreloadTimeoutMs(ctx));
+            timeoutId = root.setTimeout(resource.cancel, getAssetPreloadTimeoutMs(ctx));
 
             try {
                 audio.src = source;
@@ -2161,6 +2171,33 @@
 
         ctx.audioPreloadCache[source] = resource;
         return resource;
+    }
+
+    // A Bubble Pop refill can arrive while the previous prompt is still on
+    // screen. Retain that prompt and the new batch, never the whole course.
+    // Passing no run retires even failed resources so a retry can load them.
+    function pruneGamePreloads(ctx, run) {
+        const images = new Set();
+        const audio = new Set();
+        if (run) {
+            for (const card of run.cards) images.add(card.word.image);
+            for (const word of run.words) {
+                images.add(word.image);
+                audio.add(word.audio);
+                for (const file of word.audio_files) audio.add(file.url);
+            }
+            audio.add(run.prompt?.audioUrl);
+            for (const type of ['correct', 'wrong']) {
+                for (const source of getFeedbackAudioSources(ctx, type, run)) audio.add(source);
+            }
+        }
+        for (const [cache, keep] of [[ctx.imageCache, images], [ctx.audioPreloadCache, audio]]) {
+            for (const url of Object.keys(cache)) {
+                if (keep.has(url)) continue;
+                cache[url].cancel?.();
+                delete cache[url];
+            }
+        }
     }
 
     function ensureAudioLoaded(ctx, url) {
@@ -4831,6 +4868,16 @@
             return ctx.pendingLaunch.promise;
         }
 
+        if (normalizedSlug === BUBBLE_POP_GAME_SLUG || normalizedSlug === DEFAULT_GAME_SLUG) {
+            // Use the actual prompt player during the launch gesture, before
+            // waiting for progress, the game payload or any remote media.
+            const audio = ensurePromptAudio(ctx);
+            if (!audio.src) {
+                audio.src = SILENT_CLIP;
+                audio.play()?.catch(() => {});
+            }
+        }
+
         if (normalizedSlug === WORD_RUSH_GAME_SLUG) {
             const close = root.LLWordRush.open({
                 ...ctx.wordRush, guest: !ctx.isLoggedIn, wordsetId: ctx.wordsetId, ajaxUrl: ctx.ajaxUrl,
@@ -4912,14 +4959,7 @@
             return entry;
         }).catch(function () {
             if (api.__ctx === ctx && ctx.pendingLaunch === launch) {
-                stopRun(ctx, { flush: true });
-                ctx.activeGameSlug = normalizedSlug;
-                ctx.$stage.attr('data-ll-wordset-game-preparing', '').prop('hidden', false);
-                showOverlay(ctx, String(gameText(ctx, 'gamesLoadError')), '', {
-                    mode: 'launch-error',
-                    primaryLabel: String(gameText(ctx, 'gamesRetry'))
-                });
-                ctx.$overlayPrimary.trigger('focus');
+                showLaunchError(ctx, normalizedSlug);
             }
             return null;
         }).finally(function () {
@@ -4929,6 +4969,17 @@
         });
         ctx.$overlaySecondary.trigger('focus');
         return launch.promise;
+    }
+
+    function showLaunchError(ctx, slug) {
+        stopRun(ctx, { flush: true });
+        ctx.activeGameSlug = slug;
+        ctx.$stage.attr('data-ll-wordset-game-preparing', '').prop('hidden', false);
+        showOverlay(ctx, String(gameText(ctx, 'gamesLoadError')), '', {
+            mode: 'launch-error',
+            primaryLabel: String(gameText(ctx, 'gamesRetry'))
+        });
+        ctx.$overlayPrimary.trigger('focus');
     }
 
     function updateAudioButtonUi($button, isPlaying) {
@@ -4986,17 +5037,17 @@
         audioEl.__llWordsetButtonUiBound = true;
     }
 
-    function clearPromptReplayTimer(ctx) {
-        if (!ctx || !ctx.promptReplayTimer) {
+    function clearPromptAudioTimer(ctx) {
+        if (!ctx || !ctx.promptAudioTimer) {
             return;
         }
 
-        root.clearTimeout(ctx.promptReplayTimer);
-        ctx.promptReplayTimer = 0;
+        root.clearTimeout(ctx.promptAudioTimer);
+        ctx.promptAudioTimer = 0;
     }
 
     function cancelQueuedPromptPlayback(ctx) {
-        clearPromptReplayTimer(ctx);
+        clearPromptAudioTimer(ctx);
         ctx.promptPlaybackRequestId = toInt(ctx.promptPlaybackRequestId) + 1;
     }
 
@@ -5264,12 +5315,12 @@
         });
     }
 
-    function waitForFeedbackAudioToFinish(ctx, audio, sequenceVersion, fallbackMs, playback) {
+    function waitForFeedbackAudioToFinish(ctx, audio, sequenceVersion, playback, fallbackMs) {
         return new Promise(function (resolve) {
             let settled = false;
             let timeoutId = 0;
             let lastPosition = Number(audio.currentTime) || 0;
-            const timeoutMs = playback ? ASSET_PRELOAD_TIMEOUT_MS : Math.max(140, toInt(fallbackMs) || 0) + 80;
+            const timeoutMs = getAssetPreloadTimeoutMs(ctx);
 
             const cleanup = function () {
                 if (timeoutId) {
@@ -5295,15 +5346,18 @@
                 finish();
             };
             const onPause = function () {
-                if ((ctx.feedbackQueueVersion || 0) !== sequenceVersion || (playback && audio.paused && !audio.ended)) {
+                if ((ctx.feedbackQueueVersion || 0) !== sequenceVersion || (audio.paused && !audio.ended)) {
                     finish();
                 }
             };
             const onTimeout = function () {
-                if (playback && (ctx.feedbackQueueVersion || 0) === sequenceVersion
-                    && !audio.ended && (Number(audio.currentTime) || 0) > lastPosition) {
-                    onTimeUpdate();
-                    return;
+                if ((ctx.feedbackQueueVersion || 0) === sequenceVersion && !audio.ended) {
+                    if ((Number(audio.currentTime) || 0) > lastPosition) {
+                        onTimeUpdate();
+                        return;
+                    }
+                    // Do not let buffered feedback start over the next prompt.
+                    try { audio.pause(); } catch (_) { /* no-op */ }
                 }
                 finish();
             };
@@ -5324,12 +5378,18 @@
             audio.addEventListener('ended', onDone);
             audio.addEventListener('error', onDone);
             audio.addEventListener('pause', onPause);
-            if (playback) {
+            if (fallbackMs === null) {
                 // Buffering can outlast the reported clip duration, so only time out after a stall.
                 audio.addEventListener('timeupdate', onTimeUpdate);
-                playback.catch(finish);
             }
+            // Start the watchdog before waiting on play(). Even a preloaded
+            // feedback clip can stall here and block the entire turn queue.
             timeoutId = root.setTimeout(onTimeout, timeoutMs);
+            playback.then(function () {
+                if (settled || fallbackMs === null) return;
+                root.clearTimeout(timeoutId);
+                timeoutId = root.setTimeout(onTimeout, Math.max(140, toInt(fallbackMs)) + 80);
+            }, finish);
         });
     }
 
@@ -5365,7 +5425,7 @@
                 }
 
                 const feedbackAudio = ensureFeedbackAudio(ctx);
-                const feedbackDurationMs = opts.waitForPlaybackEnd ? 0 : getLoadedAudioDurationMs(ctx, source);
+                const feedbackDurationMs = opts.waitForPlaybackEnd ? null : getLoadedAudioDurationMs(ctx, source);
 
                 try {
                     feedbackAudio.pause();
@@ -5385,11 +5445,7 @@
                         return feedbackAudio.play();
                     }
                 });
-                const finished = opts.waitForPlaybackEnd
-                    ? waitForFeedbackAudioToFinish(ctx, feedbackAudio, sequenceVersion, feedbackDurationMs, playback)
-                    : playback.catch(function () { return false; }).then(function () {
-                        return waitForFeedbackAudioToFinish(ctx, feedbackAudio, sequenceVersion, feedbackDurationMs);
-                    });
+                const finished = waitForFeedbackAudioToFinish(ctx, feedbackAudio, sequenceVersion, playback, feedbackDurationMs);
                 return finished.finally(function () {
                     if ((ctx.feedbackQueueVersion || 0) === sequenceVersion) {
                         ctx.feedbackPlaying = false;
@@ -5423,9 +5479,9 @@
             return;
         }
 
-        clearPromptReplayTimer(ctx);
-        ctx.promptReplayTimer = root.setTimeout(function () {
-            ctx.promptReplayTimer = 0;
+        clearPromptAudioTimer(ctx);
+        ctx.promptAudioTimer = root.setTimeout(function () {
+            ctx.promptAudioTimer = 0;
             if ((ctx.promptPlaybackRequestId || 0) !== requestId) {
                 return;
             }
@@ -5449,23 +5505,29 @@
             return Promise.resolve(false);
         }
 
-        const source = String(run.prompt.audioUrl || '');
+        const prompt = run.prompt;
+        const source = String(prompt.audioUrl || '');
         if (!source) {
             return Promise.resolve(false);
         }
 
         const requestId = toInt(ctx.promptPlaybackRequestId) + 1;
         ctx.promptPlaybackRequestId = requestId;
-        clearPromptReplayTimer(ctx);
+        clearPromptAudioTimer(ctx);
+        const current = () => ctx.promptPlaybackRequestId === requestId && ctx.run === run
+            && !run.ended && !run.paused && run.prompt === prompt && !prompt.resolved;
+
+        // Preloading uses a different player. The actual play() request may
+        // stall even after a successful preload, including on a manual retry.
+        if (prompt.waitingForAudio) {
+            ctx.promptAudioTimer = root.setTimeout(() => {
+                if (current()) pauseRun(ctx, { reason: PAUSE_REASON_AUDIO });
+            }, getAssetPreloadTimeoutMs(ctx));
+        }
 
         const playbackGate = opts.ignoreFeedbackQueue ? Promise.resolve() : waitForFeedbackQueue(ctx);
         return playbackGate.then(function () {
-            if ((ctx.promptPlaybackRequestId || 0) !== requestId) {
-                return false;
-            }
-            if (!ctx.run || ctx.run !== run || run.paused || !run.prompt || !run.prompt.target || String(run.prompt.audioUrl || '') !== source) {
-                return false;
-            }
+            if (!current()) return false;
 
             const promptAudio = ensurePromptAudio(ctx);
 
@@ -5484,25 +5546,40 @@
             }
 
             updateReplayAudioUi(ctx, false);
-            const playAttempt = promptAudio.play();
-            if (playAttempt && typeof playAttempt.catch === 'function') {
-                return playAttempt.then(function () {
-                    updateReplayAudioUi(ctx, true);
-                    if (opts.allowAutoReplay) {
-                        schedulePromptAutoReplay(ctx, run, source, requestId);
-                    }
-                    return true;
-                }).catch(function () {
-                    updateReplayAudioUi(ctx, false);
+            return Promise.resolve(promptAudio.play());
+        }).then(function () {
+            if (!current()) return false;
+            if (prompt.waitingForAudio) {
+                clearPromptAudioTimer(ctx);
+                if (ctx.pageHidden || root.document?.visibilityState === 'hidden') {
+                    pauseRun(ctx, { reason: PAUSE_REASON_AUDIO });
                     return false;
-                });
+                }
+                prompt.waitingForAudio = false;
+                run.lastFrameAt = 0;
+                const startedAt = currentTimestamp();
+                for (const card of run.cards) {
+                    if (isActivePromptCard(run, card)) card.entryStartedAt = startedAt;
+                }
+                if (isBubblePopRun(ctx, run)) rememberBubblePrompt(ctx, prompt.target.id);
+                if (ctx.overlayMode === 'loading') hideOverlay(ctx);
+                requestRunFrame(ctx, run);
+                queueNextPreparedPrompt(ctx, run);
             }
-
             updateReplayAudioUi(ctx, true);
             if (opts.allowAutoReplay) {
                 schedulePromptAutoReplay(ctx, run, source, requestId);
             }
             return true;
+        }).catch(function () {
+            if (!current()) return false;
+            updateReplayAudioUi(ctx, false);
+            // A direct link may have no user gesture. Never charge a life or
+            // count a missed answer for a prompt the learner could not hear.
+            if (isBubblePopRun(ctx, run) || isSpaceShooterRun(ctx, run)) {
+                pauseRun(ctx, {reason: PAUSE_REASON_AUDIO});
+            }
+            return false;
         });
     }
 
@@ -5906,7 +5983,8 @@
 
     function setControlState(ctx, control, isActive) {
         const run = ctx.run;
-        if (!run || run.paused || !run.controls || !Object.prototype.hasOwnProperty.call(run.controls, control)) {
+        if (!run || run.paused || (isActive && run.prompt?.waitingForAudio)
+            || !run.controls || !Object.prototype.hasOwnProperty.call(run.controls, control)) {
             return;
         }
         if (isBubblePopRun(ctx, run) || isSpeakingStackRun(ctx, run)) {
@@ -5995,21 +6073,6 @@
         }
     }
 
-    function removeWordFromRun(ctx, run, wordId) {
-        const targetId = toInt(wordId);
-        if (!run || !targetId) {
-            return;
-        }
-
-        run.words = run.words.filter(function (word) {
-            return toInt(word && word.id) !== targetId;
-        });
-        run.promptDeck = run.promptDeck.filter(function (word) {
-            return toInt(word && word.id) !== targetId;
-        });
-        refreshRunPlayableTargets(ctx, run);
-    }
-
     function buildPromptCandidate(ctx, run, targetWord) {
         const promptId = run.promptIdCounter + 1;
         const tryRecording = (audio, pool, mode) => {
@@ -6091,6 +6154,7 @@
         }
         // A word that can't be prompted may still be a valid picture choice.
         run.words = entry.words.filter(word => ctx.imageCache[word.image]?.status !== 'error');
+        pruneGamePreloads(ctx, run);
         const plan = run.words.length === entry.words.length ? entry
             : getPictureTargetPlan(run.slug, run.words, run.cardCount, true);
         run.playableTargets = plan.playableTargets;
@@ -6135,48 +6199,34 @@
         return run.bubbleCycle ? prepareBubbleCycleCandidate(ctx, run) : preparePromptFromDeck(ctx, run);
     }
 
-    function preparePromptFromDeck(ctx, run) {
+    async function preparePromptFromDeck(ctx, run) {
         const maxAttempts = Math.max(1, run.playableTargets.length);
-        let chain = Promise.resolve(null);
-
         for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-            chain = chain.then(function (candidate) {
-                if (candidate || !ctx.run || ctx.run !== run || run.ended) {
-                    return candidate;
-                }
+            if (ctx.run !== run || run.ended) return null;
+            const target = selectNextTarget(ctx, run);
+            if (!target) return null;
+            const candidate = buildPromptCandidate(ctx, run, target);
+            if (!candidate) {
+                if (run.bubbleCycle) skipUnavailableBubbleWords(ctx, [target.id]);
+                continue;
+            }
 
-                const targetWord = selectNextTarget(ctx, run);
-                if (!targetWord) {
-                    return null;
-                }
+            const preload = await preloadPromptCandidate(ctx, candidate);
+            // A late media error from a dismissed run must not change the
+            // learner's persistent cycle or exclude a word on the next run.
+            if (ctx.run !== run || run.ended) return null;
+            if (preload.ready) return candidate;
 
-                const nextCandidate = buildPromptCandidate(ctx, run, targetWord);
-                if (!nextCandidate) {
-                    if (run.bubbleCycle) skipUnavailableBubbleWords(ctx, [targetWord.id]);
-                    return null;
-                }
-
-                return preloadPromptCandidate(ctx, nextCandidate).then(function (preload) {
-                    if (preload.ready) {
-                        return nextCandidate;
-                    }
-
-                    if (run.bubbleCycle) {
-                        skipUnavailableBubbleWords(ctx, preload.failedAudio
-                            ? preload.failedWordIds.concat(targetWord.id) : preload.failedWordIds);
-                    }
-                    preload.failedWordIds.forEach(function (wordId) {
-                        removeWordFromRun(ctx, run, wordId);
-                    });
-                    if (preload.failedAudio && !run.bubbleCycle) {
-                        removeWordFromRun(ctx, run, toInt(targetWord && targetWord.id));
-                    }
-                    return null;
-                });
-            });
+            const failed = preload.failedAudio ? preload.failedWordIds.concat(target.id) : preload.failedWordIds;
+            if (run.bubbleCycle) skipUnavailableBubbleWords(ctx, failed);
+            // Audio-only failures can still supply picture choices in a cycle.
+            const remove = new Set(run.bubbleCycle ? preload.failedWordIds : failed);
+            if (remove.size) {
+                run.words = run.words.filter(word => !remove.has(word.id));
+                refreshRunPlayableTargets(ctx, run);
+            }
         }
-
-        return chain;
+        return null;
     }
 
     function queueNextPreparedPrompt(ctx, run) {
@@ -6285,6 +6335,7 @@
         run.prompt = {
             target: candidate.target,
             promptId: candidate.promptId,
+            waitingForAudio: true,
             audioUrl: candidate.audioUrl,
             recordingType: candidate.recordingType,
             distractorMode: String(candidate.distractorMode || 'mixed'),
@@ -6312,13 +6363,11 @@
         // Keep exit animations during the transition, then show only the new bubble choices.
         run.cards = isBubbleGame ? candidate.cards : run.cards.concat(candidate.cards);
         if (isBubbleGame) {
-            rememberBubblePrompt(ctx, candidate.target.id);
             refreshBubblePromptCardPositions(run, promptStartedAt);
         }
         playPromptAudio(ctx, {
             allowAutoReplay: true
         });
-        queueNextPreparedPrompt(ctx, run);
         return true;
     }
 
@@ -6350,6 +6399,7 @@
         }
 
         run.awaitingPrompt = true;
+        run.readyWhenVisible = false;
         removeResolvedObjects(run, currentTimestamp());
         if (run.bubbleCycle && run.bubbleBatchLaunch && !run.paused) {
             showOverlay(ctx, String(gameText(ctx, 'gamesPreparingRun')), '', { mode: 'loading', primaryLabel: '' });
@@ -6363,35 +6413,33 @@
                 return;
             }
 
-            if (run.bubbleCycle && run.paused) {
+            const hidden = ctx.pageHidden || root.document?.visibilityState === 'hidden';
+            if (run.paused || (candidate && hidden)) {
                 run.nextPreparedPrompt = candidate;
                 run.awaitingPrompt = false;
+                run.readyWhenVisible = !run.paused;
                 return;
             }
             run.awaitingPrompt = false;
             run.nextPreparedPrompt = null;
-            if (applyPreparedPrompt(ctx, run, candidate)) {
-                hideOverlay(ctx);
-                return;
-            }
-            if (run.bubbleCycle) showBubbleCycleRetry(ctx, run);
-            else endRun(ctx);
+            if (!applyPreparedPrompt(ctx, run, candidate)) showPromptFailure(ctx, run);
         }).catch(function () {
             if (!ctx.run || ctx.run !== run) {
                 return;
             }
             run.awaitingPrompt = false;
             run.nextPreparedPrompt = null;
-            if (run.bubbleCycle) {
-                if (!run.paused) showBubbleCycleRetry(ctx, run);
-            } else {
-                endRun(ctx);
-            }
+            if (!run.paused) showPromptFailure(ctx, run);
         });
     }
 
-    function showBubbleCycleRetry(ctx, run) {
-        if (ctx.run !== run) return;
+    function showPromptFailure(ctx, run) {
+        if (ctx.run !== run || run.ended) return;
+        if (!run.bubbleCycle) {
+            if (!run.prompt) showLaunchError(ctx, run.slug);
+            else endRun(ctx);
+            return;
+        }
         showOverlay(ctx, String(gameText(ctx, 'gamesLoadError')), '', {
             mode: 'bubble-batch-error', primaryLabel: String(gameText(ctx, 'gamesRetry'))
         });
@@ -6416,7 +6464,7 @@
 
     function markRunActivity(ctx) {
         const run = ctx && ctx.run;
-        if (!run || run.paused || run.ended || !run.prompt || run.prompt.resolved) {
+        if (!run || run.paused || run.ended || !run.prompt || run.prompt.resolved || run.prompt.waitingForAudio) {
             return false;
         }
 
@@ -6937,7 +6985,7 @@
 
     function handleCanvasPress(ctx, event) {
         const run = ctx.run;
-        if (!run || run.paused || run.ended || !isBubblePopRun(ctx, run)) {
+        if (!run || run.paused || run.ended || run.prompt?.waitingForAudio || !isBubblePopRun(ctx, run)) {
             return;
         }
 
@@ -7365,34 +7413,15 @@
         removeResolvedObjects(run, now);
     }
 
-    function runLoop(ctx, timestamp) {
-        const run = ctx.run;
-        if (!run) {
-            return;
-        }
-
-        if (!run.lastFrameAt) {
-            run.lastFrameAt = timestamp;
-        }
-
-        if (run.paused) {
+    function requestRunFrame(ctx, run) {
+        if (run.rafId || run.ended || run.paused || ctx.run !== run) return;
+        run.rafId = root.requestAnimationFrame(function (timestamp) {
+            run.rafId = 0;
+            if (ctx.run !== run || run.ended || run.paused || run.prompt?.waitingForAudio) return;
+            stepRun(ctx, timestamp, timestamp - (run.lastFrameAt || timestamp));
             renderRun(ctx, timestamp);
             run.lastFrameAt = timestamp;
-            run.rafId = root.requestAnimationFrame(function (nextFrameAt) {
-                runLoop(ctx, nextFrameAt);
-            });
-            return;
-        }
-
-        stepRun(ctx, timestamp, timestamp - run.lastFrameAt);
-        renderRun(ctx, timestamp);
-        run.lastFrameAt = timestamp;
-        if (run.ended) {
-            run.rafId = 0;
-            return;
-        }
-        run.rafId = root.requestAnimationFrame(function (nextFrameAt) {
-            runLoop(ctx, nextFrameAt);
+            requestRunFrame(ctx, run);
         });
     }
 
@@ -7428,8 +7457,12 @@
         ctx.$overlayTitle.text(title).prop('hidden', isLoadingMode);
         ctx.$overlaySummary.text(summaryText).prop('hidden', summaryText === '');
         if (ctx.$overlayPrimary && ctx.$overlayPrimary.length) {
+            ctx.$overlayPrimary.children('.ll-wordset-game-stage__enable-audio').remove();
             if (ctx.pictorialDirectGame) ctx.$overlayPrimary.attr('aria-label', primaryLabel);
             else ctx.$overlayPrimary.text(primaryLabel);
+            if (opts.enableAudio) {
+                ctx.$overlayPrimary.prepend('<svg class="ll-wordset-game-stage__enable-audio" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path fill="currentColor" d="M3 9h4l5-4v14l-5-4H3Z"/><path d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg>');
+            }
             ctx.$overlayPrimary.prop('hidden', primaryLabel === '');
         }
         if (ctx.$overlaySecondary && ctx.$overlaySecondary.length) {
@@ -7525,7 +7558,10 @@
                 : '',
             {
                 mode: 'paused',
-                primaryLabel: String(gameText(ctx, 'gamesResumeRun'))
+                enableAudio: run.pauseReason === PAUSE_REASON_AUDIO,
+                primaryLabel: run.pauseReason === PAUSE_REASON_AUDIO
+                    ? gameText(ctx, 'gamesReplayAudio') || gameText(ctx, 'gamesResumeRun')
+                    : gameText(ctx, 'gamesResumeRun')
             }
         );
     }
@@ -7547,6 +7583,7 @@
         }
         hideOverlay(ctx);
         updatePauseUi(ctx);
+        requestRunFrame(ctx, run);
 
         if (isSpeakingStackRun(ctx, run)) {
             syncSpeakingStackWakeLock(ctx);
@@ -7689,6 +7726,7 @@
         }
         resetLineupStage(ctx);
         ctx.run = null;
+        pruneGamePreloads(ctx);
         updateSpeakingStackBlastControl(ctx, null);
         updatePauseUi(ctx);
     }
@@ -9472,9 +9510,6 @@
         scrollStageIntoView(ctx);
         warmFeedbackAudioSources(ctx, gameSlug);
         startNextPrompt(ctx);
-        ctx.run.rafId = root.requestAnimationFrame(function (timestamp) {
-            runLoop(ctx, timestamp);
-        });
     }
 
     function setCatalogEntries(ctx, entries) {
@@ -12718,9 +12753,7 @@
         scrollStageIntoView(ctx);
         syncSpeakingStackWakeLock(ctx);
         queueSpeakingStackCaptureRestart(ctx, 40);
-        ctx.run.rafId = root.requestAnimationFrame(function (timestamp) {
-            runLoop(ctx, timestamp);
-        });
+        requestRunFrame(ctx, ctx.run);
     }
 
     function startSpeakingRun(ctx, entry) {
@@ -12802,12 +12835,18 @@
             }
         };
 
+        const resumePreparedPrompt = function () {
+            if (ctx.run?.readyWhenVisible && !ctx.run.paused && !ctx.pageHidden
+                && root.document?.visibilityState !== 'hidden') startNextPrompt(ctx);
+        };
+
         ctx.onVisibilityChange = function () {
             syncSpeakingStackWakeLock(ctx);
             if (root.document && root.document.visibilityState === 'hidden') {
                 suspendSpeakingWindow();
                 flushProgress(ctx);
             } else {
+                resumePreparedPrompt();
                 resumeSpeakingWindow();
             }
         };
@@ -12838,6 +12877,7 @@
         ctx.onPageShow = function () {
             ctx.pageHidden = false;
             syncSpeakingStackWakeLock(ctx);
+            resumePreparedPrompt();
             resumeSpeakingWindow();
         };
         ctx.onResize = function () {
@@ -13167,6 +13207,7 @@
                 return;
             }
             if (ctx.overlayMode === 'bubble-batch-error') {
+                pruneGamePreloads(ctx);
                 showOverlay(ctx, String(gameText(ctx, 'gamesPreparingRun')), '', { mode: 'loading', primaryLabel: '' });
                 startNextPrompt(ctx);
                 return;
@@ -13812,8 +13853,8 @@
                 ? cfg.offlineBridge
                 : ((gamesCfg.offlineBridge && typeof gamesCfg.offlineBridge === 'object') ? gamesCfg.offlineBridge : null),
             catalogEntry: null,
-            imageCache: {},
-            audioPreloadCache: {},
+            imageCache: Object.create(null),
+            audioPreloadCache: Object.create(null),
             promptAudio: null,
             feedbackAudio: null,
             lineupCardAudio: null,
@@ -13824,7 +13865,7 @@
             feedbackAudioSourceCache: {},
             transientAudioInstances: [],
             promptPlaybackRequestId: 0,
-            promptReplayTimer: 0,
+            promptAudioTimer: 0,
             bootstrapRequest: null,
             catalogGeneration: 0,
             launchEntryCache: {},
@@ -14114,7 +14155,7 @@
                 paused: !!run.paused,
                 pauseReason: String(run.pauseReason || ''),
                 resumeAction: String(run.resumeAction || ''),
-                awaitingPrompt: !!run.awaitingPrompt,
+                awaitingPrompt: !!(run.awaitingPrompt || run.prompt?.waitingForAudio),
                 currentPromptHadUserActivity: !!(run.prompt && run.prompt.hadUserActivity),
                 lastResolvedPromptHadUserActivity: !!run.lastResolvedPromptHadUserActivity,
                 cardSpeed: Math.round(Number(run.cardSpeed) || 0),

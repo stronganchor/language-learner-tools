@@ -130,6 +130,15 @@
 [data-ll-young-game-run] [data-ll-wordset-game-overlay-mode="paused"] .ll-wordset-young-game__replay { display: none; }
 [data-ll-young-game-run] [data-ll-wordset-game-overlay-mode="paused"] .ll-wordset-young-game__resume { display: block; }
 
+.ll-wordset-game-stage__overlay-button .ll-wordset-game-stage__enable-audio {
+    width: 1.5rem;
+    height: 1.5rem;
+}
+
+[data-ll-young-game-run] .ll-wordset-game-stage__overlay-button .ll-wordset-game-stage__enable-audio ~ svg {
+    display: none;
+}
+
 html.ll-wordset-game-run-modal-open,
 body.ll-wordset-game-run-modal-open {
     overflow: hidden;

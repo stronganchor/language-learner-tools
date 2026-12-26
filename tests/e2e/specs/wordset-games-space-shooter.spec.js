@@ -1323,6 +1323,7 @@ async function mountGamesPage(page, {
 
         _describeSource() {
           const src = String(this._src || '');
+          if (src.startsWith('data:audio/wav')) return '';
           if (src.includes('bubble-pop.mp3')) {
             return 'bubble-pop-feedback';
           }
@@ -7045,6 +7046,33 @@ test('wrong answers replay the prompt quickly and never cost more than one life 
   }
 });
 
+test('stalled feedback playback cannot block the next prompt or repeat an answer', async ({ page }) => {
+  await page.clock.install();
+  await mountGamesPage(page, { isLoggedIn: true, bubblePopOverrides: { assetPreloadTimeoutMs: 1500 } });
+  await gameLaunchButton(page, 'bubble-pop').click();
+  await waitForActivePrompt(page, 'bubble-pop');
+  await page.evaluate(() => {
+    const play = Audio.prototype.play;
+    Audio.prototype.play = function () {
+      if (!this.src.includes('bubble-pop.mp3')) return play.call(this);
+      this.paused = false;
+      return new Promise((_, reject) => { window.rejectFeedback = () => reject(new Error('late error')); });
+    };
+    window.LLWordsetGames.__debug.resolvePrompt('correct');
+  });
+  await page.waitForFunction(() => !!window.rejectFeedback);
+  await page.clock.runFor(1800);
+  await page.evaluate(() => window.rejectFeedback());
+  const status = await page.evaluate(() => {
+    const { run, feedbackAudio, feedbackPlaying } = window.LLWordsetGames.__ctx;
+    return {
+      prompt: run.prompt.promptId, resolved: run.promptsResolved, paused: run.paused, feedbackPlaying,
+      stopped: feedbackAudio.paused, outcomes: window.__queuedProgressEvents.filter(e => e.type === 'word_outcome').length
+    };
+  });
+  expect(status).toEqual({ prompt: 2, resolved: 1, paused: false, feedbackPlaying: false, stopped: true, outcomes: 1 });
+});
+
 test('correct feedback audio stays scoped to the active game after switching games', async ({ page }) => {
   await mountGamesPage(page, {
     isLoggedIn: true,
@@ -7555,6 +7583,13 @@ test('Bubble Pop loads another batch during play and visits the full pool before
       }
       return targets;
     }, count);
+    // Keep the current batch, the outgoing four choices and feedback clips.
+    const cached = await page.evaluate(() => {
+      const ctx = window.LLWordsetGames.__ctx;
+      return { images: Object.keys(ctx.imageCache).length, audio: Object.keys(ctx.audioPreloadCache).length };
+    });
+    expect(cached.images).toBeLessThanOrEqual(batchSize + 4);
+    expect(cached.audio).toBeLessThanOrEqual(batchSize + 4);
     await closeRunPopup(page);
     return rounds;
   }
@@ -9295,6 +9330,198 @@ test('space shooter launches with safe option mixes and records progress flows',
 
   const progressContext = await page.evaluate(() => window.__progressContext);
   expect(progressContext.wordsetId || progressContext.wordset_id).toBe(77);
+});
+
+test('closing Bubble Pop during a preload cannot mark an unheard word unavailable', async ({ page }) => {
+  await openCatalogHistoryEntry(page);
+  await mountGamesPage(page, { isLoggedIn: true, configOverrides: { progressStorageScope: 'abandoned' } });
+  await page.evaluate(() => {
+    window.__audioReadyBarrier = new Promise(resolve => { window.releasePromptAudio = resolve; });
+    const post = window.jQuery.post;
+    window.jQuery.post = function (url, data) {
+      return post.call(this, url, data).then(response => {
+        if (data.game_slug === 'bubble-pop') response.data.game.bubble_cycle_remaining = response.data.game.words.length;
+        return response;
+      });
+    };
+  });
+  const launch = gameLaunchButton(page, 'bubble-pop');
+  await launch.click();
+  await page.waitForFunction(() => {
+    const ctx = window.LLWordsetGames.__ctx;
+    if (!ctx.run?.bubbleCycle) return false;
+    const key = Object.keys(ctx.audioPreloadCache).find(url => url.includes('/audio/10'));
+    if (!key) return false;
+    window.abandoned = ctx.audioPreloadCache[key];
+    window.beforeClose = JSON.stringify(ctx.bubbleCycleHistory);
+    return true;
+  });
+  await closeRunPopup(page);
+  const state = await page.evaluate(async () => {
+    const ctx = window.LLWordsetGames.__ctx;
+    window.abandoned.audio.dispatchEvent(new Event('error'));
+    window.releasePromptAudio();
+    await window.abandoned.promise;
+    await new Promise(requestAnimationFrame);
+    return {
+      historyChanged: window.beforeClose !== JSON.stringify(ctx.bubbleCycleHistory),
+      retiredSource: window.abandoned.audio.src,
+      pending: Object.values(ctx.audioPreloadCache).filter(resource => resource.status !== 'loaded').length
+    };
+  });
+  expect(state).toEqual({historyChanged: false, retiredSource: '', pending: 0});
+  await launch.click();
+  await waitForActivePrompt(page, 'bubble-pop');
+});
+
+test('Space Shooter retries the same media after a temporary preload outage', async ({ page }) => {
+  const words = buildSpaceShooterWords().map(word => ({...word, audio_files: word.audio_files.slice(0, 1)}));
+  await mountGamesPage(page, { isLoggedIn: true, words });
+  await page.evaluate(() => {
+    Math.random = () => 0.1;
+    const load = Audio.prototype.load;
+    window.restoreAudio = () => { Audio.prototype.load = load; };
+    Audio.prototype.load = function () {
+      if (this.src.includes('/audio/10')) this.dispatchEvent(new Event('error'));
+      else load.call(this);
+    };
+  });
+  await gameLaunchButton(page, 'space-shooter').click();
+  const overlay = page.locator('[data-ll-wordset-game-overlay]');
+  await page.waitForFunction(() => window.LLWordsetGames.__ctx.run?.ended || window.LLWordsetGames.__ctx.overlayMode === 'launch-error');
+  await expect(overlay).toHaveAttribute('data-ll-wordset-game-overlay-mode', 'launch-error', { timeout: 1000 });
+  await page.evaluate(() => window.restoreAudio());
+  await overlay.locator('[data-ll-wordset-game-replay]').click();
+  await page.waitForFunction(() => {
+    const run = window.LLWordsetGames.__ctx.run;
+    return run && (run.ended || run.prompt);
+  });
+  expect(await page.evaluate(() => window.LLWordsetGames.__ctx.run.ended)).toBe(false);
+  await waitForActivePrompt(page, 'space-shooter');
+  expect(await page.evaluate(() => window.__queuedProgressEvents)).toEqual([]);
+});
+
+test('Bubble Pop holds a blocked prompt until the learner enables audio', async ({page}) => {
+  await mountGamesPage(page, {isLoggedIn: true});
+  await page.evaluate(() => {
+    const play = Audio.prototype.play;
+    Audio.prototype.play = function () {
+      if (this.src.startsWith('data:audio/wav')) {
+        window.primedPlayer = this;
+        return Promise.resolve();
+      }
+      if (this.src.includes('/audio/10') && !window.blockedPlayer) {
+        window.blockedPlayer = this;
+        return Promise.reject(new DOMException('Gesture needed', 'NotAllowedError'));
+      }
+      return play.call(this);
+    };
+  });
+  await gameLaunchButton(page, 'bubble-pop').click();
+  await page.waitForFunction(() => window.blockedPlayer);
+  const resume = page.locator('[data-ll-wordset-game-replay]');
+  await expect(resume).toHaveAccessibleName('Replay prompt', {timeout: 1500});
+  await expect(resume.locator('svg')).toBeVisible();
+  await expect(resume).toBeFocused();
+  const paused = await page.evaluate(async () => {
+    const run = window.LLWordsetGames.__ctx.run;
+    const remaining = run.prompt.bubbleTimeRemainingMs;
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    return {
+      primed: window.primedPlayer === window.blockedPlayer, paused: run.paused, frame: run.rafId,
+      unchanged: remaining === run.prompt.bubbleTimeRemainingMs, id: run.prompt.promptId, src: run.prompt.audioUrl
+    };
+  });
+  expect(paused).toMatchObject({primed: true, paused: true, frame: 0, unchanged: true});
+  await resume.click();
+  await page.waitForFunction(() => window.__audioEventLog.length);
+  expect(await page.evaluate(() => window.__audioEventLog[0])).toBe('prompt:' + paused.src.split('/').pop());
+  expect(await page.evaluate(() => window.LLWordsetGames.__debug.getRunState())).toMatchObject({
+    paused: false, promptsResolved: 0, promptId: paused.id
+  });
+  expect(await page.evaluate(() => window.__queuedProgressEvents)).toEqual([]);
+  await page.locator('[data-ll-wordset-game-pause-toggle]').click();
+  await expect(resume).toHaveText('Resume');
+  await expect(resume.locator('svg')).toHaveCount(0);
+});
+
+for (const slug of ['bubble-pop', 'space-shooter']) {
+  test(`${slug} waits for the actual player and retries the same prompt when playback stalls`, async ({ page }) => {
+    await page.clock.install();
+    const settings = { assetPreloadTimeoutMs: 1500 };
+    await mountGamesPage(page, { isLoggedIn: true, spaceShooterOverrides: settings, bubblePopOverrides: settings });
+    await page.evaluate(() => {
+      const play = Audio.prototype.play;
+      Audio.prototype.play = function () {
+        if (this.src.includes('/audio/10') && !window.failFirstPlay) {
+          return new Promise((_, reject) => { window.failFirstPlay = () => reject(new Error('late failure')); });
+        }
+        return play.call(this);
+      };
+    });
+    await gameLaunchButton(page, slug).click();
+    await page.waitForFunction(() => !!window.failFirstPlay);
+    const state = () => page.evaluate(() => {
+      const ctx = window.LLWordsetGames.__ctx;
+      const { prompt, cards, lives, promptsResolved, paused } = ctx.run;
+      return {
+        promptId: prompt.promptId, y: cards.find(card => card.isTarget)?.y,
+        remaining: prompt.bubbleTimeRemainingMs, lives, promptsResolved, paused,
+        seen: ctx.bubbleCycleHistory?.shown?.includes(prompt.target.id) || false,
+        events: window.__queuedProgressEvents.length
+      };
+    });
+    const initial = await state();
+    await page.clock.runFor(500);
+    expect(await state()).toEqual(initial);
+    await page.clock.runFor(1300);
+    expect(await state()).toEqual({ ...initial, paused: true, seen: false, events: 0 });
+    const retry = page.locator('[data-ll-wordset-game-replay]');
+    await expect(retry).toHaveAccessibleName('Replay prompt');
+    await retry.click();
+    await page.waitForFunction(() => window.__audioEventLog.some(event => event.startsWith('prompt:')));
+    await page.evaluate(() => window.failFirstPlay());
+    await page.clock.runFor(300);
+    const playing = await state();
+    expect(playing).toMatchObject({
+      promptId: initial.promptId, promptsResolved: 0, lives: initial.lives, paused: false,
+      seen: slug === 'bubble-pop', events: 0
+    });
+    expect(playing.y).not.toBe(initial.y);
+  });
+}
+
+test('Space Shooter waits for a visible tab without overriding a manual pause', async ({page}) => {
+  await mountGamesPage(page, {isLoggedIn: true});
+  await page.evaluate(() => {
+    let visible = true;
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visible ? 'visible' : 'hidden' });
+    window.setVisible = value => {
+      visible = value;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    window.__audioReadyBarrier = new Promise(resolve => { window.releasePromptAudio = resolve; });
+  });
+  await gameLaunchButton(page, 'space-shooter').click();
+  await page.waitForFunction(() => window.LLWordsetGames.__ctx.run?.awaitingPrompt);
+  await page.evaluate(() => {
+    window.setVisible(false);
+    window.releasePromptAudio();
+  });
+  await page.waitForFunction(() => !window.LLWordsetGames.__ctx.run.awaitingPrompt);
+  expect(await page.evaluate(() => window.LLWordsetGames.__ctx.run.prompt)).toBeNull();
+  expect(await page.evaluate(() => window.__audioEventLog)).toEqual([]);
+  await page.evaluate(() => window.setVisible(true));
+  await waitForActivePrompt(page, 'space-shooter');
+  await page.waitForFunction(() => window.__audioEventLog.length);
+  await page.locator('[data-ll-wordset-game-pause-toggle]').click();
+  await page.evaluate(() => {
+    window.setVisible(false);
+    window.setVisible(true);
+  });
+  await expect(page.locator('[data-ll-wordset-game-replay]')).toBeVisible();
+  expect(await page.evaluate(() => window.LLWordsetGames.__ctx.run.paused)).toBe(true);
 });
 
 test('deferred launch deadline offers a retry inside the game popup', async ({ page }) => {
