@@ -44,14 +44,16 @@ final class ZazakiAlphabetTest extends LL_Tools_TestCase
         $header = ll_tools_render_compact_site_header('');
         $this->assertStringContainsString('Zazaca Öğren <span class="ll-zza-subtitle" lang="zza" data-ll-zza>Zazaki Bımus</span>', $header);
         foreach ([
-            'bingol-merkez' => 'Merkezê Çoligi',
-            'genc-sivan' => 'Dara Hêni – Siwan',
+            'bingol-merkez' => 'Merkezê Çolig',
+            'genc-sivan' => 'Darê Yêni – Siwan',
             'dicle' => 'Piran',
             'dersim' => 'Dêrsım',
-            'aksaray' => 'Aqserayiye',
+            'aksaray' => 'Kurdasî Sukke Aksaray',
         ] as $slug => $text) {
             $term = get_term(wp_insert_term($slug, 'wordset', ['slug' => $slug])['term_id'], 'wordset');
-            $this->assertStringContainsString('>' . $text . '</span>', ll_tools_zza_subtitle($term));
+            $subtitle = ll_tools_zza_subtitle($term);
+            $this->assertStringContainsString('>' . $text . '</span>', $subtitle);
+            $this->assertSame($slug !== 'aksaray', str_contains($subtitle, 'data-ll-zza'));
         }
         $meb = get_term(wp_insert_term('MEB Zazaki', 'wordset', ['slug' => 'meb'])['term_id'], 'wordset');
         $this->assertSame('', ll_tools_zza_subtitle($meb));

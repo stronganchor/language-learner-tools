@@ -48,10 +48,10 @@ function ll_tools_zza_subtitle(?WP_Term $wordset = null, string $id = ''): strin
     $slug = $wordset->slug ?? null;
     $text = match ($slug) {
         null => 'Zazaki Bımus',
-        'bingol-merkez' => 'Merkezê Çoligi',
+        'bingol-merkez' => 'Merkezê Çolig',
         'hani' => 'Hêni',
-        'genc-sivan' => 'Dara Hêni – Siwan',
-        'aksaray' => 'Aqserayiye',
+        'genc-sivan' => 'Darê Yêni – Siwan',
+        'aksaray' => 'Kurdasî Sukke Aksaray',
         'dicle' => 'Piran',
         'dersim' => 'Dêrsım',
         default => '',
@@ -59,7 +59,7 @@ function ll_tools_zza_subtitle(?WP_Term $wordset = null, string $id = ''): strin
     if ($text === '') {
         return '';
     }
-    // Hêni and Aqserayiye are also written this way in the alternative alphabet.
+    // Keep Hani's local spelling and the original Aksaray wordset wording in both alphabets.
     $project = !in_array($slug, ['hani', 'aksaray'], true);
     return ' <span class="ll-zza-subtitle" lang="zza"'
         . ($id !== '' ? ' id="' . esc_attr($id) . '"' : '')
