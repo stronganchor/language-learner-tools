@@ -8,7 +8,7 @@ test.describe.configure({ timeout: 360000 });
 const fixtureScript = path.resolve(__dirname, '../fixtures/seed-wordset-category-split.php');
 const fixture = (command, runId) => runWpCliJson(['eval-file', fixtureScript, command, runId], { timeoutMs: 180000 });
 
-async function withFixture(page, exercise) {
+async function withFixture(page, exercise, search = '') {
   const runId = randomUUID();
   let cleanup = false;
   try {
@@ -24,10 +24,15 @@ async function withFixture(page, exercise) {
       }
       throw error;
     }
-    await page.goto('/wp-login.php?reauth=1', { waitUntil: 'domcontentloaded' });
+    // A dashboard redirect can create a Quick Draft owned by the temporary
+    // manager. Go straight to the editor and keep the strict cleanup check.
+    const target = search ? `${state.splitPath}&ll_editor_q=${encodeURIComponent(search)}` : state.splitPath;
+    await page.goto(`/wp-login.php?reauth=1&redirect_to=${encodeURIComponent(target)}`, { waitUntil: 'domcontentloaded' });
     await fillWordPressLogin(page, state.manager.login, state.manager.password);
     await Promise.all([
-      page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/wp-login.php'), { timeout: 60000 }),
+      page.waitForURL(url => url.searchParams.get('ll_editor_split_category') === '1'
+        && url.searchParams.get('ll_editor_category') === String(state.sourceId)
+        && (url.searchParams.get('ll_editor_q') || '') === search, { waitUntil: 'domcontentloaded', timeout: 60000 }),
       page.locator('#wp-submit').click({ noWaitAfter: true })
     ]);
     await exercise(state, () => fixture('inspect', runId));
@@ -108,7 +113,6 @@ test('split has one clear action, validates destination, and moves only the chec
       const params = new URLSearchParams(request.postData() || '');
       if (params.has('ll_wordset_manager_editor_action')) submissions.push(params);
     });
-    await page.goto(state.splitPath, { waitUntil: 'domcontentloaded' });
     const form = page.locator('.ll-wordset-editor-split-form');
     const submit = form.locator('[data-ll-wordset-editor-split-submit]');
     const name = form.locator('[name="ll_wordset_editor_new_category_name"]');
@@ -182,7 +186,6 @@ test('split has one clear action, validates destination, and moves only the chec
 
 test('existing destination replaces the inactive new name and preserves published and draft status', async ({ page }) => {
   await withFixture(page, async (state, inspect) => {
-    await page.goto(state.splitPath, { waitUntil: 'domcontentloaded' });
     const form = page.locator('.ll-wordset-editor-split-form');
     const name = form.locator('[name="ll_wordset_editor_new_category_name"]');
     await name.fill(state.newCategoryName);
@@ -204,7 +207,6 @@ test('existing destination replaces the inactive new name and preserves publishe
 
 test('all filtered is an explicit choice and moves the narrowed scope without including unfiltered words', async ({ page }) => {
   await withFixture(page, async (state, inspect) => {
-    await page.goto(`${state.splitPath}&ll_editor_q=Move`, { waitUntil: 'domcontentloaded' });
     const form = page.locator('.ll-wordset-editor-split-form');
     const allFiltered = page.locator('input[data-ll-wordset-editor-all-filtered]');
     await expect(page.locator('[data-ll-wordset-editor-word]')).toHaveCount(state.selectedWordIds.length);
@@ -223,5 +225,5 @@ test('all filtered is an explicit choice and moves the narrowed scope without in
     const url = new URL(page.url());
     expect(url.searchParams.has('ll_editor_q')).toBe(false);
     await expect(page.locator('[data-ll-wordset-editor-word]')).toHaveCount(state.selectedWordIds.length);
-  });
+  }, 'Move');
 });
