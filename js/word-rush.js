@@ -8,7 +8,9 @@
 
     // Reserve the average isolation length for short clips. The original audio
     // plays once at normal speed, leaving the remainder silent before the pace gap.
-    const callDuration = (item) => Math.max(1.4, item.buffer.duration);
+    const normalSeconds = 1.4;
+    const callDuration = (item) => Math.max(normalSeconds, item.buffer.duration);
+    const minimumGap = 0.25;
     const responseSeconds = 1.4;
     const openingRows = 2;
 
@@ -178,7 +180,8 @@
                 open: [],
                 effects: [],
                 callEnd: -1,
-                audioEnd: 0,
+                scrollScale: 1,
+                audioEnd: -1,
                 holdUntil: 0,
                 lastBad: -1,
                 lastHit: 0,
@@ -344,6 +347,9 @@
             const duration = callDuration(w);
             run.audioEnd = ac.currentTime + duration;
             run.callEnd = run.elapsed + duration;
+            // The board travels one ordinary word's distance during a long clip,
+            // even if a quick tap removes its picture before the recording ends.
+            run.scrollScale = normalSeconds / duration;
             s.prompt.callEnd = run.callEnd;
         }
         function blip(ok) {
@@ -376,17 +382,16 @@
         function nextCall() {
             const r = run;
             const limit = recovery[r.pace]?.limit ?? 4;
-            const gap = recovery[r.pace]?.gap ?? Math.max(0.025, 0.8 - r.pace * 0.102);
+            const gap = recovery[r.pace]?.gap ?? Math.max(minimumGap, 0.8 - r.pace * 0.102);
             if (r.open.length >= limit || r.elapsed < r.holdUntil ||
-                r.elapsed < r.callEnd + gap || ac.currentTime < r.audioEnd + 0.025) return;
-            // Pick on the playback frame. Wait for a fully visible picture
-            // whose center still has at least half the field to travel. Inset
-            // both edges by a pixel because clientHeight rounds fractional CSS pixels.
+                r.elapsed < r.callEnd + gap || ac.currentTime < r.audioEnd + minimumGap) return;
+            // Choose on the playback frame, leaving room below halfway for
+            // sound output latency and recognition. Allow for clientHeight rounding.
             const available = slots.filter(
                 (s) =>
                     s.item &&
                     !s.prompt &&
-                    s.y * H >= H * 0.5 + 1 &&
+                    s.y * H >= H * 0.6 + 1 &&
                     s.y * H + D * 0.5 <= H - 1 &&
                     r.elapsed - s.appeared >= (s.appeared ? 0.2 : 0)
             );
@@ -506,6 +511,7 @@
                 }
             }
             let speed = 1 / (recovery[r.pace]?.travel ?? (9.3 - 0.4 * r.pace));
+            if (r.elapsed - dt < r.callEnd) speed *= r.scrollScale;
             for (const target of r.open) {
                 const remaining = target.prompt.callEnd + responseSeconds - r.elapsed;
                 if (remaining > 0) speed = Math.min(speed, Math.max(0, target.y + (D * 0.42) / H) / remaining);

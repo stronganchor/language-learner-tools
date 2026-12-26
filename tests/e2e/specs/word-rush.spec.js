@@ -88,10 +88,12 @@ async function mount(page, options) {
         };
         const decode = AudioContext.prototype.decodeAudioData;
         AudioContext.prototype.decodeAudioData = async function (bytes) {
-            const buffer = clipSeconds
-                ? this.createBuffer(1, Math.round(clipSeconds * this.sampleRate), this.sampleRate)
+            const id = urls.has(bytes) ? parseInt(new URL(urls.get(bytes)).pathname.slice(1), 10) : null;
+            const seconds = typeof clipSeconds === 'number' ? clipSeconds : clipSeconds?.[id] ?? clipSeconds?.default;
+            const buffer = seconds
+                ? this.createBuffer(1, Math.round(seconds * this.sampleRate), this.sampleRate)
                 : await decode.call(this, bytes);
-            if (urls.has(bytes)) ids.set(buffer, parseInt(new URL(urls.get(bytes)).pathname.slice(1), 10));
+            if (id) ids.set(buffer, id);
             return buffer;
         };
         const start = AudioBufferSourceNode.prototype.start;
@@ -156,9 +158,9 @@ async function answer(page, game, index) {
     await game.locator('.orb:not([hidden]) img[src="' + host + id + '.svg"]').evaluate(img => img.parentElement.click());
 }
 
-function expectLowerHalf(calls) {
+function expectFreshTargets(calls) {
     for (const call of calls) {
-        expect(call.center).toBeGreaterThanOrEqual(0.5);
+        expect(call.center).toBeGreaterThanOrEqual(0.6);
         expect(call.bottom).toBeLessThanOrEqual(0);
     }
 }
@@ -172,7 +174,7 @@ async function expectResult(game, state) {
     await expect(game.locator('#wr-record-label')).toHaveText(label[state]);
 }
 
-test('a fractional phone height keeps the first picture below the exact midpoint', async ({page}) => {
+test('a fractional phone height keeps the first picture in the bottom 40%', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
     const {game} = await mount(page, {blockAudio: true});
     await expect(game.locator('#wr-unlock')).toBeVisible();
@@ -184,7 +186,7 @@ test('a fractional phone height keeps the first picture below the exact midpoint
         window.allowAudio();
     });
     await page.waitForFunction(() => window.starts.length === 1);
-    expectLowerHalf(await page.evaluate(() => window.starts));
+    expectFreshTargets(await page.evaluate(() => window.starts));
 });
 
 for (const [width, height, columns] of [[390, 844, 4], [1366, 860, 5], [844, 390, 5]]) {
@@ -218,7 +220,7 @@ for (const [width, height, columns] of [[390, 844, 4], [1366, 860, 5], [844, 390
         });
         expect(opening.rows).toEqual([columns, columns]);
         expect(opening.target).toBe(true);
-        expectLowerHalf(opening.calls);
+        expectFreshTargets(opening.calls);
         // The remaining rows arrive from below. Never fill the blank upper area in place.
         const entering = await game.evaluate(async root => {
             const tiles = () => [...root.querySelectorAll('.orb:not([hidden])')];
@@ -301,7 +303,7 @@ test('goals win the opening deal and spoken calls despite slow media and a confl
         window.gameTime += 0.1;
     });
     expect(await page.evaluate(() => window.heard)).toEqual([1, 3]);
-    expectLowerHalf(await page.evaluate(() => window.starts));
+    expectFreshTargets(await page.evaluate(() => window.starts));
     expect(errors).toEqual([]);
 });
 
@@ -366,7 +368,7 @@ test('the study deck continues beyond the initial batch without dealing conflict
 for (const mobile of [false, true]) {
     test.describe(mobile ? 'Word Rush on phone' : 'Word Rush on desktop', () => {
         test.use(mobile ? {hasTouch: true, viewport: {width: 390, height: 844}} : {viewport: {width: 1366, height: 860}});
-        test('new calls wait for a lower-half picture when the last few drift too high', async ({page}) => {
+        test('new calls wait for a fresh picture when the last few drift too high', async ({page}) => {
             const {game, errors} = await mount(page, {tiny: true, blockAudio: true});
             await expect(game.locator('#wr-unlock')).toBeVisible();
             await page.evaluate(() => {
@@ -389,7 +391,7 @@ for (const mobile of [false, true]) {
             });
             expect(result.beforeRefill).toBe(2);
             expect(result.calls).toHaveLength(3);
-            expectLowerHalf(result.calls);
+            expectFreshTargets(result.calls);
             expect(errors).toEqual([]);
         });
 
@@ -528,6 +530,52 @@ for (const clipSeconds of [0.25, 2]) {
         const expected = Math.max(1.4, clipSeconds) + 0.8; // Starting pace still adds its own gap.
         expect(second.time - first.time).toBeGreaterThanOrEqual(expected - 0.001);
         expect(second.time - first.time).toBeLessThan(expected + 0.051);
+        expect(errors).toEqual([]);
+    });
+}
+
+for (const quickTap of [false, true]) {
+    test('a long clip limits board travel before a short word, quick tap = ' + quickTap, async ({page}) => {
+        await page.setViewportSize({width: 390, height: 844});
+        const ranked = words.map(word => ({...word, game_priority: word.id === 1 ? 10 : 0}));
+        const {game, errors} = await mount(page, {
+            blockAudio: true, clipSeconds: {1: 4.5, default: 0.25},
+            deckResponse: () => ({json: {success: true, data: {words: ranked, cursor: '', more: false}}})
+        });
+        await expect(game.locator('#wr-unlock')).toBeVisible();
+        await page.evaluate(() => {
+            window.gameTime = 1;
+            Object.defineProperty(AudioContext.prototype, 'currentTime', {configurable: true, get: () => window.gameTime});
+            Math.random = () => 0;
+            window.allowAudio();
+        });
+        await page.waitForFunction(() => window.heard.length === 1);
+        expect(await page.evaluate(() => window.heard)).toEqual([1]);
+        if (quickTap) await answer(page, game, 0);
+        const {travel, calls} = await game.evaluate(async root => {
+            const field = root.querySelector('.field').getBoundingClientRect();
+            const tile = root.querySelector('.orb:not([hidden])');
+            const y = () => tile.getBoundingClientRect().top / field.height;
+            const start = y();
+            for (let i = 0; i < 45; i++) {
+                window.gameTime += 0.1;
+                await new Promise(requestAnimationFrame);
+            }
+            const travel = start - y();
+            for (let i = 0; i < 20 && window.heard.length < 2; i++) {
+                window.gameTime += 0.1;
+                await new Promise(requestAnimationFrame);
+            }
+            return {travel, calls: window.starts};
+        });
+        // 1.4 seconds of travel at the starting pace, including the opening lane stagger.
+        expect(travel).toBeGreaterThan(0.1);
+        expect(travel).toBeLessThan(0.21);
+        expect(calls).toHaveLength(2);
+        expect(calls[0]).toMatchObject({duration: 4.5, rate: 1});
+        expect(calls[1]).toMatchObject({duration: 0.25, rate: 1});
+        expect(calls[1].time - calls[0].time).toBeGreaterThanOrEqual(quickTap ? 5.197 : 5.299);
+        expectFreshTargets(calls);
         expect(errors).toEqual([]);
     });
 }
@@ -807,8 +855,8 @@ test('two mistakes at top speed ease off immediately and the existing word still
     await expect(game.locator('#wr-score')).toHaveText('120');
     await expect(game.locator('#wr-multiplier')).toHaveText('×2');
     await page.waitForFunction(() => window.heard.length === 9);
-    // Even the fastest streak must give this tiny clip the full minimum plus the 25 ms gap.
-    expect(await page.evaluate(() => window.starts[8].time - window.starts[7].time)).toBeGreaterThanOrEqual(1.425 - 0.001);
+    // Even the fastest streak leaves the full short-clip padding and a quarter-second gap.
+    expect(await page.evaluate(() => window.starts[8].time - window.starts[7].time)).toBeGreaterThanOrEqual(1.65 - 0.001);
     const distractor = () => game.evaluate(root => {
         const field = root.querySelector('.field').getBoundingClientRect();
         const img = [...root.querySelectorAll('.orb:not([hidden]) img')].find(pic => {
@@ -878,7 +926,7 @@ test('the multiplier rewards each clean milestone and an expired call resets it 
     expect(milestones).toEqual([
         [4, 40, null], [5, 60, '×2'], [10, 170, '×3'], [15, 330, '×4'], [20, 540, '×5'], [21, 590, '×5']
     ]);
-    expectLowerHalf(await page.evaluate(() => window.starts));
+    expectFreshTargets(await page.evaluate(() => window.starts));
     await expect(game.locator('#wr-streak')).toHaveText('0');
     await expect(game.locator('#wr-multiplier')).toBeHidden();
     await expect(game.locator('#wr-score')).toHaveText('590');

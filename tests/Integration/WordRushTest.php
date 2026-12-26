@@ -396,6 +396,49 @@ final class WordRushTest extends LL_Tools_TestCase
         $this->assertEqualsCanonicalizing([$plain, $picture], array_column($result['data']['words'], 'id'));
     }
 
+    public function test_insets_follow_the_picture_across_goals_aliases_and_starters_without_banning_a_lesson(): void
+    {
+        wp_update_term($this->lesson, 'word-category', ['name' => 'Yapayım, Yapalım']);
+        update_term_meta($this->lesson, 'll_quiz_prompt_type', 'audio');
+        update_term_meta($this->lesson, 'll_quiz_option_type', 'image');
+        update_term_meta($this->lesson, LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY, ['bubble-pop']);
+        update_term_meta(7970, 'll_tools_games_starter_category_id', $this->lesson);
+
+        $plain = [];
+        foreach (['ben-odeyeyim', 'empty-speech-bubble', 'pipe', 'piping-hot'] as $name) {
+            $plain[] = $id = $this->word();
+            $this->clip($id, 'isolation');
+            update_post_meta(get_post_thumbnail_id($id), '_wp_attached_file', "2026/05/$name.jpg");
+        }
+        $insets = [];
+        foreach (['aunt-PIP-2026', 'parent-inset', 'picture_in_picture', 'pip'] as $name) {
+            $insets[] = $id = $this->word();
+            $this->clip($id, 'isolation');
+            update_post_meta(get_post_thumbnail_id($id), '_wp_attached_file', "2026/05/$name.jpg");
+        }
+        $insets[] = $tagged = $this->word();
+        $this->clip($tagged, 'isolation');
+        $media = get_post_thumbnail_id($tagged);
+        update_post_meta($media, '_ll_tools_picture_in_picture', '1');
+        $insets[] = $alias = $this->word(['correct_clean' => 2], $this->lesson(7970));
+        $this->clip($alias, 'isolation');
+        set_post_thumbnail($alias, $media);
+        update_user_meta(2, LL_TOOLS_USER_STARRED_META, $insets);
+        $this->completeLlToolsSimulatedRequest();
+        $this->assertEqualsCanonicalizing($plain, array_keys($this->rankedDeck()));
+        $this->assertEqualsCanonicalizing($plain, array_column($this->request(['starter' => '1'])['data']['words'], 'id'));
+
+        wp_set_current_user(0);
+        $this->completeLlToolsSimulatedRequest();
+        $this->assertEqualsCanonicalizing($plain, array_column($this->request()['data']['words'], 'id'));
+        foreach ([79402, 82353, 105235, 76132, 84009, 108182] as $id) {
+            $this->assertTrue(ll_tools_word_rush_has_inset($id));
+        }
+        foreach ([79305, 79333, 79335, 75822, 82006] as $id) {
+            $this->assertFalse(ll_tools_word_rush_has_inset($id));
+        }
+    }
+
     public function test_shuffled_pages_wrap_without_skips_or_repeats_and_advance_past_sparse_windows(): void
     {
         $ids = [];

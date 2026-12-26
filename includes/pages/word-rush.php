@@ -244,6 +244,36 @@ function ll_tools_word_rush_progress_window(int $uid, int $pivot, int $after, in
     return array_map('intval', $ids);
 }
 
+/**
+ * Insets are too small to read on moving tiles. Check the resolved attachment
+ * across all aliases, never the lesson, translated title or masked thumbnail URL.
+ */
+function ll_tools_word_rush_has_inset(int $attachment_id): bool {
+    // Reviewed Bingöl Merkez pictures whose original filenames lack an inset marker.
+    static $reviewed = [
+        // Olsaydı
+        79402, 79404, 79406, 79408, 79410, 79412, 79414, 83573,
+        // Yapsın(lar)
+        82353, 82355, 82357, 82359, 82361, 82363, 82365, 82367, 82369, 82371,
+        82373, 82375, 82377, 82379, 82381, 82383, 82385, 82387, 82389,
+        // Yapmasın(lar)
+        105188, 105190, 105192, 105194, 105196, 105198, 105200, 105202, 105204, 105206, 105208, 105210,
+        105212, 105214, 105216, 105218, 105220, 105222, 105224, 105226, 105228, 105231, 105233, 105235,
+        // Family portraits
+        75491, 76006, 76080, 76132, 76133, 76134, 76135, 76258, 76260, 76264, 76267,
+        // Maps and place names
+        84009, 84011, 84013, 84015, 84017, 105136, 105182, 108888,
+        // Memories, thoughts and dialogue
+        79590, 82945, 83578, 84565, 105160, 105162, 105164, 105245, 105247, 105249,
+        105251, 105253, 108182, 108185, 108286, 108295, 108904,
+    ];
+    if (in_array($attachment_id, $reviewed, true) || get_post_meta($attachment_id, '_ll_tools_picture_in_picture', true) === '1') {
+        return true;
+    }
+    $file = wp_basename((string) get_post_meta($attachment_id, '_wp_attached_file', true));
+    return (bool) preg_match('/(?:^|[-_. ])(?:pip|inset|picture[-_ ]in[-_ ]picture)(?:$|[-_. ])/i', $file);
+}
+
 /** One public isolation recording per current course word, irrespective of lesson game settings. */
 function ll_tools_word_rush_candidates(WP_Term $term, array $ids, ?array $starter_categories = null): ?array {
     global $wpdb;
@@ -338,7 +368,8 @@ function ll_tools_word_rush_cards(WP_Term $term, array $candidates, array $uploa
             if (!isset($candidates[$id]) || empty($row['image']) || !empty($row['is_specific_wrong_answer_only'])
                 || !empty($row['is_prompt_card_support_only'])) { continue; }
             $attachment = get_post((int) $row['image_attachment_id']);
-            if (!$attachment || $attachment->post_password !== '' || !in_array($attachment->post_status, ['inherit', 'publish'], true)) {
+            if (!$attachment || $attachment->post_password !== '' || !in_array($attachment->post_status, ['inherit', 'publish'], true)
+                || ll_tools_word_rush_has_inset((int) $attachment->ID)) {
                 continue;
             }
             $source = ll_tools_get_canonical_word_image_post_id_for_word($id);

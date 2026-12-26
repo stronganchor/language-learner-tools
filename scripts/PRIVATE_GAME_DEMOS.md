@@ -77,6 +77,14 @@ picture with a title or translation in a quiz prompt or answer. Lesson game
 settings do not limit the learner's studied deck. Only a small buffer of
 pictures and recordings is preloaded.
 
+Word Rush also excludes picture-in-picture art from both decks. Check the
+resolved attachment in `ll_tools_word_rush_has_inset()`. This covers shared
+images while ordinary photos in the same lesson remain eligible, including
+Yapayım, Yapalım and pictures with empty speech bubbles. For new insets, set
+attachment metadata `_ll_tools_picture_in_picture` to `1` or use a standalone
+`pip`, `inset` or `picture-in-picture` token in the original filename. The
+helper lists the reviewed older attachments without these markers.
+
 Guests use a single starter page and see their game points without account
 writes, personal bests or coin awards. The starter uses the bounded Level 1
 lesson window shared with Frog Pond or the configured starter lesson.
@@ -108,11 +116,11 @@ An access error during startup discards the partial board. Reload reopens
 the Word Rush link with fresh Games and Practice credentials.
 
 Each call, including a replay, reserves at least 1.4 seconds before the
-pace-dependent gap. This is the rounded average of a sample of eligible
-isolation clips. Short clips finish in silence and longer clips play in
-full. Picture travel and slowdown timing use the same padded duration.
-Start a new call only when its picture is fully visible and its center is in
-the lower half of the play area. Wait for a fresh candidate if needed.
+pace-dependent gap of at least 250 ms. Short clips finish in silence.
+Longer clips play in full at normal speed while the board slows to cover
+one ordinary clip's distance. This lasts through playback even after an
+early correct tap. Only call a new picture once it is fully visible with
+its center in the bottom 40% of the field. Wait for a fresh candidate if needed.
 Already called pictures remain playable above halfway, including on resume.
 
 Follow [Start games with one action](../docs/USER_INTERFACE_GUIDE.md#start-games-with-one-action).
