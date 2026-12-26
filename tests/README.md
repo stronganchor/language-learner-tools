@@ -894,6 +894,12 @@ Representative E2E coverage areas:
   - Uses the rendered Games shell to verify keyboard selection and audio in Learn, then scaled touch targets, retry feedback, and replay in Practice.
 - Additional specs in the same folder cover audio-recorder new-word flows, quiz audio gating, mobile/layout regressions, text fitting, wordset progress/loading shells, and more. Treat this section as a representative summary rather than a full inventory.
 
+For the WordPress browser tests, check the target site before starting the run.
+
+- Point `LL_E2E_LEARN_PATH` at a page whose first quiz supports recorded prompts, Listen and Self Check for `quiz-audio-sound-gate.spec.js` and `quiz-mode-transitions.spec.js`. Include a published isolation recording with reviewed text or IPA of one to three words. The text-only performance fixtures cover different paths.
+- For `lti-accounts.spec.js`, use an HTTPS base URL for the secure launch cookie. Configure the same local `LL_TOOLS_LMS_CREDENTIAL_KEY` for WP-CLI and the web server as described in [Moodle setup](../docs/MOODLE_SETUP.md). Use a disposable test key and keep it out of version control.
+- The private course and teacher fixtures use `/<slug>/` and `/<slug>/classes/` as canonical URLs. The private course fixture also exercises authorized redirects from legacy `/wordsets/<slug>/` bookmarks, including a lesson URL.
+
 Optional env vars (set directly or in `tests/.env`):
 
 ```bash

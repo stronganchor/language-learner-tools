@@ -174,7 +174,7 @@ function loginTargetMatches(currentUrl, targetPath) {
       return false;
     }
 
-    const canonicalPath = `/wordsets/${wordsetSlug}/${target.searchParams.get('ll_wordset_view') === 'classes' ? 'classes/' : ''}`;
+    const canonicalPath = `/${wordsetSlug}/${target.searchParams.get('ll_wordset_view') === 'classes' ? 'classes/' : ''}`;
     if (decodeURIComponent(current.pathname) !== canonicalPath) {
       return false;
     }
