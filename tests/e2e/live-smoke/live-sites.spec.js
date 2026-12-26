@@ -328,7 +328,7 @@ async function runCloudflareCacheChecks(apiRequest, site) {
   return results;
 }
 
-async function exercisePopupOpenClose(page, interactionConfig, lifecycle = {}) {
+async function exercisePopupOpenClose(page, interactionConfig, imageRequests, lifecycle = {}) {
   const popupSelector = interactionConfig.popupSelector || '#ll-tools-flashcard-quiz-popup';
   const closeSelector = interactionConfig.closeSelector || '#ll-tools-close-flashcard';
   const popup = page.locator(popupSelector);
@@ -340,9 +340,7 @@ async function exercisePopupOpenClose(page, interactionConfig, lifecycle = {}) {
   await trigger.click({ timeout: interactionConfig.openTimeoutMs || 15000, force: true });
 
   await expect(popup).toBeVisible({ timeout: interactionConfig.popupVisibleTimeoutMs || 30000 });
-  await waitForQuizReady(page, { timeout: interactionConfig.popupReadyTimeoutMs || 30000 });
-
-  await expect(page.locator('#ll-tools-flashcard-header')).toBeVisible({ timeout: 30000 });
+  await waitForQuizReady(popup, imageRequests, { timeout: interactionConfig.popupReadyTimeoutMs || 30000 });
   await expect(page.locator('#ll-tools-mode-switcher-wrap, #ll-tools-mode-switcher, #ll-tools-mode-menu')).toHaveCount(0);
 
   const bodyClassWhileOpen = await page.locator('body').getAttribute('class');
@@ -654,7 +652,7 @@ if (loadSitesError) {
       }
 
       const openQuiz = async () => {
-        summary.popupExercise = await exercisePopupOpenClose(page, interaction, {
+        summary.popupExercise = await exercisePopupOpenClose(page, interaction, imageRequests, {
           beforeClose: (mediaUrls) => {
             for (const mediaUrl of mediaUrls) {
               try {

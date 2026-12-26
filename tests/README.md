@@ -627,14 +627,21 @@ Read-only live-site smoke checks use a separate Playwright config and a local-on
 tests/bin/run-live-smoke.sh
 ```
 
-For a curriculum wordset whose home view shows course levels, set
-`expected.utilityBarSelector` to its visible menu and
-`exercise.wordsetSearchRestoreSelector` to the level cards scoped to the home
-view. Search still requires visible lesson results for the positive probe and
-an explicit empty state for the no-match probe. Set
-`interaction.openDuringWordsetSearch` with an `openSelector` targeting a lesson
-mode button to run the quiz before leaving the positive results. The request
-audit applies to the full sequence, including quiz cleanup and home restoration.
+The desktop example checks the visible wordset menu with
+`expected.utilityBarSelector` set to `details.ll-wordset-menu > summary`.
+For Turkish Textbook Vocab and Word Boat Nepali, search for `Animals` and set
+`interaction.openDuringWordsetSearch` to `true` so the example's `openSelector`
+launches Practice from a matching lesson. After closing the quiz, the smoke
+checks the explicit no-match state and clears the query. Choose
+`exercise.wordsetSearchRestoreSelector` for the original view.
+
+- Turkish Textbook Vocab shows curriculum levels. Use
+  `[data-ll-wordset-page][data-ll-level-view="home"] [data-ll-level-card]`.
+- Word Boat Nepali shows lessons directly. Keep the example's
+  `[data-ll-wordset-main-grid] .ll-wordset-card[data-cat-id]`.
+
+The original visible count must recover. The request audit covers search,
+quiz cleanup and restoration.
 
 For the current inventory, run:
 
@@ -927,7 +934,8 @@ Live smoke runner config:
 - Create a local JSON file at `tests/e2e/live-smoke/sites.local.json` by copying `tests/e2e/live-smoke/sites.example.json`.
 - Or point `LL_LIVE_SITES_FILE` at another local JSON file.
 - `tests/bin/run-live-smoke.sh` is serial and intended for anonymous, low-impact public-page checks only.
-- Before search transitions or popup launch, the smoke waits up to 15 seconds for existing same-origin image requests to settle, including a short idle window. This avoids canceling theme lazy-loaded previews by hiding their cards; failed requests still fail the network audit. Popup cleanup first requires a visible flashcard header (30 seconds by default, configurable with `interaction.popupReadyTimeoutMs`) so closing a loading shell cannot masquerade as a ready quiz. Synthetic browser regressions live in `specs/live-smoke-readiness.spec.js` and make no production requests.
+- Before search transitions, popup launch and popup close, the smoke waits up to 15 seconds for same-origin images to settle, including a short idle window. This lets lazy-loaded previews and quiz images finish before the smoke removes their cards. Failed requests still fail the network audit.
+- Before the final image wait, the popup must show its header and a flashcard or self-check round with the loading overlay cleared. The readiness deadline defaults to 30 seconds and is configurable with `interaction.popupReadyTimeoutMs`. Synthetic browser regressions in `specs/live-smoke-readiness.spec.js` make no production requests.
 - Each wordset-search query must finish its filtering and durable-search loading state before the next query or clear. Existing provisional cards cannot satisfy the positive-probe check while its request is pending; a deadline or explicit Retry fails the exercise without canceling the request. The real-runtime sequence regression lives in `specs/wordset-page-category-search.spec.js`. Unexpected request aborts remain fatal.
 - The runner imports only `LL_LIVE_SITES_FILE`, `LL_LIVE_SMOKE_TIMEOUT_MS`, and `LL_LIVE_SMOKE_PAUSE_MS` from the local test env files; database, browser-login, and other credentials are not passed into the public smoke process.
 - Browser request interception blocks service workers and stops unexpected same-origin non-GET requests before dispatch. Blocked attempts are fatal and recorded without request bodies. An allowlisted non-GET is forwarded once and redirects that would replay its method are blocked. Interception disables the browser's HTTP cache. The separate anonymous Cloudflare HTTP cache probes still test the server-side cache.

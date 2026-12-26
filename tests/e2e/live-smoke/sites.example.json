@@ -48,21 +48,26 @@
       "hasWordsetPage": true,
       "hasDictionary": false,
       "expectUtilityBar": true,
+      "utilityBarSelector": "details.ll-wordset-menu > summary",
       "expectWordsetSearch": true,
       "minWordsetCards": 1,
       "minWordsetModeButtons": 1
     },
     "exercise": {
       "wordsetSearch": true,
-      "wordsetSearchProbe": "Animals"
+      "wordsetSearchProbe": "Animals",
+      "wordsetSearchRestoreSelector": "[data-ll-wordset-main-grid] .ll-wordset-card[data-cat-id]"
     },
     "interaction": {
-      "openSelector": "[data-ll-wordset-category-mode]",
+      "openSelector": "[data-ll-wordset-main-grid] .ll-wordset-card[data-cat-id] [data-ll-wordset-category-mode][data-mode=\"practice\"]",
+      "openDuringWordsetSearch": true,
       "expectBodyClassIncludes": [
-        "ll-tools-flashcard-open"
+        "ll-tools-flashcard-open",
+        "ll-tools-quiz-guard-active"
       ],
       "expectBodyClassRemoved": [
-        "ll-tools-flashcard-open"
+        "ll-tools-flashcard-open",
+        "ll-tools-quiz-guard-active"
       ]
     },
     "network": {

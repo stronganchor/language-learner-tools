@@ -220,24 +220,73 @@ test('live smoke image waiting preserves failures for the strict network audit',
   }
 });
 
-test('live smoke waits for the ready header before closing a popup without legacy controls', async ({ page }) => {
+test('live smoke keeps the quiz open through first-card reveal and pending images', async ({ page }) => {
+  const releaseImage = deferred();
+  const imageStarted = deferred();
+  const failures = [];
+  page.on('requestfailed', request => failures.push(request.url()));
+  await page.route(origin + '/answer.png', async route => {
+    imageStarted.resolve();
+    await releaseImage.promise;
+    await route.fulfill({ contentType: 'image/png', body: pixel });
+  });
   await page.setContent(`
-    <div id="popup" class="loading">
-      <div id="ll-tools-flashcard-header" style="display:none">Ready quiz</div>
+    <div id="popup">
+      <div id="ll-tools-flashcard-header">Ready header</div>
+      <div id="ll-tools-flashcard"></div>
       <button id="close">Close</button>
     </div>
-    <script>document.querySelector('#close').addEventListener('click', () => document.querySelector('#popup').hidden = true);</script>
+    <script>document.querySelector('#close').addEventListener('click', () => document.querySelector('#popup').remove());</script>
   `);
-  const closeWhenReady = (async () => {
-    await waitForQuizReady(page, { timeout: 3000 });
-    await page.locator('#close').click();
-  })();
-  await nextPaints(page);
-  await expect(page.locator('#popup')).toBeVisible();
-  await expect(page.locator('#ll-tools-mode-switcher-wrap, #ll-tools-mode-switcher, #ll-tools-mode-menu')).toHaveCount(0);
-  await page.locator('#ll-tools-flashcard-header').evaluate(header => { header.style.display = ''; });
-  await closeWhenReady;
-  await expect(page.locator('#popup')).toBeHidden();
+  const popup = page.locator('#popup');
+  const tracker = createSameOriginImageTracker(page, origin);
+  try {
+    await expect(waitForQuizReady(popup, tracker, { timeout: 200 })).rejects.toThrow('Quiz preparation did not finish');
+    await popup.locator('#ll-tools-flashcard').evaluate(grid => {
+      grid.parentNode.classList.add('ll-round-media-pending');
+      grid.innerHTML = '<div class="flashcard-container">Answer</div>';
+    });
+    await expect(waitForQuizReady(popup, tracker, { timeout: 200 })).rejects.toThrow('Quiz preparation did not finish');
+    await popup.evaluate((root, src) => {
+      const img = new Image();
+      img.src = src;
+      root.querySelector('.flashcard-container').append(img);
+      root.classList.remove('ll-round-media-pending');
+    }, origin + '/answer.png');
+    await imageStarted.promise;
+    const closeWhenReady = (async () => {
+      await waitForQuizReady(popup, tracker, { timeout: 3000 });
+      await popup.locator('#close').click();
+    })();
+    await delay(300);
+    await expect(popup).toBeVisible();
+    releaseImage.resolve();
+    await closeWhenReady;
+    await expect(popup).toBeHidden();
+    expect(failures).toEqual([]);
+  } finally {
+    releaseImage.resolve();
+    tracker.dispose();
+  }
+});
+
+test('live smoke accepts a self-check round and preserves failed quiz images for the network audit', async ({ page }) => {
+  const tracker = createSameOriginImageTracker(page, origin);
+  const failures = [];
+  page.on('requestfailed', request => failures.push({ url: request.url(), error: request.failure().errorText }));
+  await page.route(origin + '/broken-quiz.png', route => route.abort('failed'));
+  try {
+    await page.setContent(`
+      <div id="popup">
+        <div id="ll-tools-flashcard-header">Ready header</div>
+        <div id="ll-tools-flashcard"><div class="ll-study-check-round">Prompt<img src="${origin}/broken-quiz.png"></div></div>
+      </div>
+    `, { waitUntil: 'domcontentloaded' });
+    await waitForQuizReady(page.locator('#popup'), tracker, { timeout: 3000 });
+    expect(failures).toEqual([{ url: origin + '/broken-quiz.png', error: 'net::ERR_FAILED' }]);
+  } finally {
+    tracker.dispose();
+  }
 });
 
 test('live smoke readiness deadlines preserve a pending loader and in-flight request', async ({ page }) => {
@@ -259,7 +308,7 @@ test('live smoke readiness deadlines preserve a pending loader and in-flight req
       <img src="${origin}/pending.png">
     `, { waitUntil: 'domcontentloaded' });
     await imageStarted.promise;
-    await expect(waitForQuizReady(page, { timeout: 200 })).rejects.toThrow('Quiz preparation did not finish');
+    await expect(waitForQuizReady(page.locator('#popup'), tracker, { timeout: 200 })).rejects.toThrow('Quiz preparation did not finish');
     await expect(tracker.waitForIdle({ timeout: 200 })).rejects.toThrow('Same-origin images did not settle');
     await expect(page.locator('#popup')).toBeVisible();
     await expect(page.locator('#popup')).toHaveClass('loading');

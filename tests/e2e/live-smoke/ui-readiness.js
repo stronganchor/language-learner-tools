@@ -50,11 +50,18 @@ function createSameOriginImageTracker(page, siteOrigin) {
   };
 }
 
-async function waitForQuizReady(page, { timeout = 30000 } = {}) {
+async function waitForQuizReady(popup, imageRequests, { timeout = 30000 } = {}) {
+  // The header appears before the first round. Cards may already have layout
+  // while the media overlay still hides them with opacity: 0.
+  const revealed = popup.locator(
+    ':scope:not(.ll-round-media-pending, .ll-round-loading-active, [aria-busy="true"]):has(#ll-tools-flashcard-header:visible)'
+  );
   await expect(
-    page.locator('#ll-tools-flashcard-header'),
+    revealed.locator('#ll-tools-flashcard :is(.flashcard-container, .ll-study-check-round):visible').first(),
     'Quiz preparation did not finish before closing the popup; inspect payload responses and the loading state.'
   ).toBeVisible({ timeout });
+  // Closing tears down quiz images, including preloads started by the round.
+  await imageRequests.waitForIdle();
 }
 
 async function fillWordsetSearchAndWait(page, query, { timeout = 10000 } = {}) {
