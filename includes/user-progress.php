@@ -406,64 +406,37 @@ function ll_tools_get_part_of_speech_abbreviation(string $slug, string $label = 
     return strtolower(trim($abbreviation));
 }
 
-function ll_tools_get_word_part_of_speech_map(array $word_ids): array {
-    $word_ids = array_values(array_unique(array_filter(array_map('intval', $word_ids), static function (int $word_id): bool {
-        return $word_id > 0;
-    })));
-
-    if (empty($word_ids)) {
-        return [];
-    }
-
-    static $cache = [];
-    $missing = [];
-    foreach ($word_ids as $word_id) {
-        if (!array_key_exists($word_id, $cache)) {
-            $missing[] = $word_id;
-        }
-    }
-
-    if (!empty($missing)) {
-        foreach ($missing as $word_id) {
-            $cache[$word_id] = [];
-        }
-
-        $terms = wp_get_object_terms($missing, 'part_of_speech', [
+/** Resolve the first alphabetical term once per analytics payload, including any filter counts. */
+function ll_tools_get_word_part_of_speech_map(array $word_ids, ?bool &$complete = null): array {
+    global $wpdb;
+    $complete = true;
+    $out = [];
+    foreach (array_chunk(ll_tools_user_progress_normalize_positive_ids($word_ids), 500) as $chunk) {
+        $wpdb->last_error = '';
+        $terms = wp_get_object_terms($chunk, 'part_of_speech', [
             'fields' => 'all_with_object_id',
             'orderby' => 'name',
             'order' => 'ASC',
+            'update_term_meta_cache' => false,
         ]);
-
-        if (!is_wp_error($terms) && !empty($terms)) {
-            foreach ($terms as $term) {
-                if (!($term instanceof WP_Term)) {
-                    continue;
-                }
-
-                $word_id = isset($term->object_id) ? (int) $term->object_id : 0;
-                if ($word_id <= 0 || !empty($cache[$word_id])) {
-                    continue;
-                }
-
-                $slug = sanitize_key((string) $term->slug);
-                $label = sanitize_text_field((string) $term->name);
-                $cache[$word_id] = [
-                    'term_id' => (int) $term->term_id,
-                    'slug' => $slug,
-                    'label' => $label,
-                    'abbreviation' => ll_tools_get_part_of_speech_abbreviation($slug, $label),
-                ];
-            }
+        if (is_wp_error($terms) || $wpdb->last_error !== '') {
+            $complete = false;
+            return [];
+        }
+        foreach ($terms as $term) {
+            if (!$term instanceof WP_Term) { continue; }
+            $word_id = (int) ($term->object_id ?? 0);
+            if ($word_id <= 0 || isset($out[$word_id])) { continue; }
+            $slug = sanitize_key((string) $term->slug);
+            $label = sanitize_text_field((string) $term->name);
+            $out[$word_id] = [
+                'term_id' => (int) $term->term_id,
+                'slug' => $slug,
+                'label' => $label,
+                'abbreviation' => ll_tools_get_part_of_speech_abbreviation($slug, $label),
+            ];
         }
     }
-
-    $out = [];
-    foreach ($word_ids as $word_id) {
-        if (!empty($cache[$word_id]) && is_array($cache[$word_id])) {
-            $out[$word_id] = $cache[$word_id];
-        }
-    }
-
     return $out;
 }
 
@@ -5509,12 +5482,13 @@ function ll_tools_build_user_study_analytics_summary_only_payload(
     ?bool &$complete = null
 ): array {
     $progress_rows = ll_tools_get_user_word_progress_summary_rows($uid, $all_word_ids, $complete);
-    if ($curriculum_due !== null && !$complete) { return []; }
+    if (!$complete) { return []; }
     $young_child = ll_tools_is_young_child_profile($uid);
     if (!ll_tools_child_profile_allows_due_review($uid)) {
         $curriculum_due = [];
     } elseif ($curriculum_due === null) {
-        $curriculum_due = ll_tools_context_review_daily_flags($uid, $scope_wordset_id, 'progress', $progress_rows, 30, time(), [], $all_word_ids);
+        $curriculum_due = ll_tools_context_review_daily_flags($uid, $scope_wordset_id, 'progress', $progress_rows, 30, time(), [], $all_word_ids, $complete);
+        if (!$complete) { return []; }
     }
     $category_progress = ll_tools_get_user_category_progress($uid);
     $category_url_map = $card_metrics_only ? [] : ll_tools_user_progress_get_vocab_lesson_url_map($scope_wordset_id);
@@ -5906,8 +5880,9 @@ function ll_tools_user_progress_last_seen_matches_analytics_filter(string $last_
     return true;
 }
 
-function ll_tools_user_progress_filter_analytics_word_ids_by_search(array $word_ids, string $search): array {
+function ll_tools_user_progress_filter_analytics_word_ids_by_search(array $word_ids, string $search, ?bool &$complete = null): array {
     global $wpdb;
+    $complete = true;
 
     $word_ids = array_values(array_unique(array_filter(array_map('intval', $word_ids), static function (int $id): bool {
         return $id > 0;
@@ -5938,7 +5913,9 @@ function ll_tools_user_progress_filter_analytics_word_ids_by_search(array $word_
                 )
         ";
         $prepared = $wpdb->prepare($sql, array_merge($chunk, [$like, $like, $like]));
-        foreach ((array) $wpdb->get_col($prepared) as $matched_id) {
+        $matches = $wpdb->get_col($prepared);
+        if ($wpdb->last_error !== '') { $complete = false; return []; }
+        foreach ($matches as $matched_id) {
             $matched[(int) $matched_id] = true;
         }
 
@@ -5964,7 +5941,9 @@ function ll_tools_user_progress_filter_analytics_word_ids_by_search(array $word_
                     WHERE p.ID IN ({$fallback_placeholders})
                 ";
                 $fallback_prepared = $wpdb->prepare($fallback_sql, $unmatched_ids);
-                foreach ((array) $wpdb->get_results($fallback_prepared, ARRAY_A) as $row) {
+                $fallback_rows = $wpdb->get_results($fallback_prepared, ARRAY_A);
+                if ($wpdb->last_error !== '') { $complete = false; return []; }
+                foreach ($fallback_rows as $row) {
                     $word_id = (int) ($row['ID'] ?? 0);
                     if ($word_id <= 0) {
                         continue;
@@ -6163,37 +6142,6 @@ function ll_tools_user_progress_add_analytics_frequency(array &$frequencies, int
     $frequencies[$key]['count']++;
 }
 
-function ll_tools_user_progress_analytics_word_matches_filter_context(
-    int $word_id,
-    string $exclude_key,
-    array $context_filters,
-    array $progress_rows,
-    array $word_category_ids_lookup,
-    array $starred_lookup,
-    array $part_of_speech_by_word,
-    array $search_matched_lookup
-): bool {
-    $progress = isset($progress_rows[$word_id]) && is_array($progress_rows[$word_id])
-        ? $progress_rows[$word_id]
-        : [];
-    $word_category_ids = isset($word_category_ids_lookup[$word_id]) && is_array($word_category_ids_lookup[$word_id])
-        ? array_values(array_map('intval', $word_category_ids_lookup[$word_id]))
-        : [];
-    $filter = isset($context_filters[$exclude_key]) && is_array($context_filters[$exclude_key])
-        ? $context_filters[$exclude_key]
-        : [];
-
-    return ll_tools_user_progress_analytics_word_matches_filter(
-        $word_id,
-        $progress,
-        $word_category_ids,
-        $filter,
-        $starred_lookup,
-        $part_of_speech_by_word,
-        $search_matched_lookup
-    );
-}
-
 function ll_tools_build_user_progress_analytics_word_filter_counts(
     array $word_ids,
     array $progress_rows,
@@ -6214,8 +6162,12 @@ function ll_tools_build_user_progress_analytics_word_filter_counts(
 
     $context_keys = ['category', 'star', 'status', 'part_of_speech', 'last', 'difficulty', 'seen', 'wrong'];
     $context_filters = [];
+    $has_filter = ll_tools_user_progress_analytics_word_filter_is_active($word_filter);
     foreach ($context_keys as $context_key) {
-        $context_filters[$context_key] = ll_tools_user_progress_analytics_filter_without_key($word_filter, $context_key);
+        $active = $context_key === 'category' ? !empty($word_filter['category_ids']) : !empty($word_filter['column_filters'][$context_key]);
+        if ($active) {
+            $context_filters[$context_key] = ll_tools_user_progress_analytics_filter_without_key($word_filter, $context_key);
+        }
     }
 
     $last_filter_keys = ['24h', '7d', '30d', 'older', 'never'];
@@ -6230,28 +6182,44 @@ function ll_tools_build_user_progress_analytics_word_filter_counts(
                 return $category_id > 0;
             })))
             : [];
+        // A match counts in every column. A miss can contribute only to a column
+        // whose own active filter excluded it. Keep search and summary in every check.
+        $matches = !$has_filter || ll_tools_user_progress_analytics_word_matches_filter(
+            $word_id, $progress, $word_category_ids, $word_filter, $starred_lookup, $part_of_speech_by_word, $search_matched_lookup
+        );
+        $exceptions = [];
+        if (!$matches) {
+            foreach ($context_filters as $key => $filter) {
+                if (ll_tools_user_progress_analytics_word_matches_filter(
+                    $word_id, $progress, $word_category_ids, $filter, $starred_lookup, $part_of_speech_by_word, $search_matched_lookup
+                )) {
+                    $exceptions[$key] = true;
+                }
+            }
+            if (!$exceptions) { continue; }
+        }
         $status = ll_tools_user_progress_word_status($progress);
         $is_starred = !empty($starred_lookup[$word_id]);
         $is_hard = ll_tools_user_progress_word_is_hard($progress);
 
-        if (ll_tools_user_progress_analytics_word_matches_filter_context($word_id, 'category', $context_filters, $progress_rows, $word_category_ids_lookup, $starred_lookup, $part_of_speech_by_word, $search_matched_lookup)) {
+        if ($matches || isset($exceptions['category'])) {
             foreach ($word_category_ids as $category_id) {
                 $category_key = (string) $category_id;
                 $counts['category'][$category_key] = max(0, (int) ($counts['category'][$category_key] ?? 0)) + 1;
             }
         }
 
-        if (ll_tools_user_progress_analytics_word_matches_filter_context($word_id, 'star', $context_filters, $progress_rows, $word_category_ids_lookup, $starred_lookup, $part_of_speech_by_word, $search_matched_lookup)) {
+        if ($matches || isset($exceptions['star'])) {
             $counts['star'][$is_starred ? 'starred' : 'unstarred']++;
         }
 
-        if (ll_tools_user_progress_analytics_word_matches_filter_context($word_id, 'status', $context_filters, $progress_rows, $word_category_ids_lookup, $starred_lookup, $part_of_speech_by_word, $search_matched_lookup)) {
+        if ($matches || isset($exceptions['status'])) {
             if (isset($counts['status'][$status])) {
                 $counts['status'][$status]++;
             }
         }
 
-        if (ll_tools_user_progress_analytics_word_matches_filter_context($word_id, 'part_of_speech', $context_filters, $progress_rows, $word_category_ids_lookup, $starred_lookup, $part_of_speech_by_word, $search_matched_lookup)) {
+        if ($matches || isset($exceptions['part_of_speech'])) {
             $part_of_speech = isset($part_of_speech_by_word[$word_id]) && is_array($part_of_speech_by_word[$word_id])
                 ? $part_of_speech_by_word[$word_id]
                 : [];
@@ -6272,7 +6240,7 @@ function ll_tools_build_user_progress_analytics_word_filter_counts(
             }
         }
 
-        if (ll_tools_user_progress_analytics_word_matches_filter_context($word_id, 'last', $context_filters, $progress_rows, $word_category_ids_lookup, $starred_lookup, $part_of_speech_by_word, $search_matched_lookup)) {
+        if ($matches || isset($exceptions['last'])) {
             $last_seen_at = ll_tools_context_review_last_studied_at($progress);
             foreach ($last_filter_keys as $last_filter_key) {
                 if (ll_tools_user_progress_last_seen_matches_analytics_filter($last_seen_at, $last_filter_key)) {
@@ -6281,7 +6249,7 @@ function ll_tools_build_user_progress_analytics_word_filter_counts(
             }
         }
 
-        if (ll_tools_user_progress_analytics_word_matches_filter_context($word_id, 'difficulty', $context_filters, $progress_rows, $word_category_ids_lookup, $starred_lookup, $part_of_speech_by_word, $search_matched_lookup)) {
+        if ($matches || isset($exceptions['difficulty'])) {
             if ($is_hard) {
                 $counts['difficulty']['hard']++;
             } else {
@@ -6289,11 +6257,11 @@ function ll_tools_build_user_progress_analytics_word_filter_counts(
             }
         }
 
-        if (ll_tools_user_progress_analytics_word_matches_filter_context($word_id, 'seen', $context_filters, $progress_rows, $word_category_ids_lookup, $starred_lookup, $part_of_speech_by_word, $search_matched_lookup)) {
+        if ($matches || isset($exceptions['seen'])) {
             ll_tools_user_progress_add_analytics_frequency($counts['seen']['frequencies'], max(0, (int) ($progress['total_coverage'] ?? 0)));
         }
 
-        if (ll_tools_user_progress_analytics_word_matches_filter_context($word_id, 'wrong', $context_filters, $progress_rows, $word_category_ids_lookup, $starred_lookup, $part_of_speech_by_word, $search_matched_lookup)) {
+        if ($matches || isset($exceptions['wrong'])) {
             ll_tools_user_progress_add_analytics_frequency($counts['wrong']['frequencies'], max(0, (int) ($progress['incorrect'] ?? 0)));
         }
     }
@@ -6504,7 +6472,7 @@ function ll_tools_build_user_study_analytics_payload(
         $scope_wordset_id,
         $membership_complete
     );
-    if (($selection_ids_only || isset($options['curriculum_due'])) && !$membership_complete) {
+    if (!$membership_complete) {
         $complete = false;
         return [];
     }
@@ -6545,30 +6513,14 @@ function ll_tools_build_user_study_analytics_payload(
     if (ll_tools_child_profile_age_range($uid) !== '') {
         $all_word_ids = ll_tools_child_profile_filter_word_ids($all_word_ids, $uid, $complete);
         if (!$complete) { return []; }
+        // Reuse the course lookup instead of sorting the entire course for each lesson.
+        $allowed = array_fill_keys($all_word_ids, true);
         foreach ($category_word_ids as &$word_ids) {
-            $word_ids = array_values(array_intersect($word_ids, $all_word_ids));
+            $word_ids = array_values(array_filter($word_ids, static fn($id) => isset($allowed[$id])));
         }
-        unset($word_ids);
+        unset($word_ids, $allowed);
     }
     sort($all_word_ids, SORT_NUMERIC);
-    $word_category_ids_lookup = [];
-    foreach ($category_word_ids as $cid => $word_ids) {
-        $cid = (int) $cid;
-        if ($cid <= 0) {
-            continue;
-        }
-        foreach ((array) $word_ids as $word_id) {
-            $word_id = (int) $word_id;
-            if ($word_id <= 0) {
-                continue;
-            }
-            if (!isset($word_category_ids_lookup[$word_id]) || !is_array($word_category_ids_lookup[$word_id])) {
-                $word_category_ids_lookup[$word_id] = [];
-            }
-            $word_category_ids_lookup[$word_id][$cid] = $cid;
-        }
-    }
-
     if (!$include_words && !$include_word_ids && !$gender_enabled) {
         $summary_payload = ll_tools_build_user_study_analytics_summary_only_payload(
             $uid,
@@ -6583,9 +6535,19 @@ function ll_tools_build_user_study_analytics_payload(
             $options['curriculum_due'] ?? null,
             $complete
         );
-        if (isset($options['curriculum_due']) && !$complete) { return []; }
+        if (!$complete) { return []; }
         $summary_payload['word_filter_counts'] = ll_tools_user_progress_empty_analytics_word_filter_counts();
         return $summary_payload;
+    }
+
+    // Only filtered selections and the visible table's filter counts need reverse membership.
+    $word_category_ids_lookup = [];
+    if ($include_filter_counts || $word_filter_active) {
+        foreach ($category_word_ids as $cid => $word_ids) {
+            foreach ($word_ids as $word_id) {
+                $word_category_ids_lookup[$word_id][$cid] = (int) $cid;
+            }
+        }
     }
 
     if ($selection_ids_only) {
@@ -6605,14 +6567,14 @@ function ll_tools_build_user_study_analytics_payload(
         }
     } else {
         $progress_rows = ll_tools_get_user_word_progress_rows($uid, $all_word_ids, $progress_rows_complete);
-        if (isset($options['curriculum_due']) && !$progress_rows_complete) { $complete = false; return []; }
+        if (!$progress_rows_complete) { $complete = false; return []; }
     }
     // The last-studied column keeps its calendar windows. The review action
     // follows the learner's course intervals and exact practice eligibility.
     $due_lookup = [];
     if ($allow_due_review) {
         $flat_due = ll_tools_context_review_daily_flags($uid, $scope_wordset_id, 'progress', $progress_rows, 30, time(), [], $all_word_ids, $context_complete);
-        if (isset($options['curriculum_due']) && !$context_complete) { $complete = false; return []; }
+        if (!$context_complete) { $complete = false; return []; }
         $due_lookup = $options['curriculum_due'] ?? $flat_due;
     }
     foreach ($progress_rows as $wid => &$row) {
@@ -6631,50 +6593,21 @@ function ll_tools_build_user_study_analytics_payload(
     }
 
     $ordered_word_ids = $all_word_ids;
-    if ($word_paging_enabled && !empty($ordered_word_ids)) {
-        usort($ordered_word_ids, static function ($left_id, $right_id) use ($progress_rows): int {
-            $left_id = (int) $left_id;
-            $right_id = (int) $right_id;
-            $left_progress = isset($progress_rows[$left_id]) && is_array($progress_rows[$left_id]) ? $progress_rows[$left_id] : [];
-            $right_progress = isset($progress_rows[$right_id]) && is_array($progress_rows[$right_id]) ? $progress_rows[$right_id] : [];
-            $left_status = ll_tools_user_progress_word_status($left_progress);
-            $right_status = ll_tools_user_progress_word_status($right_progress);
-            $left_status_rank = ($left_status === 'new') ? 1 : 0;
-            $right_status_rank = ($right_status === 'new') ? 1 : 0;
-            if ($left_status_rank !== $right_status_rank) {
-                return $left_status_rank <=> $right_status_rank;
-            }
-
-            $left_score = ll_tools_user_progress_word_difficulty_score($left_progress);
-            $right_score = ll_tools_user_progress_word_difficulty_score($right_progress);
-            if ($left_score !== $right_score) {
-                return $right_score <=> $left_score;
-            }
-
-            $left_incorrect = max(0, (int) ($left_progress['incorrect'] ?? 0));
-            $right_incorrect = max(0, (int) ($right_progress['incorrect'] ?? 0));
-            if ($left_incorrect !== $right_incorrect) {
-                return $right_incorrect <=> $left_incorrect;
-            }
-
-            return $left_id <=> $right_id;
-        });
+    $part_of_speech_by_word = [];
+    if ($include_filter_counts || $gender_enabled || ($word_filter_active && !empty($word_filter['column_filters']['part_of_speech']))) {
+        $part_of_speech_by_word = ll_tools_get_word_part_of_speech_map($all_word_ids, $complete);
+        if (!$complete) { return []; }
     }
-
-    $filter_part_of_speech_by_word = [];
     $search_matched_lookup = [];
     if ($word_filter_active && !empty($ordered_word_ids)) {
-        $part_of_speech_filters = (array) ($word_filter['column_filters']['part_of_speech'] ?? []);
-        if (!empty($part_of_speech_filters)) {
-            $filter_part_of_speech_by_word = ll_tools_get_word_part_of_speech_map($ordered_word_ids);
-        }
         $filter_search = trim((string) ($word_filter['search'] ?? ''));
         if ($filter_search !== '') {
-            $search_matched_ids = ll_tools_user_progress_filter_analytics_word_ids_by_search($ordered_word_ids, $filter_search);
+            $search_matched_ids = ll_tools_user_progress_filter_analytics_word_ids_by_search($ordered_word_ids, $filter_search, $complete);
+            if (!$complete) { return []; }
             $search_matched_lookup = array_fill_keys($search_matched_ids, true);
         }
 
-        $ordered_word_ids = array_values(array_filter($ordered_word_ids, static function ($word_id) use ($progress_rows, $word_category_ids_lookup, $word_filter, $starred_lookup, $filter_part_of_speech_by_word, $search_matched_lookup): bool {
+        $ordered_word_ids = array_values(array_filter($ordered_word_ids, static function ($word_id) use ($progress_rows, $word_category_ids_lookup, $word_filter, $starred_lookup, $part_of_speech_by_word, $search_matched_lookup): bool {
             $word_id = (int) $word_id;
             if ($word_id <= 0) {
                 return false;
@@ -6690,10 +6623,23 @@ function ll_tools_build_user_study_analytics_payload(
                 $word_category_ids,
                 $word_filter,
                 $starred_lookup,
-                $filter_part_of_speech_by_word,
+                $part_of_speech_by_word,
                 $search_matched_lookup
             );
         }));
+    }
+    if ($word_paging_enabled && count($ordered_word_ids) > 1) {
+        // Filter first. Compute each key once, including the explicit new-word rank:
+        // a long correct streak can put a studied word below the new-word score.
+        $new = $difficulty = $incorrect = [];
+        foreach ($ordered_word_ids as $word_id) {
+            $row = $progress_rows[$word_id] ?? [];
+            $new[] = (int) !ll_tools_user_progress_word_is_studied($row);
+            $difficulty[] = ll_tools_user_progress_word_difficulty_score($row);
+            $incorrect[] = max(0, (int) ($row['incorrect'] ?? 0));
+        }
+        array_multisort($new, SORT_ASC, $difficulty, SORT_DESC, $incorrect, SORT_DESC, $ordered_word_ids, SORT_ASC);
+        unset($new, $difficulty, $incorrect);
     }
     $filtered_word_total = count($ordered_word_ids);
 
@@ -6783,11 +6729,6 @@ function ll_tools_build_user_study_analytics_payload(
     $display_text_by_word = ($include_words && !empty($display_word_ids) && function_exists('ll_tools_get_word_display_text_map'))
         ? ll_tools_get_word_display_text_map($display_word_ids)
         : [];
-    $part_of_speech_ids = ($needs_gender_maps || $include_filter_counts) ? $all_word_ids : $display_word_ids;
-    $part_of_speech_by_word = (($include_words || $needs_gender_maps) && !empty($part_of_speech_ids)) ? ll_tools_get_word_part_of_speech_map($part_of_speech_ids) : [];
-    if (!empty($filter_part_of_speech_by_word)) {
-        $part_of_speech_by_word = array_replace($filter_part_of_speech_by_word, $part_of_speech_by_word);
-    }
     $word_filter_counts = $include_filter_counts
         ? ll_tools_build_user_progress_analytics_word_filter_counts(
             $all_word_ids,
@@ -10132,7 +10073,7 @@ function ll_tools_user_study_analytics_ajax() {
         'word_offset' => $word_offset,
         'word_filter' => $word_filter,
     ], $analytics_complete);
-    if (($selection_ids_only || $curriculum_due !== null) && !$analytics_complete) {
+    if (!$analytics_complete) {
         wp_send_json_error([
             'code' => 'selection_query_failed',
             'message' => __('Something went wrong. Please try again.', 'll-tools-text-domain'),

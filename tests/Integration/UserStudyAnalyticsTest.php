@@ -1591,6 +1591,28 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_paged_analytics_preserves_difficulty_ties_and_puts_long_streaks_before_new_words(): void
+    {
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($uid);
+        $fixture = $this->createAnalyticsFixture();
+        $ids = $fixture['word_ids'];
+        sort($ids, SORT_NUMERIC);
+        foreach ([
+            1 => ['current_correct_streak' => 50],
+            2 => ['incorrect' => 1, 'stage' => 0],
+            3 => ['incorrect' => 2, 'stage' => 2, 'correct_clean' => 1],
+            4 => ['incorrect' => 1, 'stage' => 0],
+        ] as $index => $counters) {
+            $this->seedWordProgressRow($uid, $ids[$index], $fixture['category_ids'][0], $fixture['wordset_id'],
+                $counters + ['total_coverage' => 10]);
+        }
+        $payload = ll_tools_build_user_study_analytics_payload($uid, $fixture['wordset_id'], $fixture['category_ids'],
+            14, false, ['word_limit' => 5], $complete);
+        $this->assertTrue($complete);
+        $this->assertSame([$ids[3], $ids[2], $ids[4], $ids[1], $ids[0]], array_column($payload['words'], 'id'));
+    }
+
     public function test_analytics_ajax_can_return_bounded_word_pages(): void
     {
         $user_id = self::factory()->user->create(['role' => 'subscriber']);
@@ -2125,7 +2147,33 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         $this->assertCount(14, (array) ($analytics['daily_activity']['days'] ?? []));
     }
 
-    public function test_selection_id_analytics_ajax_propagates_membership_query_failure(): void
+    public static function analyticsRequestShapes(): array
+    {
+        return [
+            'selection' => [['include_words' => '0', 'include_word_ids' => '1', 'selection_ids_only' => '1']],
+            'summary' => [['summary_only' => '1']],
+            'word page' => [['word_limit' => '3']],
+        ];
+    }
+
+    public function test_counts_omit_only_their_own_active_filter_and_keep_the_search_scope(): void
+    {
+        $counts = ll_tools_build_user_progress_analytics_word_filter_counts(
+            [1, 2, 3, 4, 5], [3 => ['total_coverage' => 1]],
+            [1 => [10], 2 => [20], 3 => [10], 4 => [10], 5 => [10]],
+            ['category_ids' => [10], 'search' => 'a', 'column_filters' => ['star' => ['starred'], 'status' => ['new']]],
+            [1 => true, 2 => true, 3 => true, 5 => true], [], array_fill_keys([1, 2, 3, 4], true)
+        );
+        $this->assertSame([10 => 1, 20 => 1], $counts['category']);
+        $this->assertSame(1, $counts['status']['studied']);
+        $this->assertSame(1, $counts['status']['new']);
+        $this->assertSame(1, $counts['star']['unstarred']);
+        $this->assertSame(1, $counts['star']['starred']);
+        $this->assertSame(1, $counts['last']['never']);
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('analyticsRequestShapes')]
+    public function test_selection_id_analytics_ajax_propagates_membership_query_failure(array $request): void
     {
         global $wpdb;
 
@@ -2145,10 +2193,7 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
             'nonce' => wp_create_nonce('ll_user_study'),
             'wordset_id' => $fixture['wordset_id'],
             'category_ids' => $fixture['category_ids'],
-            'include_words' => '0',
-            'include_word_ids' => '1',
-            'selection_ids_only' => '1',
-        ];
+        ] + $request;
         $_REQUEST = $_POST;
         $previous_suppress_errors = $wpdb->suppress_errors(true);
         add_filter('query', $break_membership_query);
@@ -2169,7 +2214,8 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         $this->assertSame('selection_query_failed', (string) ($response['data']['code'] ?? ''));
     }
 
-    public function test_selection_id_analytics_ajax_propagates_progress_query_failure(): void
+    #[\PHPUnit\Framework\Attributes\DataProvider('analyticsRequestShapes')]
+    public function test_selection_id_analytics_ajax_propagates_progress_query_failure(array $request): void
     {
         global $wpdb;
 
@@ -2190,10 +2236,7 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
             'nonce' => wp_create_nonce('ll_user_study'),
             'wordset_id' => $fixture['wordset_id'],
             'category_ids' => $fixture['category_ids'],
-            'include_words' => '0',
-            'include_word_ids' => '1',
-            'selection_ids_only' => '1',
-        ];
+        ] + $request;
         $_REQUEST = $_POST;
         $previous_suppress_errors = $wpdb->suppress_errors(true);
         add_filter('query', $break_progress_query);
@@ -4786,6 +4829,68 @@ final class UserStudyAnalyticsTest extends LL_Tools_TestCase
         $this->assertCount(2, (array) ($analytics['categories'] ?? []));
         $this->assertSame([], (array) ($analytics['words'] ?? []));
         $this->assertTrue((bool) ($analytics['words_omitted'] ?? false));
+    }
+
+    public function test_part_of_speech_reads_are_batched_and_do_not_cache_failed_or_stale_assignments(): void
+    {
+        $fixture = $this->createAnalyticsFixture();
+        $id = $fixture['word_ids'][0];
+        $noun = $this->ensurePartOfSpeechTerm('noun', 'Noun');
+        $verb = $this->ensurePartOfSpeechTerm('verb', 'Verb');
+        wp_set_post_terms($id, [$noun], 'part_of_speech', false);
+        $ids = array_merge([$id], range($id + 10000, $id + 10500));
+        $sizes = [];
+        $fail_second = static function ($terms, $objects) use (&$sizes) {
+            $sizes[] = count(explode(',', $objects));
+            return count($sizes) === 2 ? new WP_Error('read_failed') : $terms;
+        };
+        add_filter('wp_get_object_terms', $fail_second, 10, 2);
+        try {
+            $this->assertSame([], ll_tools_get_word_part_of_speech_map($ids, $complete));
+            $this->assertFalse($complete);
+            $this->assertSame([500, 2], $sizes);
+        } finally {
+            remove_filter('wp_get_object_terms', $fail_second);
+        }
+        $this->assertSame('noun', ll_tools_get_word_part_of_speech_map([$id], $complete)[$id]['slug']);
+        $this->assertTrue($complete);
+        wp_set_post_terms($id, [$verb], 'part_of_speech', false);
+        $this->assertSame('verb', ll_tools_get_word_part_of_speech_map([$id])[$id]['slug']);
+    }
+
+    public function test_failed_search_or_normalized_fallback_cannot_return_a_partial_selection(): void
+    {
+        global $wpdb;
+        $uid = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($uid);
+        $fixture = $this->createAnalyticsFixture();
+        $options = ['include_words' => false, 'include_word_ids' => true, 'selection_ids_only' => true,
+            'word_filter' => ['search' => 'no_such_translation']];
+        foreach (['SELECT DISTINCT p.ID', 'AS translation_value'] as $needle) {
+            $failed = false;
+            $interrupt = static function (string $sql) use ($needle, &$failed): string {
+                if (str_contains($sql, 'pm_meaning') && str_contains($sql, $needle)) {
+                    $failed = true;
+                    return 'SELECT * FROM ll_tools_test_missing_analytics_search';
+                }
+                return $sql;
+            };
+            $previous = $wpdb->suppress_errors(true);
+            add_filter('query', $interrupt);
+            try {
+                $result = ll_tools_build_user_study_analytics_payload($uid, $fixture['wordset_id'], $fixture['category_ids'], 14, false, $options, $complete);
+            } finally {
+                remove_filter('query', $interrupt);
+                $wpdb->suppress_errors($previous);
+                $wpdb->last_error = '';
+            }
+            $this->assertTrue($failed, $needle);
+            $this->assertFalse($complete);
+            $this->assertSame([], $result);
+        }
+        $result = ll_tools_build_user_study_analytics_payload($uid, $fixture['wordset_id'], $fixture['category_ids'], 14, false, $options, $complete);
+        $this->assertTrue($complete);
+        $this->assertSame([], $result['word_ids']);
     }
 
     public function test_build_analytics_payload_includes_part_of_speech_details_when_available(): void

@@ -1335,6 +1335,18 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         }
         $this->assertSame(251, $wpdb->query("INSERT INTO {$table}
             (scope_hash,generation,category_id,row_kind,row_id,sort_group,payload,updated_at) VALUES " . implode(',', $values)));
+        $checkpoint = $key . '_p_' . substr($generation, 0, 20);
+        set_transient($checkpoint, ['cursor' => $id + 249, 'sort_group' => 0], HOUR_IN_SECONDS);
+        $block_checkpoint = static fn($new, $old) => $old;
+        add_filter('pre_update_option__transient_' . $checkpoint, $block_checkpoint, 10, 2);
+        try {
+            $failed = ll_tools_wordset_level_project_generation($key, $hash, $generation);
+            $this->assertWPError($failed);
+            $this->assertSame('ll_level_progress_unavailable', $failed->get_error_code());
+            $this->assertFalse(get_transient($key));
+        } finally {
+            remove_filter('pre_update_option__transient_' . $checkpoint, $block_checkpoint);
+        }
         $first = ll_tools_wordset_level_project_generation($key, $hash, $generation);
         $this->assertWPError($first);
         $this->assertSame('ll_level_progress_preparing', $first->get_error_code());
@@ -1342,6 +1354,22 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
         $cursor = get_transient($key . '_p_' . substr($generation, 0, 20));
         $this->assertSame($id + 249, $cursor['cursor']);
         $this->assertArrayHasKey($id, $cursor['members']);
+        // Simulate an options-table failure after the last page has been projected.
+        $block_final = static function (string $sql) use ($key): string {
+            if (str_starts_with($sql, 'INSERT INTO') && str_contains($sql, "'_transient_$key'")) {
+                return 'SELECT 1 WHERE 0';
+            }
+            return $sql;
+        };
+        add_filter('query', $block_final);
+        try {
+            $failed = ll_tools_wordset_level_project_generation($key, $hash, $generation);
+            $this->assertWPError($failed);
+            $this->assertSame('ll_level_progress_unavailable', $failed->get_error_code());
+            $this->assertSame($cursor, get_transient($checkpoint));
+        } finally {
+            remove_filter('query', $block_final);
+        }
         $final = ll_tools_wordset_level_project_generation($key, $hash, $generation);
         $this->assertIsArray($final);
         $this->assertArrayHasKey($id, $final);
@@ -1477,8 +1505,19 @@ final class WordsetLevelProgressTest extends LL_Tools_TestCase
             'user_id' => $uid, 'wordset_id' => $ws, 'word_id' => $source, 'event_uuid' => wp_generate_uuid4(),
             'event_type' => 'word_outcome', 'mode' => 'practice', 'is_correct' => 1, 'created_at' => $recent,
         ]));
-        $result = ll_tools_wordset_level_summarize($ws, $uid, [1 => [7 => []], 2 => [7 => []]], [7 => [$base => $old, $source => $old]],
-            [7 => $old], $rows, [1 => 7, 2 => 30], $now);
+        $reads = 0;
+        $watch = static function (string $sql) use (&$reads, $ws): string {
+            if (str_contains($sql, "option_name = 'll_tools_context_review_$ws'")) { ++$reads; }
+            return $sql;
+        };
+        add_filter('query', $watch);
+        try {
+            $result = ll_tools_wordset_level_summarize($ws, $uid, [1 => [7 => []], 2 => [7 => []]], [7 => [$base => $old, $source => $old]],
+                [7 => $old], $rows, [1 => 7, 2 => 30], $now);
+        } finally {
+            remove_filter('query', $watch);
+        }
+        $this->assertSame(1, $reads, 'The level summaries and course review share one graph snapshot.');
         $this->assertSame(1, $result['levels'][1]['due']);
         $this->assertSame(0, $result['levels'][2]['due']);
         $this->assertSame([$base], $result['overall']['activity']['session_word_ids']);

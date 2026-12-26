@@ -4779,6 +4779,25 @@ for (const status of [403,500]) {
   });
 }
 
+test('level Retry clears the failed state immediately and ignores duplicate clicks while waiting', async ({page}) => {
+  let release;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const probe = await mountWithFailingSummary(page, [
+    {status:403,json:{success:false,data:{code:'unrelated_error'}}}, blocked
+  ]);
+  probe.release();
+  const retry = page.getByRole('button',{name:labels.retry,exact:true});
+  await retry.evaluate(button => { button.click(); button.click(); });
+  try {
+    await expect.poll(probe.summaryCount).toBe(2);
+    await expect(retry).toBeHidden({timeout: 1500});
+  } finally {
+    release(null);
+  }
+  await expect(dailyTile(page)).toBeVisible();
+  expect(probe.summaryCount()).toBe(2);
+});
+
 test('hidden tabs pause warming and refresh once when a stale catalog returns',async({page})=>{
   await page.clock.install({time:new Date('2026-11-01T09:00:00Z')});
   const reqs=await mount(page,{signed:true,prepare:true});

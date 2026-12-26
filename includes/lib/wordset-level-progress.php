@@ -206,9 +206,14 @@ function ll_tools_wordset_level_project_generation(string $key, string $hash, st
         $cached = get_transient($key);
         if (is_array($cached)) { return $cached; }
         $checkpoint = get_transient($checkpoint_key);
-        $members = is_array($checkpoint) ? $checkpoint['members'] : [];
-        $cursor = is_array($checkpoint) ? (int) $checkpoint['cursor'] : 0;
-        $group = (int) ($checkpoint['sort_group'] ?? 0);
+        // Never resume past an unreadable prefix. Rebuild from the beginning
+        // if an interrupted or older writer left an incomplete checkpoint.
+        $resume = is_array($checkpoint['members'] ?? null)
+            && is_int($checkpoint['cursor'] ?? null) && $checkpoint['cursor'] > 0
+            && in_array($checkpoint['sort_group'] ?? null, [0, 1], true);
+        $members = $resume ? $checkpoint['members'] : [];
+        $cursor = $resume ? $checkpoint['cursor'] : 0;
+        $group = $resume ? $checkpoint['sort_group'] : 0;
         $table = ll_tools_flashcard_payload_table_name();
         $page = $wpdb->get_results($wpdb->prepare("SELECT sort_group, row_id FROM {$table}
             WHERE scope_hash=%s AND generation=%s AND sort_group<=1
@@ -225,11 +230,16 @@ function ll_tools_wordset_level_project_generation(string $key, string $hash, st
         }
         if (count($ids) === 250) {
             $last = end($page);
-            set_transient($checkpoint_key, ['cursor' => (int) $last['row_id'], 'sort_group' => (int) $last['sort_group'],
-                'members' => $members], HOUR_IN_SECONDS);
+            $next = ['cursor' => (int) $last['row_id'], 'sort_group' => (int) $last['sort_group'], 'members' => $members];
+            if (!set_transient($checkpoint_key, $next, HOUR_IN_SECONDS) && get_transient($checkpoint_key) !== $next) {
+                return ll_tools_wordset_level_progress_error();
+            }
             return ll_tools_wordset_level_preparing();
         }
-        set_transient($key, $members, DAY_IN_SECONDS);
+        // Do not drop the last good checkpoint when the final cache write fails.
+        if (!set_transient($key, $members, DAY_IN_SECONDS) && get_transient($key) !== $members) {
+            return ll_tools_wordset_level_progress_error();
+        }
         delete_transient($checkpoint_key);
         return $members;
     } finally {
@@ -396,7 +406,7 @@ function ll_tools_wordset_level_focused_practice(array $ordered, array $members,
  * review to the entire course. A due richer phrase can cover a learned word in
  * another level. Table filters are deliberately applied after this projection.
  */
-function ll_tools_wordset_level_course_reviews(int $wordset_id, int $user_id, array $levels, array $members, array $progress, array $intervals, int $now, array $starred = []) {
+function ll_tools_wordset_level_course_reviews(int $wordset_id, int $user_id, array $levels, array $members, array $progress, array $intervals, int $now, array $starred = [], ?array $review_edges = null) {
     $owners = [];
     $word_days = [];
     foreach ($levels as $level => $categories) {
@@ -415,7 +425,7 @@ function ll_tools_wordset_level_course_reviews(int $wordset_id, int $user_id, ar
     $scope = count($levels) === 1 ? 'level_' . array_key_first($levels) : 'course';
     $complete = true;
     $due = !ll_tools_child_profile_allows_due_review($user_id) ? []
-        : ll_tools_context_review_daily_flags($user_id, $wordset_id, $scope, $rows, 30, $now, $word_days, array_keys($owners), $complete);
+        : ll_tools_context_review_daily_flags($user_id, $wordset_id, $scope, $rows, 30, $now, $word_days, array_keys($owners), $complete, $review_edges);
     if (!$complete) { return ll_tools_wordset_level_progress_error(); }
     $candidates = [];
     foreach ($owners as $wid => $cid) {
@@ -562,6 +572,9 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
     }
     $gender_by_category = ll_tools_wordset_level_gender_candidates($wordset_id, $user_id, $levels, $members, $progress);
     if (is_wp_error($gender_by_category)) { return $gender_by_category; }
+    // Read the course graph once per dashboard. Each level still applies its own
+    // scope, progress and interval. A later dashboard must see relationship edits.
+    $review_edges = null;
     $cold_game_batches = 6;
     foreach ($levels as $level => $categories) {
         $days = max(1, min(365, (int) ($review_days_by_level[$level] ?? 30)));
@@ -606,9 +619,15 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
         }
         $rows = array_intersect_key($progress, $available);
         $reviewable = array_intersect_key($rows, $practice_category);
+        if ($allow_due_review && $reviewable && $wordset_id > 0 && $review_edges === null) {
+            $snapshot = ll_tools_context_review_snapshot($wordset_id);
+            if (is_wp_error($snapshot)) { return ll_tools_wordset_level_progress_error(); }
+            $review_edges = $snapshot['edges'];
+            unset($snapshot);
+        }
         $complete = true;
         $due_ids = !$allow_due_review ? []
-            : ll_tools_context_review_daily_flags($user_id, $wordset_id, 'level_' . $level, $reviewable, $days, $now, [], array_keys($practice_category), $complete);
+            : ll_tools_context_review_daily_flags($user_id, $wordset_id, 'level_' . $level, $reviewable, $days, $now, [], array_keys($practice_category), $complete, $review_edges);
         if (!$complete) { return ll_tools_wordset_level_progress_error(); }
         $studied = $mastered = $mastery_cached ? $total : 0;
         $hard = 0;
@@ -705,7 +724,7 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
     $summary = ['levels' => $result];
     if ($completion_updates) { $summary['completion_updates'] = $completion_updates; }
     if (!$include_overall) { return $summary; }
-    $global = ll_tools_wordset_level_course_reviews($wordset_id, $user_id, $levels, $members, $progress, $review_days_by_level, $now, $starred);
+    $global = ll_tools_wordset_level_course_reviews($wordset_id, $user_id, $levels, $members, $progress, $review_days_by_level, $now, $starred, $review_edges);
     if (is_wp_error($global)) { return $global; }
     $overall = ll_tools_wordset_level_daily_plan($user_id, $wordset_id, $global, $progress, $starred, $now,
         ll_tools_wordset_level_gender_pool($gender_by_category, array_keys($gender_by_category)), $study, '', $allow_board_creation,

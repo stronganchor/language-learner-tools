@@ -6,7 +6,7 @@ if (!defined('ABSPATH')) { exit; }
  * the current authorized scope, after projecting contextual credit. The cache holds no word IDs.
  */
 function ll_tools_context_review_daily_flags(int $uid, int $wordset_id, string $scope, array &$rows,
-    int $days, int $now, array $days_by_word = [], ?array $scope_ids = null, ?bool &$complete = null): array {
+    int $days, int $now, array $days_by_word = [], ?array $scope_ids = null, ?bool &$complete = null, ?array $edges = null): array {
     $complete = true;
     if (!$rows) { return []; }
     $zone = wp_timezone();
@@ -28,7 +28,7 @@ function ll_tools_context_review_daily_flags(int $uid, int $wordset_id, string $
         return $flags[$input];
     };
     if ($scope_ids !== null) {
-        ll_tools_context_review_mark_rows($uid, $wordset_id, $rows, $scope_ids, $days, $now, $complete, $days_by_word, $is_due);
+        ll_tools_context_review_mark_rows($uid, $wordset_id, $rows, $scope_ids, $days, $now, $complete, $days_by_word, $is_due, $edges);
     }
     $due = [];
     foreach ($rows as $id => $row) {

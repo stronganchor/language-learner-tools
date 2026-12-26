@@ -836,20 +836,7 @@ final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCas
         $rows = ll_tools_get_wordset_page_category_rows($wordset_id, 2, false, $rows_complete);
 
         $user_id = max(0, (int) get_current_user_id());
-        $category_key = ll_tools_wordset_page_build_cache_key('categories_user', [
-            'schema' => 11,
-            'wordset_id' => $wordset_id,
-            'preview_limit' => 2,
-            'preview_mode' => 'deferred',
-            'locale' => sanitize_key((string) get_locale()),
-            'translation_enabled' => $translation_enabled,
-            'translation_target' => $translation_target,
-            'category_epoch' => $category_epoch,
-            'wordset_epoch' => $wordset_epoch,
-            'quiz_content_epoch' => $quiz_content_epoch,
-            'user_id' => $user_id,
-            'include_inactive' => 0,
-        ]);
+        $category_key = ll_tools_wordset_page_categories_cache_key($wordset_id, 2, true, $user_id, false);
         $category_static_cache = ll_tools_site_request_cache('ll_tools_get_wordset_page_categories');
         $category_static_present = array_key_exists($category_key, $category_static_cache);
         $category_static_payload = $category_static_present ? $category_static_cache[$category_key] : null;

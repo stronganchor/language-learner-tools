@@ -190,6 +190,7 @@
     let progressWordChunkTask = null;
     let progressWordPagination = null;
     let progressWordPageLoading = false;
+    let progressWordPageFailed = false;
     let progressWordPageRequestToken = 0;
     let progressWordRequestFilterKey = '';
     let progressWordPendingFilterKey = null;
@@ -1582,7 +1583,8 @@
         }
 
         const currentSort = normalizeMainCategorySort(mainCategorySort);
-        const waitingForMetrics = mainCategorySortRequiresMetrics(currentSort) && isLoggedIn && !mainCategoryMetricsReady;
+        const waitingForMetrics = mainCategorySortRequiresMetrics(currentSort) && isLoggedIn
+            && !mainCategoryMetricsReady && summaryMetricsLoading;
         const busy = waitingForMetrics || mainCategorySortLoading;
         $mainCategorySortRoot
             .toggleClass('is-open', mainCategorySortMenuOpen)
@@ -1669,6 +1671,10 @@
             writeMainCategorySortPreference(mainCategorySort);
         }
 
+        // A previous request may have timed out before the first metrics arrived.
+        if (isLoggedIn && mainCategorySortRequiresMetrics(nextSort) && !mainCategoryMetricsReady && !summaryMetricsLoading) {
+            refreshSummaryCounts({animate: false, syncAllCategoryProgressImmediately: true});
+        }
         syncMainCategorySortUi();
         if (opts.closeMenu !== false) {
             closeMainCategorySortMenu();
@@ -2225,7 +2231,7 @@
             words: words,
             wordIds: uniqueIntList(src.word_ids || src.wordIds || []),
             wordFilterCounts: normalizeProgressWordFilterCounts(wordFilterCountsRaw),
-            wordsOmitted: !!src.words_omitted,
+            wordsOmitted: normalizeBooleanFlag(src.words_omitted),
             wordsPagination: normalizeProgressWordPagination(wordsPaginationRaw, words.length)
         };
     }
@@ -7631,7 +7637,7 @@
         }
         const hasRows = (Array.isArray(analytics.words) && analytics.words.length > 0) ||
             (Array.isArray(analytics.categories) && analytics.categories.length > 0);
-        if (hasRows) {
+        if (hasRows && !progressAnalyticsFailed && !progressWordPageFailed) {
             setProgressStatus('', '');
         }
     }
@@ -7751,6 +7757,45 @@
         }, Math.max(80, delayMs));
     }
 
+    function requestProgressAnalytics(data) {
+        const request = $.post(ajaxUrl, data);
+        if (typeof request.abort === 'function') {
+            const timer = setTimeout(() => request.abort('timeout'), PROGRESS_ANALYTICS_REQUEST_TIMEOUT_MS);
+            request.always(() => clearTimeout(timer));
+        }
+        return request;
+    }
+
+    function readProgressWordPage(response, requestedOffset) {
+        const raw = response?.success && response.data?.analytics;
+        if (!Array.isArray(raw?.words)) return null;
+        const page = normalizeAnalytics(raw);
+        const pagination = page.wordsPagination;
+        const end = requestedOffset + page.words.length;
+        // Gaps silently skip words and a repeated offset can loop viewport autoload.
+        if (page.wordsOmitted || pagination.offset !== requestedOffset || page.words.length !== raw.words.length
+            || (pagination.hasMore && (!page.words.length || pagination.nextOffset !== end || end >= pagination.total))
+            || (pagination.enabled && !pagination.hasMore && end < pagination.total)) {
+            return null;
+        }
+        return page;
+    }
+
+    function failProgressAnalyticsRefresh() {
+        progressPreparationDeadline = 0;
+        progressPreparationResumeAfter = 0;
+        progressWordPendingFilterKey = null;
+        invalidateProgressWordIdsSnapshot();
+        progressAnalyticsLoading = false;
+        progressAnalyticsFailed = true;
+        syncProgressSelectionControls(buildProgressWordRowsForDisplay());
+        setSummaryMetricsLoadingState(false);
+        if (!progressAnalyticsLoaded || analytics.wordsOmitted) {
+            renderProgressAnalytics();
+        }
+        setProgressStatus(i18n.analyticsUnavailable || '', 'error');
+    }
+
     function refreshProgressAnalyticsNow(options) {
         const requestedOptions = (options && typeof options === 'object') ? options : {};
         const opts = mergeProgressAnalyticsRefreshOptions(analyticsTimerOptions, requestedOptions);
@@ -7782,6 +7827,7 @@
         const token = ++analyticsRequestToken;
         const requestStartedAt = Date.now();
         progressWordPageRequestToken += 1;
+        progressWordPageFailed = false;
         setProgressWordPageLoading(false);
         pendingProgressAnalyticsRefreshAfterClose = false;
         pendingProgressAnalyticsRefreshOptions = null;
@@ -7840,23 +7886,18 @@
         }
         appendProgressWordRequestFilter(analyticsRequestData, wordFilterPayload);
 
-        const request = $.post(ajaxUrl, analyticsRequestData);
+        const request = requestProgressAnalytics(analyticsRequestData);
         analyticsInFlightRequest = request;
         analyticsInFlightOptions = Object.assign({}, opts);
-        const requestTimeoutTimer = setTimeout(function () {
-            if (analyticsInFlightRequest !== request || typeof request.abort !== 'function') {
-                return;
-            }
-            try { request.abort('timeout'); } catch (_) { /* no-op */ }
-        }, PROGRESS_ANALYTICS_REQUEST_TIMEOUT_MS);
         return request.done(function (res) {
             if (token !== analyticsRequestToken || wordFilterKey !== getCurrentProgressWordRequestFilterKey()) { return; }
             if (isFlashcardOpen && !opts.allowWhileFlashcardOpen) {
                 deferProgressAnalyticsRefreshUntilClose(opts);
                 return;
             }
-            if (res && res.success && res.data && res.data.analytics) {
-                analytics = normalizeAnalytics(res.data.analytics);
+            const firstPage = readProgressWordPage(res, 0);
+            if (firstPage) {
+                analytics = firstPage;
                 // Freshness belongs to request start, so a stalled response
                 // cannot extend the lifetime of a time-dependent selection.
                 progressAnalyticsLastSuccessfulRequestAt = requestStartedAt;
@@ -7891,18 +7932,7 @@
                 setProgressStatus('', '');
                 return;
             }
-            progressPreparationDeadline = 0;
-            progressPreparationResumeAfter = 0;
-            progressWordPendingFilterKey = null;
-            invalidateProgressWordIdsSnapshot();
-            progressAnalyticsLoading = false;
-            progressAnalyticsFailed = true;
-            syncProgressSelectionControls(buildProgressWordRowsForDisplay());
-            setSummaryMetricsLoadingState(false);
-            if (!progressAnalyticsLoaded || !!analytics.wordsOmitted) {
-                renderProgressAnalytics();
-            }
-            setProgressStatus(i18n.analyticsUnavailable || '', 'error');
+            failProgressAnalyticsRefresh();
         }).fail(function (xhr) {
             if (token !== analyticsRequestToken || wordFilterKey !== getCurrentProgressWordRequestFilterKey()) { return; }
             if (isFlashcardOpen && !opts.allowWhileFlashcardOpen) {
@@ -7918,20 +7948,8 @@
                     return;
                 }
             }
-            progressPreparationDeadline = 0;
-            progressPreparationResumeAfter = 0;
-            progressWordPendingFilterKey = null;
-            invalidateProgressWordIdsSnapshot();
-            progressAnalyticsLoading = false;
-            progressAnalyticsFailed = true;
-            syncProgressSelectionControls(buildProgressWordRowsForDisplay());
-            setSummaryMetricsLoadingState(false);
-            if (!progressAnalyticsLoaded || !!analytics.wordsOmitted) {
-                renderProgressAnalytics();
-            }
-            setProgressStatus(i18n.analyticsUnavailable || '', 'error');
+            failProgressAnalyticsRefresh();
         }).always(function () {
-            clearTimeout(requestTimeoutTimer);
             const ownsInFlightRequest = analyticsInFlightRequest === request;
             if (ownsInFlightRequest) {
                 analyticsInFlightRequest = null;
@@ -8011,8 +8029,7 @@
         renderProgressWordPaginationControls();
     }
 
-    function mergeProgressWordPage(pageAnalytics) {
-        const nextAnalytics = normalizeAnalytics(pageAnalytics || {});
+    function mergeProgressWordPage(nextAnalytics) {
         const existingWords = Array.isArray(analytics.words) ? analytics.words.slice() : [];
         const seen = {};
         existingWords.forEach(function (row) {
@@ -8070,6 +8087,8 @@
         }
 
         const token = ++progressWordPageRequestToken;
+        if (progressWordPageFailed) setProgressStatus('', '');
+        progressWordPageFailed = false;
         setProgressWordPageLoading(true);
         const requestData = {
             action: 'll_user_study_analytics',
@@ -8089,13 +8108,17 @@
         }
         appendProgressWordRequestFilter(requestData, wordFilterPayload);
 
-        return $.post(ajaxUrl, requestData).done(function (res) {
-            if (token !== progressWordPageRequestToken || wordFilterKey !== getCurrentProgressWordRequestFilterKey()) { return; }
-            if (!res || !res.success || !res.data || !res.data.analytics) {
-                setProgressStatus(i18n.analyticsUnavailable || '', 'error');
-                return;
-            }
-            mergeProgressWordPage(res.data.analytics);
+        const current = () => token === progressWordPageRequestToken && wordFilterKey === getCurrentProgressWordRequestFilterKey();
+        const failPage = () => {
+            if (!current()) return;
+            progressWordPageFailed = true;
+            setProgressStatus(i18n.analyticsUnavailable || '', 'error');
+        };
+        return requestProgressAnalytics(requestData).done(function (res) {
+            if (!current()) return;
+            const nextPage = readProgressWordPage(res, pagination.nextOffset);
+            if (!nextPage) return failPage();
+            mergeProgressWordPage(nextPage);
             if (analyticsTab === 'words') {
                 renderProgressWordTable({ preserveRows: true });
             } else {
@@ -8103,10 +8126,7 @@
             }
             setProgressStatus('', '');
             scheduleProgressWordsAutoLoadCheck(80);
-        }).fail(function () {
-            if (token !== progressWordPageRequestToken || wordFilterKey !== getCurrentProgressWordRequestFilterKey()) { return; }
-            setProgressStatus(i18n.analyticsUnavailable || '', 'error');
-        }).always(function () {
+        }).fail(failPage).always(function () {
             if (token !== progressWordPageRequestToken) { return; }
             setProgressWordPageLoading(false);
         });
@@ -8114,7 +8134,7 @@
 
     function checkProgressWordsAutoLoad() {
         progressWordAutoLoadTimer = 0;
-        if (analyticsTab !== 'words' || !progressWordsHaveMore() || progressWordPageLoading
+        if (analyticsTab !== 'words' || !progressWordsHaveMore() || progressWordPageLoading || progressWordPageFailed
             || analyticsInFlightRequest || progressWordFilterRefreshIsPending()
             || progressAnalyticsLoading || progressAnalyticsFailed) {
             return;
@@ -14082,7 +14102,7 @@
         const renderedCountsBefore = getRenderedMiniCountValues();
         const finishStarUpdate = opts.celebrateStars && useProgressStars ? window.LLToolsLessonStars?.beginUpdate() : null;
 
-        $.post(ajaxUrl, {
+        requestProgressAnalytics({
             action: 'll_user_study_analytics',
             nonce: nonce,
             wordset_id: wordsetId,
@@ -21318,7 +21338,11 @@
         });
 
         $root.on('click', '[data-ll-wordset-progress-retry]', function () {
-            refreshProgressAnalyticsNow();
+            if (progressWordPageFailed && analyticsTab === 'words' && !isFlashcardOpen) {
+                loadMoreProgressWords();
+            } else {
+                refreshProgressAnalyticsNow();
+            }
         });
 
         $root.on('click', '[data-ll-wordset-progress-gender-toggle]', function (evt) {

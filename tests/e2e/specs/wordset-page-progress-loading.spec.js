@@ -2682,6 +2682,51 @@ test('progress paging failure retains existing rows and retries the same page', 
   await expect(page.locator('[data-ll-wordset-progress-status]')).toBeHidden();
 });
 
+for (const issue of ['timeout', 'server error', 'empty response', 'wrong page', 'non-advancing offset', 'skipped rows', 'incomplete last page']) {
+  test(`Progress Retry recovers the failed word page without resetting the table (${issue})`, async ({ page }) => {
+    await mountProgressPage(page, { config: { progressAnalyticsRequestTimeoutMs: 1250 } });
+    await expect.poll(() => page.evaluate(() => window.__llAnalyticsRequests.length)).toBe(1);
+    const pagination = {enabled: true, total: 60, limit: 30};
+    await page.evaluate(data => window.__resolveAnalyticsRequest(0, data), buildAnalytics({
+      totalWords: 60, words: buildProgressWords(1, 30),
+      wordsPagination: {...pagination, offset: 0, loaded: 30, next_offset: 30, has_more: true}
+    }));
+    await page.getByRole('tab', {name: 'Words'}).click();
+    const rows = page.locator('[data-ll-wordset-progress-words-body] tr');
+    await expect(rows).toHaveCount(30);
+    const first = await rows.first().elementHandle();
+    const more = page.locator('[data-ll-wordset-progress-words-load-more]');
+    await more.click();
+    const retry = page.locator('[data-ll-wordset-progress-retry]');
+    const next = buildAnalytics({
+      totalWords: 60, words: buildProgressWords(31, 30),
+      wordsPagination: {...pagination, offset: 30, loaded: 60, next_offset: null, has_more: false}
+    });
+    if (issue === 'server error') {
+      await page.evaluate(() => window.__rejectAnalyticsRequest(1));
+    } else if (issue !== 'timeout') {
+      const failed = issue === 'empty response' ? {} : structuredClone(next);
+      if (issue === 'wrong page') failed.words_pagination.offset = 0;
+      if (issue === 'non-advancing offset' || issue === 'skipped rows') {
+        const count = issue === 'skipped rows' ? 5 : 0;
+        failed.words.length = count;
+        Object.assign(failed.words_pagination, {loaded: 30 + count, next_offset: 30 + 2 * count, has_more: true});
+      }
+      if (issue === 'incomplete last page') failed.words.pop();
+      await page.evaluate(data => window.__resolveAnalyticsRequest(1, data), failed);
+    }
+    await expect(retry).toBeVisible({timeout: 3000});
+    await expect(more).toBeEnabled();
+    await expect(rows).toHaveCount(30);
+    await retry.click();
+    expect(await page.evaluate(() => window.__llAnalyticsRequests.map(entry => entry.request.word_offset))).toEqual([0, 30, 30]);
+    await expect(retry).toBeHidden();
+    await page.evaluate(data => window.__resolveAnalyticsRequest(2, data), next);
+    await expect(rows).toHaveCount(60);
+    expect(await first.evaluate(node => node.isConnected)).toBe(true);
+  });
+}
+
 test('a learned Hard word keeps its Learned badge and difficulty marker in Progress', async ({ page }) => {
   await mountProgressPage(page);
   await expect.poll(() => page.evaluate(() => window.__llAnalyticsRequests.length)).toBe(1);

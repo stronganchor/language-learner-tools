@@ -296,6 +296,7 @@ async function mountWordsetPage(page, options = {}) {
     window.alert = function () {};
     window.__llLazyAjaxCalls = [];
     window.__llPendingAnalyticsResolvers = [];
+    window.__llAbortedAnalytics = 0;
     window.__llResolveAnalytics = function () {
       const resolvers = window.__llPendingAnalyticsResolvers.splice(0);
       resolvers.forEach((resolve) => resolve());
@@ -303,7 +304,7 @@ async function mountWordsetPage(page, options = {}) {
     };
 
     const $ = window.jQuery;
-    $.post = function () {
+    $.post = function (_url, request) {
       const deferred = $.Deferred();
       const resolveAnalytics = () => {
         deferred.resolve({
@@ -315,8 +316,12 @@ async function mountWordsetPage(page, options = {}) {
           }
         });
       };
-      if (controlAnalyticsValue) {
+      if (controlAnalyticsValue && request?.action === 'll_user_study_analytics') {
         window.__llPendingAnalyticsResolvers.push(resolveAnalytics);
+        return deferred.promise({abort() {
+          window.__llAbortedAnalytics++;
+          deferred.reject({status: 0}, 'timeout');
+        }});
       } else {
         window.setTimeout(resolveAnalytics, analyticsDelayValue);
       }
@@ -664,6 +669,27 @@ test('deferred metrics apply an active progress sort after analytics loads', asy
   await expect(page.locator('[data-ll-wordset-main-sort-menu]')).toBeVisible();
   await page.click('[data-ll-wordset-main-sort-option="progress-desc"]');
   await expect.poll(() => getRenderedCategoryOrder(page)).toEqual(['Fruit', 'Animals', 'Travel']);
+});
+
+test('a stalled course summary releases the sort spinner and reselecting Progress retries it once', async ({ page }) => {
+  const categories = ['Travel', 'Animals'].map((name, index) => ({
+    id: index+1, name, translation: name, count: 10, prompt_type: 'audio', option_type: 'image'
+  }));
+  await mountWordsetPage(page, {
+    categories, controlAnalytics: true, storedSort: 'progress-desc',
+    configOverrides: {summaryCountsDeferred: true, progressAnalyticsRequestTimeoutMs: 1200},
+    analytics: buildAnalytics([categories[0], {...categories[1], mastered_words: 8, studied_words: 9}])
+  });
+  const sort = page.locator('[data-ll-wordset-main-sort-toggle]');
+  await expect(sort).toHaveAttribute('aria-busy', 'true');
+  await expect.poll(() => page.evaluate(() => window.__llAbortedAnalytics), {timeout: 3000}).toBe(1);
+  await expect(sort).not.toHaveAttribute('aria-busy', 'true');
+  await sort.click();
+  await page.click('[data-ll-wordset-main-sort-option="progress-desc"]');
+  await expect(sort).toHaveAttribute('aria-busy', 'true');
+  expect(await page.evaluate(() => window.__llResolveAnalytics())).toBe(2);
+  await expect(sort).not.toHaveAttribute('aria-busy', 'true');
+  await expect.poll(() => getRenderedCategoryOrder(page)).toEqual(['Animals', 'Travel']);
 });
 
 test('changing sort materializes the top sorted rows while deeper slots stay lazy', async ({ page }) => {

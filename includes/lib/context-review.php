@@ -161,23 +161,26 @@ function ll_tools_context_review_ancestor_rows(int $uid, int $wordset_id, array 
 
 // Direct progress is authoritative for mastery and outcomes. Project actual
 // event dates onto linked components only in this learner's analytics response.
-function ll_tools_context_review_mark_rows(int $uid, int $wordset_id, array &$rows, array $scope_ids, int $days = 30, ?int $now = null, ?bool &$complete = null, array $days_by_word = [], ?callable $is_due = null): void {
+function ll_tools_context_review_mark_rows(int $uid, int $wordset_id, array &$rows, array $scope_ids, int $days = 30, ?int $now = null, ?bool &$complete = null, array $days_by_word = [], ?callable $is_due = null, ?array $edges = null): void {
     global $wpdb;
     $complete = true;
     if (!$rows || $wordset_id <= 0) { return; }
-    $snapshot = ll_tools_context_review_snapshot($wordset_id);
-    if (is_wp_error($snapshot)) { $complete = false; return; }
-    if (!$snapshot['edges']) { return; }
+    if ($edges === null) {
+        $snapshot = ll_tools_context_review_snapshot($wordset_id);
+        if (is_wp_error($snapshot)) { $complete = false; return; }
+        $edges = $snapshot['edges'];
+    }
+    if (!$edges) { return; }
     $now ??= time();
     if ($is_due === null) {
         $timezone = wp_timezone();
         $is_due = static fn(string $date, int $interval) => ll_tools_context_review_date_due($date, $interval, $now, $timezone);
     }
-    $progress = ll_tools_context_review_ancestor_rows($uid, $wordset_id, $snapshot['edges'], $rows, $scope_ids, $complete);
+    $progress = ll_tools_context_review_ancestor_rows($uid, $wordset_id, $edges, $rows, $scope_ids, $complete);
     if (!$complete) { return; }
     $graph = [];
     $indegree = [];
-    foreach ($snapshot['edges'] as [$source, $base]) {
+    foreach ($edges as [$source, $base]) {
         if (isset($progress[$source], $progress[$base])
             && ll_tools_user_progress_word_is_studied($progress[$source])
             && ll_tools_context_review_can_credit_word($progress[$base])) {

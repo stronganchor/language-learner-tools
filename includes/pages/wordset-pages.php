@@ -5350,6 +5350,54 @@ function ll_tools_wordset_page_collect_gender_supported_lookup(int $wordset_id, 
     return ll_tools_wordset_page_store_cached_payload($cache_key, $supported_lookup, $cache_ttl, $request_cache);
 }
 
+/** Cache identity for a full category catalog. A zero user ID selects the guest namespace. */
+function ll_tools_wordset_page_categories_cache_key(
+    int $wordset_id,
+    int $preview_limit,
+    bool $defer_previews,
+    int $cache_user_id,
+    bool $include_inactive
+): string {
+    $translation_enabled = function_exists('ll_tools_is_category_translation_enabled')
+        ? (ll_tools_is_category_translation_enabled([$wordset_id]) ? '1' : '0')
+        : ((bool) get_option('ll_enable_category_translation', 0) ? '1' : '0');
+    $translation_target = function_exists('ll_tools_get_wordset_translation_language')
+        ? sanitize_key((string) ll_tools_get_wordset_translation_language([$wordset_id]))
+        : sanitize_key((string) get_option('ll_translation_language', ''));
+    $category_epoch = function_exists('ll_tools_get_category_cache_epoch')
+        ? max(1, (int) ll_tools_get_category_cache_epoch())
+        : 1;
+    $wordset_epoch = function_exists('ll_tools_get_wordset_cache_epoch')
+        ? max(1, (int) ll_tools_get_wordset_cache_epoch())
+        : 1;
+    $quiz_content_epoch = function_exists('ll_tools_get_quiz_content_cache_epoch')
+        ? ll_tools_get_quiz_content_cache_epoch([$wordset_id])
+        : (string) $category_epoch;
+    $category_cache_args = [
+        'schema' => 12,
+        'wordset_id' => $wordset_id,
+        'preview_limit' => max(1, (int) $preview_limit),
+        'preview_mode' => $defer_previews ? 'deferred' : 'eager',
+        'locale' => sanitize_key((string) get_locale()),
+        'translation_enabled' => $translation_enabled,
+        'translation_target' => $translation_target,
+        'category_epoch' => $category_epoch,
+        'wordset_epoch' => $wordset_epoch,
+        'quiz_content_epoch' => $quiz_content_epoch,
+    ];
+    $category_cache_namespace = 'categories';
+    if ($cache_user_id > 0) {
+        $category_cache_namespace = 'categories_user';
+        $category_cache_args['user_id'] = $cache_user_id;
+        $category_cache_args['include_inactive'] = $include_inactive ? 1 : 0;
+        $child_signature = ll_tools_child_profile_content_signature($cache_user_id);
+        if ($child_signature !== '') {
+            $category_cache_args['child_profile'] = $child_signature;
+        }
+    }
+    return ll_tools_wordset_page_build_cache_key($category_cache_namespace, $category_cache_args);
+}
+
 function ll_tools_get_wordset_page_categories(
     int $wordset_id,
     int $preview_limit = 2,
@@ -5390,44 +5438,13 @@ function ll_tools_get_wordset_page_categories(
     $category_cache_ttl = 0;
     // Never publish a learner's subset under a shared catalog cache key.
     if ($category_scope === null && ($use_guest_cache || $use_user_cache)) {
-        $translation_enabled = function_exists('ll_tools_is_category_translation_enabled')
-            ? (ll_tools_is_category_translation_enabled([$wordset_id]) ? '1' : '0')
-            : ((bool) get_option('ll_enable_category_translation', 0) ? '1' : '0');
-        $translation_target = function_exists('ll_tools_get_wordset_translation_language')
-            ? sanitize_key((string) ll_tools_get_wordset_translation_language([$wordset_id]))
-            : sanitize_key((string) get_option('ll_translation_language', ''));
-        $category_epoch = function_exists('ll_tools_get_category_cache_epoch')
-            ? max(1, (int) ll_tools_get_category_cache_epoch())
-            : 1;
-        $wordset_epoch = function_exists('ll_tools_get_wordset_cache_epoch')
-            ? max(1, (int) ll_tools_get_wordset_cache_epoch())
-            : 1;
-        $quiz_content_epoch = function_exists('ll_tools_get_quiz_content_cache_epoch')
-            ? ll_tools_get_quiz_content_cache_epoch([$wordset_id])
-            : (string) $category_epoch;
-        $category_cache_args = [
-            'schema' => 12,
-            'wordset_id' => $wordset_id,
-            'preview_limit' => max(1, (int) $preview_limit),
-            'preview_mode' => $defer_previews ? 'deferred' : 'eager',
-            'locale' => sanitize_key((string) get_locale()),
-            'translation_enabled' => $translation_enabled,
-            'translation_target' => $translation_target,
-            'category_epoch' => $category_epoch,
-            'wordset_epoch' => $wordset_epoch,
-            'quiz_content_epoch' => $quiz_content_epoch,
-        ];
-        $category_cache_namespace = 'categories';
-        if ($use_user_cache) {
-            $category_cache_namespace = 'categories_user';
-            $category_cache_args['user_id'] = $cache_user_id;
-            $category_cache_args['include_inactive'] = $include_inactive ? 1 : 0;
-            $child_signature = ll_tools_child_profile_content_signature($cache_user_id);
-            if ($child_signature !== '') {
-                $category_cache_args['child_profile'] = $child_signature;
-            }
-        }
-        $category_cache_key = ll_tools_wordset_page_build_cache_key($category_cache_namespace, $category_cache_args);
+        $category_cache_key = ll_tools_wordset_page_categories_cache_key(
+            $wordset_id,
+            $preview_limit,
+            $defer_previews,
+            $use_user_cache ? $cache_user_id : 0,
+            $include_inactive
+        );
         $cached = ll_tools_wordset_page_get_cached_payload($category_cache_key, $category_request_cache);
         if (is_array($cached)) {
             return $cached;
@@ -26652,7 +26669,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
                 $should_bootstrap_analytics = false;
             } else {
                 $analytics = ll_tools_build_user_study_analytics_payload(get_current_user_id(), $wordset_id, [], 14, false, $analytics_options, $analytics_complete);
-                if (!$analytics_complete && isset($analytics_options['curriculum_due'])) {
+                if (!$analytics_complete) {
                     $analytics = [];
                     $should_bootstrap_analytics = false;
                 }

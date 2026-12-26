@@ -323,11 +323,12 @@
         function retryProgress() {
             if (pageRecovery === 'navigating' || pageRecovery === 'renewing') return;
             if (!credentialsExpired) {
+                if (request) return;
                 resetSummaryRetries();
                 requestedSavedLevelPreview = false;
-                if (!config.lessonsOnly && studySyncPending()) {
+                if (fetchError) {
                     fetchError = false;
-                    markDailyGoalPending();
+                    if (!config.lessonsOnly) markDailyGoalPending();
                     render();
                 }
                 refresh();
