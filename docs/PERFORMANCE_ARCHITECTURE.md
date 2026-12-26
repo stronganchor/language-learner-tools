@@ -95,6 +95,10 @@ of sending the whole plugin to an external model.
 
 ### Progress and course membership
 
+The route and shortcode can enqueue `ll-wordset-pages-js` before the course renders. Attach `ll-wordset-levels-js` to that registered footer script once the renderer has a curriculum or a staff transcription review. Ordinary course grids skip the controller. Keep the early level stylesheet for the initial layout and the independent child feedback scripts for lesson stars. Check guest, learner and staff requests with `WordsetPageDeferredStudyCatalogResourceTest`.
+
+For future work on the large shared `js/wordset-pages.js` file, measure a guest course grid and a signed-in Progress page separately. A useful next split is the Progress table and filter UI. Keep shared quiz launches, lesson ordering and summary counts available on the grid. Compare transferred bytes and time to the first usable card with the same compression and throttle settings before moving more code.
+
 `ll_tools_build_user_study_analytics_payload()` filters eligible IDs before sorting. Compute each sort key once per matching word and keep the word ID as the final tie-breaker. The column counts include a word that matches every filter except the column being counted. Recheck only active columns on a miss. Search and summary constraints always apply. Read parts of speech in batches of 500 and hydrate display data only for the requested page. A failed membership, search or taxonomy read must reach the caller as an incomplete result. See `UserStudyAnalyticsTest`.
 
 `ll_tools_wordset_level_project_generation()` walks at most 250 rows per call. Only resume from a checkpoint containing the member map, row cursor and sort group. Keep the previous checkpoint until the next state or final cache is stored. A dashboard can share one relationship snapshot across levels, but each level applies its own word scope and review interval. Read a fresh snapshot for the next dashboard. See `WordsetLevelProgressTest` and `CalendarReviewTest`.

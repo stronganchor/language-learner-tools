@@ -195,13 +195,23 @@ final class WordsetPageDeferredStudyCatalogResourceTest extends LL_Tools_TestCas
                     update_term_meta($set, 'll_wordset_category_ordering_mode', 'prerequisite');
                     update_term_meta($set, 'll_wordset_category_prerequisites', [$cats[1] => [$cats[0]]]);
                 }
-                foreach ([$learner, $manager, $admin] as $uid) {
+                foreach ([0, $learner, $manager, $admin] as $uid) {
                     $this->completeLlToolsSimulatedRequest();
                     wp_set_current_user($uid);
+                    // Start with fresh handles for each simulated page. The theme
+                    // can register the footer runtime before rendering the course.
+                    foreach (['ll-wordset-pages-js', 'll-wordset-levels-js', 'll-tools-daily-transcription-review'] as $handle) {
+                        wp_dequeue_script($handle);
+                        wp_deregister_script($handle);
+                    }
+                    ll_tools_wordset_page_enqueue_scripts();
                     $html = $this->renderWordsetView($set, 'main');
                     $config = $this->extractLocalizedConfig()['curriculumLevels'];
                     $this->assertSame($levels, str_contains($html, 'data-ll-level-initial'));
-                    if ($uid === $learner) {
+                    $needs_controller = $levels || $uid === $manager || $uid === $admin;
+                    $this->assertSame($needs_controller, wp_script_is('ll-wordset-levels-js', 'enqueued'));
+                    $this->assertSame($needs_controller, in_array('ll-wordset-levels-js', wp_scripts()->registered['ll-wordset-pages-js']->deps, true));
+                    if (!$uid || $uid === $learner) {
                         $this->assertArrayNotHasKey('transcriptionReviewNonce', $config);
                         $this->assertArrayNotHasKey('transcriptionOnly', $config);
                         continue;

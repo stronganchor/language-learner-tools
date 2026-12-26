@@ -14182,14 +14182,10 @@ function ll_tools_wordset_page_enqueue_scripts(?WP_Term $wordset_term = null): v
     $deps = ['jquery'];
 
     if ($view === '') {
-        $level_deps = ['jquery'];
-        $young_child = ll_tools_is_young_child_profile();
-        if (is_user_logged_in() && !$young_child) {
+        if (is_user_logged_in() && !ll_tools_is_young_child_profile()) {
             ll_enqueue_asset_by_timestamp('/js/child-feedback.js', 'll-tools-child-feedback', [], true);
-            $level_deps[] = 'll-tools-child-feedback';
+            $deps[] = 'll-tools-child-feedback';
         }
-        ll_enqueue_asset_by_timestamp('/js/wordset-levels.js', 'll-wordset-levels-js', $level_deps, true);
-        $deps[] = 'll-wordset-levels-js';
         if (ll_tools_is_restricted_child_profile()) {
             ll_enqueue_asset_by_timestamp('/js/wordset-lesson-stars.js', 'll-wordset-lesson-stars-js', [], true);
             $deps[] = 'll-wordset-lesson-stars-js';
@@ -27926,6 +27922,15 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
 
     ll_tools_wordset_page_enqueue_styles();
     ll_tools_wordset_page_enqueue_scripts($wordset_term);
+    // The footer runtime may already be registered by the theme or shortcode.
+    // Only the rendered catalog knows whether it needs the level controller.
+    $wordset_script = wp_scripts()->registered['ll-wordset-pages-js'] ?? null;
+    if ($wordset_script && ($curriculum_levels || $daily_transcription)) {
+        ll_enqueue_asset_by_timestamp('/js/wordset-levels.js', 'll-wordset-levels-js', ['jquery'], true);
+        if (!in_array('ll-wordset-levels-js', $wordset_script->deps, true)) {
+            $wordset_script->deps[] = 'll-wordset-levels-js';
+        }
+    }
     if ($daily_transcription) {
         if (!$curriculum_levels) {
             $daily_transcription += ['transcriptionOnly' => true, 'levels' => [], 'i18n' => ll_tools_wordset_level_labels(),
@@ -27933,7 +27938,6 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         }
         $transcription_handle = 'll-tools-daily-transcription-review';
         ll_enqueue_asset_by_timestamp('/js/daily-transcription-review.js', $transcription_handle, ['jquery'], true);
-        $wordset_script = wp_scripts()->registered['ll-wordset-pages-js'] ?? null;
         if ($wordset_script && !in_array($transcription_handle, $wordset_script->deps, true)) {
             $wordset_script->deps[] = $transcription_handle;
         }
