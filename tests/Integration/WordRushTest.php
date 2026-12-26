@@ -396,6 +396,41 @@ final class WordRushTest extends LL_Tools_TestCase
         $this->assertEqualsCanonicalizing([$plain, $picture], array_column($result['data']['words'], 'id'));
     }
 
+    public function test_hin_is_excluded_by_word_id_even_as_a_goal_or_starter_but_keeps_its_lesson_audio(): void
+    {
+        update_term_meta($this->lesson, 'll_quiz_prompt_type', 'audio');
+        update_term_meta($this->lesson, 'll_quiz_option_type', 'image');
+        update_term_meta($this->lesson, LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY, ['bubble-pop']);
+        update_term_meta(7970, 'll_tools_games_starter_category_id', $this->lesson);
+        $other = $this->word();
+        wp_update_post(['ID' => $other, 'post_title' => 'Hin']);
+        $this->clip($other, 'isolation');
+        $hin = self::factory()->post->create([
+            'import_id' => 78646, 'post_title' => 'Hin', 'post_type' => 'words', 'post_status' => 'publish',
+        ]);
+        $this->assertSame(78646, $hin);
+        wp_set_post_terms($hin, [$this->lesson], 'word-category');
+        wp_set_post_terms($hin, [7970], 'wordset');
+        set_post_thumbnail($hin, get_post_thumbnail_id($other));
+        $this->study($hin, ['total_coverage' => 1]);
+        foreach (['isolation', 'introduction', 'question'] as $type) {
+            $this->clip($hin, $type);
+        }
+        update_user_meta(2, LL_TOOLS_USER_STARRED_META, [$hin]);
+        $this->completeLlToolsSimulatedRequest();
+        $this->assertSame([$other], array_keys($this->rankedDeck()));
+        $this->assertSame([$other], array_column($this->request(['starter' => '1'])['data']['words'], 'id'));
+        wp_set_current_user(0);
+        $this->completeLlToolsSimulatedRequest();
+        $this->assertSame([$other], array_column($this->request()['data']['words'], 'id'));
+        $words = ll_get_words_by_category(get_term($this->lesson, 'word-category'), 'image', [7970], [
+            'prompt_type' => 'audio', 'option_type' => 'image', '__candidate_word_ids' => [$hin],
+        ], $complete);
+        $this->assertTrue($complete);
+        $this->assertSame([$hin], array_column($words, 'id'));
+        $this->assertEqualsCanonicalizing(['isolation', 'introduction', 'question'], array_column($words[0]['audio_files'], 'recording_type'));
+    }
+
     public function test_insets_follow_the_picture_across_goals_aliases_and_starters_without_banning_a_lesson(): void
     {
         wp_update_term($this->lesson, 'word-category', ['name' => 'Yapayım, Yapalım']);

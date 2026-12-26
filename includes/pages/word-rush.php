@@ -277,6 +277,9 @@ function ll_tools_word_rush_has_inset(int $attachment_id): bool {
 /** One public isolation recording per current course word, irrespective of lesson game settings. */
 function ll_tools_word_rush_candidates(WP_Term $term, array $ids, ?array $starter_categories = null): ?array {
     global $wpdb;
+    // Bingöl Merkez “Hin” needs sentence context. Keep its recordings in lessons,
+    // but omit this word from both targets and distractors in isolation-only play.
+    $ids = array_diff($ids, [78646]);
     if (!$ids) { return []; }
     $uid = get_current_user_id();
     $ids = ll_tools_child_profile_filter_word_ids($ids, $uid, $complete);

@@ -9,6 +9,15 @@ does not deploy the changes or authorize provider/live-site testing.
 This file is for worthwhile work that should be planned deliberately instead of
 being folded into a small opportunistic fix.
 
+## December 26 · Recording choices for individual words
+
+Consider letting editors exclude a recording type for one word in a specific
+activity. Bingöl Merkez **Hin** (78646) needs context when choosing among
+many moving pictures. Word Rush currently omits it in `ll_tools_word_rush_candidates()`.
+Keep introductions and questions available in lessons. If an activity has
+no eligible prompt left for a word, skip that word before ranking or dealing.
+See `WordRushTest` for the current exception.
+
 ## December 4 audit follow-up
 
 - Both HTML caches now support a private per-site storage base and provision
