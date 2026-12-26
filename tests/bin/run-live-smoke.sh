@@ -89,20 +89,31 @@ if [[ ! -d "$E2E_DIR" ]]; then
     exit 1
 fi
 
-if ! command -v npm >/dev/null 2>&1; then
-    echo "npm is required to run Playwright tests." >&2
+if ! command -v node >/dev/null 2>&1; then
+    echo "Node.js is required to run Playwright tests." >&2
     exit 1
+fi
+
+# Resolve the configured file before changing directories. Windows Node does
+# not understand Git Bash's /c/... paths in environment variables.
+if [[ -n "${MSYSTEM:-}" ]] && command -v cygpath >/dev/null 2>&1; then
+    LL_LIVE_SITES_FILE="$(cygpath -am "$LL_LIVE_SITES_FILE")"
+else
+    LL_LIVE_SITES_FILE="$(cd "$(dirname "$LL_LIVE_SITES_FILE")" && pwd)/$(basename "$LL_LIVE_SITES_FILE")"
 fi
 
 cd "$E2E_DIR"
 
-if [[ ! -d "node_modules/@playwright/test" ]]; then
+PLAYWRIGHT_CLI="node_modules/@playwright/test/cli.js"
+if [[ ! -f "$PLAYWRIGHT_CLI" ]]; then
     npm install --no-audit --no-fund
 fi
 
-npx playwright install chromium
+if ! node -e "process.exit(require('fs').existsSync(require('@playwright/test').chromium.executablePath()) ? 0 : 1)"; then
+    node "$PLAYWRIGHT_CLI" install chromium
+fi
 
 echo "Running live smoke tests from $LL_LIVE_SITES_FILE"
 echo "This runner is serial, anonymous, and intended for low-impact public-page checks."
 
-exec npx playwright test --config=live-smoke.config.js "$@"
+exec node "$PLAYWRIGHT_CLI" test --config=live-smoke.config.js "$@"

@@ -66,9 +66,13 @@ async function mountNativeFeedbackHarness(page, kind, failureMode) {
     window.Audio.prototype = NativeAudio.prototype;
   });
   await page.addScriptTag({ content: audioSource });
+  // Boot the real widget. Initializing the audio module alone misses duplicate
+  // requests from the quiz loader, whose transient probes are cancelled on launch.
+  for (const module of ['state', 'loader', 'main']) {
+    await page.addScriptTag({ path: path.join(pluginRoot, 'js/flashcard-widget', module + '.js') });
+  }
   await page.evaluate(isCorrect => {
     const api = window.FlashcardAudio;
-    api.initializeAudio();
     const audio = window.nativeFeedbackElements[isCorrect ? 0 : 1];
     const context = new AudioContext();
     const source = context.createMediaElementSource(audio);
@@ -137,6 +141,8 @@ for (const [kind, failureMode] of [['correct', 'decoder'], ['wrong', 'network']]
     const requests = await mountNativeFeedbackHarness(page, kind, failureMode);
     const beforeFailure = [];
     for (let round = 0; round < 3; round += 1) beforeFailure.push(await answerWithAudibleFeedback(page));
+    expect(requests, 'Each feedback player should preload once and reuse its audio across rounds.')
+      .toMatchObject({ correct: 1, wrong: 1 });
 
     requests.failNext = true;
     const failedState = await page.evaluate(async () => {
