@@ -2682,11 +2682,9 @@
     })();
     root.LLFlashcards.StarManager = StarManager;
 
-    // Init audio
+    // The persistent feedback players preload both sounds. Quiz-scoped probes
+    // would duplicate those requests and be cancelled by the first newSession().
     root.FlashcardAudio.initializeAudio();
-    root.FlashcardLoader.loadAudio(root.FlashcardAudio.getCorrectAudioURL());
-    root.FlashcardLoader.loadAudio(root.FlashcardAudio.getWrongAudioURL());
-
 
     function isModeAllowed(mode) {
         const allowed = (root.llToolsFlashcardsData || {}).availableModes;
