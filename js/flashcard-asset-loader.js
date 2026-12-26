@@ -72,7 +72,19 @@
                 var external = node.tagName === 'LINK' || (node.tagName === 'SCRIPT' && node.src);
                 if (external) {
                     node.onload = done;
-                    node.onerror = function () { node.remove(); reject(new Error('Quiz asset failed')); };
+                    node.onerror = function () {
+                        node.remove();
+                        reject(new Error('Quiz asset failed'));
+                        // WebKit can reuse a failed preload without another request.
+                        // Change only the failed local tag for the next activation.
+                        var key = node.tagName === 'SCRIPT' ? 'src' : 'href';
+                        var url;
+                        try { url = new URL(node[key], document.baseURI); } catch (_) { return; }
+                        if (url.origin === location.origin) {
+                            url.searchParams.set('ll_retry', String((Number(url.searchParams.get('ll_retry')) || 0) + 1));
+                            tag.setAttribute(key, url.href);
+                        }
+                    };
                 }
                 document.head.appendChild(node);
                 if (!external) done();

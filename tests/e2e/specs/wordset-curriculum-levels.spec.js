@@ -4231,17 +4231,20 @@ test.describe('daily goals with cold lesson data',()=>{
       window.failedScripts = 0;
       const setup = document.createElement('script');
       setup.textContent = 'window.setupRuns++;';
-      document.querySelector('template[data-ll-quiz-assets]').content.prepend(setup);
+      const content = document.querySelector('template[data-ll-quiz-assets]').content;
+      content.querySelector('script').setAttribute('src', '/loader.js?ver=123');
+      content.prepend(setup);
       document.addEventListener('error', event => {
-        if (event.target.matches?.('script[src="/loader.js"]')) window.failedScripts++;
+        if (event.target.matches?.('script[src="/loader.js?ver=123"]')) window.failedScripts++;
       }, true);
     });
-    await page.route(base + '/loader.js', route => route.abort('failed'), {times: 1});
+    await page.route(base + '/loader.js?ver=123', route => route.abort('failed'));
     await dailyTile(page, 'working').tap();
     await expect.poll(() => page.evaluate(() => window.launchedQuizzes)).toMatchObject([{
       mode: 'practice', scope: 0, ownership: {2: [2002]}
     }]);
     expect(await page.evaluate(() => [window.failedScripts, window.setupRuns])).toEqual([1, 1]);
+    await expect(page.locator('script[src*="/loader.js"]')).toHaveAttribute('src', base + '/loader.js?ver=123&ll_retry=1');
     await expect(page.locator('template[data-ll-quiz-assets]')).toHaveCount(0);
     expect(requests.filter(r => r.operation === 'launch').map(r => r.goal_reason)).toEqual(['working']);
     expect(requests.filter(r => r.action === 'll_get_words_by_category')).toHaveLength(1);
