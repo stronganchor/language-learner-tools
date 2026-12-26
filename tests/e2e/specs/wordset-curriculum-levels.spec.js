@@ -106,6 +106,7 @@ async function mount(page, options = {}) {
   const files = {
     '/jquery.js': fs.readFileSync(require.resolve('jquery'),'utf8'),
     '/loader.js': fs.readFileSync(path.join(root,'js/flashcard-widget/loader.js'),'utf8'),
+    '/assets.js': options.deferredQuizLoader && fs.readFileSync(path.join(root,'js/flashcard-asset-loader.js'),'utf8'),
     '/transcription-review.js': options.transcriptionReview && fs.readFileSync(path.join(root,'js/daily-transcription-review.js'),'utf8'),
     '/levels.js': fs.readFileSync(path.join(root,'js/wordset-levels.js'),'utf8'),
     '/main.js': fs.readFileSync(path.join(root,'js/wordset-pages.js'),'utf8'),
@@ -182,7 +183,11 @@ async function mount(page, options = {}) {
     '<main class="ll-wordset-page' + childClass + '" data-ll-wordset-page' + (options.young ? ' data-ll-wordset-view="main" data-ll-young-lessons' : options.flat ? '' : ' data-ll-level-initial') + (options.middle ? ' data-ll-middle-child' : '') + '>' + progressHeader + gamesControls + generalActions + searchTools +
     shell + (options.games ? levelGameDialog() : '') + '<div data-ll-wordset-main-grid class="ll-wordset-grid">' + catalog.slice(0,options.sparse ? 1 : options.initialCards).map(item=>existing(item)).join('') +
     '</div><div data-ll-wordset-page-search-empty hidden>Empty</div>' + selectionBar + '</main><div id="ll-study-results-actions" style="display:none"><button id="ll-study-results-same-chunk"></button><button id="ll-study-results-different-chunk"></button><button id="ll-study-results-next-chunk"></button></div><script>window.llWordsetPageData='+JSON.stringify(config)+'</script>' +
-    '<script src="/jquery.js"></script><script src="/loader.js"></script>' +
+    '<script src="/jquery.js"></script>' +
+    (options.deferredQuizLoader
+      ? '<div style="display:none" id="ll-tools-flashcard-popup"><div id="ll-tools-flashcard-quiz-popup"><button id="ll-tools-close-flashcard">Close</button></div></div>' +
+        '<script src="/assets.js"></script><template data-ll-quiz-assets><script src="/loader.js"></script></template>'
+      : '<script src="/loader.js"></script>') +
     (options.transcriptionReview ? '<script src="/transcription-review.js"></script>' : '') +
     '<script src="/levels.js"></script><script src="/main.js"></script>';
   await page.route(base+'/**', async route => {
@@ -323,6 +328,7 @@ async function mount(page, options = {}) {
       return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="17" fill="teal"/></svg>'});
     }
     if (url.pathname === '/jquery.js' && options.scriptGate) await options.scriptGate;
+    if (url.pathname === '/loader.js' && options.deferredQuizLoader) await options.deferredQuizLoader;
     if (files[url.pathname]) return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript',body:files[url.pathname]});
     if (options.badgeCookie && options.signed) {
       // WebKit can omit the Cookie header from intercepted navigation requests.
@@ -1905,6 +1911,60 @@ async function instrumentQuiz(page) {
 async function showResults(page,mode) {
   await page.evaluate(mode=>window.jQuery(document).trigger('lltools:flashcard-results-shown',[{mode}]),mode);
 }
+
+for (const [source, action] of [['level', 'learn'], ['level', 'practice'], ['daily', 'learn'], ['daily', 'working']]) {
+  test(source + ' ' + action + ' waits for the deferred loader when exact words arrive first', async ({page}) => {
+    await instrumentQuiz(page);
+    const daily = source === 'daily';
+    const ids = [1001, 1002, 1003, 1004, 1005];
+    const plan = {category_ids: [1], session_word_ids: ids, word_category_ids: Object.fromEntries(ids.map(id => [id, 1]))};
+    const summary = daily ? {review: dailyReview(goal(action, ids.length)), levels: {}} : undefined;
+    let release;
+    const deferredQuizLoader = new Promise(resolve => { release = resolve; });
+    const requests = await mount(page, {signed: true, successful: true, exactLearn: true, plan, summary, deferredQuizLoader});
+    const reads = () => requests.filter(request => request.action === 'll_get_words_by_category');
+    try {
+      const button = daily ? dailyTile(page, action) : page.locator('[data-ll-level-card="1"] [data-ll-level-action="' + action + '"]');
+      await button.click();
+      await expect.poll(() => reads().length).toBe(1);
+      await page.waitForFunction(() => window.jQuery.active === 0);
+      expect(await page.evaluate(() => typeof window.FlashcardLoader)).toBe('undefined');
+      expect(await page.locator('#ll-tools-flashcard-quiz-popup').getAttribute('aria-busy')).toBe('true');
+      expect(await page.evaluate(() => window.launchedQuizzes)).toEqual([]);
+    } finally {
+      release();
+    }
+    await expect.poll(() => page.evaluate(() => window.launchedQuizzes)).toMatchObject([{
+      mode: action === 'learn' ? 'learning' : 'practice', scope: daily ? 0 : 1, ownership: {1: ids}
+    }]);
+    expect(reads()).toHaveLength(1);
+  });
+}
+
+test('reopening a daily goal while the loader is pending reuses its words and starts only the latest attempt', async ({page}) => {
+  await instrumentQuiz(page);
+  let release;
+  const deferredQuizLoader = new Promise(resolve => { release = resolve; });
+  const requests = await mount(page, {signed: true, successful: true, deferredQuizLoader});
+  const reads = () => requests.filter(request => request.action === 'll_get_words_by_category');
+  try {
+    await dailyTile(page).click();
+    await expect.poll(() => reads().length).toBe(1);
+    await page.waitForFunction(() => window.jQuery.active === 0);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#ll-tools-flashcard-popup')).toBeHidden();
+    await dailyTile(page).click();
+    await expect.poll(() => requests.filter(request => request.operation === 'launch').length).toBe(2);
+    await page.waitForFunction(() => window.jQuery.active === 0);
+    expect(await page.evaluate(() => window.launchedQuizzes)).toEqual([]);
+  } finally {
+    release();
+  }
+  await expect.poll(() => page.evaluate(() => window.launchedQuizzes)).toMatchObject([{
+    mode: 'practice', scope: 0, ownership: {2: [2002]}
+  }]);
+  expect(reads()).toHaveLength(1);
+});
 
 test('only the suggested learned Practice carries its rotation turn into quiz results', async ({page})=>{
   await instrumentQuiz(page);
@@ -4109,6 +4169,82 @@ test.describe('daily goals with cold lesson data',()=>{
       .toEqual([['review','hard',day,undefined],['review','hard',day,'5'],['review','hard',day,'13']]);
     expect(requests.filter(r=>r.operation==='summary')).toHaveLength(1);
     await expect(page.getByText(labels.launchError)).toHaveCount(0);
+  });
+
+  test('one tap on the working goal accepts a slow loader that finishes before the resumed plan', async ({page}) => {
+    await instrumentQuiz(page);
+    await page.clock.install();
+    let release;
+    const deferredQuizLoader = new Promise(resolve => { release = resolve; });
+    const requests = await mount(page, {signed: true, successful: true, summary, deferredQuizLoader,
+      launchResponses: [{...preparing(13), headers: {'Retry-After': '40'}}]});
+    try {
+      const preparingResponse = page.waitForResponse(response => response.status() === 503);
+      await dailyTile(page, 'working').tap();
+      await preparingResponse;
+      await page.waitForFunction(() => window.jQuery.active === 0);
+      await page.clock.fastForward(35000);
+      expect(await page.evaluate(() => typeof window.FlashcardLoader)).toBe('undefined');
+      expect(requests.filter(r => r.operation === 'launch')).toHaveLength(1);
+      await expect(page.locator('#ll-wordset-quiz-reload')).toHaveCount(0);
+    } finally {
+      release();
+    }
+    await expect(page.locator('template[data-ll-quiz-assets]')).toHaveCount(0);
+    expect(await page.evaluate(() => window.launchedQuizzes)).toEqual([]);
+    await page.clock.fastForward(6000);
+    await expect.poll(() => page.evaluate(() => window.launchedQuizzes)).toMatchObject([{
+      mode: 'practice', scope: 0, ownership: {2: [2002]}
+    }]);
+    expect(requests.filter(r => r.operation === 'launch').map(r => [r.launch_mode, r.goal_reason, r.goal_day, r.resume_after]))
+      .toEqual([['review', 'working', day, undefined], ['review', 'working', day, '13']]);
+    await expect(page.locator('#ll-wordset-quiz-reload')).toHaveCount(0);
+  });
+
+  test('a transient 502 during working goal preparation retries the same day and cursor', async ({page}) => {
+    await instrumentQuiz(page);
+    await page.clock.install();
+    const requests = await mount(page, {signed: true, successful: true, summary,
+      launchResponses: [preparing(13), {status: 502, contentType: 'text/html', body: 'Bad gateway'}]});
+    const preparingResponse = page.waitForResponse(response => response.status() === 503);
+    await dailyTile(page, 'working').tap();
+    await preparingResponse;
+    await page.waitForFunction(() => window.jQuery.active === 0);
+    const gatewayError = page.waitForResponse(response => response.status() === 502);
+    await page.clock.fastForward(2100);
+    await gatewayError;
+    await page.waitForFunction(() => window.jQuery.active === 0);
+    await page.clock.fastForward(10000);
+    await expect.poll(() => page.evaluate(() => window.launchedQuizzes)).toMatchObject([{
+      mode: 'practice', scope: 0, ownership: {2: [2002]}
+    }]);
+    expect(requests.filter(r => r.operation === 'launch').map(r => [r.launch_mode, r.goal_reason, r.goal_day, r.resume_after]))
+      .toEqual([['review', 'working', day, undefined], ['review', 'working', day, '13'], ['review', 'working', day, '13']]);
+    await expect(page.getByText(labels.launchError)).toHaveCount(0);
+  });
+
+  test('one tap on the working goal retries a failed asset without repeating completed scripts', async ({page}) => {
+    await instrumentQuiz(page);
+    const requests = await mount(page, {signed: true, successful: true, summary, deferredQuizLoader: Promise.resolve()});
+    await page.evaluate(() => {
+      window.setupRuns = 0;
+      window.failedScripts = 0;
+      const setup = document.createElement('script');
+      setup.textContent = 'window.setupRuns++;';
+      document.querySelector('template[data-ll-quiz-assets]').content.prepend(setup);
+      document.addEventListener('error', event => {
+        if (event.target.matches?.('script[src="/loader.js"]')) window.failedScripts++;
+      }, true);
+    });
+    await page.route(base + '/loader.js', route => route.abort('failed'), {times: 1});
+    await dailyTile(page, 'working').tap();
+    await expect.poll(() => page.evaluate(() => window.launchedQuizzes)).toMatchObject([{
+      mode: 'practice', scope: 0, ownership: {2: [2002]}
+    }]);
+    expect(await page.evaluate(() => [window.failedScripts, window.setupRuns])).toEqual([1, 1]);
+    await expect(page.locator('template[data-ll-quiz-assets]')).toHaveCount(0);
+    expect(requests.filter(r => r.operation === 'launch').map(r => r.goal_reason)).toEqual(['working']);
+    expect(requests.filter(r => r.action === 'll_get_words_by_category')).toHaveLength(1);
   });
 
   test('a preparation delay beyond the launch deadline releases the activity',async({page})=>{

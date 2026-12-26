@@ -44,6 +44,7 @@
 /* Keep localized loading announcements available to assistive technology. */
 .ll-game-loading-label,
 .ll-level-game-loading .ll-game-popup > [role="status"],
+#ll-tools-flashcard-quiz-popup #ll-tools-loading-status,
 .ll-game-popup [data-ll-wordset-game-loading-text] {
     position: absolute !important;
     width: 1px !important;
@@ -10547,8 +10548,8 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     display: none !important;
 }
 
-/* The full quiz stylesheet arrives after the first launch on a wordset hub. */
-.ll-wordset-early-quiz-status {
+/* Only recovery needs visible copy. Keep the early launch announcement accessible. */
+.ll-wordset-early-quiz-status[role="alert"] {
     position: fixed;
     bottom: 1rem;
     left: 50%;
@@ -10572,44 +10573,144 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
     cursor: pointer;
 }
 
+/* Use the same loading ring as flashcard/base.css before it arrives. The
+   launcher moves the real ring to body, outside the pending dialog. */
+.ll-wordset-early-quiz-status[role="status"] {
+    overflow: hidden;
+    text-indent: 100%;
+    white-space: nowrap;
+}
+
+.ll-wordset-early-quiz-status[role="status"],
+body > #ll-tools-loading-animation.ll-wordset-quiz-loader {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: 2147483646;
+    display: block;
+    box-sizing: border-box;
+    width: 74px;
+    height: 74px;
+    margin: -37px 0 0 -37px;
+    border: var(--ll-quiz-ui-border, 1px solid #d1d5db);
+    border-radius: 50%;
+    background: #fff;
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
+    pointer-events: none;
+}
+
+.ll-wordset-early-quiz-status[role="status"]::before,
+body > #ll-tools-loading-animation.ll-wordset-quiz-loader::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(from 8deg, transparent 0deg 236deg,
+        var(--ll-quiz-ui-accent, #725740) 286deg 319deg, transparent 345deg 360deg);
+    -webkit-mask: inherit;
+    mask: inherit;
+    animation: ll-tools-loader-segment-sweep 1.05s linear infinite;
+}
+
+@keyframes ll-tools-loader-segment-sweep {
+    to { transform: rotate(1turn); }
+}
+
+.ll-wordset-early-quiz-status[role="status"]::after,
+body > #ll-tools-loading-animation.ll-wordset-quiz-loader::after {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    border: var(--ll-quiz-ui-border, 1px solid #d1d5db);
+    border-radius: 50%;
+}
+
 #ll-tools-flashcard-quiz-popup.ll-wordset-quiz-assets-pending {
     position: fixed !important;
     inset: 0 !important;
     z-index: 2147483645 !important;
-    display: grid !important;
-    place-content: center;
-    background: #fff;
-    color: #18222d;
-    font: 600 1.1rem/1.5 system-ui, sans-serif;
+    background-color: var(--ll-quiz-background, var(--ll-study-background, #f8f5ee));
 }
 
-#ll-tools-flashcard-quiz-popup.ll-wordset-quiz-assets-pending > :not(#ll-tools-loading-status):not(#ll-tools-close-flashcard),
-#ll-tools-flashcard-quiz-popup.ll-wordset-quiz-assets-pending::before {
+#ll-tools-flashcard-quiz-popup.ll-wordset-quiz-assets-pending > :not(#ll-tools-loading-status):not(#ll-tools-close-flashcard) {
     display: none !important;
 }
 
-#ll-tools-flashcard-quiz-popup.ll-wordset-quiz-assets-pending #ll-tools-loading-status {
-    position: static !important;
-    clip: auto !important;
-    clip-path: none !important;
-    width: auto !important;
-    height: auto !important;
-    margin: 0 !important;
-    overflow: visible !important;
+@media (min-width: 521px) {
+    #ll-tools-flashcard-quiz-popup.ll-wordset-quiz-assets-pending::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: rgba(255, 255, 255, 0.3);
+        pointer-events: none;
+    }
 }
 
+/* The shell contains a literal ×. Draw only the same pseudo-element that
+   the full stylesheet uses, including while the remaining scripts load. */
 #ll-tools-flashcard-quiz-popup.ll-wordset-quiz-assets-pending #ll-tools-close-flashcard {
     position: absolute !important;
-    inset: 1rem 1rem auto auto !important;
-    width: 44px !important;
-    height: 44px !important;
+    top: calc(env(safe-area-inset-top, 0px) + 10px);
+    right: calc(env(safe-area-inset-right, 0px) + 10px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
     padding: 0 !important;
-    border: 1px solid currentColor !important;
+    border: var(--ll-quiz-ui-border, 1px solid #d1d5db);
     border-radius: 50% !important;
-    background: #fff !important;
-    color: #18222d !important;
-    font: 1.5rem/1 system-ui, sans-serif !important;
+    background: rgba(255, 255, 255, 0.96);
+    color: #111827;
+    font-size: 0 !important;
+    font-family: inherit;
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
+    z-index: 1000003;
+    appearance: none;
+    touch-action: manipulation;
     cursor: pointer;
+}
+
+#ll-tools-flashcard-quiz-popup.ll-wordset-quiz-assets-pending #ll-tools-close-flashcard::before {
+    content: "\00d7";
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1;
+    transform: translateY(-2px);
+}
+
+#ll-tools-flashcard-quiz-popup.ll-wordset-quiz-assets-pending #ll-tools-close-flashcard:is(:hover, :focus-visible) {
+    background: #fff;
+    border-color: #94a3b8;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+    transform: translateY(-1px);
+}
+
+#ll-tools-flashcard-quiz-popup.ll-wordset-quiz-assets-pending #ll-tools-close-flashcard:focus-visible {
+    outline: 2px solid #1d4d99;
+    outline-offset: 2px;
+}
+
+@media (max-width: 520px) {
+    #ll-tools-flashcard-quiz-popup.ll-wordset-quiz-assets-pending #ll-tools-close-flashcard {
+        top: calc(env(safe-area-inset-top, 0px) + 8px);
+        right: calc(env(safe-area-inset-right, 0px) + 11px);
+        width: 38px;
+        height: 38px;
+        overflow: visible;
+    }
+
+    #ll-tools-flashcard-quiz-popup.ll-wordset-quiz-assets-pending #ll-tools-close-flashcard::before {
+        font-size: 20px;
+        transform: translateY(-1px);
+    }
+
+    #ll-tools-flashcard-quiz-popup.ll-wordset-quiz-assets-pending #ll-tools-close-flashcard::after {
+        content: "";
+        position: absolute;
+        inset: -4px;
+    }
 }
 
 @media (max-width: 900px) {
@@ -12040,6 +12141,11 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .ll-wordset-early-quiz-status[role="status"]::before,
+    body > #ll-tools-loading-animation.ll-wordset-quiz-loader::before {
+        animation: none !important;
+    }
+
     .ll-wordset-page .ll-study-btn,
     .ll-wordset-page .ll-vocab-lesson-mode-button,
     .ll-wordset-card,

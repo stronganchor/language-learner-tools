@@ -17710,6 +17710,7 @@
             pendingFlashcardAssetUi = ui;
             ui.trigger = document.activeElement;
             $quizPopup.addClass('ll-wordset-quiz-assets-pending');
+            $loading.addClass('ll-wordset-quiz-loader');
             const close = $quizPopup.find('#ll-tools-close-flashcard')[0];
             if (close) close.focus();
             const handlePendingInput = function (event) {
@@ -17725,23 +17726,32 @@
             };
             if (close) close.addEventListener('click', handlePendingInput, true);
             document.addEventListener('keydown', handlePendingInput, true);
+            let assetTimer;
             ui.releaseAssetFeedback = function () {
+                window.clearTimeout(assetTimer);
                 $quizPopup.removeClass('ll-wordset-quiz-assets-pending');
+                $loading.removeClass('ll-wordset-quiz-loader');
                 if (close) close.removeEventListener('click', handlePendingInput, true);
                 document.removeEventListener('keydown', handlePendingInput, true);
                 pendingFlashcardAssetUi = null;
                 ui.releaseAssetFeedback = null;
+                ui.waitForAssets = null;
             };
-            ui.assetsReady = new Promise(function (resolve) {
-                if (typeof window.llToolsLoadFlashcardAssets !== 'function') {
-                    resolve(false);
-                    return;
-                }
-                const timeout = window.setTimeout(() => resolve('timeout'), 30000);
-                window.llToolsLoadFlashcardAssets(assets)
-                    .then(() => resolve(true), () => resolve(false))
-                    .finally(() => window.clearTimeout(timeout));
-            });
+            // Start immediately. A long daily plan can still be preparing after
+            // 30s. Only time out when the missing assets actually block launch.
+            const load = window.llToolsLoadFlashcardAssets;
+            const ready = typeof load === 'function' ? load(assets).catch(function (error) {
+                // Successful tags have left the template. Retry only the unfinished
+                // part, once, while this launch still owns the popup.
+                if (pendingFlashcardAssetUi !== ui || !assets.isConnected) throw error;
+                return load(assets);
+            }).then(() => true, () => false) : Promise.resolve(false);
+            ui.waitForAssets = function () {
+                return new Promise(function (resolve) {
+                    assetTimer = window.setTimeout(() => resolve('timeout'), 30000);
+                    ready.then(resolve);
+                });
+            };
         }
         return ui;
     }
@@ -18326,12 +18336,12 @@
             }
         };
 
-        const commitWhenAssetsReady = function (...args) {
-            if (!launchUi.assetsReady) {
-                commitFlashcardLaunch(...args);
+        const whenLaunchAssetsReady = function (onReady) {
+            if (!launchUi.waitForAssets) {
+                onReady();
                 return;
             }
-            launchUi.assetsReady.then(function (ready) {
+            launchUi.waitForAssets().then(function (ready) {
                 if (!launchIsCurrent()) {
                     rejectStaleLaunch();
                     return;
@@ -18350,7 +18360,7 @@
                     return;
                 }
                 if (launchUi.releaseAssetFeedback) launchUi.releaseAssetFeedback();
-                commitFlashcardLaunch(...args);
+                onReady();
             });
         };
         const shouldFastStartListeningWithoutSession = finalMode === 'listening' && sessionIds.length === 0;
@@ -18366,7 +18376,7 @@
             // The flashcard widget will load categories incrementally; a parallel bulk
             // fetch can monopolize the server and delay first audio on large selections.
 
-            commitWhenAssetsReady(selectedCats, [], requestedCategoryLabelOverride, null);
+            whenLaunchAssetsReady(() => commitFlashcardLaunch(selectedCats, [], requestedCategoryLabelOverride, null));
             return;
         }
 
@@ -18394,7 +18404,11 @@
 
         let retriedIncompleteContinuation = false;
         function hydrateLaunchBatch() {
-            ensureWordsForCategories(ids, launchEnsureOptions).done(launchHydratedBatch).fail(function () {
+            // Read words in parallel with the widget. Even cached rows need
+            // FlashcardLoader's progress IDs to validate exact level and daily targets.
+            ensureWordsForCategories(ids, launchEnsureOptions).done(function () {
+                whenLaunchAssetsReady(launchHydratedBatch);
+            }).fail(function () {
                 if (!launchIsCurrent()) {
                     rejectStaleLaunch();
                     return;
@@ -18604,7 +18618,7 @@
             } else {
                 selectedCats = shuffleList(selectedCats);
             }
-            commitWhenAssetsReady(selectedCats, effectiveSessionIds, effectiveRequestedCategoryLabelOverride, effectiveLookup);
+            commitFlashcardLaunch(selectedCats, effectiveSessionIds, effectiveRequestedCategoryLabelOverride, effectiveLookup);
         }
         notifyLaunchStage('hydrate');
         hydrateLaunchBatch();
@@ -19294,6 +19308,7 @@
         const daily = level === 0 && operation === 'launch' && action === 'review';
         const preparationDeadline = Date.now() + 180000;
         let resumeAfter = 0;
+        let transportRetries = 0;
         function requestPlan() {
             if (!flashcardLaunchIsCurrent(token)) return;
             if (Date.now() >= preparationDeadline) { fail(); return; }
@@ -19306,7 +19321,7 @@
             }
             const xhr = request(operation, params);
             trackFlashcardLaunchRequest(token, xhr);
-            xhr.done(startPlan).fail(function (response) {
+            xhr.done(startPlan).fail(function (response, status) {
                 if (!flashcardLaunchIsCurrent(token)) return;
                 const data = response.responseJSON?.data || {};
                 if (goal && response.status === 409 && data.code === 'll_level_goal_changed') {
@@ -19321,10 +19336,19 @@
                 }
                 const preparing = response.status === 503 && data.code === 'll_level_progress_preparing';
                 const busy = response.status === 429 && ['cache_warming', 'rate_limited'].includes(data.code);
-                if ((operation === 'quiz' || daily) && (preparing || busy)) {
+                // An interrupted connection between preparation batches must not
+                // discard the last confirmed cursor or select a different goal.
+                const interrupted = daily && status !== 'abort' && navigator.onLine !== false
+                    && !data.code && [0, 408, 502, 503, 504].includes(response.status)
+                    && transportRetries < 2;
+                if ((operation === 'quiz' || daily) && (preparing || busy || interrupted)) {
                     if (daily && preparing) resumeAfter = Number(data.resume_after) || 0;
-                    const delay = 1000 * Math.max(1, Number(data.retry_after) || 0,
-                        Number(response.getResponseHeader('Retry-After')) || 0);
+                    if (interrupted) transportRetries++;
+                    const retryAfter = response.getResponseHeader('Retry-After');
+                    const headerSeconds = Number.isFinite(Number(retryAfter)) ? Number(retryAfter)
+                        : (Date.parse(retryAfter) - Date.now()) / 1000 || 0;
+                    const delay = 1000 * Math.max(interrupted ? transportRetries : 1,
+                        Number(data.retry_after) || 0, headerSeconds);
                     if (Date.now() + delay < preparationDeadline) {
                         const timer = window.setTimeout(requestPlan, delay);
                         trackFlashcardLaunchRequest(token, {abort: () => window.clearTimeout(timer)});
