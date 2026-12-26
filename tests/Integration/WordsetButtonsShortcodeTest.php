@@ -970,9 +970,12 @@ final class WordsetButtonsShortcodeTest extends LL_Tools_TestCase
 
         $scanned_pairs = 0;
         $raw_word_queries = [];
+        $pending_audio_queries = [];
         $capture_pair = static function () use (&$scanned_pairs): void { $scanned_pairs++; };
-        $capture_query = static function (string $sql) use (&$raw_word_queries): string {
-            if (preg_match('/\bpost_type\b[\s\S]*\x27(?:words|word_audio)\x27/', $sql)) {
+        $capture_query = static function (string $sql) use (&$raw_word_queries, &$pending_audio_queries): string {
+            if (str_contains($sql, '_ll_needs_audio_processing')) {
+                $pending_audio_queries[] = $sql;
+            } elseif (preg_match('/\bpost_type\b[\s\S]*\x27(?:words|word_audio)\x27/', $sql)) {
                 $raw_word_queries[] = $sql;
             }
             return $sql;
@@ -993,6 +996,7 @@ final class WordsetButtonsShortcodeTest extends LL_Tools_TestCase
             $this->assertStringContainsString('ll-wordset-buttons-shortcode__count--loading', $navigation);
             $this->assertStringNotContainsString('1 lesson', $navigation);
             $this->assertStringNotContainsString('2 lessons', $navigation);
+            $this->assertCount(1, $pending_audio_queries, 'The manager can see the pending audio badge during hydration.');
 
             $retry_after_ms = 0;
             $html = ll_tools_wordset_buttons_shortcode_render($atts, $tag, true, $complete, $retry_after_ms, false);
@@ -1003,6 +1007,14 @@ final class WordsetButtonsShortcodeTest extends LL_Tools_TestCase
             $this->assertFalse(get_transient(ll_tools_wordset_buttons_shortcode_cache_key($atts, $tag)));
             $this->assertNull(ll_tools_wordset_buttons_navigation_manifest_get($atts, $tag));
 
+            // Each authorized render may count pending audio only for its visible, managed wordsets.
+            $this->assertCount(2, $pending_audio_queries);
+            foreach ($pending_audio_queries as $sql) {
+                $this->assertStringContainsString('COUNT(*) AS pending', $sql);
+                $this->assertStringContainsString("ws.term_id IN ({$private_id})", $sql);
+                $this->assertStringContainsString('GROUP BY ws.term_id', $sql);
+            }
+            $pending_audio_queries = [];
             foreach ([0, $outsider_id] as $viewer_id) {
                 wp_set_current_user($viewer_id);
                 $this->assertSame('', ll_tools_wordset_buttons_shortcode_navigation_html($atts, $tag, $complete, $manifest_found));
@@ -1021,6 +1033,7 @@ final class WordsetButtonsShortcodeTest extends LL_Tools_TestCase
         }
         $this->assertSame(0, $scanned_pairs);
         $this->assertSame([], $raw_word_queries, 'Private navigation must not scan word/audio eligibility.');
+        $this->assertSame([], $pending_audio_queries, 'Guests, outsiders and revoked managers must not query pending audio.');
 
         // Exact count publication still follows the existing bounded worker.
         $this->assertTrue(ll_tools_set_wordset_manager_user_ids($private_id, [$manager_id], $manager_id));
