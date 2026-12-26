@@ -139,13 +139,31 @@ elif [[ -z "${LL_E2E_BASE_URL:-}" ]]; then
 fi
 fi
 
+append_wslenv_var() {
+    local entry="$1"
+    if [[ -z "${WSLENV:-}" ]]; then
+        export WSLENV="$entry"
+        return
+    fi
+    case ":${WSLENV}:" in
+        *":${entry}:"*) ;;
+        *) export WSLENV="${WSLENV}:${entry}" ;;
+    esac
+}
+
+browser_url_paths=(
+    LL_E2E_LEARN_PATH
+    LL_E2E_STANDALONE_PATH
+    LL_E2E_PAGE_SPEED_PATH
+    LL_E2E_WORDSET_PAGE_SPEED_PATH
+)
+
+# Export and forward the same configuration to Windows Node under WSL.
 for env_var in \
     LL_E2E_BASE_URL \
-    LL_E2E_LEARN_PATH \
-    LL_E2E_STANDALONE_PATH \
+    "${browser_url_paths[@]}" \
     LL_E2E_ADMIN_USER \
     LL_E2E_ADMIN_PASS \
-    LL_E2E_PAGE_SPEED_PATH \
     LL_E2E_PAGE_SPEED_SELECTOR \
     LL_E2E_PAGE_SPEED_LATENCY_MS \
     LL_E2E_PAGE_SPEED_DOWNLOAD_KBPS \
@@ -159,6 +177,14 @@ for env_var in \
     LL_E2E_PAGE_SPEED_WARMUP_TIMEOUT_MS \
     LL_E2E_PAGE_SPEED_WARMUP_SETTLE_MS \
     LL_E2E_PAGE_SPEED_MEASURE_ATTEMPTS \
+    LL_E2E_WORDSET_PAGE_SPEED_SELECTOR \
+    LL_E2E_WORDSET_PAGE_SPEED_ROOT_SELECTOR \
+    LL_E2E_WORDSET_PAGE_SPEED_MIN_CARDS \
+    LL_E2E_WORDSET_PAGE_SPEED_MAX_DOMCONTENTLOADED_MS \
+    LL_E2E_WORDSET_PAGE_SPEED_MAX_ACTIONABLE_MS \
+    LL_E2E_WORDSET_PAGE_SPEED_MAX_LOAD_MS \
+    LL_E2E_WORDSET_PAGE_SPEED_WARMUP_ATTEMPTS \
+    LL_E2E_WORDSET_PAGE_SPEED_WARMUP_RETRY_DELAY_MS \
     LL_E2E_PERF_ENABLED \
     LL_E2E_PERF_FIXTURE_MANIFEST \
     LL_E2E_PERF_MANIFEST_SHA256 \
@@ -184,64 +210,6 @@ do
     if [[ -n "${!env_var:-}" ]]; then
         export "$env_var"
     fi
-done
-
-append_wslenv_var() {
-    local entry="$1"
-    if [[ -z "${WSLENV:-}" ]]; then
-        export WSLENV="$entry"
-        return
-    fi
-    case ":${WSLENV}:" in
-        *":${entry}:"*) ;;
-        *) export WSLENV="${WSLENV}:${entry}" ;;
-    esac
-}
-
-# `npx` is usually a Windows process in this workspace. Mirror env vars through
-# WSLENV so Playwright receives base URL/path config.
-for env_var in \
-    LL_E2E_BASE_URL \
-    LL_E2E_LEARN_PATH \
-    LL_E2E_STANDALONE_PATH \
-    LL_E2E_ADMIN_USER \
-    LL_E2E_ADMIN_PASS \
-    LL_E2E_PAGE_SPEED_PATH \
-    LL_E2E_PAGE_SPEED_SELECTOR \
-    LL_E2E_PAGE_SPEED_LATENCY_MS \
-    LL_E2E_PAGE_SPEED_DOWNLOAD_KBPS \
-    LL_E2E_PAGE_SPEED_UPLOAD_KBPS \
-    LL_E2E_PAGE_SPEED_CPU_SLOWDOWN_RATE \
-    LL_E2E_PAGE_SPEED_MAX_DOMCONTENTLOADED_MS \
-    LL_E2E_PAGE_SPEED_MAX_ACTIONABLE_MS \
-    LL_E2E_PAGE_SPEED_MAX_LOAD_MS \
-    LL_E2E_PAGE_SPEED_WARMUP_ATTEMPTS \
-    LL_E2E_PAGE_SPEED_WARMUP_RETRY_DELAY_MS \
-    LL_E2E_PAGE_SPEED_WARMUP_TIMEOUT_MS \
-    LL_E2E_PAGE_SPEED_WARMUP_SETTLE_MS \
-    LL_E2E_PAGE_SPEED_MEASURE_ATTEMPTS \
-    LL_E2E_PERF_ENABLED \
-    LL_E2E_PERF_FIXTURE_MANIFEST \
-    LL_E2E_PERF_MANIFEST_SHA256 \
-    LL_E2E_PERF_HISTORY_FILE \
-    LL_E2E_PERF_REPORT_FILE \
-    LL_E2E_PERF_WRITE_HISTORY \
-    LL_E2E_PERF_COMPARE_HISTORY \
-    LL_E2E_PERF_RUNS \
-    LL_E2E_PERF_WARMUP_ATTEMPTS \
-    LL_E2E_PERF_WARMUP_RETRY_DELAY_MS \
-    LL_E2E_PERF_MAX_DOMCONTENTLOADED_MS \
-    LL_E2E_PERF_MAX_ACTIONABLE_MS \
-    LL_E2E_PERF_MAX_LOAD_MS \
-    LL_E2E_PERF_MAX_INTERACTION_MS \
-    LL_E2E_PERF_RECORDER_QUEUE_COMPLETION_MS \
-    LL_E2E_PERF_MAX_REGRESSION_RATIO \
-    LL_E2E_PERF_MAX_REGRESSION_MS \
-    PHP_BIN \
-    WP_CLI \
-    WP_CLI_PHAR \
-    LL_TOOLS_TEXT_TO_TEXT_INTRO_FIXTURE_MANIFEST
-do
     append_wslenv_var "$env_var"
 done
 
@@ -270,11 +238,7 @@ append_msys2_env_conv_excl_var() {
 # filesystem path when it launches the Windows Node/npm process. These are URL
 # paths, not local files; preserve them literally while still allowing MSYS to
 # convert real fixture/report filesystem paths for Windows Playwright.
-for env_var in \
-    LL_E2E_LEARN_PATH \
-    LL_E2E_STANDALONE_PATH \
-    LL_E2E_PAGE_SPEED_PATH
-do
+for env_var in "${browser_url_paths[@]}"; do
     append_msys2_env_conv_excl_var "$env_var"
 done
 

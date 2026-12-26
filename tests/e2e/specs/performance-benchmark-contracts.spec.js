@@ -278,16 +278,30 @@ test('profile runner locks one authoritative manifest history and report through
 
 test('Git Bash runner preserves browser URL path environment values for Windows Node', async () => {
   const runner = fs.readFileSync(e2eRunnerPath, 'utf8');
-  const guardIndex = runner.indexOf('append_msys2_env_conv_excl_var()');
-  const playwrightIndex = runner.indexOf('exec node "$PLAYWRIGHT_CLI" test');
+  const start = runner.indexOf('append_wslenv_var()');
+  const end = runner.indexOf('if [[ ! -d "$E2E_DIR" ]]', start);
+  expect(start).toBeGreaterThanOrEqual(0);
+  expect(end).toBeGreaterThan(start);
+  expect(end).toBeLessThan(runner.indexOf('exec node "$PLAYWRIGHT_CLI" test'));
 
-  expect(guardIndex).toBeGreaterThanOrEqual(0);
-  expect(playwrightIndex).toBeGreaterThan(guardIndex);
-  expect(runner).toContain('MSYS2_ENV_CONV_EXCL');
-  expect(runner).toContain('append_msys2_env_conv_excl_var "$env_var"');
-  expect(runner).toContain('LL_E2E_LEARN_PATH \\');
-  expect(runner).toContain('LL_E2E_STANDALONE_PATH \\');
-  expect(runner).toContain('LL_E2E_PAGE_SPEED_PATH');
+  // Run the real environment setup without invoking Local, npm or a browser.
+  const setup = [
+    'set -eu',
+    'perf_config_lock_requested=0',
+    'WSLENV=KEEP',
+    'MSYS2_ENV_CONV_EXCL=KEEP',
+    runner.slice(start, end),
+    'echo "$WSLENV"',
+    'echo "$MSYS2_ENV_CONV_EXCL"'
+  ].join('\n');
+  const bash = process.platform === 'win32'
+    ? path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Git', 'bin', 'bash.exe')
+    : 'bash';
+  const [forwarded, literal] = execFileSync(bash, ['-s'], { input: setup, encoding: 'utf8' }).trim().split(/\r?\n/);
+  const paths = ['KEEP', 'LL_E2E_LEARN_PATH', 'LL_E2E_STANDALONE_PATH',
+    'LL_E2E_PAGE_SPEED_PATH', 'LL_E2E_WORDSET_PAGE_SPEED_PATH'];
+  expect(literal.split(';')).toEqual(paths);
+  expect(forwarded.split(':')).toEqual(expect.arrayContaining([...paths, 'LL_E2E_WORDSET_PAGE_SPEED_SELECTOR']));
 });
 
 test('Genç profile matches production-scale dimensions and includes settings and recorder queue scenarios', async () => {

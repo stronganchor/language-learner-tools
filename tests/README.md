@@ -980,6 +980,11 @@ tests/bin/run-e2e.sh specs/page-speed-throttled-load.spec.js
 tests/bin/run-e2e.sh specs/wordset-page-speed-large-wordset.spec.js
 ```
 
+To use the default seeded course, set `LL_E2E_WORDSET_PAGE_SPEED_PATH=/ll-perf-large/`.
+The runner keeps browser paths literal under Git Bash and forwards the wordset
+speed settings to Windows Node under WSL. Keep filesystem paths for fixture
+manifests and reports separate from these URL paths.
+
 Seeded performance benchmark:
 
 - Use this when you want release-to-release performance history rather than a single fixed-budget page-speed check.
