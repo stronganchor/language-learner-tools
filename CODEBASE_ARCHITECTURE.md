@@ -202,6 +202,12 @@ this document owns the detailed contracts and ordered bootstrap include index.
 - The first complete daily overview sets each learner's goals for that wordset and site-local date. When new words are available, Learn follows Due and offers up to 12 distinct targets in curriculum order. Leaving Learn partway through preserves the remaining targets. A daily Learn batch of one to three new words credits each after three first-try correct answers. Same-day relaunches restore its clean answers. Familiar review questions update ordinary study history without earning Learn credit. Other Learning sessions retain credit for a completed introduction or a correct answer. Practice and Gender goals credit correct answers in their respective modes. The In progress goal includes Hard words. While its goal is open and below 50, newly eligible words join on refresh. Completed goals move to the end of the row and stay complete for the day.
 - Progress-table Select all launch orchestration is single-flight from exact-ID acquisition through plan, candidate hydration, and flashcard commit. A complete filtered analytics page owns the exact filtered-ID snapshot when its returned ID count equals its authoritative total and its filter/visibility/category signature matches; reuse that snapshot instead of issuing a duplicate ID request, but invalidate it on every analytics refresh and progress/star mutation. The click must synchronously open the flashcard popup and visible loader before scheduling any network work, and the same launch-UI owner must stay active through exact-ID resolution, planning, hydration, and widget commit; do not reopen the modal between stages. Disable conflicting launch, Select all, and clear controls while it owns the selection; after a filter/scope change or explicit popup dismissal, actively abort whichever ID, plan, or hydration request is current and token-fence every callback and retry; keep an inline live loading state until commit; and expose an inline Retry bound to the unchanged launch specification after a fetch, planning, or hydration failure. Normal analytics refreshes are also single-flight: a newer request obligation token-invalidates the active response, merges loading/silence requirements into exactly one trailing refresh, and must settle every inherited loading indicator even when that trailing request fails. For an all-filtered snapshot of at least 1,000 words, exact-ID acquisition, planning, and initial current-chunk hydration each use three times the configured base request deadline, capped at 120 seconds; smaller selections and all later continuation/repeat hydration retain the base deadline, and every launch remains dismissible and stale-fenced. Only the explicit `selection_ids_only=1&include_words=0&include_word_ids=1` launch scope may use the reduced analytics contract: it validates submitted categories through the cached renderable membership map and returns immediately after projected progress filtering, while membership/progress query failures remain retryable errors. It must not rebuild full category cards/previews, media or gender aggregates, category metrics, or daily activity; the legacy `include_words=0&include_word_ids=1` contract remains unchanged. ID-only analytics and planner filters read starred IDs directly; they must not invoke saved-category repair merely to read that list. The exact-candidate launch planner reuses the membership map and hydrates only the effective presentation metadata Learning needs. The Progress render and normal analytics path also prime one schema/wordset/structural-content-epoch-keyed aggregate of those user-invariant effective presentation fields; routine releases and different users must reuse it. Learning planning reads and version-checks that aggregate once, resolves only missing/stale categories, and never repeats count/aspect resolution across every category in a warm large-wordset launch. The authoritative processed-category cache key and the aggregate must share request-snapshotted category/aspect versions so concurrent invalidation cannot relabel an older row as current; optional aggregate writes fail open for the already-resolved launch, while source/version reads remain fail-closed.
 - Progress summary pills and Select remain usable while the initial analytics/counts are pending; keep unknown counts masked and resolve exact launch IDs independently of table loading. Full analytics must reuse the effective prompt/option types from its authoritative category catalog for gender eligibility instead of recounting every category a second time. `UserStudyAnalyticsTest` and `wordset-page-progress-loading.spec.js` guard these contracts.
+- Course summaries and Progress word pages share a request timeout. If the initial
+  metrics fail, selecting a Progress or Recent sort retries the summary. Reject
+  missing rows and mismatched offsets before changing the table. A failed page
+  pauses automatic loading until Retry or Load more requests the same offset,
+  preserving the mounted rows and scroll position. A level retry clears the
+  error immediately and ignores duplicate taps while the request is active.
 - Large exact Progress selections use that bounded planner for Learn, Practice, Listen, Gender, and Self Check alike. Hydrate only the first capped chunk at startup; Practice, Listen, and Self Check continue inside one pre-results logical session, Learn advances through results between bounded pedagogical sets, and Gender pauses only for Level 1 checkpoints while Levels 2/3 continue automatically.
 - Every wordset-page flashcard entry point shares one launch owner and token. Starting a replacement or closing the popup aborts the tracked request, fences every retry, callback, UI mutation, and commit, settles Repeat/Continue and bounded-continuation guards, and allows only the newest launch to alter session state.
 - The flashcard round header follows the choices on screen. Practice keeps the previous caption through a bounded append while the previous pictures are mounted, clears the heading while reserving its space as the next question prepares, and shows its target category when the new choices mount. The mounted heading is preserved across a media retry. Learning questions also hide the label when their choices span categories, while introductions retain it. Progress and starred criteria labels remain session and results metadata and may serve as a fallback when no concrete round category is available.
@@ -640,7 +646,8 @@ js/
   audio-recorder.js
   quiz-pages.js
   quiz-pages-shortcodes.js
-  wordset-pages.js
+  wordset-pages.js           # Lesson sorting, Progress analytics and quiz launches
+  wordset-levels.js          # Curriculum level navigation and progress loading
   wordset-games-page.js     # Games page startup after game and speaking dependencies
   study-mutation-retry.js     # Shared retry rules for study preference mutations
   wordset-games.js
@@ -1036,6 +1043,15 @@ wordset can opt into it.
   selection. Option preloads request only media used by the option type; an
   audio prompt must not make image/text distractors preload unused answer audio.
 - `modes/practice.js`, `modes/learning.js`, `modes/listening.js`, `modes/gender.js`, `modes/self-check.js` - mode-specific flows.
+  Listen checks the loader's scoped completion flag even for lessons with no
+  playable rows. A streamed starter still needs its remaining pages. Category
+  waits and media callbacks must match the active listening session and round.
+  Once the loader exhausts retries, keep playing available words. At the end,
+  Retry resumes the failed lessons with playback history and credit intact.
+  After deduplication, ordinary Listen shuffles once per lesson. Weighted Listen
+  adds a second copy of each starred word, then separates adjacent copies in
+  one pass when another word is available. Rapid and exact curriculum launches
+  retain their prescribed order. See `listening-sequence-weighting.spec.js`.
   Gender credits correct answers on tap and waits for the success chime to finish before starting the next prompt or showing results. Its quiz bar counts words that have met the current set's pass requirements, carrying completed words across batches.
   Self Check shows the saved translation alongside pictures when the lesson uses that presentation for prompts or answer choices. Shared-image cards show distinct meanings together. The recording and expected spelling stay in the answer flow.
   The shared reviewed Isolation reference lookup limits timed recall to one to three words in the reviewed spelling and pronunciation fields present. Selection planning, daily goals and quiz payloads use the same lookup.
@@ -1058,11 +1074,23 @@ wordset can opt into it.
   A bounded Practice continuation keeps the already loaded same-category
   distractors from earlier batches so missed targets and bridge rounds can
   still use them. The loader keeps these choices separate from exact targets.
+  On close, restart or mode change, `main.js` calls `cancelPendingLoads()` to
+  stop queued requests, retry waits and background media work while preserving
+  completed data for the same scope. Only the latest probe for a media URL
+  can publish or evict its readiness result. A repeated cursor, inconsistent
+  completion flag or generation change fails the load without caching a
+  completed lesson. See `flashcard-loader-wordset-isolation.spec.js` and
+  `quiz-results-repeat-restart.spec.js`.
 - `options.js` - option count calculation and layout constraints.
 - `cards.js` - card rendering and font sizing.
 - `dom.js` - DOM helpers and progress UI.
 - `effects.js` - confetti and visual feedback.
 - `results.js` - end-of-quiz UI.
+  Quiz menus and lesson follow-ups use the same Self Check eligibility check.
+  A fully loaded selection needs a reviewed target in its original lessons.
+  Deferred lessons, streamed pages and Practice samples can still have unseen
+  targets. Keep the configured mode available without fetching additional
+  words for the menu. See `lesson-mode-availability.spec.js`.
 - `audio-visualizer.js` - listening visualizer and quiz playback buttons. Practice recordings use native media output. Button analysers may observe a captured copy or fall back to CSS and must never route the recording to the speakers.
 - `category-selection.js`, `util.js` - supporting UI/utility helpers.
 
