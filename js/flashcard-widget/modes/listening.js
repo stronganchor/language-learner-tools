@@ -545,6 +545,7 @@
 
     // Track in-flight category loads so listening mode can wait for all selected categories
     const pendingCategoryLoads = {};
+    const failedCategoryLoads = new Set();
 
     function hasWordsReady() {
         if (!Array.isArray(State.wordsLinear) || !State.wordsLinear.length) {
@@ -566,32 +567,20 @@
     }
 
     function buildWeightedSequence(words, starredLookup, starMode) {
-        const copies = [];
-        (Array.isArray(words) ? words : []).forEach(function (w) {
-            if (!w) return;
-            const wordId = parseInt(w.id, 10);
-            if (!wordId) return;
-            const isStarred = !!starredLookup[wordId];
-            if (starMode === 'only' && !isStarred) return;
-            const weight = (starMode === 'weighted' && isStarred) ? 2 : 1;
-            for (let i = 0; i < weight; i++) {
-                copies.push(w);
+        // rebuildWordsLinear already filtered and deduplicated the lesson.
+        if (starMode !== 'weighted') return shuffleArray(words);
+        const repeats = words.filter(word => starredLookup[parseInt(word.id, 10)]);
+        const seq = shuffleArray(words.concat(repeats));
+        // Each word occurs at most twice. A duplicate can always trade places
+        // with its next neighbor. At the end, move it to the front instead.
+        for (let i = 1; i < seq.length; i++) {
+            if (seq[i] !== seq[i - 1]) continue;
+            if (i + 1 < seq.length) {
+                [seq[i], seq[i + 1]] = [seq[i + 1], seq[i]];
+            } else {
+                seq.unshift(seq.pop());
             }
-        });
-
-        // Build a sequence that honors weighting but avoids back-to-back duplicates when possible
-        const seq = [];
-        const remaining = copies.slice();
-        while (remaining.length) {
-            const lastId = seq.length ? seq[seq.length - 1].id : null;
-            const nonRepeat = remaining.filter(item => item.id !== lastId);
-            const pickFrom = nonRepeat.length ? nonRepeat : remaining;
-            const chosen = pickFrom[Math.floor(Math.random() * pickFrom.length)];
-            const idx = remaining.indexOf(chosen);
-            if (idx > -1) remaining.splice(idx, 1);
-            seq.push(chosen);
         }
-
         return seq;
     }
 
@@ -850,6 +839,7 @@
 
     function isCategoryLoaded(name, loader) {
         if (loader?.hasPartialListeningPage?.(name)) return false;
+        if (typeof loader?.isCategoryLoaded === 'function') return loader.isCategoryLoaded(name);
         const words = State.wordsByCategory && State.wordsByCategory[name];
         if (Array.isArray(words) && words.length > 0) return true;
         const loaded = loader && Array.isArray(loader.loadedCategories) ? loader.loadedCategories : [];
@@ -864,19 +854,13 @@
         if (isCategoryLoaded(name, loader)) return Promise.resolve(key);
 
         const generation = listeningCategoryLoadGeneration;
-        const promise = new Promise(function (resolve) {
-            let settled = false;
-            const finish = function () {
-                if (settled) return;
-                settled = true;
-                resolve(key);
-            };
+        const promise = (async function () {
+            let result;
             try {
-                const request = loader.loadResourcesForCategory(name, function () {
+                result = await loader.loadResourcesForCategory(name, function () {
                     if (generation === listeningCategoryLoadGeneration && State.isListeningMode && !State.abortAllOperations) {
                         rebuildWordsLinear();
                     }
-                    finish();
                 }, {
                     earlyCallback: true,
                     skipCategoryPreload: true,
@@ -887,11 +871,16 @@
                             && !State.abortAllOperations;
                     }
                 });
-                Promise.resolve(request).then(finish).catch(finish);
             } catch (_) {
-                finish();
+                result = {success: false};
             }
-        }).finally(function () {
+            // The loader has already exhausted automatic retries. Keep
+            // playing other lessons and ask once at the end of the queue.
+            if (generation === listeningCategoryLoadGeneration && result?.success === false) {
+                failedCategoryLoads.add(name);
+            }
+            return key;
+        })().finally(function () {
             if (pendingCategoryLoads[key] === promise) {
                 delete pendingCategoryLoads[key];
             }
@@ -912,7 +901,7 @@
         const windowSize = getCategoryLoadWindowSize();
         let occupied = 0;
         for (const name of names) {
-            if (isCategoryLoaded(name, loader)) {
+            if (failedCategoryLoads.has(name) || isCategoryLoaded(name, loader)) {
                 continue;
             }
             const key = getCategoryCacheKey(name);
@@ -929,6 +918,8 @@
 
     function cancelPendingCategoryLoads() {
         listeningCategoryLoadGeneration += 1;
+        failedCategoryLoads.clear();
+        resetListeningPrefetchPlanner();
         categoryLoadController?.abort();
         categoryLoadController = null;
         Object.keys(pendingCategoryLoads).forEach(function (key) {
@@ -939,11 +930,11 @@
     function hasPendingCategoryLoads(loader) {
         if (pendingCategoryLoads && Object.keys(pendingCategoryLoads).length > 0) return true;
         const names = Array.isArray(State.categoryNames) ? State.categoryNames : [];
-        return names.some(name => !isCategoryLoaded(name, loader));
+        return names.some(name => !failedCategoryLoads.has(name) && !isCategoryLoaded(name, loader));
     }
 
     // Wait until at least one pending category finishes (or a timeout), instead of waiting for all.
-    function waitForNextAvailableWords(loader, timeoutMs = 2500, options) {
+    function waitForNextAvailableWords(loader, isCurrent, timeoutMs = 2500) {
         queueSelectedCategoryWindow(loader);
         if (hasWordsReady()) return Promise.resolve(true);
 
@@ -952,13 +943,19 @@
 
         return new Promise(function (resolve) {
             let settled = false;
+            const signal = categoryLoadController?.signal;
+            const cancel = () => done(false);
             const done = function (hasWords) {
                 if (settled) return;
                 settled = true;
+                clearTimeout(timer);
+                signal?.removeEventListener('abort', cancel);
                 resolve(!!hasWords);
             };
             const checkNow = function () {
-                rebuildWordsLinear();
+                if (settled) return;
+                if (!isCurrent()) return done(false);
+                if (!hasWordsReady()) rebuildWordsLinear();
                 if (hasWordsReady()) {
                     done(true);
                 } else if (!hasPendingCategoryLoads(loader)) {
@@ -966,18 +963,12 @@
                 }
             };
 
-            pending.forEach(function (p) {
-                Promise.resolve(p).then(checkNow).catch(checkNow);
-            });
-
-            setTimeout(function () {
+            const timer = setTimeout(function () {
                 checkNow();
                 if (!settled) done(hasWordsReady());
             }, Math.max(500, timeoutMs));
-
-            // Safety in case nothing resolves
-            setTimeout(function () { if (!settled) done(hasWordsReady()); }, Math.max(800, timeoutMs + 500));
-            checkNow();
+            signal?.addEventListener('abort', cancel, {once: true});
+            pending.forEach(p => Promise.resolve(p).then(checkNow, checkNow));
         });
     }
 
@@ -1123,7 +1114,6 @@
         State.listeningPaused = false;
         State.lastWordShownId = null;
         resetListeningHistory();
-        resetListeningPrefetchPlanner();
         ListeningPlayback.startNewRound();
         State.listeningLoop = false;
         State.listeningRapidMode = getInitialRapidListeningMode();
@@ -1249,7 +1239,7 @@
         let pendingLoads = false;
 
         try {
-            pendingLoads = hasPendingCategoryLoads(loader || FlashcardLoader);
+            pendingLoads = failedCategoryLoads.size > 0 || hasPendingCategoryLoads(loader || FlashcardLoader);
         } catch (_) {
             pendingLoads = false;
         }
@@ -1437,7 +1427,8 @@
                 // A streaming lesson can still have more words behind the current page.
                 const total = Array.isArray(State.wordsLinear) ? State.wordsLinear.length : 0;
                 const cur = Math.max(0, Math.min((State.listenIndex || 0) - 1, Math.max(0, total - 1)));
-                if (!State.listeningLoop && cur >= total - 1 && !hasPendingCategoryLoads(utils.FlashcardLoader || FlashcardLoader)) {
+                if (!State.listeningLoop && cur >= total - 1 && !failedCategoryLoads.size
+                    && !hasPendingCategoryLoads(utils.FlashcardLoader || FlashcardLoader)) {
                     goToResults('Listening complete via next');
                     updateControlsState();
                     return;
@@ -1587,11 +1578,15 @@
         const $container = utils.flashcardContainer;
         const $jq = getJQuery();
         const roundToken = ListeningPlayback.startNewRound();
+        const generation = listeningCategoryLoadGeneration;
+        const isActiveRound = () => !State.abortAllOperations && State.isListeningMode
+            && generation === listeningCategoryLoadGeneration && roundToken === ListeningPlayback.getToken();
         const isStartupRound = !!State.isFirstRound;
         const rapidMode = isRapidListeningMode();
         const childListening = isChildListening();
         const setRoundResume = function (fn) { ListeningPlayback.setResume(fn, roundToken); };
         const restartRound = function (reason) {
+            if (!isActiveRound()) return;
             State.forceTransitionTo(STATES.QUIZ_READY, reason || 'Listening retry');
             if (typeof utils.runQuizRound === 'function') {
                 utils.runQuizRound();
@@ -1607,6 +1602,14 @@
             State.addTimeout && State.addTimeout(retryId);
         };
         const tryContinueListeningSequence = function () {
+            if (failedCategoryLoads.size && typeof utils.showCategoryRetry === 'function') {
+                utils.showCategoryRetry(function () {
+                    if (!isActiveRound()) return;
+                    failedCategoryLoads.clear();
+                    restartRound('Retry listening lessons');
+                });
+                return true;
+            }
             if (typeof utils.tryContinueLogicalSession === 'function') {
                 try {
                     if (utils.tryContinueLogicalSession()) {
@@ -1650,8 +1653,8 @@
 
         if ((!State.wordsLinear || !State.wordsLinear.length) && hasPendingCategoryLoads(loader)) {
             if (Dom && typeof Dom.showLoading === 'function') Dom.showLoading();
-            waitForNextAvailableWords(loader, 2500, { startupOnly: isStartupRound }).then(function (hasWords) {
-                rebuildWordsLinear();
+            waitForNextAvailableWords(loader, isActiveRound).then(function (hasWords) {
+                if (!isActiveRound()) return;
                 const total = Array.isArray(State.wordsLinear) ? State.wordsLinear.length : 0;
                 const hasMore = !!hasWords && total > 0 && (Math.max(0, State.listenIndex || 0) < total);
                 const stillPending = hasPendingCategoryLoads(loader);
@@ -1674,8 +1677,8 @@
         if (!target) {
             if (hasPendingCategoryLoads(loader)) {
                 if (Dom && typeof Dom.showLoading === 'function') Dom.showLoading();
-                waitForNextAvailableWords(loader).then(function (hasWords) {
-                    rebuildWordsLinear();
+                waitForNextAvailableWords(loader, isActiveRound).then(function (hasWords) {
+                    if (!isActiveRound()) return;
                     const total = Array.isArray(State.wordsLinear) ? State.wordsLinear.length : 0;
                     const hasMore = !!hasWords && total > 0 && (Math.max(0, State.listenIndex || 0) < total);
                     const stillPending = hasPendingCategoryLoads(loader);
@@ -1744,8 +1747,7 @@
 
         const categoryName = State.currentCategoryName || '';
         const wordsetId = resolveWordsetIdForProgress();
-        const isCurrentRound = () => !State.abortAllOperations && State.isListeningMode
-            && State.listeningCurrentTarget === target && roundToken === ListeningPlayback.getToken();
+        const isCurrentRound = () => isActiveRound() && State.listeningCurrentTarget === target;
         let trackedTarget = false;
         function trackPresentedTarget() {
             if (trackedTarget || !isCurrentRound()) return;
@@ -1874,8 +1876,7 @@
                 // Guard against timing races: re-run shortly after controls settle
                 setTimeout(function () {
                     try {
-                        if (!State || !State.isListeningMode) return;
-                        if (State.listeningCurrentTarget && State.listeningCurrentTarget.id === target.id) {
+                        if (isCurrentRound()) {
                             root.LLFlashcards.StarManager.updateForWord(target, { variant: 'listening', retryAttempt: 1 });
                         }
                     } catch (_) { /* no-op */ }
@@ -1892,9 +1893,10 @@
             skipAudioPreload: skipCurrentWordAudioPreload,
             audioSource: 'prompt'
         }).then(function () {
+            if (!isCurrentRound()) return;
             if (isStartupRound) {
                 const startupBulkQueueId = scheduleTimeout(utils, function () {
-                    queueSelectedCategoryWindow(loader);
+                    if (isCurrentRound()) queueSelectedCategoryWindow(loader);
                 }, 0);
                 State.addTimeout && State.addTimeout(startupBulkQueueId);
             }
@@ -1904,6 +1906,7 @@
                     if (hasImage) {
                         const $img = $jq('<img>', { src: target.image, alt: '', 'aria-hidden': 'true', class: 'quiz-image' });
                         $img.on('load', function () {
+                            if (!isCurrentRound()) return;
                             const fudge = 10;
                             if (this.naturalWidth > this.naturalHeight + fudge) $ph.addClass('landscape');
                             else if (this.naturalWidth + fudge < this.naturalHeight) $ph.addClass('portrait');
@@ -2024,10 +2027,12 @@
                     target.__runtimePromptAudio = String(url || '').trim();
                 }
                 return Promise.resolve(releaseRoundLoading()).then(function () {
+                    if (!isCurrentRound()) return;
                     const p = (audioApi && typeof audioApi.setTargetWordAudio === 'function')
                         ? audioApi.setTargetWordAudio(target, { autoplay: false, audioUrl: url })
                         : Promise.resolve();
                     return Promise.resolve(p).then(function () {
+                        if (!isCurrentRound()) return;
                         const a = followCurrentTarget();
                         return new Promise(function (resolve) {
                             if (!a) {
@@ -2122,9 +2127,11 @@
             };
 
             const scheduleAdvance = function (delayMs) {
+                if (!isCurrentRound()) return;
                 // A prompt-only round also has to reach its answer reveal.
                 creditPlayedRound();
                 const advanceTimeoutId = scheduleTimeout(utils, function () {
+                    if (!isCurrentRound()) return;
                     if (State.listeningPaused) {
                         setRoundResume(function () { scheduleAdvance(delayMs); });
                         return;
@@ -2135,8 +2142,8 @@
 
                     if (atEnd && pending) {
                         if (Dom && typeof Dom.showLoading === 'function') Dom.showLoading();
-                        waitForNextAvailableWords(loader).then(function (hasWords) {
-                            rebuildWordsLinear();
+                        waitForNextAvailableWords(loader, isCurrentRound).then(function (hasWords) {
+                            if (!isCurrentRound()) return;
                             const hasMore = hasWords && (State.wordsLinear || []).length > 0 && (State.listenIndex || 0) < (State.wordsLinear || []).length;
                             const stillPending = hasPendingCategoryLoads(loader);
                             if (!hasMore && stillPending) {
@@ -2185,6 +2192,7 @@
                         if (State.listeningLoop) {
                             const $jq = getJQuery();
                             const doRestart = function () {
+                                if (!isCurrentRound()) return;
                                 try {
                                     rebuildWordsLinear();
                                 } catch (_) {}
@@ -2254,7 +2262,7 @@
             // Countdown helper: show 3-2-1 to the side of the prompt
             const startCountdown = function () {
                 return new Promise(function (resolve) {
-                    if (!$jq) { resolve(); return; }
+                    if (!$jq || !isCurrentRound()) { resolve(); return; }
                     let $vizEl = ($viz && $viz.length) ? $viz : $jq('#ll-tools-listening-visualizer');
                     if (!$vizEl.length) {
                         $vizEl = $jq('<div>', { id: 'll-tools-listening-visualizer', class: 'll-tools-loading-animation ll-tools-loading-animation--visualizer' });
@@ -2523,6 +2531,7 @@
                 });
             }
         }).catch(function (err) {
+            if (!isCurrentRound()) return;
             console.error('Error in listening run:', err);
             if (audioVisualizer && typeof audioVisualizer.stop === 'function') {
                 audioVisualizer.stop();

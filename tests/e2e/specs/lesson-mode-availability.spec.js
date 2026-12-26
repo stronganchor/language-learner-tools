@@ -161,3 +161,64 @@ test('silent lesson completion advances to an enabled activity instead of Listen
   await page.locator('#ll-study-results-different-chunk').click();
   expect(await page.evaluate(() => window.__next)).toBe('self-check');
 });
+
+async function mountQuizResults(page) {
+  await mount(page, { modes: ['practice', 'learning', 'self-check'] });
+  await page.addScriptTag({ content: source('../self-check-shared.js') });
+  await page.addScriptTag({ content: source('results.js') });
+  await page.evaluate(() => {
+    window.llToolsFlashcardsData.launchContext = 'quiz_page';
+    window.LLFlashcards.State.categoryNames = [];
+    window.jQuery('#quiz-mode-buttons').append(
+      '<button id="restart-practice-mode">Practice</button><button id="restart-self-check-mode">Self Check</button>'
+    );
+    const reference = {url: 'https://example.org/a.mp3', text: 'Hello'};
+    window.wordsByCategory.Other = [{id: 2, self_check_reference: reference}];
+    window.wordsByCategory.Lesson.push({id: 3, is_specific_wrong_answer_only: true, self_check_reference: reference});
+  });
+}
+
+for (const mode of ['practice', 'learning', 'empty practice']) {
+  test(`quiz ${mode} results offer Self Check only for a reviewed lesson target`, async ({ page }) => {
+    await mountQuizResults(page);
+    await page.evaluate(mode => {
+      const {State, Results} = window.LLFlashcards;
+      State.isLearningMode = mode === 'learning';
+      if (mode === 'empty practice') State.quizResults.correctOnFirstTry = 0;
+      Results.showResults();
+    }, mode);
+    const button = page.locator('#restart-self-check-mode');
+    await expect(page.locator('#restart-practice-mode')).toBeVisible();
+    await expect(button).toBeHidden({timeout: 1500});
+    await page.evaluate(() => {
+      window.wordsByCategory.Lesson[0].self_check_reference = {url: 'https://example.org/a.mp3', text: 'Hello'};
+      window.LLFlashcards.Results.showResults();
+    });
+    await expect(button).toBeVisible();
+  });
+}
+
+test('quiz results preserve deferred, paged and sampled Self Check candidates without loading more rows', async ({ page }) => {
+  await mountQuizResults(page);
+  const result = await page.evaluate(() => {
+    const {State, Results} = window.LLFlashcards;
+    let requests = 0;
+    const loader = window.FlashcardLoader = {loadResourcesForCategory() { requests++; }};
+    function available() {
+      Results.showResults();
+      return window.jQuery('#restart-self-check-mode').is(':visible');
+    }
+    State.initialCategoryNames.push('Later');
+    const deferred = available();
+    State.initialCategoryNames.pop();
+    loader.hasPartialListeningPage = () => true;
+    const paged = available();
+    loader.hasPartialListeningPage = () => false;
+    loader.getQuestionLimit = () => 5;
+    const sampled = available();
+    window.llToolsFlashcardsData.categories[0].self_check_supported = false;
+    const disabled = available();
+    return {deferred, paged, sampled, disabled, requests};
+  });
+  expect(result).toEqual({deferred: true, paged: true, sampled: true, disabled: false, requests: 0});
+});

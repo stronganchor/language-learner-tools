@@ -750,6 +750,83 @@ test('switchMode keeps the popup session active after resetting state', async ({
   expect(['loading', 'quiz_ready']).toContain(state.flowState);
 });
 
+for (const outcome of ['resolve', 'reject']) {
+  test(`late audio cleanup cannot reset a reopened quiz after a mode switch (${outcome})`, async ({ page }) => {
+    await mountRestartHarness(page);
+    const result = await page.evaluate(async (outcome) => {
+      const { Main, State } = window.LLFlashcards;
+      let finishSwitch;
+      const pending = new Promise((resolve, reject) => {
+        finishSwitch = outcome === 'resolve' ? resolve : () => reject(new Error('superseded audio cleanup'));
+      });
+      window.FlashcardAudio.startNewSession = () => pending;
+      const modes = [];
+      window.FlashcardLoader.beginQuizAttempt = mode => modes.push(mode);
+      Main.switchMode('learning');
+      window.FlashcardAudio.startNewSession = () => Promise.resolve();
+      await Main.closeFlashcard();
+      window.FlashcardLoader.loadResourcesForCategory = () => Promise.resolve({success: true});
+      await Main.initFlashcardWidget(['Kitchen'], 'practice');
+      const before = State.getState();
+      finishSwitch();
+      await pending.catch(() => {});
+      return { modes, before, after: State.getState(), learning: State.isLearningMode };
+    }, outcome);
+    expect(result.before).toBe('loading');
+    expect(result).toMatchObject({modes: ['practice'], after: result.before, learning: false});
+  });
+}
+
+test('closing a pending quiz releases the serial category queue for a new lesson', async ({ page }) => {
+  await mountRestartHarness(page);
+  await page.addScriptTag({ content: loaderSource });
+  await page.evaluate(() => {
+    window.llToolsFlashcardsData.preloadTuning = {categoryAjaxSpacingMs: 0};
+    window.llToolsFlashcardsData.categories.push({id: 12, name: 'Garden', prompt_type: 'text_title', option_type: 'text_title'});
+    window.getCategoryDisplayMode = () => 'text_title';
+    window.requests = [];
+    window.jQuery.ajax = opts => {
+      const deferred = window.jQuery.Deferred();
+      const request = { name: opts.data.category, aborted: false };
+      window.requests.push(request);
+      return deferred.promise({
+        abort() {
+          request.aborted = true;
+          opts.error(this, 'abort', 'abort');
+          deferred.reject();
+        }
+      });
+    };
+    window.LLFlashcards.Main.initFlashcardWidget(['Kitchen'], 'practice');
+  });
+  await expect.poll(() => page.evaluate(() => window.requests.length)).toBe(1);
+  await page.evaluate(async () => {
+    const { Main } = window.LLFlashcards;
+    window.queued = window.FlashcardLoader.loadResourcesForCategory('Old background lesson');
+    await Main.closeFlashcard();
+    Main.initFlashcardWidget(['Garden'], 'practice');
+  });
+  await expect.poll(() => page.evaluate(() => window.requests), {timeout: 2000}).toEqual([
+    {name: 'Kitchen', aborted: true}, {name: 'Garden', aborted: false}
+  ]);
+  expect(await page.evaluate(() => window.queued)).toMatchObject({cancelled: true});
+});
+
+test('restart and immediate reopen both release the abort flag before initializing the next mode', async ({ page }) => {
+  await mountRestartHarness(page);
+  const result = await page.evaluate(async () => {
+    const {Main, State, Modes} = window.LLFlashcards;
+    const abortFlags = [];
+    Modes.Practice = { initialize: () => abortFlags.push(State.abortAllOperations) };
+    window.FlashcardLoader.loadResourcesForCategory = () => Promise.resolve({success: true});
+    Main.restartQuiz();
+    await Main.closeFlashcard();
+    await Main.initFlashcardWidget(['Kitchen'], 'practice');
+    return abortFlags;
+  });
+  expect(result).toEqual([false, false]);
+});
+
 test('mode switch cancels a bounded continuation before the replacement mode starts', async ({ page }) => {
   await mountRestartHarness(page);
 
@@ -920,6 +997,8 @@ test('bounded continuation error renders a localized retry state and clears it o
       retry: 'Yeniden Dene'
     };
     window.__continuationCalls = 0;
+    // A media or startup Retry leaves this shared button disabled while loading.
+    window.jQuery('#restart-quiz').prop('disabled', true).attr('aria-busy', 'true');
     window.__continuationAudio = { pauses: 0, suspended: false };
     window.FlashcardAudio.pauseAllAudio = () => { window.__continuationAudio.pauses += 1; };
     window.FlashcardAudio.suspendPlayback = () => { window.__continuationAudio.suspended = true; };
@@ -949,6 +1028,8 @@ test('bounded continuation error renders a localized retry state and clears it o
   await expect(page.locator('#quiz-results-message')).not.toContainText('Gösterilecek içerik yok.');
   await expect(retry).toBeVisible();
   await expect(retry).toHaveText('Yeniden Dene');
+  await expect(retry).toBeEnabled();
+  await expect(retry).not.toHaveAttribute('aria-busy', 'true');
   await expect(page.locator('.ll-quiz-results-score')).toBeHidden();
   await expect(page.locator('#quiz-mode-buttons')).toBeHidden();
   await expect(page.locator('#ll-tools-learning-progress')).toBeHidden();

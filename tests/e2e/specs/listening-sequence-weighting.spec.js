@@ -15,7 +15,10 @@ async function mountStreamedLevel(page, inlineStarter = false, reportPlayback = 
     <div id="ll-tools-flashcard-popup"><div id="ll-tools-flashcard-quiz-popup">
       <div id="ll-tools-flashcard-header"><button id="ll-tools-close-flashcard">Close</button></div>
       <div id="ll-tools-flashcard-content"><div id="ll-tools-flashcard"></div></div>
-      <div id="quiz-results" style="display:none"><h2 id="quiz-results-title">Results</h2></div>
+      <div id="quiz-results" style="display:none">
+        <h2 id="quiz-results-title">Results</h2><div id="quiz-results-message"></div>
+        <button id="restart-quiz">Restart</button>
+      </div>
     </div></div>
   `);
   await page.addScriptTag({ content: jquerySource });
@@ -55,6 +58,11 @@ async function mountStreamedLevel(page, inlineStarter = false, reportPlayback = 
       if (!cursor) {
         queueMicrotask(() => complete(starter));
       } else {
+        window.failListeningPage = invalid => {
+          if (invalid) return complete({rows: [], next_cursor: cursor});
+          options.error({status: 400}, 'error', 'failed');
+          request.reject();
+        };
         window.releaseListeningPage = () => complete({
           rows: [word(31, true), word(32, true)], next_cursor: ''
         });
@@ -140,6 +148,34 @@ for (const inlineStarter of [false, true]) {
   });
 }
 
+for (const scenario of ['request failure', 'broken response', 'automatic advance']) {
+  test(`Listen offers a single manual retry without replaying the starter (${scenario})`, async ({ page }) => {
+    const automatic = scenario === 'automatic advance';
+    const invalid = scenario === 'broken response';
+    await mountStreamedLevel(page, true, true, automatic);
+    await page.waitForFunction(() => window.heardClips.length === 1 && !!window.failListeningPage);
+    await page.evaluate(invalid => window.failListeningPage(invalid), invalid);
+    await expect(page.locator('#quiz-results')).toBeHidden();
+    if (automatic) {
+      await page.evaluate(() => window.FlashcardAudio.getCurrentTargetAudio().dispatchEvent(new Event('ended')));
+    } else {
+      await page.locator('#ll-listen-forward').click();
+    }
+    const retry = page.getByRole('button', {name: 'Retry'});
+    await expect(retry).toBeVisible({timeout: 2500});
+    expect(await page.evaluate(() => window.payloadRequests.map(request => request.cursor))).toEqual(['page-two']);
+    await retry.click();
+    const cursors = invalid ? ['page-two', '', 'page-two'] : ['page-two', 'page-two'];
+    await expect.poll(() => page.evaluate(() => window.payloadRequests.map(request => request.cursor))).toEqual(cursors);
+    await page.evaluate(() => window.releaseListeningPage());
+    await expect.poll(() => page.evaluate(() => window.heardClips)).toEqual([
+      automatic ? 'https://audio.test/91.mp3' : 'https://audio.test/prompt.mp3', 'https://audio.test/32.mp3'
+    ]);
+    expect(await page.evaluate(() => window.listeningStudy.map(entry => entry.wordId))).toEqual([31, 32]);
+    expect(await page.evaluate(() => window.listenActivities.length)).toBe(automatic ? 1 : 0);
+  });
+}
+
 test('Listen does not count a playback request that never produces audio', async ({ page }) => {
   await mountStreamedLevel(page, false, false);
   await expect.poll(() => page.evaluate(() => window.heardClips.length)).toBe(1);
@@ -170,6 +206,107 @@ test('closing a streamed level before its remaining page arrives keeps the playe
     active: window.LLFlashcards.State.widgetActive, clips: window.heardClips,
     installed: (window.wordsByCategory.Lesson || []).some(row => row.id === 32)
   }))).toEqual({ active: false, clips: ['https://audio.test/prompt.mp3'], installed: false });
+});
+
+async function mountListeningQueue(page) {
+  await page.goto('about:blank');
+  await page.addScriptTag({ content: jquerySource });
+  await page.evaluate(() => {
+    window.llToolsFlashcardsData = {
+      runtimeMode: 'offline', wordset: 'test',
+      categories: [{id: 1, name: 'Lesson', prompt_type: 'audio', option_type: 'image'}],
+      offlineCategoryData: { Lesson: [] }
+    };
+    window.getCategoryDisplayMode = () => 'image';
+    window.categoryRoundCount = {};
+    window.wordsByCategory = {Lesson: []};
+    window.transitions = [];
+    window.LLFlashcards = {
+      State: {
+        STATES: {SHOWING_QUESTION: 'question', SHOWING_RESULTS: 'results', QUIZ_READY: 'ready'},
+        categoryNames: ['Lesson'], wordsByCategory: window.wordsByCategory,
+        widgetActive: true, isFirstRound: true, abortAllOperations: false,
+        addTimeout() {},
+        transitionTo(state) { window.transitions.push(state); },
+        forceTransitionTo(state) { window.transitions.push(state); }
+      },
+      Dom: {}, Util: {}, Results: {}, Cards: {}, Modes: {}
+    };
+  });
+  await page.addScriptTag({path: path.resolve(path.dirname(listeningScriptPath), '../loader.js')});
+  await page.addScriptTag({path: listeningScriptPath});
+}
+
+test('Listen recognizes a completed empty lesson and stops scheduling it', async ({ page }) => {
+  await mountListeningQueue(page);
+  const result = await page.evaluate(async () => {
+    const loader = window.FlashcardLoader;
+    const listening = window.LLFlashcards.Modes.Listening;
+    await loader.loadResourcesForCategory('Lesson', null, {skipCategoryPreload: true});
+    let requests = 0;
+    const original = loader.loadResourcesForCategory;
+    loader.loadResourcesForCategory = (...args) => { requests++; return original(...args); };
+    listening.initialize();
+    listening.queueCategoryPrefetch(loader);
+    return {loaded: loader.isCategoryLoaded('Lesson'), requests};
+  });
+  expect(result).toEqual({loaded: true, requests: 0});
+});
+
+for (const stage of ['category', 'media']) {
+  test(`an abandoned Listen ${stage} wait cannot advance the replacement session`, async ({ page }) => {
+    await mountListeningQueue(page);
+    const result = await page.evaluate(async stage => {
+      const loader = window.FlashcardLoader;
+      const {State, Modes: {Listening}} = window.LLFlashcards;
+      if (stage === 'media') State.wordsByCategory.Lesson = [{id: 1, audio: 'one'}];
+      let release;
+      const method = stage === 'category' ? 'loadResourcesForCategory' : 'loadResourcesForWord';
+      loader[method] = () => new Promise(resolve => { release = resolve; });
+      Listening.initialize();
+      Listening.runRound({FlashcardLoader: loader});
+      Listening.cancelPendingCategoryLoads();
+      State.isListeningMode = false;
+      State.categoryNames = [];
+      State.wordsLinear = [{id: 77}];
+      window.transitions = [];
+      release({success: true});
+      await new Promise(resolve => setTimeout(resolve, 0));
+      return {transitions: window.transitions, words: State.wordsLinear.map(word => word.id)};
+    }, stage);
+    expect(result).toEqual({transitions: [], words: [77]});
+  });
+}
+
+test('weighted Listen keeps both starred plays even when two copies would land at the end', async ({ page }) => {
+  await mountListeningQueue(page);
+  const ids = await page.evaluate(() => {
+    const {State, Modes: {Listening}} = window.LLFlashcards;
+    window.llToolsStudyPrefs = {starredWordIds: [1], starMode: 'weighted'};
+    State.wordsByCategory.Lesson = [{id: 1}, {id: 2}];
+    Math.random = () => 0.99;
+    Listening.initialize();
+    return Array.from({length: 3}, () => Listening.selectTargetWord()?.id);
+  });
+  expect(ids).toEqual([1, 2, 1]);
+});
+
+test('building a weighted Listen queue reads word IDs a linear number of times', async ({ page }) => {
+  await mountListeningQueue(page);
+  const result = await page.evaluate(() => {
+    const {State, Modes: {Listening}} = window.LLFlashcards;
+    let reads = 0;
+    const size = 1000;
+    window.llToolsStudyPrefs = {starredWordIds: Array.from({length: size}, (_, i) => i + 1), starMode: 'weighted'};
+    State.wordsByCategory.Lesson = Array.from({length: size}, (_, i) => ({
+      get id() { reads++; return i + 1; }
+    }));
+    Listening.initialize();
+    const ids = State.wordsLinear.map(word => word.id);
+    return {reads, size: ids.length, unique: new Set(ids).size, adjacent: ids.some((id, i) => id === ids[i + 1])};
+  });
+  expect(result).toMatchObject({size: 2000, unique: 1000, adjacent: false});
+  expect(result.reads).toBeLessThan(20000);
 });
 
 test('listening initialize defers bulk category loads until after startup', async ({ page }) => {

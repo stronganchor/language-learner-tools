@@ -116,6 +116,7 @@
     function isResultModeAllowed(mode) {
         const data = root.llToolsFlashcardsData || {};
         if (Array.isArray(data.availableModes) && data.availableModes.indexOf(mode) === -1) return false;
+        if (mode === 'self-check') return isSelfCheckSupportedForResults();
         if (mode === 'listening') {
             const selection = root.LLFlashcards && root.LLFlashcards.Selection;
             if (selection && typeof selection.isListeningSupportedForCategories === 'function') {
@@ -148,12 +149,19 @@
     }
 
     function isSelfCheckSupportedForResults() {
-        if (!isResultModeAllowed('self-check')) return false;
         try {
             const Selection = root.LLFlashcards && root.LLFlashcards.Selection;
             const categories = getResultCategoryNames();
             if (Selection && typeof Selection.isSelfCheckSupportedForCategories === 'function') {
-                return Selection.isSelfCheckSupportedForCategories(categories, { requireLoadedTarget: true });
+                // A missing reference rules out Self Check only after the whole
+                // target set is known. Switching out of sampled Practice or
+                // streamed Listen can load words that are absent at results.
+                const loader = root.FlashcardLoader;
+                const requireLoadedTarget = categories.every(name =>
+                    Array.isArray(State.wordsByCategory?.[name])
+                    && !loader?.hasPartialListeningPage?.(name)
+                    && !loader?.getQuestionLimit?.(name));
+                return Selection.isSelfCheckSupportedForCategories(categories, { requireLoadedTarget });
             }
             if (Selection && typeof Selection.getCategoryConfig === 'function' &&
                 Array.isArray(categories) && categories.length) {
@@ -547,7 +555,7 @@
         return context === 'vocab_lesson';
     }
 
-    function getNextModeInLessonSequence(currentMode, genderAllowed, selfCheckAllowed, practiceAllowed) {
+    function getNextModeInLessonSequence(currentMode, genderAllowed, practiceAllowed) {
         const key = normalizeProgressMode(currentMode) || 'practice';
         const nextModes = {
             learning: ['practice', 'gender', 'listening', 'self-check'],
@@ -561,7 +569,6 @@
             const mode = sequence[step];
             if (mode === 'practice' && !practiceAllowed) continue;
             if (mode === 'gender' && !genderAllowed) continue;
-            if (mode === 'self-check' && !selfCheckAllowed) continue;
             if (mode === 'learning' && !isLearningSupportedForResults()) continue;
             if (isResultModeAllowed(mode)) return mode;
         }
@@ -600,7 +607,7 @@
         }
 
         const normalizedCurrentMode = normalizeProgressMode(currentMode) || 'practice';
-        const nextMode = getNextModeInLessonSequence(normalizedCurrentMode, !!genderAllowed, isSelfCheckSupportedForResults(), practiceAllowed);
+        const nextMode = getNextModeInLessonSequence(normalizedCurrentMode, !!genderAllowed, practiceAllowed);
         const $same = $('#ll-study-results-same-chunk');
         const $different = $('#ll-study-results-different-chunk');
         const $next = $('#ll-study-results-next-chunk');

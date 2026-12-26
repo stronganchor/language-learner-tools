@@ -13,7 +13,10 @@ const mainSource = fs.readFileSync(
 );
 const quizPagesSource = fs.readFileSync(path.resolve(__dirname, '../../../js/quiz-pages.js'), 'utf8');
 const quizShellPhp = fs.readFileSync(path.resolve(__dirname, '../../../includes/shortcodes/quiz-pages-shortcodes.php'), 'utf8');
-const inlineLauncherSource = quizShellPhp.match(/<script>\s*((\(function\(\$\)\{)\s*function normalizeWordIdList[\s\S]*?\}\)\(jQuery\);)\s*<\/script>/)[1];
+// Select the actual launcher by its entry point, independent of the IIFE's parameters.
+const inlineLauncherSource = Array.from(quizShellPhp.matchAll(/<script>([\s\S]*?)<\/script>/g), match => match[1])
+  .find(script => script.includes('function normalizeWordIdList('));
+if (!inlineLauncherSource) throw new Error('Missing inline lesson launcher in quiz-pages-shortcodes.php');
 
 function buildHarnessMarkup() {
   return `

@@ -876,6 +876,7 @@
 
     function newSession() {
         __LLSession++;
+        root.FlashcardLoader?.cancelPendingLoads?.();
         root.LLFlashcards?.Modes?.SelfCheck?.stopActiveRound?.();
         loadingRoundMedia = null;
         logicalSessionContinuationPromise = null;
@@ -906,6 +907,7 @@
     // used/completed markers from the prior session.
     function resetRoundStateForLaunch() {
         State.clearActiveTimeouts();
+        State.abortAllOperations = false;
         practiceProgressMinDisplayRatio = 0;
 
         State.usedWordIDs = [];
@@ -3670,9 +3672,11 @@
         State.abortAllOperations = true;
         State.clearActiveTimeouts();
         newSession();
+        const switchSession = __LLSession;
         $('#ll-tools-learning-progress').hide().empty();
 
         root.FlashcardAudio.startNewSession().then(function () {
+            if (switchSession !== __LLSession) return;
             const targetMode = newMode || (State.isLearningMode ? 'practice' : 'learning');
 
             // Full reset for a clean session
@@ -3714,6 +3718,7 @@
             startQuizRound();
 
         }).catch(function (err) {
+            if (switchSession !== __LLSession) return;
             console.error('Error during mode switch:', err);
             State.forceTransitionTo(STATES.IDLE, 'Mode switch error');
         });
@@ -4570,6 +4575,7 @@
                 startQuizRound,
                 runQuizRound,
                 showLoadingError,
+                showCategoryRetry: retry => showCategoryRetryError(null, __LLSession, retry, true),
                 tryRecoverSessionWordFilter,
                 Dom,
                 Cards,
@@ -4893,7 +4899,7 @@
                     preserveRoundMedia: true,
                     retryMessage: audioUnavailable ? messages.promptAudioError : ''
                 });
-                const $retry = $('#restart-quiz');
+                const $retry = prepareRestartButton(messages);
                 const $retainedMedia = $(images).add(audio);
                 loadingRoundMedia = media;
 
@@ -4925,11 +4931,10 @@
                     resumeRound();
                 }
 
-                $retry.text(messages.retry || 'Retry').prop('disabled', false).show()
-                    .off('click').on('click.llRoundMediaRetry', function (event) {
-                        event.preventDefault();
-                        resumeRound();
-                    });
+                $retry.on('click.llRoundMediaRetry', function (event) {
+                    event.preventDefault();
+                    resumeRound();
+                });
                 if (reason !== 'same-round-media-retry-exception') {
                     $retainedMedia.on('load.llRoundMediaReady loadeddata.llRoundMediaReady canplay.llRoundMediaReady', resumeWhenReady);
                     resumeWhenReady();
@@ -5319,6 +5324,20 @@
         return typeof continuation === 'function' ? continuation : null;
     }
 
+    // Startup, round media and continuation retries share the Replay button.
+    // Never inherit the previous operation's disabled state, label or listener.
+    function prepareRestartButton(retryMessages) {
+        const $button = $('#restart-quiz');
+        if (!$button.length) return $button;
+        if ($button.data('llReplayLabel') === undefined) {
+            $button.data('llReplayLabel', $button.text());
+        }
+        $button.off('click').prop('disabled', false).removeAttr('aria-busy');
+        return retryMessages
+            ? $button.text(retryMessages.retry || 'Retry').show()
+            : $button.text($button.data('llReplayLabel')).hide();
+    }
+
     function showLogicalSessionContinuationError() {
         const messages = root.llToolsFlashcardsMessages || {};
         showLoadingError({
@@ -5326,14 +5345,7 @@
             errorMessage: messages.sessionContinuationError || messages.somethingWentWrong || ''
         });
 
-        const $retry = $('#restart-quiz');
-        if (!$retry.length) {
-            return;
-        }
-        $retry
-            .text(messages.retry || 'Retry')
-            .show()
-            .off('click')
+        prepareRestartButton(messages)
             .on('click.llLogicalSessionRetry', function (event) {
                 event.preventDefault();
                 $('#ll-tools-flashcard-quiz-popup, #quiz-results').removeClass('ll-tools-error-state');
@@ -5564,6 +5576,12 @@
     }
 
     function showInitialCategoryRetryError(error, selectedCategories, mode, launchSession) {
+        const retryCategories = normalizeCategoryNameList(selectedCategories);
+        showCategoryRetryError(error, launchSession, () =>
+            initFlashcardWidget(retryCategories, mode, { preserveSample: true }));
+    }
+
+    function showCategoryRetryError(error, launchSession, retryLoad, preserveRoundMedia = false) {
         if (launchSession !== __LLSession || !State.widgetActive || !isFlashcardPopupVisible()) {
             clearInitialCategoryWarmupRetry();
             return;
@@ -5584,25 +5602,14 @@
 
         showLoadingError({
             reason: 'initial-category-retry',
-            errorMessage: errorMessage
+            errorMessage: errorMessage,
+            preserveRoundMedia
         });
         hideInitialCategoryWarmupLoading();
 
-        const retryCategories = normalizeCategoryNameList(selectedCategories);
-        const retryMode = mode;
         const retrySession = __LLSession;
         const retryToken = ++initialCategoryWarmupRetryToken;
-        const $retry = $('#restart-quiz');
-        if (!$retry.length) {
-            return;
-        }
-
-        $retry
-            .text(messages.retry || 'Retry')
-            .prop('disabled', false)
-            .removeAttr('aria-busy')
-            .show()
-            .off('click')
+        prepareRestartButton(messages)
             .on('click.llInitialCategoryWarmupRetry', function (event) {
                 event.preventDefault();
                 if (
@@ -5625,16 +5632,9 @@
                     }
                 } catch (_) { /* no-op */ }
 
-                Promise.resolve().then(function () {
-                    return initFlashcardWidget(retryCategories, retryMode, { preserveSample: true });
-                }).catch(function (retryError) {
-                    console.error('Failed to retry flashcard widget initialization:', retryError);
-                    showInitialCategoryRetryError(
-                        retryError,
-                        retryCategories,
-                        retryMode,
-                        __LLSession
-                    );
+                Promise.resolve().then(retryLoad).catch(function (retryError) {
+                    console.error('Failed to retry flashcard category load:', retryError);
+                    showCategoryRetryError(retryError, __LLSession, retryLoad, preserveRoundMedia);
                 });
             });
     }
@@ -5934,7 +5934,7 @@
                     switchMode('gender', { preserveGenderPlan: preserveGenderPlan });
                 });
                 $('#restart-listening-mode').off('click').on('click', () => switchMode('listening'));
-                $('#restart-quiz').off('click').on('click', restartQuiz);
+                prepareRestartButton().on('click', restartQuiz);
 
                 Dom.showLoading();
                 refreshSettingsPanel();
@@ -6232,6 +6232,7 @@
         State.reset();
         // Reset clears widgetActive, but restart stays inside the active popup session.
         State.widgetActive = true;
+        State.abortAllOperations = false;
         State.isLearningMode = wasLearning;
         State.isListeningMode = wasListening;
         State.isGenderMode = wasGender;

@@ -13,12 +13,13 @@
     const FlashcardLoader = (function () {
         // Tracks loaded categories and resources
         const loadedCategories = [];
-        const loadedResources = {};
+        const loadedResources = Object.create(null);
         const inFlightRequests = {};
         let practiceReplayOptions = new WeakMap();
         // A level's first Listen lesson can resume from this verified response cursor after audio starts.
         const partialListeningPages = new Map();
-        const inFlightMediaLoads = {};
+        const inFlightMediaLoads = new Map();
+        let loadScope = createLoadScope();
         const categoryAjaxQueue = [];
         let activeCategoryAjaxRequests = 0;
         let categoryAjaxQueueTimerId = null;
@@ -443,13 +444,31 @@
                 + (hasSampling ? '|' + quizAttemptMode + '|' + quizSampleSeed : '');
         }
 
+        function createLoadScope() {
+            return typeof AbortController === 'function' ? new AbortController() : {};
+        }
+
+        // Changing attempts may reuse completed data, but the old attempt must
+        // release the serial request queue and stop all background preloading.
+        function cancelPendingLoads() {
+            const previous = loadScope;
+            loadScope = createLoadScope();
+            clearTimeout(categoryAjaxQueueTimerId);
+            categoryAjaxQueueTimerId = null;
+            for (const job of categoryAjaxQueue.splice(0)) {
+                job.resolve({ cancelled: true, category: job.category });
+            }
+            Object.keys(inFlightRequests).forEach(function (k) { delete inFlightRequests[k]; });
+            inFlightMediaLoads.clear();
+            previous.abort?.();
+        }
+
         function resetCacheForNewWordset(keepPracticeOptions = false) {
+            cancelPendingLoads();
             if (!keepPracticeOptions) practiceReplayOptions = new WeakMap();
             partialListeningPages.clear();
             loadedCategories.length = 0;
             Object.keys(loadedResources).forEach(function (k) { delete loadedResources[k]; });
-            Object.keys(inFlightRequests).forEach(function (k) { delete inFlightRequests[k]; });
-            Object.keys(inFlightMediaLoads).forEach(function (k) { delete inFlightMediaLoads[k]; });
             if (!keepPracticeOptions && window.optionWordsByCategory && typeof window.optionWordsByCategory === 'object') {
                 Object.keys(window.optionWordsByCategory).forEach(function (k) { delete window.optionWordsByCategory[k]; });
             }
@@ -563,16 +582,16 @@
             return Math.max(0, configured);
         }
 
-        function wait(ms, signal) {
+        function wait(ms, ...signals) {
             return new Promise(function (resolve) {
-                if (signal?.aborted) { resolve(); return; }
+                if (signals.some(signal => signal?.aborted)) { resolve(); return; }
                 const finish = () => {
                     clearTimeout(timer);
-                    signal?.removeEventListener('abort', finish);
+                    signals.forEach(signal => signal?.removeEventListener('abort', finish));
                     resolve();
                 };
                 const timer = setTimeout(finish, Math.max(0, parseInt(ms, 10) || 0));
-                signal?.addEventListener('abort', finish, {once: true});
+                signals.forEach(signal => signal?.addEventListener('abort', finish, {once: true}));
             });
         }
 
@@ -626,9 +645,10 @@
             }
         }
 
-        function enqueueCategoryAjaxRequest(run) {
+        function enqueueCategoryAjaxRequest(category, run) {
             return new Promise(function (resolve, reject) {
                 categoryAjaxQueue.push({
+                    category,
                     run: run,
                     resolve: resolve,
                     reject: reject
@@ -687,7 +707,7 @@
             return Math.min(tuning.categoryAjaxRetryMaxMs, (base * Math.pow(2, step - 1)) + jitter);
         }
 
-        function performAudioLoadAttempt(audioURL, timeoutMs) {
+        function performAudioLoadAttempt(audioURL, timeoutMs, signal) {
             return new Promise((resolve) => {
                 let audio = document.createElement('audio');
                 let settled = false;
@@ -697,6 +717,7 @@
                 const onFailure = function () { settle(false); };
 
                 const detach = function () {
+                    signal?.removeEventListener('abort', onFailure);
                     try { audio.removeEventListener('canplaythrough', onPlayable); } catch (_) { /* no-op */ }
                     try { audio.removeEventListener('canplay', onPlayable); } catch (_) { /* no-op */ }
                     try { audio.removeEventListener('loadeddata', onPlayable); } catch (_) { /* no-op */ }
@@ -729,6 +750,7 @@
                 // otherwise healthy audio can be rejected while the browser is still
                 // filling its buffer (especially for cached/range-backed media).
                 audio.addEventListener('abort', onFailure, { once: true });
+                signal?.addEventListener('abort', onFailure, { once: true });
 
                 timeoutId = setTimeout(function () {
                     const canPlay = !!(audio && typeof audio.readyState === 'number' && audio.readyState >= 2 && !audio.error);
@@ -747,92 +769,48 @@
             });
         }
 
-        /**
-         * Loads an audio file and marks it as loaded.
-         *
-         * @param {string} audioURL - The URL of the audio file.
-         * @param {Object} options - Retry/timeout options.
-         * @returns {Promise<Object>} Resolves with readiness metadata.
-         */
-        function loadAudio(audioURL, options) {
-            const opts = options || {};
-            const forceRetry = opts.forceRetry === true;
-            if (!audioURL) {
-                return Promise.resolve({
-                    ready: false,
-                    missing: true,
-                    attempts: 0,
-                    url: ''
-                });
-            }
-            if (!forceRetry && loadedResources[audioURL]) {
-                return Promise.resolve({
-                    ready: true,
-                    cached: true,
-                    attempts: 0,
-                    url: audioURL
-                });
-            }
-            if (!forceRetry && inFlightMediaLoads[audioURL]) {
-                return inFlightMediaLoads[audioURL];
-            }
-
-            const maxRetries = getRetryCount(opts.maxRetries, AUDIO_LOAD_MAX_RETRIES);
-            const timeoutMs = getTimeoutMs(opts.timeoutMs, AUDIO_LOAD_TIMEOUT_MS, 900, 20000);
-            let attempt = 0;
-
-            const runAttempt = function () {
-                attempt += 1;
-                return performAudioLoadAttempt(audioURL, timeoutMs).then(function (ready) {
-                    if (ready) {
-                        loadedResources[audioURL] = true;
-                        return {
-                            ready: true,
-                            attempts: attempt,
-                            url: audioURL
-                        };
-                    }
-
-                    if (attempt <= maxRetries) {
-                        const retryDelay = getRetryDelayMs(attempt);
-                        return new Promise(function (resolve) {
-                            setTimeout(resolve, retryDelay);
-                        }).then(runAttempt);
-                    }
-
-                    delete loadedResources[audioURL];
-                    return {
-                        ready: false,
-                        attempts: attempt,
-                        url: audioURL
-                    };
-                });
-            };
-
-            let loadPromise = runAttempt().catch(function () {
-                delete loadedResources[audioURL];
-                return {
-                    ready: false,
-                    attempts: Math.max(1, attempt),
-                    url: audioURL
-                };
-            });
-
-            if (!forceRetry) {
-                inFlightMediaLoads[audioURL] = loadPromise;
-            }
-
-            loadPromise = loadPromise.finally(function () {
-                if (inFlightMediaLoads[audioURL] === loadPromise) {
-                    delete inFlightMediaLoads[audioURL];
+        // A forced foreground retry owns cache publication even when the
+        // earlier background probe finishes last. Share the retry with later
+        // callers and never let a superseded probe clear its result.
+        function loadMedia(url, options, performAttempt, defaultRetries, timeoutMs) {
+            if (!url) return Promise.resolve({ ready: false, missing: true, attempts: 0, url: '' });
+            if (options?.forceRetry !== true) {
+                if (inFlightMediaLoads.has(url)) return inFlightMediaLoads.get(url);
+                if (loadedResources[url]) {
+                    return Promise.resolve({ ready: true, cached: true, attempts: 0, url });
                 }
-            });
-
-            if (!forceRetry) {
-                inFlightMediaLoads[audioURL] = loadPromise;
             }
 
-            return loadPromise;
+            const scope = loadScope;
+            const maxRetries = getRetryCount(options?.maxRetries, defaultRetries);
+            let attempts = 0;
+            const run = async function () {
+                while (scope === loadScope) {
+                    attempts++;
+                    const ready = await performAttempt(url, timeoutMs, scope.signal);
+                    if (ready || attempts > maxRetries || inFlightMediaLoads.get(url) !== promise) {
+                        return ready;
+                    }
+                    await wait(getRetryDelayMs(attempts), scope.signal);
+                    if (inFlightMediaLoads.get(url) !== promise) break;
+                }
+                return false;
+            };
+            const promise = run().catch(() => false).then(ready => {
+                if (inFlightMediaLoads.get(url) === promise) {
+                    inFlightMediaLoads.delete(url);
+                    if (ready) loadedResources[url] = true;
+                    else delete loadedResources[url];
+                }
+                return { ready, attempts, url };
+            });
+            inFlightMediaLoads.set(url, promise);
+            return promise;
+        }
+
+        function loadAudio(audioURL, options) {
+            return loadMedia(audioURL, options, performAudioLoadAttempt, AUDIO_LOAD_MAX_RETRIES,
+                getTimeoutMs(options?.timeoutMs, AUDIO_LOAD_TIMEOUT_MS, 900, 20000));
         }
 
         /**
@@ -851,15 +829,21 @@
             }
         }
 
-        function performImageLoadAttempt(imageURL, timeoutMs) {
+        function performImageLoadAttempt(imageURL, timeoutMs, signal) {
             return new Promise((resolve) => {
                 let img = new Image();
                 let settled = false;
                 let timeoutId = null;
 
                 const detach = function () {
+                    signal?.removeEventListener('abort', cancel);
                     img.onload = null;
                     img.onerror = null;
+                };
+
+                const cancel = function () {
+                    settle(false);
+                    img.removeAttribute?.('src');
                 };
 
                 const settle = function (ready) {
@@ -875,6 +859,7 @@
 
                 img.onload = function () { settle(true); };
                 img.onerror = function () { settle(false); };
+                signal?.addEventListener('abort', cancel, { once: true });
                 timeoutId = setTimeout(function () {
                     const ready = !!(img && img.complete && img.naturalWidth > 0);
                     settle(ready);
@@ -891,92 +876,9 @@
             });
         }
 
-        /**
-         * Loads an image file and marks it as loaded.
-         *
-         * @param {string} imageURL - The URL of the image file.
-         * @param {Object} options - Retry/timeout options.
-         * @returns {Promise<Object>} Resolves with readiness metadata.
-         */
         function loadImage(imageURL, options) {
-            const opts = options || {};
-            const forceRetry = opts.forceRetry === true;
-            if (!imageURL) {
-                return Promise.resolve({
-                    ready: false,
-                    missing: true,
-                    attempts: 0,
-                    url: ''
-                });
-            }
-            if (!forceRetry && loadedResources[imageURL]) {
-                return Promise.resolve({
-                    ready: true,
-                    cached: true,
-                    attempts: 0,
-                    url: imageURL
-                });
-            }
-            if (!forceRetry && inFlightMediaLoads[imageURL]) {
-                return inFlightMediaLoads[imageURL];
-            }
-
-            const maxRetries = getRetryCount(opts.maxRetries, IMAGE_LOAD_MAX_RETRIES);
-            const timeoutMs = getTimeoutMs(opts.timeoutMs, IMAGE_LOAD_TIMEOUT_MS, 800, 15000);
-            let attempt = 0;
-
-            const runAttempt = function () {
-                attempt += 1;
-                return performImageLoadAttempt(imageURL, timeoutMs).then(function (ready) {
-                    if (ready) {
-                        loadedResources[imageURL] = true;
-                        return {
-                            ready: true,
-                            attempts: attempt,
-                            url: imageURL
-                        };
-                    }
-
-                    if (attempt <= maxRetries) {
-                        const retryDelay = getRetryDelayMs(attempt);
-                        return new Promise(function (resolve) {
-                            setTimeout(resolve, retryDelay);
-                        }).then(runAttempt);
-                    }
-
-                    delete loadedResources[imageURL];
-                    return {
-                        ready: false,
-                        attempts: attempt,
-                        url: imageURL
-                    };
-                });
-            };
-
-            let loadPromise = runAttempt().catch(function () {
-                delete loadedResources[imageURL];
-                return {
-                    ready: false,
-                    attempts: Math.max(1, attempt),
-                    url: imageURL
-                };
-            });
-
-            if (!forceRetry) {
-                inFlightMediaLoads[imageURL] = loadPromise;
-            }
-
-            loadPromise = loadPromise.finally(function () {
-                if (inFlightMediaLoads[imageURL] === loadPromise) {
-                    delete inFlightMediaLoads[imageURL];
-                }
-            });
-
-            if (!forceRetry) {
-                inFlightMediaLoads[imageURL] = loadPromise;
-            }
-
-            return loadPromise;
+            return loadMedia(imageURL, options, performImageLoadAttempt, IMAGE_LOAD_MAX_RETRIES,
+                getTimeoutMs(options?.timeoutMs, IMAGE_LOAD_TIMEOUT_MS, 800, 15000));
         }
 
         /**
@@ -1075,15 +977,11 @@
             decorateOfflineWords(filteredByCategory);
             decorateOfflineWords(filteredBySession);
 
-            window.optionWordsByCategory[categoryName].push(...filteredByCategory);
-            window.optionWordsByCategory[categoryName] = shouldPreserveWordOrder()
-                ? orderWordsForCurrentLaunch(window.optionWordsByCategory[categoryName])
-                : randomlySort(window.optionWordsByCategory[categoryName]);
-
-            window.wordsByCategory[categoryName].push(...filteredBySession);
-            window.wordsByCategory[categoryName] = shouldPreserveWordOrder()
-                ? orderWordsForCurrentLaunch(window.wordsByCategory[categoryName])
-                : randomlySort(window.wordsByCategory[categoryName]);
+            // Both ordering helpers return a new array. Spreading a large
+            // category into push() can exceed the engine's argument limit.
+            const order = shouldPreserveWordOrder() ? orderWordsForCurrentLaunch : randomlySort;
+            window.optionWordsByCategory[categoryName] = order(filteredByCategory);
+            window.wordsByCategory[categoryName] = order(filteredBySession);
         }
 
         /**
@@ -1399,12 +1297,17 @@
             // picture ahead of the current prompt. Each round loads its own media.
             const skipCategoryPreload = opts.skipCategoryPreload === true
                 || (quizAttemptMode === 'practice' && window.llToolsFlashcardsData?.incrementalPractice === true);
-            const requestIsCurrent = function () {
-                return !opts.signal?.aborted && (typeof opts.isRequestCurrent !== 'function' || opts.isRequestCurrent() !== false);
-            };
             const wordsetKey = ensureWordsetCacheKey();
+            const scope = loadScope;
+            const requestIsCurrent = function () {
+                return scope === loadScope && !opts.signal?.aborted
+                    && (typeof opts.isRequestCurrent !== 'function' || opts.isRequestCurrent() !== false);
+            };
             const cacheKey = wordsetKey + '::' + categoryName;
 
+            if (!requestIsCurrent()) {
+                return Promise.resolve({ cancelled: true, category: categoryName });
+            }
             if (loadedCategories.includes(cacheKey)) {
                 if (typeof callback === 'function') callback();
                 return Promise.resolve({ cached: true, category: categoryName });
@@ -1421,9 +1324,6 @@
             }
 
             if (getRuntimeMode() === 'offline') {
-                if (!requestIsCurrent()) {
-                    return Promise.resolve({ cancelled: true, category: categoryName, offline: true });
-                }
                 const offlineCategoryData = getOfflineCategoryData();
                 const offlineCategoryKey = categoryName;
                 const offlineFallbackKey = String((getCategoryConfig(categoryName) || {}).name || '').trim();
@@ -1456,7 +1356,7 @@
 
                 if (earlyCallback) {
                     invokeCallbackOnce();
-                    if (!skipCategoryPreload) {
+                    if (!skipCategoryPreload && requestIsCurrent()) {
                         preloadCategoryResources(categoryName);
                     }
                 } else if (!skipCategoryPreload) {
@@ -1510,6 +1410,8 @@
             const resume = usesPagedPayload && partialListeningPages.get(cacheKey);
             if (resume) payload.cursor = resume.cursor;
             else if (firstListeningPage) payload.page_size = '12';
+            const seenCursors = new Set();
+            let pageGeneration = resume?.generation || '';
             let accumulatedPageRows = resume ? resume.rows.slice() : [];
             let accumulatedSampleIds = [];
             let sampleTotal = null;
@@ -1517,13 +1419,17 @@
             let payloadWarmingDeadlineAt = 0;
             let lastPayloadWarmingFailure = null;
 
+            function hasValidRows(rows) {
+                return Array.isArray(rows) && rows.every(row => row && typeof row === 'object' && !Array.isArray(row));
+            }
+
             function acceptListeningStarter(rows, nextCursor) {
                 processFetchedWordData(rows, categoryName);
                 const listening = window.LLFlashcards?.Modes?.Listening;
                 if (nextCursor) {
                     if (!window.wordsByCategory[categoryName].some(row =>
                         curriculumProgressWordId(row) && listening?.getPromptAudioUrl(row))) return false;
-                    partialListeningPages.set(cacheKey, {cursor: nextCursor, rows});
+                    partialListeningPages.set(cacheKey, {cursor: nextCursor, rows, generation: pageGeneration});
                 } else {
                     partialListeningPages.delete(cacheKey);
                     loadedCategories.push(cacheKey);
@@ -1535,8 +1441,9 @@
             if (firstListeningPage && !resume && requestIsCurrent()) {
                 const starter = window.llToolsFlashcardsData.levelListeningStarterPage;
                 delete window.llToolsFlashcardsData.levelListeningStarterPage;
-                if (starter?.category_id === payload.category_id && Array.isArray(starter.rows)
+                if (starter?.category_id === payload.category_id && hasValidRows(starter.rows)
                     && starter.rows.length > 0 && starter.rows.length <= 12 && typeof starter.next_cursor === 'string') {
+                    pageGeneration = starter.generation || '';
                     if (acceptListeningStarter(starter.rows, starter.next_cursor)) {
                         return Promise.resolve({success: true, category: categoryName, partial: !!starter.next_cursor});
                     }
@@ -1558,6 +1465,19 @@
 
             function isStaleRequest() {
                 return !requestIsCurrent() || wordsetKey !== getWordsetKey() || inFlightRequests[cacheKey] !== requestId;
+            }
+
+            function invalidPayload(code = 'invalid_flashcard_payload') {
+                delete inFlightRequests[cacheKey];
+                if (partialListeningPages.delete(cacheKey)) {
+                    // The retry needs a fresh first page. Leaving starter rows
+                    // without their cursor would look like a complete lesson.
+                    delete window.wordsByCategory[categoryName];
+                    delete window.optionWordsByCategory[categoryName];
+                }
+                recordAjaxFailure(null, 'error', code, {retrying: false, code});
+                invokeCallbackOnce();
+                return {success: false, category: categoryName, code};
             }
 
             function recordAjaxStart(attempt) {
@@ -1688,29 +1608,31 @@
                                 resolve({ stale: true, category: categoryName });
                                 return;
                             }
-                            if (response.success) {
+                            if (response?.success) {
                                 let fetchedRows = response.data;
-                                if (
-                                    usesPagedPayload
-                                    && response.data
-                                    && typeof response.data === 'object'
-                                    && !Array.isArray(response.data)
-                                    && Array.isArray(response.data.rows)
-                                ) {
-                                    accumulatedPageRows = accumulatedPageRows.concat(response.data.rows);
+                                if (usesPagedPayload && !Array.isArray(response.data)) {
+                                    const page = response.data;
+                                    const nextCursor = String(page?.next_cursor || '').trim();
+                                    if (payload.cursor) seenCursors.add(payload.cursor);
+                                    if (!hasValidRows(page?.rows)
+                                        || (pageGeneration && page.generation !== pageGeneration)
+                                        || (nextCursor && seenCursors.has(nextCursor))
+                                        || (typeof page.complete === 'boolean' && page.complete === !!nextCursor)) {
+                                        resolve(invalidPayload());
+                                        return;
+                                    }
+                                    pageGeneration = page.generation || '';
+                                    for (const row of page.rows) accumulatedPageRows.push(row);
                                     if (questionLimit) {
-                                        if (!Array.isArray(response.data.sample_target_ids)
-                                            || !Number.isInteger(response.data.sample_total)
-                                            || (sampleTotal !== null && sampleTotal !== response.data.sample_total)) {
-                                            delete inFlightRequests[cacheKey];
-                                            invokeCallbackOnce();
-                                            resolve({ success: false, category: categoryName, code: 'invalid_quiz_sample' });
+                                        if (!Array.isArray(page.sample_target_ids)
+                                            || !Number.isInteger(page.sample_total)
+                                            || (sampleTotal !== null && sampleTotal !== page.sample_total)) {
+                                            resolve(invalidPayload('invalid_quiz_sample'));
                                             return;
                                         }
-                                        sampleTotal = response.data.sample_total;
-                                        accumulatedSampleIds = accumulatedSampleIds.concat(response.data.sample_target_ids);
+                                        sampleTotal = page.sample_total;
+                                        for (const id of page.sample_target_ids) accumulatedSampleIds.push(id);
                                     }
-                                    const nextCursor = String(response.data.next_cursor || '').trim();
                                     if (nextCursor) {
                                         if (firstListeningPage) {
                                             if (acceptListeningStarter(accumulatedPageRows, nextCursor)) {
@@ -1726,13 +1648,15 @@
                                         return;
                                     }
                                     fetchedRows = accumulatedPageRows;
+                                } else if (payload.cursor || !hasValidRows(fetchedRows)) {
+                                    // Legacy array responses are valid only as a single page.
+                                    resolve(invalidPayload());
+                                    return;
                                 }
                                 if (questionLimit) {
                                     const ids = new Set(accumulatedSampleIds);
                                     if (sampleTotal === null || ids.size !== sampleTotal || accumulatedSampleIds.length !== sampleTotal) {
-                                        delete inFlightRequests[cacheKey];
-                                        invokeCallbackOnce();
-                                        resolve({ success: false, category: categoryName, code: 'invalid_quiz_sample' });
+                                        resolve(invalidPayload('invalid_quiz_sample'));
                                         return;
                                     }
                                     fetchedRows = Array.from(new Map(fetchedRows.map(function (row) { return [row.id, row]; })).values());
@@ -1743,10 +1667,13 @@
                                 recordAjaxCompletion(response);
                                 processFetchedWordData(fetchedRows, categoryName, questionLimit
                                     ? { targetItemIds: accumulatedSampleIds } : undefined);
+                                if (!loadedCategories.includes(cacheKey)) {
+                                    loadedCategories.push(cacheKey);
+                                }
                                 if (earlyCallback) {
                                     // Let the caller continue as soon as data is available; optional preload continues in background.
                                     invokeCallbackOnce();
-                                    if (!skipCategoryPreload) {
+                                    if (!skipCategoryPreload && requestIsCurrent()) {
                                         preloadCategoryResources(categoryName);
                                     }
                                 } else if (!skipCategoryPreload) {
@@ -1754,16 +1681,13 @@
                                 } else {
                                     invokeCallbackOnce();
                                 }
-                                if (!loadedCategories.includes(cacheKey)) {
-                                    loadedCategories.push(cacheKey);
-                                }
                             } else {
                                 delete inFlightRequests[cacheKey];
                                 recordAjaxCompletion(response);
                                 console.error('Failed to load words for category:', categoryName, response);
                                 invokeCallbackOnce();
                             }
-                            resolve({ success: !!response.success, category: categoryName });
+                            resolve({ success: !!response?.success, category: categoryName });
                         },
                         error: function (xhr, status, error) {
                             if (isStaleRequest()) {
@@ -1818,7 +1742,7 @@
                                         retryDelayMs: retryDelayMs,
                                         httpStatus: httpStatus
                                     });
-                                    resolve(wait(retryDelayMs, opts.signal).then(function () {
+                                    resolve(wait(retryDelayMs, scope.signal, opts.signal).then(function () {
                                         return runAjaxAttempt(attemptNumber + 1);
                                     }));
                                     return;
@@ -1841,7 +1765,7 @@
                                     retryDelayMs: retryDelayMs,
                                     httpStatus: httpStatus
                                 });
-                                resolve(wait(retryDelayMs, opts.signal).then(function () {
+                                resolve(wait(retryDelayMs, scope.signal, opts.signal).then(function () {
                                     return runAjaxAttempt(attemptNumber + 1);
                                 }));
                                 return;
@@ -1853,6 +1777,8 @@
                                 && pageRestartCount < 1
                             ) {
                                 pageRestartCount += 1;
+                                seenCursors.clear();
+                                pageGeneration = '';
                                 accumulatedPageRows = [];
                                 accumulatedSampleIds = [];
                                 sampleTotal = null;
@@ -1878,15 +1804,19 @@
                             });
                         }
                     });
-                    if (opts.signal && xhr?.abort && xhr?.always) {
+                    if (xhr?.abort && xhr?.always) {
                         const abort = () => xhr.abort();
-                        opts.signal.addEventListener('abort', abort, {once: true});
-                        xhr.always(() => opts.signal.removeEventListener('abort', abort));
+                        scope.signal?.addEventListener('abort', abort, {once: true});
+                        opts.signal?.addEventListener('abort', abort, {once: true});
+                        xhr.always(() => {
+                            scope.signal?.removeEventListener('abort', abort);
+                            opts.signal?.removeEventListener('abort', abort);
+                        });
                     }
                 });
             }
 
-            return enqueueCategoryAjaxRequest(function () {
+            return enqueueCategoryAjaxRequest(categoryName, function () {
                 if (!requestIsCurrent()) {
                     return Promise.resolve({ cancelled: true, category: categoryName });
                 }
@@ -1896,6 +1826,7 @@
                 }
                 return runAjaxAttempt(1);
             }).catch(function (err) {
+                if (!requestIsCurrent()) return { cancelled: true, category: categoryName };
                 console.error('Category request queue failed for category:', categoryName, err);
                 if (inFlightRequests[cacheKey] === requestId) {
                     delete inFlightRequests[cacheKey];
@@ -1913,6 +1844,7 @@
          * @param {function} onFirstChunkLoaded - Callback invoked once the first chunk has finished loading.
          */
         function preloadCategoryResources(categoryName, onFirstChunkLoaded) {
+            const scope = loadScope;
             const words = window.wordsByCategory[categoryName] || [];
             const totalWords = words.length;
             if (totalWords === 0) {
@@ -1934,7 +1866,7 @@
             let hasTriggeredFirstChunkLoad = false; // Ensure we only fire onFirstChunkLoaded once
 
             function loadNextChunk() {
-                if (currentIndex >= totalWords) {
+                if (scope !== loadScope || currentIndex >= totalWords) {
                     // All chunks loaded, we're done.
                     return;
                 }
@@ -1949,7 +1881,7 @@
                 const loadChunk = function () {
                     const workers = [];
                     const runWorker = function () {
-                        if (chunkCursor >= chunk.length) {
+                        if (scope !== loadScope || chunkCursor >= chunk.length) {
                             return Promise.resolve();
                         }
                         const index = chunkCursor;
@@ -1974,6 +1906,7 @@
                 Promise.resolve(loadChunk()).catch(function () {
                     return [];
                 }).then(() => {
+                    if (scope !== loadScope) return;
                     currentIndex = end;
 
                     // After loading the first chunk, proceed with the callback function
@@ -1986,8 +1919,9 @@
                     }
 
                     // Continue loading subsequent chunks in the background
+                    if (scope !== loadScope || currentIndex >= totalWords) return;
                     if (chunkDelayMs > 0) {
-                        setTimeout(loadNextChunk, chunkDelayMs);
+                        wait(chunkDelayMs, scope.signal).then(loadNextChunk);
                     } else {
                         loadNextChunk();
                     }
@@ -2008,13 +1942,16 @@
             if (numberToPreload <= 0) {
                 return;
             }
-            window.categoryNames.forEach(function (categoryName) {
-                const cacheKey = ensureWordsetCacheKey() + '::' + categoryName;
-                if (!loadedCategories.includes(cacheKey) && numberToPreload > 0) {
+            const prefix = ensureWordsetCacheKey() + '::';
+            const loaded = new Set(loadedCategories);
+            for (const categoryName of window.categoryNames) {
+                const cacheKey = prefix + categoryName;
+                if (!loaded.has(cacheKey) && !inFlightRequests[cacheKey]) {
+                    loaded.add(cacheKey);
                     loadResourcesForCategory(categoryName);
-                    numberToPreload--;
+                    if (--numberToPreload <= 0) break;
                 }
-            });
+            }
         }
 
         function isCategoryLoaded(categoryName) {
@@ -2198,13 +2135,14 @@
             preloadNextCategories,
             isCategoryLoaded,
             isCategoryLoading,
-            hasPartialListeningPage: name => partialListeningPages.has(getWordsetKey() + '::' + name),
+            hasPartialListeningPage: name => partialListeningPages.size > 0 && partialListeningPages.has(getWordsetKey() + '::' + name),
             loadResourcesForWord,
             processFetchedWordData,
             curriculumProgressWordId,
             getPracticeReplayOptions: word => practiceReplayOptions.get(word),
             consumeBoundedPreloadedCategoryData,
             randomlySort,
+            cancelPendingLoads,
             resetCacheForNewWordset,
         };
     })();

@@ -480,6 +480,10 @@ test('Listen awards one activity point after a whole word, including when paused
     return window.initFlashcardWidget(['People and their families'], 'listening');
   });
   for (const index of [7, 8]) await finishClip(index);
+  // An immediate reopen still plays the first clip before the countdown.
+  // Two clips are insufficient for another whole-word activity credit.
+  expect(await points()).toEqual([credit]);
+  await finishClip(9);
   await expect.poll(points).toEqual([credit, credit]);
 });
 
