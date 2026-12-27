@@ -24,20 +24,27 @@ test.beforeEach(async ({page}) => {
 
 test('a partial sequence resumes only for that learner and completed words carry across games', async ({page}) => {
     const result = await page.evaluate(async () => {
+        // One prompt, then three. The retry redraws a repeated three to two.
+        const draws = [0, 0.99, 0.99, 0.5, 0];
+        Math.random = () => draws.shift();
         const a = make();
         const first = await advance(a, 10);
         a.settle(first, true);
-        const pair = await advance(a, 2);
+        const pair = await advance(a, 1);
         a.settle(pair, true);
         a.settle(pair, true);
+        await advance(a, 1);
         a.close();
         const b = make();
+        const nearing = [b.nearing()];
         const notYet = await advance(b, 1);
+        nearing.push(b.nearing());
         const triad = await advance(b, 1);
         b.settle(triad, false);
-        const retry = await advance(b, 2);
+        const earlyRetry = await advance(b, 1);
+        const retry = await advance(b, 1);
         b.settle(retry, true);
-        const last = await advance(b, 2);
+        const last = await advance(b, 1);
         const before = learned.slice();
         b.settle(last, true);
         b.settle(last, true);
@@ -45,12 +52,28 @@ test('a partial sequence resumes only for that learner and completed words carry
         const next = await advance(b, 1);
         const other = await advance(make({slug: 'word-rush'}), 10);
         const sibling = await advance(make({scope: 'learner-b'}), 10);
-        return {before, learned, notYet, delay,
+        return {before, learned, nearing, notYet, earlyRetry, delay,
             choices: [first, pair, triad, retry, last].map(turn => turn.choices),
             next: [next, other, sibling].map(turn => turn.word.id)};
     });
-    expect(result).toEqual({before: [], learned: [1], notYet: null, delay: null,
+    expect(result).toEqual({before: [], learned: [1], nearing: [false, true], notYet: null, earlyRetry: null, delay: null,
         choices: [1, 2, 3, 3, 4], next: [2, 2, 1]});
+});
+
+test('a legacy save keeps its two-prompt interval until the next check', async ({page}) => {
+    const result = await page.evaluate(async () => {
+        localStorage.setItem('ll-in-game-words:1:learner-a:7:bubble-pop:20',
+            JSON.stringify({id: 2, correct: 1, ordinary: 1}));
+        Math.random = () => 0;
+        const game = make();
+        const before = await advance(game, 0);
+        const triad = await advance(game, 1);
+        game.settle(triad, false);
+        game.close();
+        const retry = await advance(make(), 1);
+        return {before, steps: [triad, retry].map(t => [t.word.id, t.choices]), learned};
+    });
+    expect(result).toEqual({before: null, steps: [[2, 3], [2, 3]], learned: []});
 });
 
 test('lesson, media, excluded words, changed access and stale responses cannot award a word', async ({page}) => {
@@ -61,7 +84,7 @@ test('lesson, media, excluded words, changed access and stale responses cannot a
         game.settle(first, true);
         game.close();
         const resume = make();
-        const afterRemoval = await advance(resume, 2);
+        const afterRemoval = await advance(resume, 3);
         const afterNormal = await advance(resume, 10);
         let finish;
         const slow = make({slug: 'space-shooter', load: () => new Promise(resolve => { finish = resolve; })});

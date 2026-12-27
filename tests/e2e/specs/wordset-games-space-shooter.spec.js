@@ -8190,7 +8190,20 @@ test.describe('Interleaved picture learning', () => {
       await page.evaluate(({slug, candidate}) => {
         const fetch = window.fetch;
         window.__learningCalls = [];
-        window.__audioCompletionDelayByFile = {[`${candidate.id}-introduction.mp3`]: 450};
+        window.__audioCompletionDelayByFile = {[`${candidate.id}-introduction.mp3`]: 1050};
+        // Exercise both extremes, including the retry, without changing the deal.
+        const create = window.LLGameLearning.create;
+        window.LLGameLearning.create = options => {
+          const coach = create(options);
+          const settle = coach.settle;
+          const draws = [0, .99, 0, .99];
+          coach.settle = (...args) => {
+            const random = Math.random;
+            Math.random = () => draws.shift() ?? .5;
+            try { return settle(...args); } finally { Math.random = random; }
+          };
+          return coach;
+        };
         window.fetch = (url, options) => {
           const body = Object.fromEntries(new URLSearchParams(options?.body));
           if (body.action !== 'll_game_learning_candidates') return fetch(url, options);
@@ -8228,6 +8241,7 @@ test.describe('Interleaved picture learning', () => {
         const box = canvas.getBoundingClientRect();
         return {
           id: prompt.promptId, kind: prompt.learningTurn?.kind, stars: prompt.practiceStars,
+          fromBelow: cards.every(c => c.entryStartY - c.height / 2 >= run.height),
           choices: cards.length, word: card.word.id, ordinary: run.promptsResolved, total: run.totalRounds,
           width: card.width, ratio: card.width / run.width, center: card.x / run.width,
           lives: run.lives, coins: run.coins,
@@ -8241,6 +8255,7 @@ test.describe('Interleaved picture learning', () => {
       expect(await page.evaluate(() => window.__learningCalls)).toHaveLength(1);
       await ordinary(5);
       const solo = await snapshot();
+      if (slug === 'bubble-pop') expect(solo.fromBelow).toBe(true);
       expect(solo).toMatchObject({kind: 'intro', choices: 1, word: candidate.id, ordinary: 10, total: 20});
       expect(solo.center).toBeCloseTo(0.5);
       expect(solo.ratio).toBeGreaterThan(0.79);
@@ -8258,7 +8273,9 @@ test.describe('Interleaved picture learning', () => {
       expect(resumed.center).toBeCloseTo(0.5);
       if (slug === 'bubble-pop') {
         // A tap during a clip must count once without cutting the pair short.
-        await page.touchscreen.tap(resumed.tapX, resumed.tapY);
+        await page.waitForFunction(() => !window.LLWordsetGames.__ctx.run.cards[0].entryRevealMs);
+        const risen = await snapshot();
+        await page.touchscreen.tap(risen.tapX, risen.tapY);
         expect(await page.evaluate(() => window.LLWordsetGames.__ctx.run.prompt)).toMatchObject({
           introTapped: true, introHeard: false, resolved: false
         });
@@ -8275,10 +8292,11 @@ test.describe('Interleaved picture learning', () => {
 
       let previousWidth = resumed.width;
       for (const [index, count] of [2, 3, 4, 4].entries()) {
-        await ordinary(2);
+        await ordinary(index % 2 ? 3 : 1);
         const check = await snapshot();
+        if (slug === 'bubble-pop') expect(check.fromBelow).toBe(true);
         expect(check).toMatchObject({
-          kind: 'check', choices: count, stars: count - 2, word: candidate.id, ordinary: 12 + 2 * index, total: 20
+          kind: 'check', choices: count, stars: count - 2, word: candidate.id, ordinary: [11, 14, 15, 18][index], total: 20
         });
         if (index < 3) expect(check.width).toBeLessThan(previousWidth);
         previousWidth = check.width;
@@ -8293,6 +8311,9 @@ test.describe('Interleaved picture learning', () => {
           await page.waitForFunction(() => window.LLWordsetGames.__ctx.run.cards.every(c => !c.entryRevealMs));
           if (slug === 'bubble-pop') {
             const target = await snapshot();
+            await page.evaluate(() => {
+              window.checkDistractor = window.LLWordsetGames.__ctx.run.cards.find(card => !card.isTarget);
+            });
             await page.touchscreen.tap(target.tapX, target.tapY);
           } else {
             await page.evaluate(() => {
@@ -8307,6 +8328,13 @@ test.describe('Interleaved picture learning', () => {
           expect(await page.evaluate(() => window.LLWordsetGames.__debug.resolvePrompt('correct'))).toBe(true);
         }
         await next(check.id);
+        if (slug === 'bubble-pop' && index === 0) {
+          expect(await page.evaluate(() => {
+            const card = window.checkDistractor, run = window.LLWordsetGames.__ctx.run;
+            return card.resolvedFalling && (card.y + card.height / 2 < 0 || card.y - card.height / 2 > run.height ||
+              card.x + card.width / 2 < 0 || card.x - card.width / 2 > run.width);
+          })).toBe(true);
+        }
         if (index === 2) expect(await snapshot()).toMatchObject({lives: check.lives, coins: check.coins});
         if (index < 3) expect(await progress()).toEqual([]);
       }
@@ -8533,6 +8561,39 @@ test('Bubble Pop sends a wrong bubble up and off the board with the standard wro
   expect(heard).not.toContain('wrong-feedback');
   expect(heard).not.toContain('bubble-pop-feedback');
 });
+
+for (const motion of ['no-preference', 'reduce']) {
+  test(`Bubble Pop releases all three intact pictures past the edge even with silent feedback (${motion})`, async ({page}) => {
+    await page.emulateMedia({reducedMotion: motion});
+    await page.setViewportSize({width: 390, height: 844});
+    await mountGamesPage(page, {isLoggedIn: true, promptAudioDurationSeconds: 0.2,
+      bubblePopOverrides: {correctHitAudioSources: []}});
+    await gameLaunchButton(page, 'bubble-pop').click();
+    await waitForActivePrompt(page, 'bubble-pop');
+    await page.waitForFunction(() => window.LLWordsetGames.__ctx.run.cards.every(c => !c.entryRevealMs));
+    const first = await page.evaluate(() => {
+      const {run} = window.LLWordsetGames.__ctx;
+      window.departing = run.cards.filter(c => !c.isTarget);
+      const fromBelow = run.cards.every(c => c.entryStartY - c.height / 2 >= run.height && c.y < run.height);
+      window.LLWordsetGames.__debug.resolvePrompt('correct');
+      const fx = run.explosions.find(item => item.style === 'bubble-splash');
+      return {id: run.prompt.promptId, fromBelow, spray: fx.spray.length,
+        exiting: window.departing.filter(card => !card.exploding && card.resolvedFalling).length};
+    });
+    expect(first.fromBelow).toBe(motion === 'no-preference');
+    expect(first.exiting).toBe(3);
+    if (motion === 'reduce') expect(first.spray).toBe(0);
+    else expect(first.spray).toBeGreaterThan(20);
+    await page.waitForFunction(id => window.LLWordsetGames.__ctx.run.prompt.promptId > id, first.id);
+    // Retain the old objects to inspect their final physical positions after the swap.
+    const edges = await page.evaluate(() => {
+      const {width, height} = window.LLWordsetGames.__ctx.run;
+      return window.departing.map(c => Math.min(c.x + c.width / 2, width - c.x + c.width / 2,
+        c.y + c.height / 2, height - c.y + c.height / 2));
+    });
+    expect(Math.max(...edges)).toBeLessThan(0);
+  });
+}
 
 test('Bubble Pop clears timed-out picture bubbles when the next round starts', async ({ page }) => {
   await page.clock.install();
@@ -8890,6 +8951,7 @@ test('Bubble Pop uses the new touch when a thumb is already resting on the table
   await mountGamesPage(page, { isLoggedIn: true, directPictureGame: true, promptAudioDurationSeconds: 0.2 });
   await page.locator('[data-ll-young-bubble-pop]').click();
   await waitForActivePrompt(page, 'bubble-pop');
+  await page.waitForFunction(() => window.LLWordsetGames.__ctx.run.cards.every(c => !c.entryRevealMs));
   const coins = await page.evaluate(() => {
     const { canvas, run } = window.LLWordsetGames.__ctx;
     const card = run.cards.find(c => c.isTarget);
@@ -8920,6 +8982,7 @@ test('bubble pop treats one touch press as one pop even when a synthetic mouse e
   });
   await waitForActivePrompt(page, 'bubble-pop');
 
+  await page.waitForFunction(() => window.LLWordsetGames.__ctx.run.cards.every(c => !c.entryRevealMs));
   const dispatched = await page.evaluate(() => {
     window.__audioEventLog = [];
 

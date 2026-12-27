@@ -3,8 +3,10 @@
 For in-game vocabulary introductions in Bubble Pop, Space Shooter and Word Rush, start with
 `js/game-learning.js` and the read-only `ll_game_learning_candidates` handler in
 `includes/pages/game-learning.php`. Keep regular targets and scores separate from the solo
-picture. Ten ordinary prompts lead to one introduction, then two ordinary prompts separate
-the checks with two, three and four pictures. Only clean answers advance the sequence.
+picture. Ten ordinary prompts lead to one introduction. The scheduler saves a fresh gap
+of one to three ordinary prompts for each check or retry. Only clean answers advance the
+sequence through two, three and four pictures. Bubble Pop brings the whole group up from
+below the board and waits for released bubbles to cross an edge before changing prompts.
 `gameLearningOptions` in `js/wordset-games.js` sends the completed sequence to Learn.
 Word Rush borrows the ordinary board's pictures in `js/word-rush-deck.js` and restores the
 board in `js/word-rush.js`. Cover changes with `GameLearningTest`, `game-learning.spec.js`,

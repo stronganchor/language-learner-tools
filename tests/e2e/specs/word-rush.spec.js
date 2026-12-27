@@ -139,6 +139,19 @@ async function mount(page, options) {
         };
         if (candidates) {
             window.learned = [];
+            // Control only the scheduler's draws. Keep the real moving board,
+            // card selection and answer positions independently random.
+            const create = LLGameLearning.create;
+            LLGameLearning.create = options => {
+                const coach = create(options), settle = coach.settle;
+                const draws = [0, 0.99, 0.5, 0.5]; // 1, 3, 2, 2 regular prompts
+                coach.settle = (...args) => {
+                    const original = Math.random, draw = draws.shift() ?? 0.5;
+                    Math.random = () => draw;
+                    try { return settle(...args); } finally { Math.random = original; }
+                };
+                return coach;
+            };
             rush.learning = {
                 wordsetId: 77, slug: 'word-rush',
                 load: async () => candidates,
@@ -246,8 +259,8 @@ test('new word rounds interleave calls, preserve both recordings, and require th
     expect(await next()).toBe(81);
     await expect(choices).toHaveCount(1);
     await expect(game.locator('#wr-score')).toHaveText('170');
-    const check = async (count, mistake = false) => {
-        await ordinary(2);
+    const check = async (gap, count, mistake = false) => {
+        await ordinary(gap);
         expect(await next()).toBe(81);
         await expect(choices).toHaveCount(count);
         const stars = game.locator('.wr-study-stars .wr-earned');
@@ -262,10 +275,10 @@ test('new word rounds interleave calls, preserve both recordings, and require th
         await tile(81).click();
         await expect(stars).toHaveCount(count - (mistake ? 2 : 1));
     };
-    await check(2, true);
-    await check(2);
-    await check(3);
-    await check(4);
+    await check(1, 2, true);
+    await check(3, 2);
+    await check(2, 3);
+    await check(2, 4);
     expect(await page.evaluate(() => window.learned)).toEqual([81]);
     const starts = await page.evaluate(() => window.starts);
     for (let i = 1; i < starts.length; i++) {
@@ -295,8 +308,8 @@ test('new word rounds wait for an intro tap, survive rotation and retry missed c
     await page.setViewportSize({width: 390, height: 844});
     await expect(tile(81)).toBeInViewport({ratio: 1});
     await tile(81).click();
-    for (let attempt = 0; attempt < 2; attempt++) {
-        await ordinary(2);
+    for (const gap of [1, 3]) {
+        await ordinary(gap);
         expect(await next()).toBe(81);
         await expect(game.locator('.orb:not([hidden])')).toHaveCount(2);
         // The first pair goes by untouched. The second must be another pair.

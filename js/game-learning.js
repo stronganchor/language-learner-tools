@@ -2,7 +2,7 @@
 (function (root) {
     'use strict';
     const BETWEEN_WORDS = 10;
-    const BETWEEN_CHECKS = 2;
+    const checkGap = () => 1 + Math.floor(Math.random() * 3);
     const LIMIT = 48;
 
     function prepareWord(raw) {
@@ -39,14 +39,17 @@
         const excludeIds = new Set(completed());
         const controller = new AbortController();
         const {signal} = controller;
-        let ordinary = Math.max(0, Math.min(BETWEEN_WORDS, Number(saved?.ordinary) | 0));
         let activeId = Number.isSafeInteger(saved?.id) ? saved.id : 0;
         let correct = activeId ? Math.max(0, Math.min(2, Number(saved?.correct) | 0)) : 0;
+        // Older in-progress saves expected the next check after exactly two prompts.
+        const savedGap = [1, 2, 3].includes(saved?.gap) ? saved.gap : 2;
+        let gap = activeId ? savedGap : BETWEEN_WORDS;
+        let ordinary = Math.max(0, Math.min(gap, Number(saved?.ordinary) | 0));
         let pool = [], turn = null, pending = null, exhausted = false;
 
         // Store IDs and counts only. A resumed card must pass current access and media checks again.
         function persist() {
-            if (!signal.aborted) write(key, {id: activeId, correct, ordinary});
+            if (!signal.aborted) write(key, {id: activeId, correct, ordinary, gap});
         }
         function exclude(ids) {
             for (const value of ids) {
@@ -57,6 +60,7 @@
         function reset() {
             turn = null;
             ordinary = correct = activeId = 0;
+            gap = BETWEEN_WORDS;
             persist();
         }
         async function load() {
@@ -86,17 +90,17 @@
         }
         function normal() {
             if (signal.aborted || turn) return;
-            ordinary = Math.min(ordinary + 1, activeId ? BETWEEN_CHECKS : BETWEEN_WORDS);
+            ordinary = Math.min(ordinary + 1, gap);
             persist();
             if (ordinary >= 5 && !pool.length) refill();
         }
         function nearing() {
-            return !signal.aborted && !exhausted && ordinary + 1 >= (activeId ? BETWEEN_CHECKS : BETWEEN_WORDS);
+            return !signal.aborted && !exhausted && ordinary + 1 >= gap;
         }
         function due() {
             if (signal.aborted) return null;
             if (turn) return turn;
-            if (ordinary < (activeId ? BETWEEN_CHECKS : BETWEEN_WORDS) || pending || exhausted) return null;
+            if (ordinary < gap || pending || exhausted) return null;
             exclude(completed());
             pool = pool.filter(word => !excludeIds.has(word.id));
             if (activeId && !pool.some(word => word.id === activeId)) {
@@ -115,8 +119,8 @@
             exclude([turn.word.id]);
             pool = pool.filter(word => !excludeIds.has(word.id));
             reset();
-            // Keep play moving after an unavailable image or clip. Try another card later.
-            ordinary = BETWEEN_WORDS - BETWEEN_CHECKS;
+            // An unavailable image or clip still gets a replacement after two prompts.
+            ordinary = BETWEEN_WORDS - 2;
             persist();
             if (!pool.length) refill();
         }
@@ -129,6 +133,10 @@
             if (!activeId) activeId = word.id;
             else if (clean) correct++;
             if (correct < 3) {
+                // Choose once per check, including retries. Redraw a repeat once
+                // to favour variety without settling into a predictable cycle.
+                const next = checkGap();
+                gap = next === gap ? checkGap() : next;
                 persist();
                 return {learned: false};
             }

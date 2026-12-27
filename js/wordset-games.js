@@ -47,7 +47,6 @@
     const PAUSE_REASON_AUDIO = 'prompt-audio';
     const SILENT_CLIP = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
     const BUBBLE_RELEASE_MAX_SPEED = 116;
-    const BUBBLE_CORRECT_RELEASE_MAX_SPEED = 1040;
     const BUBBLE_DECORATIVE_MAX_SPEED = 52;
     const PROMPT_TIMEOUT_TRANSITION_MS = 220;
     const MATCHER_COMPETITION_DISTRACTOR_LIMIT = 10;
@@ -1401,7 +1400,7 @@
     function buildBubbleLayout(width, height, optionCount, practiceChoices) {
         if (practiceChoices === 1) {
             const diameter = Math.min(width, height) * 0.86;
-            return { columns: 1, diameter, pitch: diameter, firstY: height / 2, entryDistance: 0, travelDistance: 0 };
+            return { columns: 1, diameter, pitch: diameter, firstY: height / 2, travelDistance: 0 };
         }
         const edge = Math.min(18, Math.min(width, height) * 0.04);
         const gapRatio = 0.24;
@@ -1427,7 +1426,6 @@
                 diameter,
                 pitch: diameter * (1 + gapRatio),
                 firstY,
-                entryDistance: diameter * entryRatio,
                 travelDistance: firstY + diameter / 2 + 1
             };
         }
@@ -1435,7 +1433,7 @@
     }
 
     function setBubbleCardPath(run, card) {
-        const { columns, diameter, pitch, firstY, entryDistance, travelDistance } = run.metrics.bubbleLayout;
+        const { columns, diameter, pitch, firstY, travelDistance } = run.metrics.bubbleLayout;
         const row = Math.floor(card.laneIndex / columns);
         const column = card.laneIndex % columns;
         const rowSize = Math.min(columns, run.metrics.laneCount - row * columns);
@@ -1444,7 +1442,9 @@
         const centerY = firstY + row * pitch;
         card.entryVisibleX = card.entryStartX = centerX;
         card.entryVisibleY = centerY;
-        card.entryStartY = centerY + entryDistance;
+        // Move the whole formation up together. Its top rim starts below the
+        // waterline and the lower rows follow at their full spacing.
+        card.entryStartY = practiceMotion?.matches ? centerY : run.height + diameter * 0.54 + row * pitch;
         card.bubbleSidePath = null;
         if (row === 0) return;
 
@@ -1494,7 +1494,8 @@
 
     function updateBubbleEntryPosition(run, card) {
         const elapsed = run.prompt.bubbleRoundTimeMs - run.prompt.bubbleTimeRemainingMs;
-        const progress = easeOutCubic(clamp(elapsed / card.entryRevealMs, 0, 1));
+        const t = clamp(elapsed / card.entryRevealMs, 0, 1);
+        const progress = 1 - (1 - t) * (1 - t);
         card.x = card.entryVisibleX;
         card.y = lerp(card.entryStartY, card.entryVisibleY, progress);
     }
@@ -1612,10 +1613,6 @@
                 return;
             }
 
-            if (run.practiceChoices === 1) {
-                centerPracticeIntro(run, card);
-                return;
-            }
             // Rebuild the paths at the same fraction of the round after rotation.
             setBubbleCardPath(run, card);
             if (card.entryRevealMs > 0) {
@@ -2787,6 +2784,11 @@
         if (!run) {
             return;
         }
+        // Prepare the small reusable sprites before the learner's first tap.
+        if (!practiceMotion?.matches) {
+            run.bubbleFlash ??= bubbleFlashSprite();
+            run.bubbleDrop ??= bubbleDropSprite();
+        }
         if (!Array.isArray(run.decorativeBubbles)) {
             run.decorativeBubbles = [];
         }
@@ -3332,11 +3334,18 @@
             context.save();
             context.translate(renderX, renderY);
 
-            if (exploding) {
-                context.globalAlpha = clamp(1 - progress, 0, 1);
-            }
-            if (isCorrectPop) {
-                context.scale(1 + (progress * 0.18), 1 + (progress * 0.18));
+            if (exploding && isCorrectPop && !practiceMotion?.matches) {
+                const stretch = Math.sin(Math.min(1, progress * 2.1) * Math.PI);
+                context.scale(1 + stretch * 0.14, 1 - stretch * 0.06);
+                // Tear the film from the inside out while the rim splits.
+                const hole = clamp((progress - 0.19) / 0.57, 0, 1);
+                context.beginPath();
+                context.rect(-radius * 2, -radius * 2, radius * 4, radius * 4);
+                context.arc(0, 0, radius * 1.05 * hole, 0, Math.PI * 2);
+                context.clip('evenodd');
+                context.globalAlpha = 1 - hole * hole;
+            } else if (exploding) {
+                context.globalAlpha = 1 - progress;
             } else if (!card.resolvedFalling) {
                 context.rotate(ambientMotion.tilt * 0.32);
             }
@@ -3380,19 +3389,6 @@
                 drawPracticeTap(context, radius * 0.55, radius * 0.56, Math.min(radius * 0.21, 30), now, run.prompt.introTapped);
             }
 
-            if (exploding && isCorrectPop) {
-                context.strokeStyle = 'rgba(154, 221, 255, 0.96)';
-                context.lineWidth = 3.8;
-                context.beginPath();
-                context.arc(0, 0, radius * (0.68 + (progress * 0.92)), 0, Math.PI * 2);
-                context.stroke();
-
-                context.strokeStyle = 'rgba(255,255,255,0.88)';
-                context.lineWidth = 2;
-                context.beginPath();
-                context.arc(0, 0, radius * (0.42 + (progress * 0.62)), 0, Math.PI * 2);
-                context.stroke();
-            }
             context.restore();
         });
     }
@@ -3522,10 +3518,180 @@
         });
     }
 
+    // The film splits into bright edges and pearl-like drops. Each drop has
+    // its own speed and drift, sampled once so a slow frame never changes its path.
+    function popPictureBubble(run, card) {
+        const radius = getBubbleRadius(card);
+        const now = currentTimestamp();
+        card.exploding = true;
+        card.explosionStyle = 'bubble-correct';
+        card.explosionDuration = 195;
+        card.removeAt = now + card.explosionDuration;
+        const still = !!practiceMotion?.matches;
+        const count = still ? 0 : radius > 120 ? 36 : 28;
+        const phase = Math.random() * Math.PI * 2;
+        const spray = Array.from({length: count}, (_, i) => {
+            const a = phase + (i + randomBetween(-0.32, 0.32)) * Math.PI * 2 / count;
+            const type = i % 4;
+            return {
+                x: Math.cos(a), y: Math.sin(a), type,
+                reach: randomBetween(0.63, 1.74),
+                size: randomBetween(0.58, 1.24) * [0.16, 0.078, 0.115, 0.043][type],
+                delay: randomBetween(0.02, 0.12),
+                life: randomBetween(0.56, 0.88),
+                bend: randomBetween(-0.4, 0.4)
+            };
+        });
+        run.explosions.push({style: 'bubble-splash', radius, x: card.x, y: card.y, startedAt: now,
+            duration: still ? 225 : 680, spray, phase});
+    }
+
+    function bubbleDropSprite() {
+        const sprite = document.createElement('canvas');
+        sprite.width = sprite.height = 64;
+        const p = sprite.getContext('2d');
+        const fill = p.createRadialGradient(26, 23, 2, 32, 32, 30);
+        fill.addColorStop(0, '#CBFFFFA8');
+        fill.addColorStop(0.53, '#79E6FF4D');
+        fill.addColorStop(0.79, '#24C3F3AD');
+        fill.addColorStop(1, '#DDFFF9');
+        p.fillStyle = fill;
+        p.beginPath();
+        p.arc(32, 32, 30, 0, Math.PI * 2);
+        p.fill();
+        p.strokeStyle = '#F6FFFF';
+        p.lineWidth = 2;
+        p.stroke();
+        p.fillStyle = '#FFF';
+        p.beginPath();
+        p.ellipse(19, 15, 10, 4.5, -0.65, 0, Math.PI * 2);
+        p.fill();
+        p.beginPath();
+        p.arc(48, 47, 3.5, 0, Math.PI * 2);
+        p.fill();
+        return sprite;
+    }
+
+    function bubbleFlashSprite() {
+        // Rasterise once. Drawing a changing five-stop radial gradient directly
+        // on the game canvas can stall the first few frames on mobile GPUs.
+        const sprite = document.createElement('canvas');
+        sprite.width = sprite.height = 256;
+        const p = sprite.getContext('2d', {willReadFrequently: true});
+        const light = p.createRadialGradient(128, 128, 0, 128, 128, 128);
+        light.addColorStop(0, '#FFFFE7D6');
+        light.addColorStop(0.42, '#AEFFF957');
+        light.addColorStop(0.64, '#7CEFFF28');
+        light.addColorStop(0.81, '#84FCFF97');
+        light.addColorStop(1, '#40D5FF00');
+        p.fillStyle = light;
+        p.fillRect(0, 0, 256, 256);
+        return sprite;
+    }
+
+    function renderBubbleSplash(pen, run, fx, progress) {
+        const r = fx.radius;
+        const unit = clamp(r, 46, 108);
+        const still = !fx.spray.length || practiceMotion?.matches;
+        const t = clamp((progress - 0.065) * 1.07, 0, 1);
+        pen.save();
+        pen.translate(fx.x, fx.y);
+        pen.lineCap = 'round';
+        // A moving caustic traces the rim as the center opens up.
+        if (t < 0.48 || still) {
+            const u = still ? 0 : t / 0.48;
+            const edge = r + unit * (easeOutCubic(u) * 0.91);
+            pen.globalAlpha = still ? 1 - progress : (1 - u) ** 1.4;
+            if (!still) {
+                pen.drawImage(run.bubbleFlash, -edge * 1.19, -edge * 1.19, edge * 2.38, edge * 2.38);
+            }
+            const tint = ['#AEFFFF', '#FFF1A8', '#A6F8FF', '#FFC9F0'];
+            for (let i = 0; i < 12; i++) {
+                const a = fx.phase + i * Math.PI / 6;
+                const ripple = Math.sin(5 * a + 1.2);
+                const radius = edge + ripple * unit * u * 0.46;
+                const arc = 0.53 * (1 - u) ** (1.6 + ripple);
+                // The film contracts into tapering crescents as it breaks.
+                const lip = unit * (0.04 + (0.14 + ripple * 0.08) * Math.sin(u * Math.PI));
+                pen.fillStyle = tint[i % 4];
+                pen.beginPath();
+                pen.arc(0, 0, radius, a, a + arc);
+                pen.quadraticCurveTo(Math.cos(a + arc * 0.67) * (radius - lip * 1.8),
+                    Math.sin(a + arc * 0.67) * (radius - lip * 1.8),
+                    Math.cos(a) * radius, Math.sin(a) * radius);
+                pen.fill();
+                pen.strokeStyle = '#FFFFFF';
+                pen.lineWidth = Math.max(1.25, unit * 0.032);
+                pen.beginPath();
+                pen.arc(0, 0, radius, a, a + arc * 0.84);
+                pen.stroke();
+            }
+            if (!still) {
+                // Short reflections race from the opening out to the broken rim.
+                pen.fillStyle = '#E1FFFF';
+                for (const drop of fx.spray) {
+                    if (drop.type % 2) continue;
+                    const outer = (r + unit * u) * drop.reach * 0.76;
+                    const inner = outer * easeOutCubic(u);
+                    const width = drop.size * unit * 0.38;
+                    pen.beginPath();
+                    pen.moveTo(drop.x * outer, drop.y * outer);
+                    pen.lineTo(drop.x * inner + drop.y * width, drop.y * inner - drop.x * width);
+                    pen.lineTo(drop.x * inner - drop.y * width, drop.y * inner + drop.x * width);
+                    pen.fill();
+                }
+            }
+        }
+        if (!still) {
+            for (const drop of fx.spray) {
+                const age = (t - drop.delay) / drop.life;
+                if (age <= 0 || age >= 1) continue;
+                const travel = 1 - (1 - age) ** 2.6;
+                const radial = r * (drop.type === 2 ? 0.28 : 0.83) + unit * drop.reach * travel;
+                const bend = unit * drop.bend * age * age;
+                const x = drop.x * radial - drop.y * bend;
+                const y = drop.y * radial + drop.x * bend - unit * age * age * 0.61;
+                const size = unit * drop.size * (1 - age ** 3);
+                pen.globalAlpha = Math.min(1, age * 14, (1 - age) * 3.2);
+                if (drop.type === 2) {
+                    // Gold four-point glints bloom among the translucent beads.
+                    const s = size * (0.7 + 0.8 * Math.sin(age * Math.PI));
+                    pen.beginPath();
+                    pen.moveTo(x, y - s * 1.4);
+                    pen.quadraticCurveTo(x + s * 0.11, y - s * 0.12, x + s, y);
+                    pen.quadraticCurveTo(x + s * 0.11, y + s * 0.12, x, y + s * 1.4);
+                    pen.quadraticCurveTo(x - s * 0.11, y + s * 0.12, x - s, y);
+                    pen.quadraticCurveTo(x - s * 0.11, y - s * 0.12, x, y - s * 1.4);
+                    pen.lineWidth = Math.max(1, size * 0.24);
+                    pen.strokeStyle = '#FFCA54';
+                    pen.stroke();
+                    pen.fillStyle = '#FFFECE';
+                    pen.fill();
+                } else {
+                    if (age < 0.38 && drop.type !== 3) {
+                        const trail = Math.min(unit * 0.54, radial * 0.46) * (1 - age / 0.38);
+                        pen.strokeStyle = '#B5FDFFCC';
+                        pen.lineWidth = size * 0.68;
+                        pen.beginPath();
+                        pen.moveTo(x - trail * drop.x, y - trail * drop.y);
+                        pen.lineTo(x, y);
+                        pen.stroke();
+                    }
+                    pen.drawImage(run.bubbleDrop, x - size, y - size, 2 * size, 2 * size);
+                }
+            }
+        }
+        pen.restore();
+    }
+
     function renderExplosions(ctx, run, now) {
         const context = ctx.canvasContext;
         run.explosions.forEach(function (explosion) {
             const progress = clamp((now - explosion.startedAt) / explosion.duration, 0, 1);
+            if (explosion.style === 'bubble-splash') {
+                renderBubbleSplash(context, run, explosion, progress);
+                return;
+            }
             const radius = explosion.radius * (0.28 + (progress * 0.9));
             context.save();
             context.translate(explosion.x, explosion.y);
@@ -6823,7 +6989,6 @@
             ? (isBubbleGame ? bubbleEntryRevealMs : getCardEntryRevealMs(ctx, targetCard))
             : 0;
         const targetVisibleY = targetCard ? getCardEntryVisibleY(ctx, run, targetCard) : 0;
-        const bubbleEntryDistance = isBubbleGame ? run.metrics.bubbleLayout.entryDistance : 0;
 
         if (!isBubbleGame && targetCard && promptDurationMs > 0) {
             const distanceToSafeLine = Math.max(1, getSpaceShooterSafeLineY(run, targetCard, safeLineRatio) - targetVisibleY);
@@ -6838,9 +7003,7 @@
         candidate.cards.forEach(function (card) {
             const entryRevealMs = isBubbleGame ? bubbleEntryRevealMs : getCardEntryRevealMs(ctx, card);
             const entryVisibleY = getCardEntryVisibleY(ctx, run, card);
-            const hiddenDistance = isBubbleGame
-                ? bubbleEntryDistance
-                : Math.max(card.height * 0.9, promptCardSpeed * (entryRevealMs / 1000));
+            const hiddenDistance = Math.max(card.height * 0.9, promptCardSpeed * (entryRevealMs / 1000));
             const availableTravelSeconds = Math.max(0.1, ((promptDurationMs + safeLineBufferMs - entryRevealMs) / 1000));
             const maxSafeSpeed = isBubbleGame ? Infinity
                 : Math.max(1, getSpaceShooterSafeLineY(run, card, safeLineRatio) - entryVisibleY) / availableTravelSeconds;
@@ -6851,9 +7014,7 @@
                 card.entryVisibleX = laneCenterX(run, card.laneIndex);
             }
             card.entryStartX = card.entryVisibleX;
-            card.entryStartY = isBubbleGame
-                ? entryVisibleY + hiddenDistance
-                : entryVisibleY - hiddenDistance;
+            if (!isBubbleGame) card.entryStartY = entryVisibleY - hiddenDistance;
             card.entryVisibleY = entryVisibleY;
             if (isBubbleGame) {
                 card.bubbleBaseX = card.entryVisibleX;
@@ -6901,7 +7062,7 @@
         }
         // Keep exit animations during the transition, then show only the new bubble choices.
         run.cards = isBubbleGame ? candidate.cards : run.cards.concat(candidate.cards);
-        if (learningTurn?.kind === 'intro') centerPracticeIntro(run, targetCard);
+        if (!isBubbleGame && learningTurn?.kind === 'intro') centerPracticeIntro(run, targetCard);
         if (isBubbleGame) {
             refreshBubblePromptCardPositions(run, promptStartedAt);
         }
@@ -6931,6 +7092,14 @@
     function startNextPrompt(ctx) {
         const run = ctx.run;
         if (!run || run.ended || run.awaitingPrompt) {
+            return;
+        }
+        // Cached audio can finish before the last picture leaves the canvas.
+        // Let the same animation loop clear it, even across pause and resume.
+        if (isBubblePopRun(ctx, run) && run.prompt?.resolved && run.cards.some(card =>
+            (card.resolvedFalling || card.exploding) && card.y - getBubbleRadius(card) < run.height)) {
+            run.bubbleWaitingForExit = true;
+            requestRunFrame(ctx, run);
             return;
         }
         if (runReachedGoal(run)) {
@@ -7156,46 +7325,42 @@
     }
 
     function releaseResolvedPromptCards(run, targetCard) {
-        const targetPromptId = toInt(targetCard && targetCard.promptId);
+        const bubble = normalizeGameSlug(run.slug) === BUBBLE_POP_GAME_SLUG;
+        const promptId = activePromptId(run);
+        if (bubble && targetCard) applyBubbleBlastImpulse(run, targetCard.x, targetCard.y, getBubbleRadius(targetCard), targetCard);
         run.cards.forEach(function (entry) {
-            if (!entry || entry === targetCard || entry.exploding || entry.resolvedFalling || toInt(entry.promptId) !== targetPromptId) {
-                return;
-            }
+            if (!entry || entry === targetCard || entry.exploding || entry.resolvedFalling || toInt(entry.promptId) !== promptId) return;
             entry.resolvedFalling = true;
-            entry.speed = Math.max(entry.speed * 3.3, run.cardSpeed * 3.6);
-            if (normalizeGameSlug(run && run.slug) === BUBBLE_POP_GAME_SLUG) {
-                setBubbleReleaseOrigin(entry);
-                entry.releaseDriftX = (Math.random() < 0.5 ? -1 : 1) * randomBetween(18, 44);
-            }
-        });
-    }
-
-    function boostBubbleResolvedPromptExit(run, promptId, sourceX, sourceY) {
-        const targetPromptId = toInt(promptId);
-        if (!run || normalizeGameSlug(run && run.slug) !== BUBBLE_POP_GAME_SLUG || targetPromptId <= 0) {
-            return;
-        }
-
-        const originX = Number(sourceX) || 0;
-        const originY = Number(sourceY) || 0;
-        run.cards.forEach(function (entry) {
-            if (!entry || entry.exploding || !entry.resolvedFalling || Number.isFinite(entry.releaseDriftY) || toInt(entry.promptId) !== targetPromptId) {
+            if (!bubble) {
+                entry.speed = Math.max(entry.speed * 3.3, run.cardSpeed * 3.6);
                 return;
             }
 
-            const dx = Number(entry.x) - originX;
-            const dy = Number(entry.y) - originY;
-            const distance = Math.sqrt((dx * dx) + (dy * dy));
-            const directionX = distance > 0.001 ? (dx / distance) : randomBetween(-1, 1);
-            const directionY = distance > 0.001 ? (dy / distance) : -1;
-            const exitSpeed = Math.max(run.cardSpeed * 18, 920);
-
-            entry.releaseMaxSpeed = Math.max(BUBBLE_CORRECT_RELEASE_MAX_SPEED, exitSpeed);
-            entry.speed = Math.max(Number(entry.speed) || 0, exitSpeed);
-            entry.releaseDriftX = directionX * exitSpeed;
-            entry.releaseDriftY = directionY * exitSpeed;
-            entry.bubbleImpulseVelocityX = clamp(directionX * (exitSpeed * 0.24), -220, 220);
-            entry.bubbleImpulseVelocityY = clamp(directionY * (exitSpeed * 0.24), -220, 220);
+            // Push each intact bubble away from the burst until its trailing
+            // rim clears a real edge. Keep the exit time similar on every screen.
+            setBubbleReleaseOrigin(entry);
+            const radius = getBubbleRadius(entry) + 4;
+            let dx = entry.x - (targetCard?.x ?? run.width / 2);
+            let dy = entry.y - (targetCard?.y ?? run.height / 2);
+            // Split a single file of pictures across opposite edges instead
+            // of sending the trailing bubble through the one in front of it.
+            if (targetCard && run.metrics.laneCount > 2) {
+                const sign = entry.laneIndex % 2 ? -1 : 1;
+                if (run.metrics.bubbleLayout.columns === 1) dx += sign * Math.abs(dy) * 0.9;
+                if (run.metrics.bubbleLayout.columns === run.metrics.laneCount) dy += sign * Math.abs(dx) * 0.9;
+            }
+            const length = Math.hypot(dx, dy);
+            const vx = length ? dx / length : 0;
+            const vy = length ? dy / length : -1;
+            const toX = vx < 0 ? entry.x + radius : run.width - entry.x + radius;
+            const toY = vy < 0 ? entry.y + radius : run.height - entry.y + radius;
+            const distance = Math.min(vx ? toX / Math.abs(vx) : Infinity, vy ? toY / Math.abs(vy) : Infinity);
+            const speed = Math.max(380, distance / randomBetween(0.31, 0.39));
+            entry.releaseMaxSpeed = speed * 1.4;
+            entry.releaseDriftX = vx * speed;
+            entry.releaseDriftY = vy * speed;
+            entry.bubbleImpulseVelocityX = vx * speed * 0.38;
+            entry.bubbleImpulseVelocityY = vy * speed * 0.38;
         });
     }
 
@@ -7257,9 +7422,11 @@
         const card = findTargetCard(run);
         run.coach.settle(prompt.learningTurn, true);
         markPromptResolved(run);
-        if (card) {
+        if (card && isBubblePopRun(ctx, run)) {
+            popPictureBubble(run, card);
+        } else if (card) {
             card.exploding = true;
-            card.explosionStyle = isBubblePopRun(ctx, run) ? 'bubble-correct' : 'correct';
+            card.explosionStyle = 'correct';
             card.explosionDuration = 290;
             card.removeAt = currentTimestamp() + 290;
         }
@@ -7271,9 +7438,13 @@
         const intro = prompt.learningTurn.kind === 'intro';
         if (intro && prompt.introTapped) return;
         const bubble = isBubblePopRun(ctx, run);
-        spawnExplosion(run, {x: card.x, y: card.y, radius: card.width * .74,
-            primaryColor: 'rgba(255,220,112,.96)', secondaryColor: 'rgba(255,255,255,.94)',
-            duration: 420, style: bubble ? 'bubble-pop' : 'ring', rayCount: 12});
+        if (!bubble || (intro && !prompt.introHeard)) {
+            // Acknowledge early taps immediately while the picture stays up
+            // for the voice. The full burst follows the second recording.
+            spawnExplosion(run, {x: card.x, y: card.y, radius: card.width * .74,
+                primaryColor: 'rgba(255,220,112,.96)', secondaryColor: 'rgba(255,255,255,.94)',
+                duration: 420, style: bubble ? 'bubble-pop' : 'ring', rayCount: 12});
+        }
         if (intro) {
             prompt.introTapped = true;
             run.bullets.length = 0;
@@ -7284,10 +7455,13 @@
         const {learned} = run.coach.settle(prompt.learningTurn, clean);
         if (clean) prompt.practiceStars++;
         markPromptResolved(run);
-        card.exploding = true;
-        card.explosionStyle = bubble ? 'bubble-correct' : 'correct';
-        card.explosionDuration = 280;
-        card.removeAt = currentTimestamp() + 280;
+        if (bubble) popPictureBubble(run, card);
+        else {
+            card.exploding = true;
+            card.explosionStyle = 'correct';
+            card.explosionDuration = 280;
+            card.removeAt = currentTimestamp() + 280;
+        }
         releaseResolvedPromptCards(run, card);
         playFeedbackSound(ctx, 'correct');
         schedulePrompt(ctx, learned ? 900 : 560);
@@ -7318,27 +7492,21 @@
             }
         }
         updateHud(ctx);
-        card.exploding = true;
-        card.explosionStyle = isBubbleGame ? 'bubble-correct' : 'correct';
-        card.explosionDuration = isBubbleGame ? 280 : 220;
-        card.removeAt = currentTimestamp() + card.explosionDuration;
-        spawnExplosion(run, {
-            x: card.x,
-            y: card.y,
-            radius: isBubbleGame ? (card.width * 0.98) : (card.width * 0.72),
-            primaryColor: isBubbleGame ? 'rgba(154, 221, 255, 0.98)' : 'rgba(16, 185, 129, 0.96)',
-            secondaryColor: isBubbleGame ? 'rgba(255, 255, 255, 0.9)' : 'rgba(103, 232, 249, 0.78)',
-            duration: isBubbleGame ? 340 : 300,
-            style: isBubbleGame ? 'bubble-pop' : 'ring',
-            rayCount: isBubbleGame ? 10 : 0
-        });
+        if (isBubbleGame) popPictureBubble(run, card);
+        else {
+            card.exploding = true;
+            card.explosionStyle = 'correct';
+            card.explosionDuration = 220;
+            card.removeAt = currentTimestamp() + card.explosionDuration;
+            spawnExplosion(run, {
+                x: card.x, y: card.y, radius: card.width * 0.72,
+                primaryColor: 'rgba(16, 185, 129, 0.96)', secondaryColor: 'rgba(103, 232, 249, 0.78)',
+                duration: 300, style: 'ring'
+            });
+        }
 
         markPromptResolved(run);
         releaseResolvedPromptCards(run, card);
-        if (isBubbleGame) {
-            applyBubbleBlastImpulse(run, card.x, card.y, getBubbleRadius(card), card);
-            boostBubbleResolvedPromptExit(run, card.promptId, card.x, card.y);
-        }
         if (bonusLife) {
             feedbackPlayback = Promise.all([
                 showBubbleBonusLife(ctx, run, card),
@@ -7480,7 +7648,8 @@
         if (run.prompt.learningTurn) {
             run.coach.settle(run.prompt.learningTurn, false);
             markPromptResolved(run);
-            run.cards = [];
+            if (isBubblePopRun(ctx, run)) releaseResolvedPromptCards(run, null);
+            else run.cards = [];
             schedulePrompt(ctx, PROMPT_TIMEOUT_TRANSITION_MS);
             return;
         }
@@ -7499,7 +7668,8 @@
         }
         updateHud(ctx);
         markPromptResolved(run);
-        run.cards = run.cards.filter(card => !isActivePromptCard(run, card));
+        if (isBubblePopRun(ctx, run)) releaseResolvedPromptCards(run, null);
+        else run.cards = run.cards.filter(card => !isActivePromptCard(run, card));
         if (run.lives <= 0) {
             run.ended = true;
             root.setTimeout(function () {
@@ -7887,12 +8057,14 @@
 
         const dt = Math.min(40, Math.max(0, dtMs || 0)) / 1000;
         const solo = run.practiceChoices === 1;
-        if (solo && isBubblePopRun(ctx, run)) {
-            updateDecorativeBubblePositions(run, now, dt);
-        } else if (isBubblePopRun(ctx, run)) {
+        if (isBubblePopRun(ctx, run)) {
             const stepMs = dt * 1000;
-            const clockStepMs = !run.prompt.resolved && !isWrongHitRecoveryActive(run, now)
-                ? Math.min(stepMs, Math.max(0, run.prompt.bubbleTimeRemainingMs))
+            // A solo floats in just like a regular prompt but waits at center
+            // without spending any response time. Even an early tap is valid.
+            const entering = run.prompt.bubbleTimeRemainingMs > run.prompt.bubbleTravelTimeMs;
+            const endTime = solo ? run.prompt.bubbleTravelTimeMs : 0;
+            const clockStepMs = !run.prompt.resolved && (entering || !isWrongHitRecoveryActive(run, now))
+                ? Math.min(stepMs, Math.max(0, run.prompt.bubbleTimeRemainingMs - endTime))
                 : 0;
             run.prompt.bubbleTimeRemainingMs -= clockStepMs;
             const entryElapsedMs = run.prompt.bubbleRoundTimeMs - run.prompt.bubbleTimeRemainingMs;
@@ -7903,7 +8075,7 @@
                 }
 
                 if (!card.resolvedFalling && card.entryRevealMs > 0) {
-                    if (entryElapsedMs < card.entryRevealMs) {
+                    if (entryElapsedMs + 0.001 < card.entryRevealMs) {
                         updateBubbleEntryPosition(run, card);
                         return;
                     }
@@ -7930,8 +8102,8 @@
                         releaseDriftY + (Number(card.bubbleImpulseVelocityY) || 0),
                         releaseMaxSpeed
                     );
-                    card.bubbleBaseY = Number(card.bubbleBaseY || card.y) + (releaseVelocity.y * dt);
-                    card.bubbleBaseX = Number(card.bubbleBaseX || card.x) + (releaseVelocity.x * dt);
+                    card.bubbleBaseY += releaseVelocity.y * dt;
+                    card.bubbleBaseX += releaseVelocity.x * dt;
                     return;
                 }
 
@@ -8030,6 +8202,10 @@
         }
 
         removeResolvedObjects(run, now);
+        if (run.bubbleWaitingForExit && !run.cards.length) {
+            run.bubbleWaitingForExit = false;
+            startNextPrompt(ctx);
+        }
     }
 
     function requestRunFrame(ctx, run) {
