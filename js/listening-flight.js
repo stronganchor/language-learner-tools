@@ -1,4 +1,4 @@
-// Renk Uçuşu · a single-cue listening game for LL Tools.
+// Kelime Uçuşu · a single-cue listening game for LL Tools.
 // All scenery, characters and geometry are procedural. No remote resources.
 window.LLListeningGames = window.LLListeningGames || {};
 window.LLListeningGames.flight = function flight(g) {

@@ -54,7 +54,7 @@ function ll_tools_listening_games(int $wordset_id, array $lessons, ?int $only): 
 function ll_tools_listening_text(): array {
     $text = [
         'market' => __('Market', 'll-tools-text-domain'),
-        'flight' => __('Color Flight', 'll-tools-text-domain'),
+        'flight' => __('Word Flight', 'll-tools-text-domain'),
         'lesson' => __('Lesson', 'll-tools-text-domain'),
         'difficulty' => __('Difficulty', 'll-tools-text-domain'),
         'play' => __('Play', 'll-tools-text-domain'),
@@ -75,7 +75,7 @@ function ll_tools_listening_text(): array {
     ];
     if (explode('_', ll_tools_current_entity_translation_locale())[0] === 'tr') {
         return [
-            'market' => 'Pazar Yeri', 'flight' => 'Renk Uçuşu', 'lesson' => 'Ders', 'difficulty' => 'Zorluk',
+            'market' => 'Pazar Yeri', 'flight' => 'Kelime Uçuşu', 'lesson' => 'Ders', 'difficulty' => 'Zorluk',
             'play' => 'Oyna', 'close' => 'Oyunlara dön', 'hear' => 'Tekrar dinle', 'pause' => 'Duraklat',
             'resume' => 'Devam et', 'replay' => 'Tekrar oyna', 'unlock' => 'Sesi aç', 'loading' => 'Yükleniyor',
             'retry' => 'Tekrar dene', 'error' => 'Ders yüklenemedi. Tekrar dene veya başka bir ders seç.',

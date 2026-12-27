@@ -1,6 +1,6 @@
 # AI Context Task Router
 
-For Market and Color Flight, begin with `includes/pages/listening-games.php` and `js/listening-games.js`.
+For Market and Word Flight, begin with `includes/pages/listening-games.php` and `js/listening-games.js`.
 The wordset term meta `ll_tools_listening_games` contains the owning wordset ID, speaker ID, ordered
 `market` and `flight` category ID lists, and `decks` keyed by category with reviewed word IDs
 (`ids`) and optional hex `colors` keyed by word. Keep media in the course. Launch intersects those IDs
