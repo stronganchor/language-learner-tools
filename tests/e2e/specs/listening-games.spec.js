@@ -26,9 +26,9 @@ async function mount(page, slug = 'market') {
         { speaker_user_id: 5, recording_type: 'question', url: 'q' + id + '.wav' }
       ]
     }));
-    window.llWordsetPageData = { wordsetId: 77, ajaxUrl: '/ajax', publicGamesNonce: 'public' };
+    window.llWordsetPageData = { wordsetId: '77', ajaxUrl: '/ajax', publicGamesNonce: 'public' };
     window.LLListeningConfig = {
-      wordset: 77, speaker: 5, audioOnly: true, decks: { 11: { ids, colors: {} } },
+      wordset: '77', speaker: '5', audioOnly: '1', decks: { 11: { ids, colors: {} } },
       text: new Proxy({}, { get: (_, key) => key }),
       three: 'data:text/javascript,throw new Error()' // Exercise Flight's Canvas fallback.
     };

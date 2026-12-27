@@ -2,9 +2,13 @@
  * These practice rounds never submit lesson answers, marks or level completions. */
 (() => {
     'use strict';
-    const cfg = window.LLListeningConfig;
+    // wp_localize_script converts top-level scalars to strings. Nested lesson IDs stay numeric.
+    const raw = window.LLListeningConfig;
     const page = window.llWordsetPageData;
-    if (!cfg || !page || Number(page.wordsetId) !== cfg.wordset) return;
+    if (!raw || !page) return;
+    const cfg = {...raw, wordset: Number(raw.wordset), speaker: Number(raw.speaker),
+        audioOnly: raw.audioOnly === true || String(raw.audioOnly) === '1'};
+    if (!cfg.wordset || !cfg.speaker || Number(page.wordsetId) !== cfg.wordset) return;
     const text = cfg.text;
     let active;
     const icons = {
