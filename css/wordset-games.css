@@ -741,6 +741,44 @@ body.ll-tools-wordset-game-guard-active .ll-wordset-game-stage__canvas-wrap {
     flex-wrap: wrap;
 }
 
+.ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-picture-results {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+}
+.ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-picture-results span {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    border-radius: 16px;
+    padding: 5px 16px;
+    color: #075d4b;
+    background: #d9faee;
+    font: 800 1.27rem/1.35 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+.ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-picture-results span + span { color: #794206; background: #fff1ce; }
+.ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-picture-learn[data-ll-game-learn] {
+    --ll-button-fill: #08755d;
+    --ll-button-ink: #fff;
+    --ll-button-line: #08755d;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    min-height: 46px;
+    color: #fff !important;
+    background: #08755d !important;
+    border-color: #08755d !important;
+    white-space: normal;
+}
+.ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-picture-learn[data-ll-game-learn]:hover { background: #065a49 !important; }
+.ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-picture-learn svg { flex: 0 0 auto; }
+@media (max-height: 480px) {
+    .ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__overlay-card:has(.ll-picture-results) { gap: 5px; }
+    .ll-wordset-game-stage[data-ll-wordset-active-game="bubble-pop"] .ll-wordset-game-stage__overlay-card:has(.ll-picture-results) .ll-wordset-game-stage__badge { display: none; }
+}
+
 .ll-wordset-game-stage[data-ll-wordset-active-game="speaking-practice"] {
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     align-content: stretch;

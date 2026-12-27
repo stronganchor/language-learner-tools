@@ -1,5 +1,12 @@
 # AI Context Task Router
 
+For Market and Color Flight, begin with `includes/pages/listening-games.php` and `js/listening-games.js`.
+The wordset term meta `ll_tools_listening_games` contains the owning wordset ID, speaker ID, ordered
+`market` and `flight` category ID lists, and `decks` keyed by category with reviewed word IDs
+(`ids`) and optional hex `colors` keyed by word. Keep media in the course. Launch intersects those IDs
+with the current single-lesson Bubble Pop deck and its permissions. The separate engines use the same
+pause-aware audio host and never report course progress. Flight imports the bundled Three.js module on demand.
+
 For the Zazaki alphabet switch on Zazaca Öğren, start with `includes/lib/zazaki-alphabet.php`, `js/zazaki-alphabet.js` and `includes/shortcodes/language-switcher-shortcode.php`. Jacobson is the storage format. The header and Transcription Manager share a per-account preference, with local storage for guests. Keep shared HTML and API responses in source spelling. Mark eligible text once with `data-ll-zza` or render it with `LLZazaki.display`. Use the resolved Zazaki target and a distinct translation for word labels, since unpaired titles can be Turkish. Recording text has its own language role. Leave IPA, Turkish prompts, historical sources, analysis keys, URLs and IDs alone. Keep DEZD, Harun and practical Lerch display handling in the dictionary and modern Atlas labels in `js/zazaki-extras.js`. Dictionary aliases apply to headword exact and prefix queries.
 
 The compact header and Transcription Manager mount the same alphabet disclosure in `[data-ll-zza-slot]`. Keep the `[data-ll-zza-switch]` summary and the two pressed-state options in `js/zazaki-alphabet.js` and `css/zazaki-alphabet.css` aligned with the language menu. The language switcher uses its own selectors.
@@ -13,6 +20,8 @@ For any new or changed interface, follow [the UI guide](../USER_INTERFACE_GUIDE.
 For game launches and loading screens, follow [Start games with one action](../USER_INTERFACE_GUIDE.md#start-games-with-one-action). Check the real launch path with slow media, immediate readiness, blocked sound and a canceled launch. See `wordset-games-space-shooter.spec.js` for the shared game dialog and `word-rush.spec.js` for the public Word Rush dialog.
 
 For timed prompts and Bubble Pop audio, check `playPromptAudio()` and `pruneGamePreloads()` in `js/wordset-games.js`. A cancelled launch must leave the next run's media usable. Preserve the current batch, visible choices and playing audio when pruning. Test a stalled player even when preloading succeeds. See `wordset-games-space-shooter.spec.js`.
+
+For Bubble Pop, use the `offline-games-content-progress` pack. Count a prompt when its sound starts. The final fresh target ends the pass, including for young profiles. Keep their penalty-free misses and do not save passive timeouts. See `installBubbleCycleBatch()`, `bubbleRoundResults()` and the existing `bubble_cycle_word_ids` protocol in `includes/pages/wordset-games.php`. After a complete pass, offer new words through `#ll-learn-new`, an in-page event for child shortcuts or the offline Study bridge. Preserve the saved selection and the level's own return action. Test with `wordset-games-space-shooter.spec.js`, `wordset-pages-listening-launch.spec.js` and `offline-app-shell-launcher.spec.js`.
 
 Family Tree uses `?ll_game=family-tree` on the full Games page when the wordset term meta `ll_tools_family_tree_live` equals `1`. The original demo link remains valid. See `ll_tools_family_tree_config()` in `includes/pages/family-tree.php`, `js/family-tree-launch.js`, `js/family-tree.js` and `WordsetGamesTest`. The `ll_tools_family_tree` wordset term meta array or filter supplies `people`, `families`, `speakers` and `cues`. Store a portrait's word ID in `photo` or a public image attachment ID in `attachment`. A cue uses `word` and `kind` with an optional exact `recording` ID. The server resolves media for those IDs only. Unavailable takes are excluded and missing portraits suppress the card. Keep the source definitions site-specific and the game separate from learner scores. See `scripts/PRIVATE_GAME_DEMOS.md` for the graph format and `tests/e2e/specs/family-tree.spec.js` for the playback and practice checks.
 

@@ -526,8 +526,16 @@ async function mountWordsetPage(page, options = {}) {
     wordsByCategoryName[name] = Array.isArray(wordsByCategory[cid]) ? wordsByCategory[cid] : [];
   });
 
-  await page.goto('about:blank');
-  await page.setContent(buildWordsetMarkup());
+  if (options.gameHash) {
+    // A real path and query exercise the fragment cleanup via replaceState.
+    await page.route('https://wordset.test/**', (route) => route.fulfill({
+      contentType: 'text/html', body: buildWordsetMarkup()
+    }));
+    await page.goto('https://wordset.test/wordsets/test-wordset/?source=game' + options.gameHash);
+  } else {
+    await page.goto('about:blank');
+    await page.setContent(buildWordsetMarkup());
+  }
   await page.addScriptTag({ content: jquerySource });
 
   await page.evaluate((bootstrap) => {
@@ -545,6 +553,7 @@ async function mountWordsetPage(page, options = {}) {
     };
     window.__llPublicCategoryDelayMs = Math.max(0, Number(bootstrap.publicCategoryDelayMs) || 0);
     window.__llSelectionPlanRequests = [];
+    window.__llStudyWrites = [];
     window.__llRecommendationRequests = [];
     window.__llAbortedRequests = [];
     window.__llFailPublicCategoryOnce = '';
@@ -671,6 +680,9 @@ async function mountWordsetPage(page, options = {}) {
     $.post = function (_url, request) {
       const deferred = $.Deferred();
       const action = request && request.action ? String(request.action) : '';
+      if (action === 'll_user_study_save' || action === 'll_user_study_save_goals') {
+        window.__llStudyWrites.push(action);
+      }
 
       if (action === 'll_get_words_by_category' || action === 'll_get_flashcard_payload_page') {
         const categoryName = String((request && request.category) || '');
@@ -2374,6 +2386,91 @@ test('selection keeps starred-only hidden when fewer than eight starred words ar
   await selectAllCategories(page);
 
   await expect(page.locator('.ll-wordset-selection-bar__starred-toggle')).toBeHidden();
+});
+
+function buildGameLearningFixture() {
+  const fixture = buildLastNewWordFixture();
+  fixture.configPatch.analytics = {
+    scope: { category_ids: [11, 22, 33] },
+    words: Object.values(fixture.wordsByCategory).flat()
+  };
+  fixture.selectionLaunchPlan = {
+    ...buildBoundedLearningPlan([{ category_ids: [11], target_word_ids: [1101] }]),
+    minimum_words: 1,
+    criteria: 'new'
+  };
+  return fixture;
+}
+
+test('game handoff #ll-learn-new starts bounded Learning with only the last new word for a signed-in learner', async ({ page }) => {
+  const fixture = buildGameLearningFixture();
+  fixture.configPatch.goals.ignored_category_ids = [33];
+  fixture.configPatch.hiddenCategoryIds = [33];
+  fixture.configPatch.visibleCategoryIds = [11, 22];
+  fixture.configPatch.categories[2].hidden = true;
+  await mountWordsetPage(page, { ...fixture, gameHash: '#ll-learn-new' });
+  await expect(page).toHaveURL('https://wordset.test/wordsets/test-wordset/?source=game');
+  await expect.poll(() => page.evaluate(() => window.__llLaunches.length)).toBe(1);
+  expect(await page.evaluate(() => window.__llSelectionPlanRequests)).toEqual([
+    { categoryIds: [11, 22], criteria: 'new', mode: 'learning' }
+  ]);
+  expect(await page.evaluate(() => window.__llLaunches[0])).toMatchObject({
+    mode: 'learning',
+    source: 'wordset_game_learning',
+    categoryIds: [11],
+    sessionWordIds: [1101],
+    targetWordIds: [1101],
+    boundedSelectionPlan: true
+  });
+  expect(await page.evaluate(() => window.__llStudyWrites)).toEqual([]);
+  expect(await page.evaluate(() => window.llWordsetPageData.goals.priority_focus)).toBe('studied');
+});
+
+test('game handoff #ll-learn-new skips the played category and unsupported lessons for a guest', async ({ page }) => {
+  const { categories } = buildPageConfig({ isLoggedIn: false });
+  categories[1].learning_supported = false;
+  const { wordsByCategory } = buildBoundedChunkFixture();
+  await mountWordsetPage(page, {
+    gameHash: '#ll-learn-new=11',
+    isLoggedIn: false,
+    configPatch: { categories },
+    wordsByCategory
+  });
+  await expect(page).toHaveURL('https://wordset.test/wordsets/test-wordset/?source=game');
+  await expect.poll(() => page.evaluate(() => window.__llLaunches.length)).toBe(1);
+  expect(await page.evaluate(() => window.__llSelectionPlanRequests)).toEqual([]);
+  // Both initial category discovery and flashcard hydration stay in the chosen lesson.
+  expect(await page.evaluate(() => [...new Set(window.__llPublicCategoryRequests.categories)])).toEqual(['Cat C']);
+  const launch = await page.evaluate(() => window.__llLaunches[0]);
+  expect(launch).toMatchObject({ mode: 'learning', categoryIds: [33], catNames: ['Cat C'] });
+  expect(launch.sessionWordIds.slice().sort()).toEqual(wordsByCategory[33].map(row => row.id));
+  expect(await page.evaluate(() => window.__llStudyWrites)).toEqual([]);
+});
+
+test('game handoff event keeps the current study selection and filter and ignores a different wordset', async ({ page }) => {
+  await mountWordsetPage(page, buildGameLearningFixture());
+  const selected = page.locator('[data-ll-wordset-select][value="11"]');
+  const priority = page.locator('[data-ll-wordset-selection-priority-only]');
+  await selected.check();
+  await priority.check();
+  const learn = (wordsetId) => page.evaluate((id) => {
+    window.dispatchEvent(new CustomEvent('lltools:game-learn', {
+      detail: { wordsetId: id, categoryIds: [11] }
+    }));
+  }, wordsetId);
+  await learn(88);
+  expect(await page.evaluate(() => window.__llSelectionPlanRequests)).toEqual([]);
+  await learn(77);
+  await expect.poll(() => page.evaluate(() => window.__llLaunches.length)).toBe(1);
+  expect(await page.evaluate(() => window.__llSelectionPlanRequests)).toEqual([
+    { categoryIds: [11, 22, 33], criteria: 'new', mode: 'learning' }
+  ]);
+  expect(await page.evaluate(() => window.__llLaunches[0].targetWordIds)).toEqual([1101]);
+  await expect(selected).toBeChecked();
+  await expect(page.locator('[data-ll-wordset-select]:checked')).toHaveCount(1);
+  await expect(priority).toBeChecked();
+  await expect(page.locator('[data-ll-wordset-selection-new-only]')).not.toBeChecked();
+  expect(await page.evaluate(() => window.__llStudyWrites)).toEqual([]);
 });
 
 test('new words only uses lesson metrics when the home page omits individual word rows', async ({ page }) => {

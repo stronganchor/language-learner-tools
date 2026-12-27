@@ -1020,6 +1020,9 @@ function buildGamesConfig(isLoggedIn, overrides = null) {
       gamesSummary: 'Coins: %1$d · Prompts: %2$d',
       gamesWinTitle: 'You win',
       gamesWinSummary: 'Completed: %1$d of %2$d · Coins: %3$d',
+      gamesLearnNewWords: 'Learn new words',
+      gamesFirstTry: 'Correct on the first try',
+      gamesToPractice: 'To practice',
       gamesReplayRun: 'Replay',
       gamesNewGame: 'New game',
       gamesBackToCatalog: 'Back to games',
@@ -6725,6 +6728,7 @@ test('game length selector defaults to 50 and a selected run ends in a win overl
 
   await expect(page.locator('[data-ll-wordset-game-overlay]')).toBeVisible();
   await expect(page.locator('[data-ll-wordset-game-overlay-title]')).toHaveText('You win');
+  await expect(page.locator('[data-ll-picture-results], [data-ll-game-learn]')).toHaveCount(0);
   await expect(page.locator('[data-ll-wordset-game-replay]')).toHaveText('New game');
   await expect(page.locator('[data-ll-wordset-game-return]')).toHaveText('Back to games');
   await expect(page.locator('[data-ll-wordset-game-replay]')).toBeFocused();
@@ -7501,6 +7505,55 @@ for (const hasMoreWords of [true, false]) {
     );
   });
 }
+
+test('Bubble Pop ends at the last fresh target across batches and opens learning', async ({ page }) => {
+  const slug = 'bubble-pop';
+  const home = 'https://catalog-games.example.test/course/';
+  await page.route(home + '**', route => route.fulfill({ contentType: 'text/html', body: '<body></body>' }));
+  await page.goto(home + 'games/');
+  const words = buildLargeSpaceShooterWords(12).map((word, i) => ({
+    ...word, category_id: 11, category_ids: [11], option_blocked_ids: [], similar_word_id: '',
+    image: buildSvgImage(180 + i, 180, '#0284c7')
+  }));
+  await mountGamesPage(page, { isLoggedIn: true, words, audioLoadDelayMs: 0, promptAudioDurationSeconds: 0.2 });
+  await page.evaluate((home) => {
+    const ctx = window.LLWordsetGames.__ctx;
+    ctx.learnUrl = home;
+    ctx.progressStorageScope = 'finite';
+    localStorage.setItem('ll-wordset-bubble-recent:77:finite',
+      JSON.stringify({ shown: [], unavailable: [] }));
+    window.cycleRequests = [];
+    const post = window.jQuery.post;
+    window.jQuery.post = function (url, data) {
+      const result = post.call(this, url, data);
+      if (data.action !== 'll_wordset_games_launch') return result;
+      window.cycleRequests.push([data.game_slug, data.bubble_cycle_word_ids]);
+      return result.then(response => {
+        const entry = response.data.game;
+        const seen = new Set(data.bubble_cycle_word_ids.split(',').map(Number));
+        const fresh = entry.words.filter(w => !seen.has(w.id));
+        entry.words = [...fresh, ...entry.words.filter(w => seen.has(w.id))].slice(0, 7);
+        entry.bubble_cycle_remaining = fresh.length;
+        entry.bubble_cycle_candidate_ids = entry.words.filter(w => !seen.has(w.id)).map(w => w.id);
+        entry.available_word_count = 12;
+        entry.launch_word_count = entry.words.length;
+        entry.launch_word_cap = 7;
+        return response;
+      });
+    };
+  }, home);
+  await gameLaunchButton(page, slug).click();
+  await waitForActivePrompt(page, slug);
+  await resolveCorrectRounds(page, slug, 12);
+  const results = page.locator('[data-ll-picture-results]');
+  await expect(results).toBeVisible({ timeout: 7000 });
+  await expect(results.getByRole('img', { name: 'Correct on the first try 12' })).toBeVisible();
+  const batches = await page.evaluate(() => window.cycleRequests);
+  expect(batches.map(batch => batch[0])).toEqual([slug, slug]);
+  expect(batches[1][1].split(',')).toHaveLength(7);
+  await page.getByRole('button', { name: 'Learn new words' }).click();
+  await expect(page).toHaveURL(home + '#ll-learn-new');
+});
 
 test('Bubble Pop loads another batch during play and visits the full pool before repeating prompts', async ({ page }) => {
   test.setTimeout(60000);
@@ -8347,7 +8400,7 @@ test('Bubble Pop clears timed-out picture bubbles when the next round starts', a
   expect(nextRound.cardSnapshot.filter(card => card.isTarget)).toHaveLength(1);
 });
 
-test('Bubble Pop for ages 0–4 survives repeated misses and deals a new pass through its pictures', async ({ page }) => {
+test('Bubble Pop for ages 0–4 keeps gentle misses and waits for an explicit replay after all pictures', async ({ page }) => {
   await mountGamesPage(page, { isLoggedIn: true, directPictureGame: true, promptAudioDurationSeconds: 0.2 });
   await page.getByRole('button', { name: 'Bubble Pop' }).click();
   await waitForActivePrompt(page, 'bubble-pop');
@@ -8359,7 +8412,7 @@ test('Bubble Pop for ages 0–4 survives repeated misses and deals a new pass th
     return !!run?.prompt && run.prompt.promptId > previous && !run.prompt.resolved && !run.paused;
   }, previousPromptId)).toBe(true);
   const firstPass = [];
-  for (let round = 0; round <= deck.length; round += 1) {
+  for (let round = 0; round < deck.length; round += 1) {
     const prompt = await page.evaluate((miss) => {
       const api = window.LLWordsetGames;
       const run = api.__ctx.run;
@@ -8374,8 +8427,8 @@ test('Bubble Pop for ages 0–4 survives repeated misses and deals a new pass th
     }, round < 4);
     expect(prompt.lives).toBeGreaterThan(0);
     expect(prompt.ended).toBe(false);
-    if (round < deck.length) firstPass.push(prompt.targetWordId);
-    await waitForNextPrompt(prompt.promptId);
+    firstPass.push(prompt.targetWordId);
+    if (round + 1 < deck.length) await waitForNextPrompt(prompt.promptId);
   }
   expect(new Set(firstPass)).toEqual(new Set(deck));
 
@@ -8386,6 +8439,14 @@ test('Bubble Pop for ages 0–4 survives repeated misses and deals a new pass th
   const playedTotals = await readTotals();
   expect(playedTotals.coins).toBeGreaterThan(0);
   expect(playedTotals.recordedAnswers).toBeGreaterThan(0);
+  const modal = page.locator('[data-ll-wordset-game-overlay]');
+  await expect(modal).toHaveAttribute('data-ll-wordset-game-overlay-mode', 'game-over');
+  await expect(modal.locator('[data-ll-picture-results] span').last()).toHaveText('↻4');
+  await expect(modal.getByRole('button', { name: 'Learn new words' })).toHaveText('');
+  await expect(modal.locator('[data-ll-game-learn] svg')).toBeVisible();
+  await modal.locator('[data-ll-wordset-game-replay]').click();
+  await waitForActivePrompt(page, 'bubble-pop');
+  const afterReplay = await readTotals();
   for (let round = 0; round < 4; round += 1) {
     const promptId = await page.evaluate(() => {
       const debug = window.LLWordsetGames.__debug;
@@ -8395,7 +8456,7 @@ test('Bubble Pop for ages 0–4 survives repeated misses and deals a new pass th
     });
     await waitForNextPrompt(promptId);
   }
-  expect(await readTotals()).toEqual(playedTotals);
+  expect(await readTotals()).toEqual(afterReplay);
   await expect(page.locator('[data-ll-wordset-game-overlay]')).toBeHidden();
 });
 

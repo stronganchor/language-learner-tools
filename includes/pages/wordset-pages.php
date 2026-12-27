@@ -13762,6 +13762,7 @@ function ll_tools_get_wordset_games_frontend_config(int $wordset_id = 0): array 
     ];
 }
 function ll_tools_get_wordset_games_i18n_messages(): array {
+    $turkish = explode('_', ll_tools_current_entity_translation_locale())[0] === 'tr';
     return [
         'gamesLoading' => __('Checking game availability...', 'll-tools-text-domain'),
         'gamesPreparingRun' => __('Preparing game...', 'll-tools-text-domain'),
@@ -13800,6 +13801,9 @@ function ll_tools_get_wordset_games_i18n_messages(): array {
         'gamesWinSummary' => __('Completed: %1$d of %2$d · Coins: %3$d', 'll-tools-text-domain'),
         'gamesReplayRun' => __('Replay', 'll-tools-text-domain'),
         'gamesNewGame' => __('New game', 'll-tools-text-domain'),
+        'gamesLearnNewWords' => $turkish ? 'Yeni kelimeler öğren' : __('Learn new words', 'll-tools-text-domain'),
+        'gamesFirstTry' => $turkish ? 'İlk denemede doğru' : __('Correct on the first try', 'll-tools-text-domain'),
+        'gamesToPractice' => $turkish ? 'Tekrar edilecek' : __('To practice', 'll-tools-text-domain'),
         'gamesBackToCatalog' => __('Back to games', 'll-tools-text-domain'),
         'gamesBoardLabelDefault' => __('Wordset game board', 'll-tools-text-domain'),
         'gamesBoardLabelSpaceShooter' => __('Space Shooter game board', 'll-tools-text-domain'),
@@ -27944,6 +27948,8 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     }
     $game_lesson = $view === 'games' ? ll_tools_wordset_games_requested_category($_GET) : null;
     $game_lessons = $view === 'games' ? ll_tools_wordset_games_lesson_options($wordset_id, get_current_user_id()) : [];
+    $listening_games = $game_lessons && ($is_study_user || !is_user_logged_in())
+        ? ll_tools_listening_games($wordset_id, $game_lessons, $game_lesson) : [];
     $course_games = $view === 'games' && $game_lesson === null;
     $zipa_catalog_pending = $course_games && ll_tools_zipa_enqueue_games($wordset_id);
     $busy_pictures = $course_games ? ll_tools_busy_pictures_frontend_catalog($wordset_id) : [];
@@ -27993,6 +27999,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     $localized_games = $has_games_runtime
         ? array_merge($games_frontend_config, [
             'catalog' => $games_catalog,
+            'learnUrl' => $wordset_url,
             'lessonCategoryId' => $game_lesson,
             'directPictureGame' => $young_picture_game,
             'canManageSettings' => $can_manage_wordset_content,
@@ -28987,6 +28994,7 @@ JS
                 'catalog_pending' => true,
                 'include_picture_parts' => $course_games,
                 'lesson_options' => array_map(static fn(array $lesson) => $lesson['label'], $game_lessons),
+                'listening_games' => $listening_games,
                 'game_lesson' => $game_lesson,
             ]);
             if ($gender_game_embedded) {
@@ -30438,6 +30446,9 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                 <?php if ($show_picture_parts && !$private_demos) { ll_tools_render_picture_parts_card((int) $wordset_term->term_id); } ?>
                 <?php if ($game_lesson === null && !$preview_only) { ll_tools_gender_game_render_card($wordset_term); } ?>
                 <?php if ($game_lesson === null && !$preview_only && !$as_modal) { ll_tools_family_tree_render_card($wordset_term); } ?>
+                <?php if (!$preview_only && !$young_direct && !$as_modal && !empty($args['listening_games'])) {
+                    ll_tools_listening_render_cards($args['listening_games']);
+                } ?>
                 <?php foreach ($games_catalog as $game_slug => $game_row) : ?>
                     <?php if (!is_array($game_row)) { continue; } ?>
                     <?php

@@ -535,6 +535,80 @@ test('offline games use current local progress and retain authored Line Up order
   expect(await entries()).toEqual({ words: [], ready: false, ordered: [] });
 });
 
+test('offline game completion offers new local words without replacing the saved Study selection', async ({ page }) => {
+  await mountOfflineLauncher(page, { enableGames: true, linkedPrompt: true });
+  await page.locator('[data-ll-offline-category-select][data-cat-id="11"]').check();
+  const storage = () => page.evaluate(() => ({ ...localStorage }));
+  const before = await storage();
+  await page.locator('#ll-offline-games-toggle').click();
+  await page.evaluate(() => {
+    window.LLFlashcards.ProgressTracker.applyLocalProgressToWords = rows => rows.forEach(row => {
+      row.progress_status = row.id === 2203 || row.id < 200 ? 'new' : row.id === 201 ? 'studied' : 'mastered';
+    });
+    window.__offlineSpeakingBridge.learnNewWords({ slug: 'bubble-pop', categoryIds: [11, 999] });
+  });
+  await expect(page.locator('#ll-offline-study-view')).toBeVisible();
+  await expect(page.locator('#ll-offline-games-view')).toBeHidden();
+  expect(await page.evaluate(() => window.__offlineLaunches)).toEqual([{
+    catNames: ['Market'], mode: 'learning', plan: {
+      mode: 'learning', category_ids: [22], session_word_ids: [2203], details: { priority_focus: 'new' }
+    }
+  }]);
+  expect(await page.evaluate(() => window.llToolsFlashcardsData.userStudyState.category_ids)).toEqual([11]);
+  expect(await storage()).toEqual(before);
+  expect(await page.evaluate(() => window.__offlineSyncRequests)).toEqual([]);
+});
+
+test('offline game handoff reads only enough local progress for one Learning set', async ({ page }) => {
+  await mountOfflineLauncher(page, { enableGames: true });
+  await page.locator('#ll-offline-games-toggle').click();
+  const result = await page.evaluate(() => {
+    const words = window.llToolsFlashcardsData.offlineCategoryData.Market;
+    words.push(...Array.from({ length: 1000 }, (_, index) => ({ id: 206 + index })));
+    let reads = 0;
+    window.LLFlashcards.ProgressTracker.applyLocalProgressToWords = rows => {
+      reads += rows.length;
+      rows.forEach(row => { row.progress_status = row.id < 251 ? 'mastered' : 'new'; });
+    };
+    window.__offlineSpeakingBridge.learnNewWords({ slug: 'bubble-pop', categoryIds: [11] });
+    return { reads, ids: window.__offlineLaunches[0].plan.session_word_ids };
+  });
+  expect(result.reads).toBeLessThan(100);
+  expect(result.ids).toEqual(Array.from({ length: 12 }, (_, index) => 251 + index));
+});
+
+test('offline game handoff respects starred-only learning and stays in Study when no new words remain', async ({ page }) => {
+  await mountOfflineLauncher(page, { enableGames: true, extraLesson: true });
+  await page.locator('#ll-offline-games-toggle').click();
+  await page.evaluate(() => {
+    window.llToolsStudyPrefs = { starMode: 'only', starredWordIds: [101, 102, 201, 301] };
+    window.LLFlashcards.Selection = { isWordBlockedFromPromptRounds: row => row.id === 201 };
+    window.LLFlashcards.ProgressTracker.applyLocalProgressToWords = rows => rows.forEach(row => {
+      row.progress_status = row.id === 102 ? 'studied' : 'new';
+    });
+    window.__offlineSpeakingBridge.learnNewWords({ slug: 'bubble-pop', categoryIds: [11] });
+  });
+  expect(await page.evaluate(() => window.__offlineLaunches[0].plan.session_word_ids)).toEqual([101]);
+  await page.locator('#ll-offline-games-toggle').click();
+  await page.evaluate(() => {
+    window.LLFlashcards.ProgressTracker.applyLocalProgressToWords = rows => rows.forEach(row => {
+      row.progress_status = 'mastered';
+    });
+    window.__offlineSpeakingBridge.learnNewWords({ slug: 'bubble-pop', categoryIds: [11] });
+  });
+  await expect(page.locator('#ll-offline-study-view')).toBeVisible();
+  await expect(page.locator('#ll-offline-games-view')).toBeHidden();
+  expect(await page.evaluate(() => window.__offlineLaunches)).toHaveLength(1);
+});
+
+test('offline game handoff cannot enable learning in a practice-only export', async ({ page }) => {
+  await mountOfflineLauncher(page, { enableGames: true, availableModes: ['practice'] });
+  await page.locator('#ll-offline-games-toggle').click();
+  await page.evaluate(() => window.__offlineSpeakingBridge.learnNewWords({ slug: 'bubble-pop', categoryIds: [11] }));
+  await expect(page.locator('#ll-offline-study-view')).toBeVisible();
+  expect(await page.evaluate(() => window.__offlineLaunches)).toEqual([]);
+});
+
 test('offline launcher can sort, select and start a quiz when storage access is denied', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'localStorage', {

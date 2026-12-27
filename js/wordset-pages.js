@@ -18661,7 +18661,8 @@
             return categoryIdIsLaunchable(id);
         });
         const ignoreSelectionFilters = !!selectionOptions.ignoreSelectionFilters;
-        const criteriaKey = ignoreSelectionFilters ? '' : selectionFilter;
+        const criteriaKey = selectionOptions.learnNewFromGame && isLoggedIn ? 'new'
+            : (ignoreSelectionFilters ? '' : selectionFilter);
         const minimumWordCount = Math.max(criteriaKey === 'new' ? 1 : getSelectionMinimumWordCount(), selectionOptions.minimumWords || 0);
         const selectionPriorityFocus = normalizeSelectionPriorityFilterFocus(criteriaKey);
         const priorityOnlyActive = !!selectionPriorityFocus;
@@ -21695,6 +21696,28 @@
         bindSettingsControls();
         bindMainInteractions();
         bindLazyCards();
+        // Reuse the normal bounded learning planner, without modifying the
+        // learner's saved selection, filters or curriculum rotation.
+        const learnAfterGame = function (played) {
+            const eligible = getVisibleCategoryIds().filter(id =>
+                categoryIdIsLaunchable(id) && categorySupportsMode('learning', id));
+            if (!eligible.length) return;
+            const next = eligible.find(id => !played.includes(id)) || eligible[0];
+            launchSelectionMode('learning', {
+                categoryIds: isLoggedIn ? eligible : [next],
+                source: 'wordset_game_learning',
+                ignoreSelectionFilters: true,
+                learnNewFromGame: true
+            });
+        };
+        window.addEventListener('lltools:game-learn', function (event) {
+            if (event.detail?.wordsetId === wordsetId) learnAfterGame(uniqueIntList(event.detail.categoryIds || []));
+        });
+        const fromGame = /^#ll-learn-new(?:=(\d+))?$/.exec(window.location.hash);
+        if (fromGame) {
+            window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+            learnAfterGame(fromGame[1] ? [Number(fromGame[1])] : []);
+        }
         refreshSummaryCounts({
             animate: false,
             deferVisibleCategoryProgress: false,

@@ -1175,7 +1175,7 @@
 
     function runReachedGoal(run) {
         const totalRounds = getRunTotalRounds(run);
-        return totalRounds > 0 && !run.endless && toInt(run.promptsResolved) >= totalRounds;
+        return totalRounds > 0 && toInt(run.promptsResolved) >= totalRounds;
     }
 
     function getGameConfig(ctx, slugOrRun) {
@@ -2287,34 +2287,7 @@
         }
 
         if (isBubblePopRun(ctx, run)) {
-            const bubbleGradient = context.createLinearGradient(0, 0, 0, run.height);
-            bubbleGradient.addColorStop(0, '#A9E7FF');
-            bubbleGradient.addColorStop(0.46, '#8AD8FC');
-            bubbleGradient.addColorStop(1, '#6ABBE9');
-            context.fillStyle = bubbleGradient;
-            context.fillRect(0, 0, run.width, run.height);
-
-            const glow = context.createRadialGradient(run.width * 0.36, run.height * 0.12, 0, run.width * 0.36, run.height * 0.12, run.width * 0.58);
-            glow.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
-            glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
-            context.fillStyle = glow;
-            context.fillRect(0, 0, run.width, run.height);
-
-            const lowerGlow = context.createRadialGradient(run.width * 0.78, run.height * 0.82, 0, run.width * 0.78, run.height * 0.82, run.width * 0.48);
-            lowerGlow.addColorStop(0, 'rgba(225, 245, 255, 0.24)');
-            lowerGlow.addColorStop(1, 'rgba(225, 245, 255, 0)');
-            context.fillStyle = lowerGlow;
-            context.fillRect(0, 0, run.width, run.height);
-
-            run.stars.forEach(function (star, index) {
-                const radius = star.radius * (index % 3 === 0 ? 4.8 : 3.2);
-                context.globalAlpha = Math.min(0.24, star.alpha * 0.48);
-                context.fillStyle = index % 2 === 0 ? '#F8FDFF' : '#D7F0FF';
-                context.beginPath();
-                context.arc(star.x, star.y, radius, 0, Math.PI * 2);
-                context.fill();
-            });
-            context.globalAlpha = 1;
+            renderBubbleReef(context, run);
             return;
         }
 
@@ -2799,6 +2772,139 @@
         seedDecorativeBubbles(run);
     }
 
+    function renderBubbleReef(context, run) {
+        const { width, height, dpr } = run;
+        // Keep a single static backdrop. On large screens cap its longest side
+        // independently of the full-resolution pictures and their hit areas.
+        const scale = Math.min(dpr, 1.8, 1800 / Math.max(width, height));
+        const pixelWidth = Math.max(1, Math.round(width * scale));
+        const pixelHeight = Math.max(1, Math.round(height * scale));
+        let reef = run.bubbleReef;
+        if (!reef || reef.width !== pixelWidth || reef.height !== pixelHeight) {
+            reef = document.createElement('canvas');
+            reef.width = pixelWidth;
+            reef.height = pixelHeight;
+            const pen = reef.getContext('2d', { alpha: false });
+            pen.setTransform(pixelWidth / width, 0, 0, pixelHeight / height, 0, 0);
+            paintBubbleReef(pen, width, height);
+            run.bubbleReef = reef;
+        }
+        context.drawImage(reef, 0, 0, width, height);
+    }
+
+    function paintBubbleReef(pen, width, height) {
+        // A fixed seed keeps the same reef in place across screen rotations.
+        let seed = 133;
+        function random() {
+            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+            return seed / 4294967296;
+        }
+        function gradient(endY, top, bottom) {
+            const fill = pen.createLinearGradient(0, 0, 0, endY);
+            fill.addColorStop(0, top);
+            fill.addColorStop(1, bottom);
+            return fill;
+        }
+        function oval(x, y, rx, ry, fill, rotation = 0) {
+            pen.fillStyle = fill;
+            pen.beginPath();
+            pen.ellipse(x, y, rx, ry, rotation, 0, Math.PI * 2);
+            pen.fill();
+        }
+        function vein(x, y, cx, cy, endX, endY, lineWidth, color) {
+            pen.strokeStyle = color;
+            pen.lineWidth = lineWidth;
+            pen.beginPath();
+            pen.moveTo(x, y);
+            pen.quadraticCurveTo(cx, cy, endX, endY);
+            pen.stroke();
+        }
+        function coral(x, y, angle, length, depth, color) {
+            const endX = x + Math.sin(angle) * length;
+            const endY = y - Math.cos(angle) * length;
+            vein(x, y, endX, y - length * 0.44, endX, endY, 2 + depth * 2, color);
+            if (!depth) {
+                oval(endX, endY, 2.2, 2.2, '#FFE6A7');
+                return;
+            }
+            coral(endX, endY, angle - 0.22 - random() * 0.43, length * 0.72, depth - 1, color);
+            coral(endX, endY, angle + 0.2 + random() * 0.47, length * 0.72, depth - 1, color);
+        }
+
+        const ocean = gradient(height, '#4CE7D2', '#022A4C');
+        ocean.addColorStop(0.4, '#1687AE');
+        ocean.addColorStop(0.76, '#074367');
+        pen.fillStyle = ocean;
+        pen.fillRect(0, 0, width, height);
+        pen.fillStyle = gradient(height * 0.9, '#F0FFEF1C', '#DBFFFF00');
+        for (let i = 0; i < 28; i += 1) {
+            const top = random() * width * 1.4;
+            const bottom = top - height * 0.56;
+            const span = 2 + random() * width * 0.055;
+            pen.beginPath();
+            pen.moveTo(top, 0);
+            pen.lineTo(top + span, 0);
+            pen.lineTo(bottom + span * 2, height * 0.95);
+            pen.lineTo(bottom, height * 0.95);
+            pen.fill();
+        }
+        for (let i = 0; i < 150; i += 1) {
+            oval(random() * width, random() * height * 0.075, random() * width * 0.08, random() * height * 0.006, '#D4FFFF14', -0.08);
+        }
+        ['#22769555', '#075770AA', '#022A4C'].forEach(function (color, layer) {
+            pen.fillStyle = color;
+            pen.beginPath();
+            pen.moveTo(0, height);
+            for (let n = 0; n <= 80; n += 1) {
+                const t = n / 80;
+                const ridge = 0.57 + 0.135 * layer - 0.27 * Math.pow(Math.abs(2 * t - 1), 4)
+                    + 0.034 * Math.sin(18 * t + layer * 2) + 0.014 * random();
+                pen.lineTo(t * width, height * ridge);
+            }
+            pen.lineTo(width, height);
+            pen.fill();
+        });
+        for (let i = 0; i < 420; i += 1) {
+            oval(random() * width, random() * height, 1, 1, random() > 0.7 ? '#B7FCFF63' : '#87F3FF29');
+        }
+
+        // Keep the high-contrast corals and fronds at the outer edges.
+        pen.lineCap = 'round';
+        const tints = ['#1BD1A7', '#FE8173', '#075770', '#1BD1A7'];
+        [0, 1].forEach(function (edge) {
+            for (let i = 0; i < 28; i += 1) {
+                const inset = random() * Math.min(width * 0.22, height * 0.36);
+                const scale = Math.min(1, width / 650) * (1 - inset / width * 2.4);
+                pen.save();
+                pen.translate(edge ? width - inset : inset, height * (0.9 + random() * 0.12));
+                pen.scale(edge ? -scale : scale, scale);
+                pen.globalAlpha = 0.45 + 0.55 * i / 28;
+                const length = (random() * 0.36 + 0.09) * height;
+                const color = tints[i % tints.length];
+                if (i % 3 === 0) {
+                    coral(0, 0, random() * 0.45 - 0.17, length * 0.32, 3, color);
+                } else {
+                    pen.rotate((random() - 0.38) * 0.85);
+                    pen.beginPath();
+                    pen.moveTo(0, 10);
+                    pen.bezierCurveTo(-45, -length * 0.4, 24, -length * 0.58, 7, -length);
+                    pen.bezierCurveTo(56, -length * 0.56, -10, -length * 0.35, 0, 8);
+                    pen.fillStyle = gradient(-length, '#022A4C', color);
+                    pen.fill();
+                    vein(0, 0, -14, -length * 0.59, 14, -length * 0.77, 1, '#D9FFFF50');
+                }
+                pen.restore();
+            }
+        });
+        for (let i = 0; i < 70; i += 1) {
+            const x = random() * width;
+            const y = height * (0.93 + random() * 0.09);
+            const size = 4 + random() * Math.min(width, height) * 0.06;
+            oval(x, y, size, size * 0.45, '#075770', random() * 0.36);
+            oval(x, y - 2, size * 0.92, size * 0.4, '#022A4C');
+        }
+    }
+
     function renderDecorativeBubbles(ctx, run, now) {
         const context = ctx.canvasContext;
         run.decorativeBubbles.forEach(function (bubble) {
@@ -2862,6 +2968,70 @@
         return true;
     }
 
+    function createBubbleGlass(radius, photoRadius, dpr) {
+        // Share the translucent shell and its blurred shadows across all cards.
+        const sprite = document.createElement('canvas');
+        const extent = radius + 30;
+        sprite.width = sprite.height = Math.ceil(2 * extent * dpr);
+        const pen = sprite.getContext('2d');
+        const scale = sprite.width / (2 * extent);
+        pen.setTransform(scale, 0, 0, scale, sprite.width / 2, sprite.height / 2);
+        pen.beginPath();
+        pen.arc(0, 0, radius, 0, Math.PI * 2);
+        pen.shadowBlur = 14 * scale;
+        pen.shadowOffsetY = 9 * scale;
+        pen.shadowColor = '#00244738';
+        pen.fill();
+        pen.shadowBlur = 0;
+        pen.shadowOffsetY = 0;
+        pen.globalCompositeOperation = 'destination-out';
+        pen.fill();
+        pen.globalCompositeOperation = 'source-over';
+
+        const tint = pen.createLinearGradient(-radius * 0.56, -radius * 1.1, radius * 0.56, radius * 1.1);
+        tint.addColorStop(0, '#BAFFFF50');
+        tint.addColorStop(1, '#063A6830');
+        pen.fillStyle = tint;
+        pen.fill();
+        const x = -radius * 0.16;
+        const y = -radius * 0.36;
+        const sheen = pen.createRadialGradient(x, y, 0, x, y, radius * 1.79);
+        sheen.addColorStop(0, '#B7FEFF99');
+        sheen.addColorStop(0.55, '#B7FEFF00');
+        sheen.addColorStop(0.8, '#49C9E644');
+        pen.fillStyle = sheen;
+        pen.fill();
+        const glow = pen.createRadialGradient(0, -5, Math.max(0, radius - 12), 0, -5, radius + 5);
+        glow.addColorStop(0, '#89FFFF00');
+        glow.addColorStop(0.7, '#89FFFF53');
+        glow.addColorStop(1, '#89FFFFA6');
+        pen.fillStyle = glow;
+        pen.fill();
+        pen.lineWidth = 2;
+        pen.strokeStyle = '#BFFFFFC9';
+        pen.beginPath();
+        pen.arc(0, 0, radius - 1, 0, Math.PI * 2);
+        pen.stroke();
+
+        // White behind the photo also fills the letterbox on non-square images.
+        pen.shadowColor = '#006584BF';
+        pen.shadowBlur = 2 * scale;
+        pen.shadowOffsetY = scale;
+        pen.fillStyle = '#FFFFFF';
+        pen.beginPath();
+        pen.arc(0, 0, photoRadius, 0, Math.PI * 2);
+        pen.fill();
+
+        // Bake the soft halo into the rim. The bright reflection goes over the photo.
+        const glint = new Path2D();
+        glint.ellipse(-radius * 0.5, -radius * 0.63, radius * 0.24, radius * 0.09, -Math.PI / 5, 0, Math.PI * 2);
+        pen.shadowColor = '#FFFFFF99';
+        pen.shadowBlur = 5 * scale;
+        pen.shadowOffsetY = 0;
+        pen.fill(glint);
+        return { sprite, glint, extent, radius, dpr };
+    }
+
     function renderBubbleCards(ctx, run, now) {
         const context = ctx.canvasContext;
         run.cards.forEach(function (card) {
@@ -2889,32 +3059,18 @@
                 context.rotate(ambientMotion.tilt * 0.32);
             }
 
-            context.shadowColor = 'rgba(15, 23, 42, 0.22)';
-            context.shadowBlur = 18;
-            context.shadowOffsetY = 10;
-
-            const bubbleGradient = context.createRadialGradient(-radius * 0.34, -radius * 0.4, radius * 0.12, 0, 0, radius);
-            bubbleGradient.addColorStop(0, 'rgba(255,255,255,0.92)');
-            bubbleGradient.addColorStop(0.22, 'rgba(244, 252, 255, 0.76)');
-            bubbleGradient.addColorStop(0.68, 'rgba(191, 231, 255, 0.28)');
-            bubbleGradient.addColorStop(1, 'rgba(125, 211, 252, 0.14)');
-            context.fillStyle = bubbleGradient;
-            context.beginPath();
-            context.arc(0, 0, radius, 0, Math.PI * 2);
-            context.fill();
-
-            context.shadowBlur = 0;
-            context.shadowOffsetY = 0;
+            const photoRadius = radius * 0.79;
+            if (run.bubbleGlass?.radius !== radius || run.bubbleGlass.dpr !== run.dpr) {
+                run.bubbleGlass = createBubbleGlass(radius, photoRadius, run.dpr);
+            }
+            const { sprite, glint, extent } = run.bubbleGlass;
+            context.drawImage(sprite, -extent, -extent, extent * 2, extent * 2);
 
             context.save();
             context.beginPath();
-            context.arc(0, 0, radius * 0.84, 0, Math.PI * 2);
+            context.arc(0, 0, photoRadius, 0, Math.PI * 2);
             context.clip();
-            // Non-square images letterbox inside the bubble; white keeps common photo
-            // backgrounds looking like a natural extension of the source image.
-            context.fillStyle = '#FFFFFF';
-            context.fillRect(-radius, -radius, radius * 2, radius * 2);
-            if (!drawImageContain(context, image, -radius * 0.84, -radius * 0.84, radius * 1.68, radius * 1.68)) {
+            if (!drawImageContain(context, image, -photoRadius, -photoRadius, photoRadius * 2, photoRadius * 2)) {
                 const placeholder = context.createLinearGradient(-radius, -radius, radius, radius);
                 placeholder.addColorStop(0, '#F5FCFF');
                 placeholder.addColorStop(1, '#DDEFFD');
@@ -2928,22 +3084,8 @@
             }
             context.restore();
 
-            context.strokeStyle = 'rgba(255,255,255,0.82)';
-            context.lineWidth = 2;
-            context.beginPath();
-            context.arc(0, 0, radius, 0, Math.PI * 2);
-            context.stroke();
-
-            context.strokeStyle = 'rgba(191, 219, 254, 0.7)';
-            context.lineWidth = 1.2;
-            context.beginPath();
-            context.arc(-radius * 0.22, -radius * 0.26, radius * 0.26, Math.PI * 1.08, Math.PI * 1.86);
-            context.stroke();
-
-            context.fillStyle = 'rgba(255,255,255,0.54)';
-            context.beginPath();
-            context.arc(-radius * 0.34, -radius * 0.38, radius * 0.12, 0, Math.PI * 2);
-            context.fill();
+            context.fillStyle = '#F5FFFF';
+            context.fill(glint);
 
             if (exploding && isCorrectPop) {
                 context.strokeStyle = 'rgba(154, 221, 255, 0.96)';
@@ -6056,7 +6198,7 @@
         const { playableTargets: eligible, requireCategoryPair } = getPictureTargetPlan(run.slug, run.words, run.cardCount, run.bubbleCycle);
         run.requireCategoryPair = requireCategoryPair;
         run.playableTargets = run.bubbleCycle ? eligible : (isBubblePopRun(ctx, run)
-            ? selectBubbleRoundTargets(ctx, eligible, run.endless ? 0 : run.totalRounds)
+            ? selectBubbleRoundTargets(ctx, eligible, run.totalRounds)
             : selectGameWords(run.slug, eligible, run.totalRounds || eligible.length));
         const playableLookup = {};
         run.playableTargets.forEach(function (word) {
@@ -6145,7 +6287,13 @@
         let exclusions = getBubbleCycleExclusions(cycle);
         const fresh = entry.playableTargets.filter(word => !exclusions.has(word.id));
         if (entry.bubble_cycle_remaining === 0 && !fresh.length) {
-            // The authorized full-course scan exhausted this pass. Reuse its loaded support for the next pass.
+            // A refill after missing media can discover an earlier end. Only
+            // an explicit new game may reset the cycle and start repeating.
+            if (run.prompt) {
+                run.poolComplete = true;
+                run.promptDeck = [];
+                return;
+            }
             const last = cycle.shown[0];
             cycle = { shown: [], unavailable: [] };
             saveBubbleCycle(ctx, cycle);
@@ -6188,6 +6336,7 @@
                 if (ctx.run !== run || run.ended) return null;
                 if (!hasBubbleCycle(entry)) break;
                 installBubbleCycleBatch(ctx, run, entry);
+                if (run.poolComplete) return { poolComplete: true };
             } finally {
                 if (run.bubbleBatchLaunch === launch) run.bubbleBatchLaunch = null;
             }
@@ -6231,7 +6380,7 @@
 
     function queueNextPreparedPrompt(ctx, run) {
         if (!run || run.ended || run.nextPreparedPrompt || run.nextPromptPromise
-            || (run.bubbleCycle && !run.endless && run.promptsResolved + 1 >= run.totalRounds)) {
+            || (isBubblePopRun(ctx, run) && run.promptsResolved + 1 >= run.totalRounds)) {
             return null;
         }
 
@@ -6422,7 +6571,11 @@
             }
             run.awaitingPrompt = false;
             run.nextPreparedPrompt = null;
-            if (!applyPreparedPrompt(ctx, run, candidate)) showPromptFailure(ctx, run);
+            if (run.bubbleCycle && candidate?.poolComplete) {
+                run.totalRounds = run.promptsResolved;
+                run.finishesPool = true;
+                endRun(ctx, 'win');
+            } else if (!applyPreparedPrompt(ctx, run, candidate)) showPromptFailure(ctx, run);
         }).catch(function () {
             if (!ctx.run || ctx.run !== run) {
                 return;
@@ -6504,7 +6657,7 @@
         }
 
         const inactiveRounds = finalizePromptActivity(run);
-        if (run.endless || inactiveRounds < INACTIVITY_ROUND_PAUSE_LIMIT) {
+        if (run.forgiving || inactiveRounds < INACTIVITY_ROUND_PAUSE_LIMIT) {
             return false;
         }
 
@@ -6713,6 +6866,7 @@
         run.coins += Math.max(1, toInt(gameConfig && gameConfig.correctCoinReward) || 1);
         let bonusLife = false;
         if (isBubbleGame) {
+            if (!run.prompt.hadWrongBefore) run.firstTry += 1;
             run.correctAnswers += 1;
             const beyondFirstBonus = run.correctAnswers - BUBBLE_POP_FIRST_BONUS_LIFE;
             if (beyondFirstBonus >= 0 && beyondFirstBonus % BUBBLE_POP_BONUS_LIFE_INTERVAL === 0) {
@@ -6783,7 +6937,7 @@
         run.prompt.wrongCount += 1;
         run.prompt.wrongHitRecoveryUntil = now + getWrongHitRecoveryMs(ctx);
 
-        if (!run.endless) {
+        if (!run.forgiving) {
             applyPromptLifePenalty(run, Math.max(1, toInt(gameConfig && gameConfig.wrongHitLifePenalty) || 1));
         }
         run.coins = Math.max(0, run.coins - Math.max(0, toInt(gameConfig && gameConfig.wrongHitCoinPenalty)));
@@ -6879,8 +7033,8 @@
         pausePromptAudio(ctx);
         const untouchedTimeout = !run.prompt.hadWrongBefore;
 
-        // Endless play can continue while unattended. Save practice only for deliberate answers.
-        if (untouchedTimeout && !run.endless) {
+        // Young profiles save practice only for deliberate answers.
+        if (untouchedTimeout && !run.forgiving) {
             queueExposureOnce(ctx, run.prompt);
             queueOutcome(ctx, run.prompt, false, false, {
                 event_source: getRunEventSource(run),
@@ -6888,7 +7042,7 @@
             });
         }
 
-        if (!run.endless) {
+        if (!run.forgiving) {
             run.coins = Math.max(0, run.coins - Math.max(0, toInt(gameConfig && gameConfig.timeoutCoinPenalty) || 1));
         }
         updateHud(ctx);
@@ -7437,6 +7591,7 @@
     }
 
     function showOverlay(ctx, title, summary, options) {
+        ctx.$overlay.find('[data-ll-picture-results], [data-ll-game-learn]').remove();
         ctx.$overlay.children('[data-ll-wordset-game-confetti]').remove();
         const opts = options || {};
         const summaryText = String(summary || '');
@@ -7634,6 +7789,59 @@
         }
     }
 
+    function bubbleRoundResults(ctx, run, isWin) {
+        const result = $('<div class="ll-picture-results" data-ll-picture-results></div>');
+        const stat = (symbol, count, key) => {
+            const label = gameText(ctx, key);
+            const value = $('<span role="img"></span>').attr('aria-label', label + ' ' + count).attr('title', label);
+            $('<b aria-hidden="true"></b>').text(symbol).appendTo(value);
+            value.append(root.document.createTextNode(String(count))).appendTo(result);
+        };
+        stat('✓', run.firstTry, 'gamesFirstTry');
+        stat('↻', Math.max(0, run.promptsResolved - run.firstTry), 'gamesToPractice');
+        result.insertBefore(ctx.$overlaySummary);
+        // A short practice run, a loss and a curriculum rotation are not the
+        // end of the available pool. Preserve the level's own return action.
+        if (!isWin || !run.finishesPool || ctx.levelGame) return;
+        const label = gameText(ctx, 'gamesLearnNewWords');
+        if (!label) return;
+        const categoryIds = uniqueIntList(run.words.flatMap(getWordCategoryIds));
+        let learn;
+        if (ctx.offlineMode) {
+            if (typeof ctx.offlineBridge?.learnNewWords !== 'function') return;
+            learn = () => {
+                resetGamesSurface(ctx);
+                ctx.offlineBridge.learnNewWords({slug: run.slug, categoryIds});
+            };
+        } else if (ctx.directPictureGame) {
+            learn = () => {
+                resetGamesSurface(ctx);
+                root.dispatchEvent(new CustomEvent('lltools:game-learn', { detail: {wordsetId: ctx.wordsetId, categoryIds} }));
+            };
+        } else {
+            if (!ctx.learnUrl) return;
+            const destination = new URL(ctx.learnUrl, root.location.href);
+            if (destination.origin !== root.location.origin || !['http:', 'https:'].includes(destination.protocol)) return;
+            // A guest has no saved study history. Send just the last category
+            // so the course can offer a different lesson when one exists.
+            destination.hash = 'll-learn-new' + (!ctx.isLoggedIn && categoryIds.length === 1 ? '=' + categoryIds[0] : '');
+            learn = () => {
+                const leave = () => {
+                    if (ctx.run !== run) return;
+                    resetGamesSurface(ctx, { historyAlreadyHandled: true });
+                    root.location.replace(destination.href);
+                };
+                const pending = flushGameStudy(ctx);
+                if (pending) Promise.resolve(pending).then(leave, leave);
+                else leave();
+            };
+        }
+        const button = $('<button type="button" class="ll-wordset-game-stage__overlay-button ll-picture-learn" data-ll-game-learn></button>');
+        button.attr('aria-label', label).append('<svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q8 3 2 5v14q5-2 10 1 5-3 10-1V5q-6-2-10 1v14M15 11h4m-2-2v4"/></svg>');
+        if (!ctx.pictorialDirectGame) button.append(root.document.createTextNode(label));
+        button.one('click', learn).insertBefore(ctx.$overlayPrimary);
+    }
+
     function endRun(ctx, reason) {
         const run = ctx.run;
         if (!run || run.ended) {
@@ -7686,6 +7894,7 @@
                     : (gameText(ctx, 'gamesReplayRun')))
             }
         );
+        if (isBubblePopRun(ctx, run)) bubbleRoundResults(ctx, run, isWin);
         if (isWin && isBubblePopRun(ctx, run) && root.LLToolsChildFeedback) {
             root.LLToolsChildFeedback.play('victory');
             celebrateGameWin(ctx);
@@ -9436,10 +9645,13 @@
         activateGameInteractionGuard();
 
         const bubble = gameSlug === BUBBLE_POP_GAME_SLUG;
-        const endless = bubble && ctx.preReader;
+        const forgiving = bubble && ctx.preReader;
         const cycle = hasBubbleCycle(entry);
-        const roundGoal = endless ? 0 : (cycle
-            ? resolveRoundGoalCount(getSelectedRoundOption(ctx), entry.available_word_count)
+        // Remaining excludes previous runs. Zero on a fresh launch means
+        // the learner explicitly chose to play again after the last cycle.
+        const poolSize = cycle ? (entry.bubble_cycle_remaining || entry.available_word_count) : (bubble ? entry.playableTargets.length : 0);
+        const roundGoal = forgiving ? poolSize : (cycle
+            ? resolveRoundGoalCount(getSelectedRoundOption(ctx), poolSize)
             : getEntryRoundGoalCount(ctx, entry));
         const selectedTargets = cycle ? [] : (bubble ? selectBubbleRoundTargets(ctx, entry.playableTargets, roundGoal)
             : selectRoundTargets(entry, roundGoal));
@@ -9477,8 +9689,8 @@
             cardCount: gameConfig.cardCount,
             cardSpeed: 86,
             promptIdCounter: 0,
-            totalRounds: cycle ? (roundGoal || entry.available_word_count) : selectedTargets.length,
-            endless,
+            totalRounds: cycle ? roundGoal : selectedTargets.length,
+            ...(bubble ? { finishesPool: roundGoal >= poolSize, firstTry: 0, forgiving } : {}),
             promptTimer: 0,
             promptTimerReadyAt: 0,
             promptTimerRemainingMs: 0,
@@ -13822,6 +14034,7 @@
             publicGamesNonce: String(cfg.publicGamesNonce || ''),
             isLoggedIn: !!cfg.isLoggedIn || offlineMode,
             progressStorageScope: String(cfg.progressStorageScope || cfg.progress_storage_scope || ''),
+            learnUrl: String(gamesCfg.learnUrl || ''),
             wordsetId: toInt(cfg.wordsetId),
             visibleCategoryIds: uniqueIntList(cfg.visibleCategoryIds || []),
             i18n: (cfg.i18n && typeof cfg.i18n === 'object') ? cfg.i18n : {},

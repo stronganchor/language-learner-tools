@@ -794,7 +794,7 @@
             '</button>';
     }
 
-    function launchOfflineSelection(categoryIds, mode, categories, offlineCategoryData, sessionWordIds) {
+    function launchOfflineSelection(categoryIds, mode, categories, offlineCategoryData, sessionWordIds, options = {}) {
         const normalizedMode = normalizeMode(mode);
         const wantedLookup = {};
         const wantedIds = Array.isArray(categoryIds) ? categoryIds : [];
@@ -866,7 +866,6 @@
             wordset_id: Array.isArray(flashData.wordsetIds) && flashData.wordsetIds.length
                 ? (parseInt(flashData.wordsetIds[0], 10) || 0)
                 : 0,
-            category_ids: selectedIds.slice(),
             starred_word_ids: starredWordIds.slice(),
             star_mode: starMode,
             fast_transitions: fastTransitions
@@ -882,12 +881,16 @@
             category_ids: selectedIds.slice(),
             session_word_ids: normalizedSessionWordIds.slice()
         };
+        if (options.learnNewFromGame) {
+            // With one new word, Learning borrows choices from this lesson's option pool.
+            flashData.lastLaunchPlan.details = { priority_focus: 'new' };
+        }
         flashData.last_launch_plan = Object.assign({}, flashData.lastLaunchPlan);
         if (normalizedMode === 'gender') {
             flashData.genderLaunchSource = 'direct';
         }
         root.llToolsFlashcardsData = flashData;
-        persistSelectedCategoryIds(selectedIds.slice());
+        if (!options.learnNewFromGame) persistSelectedCategoryIds(selectedIds);
 
         if (root.llToolsStudyPrefs && typeof root.llToolsStudyPrefs === 'object') {
             root.llToolsStudyPrefs.starredWordIds = starredWordIds.slice();
@@ -1344,7 +1347,7 @@
         return catalog;
     }
 
-    function initOfflineGames() {
+    function initOfflineGames(learnNewWords) {
         if (!documentRef || !gamesPayload || !Object.keys(gamesPayload).length) {
             return;
         }
@@ -1357,6 +1360,7 @@
         const viewToggleButtons = getOfflineGamesViewToggleButtons();
         const bridge = buildOfflineSpeakingBridge();
         bridge.getCatalog = getOfflineGamesCatalog;
+        bridge.learnNewWords = learnNewWords;
         let gamesInitialized = false;
 
         function ensureGamesInitialized() {
@@ -2555,6 +2559,48 @@
         setSelectedIds(flashData.userStudyState?.category_ids, false);
         syncSortUi();
         renderCategoryCards();
+
+        return function learnNewWords({ slug, categoryIds } = {}) {
+            if (slug !== 'bubble-pop') return;
+            setOfflineActiveView('study');
+            if (!getConfiguredModes(flashData).includes('learning') || typeof root.initFlashcardWidget !== 'function') return;
+
+            const tracker = getProgressTracker();
+            const prefs = root.llToolsStudyPrefs || {};
+            const starMode = prefs.starMode || prefs.star_mode || flashData.starMode || flashData.star_mode;
+            const onlyStarred = starMode === 'only'
+                ? new Set(uniqueIntList(prefs.starredWordIds || flashData.starredWordIds))
+                : null;
+            // A starter game can contain unstudied words. Prefer a different exported
+            // lesson, then try the played lessons if they still have new vocabulary.
+            const played = new Set(uniqueIntList(categoryIds));
+            const candidates = categories.filter(category => isModeSupportedForCategory('learning', category, flashData))
+                .sort((a, b) => Number(played.has(a.id)) - Number(played.has(b.id)));
+            const setSize = 12; // One regular Learning set.
+            const batchSize = 4 * setSize;
+            for (const category of candidates) {
+                const rows = offlineCategoryData[category.name];
+                if (!Array.isArray(rows) || rows.length < 2) continue;
+                const fresh = new Set();
+                // Check local progress in small batches without modifying the pack.
+                // Linked prompts share the answer word's progress and session slot.
+                for (let start = 0; start < rows.length && fresh.size < setSize; start += batchSize) {
+                    const targets = rows.slice(start, start + batchSize).filter(row => row
+                        && (!onlyStarred || onlyStarred.has(toInt(row.id)))
+                        && !root.LLFlashcards?.Selection?.isWordBlockedFromPromptRounds?.(row));
+                    const progress = collectOfflineWordIds(targets).map(id => ({ id }));
+                    tracker?.applyLocalProgressToWords?.(progress);
+                    for (const word of progress) {
+                        const status = word.progress_status || wordProgressById[word.id]?.progress_status || 'new';
+                        if (status === 'new') fresh.add(word.id);
+                        if (fresh.size === setSize) break;
+                    }
+                }
+                if (!fresh.size) continue;
+                launchOfflineSelection([category.id], 'learning', categories, offlineCategoryData, [...fresh], { learnNewFromGame: true });
+                return;
+            }
+        };
     }
 
     if (documentRef) {
@@ -2580,8 +2626,8 @@
         }
 
         initOfflineSyncPanel();
-        initOfflineLauncher();
-        initOfflineGames();
+        const learnNewWords = initOfflineLauncher();
+        initOfflineGames(learnNewWords);
         setOfflineActiveView('study');
     }
 
