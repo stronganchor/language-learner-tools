@@ -14200,10 +14200,11 @@ function ll_tools_wordset_page_enqueue_scripts(?WP_Term $wordset_term = null): v
         ll_enqueue_asset_by_timestamp('/js/frog-pond.js', 'll-tools-frog-pond', [], true);
         ll_enqueue_asset_by_timestamp('/js/flashcard-widget/audio.js', 'll-wordset-games-audio', ['jquery'], true);
         ll_enqueue_asset_by_timestamp('/js/flashcard-widget/progress-tracker.js', 'll-wordset-games-progress-tracker', ['jquery'], true);
+        ll_enqueue_asset_by_timestamp('/js/game-learning.js', 'll-game-learning', [], true);
         ll_enqueue_asset_by_timestamp(
             '/js/wordset-games.js',
             'll-wordset-games-js',
-            ['jquery', 'll-tools-option-conflicts', 'll-wordset-games-audio', 'll-wordset-games-progress-tracker', 'll-tools-frog-pond'],
+            ['jquery', 'll-tools-option-conflicts', 'll-wordset-games-audio', 'll-wordset-games-progress-tracker', 'll-tools-frog-pond', 'll-game-learning'],
             true
         );
         // Keep this handle for localized settings and for games that wrap init (ZIPA)
@@ -28000,6 +28001,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         ? array_merge($games_frontend_config, [
             'catalog' => $games_catalog,
             'learnUrl' => $wordset_url,
+            'inGameLearning' => $view === 'games' && !$young_picture_game,
             'lessonCategoryId' => $game_lesson,
             'directPictureGame' => $young_picture_game,
             'canManageSettings' => $can_manage_wordset_content,

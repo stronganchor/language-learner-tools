@@ -1,5 +1,15 @@
 # AI Context Task Router
 
+For in-game vocabulary introductions in Bubble Pop, Space Shooter and Word Rush, start with
+`js/game-learning.js` and the read-only `ll_game_learning_candidates` handler in
+`includes/pages/game-learning.php`. Keep regular targets and scores separate from the solo
+picture. Ten ordinary prompts lead to one introduction, then two ordinary prompts separate
+the checks with two, three and four pictures. Only clean answers advance the sequence.
+`gameLearningOptions` in `js/wordset-games.js` sends the completed sequence to Learn.
+Word Rush borrows the ordinary board's pictures in `js/word-rush-deck.js` and restores the
+board in `js/word-rush.js`. Cover changes with `GameLearningTest`, `game-learning.spec.js`,
+`wordset-games-space-shooter.spec.js` and `word-rush.spec.js`.
+
 For Market and Word Flight, begin with `includes/pages/listening-games.php` and `js/listening-games.js`.
 The wordset term meta `ll_tools_listening_games` contains the owning wordset ID, speaker ID, ordered
 `market` and `flight` category ID lists, and `decks` keyed by category with reviewed word IDs

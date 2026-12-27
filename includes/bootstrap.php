@@ -210,6 +210,7 @@ if (function_exists('ll_tools_register_autopage_activation') && defined('LL_TOOL
 require_once(__DIR__ . '/pages/vocab-lesson-pages.php');
 require_once(__DIR__ . '/pages/content-lesson-pages.php');
 require_once(__DIR__ . '/pages/wordset-games.php');
+require_once(__DIR__ . '/pages/game-learning.php');
 require_once(__DIR__ . '/pages/listening-games.php');
 require_once(__DIR__ . '/lib/zipa-settings.php');
 require_once(__DIR__ . '/lib/zipa-matcher.php');

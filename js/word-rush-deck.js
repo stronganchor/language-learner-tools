@@ -21,7 +21,7 @@
         );
     }
 
-    function create(options, ac) {
+    function create(options, ac, coach) {
         const ready = [],
             waiting = [],
             controllers = new Set();
@@ -34,7 +34,8 @@
         let starter = false,
             retries = 0,
             retryAt = 0,
-            loaded = 0;
+            loaded = 0,
+            studyCard = null;
 
         async function request(url, init, read, timeout = 14000) {
             const controller = new AbortController();
@@ -94,6 +95,7 @@
             more = !!data.more;
             retries = 0;
             retryAt = 0;
+            coach?.exclude(data.words.map(word => Number(word.id)));
             waiting.push(...data.words);
         }
 
@@ -122,28 +124,33 @@
             ready.sort(byPriority);
         }
 
+        async function recording(url) {
+            const buffer = await request(url, {}, async (r) => ac.decodeAudioData(await r.arrayBuffer()));
+            const pcm = buffer.getChannelData(0);
+            let peak = 0;
+            for (let n = 0; n < pcm.length; n++) peak = Math.max(peak, Math.abs(pcm[n]));
+            return { buffer, gain: Math.min(3, 0.88 / Math.max(0.01, peak)) };
+        }
+
+        async function decode(word) {
+            const [pic, sound] = await Promise.all([picture(word.image), recording(word.audio)]);
+            return {
+                ...word,
+                game_priority: Number(word.game_priority) || 0,
+                clip: conflicts.findPromptAudioEntry(word, word.audio, 'isolation'),
+                pic,
+                ...sound,
+                called: 0,
+            };
+        }
+
         async function preload(word) {
             if (closed || !word?.id || !word.image || !word.audio) return;
             try {
-                const [pic, buffer] = await Promise.all([
-                    picture(word.image),
-                    request(word.audio, {}, async (r) => ac.decodeAudioData(await r.arrayBuffer())),
-                ]);
+                const card = await decode(word);
                 if (closed) return;
-                const pcm = buffer.getChannelData(0);
-                let peak = 0;
-                for (let n = 0; n < pcm.length; n++) peak = Math.max(peak, Math.abs(pcm[n]));
-                const clip = conflicts.findPromptAudioEntry(word, word.audio, 'isolation');
                 loaded++;
-                enqueue({
-                    ...word,
-                    game_priority: Number(word.game_priority) || 0,
-                    clip,
-                    pic,
-                    buffer,
-                    gain: Math.min(3, 0.88 / Math.max(0.01, peak)),
-                    called: 0,
-                });
+                enqueue(card);
             } catch {
                 // Broken media is skipped before it can be presented or scored.
             }
@@ -230,6 +237,29 @@
                 await load(count, onLoad, true);
                 if (!closed && openingCount(6) < 6) throw new Error(options.text.empty);
             },
+            // Keep a single new word outside the ordinary deal. Neither its
+            // introduction nor a distractor can spend a goal's turn.
+            async study(word) {
+                if (studyCard?.id === word.id) return studyCard;
+                if (!word.image || !word.isolationUrl || !word.introductionUrl) return null;
+                const [card, intro] = await Promise.all([
+                    decode({ ...word, audio: word.isolationUrl }),
+                    recording(word.introductionUrl),
+                ]);
+                if (closed) return null;
+                studyCard = { ...card, intro };
+                return studyCard;
+            },
+            studyRow(card, board, count) {
+                const row = [card];
+                const pool = board.map(s => s.item).filter(Boolean).concat(ready);
+                while (row.length < count && pool.length) {
+                    const other = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+                    if (row.some(choice => clashes(choice, other))) continue;
+                    row.splice(Math.floor(Math.random() * (row.length + 1)), 0, other);
+                }
+                return row.length === count ? row : null;
+            },
             take(board) {
                 const choice = ready.findIndex(card => !board.some(s => s.item && clashes(card, s.item)));
                 const next = choice === -1 ? null : ready.splice(choice, 1)[0];
@@ -257,6 +287,7 @@
             },
             close() {
                 closed = true;
+                studyCard = null;
                 controllers.forEach((controller) => controller.abort());
                 waiting.length = ready.length = 0;
             },

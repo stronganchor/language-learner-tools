@@ -2076,6 +2076,9 @@ async function mountGamesPage(page, {
     await beforeLevelGameRuntime();
   }
   await page.addScriptTag({ content: optionConflictsSource });
+  if (configOverrides?.games?.inGameLearning) {
+    await page.addScriptTag({path: path.resolve(__dirname, '../../../js/game-learning.js')});
+  }
   await page.addScriptTag({ content: wordsetGamesSource });
   if (!offlineShell) await page.addScriptTag({ content: directPictureGame ? wordsetPagesSource : gamesPageSource });
 }
@@ -8163,6 +8166,160 @@ for (const profile of ['ages 5–9', 'ages 5–9 with reduced motion', 'adult'])
     await expect(overlay.locator('[data-ll-wordset-game-confetti]')).toHaveCount(isChild && !reducedMotion ? 1 : 0);
   });
 }
+
+test.describe('Interleaved picture learning', () => {
+  test.use({hasTouch: true, viewport: {width: 390, height: 824}});
+
+  for (const slug of ['bubble-pop', 'space-shooter']) {
+    test(`${slug} holds a solo introduction, retries a missed check and keeps the full ordinary quota`, async ({page}) => {
+      const words = buildLargeSpaceShooterWords(25).map((word, index) => ({
+        ...word, id: 1000 + index, image: buildSvgImage(180 + index, 180, '#0284c7'),
+        option_blocked_ids: [], similar_word_id: '', practice_recording_types: ['isolation', 'introduction'],
+        audio_files: ['isolation', 'introduction'].map(type => ({
+          recording_type: type, speaker_user_id: 12, url: `https://example.test/audio/${1000 + index}-${type}.mp3`
+        }))
+      }));
+      const candidate = words.pop();
+      const settings = {maxLoadedWords: words.length, correctHitAudioSources: [], wrongHitAudioSources: []};
+      await openCatalogHistoryEntry(page);
+      await mountGamesPage(page, {
+        isLoggedIn: true, words, promptAudioDurationSeconds: 0.12, audioLoadDelayMs: 0,
+        spaceShooterOverrides: settings, bubblePopOverrides: settings,
+        configOverrides: {games: {inGameLearning: true, defaultRoundOption: 20}}
+      });
+      await page.evaluate(({slug, candidate}) => {
+        const fetch = window.fetch;
+        window.__learningCalls = [];
+        window.__audioCompletionDelayByFile = {[`${candidate.id}-introduction.mp3`]: 450};
+        window.fetch = (url, options) => {
+          const body = Object.fromEntries(new URLSearchParams(options?.body));
+          if (body.action !== 'll_game_learning_candidates') return fetch(url, options);
+          window.__learningCalls.push({...body, method: options.method});
+          return Promise.resolve(new Response(JSON.stringify({
+            success: true, data: {wordset_id: 77, game_slug: slug, words: [candidate]}
+          })));
+        };
+      }, {slug, candidate});
+      await gameLaunchButton(page, slug).click();
+      await waitForActivePrompt(page, slug);
+      const progress = () => page.evaluate(id =>
+        window.__queuedProgressEvents.filter(e => e.entry.word.id === id), candidate.id);
+      const next = id => page.waitForFunction(previous => {
+        const r = window.LLWordsetGames.__ctx.run;
+        return r?.prompt?.promptId > previous && !r.prompt.waitingForAudio && !r.prompt.resolved;
+      }, id, {timeout: 8000});
+      async function ordinary(n) {
+        for (let i = 0; i < n; i++) {
+          const before = await page.evaluate(() => {
+            const r = window.LLWordsetGames.__ctx.run;
+            if (r.prompt.learningTurn) throw new Error('Practice replaced a regular prompt');
+            const id = r.prompt.promptId;
+            if (!window.LLWordsetGames.__debug.resolvePrompt('correct')) throw new Error('No active card');
+            return id;
+          });
+          await next(before);
+        }
+      }
+      const snapshot = () => page.evaluate(() => {
+        const {canvas, run} = window.LLWordsetGames.__ctx;
+        const {prompt} = run;
+        const cards = run.cards.filter(c => c.promptId === prompt.promptId && !c.exploding);
+        const card = cards.find(c => c.isTarget);
+        const box = canvas.getBoundingClientRect();
+        return {
+          id: prompt.promptId, kind: prompt.learningTurn?.kind, stars: prompt.practiceStars,
+          choices: cards.length, word: card.word.id, ordinary: run.promptsResolved, total: run.totalRounds,
+          width: card.width, ratio: card.width / run.width, center: card.x / run.width,
+          lives: run.lives, coins: run.coins,
+          tapX: box.x + card.x * box.width / run.width, tapY: box.y + card.y * box.height / run.height
+        };
+      });
+
+      await ordinary(4);
+      expect(await page.evaluate(() => window.__learningCalls)).toEqual([]);
+      await ordinary(1);
+      expect(await page.evaluate(() => window.__learningCalls)).toHaveLength(1);
+      await ordinary(5);
+      const solo = await snapshot();
+      expect(solo).toMatchObject({kind: 'intro', choices: 1, word: candidate.id, ordinary: 10, total: 20});
+      expect(solo.center).toBeCloseTo(0.5);
+      expect(solo.ratio).toBeGreaterThan(0.79);
+      expect(solo.ratio).toBeLessThan(0.91);
+      expect(await page.evaluate(() => window.__learningCalls)).toEqual([expect.objectContaining({
+        action: 'll_game_learning_candidates', method: 'POST', nonce: 'nonce-77', wordset_id: '77', game_slug: slug
+      })]);
+      await page.locator('[data-ll-wordset-game-pause-toggle]').tap();
+      await page.waitForFunction(() => window.LLWordsetGames.__ctx.run.paused);
+      await page.setViewportSize({width: 360, height: 776});
+      await page.waitForFunction(() => window.LLWordsetGames.__ctx.run.width < 360);
+      await page.locator('[data-ll-wordset-game-overlay] [data-ll-wordset-game-replay]').tap();
+      const resumed = await snapshot();
+      expect(resumed).toMatchObject({id: solo.id, choices: 1, ordinary: 10});
+      expect(resumed.center).toBeCloseTo(0.5);
+      if (slug === 'bubble-pop') {
+        // A tap during a clip must count once without cutting the pair short.
+        await page.touchscreen.tap(resumed.tapX, resumed.tapY);
+        expect(await page.evaluate(() => window.LLWordsetGames.__ctx.run.prompt)).toMatchObject({
+          introTapped: true, introHeard: false, resolved: false
+        });
+      }
+      await page.waitForFunction(() => window.LLWordsetGames.__ctx.run.prompt.introHeard);
+      const audio = await page.evaluate(() => window.__audioEventLog);
+      for (const type of ['introduction', 'isolation']) {
+        expect(audio).toContain(`prompt:${candidate.id}-${type}.mp3-ended`);
+      }
+      expect(await progress()).toEqual([]);
+      if (slug === 'space-shooter') await page.touchscreen.tap(resumed.tapX, resumed.tapY);
+      await next(resumed.id);
+      expect(await progress()).toEqual([]);
+
+      let previousWidth = resumed.width;
+      for (const [index, count] of [2, 3, 4, 4].entries()) {
+        await ordinary(2);
+        const check = await snapshot();
+        expect(check).toMatchObject({
+          kind: 'check', choices: count, stars: count - 2, word: candidate.id, ordinary: 12 + 2 * index, total: 20
+        });
+        if (index < 3) expect(check.width).toBeLessThan(previousWidth);
+        previousWidth = check.width;
+        if (index === 2) {
+          expect(await page.evaluate(() => window.LLWordsetGames.__debug.resolvePrompt('wrong'))).toBe(true);
+          await page.waitForFunction(() => {
+            const {prompt} = window.LLWordsetGames.__ctx.run;
+            return prompt.hadWrongBefore && performance.now() >= prompt.wrongHitRecoveryUntil;
+          });
+        }
+        if (index === 0) {
+          await page.waitForFunction(() => window.LLWordsetGames.__ctx.run.cards.every(c => !c.entryRevealMs));
+          if (slug === 'bubble-pop') {
+            const target = await snapshot();
+            await page.touchscreen.tap(target.tapX, target.tapY);
+          } else {
+            await page.evaluate(() => {
+              const r = window.LLWordsetGames.__ctx.run;
+              r.shipX = r.cards.find(c => c.isTarget).x;
+            });
+            await page.keyboard.down('Space');
+            await page.waitForFunction(() => window.LLWordsetGames.__ctx.run.bullets.length > 0);
+            await page.keyboard.up('Space');
+          }
+        } else {
+          expect(await page.evaluate(() => window.LLWordsetGames.__debug.resolvePrompt('correct'))).toBe(true);
+        }
+        await next(check.id);
+        if (index === 2) expect(await snapshot()).toMatchObject({lives: check.lives, coins: check.coins});
+        if (index < 3) expect(await progress()).toEqual([]);
+      }
+      const learned = await progress();
+      expect(learned.map(e => e.type)).toEqual(['word_exposure', 'word_outcome', 'word_outcome', 'word_outcome']);
+      expect(learned.slice(1).map(e => e.entry.payload.option_count)).toEqual([2, 3, 4]);
+      expect(await snapshot()).toMatchObject({ordinary: 18, choices: 4, total: 20});
+      await resolveCorrectRounds(page, slug, 2);
+      await expect(page.locator('[data-ll-wordset-game-overlay-mode="game-over"]')).toBeVisible();
+      expect(await page.evaluate(() => window.LLWordsetGames.__ctx.run.promptsResolved)).toBe(20);
+    });
+  }
+});
 
 test('Bubble Pop awards one life at 60 correct answers and every 20 correct answers after that', async ({ page }) => {
   test.setTimeout(45000);

@@ -1398,7 +1398,11 @@
         };
     }
 
-    function buildBubbleLayout(width, height, optionCount) {
+    function buildBubbleLayout(width, height, optionCount, practiceChoices) {
+        if (practiceChoices === 1) {
+            const diameter = Math.min(width, height) * 0.86;
+            return { columns: 1, diameter, pitch: diameter, firstY: height / 2, entryDistance: 0, travelDistance: 0 };
+        }
         const edge = Math.min(18, Math.min(width, height) * 0.04);
         const gapRatio = 0.24;
         const entryRatio = 0.18;
@@ -1410,7 +1414,10 @@
             const rows = Math.ceil(optionCount / columns);
             const widthUnits = columns + (columns - 1) * gapRatio;
             const heightUnits = rows + (rows - 1) * gapRatio + entryRatio + travelRatio;
-            const diameter = Math.min((width - 2 * edge) / widthUnits, (height - 2 * edge) / heightUnits);
+            // Three and four options often share the same two-column grid.
+            // Leave progressively more air between the bubbles on later checks.
+            const size = practiceChoices === 4 ? 0.86 : (practiceChoices === 3 ? 0.94 : 1);
+            const diameter = size * Math.min((width - 2 * edge) / widthUnits, (height - 2 * edge) / heightUnits);
             if (diameter <= layout.diameter) {
                 continue;
             }
@@ -1499,7 +1506,7 @@
         const useMeasuredSize = isShooter || isBubble || gameSlug === SPEAKING_STACK_GAME_SLUG;
         const width = Math.max(useMeasuredSize ? 1 : 280, run.width || 720);
         const height = Math.max(useMeasuredSize ? 1 : 360, run.height || 720);
-        const laneCount = run.cardCount || 4;
+        const laneCount = run.practiceChoices || run.cardCount || 4;
         const laneWidth = width / laneCount;
         const defaultCardWidth = clamp(width * 0.185, 84, 132);
         const useExpandedImageCards = isShooter && laneCount <= 3;
@@ -1518,6 +1525,18 @@
         const shipHeight = shipWidth * 0.58;
         const shipY = height - Math.max(44, shipHeight * 0.8);
         const shotOriginY = shipY - shipHeight * 0.8;
+        if (isShooter && run.practiceChoices) {
+            const podSize = Math.max(1, Math.min(width * 0.86, shotOriginY * 0.8));
+            if (laneCount === 1) {
+                // Leave a clear gap between the pod, the laser and the ship.
+                cardWidth = cardHeight = podSize;
+            } else {
+                cardWidth = laneWidth * 0.86;
+                // Even on a very short landscape screen, each check should
+                // be smaller than the previous one and smaller than the pod.
+                cardHeight = Math.min(cardWidth * 1.28, podSize * (1.1 - 0.1 * laneCount));
+            }
+        }
         return {
             width: width,
             height: height,
@@ -1526,7 +1545,8 @@
             cardWidth: cardWidth,
             cardHeight: cardHeight,
             ...(gameSlug === SPEAKING_STACK_GAME_SLUG ? buildSpeakingStackGrid(ctx, run, width) : {}),
-            ...(isBubble ? { bubbleLayout: buildBubbleLayout(width, height, laneCount) } : {}),
+            ...(isBubble ? { bubbleLayout: buildBubbleLayout(width, height, laneCount, run.practiceChoices) } : {}),
+            ...(isShooter ? { shooterSpriteScale } : {}),
             shipWidth: shipWidth,
             shipHeight: shipHeight,
             shipY: shipY,
@@ -1534,6 +1554,29 @@
             bulletSpeed: isShooter ? shotOriginY / SPACE_SHOOTER_SHOT_SECONDS : clamp(height * 1.2, 640, 1020),
             shipSpeed: isShooter ? (width - shipWidth) / SPACE_SHOOTER_SHIP_CROSS_SECONDS : clamp(width * 0.78, 320, 580)
         };
+    }
+
+    function configurePracticeLayout(ctx, run, choices) {
+        // Change only the board for this turn. The word picker still needs
+        // the normal set size while preparing another turn in the background.
+        if ((run.practiceChoices || 0) === choices) return;
+        run.practiceChoices = choices;
+        run.metrics = buildStageMetrics(run, ctx, run.metrics?.shooterSpriteScale || 1);
+        if (choices === 1 && isSpaceShooterRun(ctx, run)) run.shipX = run.width / 2;
+    }
+
+    function centerPracticeIntro(run, card) {
+        const bubble = !!run.metrics.bubbleLayout;
+        const x = run.width / 2;
+        const y = (bubble ? run.height : run.metrics.shotOriginY) / 2;
+        card.x = card.entryVisibleX = card.entryStartX = x;
+        card.y = card.entryVisibleY = card.entryStartY = y;
+        card.entryRevealMs = card.speed = 0;
+        if (bubble) {
+            card.bubbleBaseX = x;
+            card.bubbleBaseY = y;
+            card.bubbleSidePath = null;
+        }
     }
 
     function laneCenterX(run, laneIndex) {
@@ -1569,6 +1612,10 @@
                 return;
             }
 
+            if (run.practiceChoices === 1) {
+                centerPracticeIntro(run, card);
+                return;
+            }
             // Rebuild the paths at the same fraction of the round after rotation.
             setBubbleCardPath(run, card);
             if (card.entryRevealMs > 0) {
@@ -1647,6 +1694,10 @@
             // The top edge passes the ship's firing line at the end of the aiming window.
             const oldHalfHeight = card.height / 2;
             applyCardDimensions(ctx, run, card);
+            if (run.practiceChoices === 1) {
+                centerPracticeIntro(run, card);
+                return;
+            }
             const newHalfHeight = card.height / 2;
             card.y = newHalfHeight + (card.y - oldHalfHeight) * shotRatio;
             card.entryStartY = newHalfHeight + (card.entryStartY - oldHalfHeight) * shotRatio;
@@ -1803,6 +1854,40 @@
         if (!ctx.isLoggedIn || ctx.offlineMode) return;
         ctx.gameProgressVersion = (ctx.gameProgressVersion || 0) + 1;
         ctx.launchEntryCache = {};
+    }
+
+    function gameLearningOptions(ctx, slug, words = []) {
+        if (ctx.levelGame || ctx.directPictureGame || ctx.preReader || !root.LLGameLearning) return null;
+        const bridge = ctx.offlineMode ? ctx.offlineBridge?.gameLearning : null;
+        if (ctx.offlineMode ? !bridge : !ctx.inGameLearning) return null;
+        return {
+            slug, wordsetId: ctx.wordsetId, lesson: ctx.lessonCategoryId,
+            scope: ctx.progressStorageScope || (!ctx.isLoggedIn ? 'guest' : ''),
+            nonce: ctx.nonce || ctx.publicGamesNonce, ajaxUrl: ctx.ajaxUrl,
+            exclude: words.map(word => word.id),
+            load: bridge?.load,
+            learned(raw) {
+                if (ctx !== api.__ctx) return;
+                if (bridge) { bridge.learned?.(raw); return; }
+                if (!ctx.isLoggedIn) return;
+                const tracker = setTrackerContext(ctx);
+                if (!tracker?.trackWordOutcome || !tracker.trackWordExposure) return;
+                const word = normalizeWord(raw, ctx);
+                const study = {mode: 'learning', word, wordsetId: ctx.wordsetId, categoryId: word.category_id,
+                    categoryName: word.category_name};
+                // Incomplete sequences stay out of the studied deck. Release just the actual three
+                // first-try answers when complete. Daily Learn can recognise this like other
+                // learning activity, without submitting any Practice or level rotation event.
+                const payload = {game_slug: slug, event_source: 'game_learning', recording_type: 'isolation'};
+                tracker.trackWordExposure({...study, payload: {...payload, event_source: 'learning_introduction'}});
+                for (const choices of [2, 3, 4]) {
+                    tracker.trackWordOutcome({...study, isCorrect: true, hadWrongBefore: false,
+                        payload: {...payload, option_count: choices}});
+                }
+                markGameProgressChanged(ctx);
+                flushProgress(ctx);
+            }
+        };
     }
 
     function queueExposureOnce(ctx, prompt, extraPayload) {
@@ -1989,7 +2074,8 @@
         }
 
         const isBubble = isBubblePopRun(ctx, run);
-        const dimensions = getCardDimensions(run, isBubble ? null : getWordImageAspectRatio(ctx, card.word));
+        const aspect = run.practiceChoices === 1 || isBubble ? 1 : getWordImageAspectRatio(ctx, card.word);
+        const dimensions = getCardDimensions(run, aspect);
         card.width = dimensions.width;
         card.height = dimensions.height;
         card.aspectRatio = dimensions.aspectRatio;
@@ -2315,7 +2401,7 @@
 
         context.strokeStyle = 'rgba(255,255,255,0.06)';
         context.lineWidth = 1;
-        for (let laneIndex = 1; laneIndex < run.cardCount; laneIndex += 1) {
+        for (let laneIndex = 1; laneIndex < run.metrics.laneCount; laneIndex += 1) {
             const x = laneCenterX(run, laneIndex) - (run.metrics.laneWidth / 2);
             context.beginPath();
             context.moveTo(x, 0);
@@ -2643,6 +2729,10 @@
                 return;
             }
 
+            if (run.practiceChoices === 1 && !card.resolvedFalling) {
+                centerPracticeIntro(run, card);
+                return;
+            }
             const strength = card.resolvedFalling ? 0.32 : travelWobble;
             const offsets = getRelativeBubbleFloatOffsets(card, now, strength);
             const nudge = card.resolvedFalling ? 0 : strength * 0.04;
@@ -3032,10 +3122,202 @@
         return { sprite, glint, extent, radius, dpr };
     }
 
+    const practiceMotion = root.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const practiceFeedback = new WeakMap();
+
+    // A pointing fingertip and a ripple, inside the tappable area. The target
+    // itself stays put so learners can listen again before they act.
+    function drawPracticeTap(pen, x, y, radius, now, accepted) {
+        const phase = practiceMotion?.matches ? 0.36 : (now % 1650) / 1650;
+        pen.save();
+        pen.translate(x, y);
+        pen.scale(radius / 24, radius / 24);
+        pen.lineWidth = 2;
+        pen.strokeStyle = '#FFFBDB';
+        pen.globalAlpha = accepted ? 0 : 1 - phase;
+        pen.beginPath();
+        pen.arc(0, 0, 24 + 11 * phase, 0, 2 * Math.PI);
+        pen.stroke();
+        pen.globalAlpha = 1;
+        pen.fillStyle = accepted ? '#00876B' : '#FFCF60';
+        pen.beginPath();
+        pen.arc(0, 0, 23, 0, 2 * Math.PI);
+        pen.fill();
+        pen.stroke();
+        pen.strokeStyle = '#243A51';
+        pen.lineCap = pen.lineJoin = 'round';
+        if (accepted) {
+            // A tap received before both clips finish is already counted.
+            pen.strokeStyle = '#FFFFFF';
+            pen.lineWidth = 4;
+            pen.beginPath();
+            pen.moveTo(-10, 0);
+            pen.lineTo(-3, 7);
+            pen.lineTo(11, -8);
+            pen.stroke();
+            pen.restore();
+            return;
+        }
+        pen.beginPath();
+        pen.arc(-4, -8, 6.4, 0.9 * Math.PI, 2.1 * Math.PI);
+        pen.stroke();
+        pen.translate(0, 1.5 * Math.sin(phase * Math.PI * 2));
+        pen.beginPath();
+        pen.moveTo(-6, 3);
+        pen.lineTo(-6, -8);
+        pen.bezierCurveTo(-6, -11, -2, -11, -2, -8);
+        pen.lineTo(-2, -2);
+        pen.lineTo(7, 0);
+        pen.quadraticCurveTo(11, 1, 10, 6);
+        pen.lineTo(8, 13);
+        pen.lineTo(-4, 13);
+        pen.lineTo(-12, 4);
+        pen.bezierCurveTo(-14, 1, -11, -1, -9, 1);
+        pen.closePath();
+        pen.fillStyle = '#FFFFFF';
+        pen.fill();
+        pen.stroke();
+        pen.restore();
+    }
+
+    function renderPracticePod(ctx, card, now) {
+        const pen = ctx.canvasContext;
+        const side = card.width;
+        const phase = practiceMotion?.matches ? 0.5 : (now % 2100) / 2100;
+        const pulse = Math.sin(phase * Math.PI);
+        pen.save();
+        pen.translate(card.x, card.y);
+        pen.scale(side / 200, side / 200);
+        const hull = pen.createLinearGradient(0, -100, 0, 100);
+        hull.addColorStop(0, '#DFF6FF');
+        hull.addColorStop(0.16, '#7CACC9');
+        hull.addColorStop(0.6, '#336184');
+        hull.addColorStop(1, '#194163');
+        drawRoundedRect(pen, -100, -100, 200, 200, 20);
+        pen.fillStyle = hull;
+        pen.fill();
+        pen.lineWidth = 1.3;
+        pen.strokeStyle = '#96F3FF';
+        pen.stroke();
+        drawRoundedRect(pen, -92, -92, 184, 184, 14);
+        pen.fillStyle = '#142B47';
+        pen.fill();
+        pen.save();
+        drawRoundedRect(pen, -89, -89, 178, 178, 12);
+        pen.fillStyle = '#FFF';
+        pen.fill();
+        pen.clip();
+        drawImageContain(pen, loadWordImage(ctx, card.word), -89, -89, 178, 178);
+        pen.restore();
+
+        // Four nested docking brackets close in on the pod. They never
+        // cover the picture and have no effect on its collision rectangle.
+        pen.lineCap = pen.lineJoin = 'round';
+        for (let i = 0; i < 4; i++) {
+            pen.rotate(Math.PI / 2);
+            pen.strokeStyle = '#173955';
+            pen.lineWidth = 5;
+            pen.beginPath();
+            pen.moveTo(-19, -96);
+            pen.lineTo(19, -96);
+            pen.stroke();
+            pen.lineWidth = 2.5;
+            pen.strokeStyle = '#55FFFF';
+            pen.beginPath();
+            pen.moveTo(-9 - pulse * 8, -96);
+            pen.lineTo(9 + pulse * 8, -96);
+            pen.stroke();
+            pen.strokeStyle = '#FFD577';
+            pen.beginPath();
+            pen.moveTo(61, -96);
+            pen.lineTo(74, -96);
+            pen.stroke();
+            const d = 101 + 8 * (1 - pulse);
+            pen.lineWidth = 2;
+            pen.strokeStyle = '#AAFCFF';
+            pen.beginPath();
+            pen.moveTo(d, d - 30);
+            pen.lineTo(d, d - 13);
+            pen.lineTo(d - 13, d);
+            pen.lineTo(d - 30, d);
+            pen.stroke();
+        }
+        pen.restore();
+        drawPracticeTap(pen, card.x + side * 0.37, card.y + side * 0.37, Math.min(27, side * 0.122), now, ctx.run.prompt.introTapped);
+    }
+
+    function drawPracticeStar(pen, x, y, radius, lit) {
+        pen.beginPath();
+        for (let i = 0; i < 10; i++) {
+            const angle = Math.PI * (i / 5 - 0.5);
+            const r = i % 2 ? radius * 0.5 : radius;
+            pen.lineTo(x + r * Math.cos(angle), y + r * Math.sin(angle));
+        }
+        pen.closePath();
+        pen.fillStyle = lit ? '#FFD359' : '#244465';
+        pen.fill();
+        pen.lineWidth = Math.max(1, radius * 0.14);
+        pen.strokeStyle = lit ? '#FFF6B0' : '#98B8CF';
+        pen.stroke();
+    }
+
+    function renderPracticeProgress(ctx, run, now) {
+        const prompt = run.prompt;
+        if (prompt?.learningTurn?.kind !== 'check') return;
+        const stars = clamp(toInt(prompt.practiceStars), 0, 3);
+        let feedback = practiceFeedback.get(prompt);
+        if (!feedback) {
+            feedback = { stars, at: null };
+            practiceFeedback.set(prompt, feedback);
+        }
+        if (stars > feedback.stars) {
+            feedback.stars = stars;
+            feedback.at = now;
+        }
+        const celebrating = stars === 3 && prompt.resolved;
+        const age = feedback.at === null || practiceMotion?.matches ? 1 : clamp((now - feedback.at) / 520, 0, 1);
+        const bounce = Math.sin(Math.PI * age);
+        const pen = ctx.canvasContext;
+        const small = clamp(Math.min(run.width, run.height) * 0.024, 6.5, 10);
+        const r = celebrating ? Math.min(24, run.width * 0.061, run.height * 0.1) * (1 + 0.12 * bounce) : small;
+        const y = celebrating ? run.height * 0.44 : (run.metrics.bubbleLayout ? run.height - r * 2 : r * 2);
+        // In three lanes the center is a picture. Sit between lanes instead.
+        const x = !celebrating && !run.metrics.bubbleLayout && run.practiceChoices === 3 ? run.width / 3 : run.width / 2;
+        pen.save();
+        pen.translate(x, y);
+        pen.lineJoin = 'round';
+        if (celebrating && age < 1) {
+            pen.globalAlpha = 1 - age * age;
+            for (let i = 0; i < 18; i++) {
+                const angle = i * Math.PI / 9;
+                const distance = r * (2 + 3.7 * (1 - (1 - age) ** 2));
+                const x = Math.cos(angle) * distance * 1.27;
+                const sy = Math.sin(angle) * distance * 0.82;
+                pen.fillStyle = ['#FFF498', '#52F5E0', '#FFAF64'][i % 3];
+                pen.beginPath();
+                pen.ellipse(x, sy, r * 0.11, r * 0.22, angle + age * 5, 0, Math.PI * 2);
+                pen.fill();
+            }
+            pen.globalAlpha = 1;
+        }
+        drawRoundedRect(pen, -4.25 * r, -1.47 * r, 8.5 * r, 2.94 * r, 1.47 * r);
+        pen.fillStyle = '#0B2845E8';
+        pen.fill();
+        pen.strokeStyle = celebrating ? '#FFE793' : '#96DBF188';
+        pen.lineWidth = celebrating ? 2 : 1;
+        pen.stroke();
+        for (let i = 0; i < 3; i++) {
+            const scale = stars === i + 1 && !celebrating ? 1 + 0.38 * bounce : 1;
+            drawPracticeStar(pen, (i - 1) * r * 2.53, 0, r * scale, i < stars);
+        }
+        pen.restore();
+    }
+
     function renderBubbleCards(ctx, run, now) {
         const context = ctx.canvasContext;
         run.cards.forEach(function (card) {
-            const ambientMotion = (!card.exploding && !card.resolvedFalling)
+            const solo = run.practiceChoices === 1 && !card.exploding && !card.resolvedFalling;
+            const ambientMotion = (!solo && !card.exploding && !card.resolvedFalling && !practiceMotion?.matches)
                 ? getCardAmbientMotion(card, now)
                 : { bobY: 0, tilt: 0 };
             const exploding = !!card.exploding && now < card.removeAt;
@@ -3086,6 +3368,17 @@
 
             context.fillStyle = '#F5FFFF';
             context.fill(glint);
+            if (solo) {
+                const phase = practiceMotion?.matches ? 0.32 : (now % 1950) / 1950;
+                context.strokeStyle = '#E5FFFF';
+                context.lineWidth = 2;
+                context.globalAlpha = 0.88 * (1 - phase);
+                context.beginPath();
+                context.arc(0, 0, radius * (1.015 + 0.105 * phase), 0, Math.PI * 2);
+                context.stroke();
+                context.globalAlpha = 1;
+                drawPracticeTap(context, radius * 0.55, radius * 0.56, Math.min(radius * 0.21, 30), now, run.prompt.introTapped);
+            }
 
             if (exploding && isCorrectPop) {
                 context.strokeStyle = 'rgba(154, 221, 255, 0.96)';
@@ -3112,7 +3405,11 @@
         const context = ctx.canvasContext;
         run.cards.forEach(function (card) {
             const isSpeakingStackCard = isSpeakingStackRun(ctx, run);
-            const ambientMotion = (!isSpeakingStackCard && !card.exploding && !card.resolvedFalling)
+            if (run.practiceChoices === 1 && !card.exploding && !card.resolvedFalling) {
+                renderPracticePod(ctx, card, now);
+                return;
+            }
+            const ambientMotion = (!isSpeakingStackCard && !card.exploding && !card.resolvedFalling && !practiceMotion?.matches)
                 ? getCardAmbientMotion(card, now)
                 : { bobY: 0, tilt: 0 };
             const renderX = card.x;
@@ -3308,6 +3605,7 @@
         renderBullets(ctx, run);
         renderExplosions(ctx, run, now);
         renderShip(ctx, run);
+        renderPracticeProgress(ctx, run, now);
     }
 
     function spawnExplosion(run, options, y, color, radius) {
@@ -5023,6 +5321,7 @@
         if (normalizedSlug === WORD_RUSH_GAME_SLUG) {
             const close = root.LLWordRush.open({
                 ...ctx.wordRush, guest: !ctx.isLoggedIn, wordsetId: ctx.wordsetId, ajaxUrl: ctx.ajaxUrl,
+                learning: gameLearningOptions(ctx, normalizedSlug),
                 onClose() {
                     if (ctx.closePictureGame !== close) return;
                     ctx.closePictureGame = null;
@@ -5190,6 +5489,7 @@
 
     function cancelQueuedPromptPlayback(ctx) {
         clearPromptAudioTimer(ctx);
+        ctx.cancelLearningClip?.();
         ctx.promptPlaybackRequestId = toInt(ctx.promptPlaybackRequestId) + 1;
     }
 
@@ -5640,6 +5940,56 @@
         }, replayDelayMs);
     }
 
+    // A tap is accepted during either clip. The next prompt waits for both clips AND the tap.
+    // A manual replay or resume starts a fresh pair and invalidates all prior callbacks.
+    function playLearningIntroduction(ctx, run, prompt) {
+        cancelQueuedPromptPlayback(ctx);
+        const audio = ensurePromptAudio(ctx);
+        prompt.introHeard = false;
+        let timer, clip = 0;
+        const current = () => ctx.run === run && !run.ended && !run.paused && run.prompt === prompt
+            && !prompt.resolved && ctx.cancelLearningClip === cancel;
+        function cancel() {
+            root.clearTimeout(timer);
+            audio.removeEventListener('ended', ended);
+            audio.removeEventListener('error', failed);
+            if (ctx.cancelLearningClip === cancel) ctx.cancelLearningClip = null;
+        }
+        function failed() {
+            if (current()) pauseRun(ctx, {reason: PAUSE_REASON_AUDIO});
+        }
+        function ended() {
+            if (!current()) return;
+            root.clearTimeout(timer);
+            if (clip === 0) {
+                clip++;
+                timer = root.setTimeout(play, 210);
+            } else {
+                cancel();
+                prompt.introHeard = true;
+                finishIntroduction(ctx, run);
+            }
+        }
+        function play() {
+            if (!current()) return Promise.resolve(false);
+            const word = prompt.learningTurn.word;
+            const source = clip ? word.introductionUrl : word.isolationUrl;
+            timer = root.setTimeout(failed, getAssetPreloadTimeoutMs(ctx));
+            return playPromptAudio(ctx, {learningClip: source}).then(started => {
+                if (started && current()) {
+                    root.clearTimeout(timer);
+                    const duration = Math.max(getLoadedAudioDurationMs(ctx, source), (Number(audio.duration) || 0) * 1000);
+                    timer = root.setTimeout(failed, Math.max(12000, duration + 4000));
+                }
+                return started;
+            });
+        }
+        ctx.cancelLearningClip = cancel;
+        audio.addEventListener('ended', ended);
+        audio.addEventListener('error', failed);
+        return play();
+    }
+
     function playPromptAudio(ctx, options) {
         const opts = (options && typeof options === 'object') ? options : {};
         const run = ctx.run;
@@ -5648,7 +5998,10 @@
         }
 
         const prompt = run.prompt;
-        const source = String(prompt.audioUrl || '');
+        if (prompt.learningTurn?.kind === 'intro' && !opts.learningClip) {
+            return playLearningIntroduction(ctx, run, prompt);
+        }
+        const source = String(opts.learningClip || prompt.audioUrl || '');
         if (!source) {
             return Promise.resolve(false);
         }
@@ -5703,10 +6056,10 @@
                 for (const card of run.cards) {
                     if (isActivePromptCard(run, card)) card.entryStartedAt = startedAt;
                 }
-                if (isBubblePopRun(ctx, run)) rememberBubblePrompt(ctx, prompt.target.id);
+                if (isBubblePopRun(ctx, run) && !prompt.learningTurn) rememberBubblePrompt(ctx, prompt.target.id);
                 if (ctx.overlayMode === 'loading') hideOverlay(ctx);
                 requestRunFrame(ctx, run);
-                queueNextPreparedPrompt(ctx, run);
+                if (!prompt.learningTurn && !run.coach?.nearing()) queueNextPreparedPrompt(ctx, run);
             }
             updateReplayAudioUi(ctx, true);
             if (opts.allowAutoReplay) {
@@ -6302,6 +6655,7 @@
         }
         // A word that can't be prompted may still be a valid picture choice.
         run.words = entry.words.filter(word => ctx.imageCache[word.image]?.status !== 'error');
+        run.coach?.exclude(run.words.map(word => word.id));
         pruneGamePreloads(ctx, run);
         const plan = run.words.length === entry.words.length ? entry
             : getPictureTargetPlan(run.slug, run.words, run.cardCount, true);
@@ -6344,7 +6698,33 @@
         throw new Error('bubble_cycle_refill_failed');
     }
 
-    function preparePromptCandidate(ctx, run) {
+    async function prepareLearningTurn(ctx, run, turn) {
+        const target = normalizeWord(turn.word, ctx);
+        const audio = {url: turn.word.isolationUrl, recordingType: 'isolation'};
+        const pool = getPromptOptionPool(target, run.words, audio);
+        // Check all four slots before teaching a word so it can reach its final challenge.
+        const selection = selectCompatiblePromptWords(target, pool, 4, 'same-category', 'isolation');
+        if (!selection) return null;
+        const promptId = run.promptIdCounter + 1;
+        const cards = shuffle(selection.slice(0, turn.choices)).map((word, index) =>
+            createCard(run, word, index, word.id === target.id, 0, promptId));
+        const candidate = {target, promptId, audioUrl: audio.url, recordingType: audio.recordingType,
+            cards, distractorMode: 'same-category', learningTurn: turn};
+        const [assets, introReady] = await Promise.all([
+            preloadPromptCandidate(ctx, candidate),
+            turn.kind === 'intro' ? ensureAudioLoaded(ctx, turn.word.introductionUrl) : true
+        ]);
+        return assets.ready && introReady ? candidate : null;
+    }
+
+    async function preparePromptCandidate(ctx, run) {
+        const turn = run.coach?.due();
+        if (turn) {
+            const candidate = await prepareLearningTurn(ctx, run, turn).catch(() => null);
+            if (ctx.run !== run || run.ended) return null;
+            if (candidate) return candidate;
+            run.coach.skip(turn);
+        }
         return run.bubbleCycle ? prepareBubbleCycleCandidate(ctx, run) : preparePromptFromDeck(ctx, run);
     }
 
@@ -6409,6 +6789,14 @@
 
         const gameConfig = getGameConfig(ctx, run);
         const isBubbleGame = isBubblePopRun(ctx, run);
+        const learningTurn = candidate.learningTurn;
+        if (learningTurn || run.practiceChoices) {
+            run.cards = [];
+            run.bullets = [];
+            resetRunControls(run);
+            clearControlUi(ctx);
+        }
+        configurePracticeLayout(ctx, run, learningTurn ? candidate.cards.length : 0);
         candidate.cards.forEach(function (card) {
             applyCardDimensions(ctx, run, card);
         });
@@ -6483,6 +6871,8 @@
         run.promptIdCounter = candidate.promptId;
         run.prompt = {
             target: candidate.target,
+            learningTurn,
+            practiceStars: learningTurn ? Math.max(0, learningTurn.step - 1) : undefined,
             promptId: candidate.promptId,
             waitingForAudio: true,
             audioUrl: candidate.audioUrl,
@@ -6511,6 +6901,7 @@
         }
         // Keep exit animations during the transition, then show only the new bubble choices.
         run.cards = isBubbleGame ? candidate.cards : run.cards.concat(candidate.cards);
+        if (learningTurn?.kind === 'intro') centerPracticeIntro(run, targetCard);
         if (isBubbleGame) {
             refreshBubblePromptCardPositions(run, promptStartedAt);
         }
@@ -6750,6 +7141,8 @@
             return false;
         }
         run.prompt.resolved = true;
+        if (run.prompt.learningTurn) return true;
+        run.coach?.normal();
         run.promptsResolved += 1;
         run.cardSpeed = getRunCardSpeed(run);
         return true;
@@ -6851,6 +7244,55 @@
         });
     }
 
+    function firePracticeIntro(ctx, card) {
+        const run = ctx.run;
+        if (!run || run.prompt?.introTapped || run.bullets.length || card.exploding) return;
+        run.shipX = run.width / 2;
+        fireBullet(run);
+    }
+
+    function finishIntroduction(ctx, run) {
+        const prompt = run.prompt;
+        if (prompt.resolved || !prompt.introTapped || !prompt.introHeard) return;
+        const card = findTargetCard(run);
+        run.coach.settle(prompt.learningTurn, true);
+        markPromptResolved(run);
+        if (card) {
+            card.exploding = true;
+            card.explosionStyle = isBubblePopRun(ctx, run) ? 'bubble-correct' : 'correct';
+            card.explosionDuration = 290;
+            card.removeAt = currentTimestamp() + 290;
+        }
+        schedulePrompt(ctx, 360);
+    }
+
+    function handleLearningHit(ctx, run, card) {
+        const prompt = run.prompt;
+        const intro = prompt.learningTurn.kind === 'intro';
+        if (intro && prompt.introTapped) return;
+        const bubble = isBubblePopRun(ctx, run);
+        spawnExplosion(run, {x: card.x, y: card.y, radius: card.width * .74,
+            primaryColor: 'rgba(255,220,112,.96)', secondaryColor: 'rgba(255,255,255,.94)',
+            duration: 420, style: bubble ? 'bubble-pop' : 'ring', rayCount: 12});
+        if (intro) {
+            prompt.introTapped = true;
+            run.bullets.length = 0;
+            finishIntroduction(ctx, run);
+            return;
+        }
+        const clean = !prompt.hadWrongBefore;
+        const {learned} = run.coach.settle(prompt.learningTurn, clean);
+        if (clean) prompt.practiceStars++;
+        markPromptResolved(run);
+        card.exploding = true;
+        card.explosionStyle = bubble ? 'bubble-correct' : 'correct';
+        card.explosionDuration = 280;
+        card.removeAt = currentTimestamp() + 280;
+        releaseResolvedPromptCards(run, card);
+        playFeedbackSound(ctx, 'correct');
+        schedulePrompt(ctx, learned ? 900 : 560);
+    }
+
     function handleCorrectHit(ctx, card) {
         const run = ctx.run;
         if (!run || !run.prompt || run.prompt.resolved) {
@@ -6858,6 +7300,7 @@
         }
         const gameConfig = getGameConfig(ctx, run);
         const isBubbleGame = isBubblePopRun(ctx, run);
+        if (run.prompt.learningTurn) return handleLearningHit(ctx, run, card);
         let feedbackPlayback = playFeedbackSound(ctx, 'correct');
 
         queueExposureOnce(ctx, run.prompt);
@@ -6931,16 +7374,18 @@
         }
         const feedbackPlayback = playFeedbackSound(ctx, 'wrong');
 
-        queueExposureOnce(ctx, run.prompt);
-        queueOutcome(ctx, run.prompt, false, false, { event_source: getRunEventSource(run), wrong_hit: true });
+        if (!run.prompt.learningTurn) {
+            queueExposureOnce(ctx, run.prompt);
+            queueOutcome(ctx, run.prompt, false, false, { event_source: getRunEventSource(run), wrong_hit: true });
+        }
         run.prompt.hadWrongBefore = true;
         run.prompt.wrongCount += 1;
         run.prompt.wrongHitRecoveryUntil = now + getWrongHitRecoveryMs(ctx);
 
-        if (!run.forgiving) {
+        if (!run.forgiving && !run.prompt.learningTurn) {
             applyPromptLifePenalty(run, Math.max(1, toInt(gameConfig && gameConfig.wrongHitLifePenalty) || 1));
         }
-        run.coins = Math.max(0, run.coins - Math.max(0, toInt(gameConfig && gameConfig.wrongHitCoinPenalty)));
+        if (!run.prompt.learningTurn) run.coins = Math.max(0, run.coins - Math.max(0, toInt(gameConfig && gameConfig.wrongHitCoinPenalty)));
         run.bullets.length = 0;
         run.lastFireAt = now;
         setControlState(ctx, 'fire', false);
@@ -7032,6 +7477,13 @@
         const gameConfig = getGameConfig(ctx, run);
         pausePromptAudio(ctx);
         const untouchedTimeout = !run.prompt.hadWrongBefore;
+        if (run.prompt.learningTurn) {
+            run.coach.settle(run.prompt.learningTurn, false);
+            markPromptResolved(run);
+            run.cards = [];
+            schedulePrompt(ctx, PROMPT_TIMEOUT_TRANSITION_MS);
+            return;
+        }
 
         // Young profiles save practice only for deliberate answers.
         if (untouchedTimeout && !run.forgiving) {
@@ -7139,7 +7591,8 @@
 
     function handleCanvasPress(ctx, event) {
         const run = ctx.run;
-        if (!run || run.paused || run.ended || run.prompt?.waitingForAudio || !isBubblePopRun(ctx, run)) {
+        const pod = run?.practiceChoices === 1 && isSpaceShooterRun(ctx, run);
+        if (!run || run.paused || run.ended || run.prompt?.waitingForAudio || (!pod && !isBubblePopRun(ctx, run))) {
             return;
         }
 
@@ -7163,6 +7616,14 @@
             return;
         }
         run.lastCanvasPress = { type: event.type, time: now, x: point.x, y: point.y };
+        if (pod) {
+            const card = run.prompt && !run.prompt.resolved ? findTargetCard(run) : null;
+            if (card && Math.abs(point.x - card.x) <= card.width / 2 && Math.abs(point.y - card.y) <= card.height / 2) {
+                markRunActivity(ctx);
+                firePracticeIntro(ctx, card);
+            }
+            return;
+        }
         markRunActivity(ctx);
         if (run.prompt && !run.prompt.resolved) {
             const card = findBubbleCardAtPoint(run, point);
@@ -7425,7 +7886,10 @@
         }
 
         const dt = Math.min(40, Math.max(0, dtMs || 0)) / 1000;
-        if (isBubblePopRun(ctx, run)) {
+        const solo = run.practiceChoices === 1;
+        if (solo && isBubblePopRun(ctx, run)) {
+            updateDecorativeBubblePositions(run, now, dt);
+        } else if (isBubblePopRun(ctx, run)) {
             const stepMs = dt * 1000;
             const clockStepMs = !run.prompt.resolved && !isWrongHitRecoveryActive(run, now)
                 ? Math.min(stepMs, Math.max(0, run.prompt.bubbleTimeRemainingMs))
@@ -7479,7 +7943,8 @@
         } else {
             const gameConfig = getGameConfig(ctx, run);
             const direction = (run.controls.right ? 1 : 0) - (run.controls.left ? 1 : 0);
-            if (direction !== 0) {
+            if (solo) run.shipX = run.width / 2;
+            else if (direction !== 0) {
                 run.shipX = clamp(
                     run.shipX + (direction * run.metrics.shipSpeed * dt),
                     run.metrics.shipWidth / 2,
@@ -7487,7 +7952,7 @@
                 );
             }
 
-            if (run.controls.fire && (now - run.lastFireAt) >= Math.max(80, toInt(gameConfig && gameConfig.fireIntervalMs) || 165)) {
+            if (run.controls.fire && (!solo || !run.prompt.introTapped) && (now - run.lastFireAt) >= Math.max(80, toInt(gameConfig && gameConfig.fireIntervalMs) || 165)) {
                 fireBullet(run);
                 run.lastFireAt = now;
             }
@@ -7553,7 +8018,7 @@
         }
 
         const targetCard = findTargetCard(run);
-        if (!run.prompt.resolved && !isWrongHitRecoveryActive(run, now)) {
+        if (!solo && !run.prompt.resolved && !isWrongHitRecoveryActive(run, now)) {
             if (!targetCard) {
                 handlePromptTimeout(ctx);
             } else if (
@@ -7850,6 +8315,7 @@
         const isWin = String(reason || '') === 'win';
 
         run.ended = true;
+        run.coach?.close();
         run.bonusLifeEffect?.cancel();
         run.awaitingPrompt = false;
         run.nextPreparedPrompt = null;
@@ -7911,6 +8377,7 @@
         }
 
         run.bonusLifeEffect?.cancel();
+        run.coach?.close();
         if (run.rafId) {
             root.cancelAnimationFrame(run.rafId);
             run.rafId = 0;
@@ -9710,6 +10177,8 @@
             rafId: 0
         };
 
+        const learning = gameLearningOptions(ctx, gameSlug, entry.words);
+        if (learning) ctx.run.coach = root.LLGameLearning.create(learning);
         if (cycle) installBubbleCycleBatch(ctx, ctx.run, entry);
         syncCanvasSize(ctx);
         ctx.run.cardSpeed = getRunCardSpeed(ctx.run);
@@ -13944,6 +14413,7 @@
             activeGameSlug: '',
             frogPond: gamesCfg.frogPond,
             wordRush: gamesCfg.wordRush,
+            inGameLearning: gamesCfg.inGameLearning === true,
             dragonHatchery: gamesCfg.dragonHatchery,
             hungryMonsters: gamesCfg.hungryMonsters,
             closePictureGame: null,

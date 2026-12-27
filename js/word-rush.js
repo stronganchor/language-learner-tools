@@ -48,6 +48,16 @@
         }
         const signals = parts(dots, 4),
             levels = parts(meter, 8);
+        const gauge = document.createElement('div');
+        gauge.className = 'wr-study-stars';
+        gauge.setAttribute('aria-hidden', 'true');
+        gauge.hidden = true;
+        field.insertBefore(gauge, lanes);
+        const stars = parts(gauge, 3);
+        function showChecks(n) {
+            stars.forEach((star, index) => star.classList.toggle('wr-earned', index < n));
+            gauge.hidden = false;
+        }
         let W = 0,
             H = 0,
             D = 0,
@@ -63,6 +73,7 @@
             streams = [],
             lastTick = 0,
             deck = null,
+            coach = null,
             progress = null,
             closed = false,
             released = false,
@@ -92,7 +103,7 @@
             $('#wr-result').textContent = message;
             detail.textContent = '';
             announcement.textContent = mode === 'loading' ? text.loading : message;
-            for (const s of slots) s.el.disabled = !playing || !s.item;
+            for (const s of slots) s.el.disabled = !playing || !s.item || (!!run.study && !run.open.length);
             retry.hidden = mode !== 'error';
             retry.title = reloadOnRetry ? text.reload : text.retry;
             retry.setAttribute('aria-label', retry.title);
@@ -148,6 +159,9 @@
                 s.after = run.elapsed + 0.35;
                 return;
             }
+            fillSlot(s, word);
+        }
+        function fillSlot(s, word) {
             s.item = word;
             s.prompt = null;
             s.after = 0;
@@ -162,6 +176,7 @@
         function reset() {
             cancelAnimationFrame(raf);
             lanes.replaceChildren();
+            lanes.style.opacity = '';
             slots = [];
             feedback.replaceChildren();
             streams = [];
@@ -188,6 +203,8 @@
                 heatFx: 0,
                 lastTap: null,
                 idleSince: 0,
+                pending: null,
+                study: null,
             };
             size();
             for (let row = 0; row <= rows; row++) {
@@ -214,11 +231,20 @@
             paint();
             hud();
         }
+        function tileSize() {
+            const count = slots.length;
+            if (!run.study?.board || count >= 4) return D;
+            if (count === 1) return Math.min(W * 0.68, H * 0.6, D * 2.5);
+            return Math.min(W * 0.9 / count, H * 0.42, D * 2);
+        }
         function position() {
+            const staged = run.study?.board;
+            const diameter = tileSize();
             const wiggle = reduced.matches ? 0 : Math.min(7, (W / cols - D) * 0.29);
             for (const s of slots) {
-                s.x = ((s.lane + 0.5) * W) / cols + Math.sin(s.phase + run.time * 0.97) * wiggle;
-                const scale =
+                s.x = staged ? (s.lane + 0.5) * W / slots.length :
+                    ((s.lane + 0.5) * W) / cols + Math.sin(s.phase + run.time * 0.97) * wiggle;
+                const scale = staged ? diameter / D :
                     !s.appeared || reduced.matches ? 1 : clamp(0.64 + (run.elapsed - s.appeared) * 3, 0.64, 1);
                 s.el.style.transform =
                     'translate3d(' +
@@ -334,9 +360,8 @@
             levels.forEach((s, i) => s.classList.toggle('on', i < r.pace));
             meter.setAttribute('aria-label', text.pace + ' ' + Math.max(0, r.pace));
         }
-        function speak(s) {
-            const w = s.item,
-                src = ac.createBufferSource(),
+        function speak(s, w = s.item) {
+            const src = ac.createBufferSource(),
                 gain = ac.createGain();
             src.buffer = w.buffer;
             gain.gain.value = w.gain;
@@ -344,7 +369,7 @@
             gain.connect(ac.destination);
             src.start();
             listener = src;
-            const duration = callDuration(w);
+            const duration = w === s.item ? callDuration(w) : w.buffer.duration;
             run.audioEnd = ac.currentTime + duration;
             run.callEnd = run.elapsed + duration;
             // The board travels one ordinary word's distance during a long clip,
@@ -377,6 +402,128 @@
             }
         }
 
+        // Decode while the last call is still playing. No new prompts enter
+        // the queue once a turn is due. Existing calls remain playable.
+        function queueStudy() {
+            const r = run;
+            if (!coach || r.pending || r.study) return;
+            const turn = coach.due();
+            if (!turn) return;
+            const pending = r.pending = { turn, deadline: r.elapsed + 5 };
+            deck.study(turn.word).then(
+                card => { pending.card = card; },
+                () => { pending.card = null; }
+            );
+        }
+        function beginStudy() {
+            const r = run, pending = r.pending;
+            if (r.open.length) return;
+            const { turn, card } = pending;
+            if (card === undefined && r.elapsed < pending.deadline) return;
+            r.pending = null;
+            if (coach.due() !== turn) return;
+            const row = card && deck.studyRow(card, slots, turn.choices);
+            if (!row) return coach.skip(turn);
+            for (const s of slots) s.el.disabled = true;
+            r.study = { turn, card, row, intro: turn.kind === 'intro', start: r.elapsed };
+        }
+        // Borrow decoded images without drawing new cards or changing the
+        // ordinary board's positions, priorities or remaining travel time.
+        function dealStudy(study) {
+            study.board = slots;
+            if (!study.intro) showChecks(study.turn.step - 1);
+            for (const s of slots) s.el.hidden = true;
+            slots = study.row.map((item, lane) => {
+                const s = makeSlot(lane, study.intro ? 0.5 : 0.74);
+                fillSlot(s, item);
+                s.el.disabled = true;
+                if (item === study.card) study.target = s;
+                if (study.intro) s.el.classList.add('wr-intro');
+                return s;
+            });
+            position();
+        }
+        function restoreBoard(study) {
+            const r = run;
+            gauge.hidden = true;
+            for (const s of slots) s.el.remove();
+            slots = study.board;
+            for (const s of slots) {
+                s.el.style.width = s.el.style.height = D + 'px';
+                if (!s.item) continue;
+                if (!s.el.contains(s.item.pic)) s.el.replaceChildren(s.item.pic);
+                s.el.hidden = s.el.disabled = false;
+            }
+            r.study = null;
+            r.holdUntil = Math.max(r.holdUntil, r.elapsed + 0.25);
+            lanes.style.opacity = '';
+            if (!reduced.matches) lanes.animate([{ opacity: 0 }, { opacity: 1 }], 200);
+            hud();
+        }
+        function markStudy(s) {
+            const r = run, study = r.study;
+            study.clean = !s.prompt.errors;
+            study.hold = r.elapsed + 0.5;
+            r.open = [];
+            for (const tile of slots) tile.el.disabled = true;
+            s.el.classList.add('wr-picked');
+            // Save a resolved check even if the learner exits during feedback.
+            if (!study.intro) {
+                if (study.clean) showChecks(study.turn.step);
+                coach.settle(study.turn, study.clean);
+            }
+        }
+        function moveStudy(dt, speed) {
+            const r = run, study = r.study;
+            const fade = reduced.matches ? 0 : 0.18;
+            const age = r.elapsed - study.start;
+            if (age < fade) {
+                lanes.style.opacity = 1 - age / fade;
+                return;
+            }
+            if (!study.board) dealStudy(study);
+            if (age < fade * 2) {
+                lanes.style.opacity = age / fade - 1;
+                return;
+            }
+            const s = study.target;
+            if (!s.prompt) {
+                lanes.style.opacity = '';
+                for (const tile of slots) tile.el.disabled = false;
+                s.prompt = { errors: 0 };
+                r.open.push(s);
+                speak(s, study.intro ? s.item.intro : s.item);
+                hud();
+                return;
+            }
+            const quiet = ac.currentTime >= r.audioEnd + minimumGap && r.elapsed >= r.callEnd;
+            if (study.intro && !study.second && quiet) {
+                study.second = true;
+                speak(s);
+                return;
+            }
+            if (study.clean === undefined && !study.intro) {
+                // The final row moves exactly like the normal field. Earlier
+                // rows give the learner a little more time to recognise it.
+                const dy = dt * speed * slots.length / 4;
+                for (const tile of slots) tile.y -= dy;
+                if (s.y < -tileSize() * 0.5 / H) {
+                    coach.settle(study.turn, false);
+                    study.clean = false;
+                    study.hold = r.elapsed;
+                    r.open = [];
+                    hud();
+                }
+            }
+            if (!quiet || study.clean === undefined || r.elapsed < study.hold) return;
+            if (!study.end) {
+                if (study.intro) coach.settle(study.turn, true);
+                study.end = r.elapsed;
+            }
+            if (r.elapsed - study.end < fade) lanes.style.opacity = 1 - (r.elapsed - study.end) / fade;
+            else restoreBoard(study);
+        }
+
         // Below the starting pace, give the learner time to catch up. Existing
         // calls stay playable in any order, even when the new limit is lower.
         function nextCall() {
@@ -385,6 +532,8 @@
             const gap = recovery[r.pace]?.gap ?? Math.max(minimumGap, 0.8 - r.pace * 0.102);
             if (r.open.length >= limit || r.elapsed < r.holdUntil ||
                 r.elapsed < r.callEnd + gap || ac.currentTime < r.audioEnd + minimumGap) return;
+            queueStudy();
+            if (r.pending) return beginStudy();
             // Choose on the playback frame, leaving room below halfway for
             // sound output latency and recognition. Allow for clientHeight rounding.
             const available = slots.filter(
@@ -433,8 +582,12 @@
         }
         function drop(s) {
             run.open = run.open.filter((b) => b !== s);
+            if (s.prompt && coach && !run.study) {
+                coach.normal();
+                queueStudy();
+            }
             s.prompt = null;
-            deck.release(s.item);
+            if (!run.study) deck.release(s.item);
             s.item = null;
             s.el.disabled = true;
             s.el.hidden = true;
@@ -448,6 +601,21 @@
                 t = r.elapsed,
                 ok = !!s.prompt;
             if (!ok && t - r.lastBad < 0.15) return;
+            // The solo picture and smaller choice sets award stars, leaving
+            // ordinary score, streak, practice credit and speed unchanged.
+            if (r.study) {
+                if (ok) markStudy(s);
+                else {
+                    r.open[0].prompt.errors++;
+                    r.lastBad = t;
+                    showFeedback(s, 0);
+                    drop(s);
+                }
+                if (!r.study.intro) blip(ok);
+                hud();
+                paint();
+                return;
+            }
             // Only deliberate attempts can affect saved Practice. Each heard word
             // keeps its own retry state, even if another prompt is answered first.
             const target = ok ? s : r.open[0];
@@ -517,13 +685,24 @@
                 if (remaining > 0) speed = Math.min(speed, Math.max(0, target.y + (D * 0.42) / H) / remaining);
             }
             r.time += dt * speed * 9;
+            if (r.study) moveStudy(dt, speed);
+            else moveBoard(dt, speed);
+            position();
+            paint();
+            if (!r.study) nextCall();
+            if (mode !== 'play') return;
+            raf = requestAnimationFrame(frame);
+        }
+        function moveBoard(dt, speed) {
+            const r = run;
             for (const s of slots) {
                 const stagger = Math.min(1, r.elapsed / 1.6) - Math.min(1, (r.elapsed - dt) / 1.6);
                 s.y += s.offset * stagger - dt * speed;
                 if (s.y < -(D * 0.5) / H) {
                     if (s.prompt) {
+                        const draining = r.pending;
                         drop(s);
-                        slowDown(1);
+                        if (!draining) slowDown(1);
                         hud();
                     }
                     if (s.item) deck.release(s.item);
@@ -535,16 +714,12 @@
                     refill(s);
                 }
             }
-            position();
-            paint();
-            nextCall();
-            if (mode !== 'play') return;
-            raf = requestAnimationFrame(frame);
         }
         function pause() {
             if (mode !== 'play') return;
             cancelAnimationFrame(raf);
-            stopVoice();
+            // Freeze both parts of an introduction at their exact sample.
+            if (!run.study) stopVoice();
             screen('paused');
             ac.suspend().catch(() => {});
             const current = ++stamp;
@@ -567,7 +742,7 @@
                 }
                 // Reuse the newest unanswered call, including any earlier wrong taps.
                 const last = run.open.at(-1);
-                if (last) speak(last);
+                if (last && !run.study) speak(last);
                 lastTick = ac.currentTime;
                 screen('play');
                 hud();
@@ -578,10 +753,13 @@
         }
         function fail(reason) {
             if (closed) return;
+            gauge.hidden = true;
             stamp++;
             cancelAnimationFrame(raf);
             stopVoice();
             deck?.close();
+            coach?.close();
+            coach = null;
             waitingToStart = false;
             screen('error', reason);
         }
@@ -599,7 +777,8 @@
                 cols = field.clientWidth < 500 ? 4 : 5;
                 const aspect = field.clientHeight / field.clientWidth;
                 rows = aspect > 1.34 ? 5 : aspect < 0.63 ? 3 : 4;
-                deck = window.LLWordRushDeck.create(options, ac);
+                coach = options.learning && window.LLGameLearning?.create(options.learning);
+                deck = window.LLWordRushDeck.create(options, ac, coach);
                 await deck.prepare(cols * openingRows, (loaded, total) => {
                     if (!closed) fill.style.transform = 'scaleX(' + loaded / total + ')';
                 });
@@ -648,17 +827,21 @@
             cancelAnimationFrame(raf);
             stopVoice();
             deck?.close();
+            coach?.close();
+            coach = null;
             observer.disconnect();
             document.removeEventListener('visibilitychange', visibility);
             if (ac) ac.onstatechange = null;
             ac?.close().catch(() => {});
             progress?.destroy().catch(() => {});
+            gauge.hidden = true;
             feedback.replaceChildren();
             lanes.replaceChildren();
             slots = [];
             if (run) {
                 run.effects = [];
                 run.open = [];
+                run.study = run.pending = null;
                 streams = [];
                 run.heatFx = 0;
                 paint();

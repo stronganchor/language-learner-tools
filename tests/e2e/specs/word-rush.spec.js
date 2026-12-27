@@ -67,11 +67,11 @@ async function mount(page, options) {
     const result = await serve(page, options);
     await page.addStyleTag({path: path.join(root, 'css/word-rush.css')});
     await page.addScriptTag({path: require.resolve('jquery')});
-    for (const script of ['flashcard-widget/progress-tracker', 'wordset-games', 'flashcard-widget/option-conflicts',
+    for (const script of ['flashcard-widget/progress-tracker', 'wordset-games', 'flashcard-widget/option-conflicts', 'game-learning',
         'word-rush-ui', 'word-rush-deck', 'word-rush']) {
         await page.addScriptTag({path: path.join(root, 'js', script + '.js')});
     }
-    await page.evaluate(({blockAudio, fromCard, clipSeconds, guest}) => {
+    await page.evaluate(({blockAudio, fromCard, clipSeconds, guest, candidates}) => {
         // Observe actual decoded clip starts, not a correct-answer flag supplied by the game.
         const urls = new WeakMap(), ids = new WeakMap();
         const decodeImage = HTMLImageElement.prototype.decode;
@@ -104,7 +104,9 @@ async function mount(page, options) {
                 const id = ids.get(this.buffer);
                 // Measure the actual moving square on the frame the learner hears the word.
                 const field = document.querySelector('#ll-wordrush .field').getBoundingClientRect();
-                const tile = document.querySelector('.orb img[src="' + location.origin + '/' + id + '.svg"]')
+                const pictureId = candidates?.find(word => word.audio_files.some(
+                    file => file.url === location.origin + '/' + id + '.mp3'))?.id || id;
+                const tile = document.querySelector('.orb img[src="' + location.origin + '/' + pictureId + '.svg"]')
                     .parentElement.getBoundingClientRect();
                 window.heard.push(id);
                 window.starts.push({
@@ -135,6 +137,14 @@ async function mount(page, options) {
             text: new Proxy({title: 'Word Rush'}, {get: (text, key) => text[key] || String(key)}),
             wordsetId: 77, nonce: 'rush', ajaxUrl: '/ajax', onClose() { window.exits++; }
         };
+        if (candidates) {
+            window.learned = [];
+            rush.learning = {
+                wordsetId: 77, slug: 'word-rush',
+                load: async () => candidates,
+                learned: word => window.learned.push(word.id)
+            };
+        }
         if (fromCard) {
             document.querySelector('[data-ll-wordset-games-root]').insertAdjacentHTML('afterbegin',
                 '<div data-ll-wordset-games-catalog></div>');
@@ -145,7 +155,8 @@ async function mount(page, options) {
             games: fromCard ? {catalog: {'word-rush': {title: 'Word Rush'}}, wordRush: {text: rush.text, nonce: 'rush'}} : {}
         });
         if (!fromCard) LLWordRush.open({...rush, guest});
-    }, {blockAudio: options?.blockAudio, fromCard: options?.fromCard, clipSeconds: options?.clipSeconds, guest: options?.guest});
+    }, {blockAudio: options?.blockAudio, fromCard: options?.fromCard, clipSeconds: options?.clipSeconds,
+        guest: options?.guest, candidates: options?.candidates});
     if (options?.fromCard) {
         await page.locator('[data-game-slug="word-rush"] [data-ll-wordset-game-launch]').click();
     }
@@ -173,6 +184,145 @@ async function expectResult(game, state) {
     await expect(game.locator('#wr-record-label')).toBeVisible({visible: state !== 'pending'});
     await expect(game.locator('#wr-record-label')).toHaveText(label[state]);
 }
+
+async function mountLearning(page, options = {}) {
+    const intro = {url: host + '82.mp3', recording_type: 'introduction'};
+    const blocked = words.filter(w => w.id % 5 === 0).map(w => w.id);
+    const candidates = [
+        // The first candidate is part of the ordinary deck and must be excluded.
+        {...words[0], audio_files: [...words[0].audio_files, {...intro, url: host + '83.mp3'}]},
+        {id: 81, title: 'New', image: host + '81.svg', category_id: 64,
+            audio_files: [intro, {url: host + '81.mp3', recording_type: 'isolation', option_blocked_ids: blocked}]}
+    ];
+    const result = await mount(page, {
+        candidates, blockAudio: true, clipSeconds: {82: 2.6, 81: 1.7}, ...options
+    });
+    const {game} = result;
+    // Step only the audio clock. Keep real decoding, rendering and pointer events.
+    await page.evaluate(() => {
+        window.gameTime = 1;
+        Object.defineProperty(AudioContext.prototype, 'currentTime', {get: () => window.gameTime});
+        window.advanceUntil = async condition => {
+            for (let n = 0; n < 320 && !condition(); n++) {
+                window.gameTime += 0.1;
+                await new Promise(requestAnimationFrame);
+            }
+        };
+    });
+    await game.locator('#wr-unlock').click();
+    await expect(game).toHaveAttribute('data-mode', 'play');
+    let calls = 0;
+    const next = () => page.evaluate(async index => {
+        await window.advanceUntil(() => window.heard.length > index);
+        return window.heard[index];
+    }, calls++);
+    const tile = id => game.locator('.orb:not([hidden]) img[src="' + host + id + '.svg"]').locator('..');
+    const ordinary = async n => {
+        for (let i = 0; i < n; i++) {
+            const id = await next();
+            expect(id).toBeLessThan(81);
+            await tile(id).evaluate(el => el.click());
+        }
+    };
+    return {...result, tile, ordinary, next, blocked};
+}
+
+test('new word rounds interleave calls, preserve both recordings, and require three clean checks', async ({page}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    const {game, events, errors, scores, tile, ordinary, next, blocked} = await mountLearning(page);
+    await ordinary(10);
+    await expect(game.locator('#wr-score')).toHaveText('170');
+    const regular = await game.locator('.orb:not([hidden])').first().evaluate(el => el.offsetWidth);
+    expect(await next()).toBe(82);
+    const choices = game.locator('.orb:not([hidden])');
+    await expect(choices).toHaveCount(1);
+    expect((await tile(81).boundingBox()).width).toBeGreaterThan(regular * 2);
+    await tile(81).click();
+    await expect(tile(81)).toBeDisabled();
+    await game.locator('#wr-stop').click();
+    await expect(game).toHaveAttribute('data-mode', 'paused');
+    await game.locator('#wr-resume').click();
+    await expect(game).toHaveAttribute('data-mode', 'play');
+    expect(await next()).toBe(81);
+    await expect(choices).toHaveCount(1);
+    await expect(game.locator('#wr-score')).toHaveText('170');
+    const check = async (count, mistake = false) => {
+        await ordinary(2);
+        expect(await next()).toBe(81);
+        await expect(choices).toHaveCount(count);
+        const stars = game.locator('.wr-study-stars .wr-earned');
+        await expect(stars).toHaveCount(count - 2);
+        const ids = await choices.locator('img').evaluateAll(imgs =>
+            imgs.map(img => parseInt(new URL(img.src).pathname.slice(1), 10)));
+        expect(ids.filter(id => blocked.includes(id))).toEqual([]);
+        expect(new Set(ids).size).toBe(count);
+        if (count === 4) expect((await tile(81).boundingBox()).width).toBeCloseTo(regular, 0);
+        if (mistake) await tile(ids.find(id => id !== 81)).click();
+        expect(await page.evaluate(() => window.learned)).toEqual([]);
+        await tile(81).click();
+        await expect(stars).toHaveCount(count - (mistake ? 2 : 1));
+    };
+    await check(2, true);
+    await check(2);
+    await check(3);
+    await check(4);
+    expect(await page.evaluate(() => window.learned)).toEqual([81]);
+    const starts = await page.evaluate(() => window.starts);
+    for (let i = 1; i < starts.length; i++) {
+        expect(starts[i].time - starts[i - 1].time).toBeGreaterThanOrEqual(starts[i - 1].duration + 0.249);
+    }
+    await game.locator('#wr-close').click();
+    await expectResult(game, 'new');
+    await expect(game.locator('#wr-hits')).toHaveText('18');
+    await expect(game.locator('#wr-coins')).toHaveText('+18');
+    expect(scores).toEqual([450]);
+    await expect.poll(() => events.filter(e => e.event_type === 'word_outcome').length).toBe(18);
+    expect(events.some(e => e.word_id === 81)).toBe(false);
+    expect(errors).toEqual([]);
+});
+
+test('new word rounds wait for an intro tap, survive rotation and retry missed checks', async ({page}) => {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.setViewportSize({width: 844, height: 390});
+    const {game, events, errors, tile, ordinary, next} = await mountLearning(page, {guest: true, tiny: true});
+    await ordinary(10);
+    expect(await next()).toBe(82);
+    expect(await next()).toBe(81);
+    await page.evaluate(() => {
+        const until = window.gameTime + 3;
+        return window.advanceUntil(() => window.gameTime >= until);
+    });
+    await page.setViewportSize({width: 390, height: 844});
+    await expect(tile(81)).toBeInViewport({ratio: 1});
+    await tile(81).click();
+    for (let attempt = 0; attempt < 2; attempt++) {
+        await ordinary(2);
+        expect(await next()).toBe(81);
+        await expect(game.locator('.orb:not([hidden])')).toHaveCount(2);
+        // The first pair goes by untouched. The second must be another pair.
+    }
+    await tile(81).click();
+    expect(await page.evaluate(() => window.learned)).toEqual([]);
+    await game.locator('#wr-close').click();
+    await expect(game).toHaveAttribute('data-mode', 'result');
+    await expect(game.locator('#wr-hits')).toHaveText('14');
+    expect(events).toEqual([]);
+    expect(errors).toEqual([]);
+});
+
+test('new word rounds skip a broken introduction without blocking the ordinary game', async ({page}) => {
+    const {game, errors, ordinary} = await mountLearning(page);
+    let requests = 0;
+    await page.route(host + '82.mp3', route => {
+        requests++;
+        return route.abort();
+    });
+    await ordinary(12);
+    expect(requests).toBe(1);
+    await expect(game.locator('#wr-streak')).toHaveText('12');
+    expect(await page.evaluate(() => window.learned)).toEqual([]);
+    expect(errors).toEqual([]);
+});
 
 test('a fractional phone height keeps the first picture in the bottom 40%', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});

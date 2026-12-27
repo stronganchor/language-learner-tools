@@ -220,6 +220,74 @@ dialog#ll-wordrush[open] {
     box-shadow: 0 0 0 1px #0c184055;
 }
 #ll-wordrush .orb:focus-visible { outline-offset: -3px; }
+#ll-wordrush .wr-study-stars {
+    position: absolute;
+    top: 7px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 6px;
+    padding: 4px 9px;
+    border-radius: 18px;
+    border: 1px solid #b5eeff55;
+    background: #041433a8;
+    pointer-events: none;
+}
+#ll-wordrush .wr-study-stars[hidden] { display: none; }
+#ll-wordrush .wr-study-stars i {
+    width: 17px;
+    height: 17px;
+    background: #738aaa;
+    clip-path: polygon(50% 0,65% 32%,100% 38%,74% 64%,80% 100%,50% 82%,20% 100%,26% 64%,0 38%,35% 32%);
+}
+#ll-wordrush .wr-study-stars i.wr-earned { background: #ffcf5a; }
+#ll-wordrush button.wr-intro {
+    background: linear-gradient(135deg, #fff8ab, #6dfcdb 42%, #67afff 80%, #eceaff);
+    box-shadow: 0 .4em 1em #02093180, 0 0 2em #53ffe953;
+}
+#ll-wordrush button.wr-intro:enabled::before {
+    content: "";
+    position: absolute;
+    inset: -4%;
+    border: 1px solid var(--mint);
+    border-radius: 22%;
+    animation: wr-study-pulse 1.55s ease-out infinite;
+    pointer-events: none;
+}
+@keyframes wr-study-pulse {
+    from { transform: scale(.94); opacity: .95; }
+    to { transform: scale(1.18); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #ll-wordrush button.wr-intro:enabled::before { animation: none; }
+}
+#ll-wordrush button.wr-picked {
+    background: var(--mint);
+    box-shadow: 0 0 0 2px var(--mint), 0 0 1em #58f9db96;
+}
+#ll-wordrush button.wr-picked::after {
+    content: "";
+    position: absolute;
+    right: 1%;
+    bottom: 2%;
+    width: 28%;
+    height: 28%;
+    border-radius: 50%;
+    background: var(--mint);
+    box-shadow: 0 2px 5px #0a163e66;
+}
+#ll-wordrush button.wr-picked::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    right: 8%;
+    bottom: 14%;
+    width: 14%;
+    height: 8%;
+    transform: rotate(-45deg);
+    border: solid var(--ink);
+    border-width: 0 0 2px 2px;
+}
 
 /* Turquoise gems count game points. Only Practice earnings use gold coins. */
 #ll-wordrush svg.wr-gem {
