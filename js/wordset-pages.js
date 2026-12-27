@@ -21716,7 +21716,14 @@
         const fromGame = /^#ll-learn-new(?:=(\d+))?$/.exec(window.location.hash);
         if (fromGame) {
             window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
-            learnAfterGame(fromGame[1] ? [Number(fromGame[1])] : []);
+            // The theme can print the deferred quiz template after this footer script.
+            // Wait until the loader and its template are available before reserving a launch.
+            const startLearning = () => learnAfterGame(fromGame[1] ? [Number(fromGame[1])] : []);
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', startLearning, {once: true});
+            } else {
+                startLearning();
+            }
         }
         refreshSummaryCounts({
             animate: false,

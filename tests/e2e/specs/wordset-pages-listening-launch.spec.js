@@ -526,12 +526,34 @@ async function mountWordsetPage(page, options = {}) {
     wordsByCategoryName[name] = Array.isArray(wordsByCategory[cid]) ? wordsByCategory[cid] : [];
   });
 
+  let releasePageScript;
   if (options.gameHash) {
     // A real path and query exercise the fragment cleanup via replaceState.
+    const footer = options.lateQuizAssets ? `
+      <script src="/wordset-pages.js"></script>
+      <template data-ll-quiz-assets></template>
+      <script>
+        window.llToolsLoadFlashcardAssets = async template => {
+          template.remove();
+          await new Promise(requestAnimationFrame);
+          window.initFlashcardWidget = window.__llDeferredWidget;
+        };
+      </script>` : '';
     await page.route('https://wordset.test/**', (route) => route.fulfill({
-      contentType: 'text/html', body: buildWordsetMarkup()
+      contentType: 'text/html', body: buildWordsetMarkup() + footer
     }));
-    await page.goto('https://wordset.test/wordsets/test-wordset/?source=game' + options.gameHash);
+    if (footer) {
+      // Hold the real parser-blocking script while we install the fixture's AJAX
+      // handlers. The browser parses the quiz template only after the script runs.
+      const ready = new Promise(resolve => { releasePageScript = resolve; });
+      await page.route('https://wordset.test/wordset-pages.js', async route => {
+        await ready;
+        await route.fulfill({ contentType: 'text/javascript', body: wordsetScriptSource });
+      });
+    }
+    await page.goto('https://wordset.test/wordsets/test-wordset/?source=game' + options.gameHash,
+      { waitUntil: footer ? 'commit' : 'load' });
+    if (footer) await page.locator('[data-ll-wordset-page]').waitFor({ state: 'attached' });
   } else {
     await page.goto('about:blank');
     await page.setContent(buildWordsetMarkup());
@@ -1056,7 +1078,16 @@ async function mountWordsetPage(page, options = {}) {
     recommendationDelayMs: Math.max(0, Number(options.recommendationDelayMs) || 0)
   });
 
-  await page.addScriptTag({ content: wordsetScriptSource });
+  if (releasePageScript) {
+    await page.evaluate(() => {
+      window.__llDeferredWidget = window.initFlashcardWidget;
+      delete window.initFlashcardWidget;
+    });
+    releasePageScript();
+    await page.waitForLoadState('domcontentloaded');
+  } else {
+    await page.addScriptTag({ content: wordsetScriptSource });
+  }
 }
 
 async function selectAllCategories(page) {
@@ -2445,6 +2476,16 @@ test('game handoff #ll-learn-new skips the played category and unsupported lesso
   expect(launch).toMatchObject({ mode: 'learning', categoryIds: [33], catNames: ['Cat C'] });
   expect(launch.sessionWordIds.slice().sort()).toEqual(wordsByCategory[33].map(row => row.id));
   expect(await page.evaluate(() => window.__llStudyWrites)).toEqual([]);
+});
+
+test('game handoff #ll-learn-new waits for the guest quiz template printed after the page script', async ({ page }) => {
+  const { wordsByCategory } = buildBoundedChunkFixture();
+  await mountWordsetPage(page, { gameHash: '#ll-learn-new=11', lateQuizAssets: true, wordsByCategory });
+  await expect(page).toHaveURL('https://wordset.test/wordsets/test-wordset/?source=game');
+  await expect.poll(() => page.evaluate(() => window.__llAlerts.length || window.__llLaunches.length)).toBe(1);
+  expect(await page.evaluate(() => window.__llAlerts)).toEqual([]);
+  expect(await page.evaluate(() => window.__llLaunches)).toMatchObject([{ mode: 'learning', categoryIds: [22] }]);
+  await expect(page.locator('template[data-ll-quiz-assets]')).toHaveCount(0);
 });
 
 test('game handoff event keeps the current study selection and filter and ignores a different wordset', async ({ page }) => {
