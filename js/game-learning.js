@@ -150,7 +150,7 @@
 
         exclude(options.exclude || []);
         if (activeId || ordinary >= 5) refill();
-        return {normal, nearing, due, skip, settle, exclude, close() { controller.abort(); turn = null; }};
+        return {normal, nearing, due, skip, settle, exclude, completed, close() { controller.abort(); turn = null; }};
     }
     root.LLGameLearning = {create};
 })(window);

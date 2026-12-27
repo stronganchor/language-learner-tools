@@ -1,5 +1,5 @@
-/* Full-screen host for the two listening games. Use the course's normal published picture deck.
- * These practice rounds never submit lesson answers, marks or level completions. */
+/* Full-screen host for the two listening games. Only three successful Flight
+ * checks can record a learned word. Regular play stays outside course scoring. */
 (() => {
     'use strict';
     // wp_localize_script converts top-level scalars to strings. Nested lesson IDs stay numeric.
@@ -45,17 +45,19 @@
 
     async function deckFor(id, slug, level, signal) {
         const deck = cfg.decks[id];
+        const flight = slug === 'flight' && cfg.flightDeckAction;
         const response = await fetch(page.ajaxUrl, {
             method: 'POST', signal, credentials: 'same-origin',
             body: new URLSearchParams({
-                action: 'll_wordset_games_launch', wordset_id: cfg.wordset,
-                nonce: page.nonce || page.publicGamesNonce, ll_game_category: id, game_slug: 'bubble-pop'
+                action: flight || 'll_wordset_games_launch', wordset_id: cfg.wordset,
+                nonce: page.nonce || page.publicGamesNonce, ll_game_category: id, game_slug: flight ? 'flight' : 'bubble-pop'
             })
         });
         if (!response.ok) throw Error('Lesson unavailable');
         const {success, data} = await response.json();
         const game = data?.game;
-        if (!success || !game?.launchable || game.category_ids?.length !== 1 || Number(game.category_ids[0]) !== id) {
+        if (!success || !game?.launchable || game.category_ids?.length !== 1 || Number(game.category_ids[0]) !== id ||
+            (flight && Number(data.wordset_id) !== cfg.wordset)) {
             throw Error('Lesson unavailable');
         }
         const cards = [], seen = new Set();
@@ -67,13 +69,14 @@
             const unique = [key, word.image, word.title, word.translation];
             if (unique.some(value => seen.has(value))) continue;
             const clips = (word.audio_files || []).filter(a => Number(a.speaker_user_id) === cfg.speaker && a.url);
-            const audio = clips.find(a => a.recording_type === 'isolation' &&
+            const audio = flight ? word.audio : clips.find(a => a.recording_type === 'isolation' &&
                 (!a.recording_text || a.recording_text === word.title))?.url;
             if (!audio) continue;
-            const question = clips.find(a => a.recording_type === 'question')?.url;
+            const question = flight ? word.question : clips.find(a => a.recording_type === 'question')?.url;
             unique.forEach(value => seen.add(value));
             cards.push({id: key, tr: word.translation, z: cfg.audioOnly ? '' : word.title,
-                image: word.image, audio, question, color: deck.colors[key]});
+                image: word.image, audio, question, color: deck.colors[key],
+                ...(flight ? {raw: word, intro: word.introduction} : {})});
         }
         // Market uses at most 6, 10 or 14 pictures. Avoid fetching the entire produce aisle.
         const pool = shuffle(cards).slice(0, slug === 'market' ? [0, 6, 10, 14][level] : cards.length);
@@ -86,6 +89,46 @@
         const valid = ready.filter(Boolean);
         if (valid.length < 6) throw Error('Insufficient distinct pictures');
         return valid;
+    }
+
+    function flightLesson(cards, lesson, signal) {
+        const scheduler = window.LLGameLearning;
+        if (!cfg.flightDeckAction || !scheduler || page.games?.inGameLearning === false) return {cards};
+        const signed = !!page.nonce;
+        const paired = card => card.intro && card.intro !== card.audio &&
+            (signed ? card.raw.is_new === true : card.raw.is_new !== false);
+        const candidates = cards.filter(paired);
+        if (!candidates.length) return {cards};
+
+        // A new learner still needs four different ordinary gates. Pick the
+        // same starter pictures across launches so an unfinished word stays
+        // out of the regular deal even when the route is shorter than the gap.
+        const order = cfg.decks[lesson].ids;
+        const needed = Math.max(0, 4 - (cards.length - candidates.length));
+        candidates.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+        const fresh = new Map(candidates.slice(needed).map(card => [card.id, card]));
+        const coach = scheduler.create({
+            wordsetId: cfg.wordset, slug: 'flight', lesson,
+            scope: signed ? page.progressStorageScope : 'guest',
+            load: () => shuffle([...fresh.values()]).map(card => card.raw),
+            learned(word) {
+                if (signed && !signal.aborted) window.LLWordsetGames?.recordFlightLearning?.(cfg.wordset, lesson, word);
+            }
+        });
+        for (const id of coach.completed()) fresh.delete(id);
+        const regular = cards.filter(card => !fresh.has(card.id));
+        if (!fresh.size || regular.length < 4) {
+            coach.close();
+            return {cards};
+        }
+        signal.addEventListener('abort', () => coach.close(), {once: true});
+        return {
+            cards: regular, coach,
+            studyCard(word) {
+                const match = fresh.get(word.id);
+                return match ? {...match, learning: true} : null;
+            }
+        };
     }
 
     // One audio context per open dialog. A replay supersedes the previous clip, even while decoding.
@@ -132,6 +175,7 @@
                 });
             } catch {
                 if (signal.aborted || step !== sequence) return false;
+                if (card.learning) return false;
                 if (kind !== 'audio') return voice(card, 'audio');
                 fail();
                 return false;
@@ -336,8 +380,9 @@
             ticker = clock(turn.signal);
             hear.disabled = pause.disabled = false;
             try {
+                const deck = slug === 'flight' ? flightLesson(cards, lesson, turn.signal) : {cards};
                 teardown = window.LLListeningGames[slug]({
-                    root: field, signal: turn.signal, cards, level, text, shuffle, rng: Math.random,
+                    root: field, signal: turn.signal, ...deck, level, text, shuffle, rng: Math.random,
                     reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
                     get paused() { return ticker.paused; },
                     pause: callback => ticker.listeners.add(callback),

@@ -586,7 +586,7 @@ test('offline game handoff respects starred-only learning and stays in Study whe
     window.LLFlashcards.ProgressTracker.applyLocalProgressToWords = rows => rows.forEach(row => {
       row.progress_status = row.id === 102 ? 'studied' : 'new';
     });
-    window.__offlineSpeakingBridge.learnNewWords({ slug: 'bubble-pop', categoryIds: [11] });
+    window.__offlineSpeakingBridge.learnNewWords({ slug: 'space-shooter', categoryIds: [11] });
   });
   expect(await page.evaluate(() => window.__offlineLaunches[0].plan.session_word_ids)).toEqual([101]);
   await page.locator('#ll-offline-games-toggle').click();
@@ -594,7 +594,7 @@ test('offline game handoff respects starred-only learning and stays in Study whe
     window.LLFlashcards.ProgressTracker.applyLocalProgressToWords = rows => rows.forEach(row => {
       row.progress_status = 'mastered';
     });
-    window.__offlineSpeakingBridge.learnNewWords({ slug: 'bubble-pop', categoryIds: [11] });
+    window.__offlineSpeakingBridge.learnNewWords({ slug: 'space-shooter', categoryIds: [11] });
   });
   await expect(page.locator('#ll-offline-study-view')).toBeVisible();
   await expect(page.locator('#ll-offline-games-view')).toBeHidden();

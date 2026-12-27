@@ -2561,7 +2561,7 @@
         renderCategoryCards();
 
         return function learnNewWords({ slug, categoryIds } = {}) {
-            if (slug !== 'bubble-pop') return;
+            if (slug !== 'bubble-pop' && slug !== 'space-shooter') return;
             setOfflineActiveView('study');
             if (!getConfiguredModes(flashData).includes('learning') || typeof root.initFlashcardWidget !== 'function') return;
 

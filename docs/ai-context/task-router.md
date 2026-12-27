@@ -1,6 +1,6 @@
 # AI Context Task Router
 
-For in-game vocabulary introductions in Bubble Pop, Space Shooter and Word Rush, start with
+For in-game vocabulary introductions in Bubble Pop, Space Shooter, Word Rush and Word Flight, start with
 `js/game-learning.js` and the read-only `ll_game_learning_candidates` handler in
 `includes/pages/game-learning.php`. Keep regular targets and scores separate from the solo
 picture. Ten ordinary prompts lead to one introduction. The scheduler saves a fresh gap
@@ -10,14 +10,21 @@ below the board and waits for released bubbles to cross an edge before changing 
 `gameLearningOptions` in `js/wordset-games.js` sends the completed sequence to Learn.
 Word Rush borrows the ordinary board's pictures in `js/word-rush-deck.js` and restores the
 board in `js/word-rush.js`. Cover changes with `GameLearningTest`, `game-learning.spec.js`,
-`wordset-games-space-shooter.spec.js` and `word-rush.spec.js`.
+`wordset-games-space-shooter.spec.js`, `flight-learning.spec.js` and `word-rush.spec.js`.
+Space Shooter projects its cards and shots with `js/space-shooter-flight.js` and keeps
+the ordinary canvas fallback. Both picture games use the bounded picture cycle protocol
+with separate histories. Include the renderer in the offline asset manifest.
 
 For Market and Word Flight, begin with `includes/pages/listening-games.php` and `js/listening-games.js`.
 The wordset term meta `ll_tools_listening_games` contains the owning wordset ID, speaker ID, ordered
 `market` and `flight` category ID lists, and `decks` keyed by category with reviewed word IDs
 (`ids`) and optional hex `colors` keyed by word. Keep media in the course. Launch intersects those IDs
-with the current single-lesson Bubble Pop deck and its permissions. The separate engines use the same
-pause-aware audio host and never report course progress. Flight imports the bundled Three.js module on demand.
+with the current lesson and its Bubble Pop permissions. Market uses the regular picture deck.
+The `ll_listening_flight_deck` endpoint pairs the selected speaker's recordings and supplies
+eligibility for that lesson. Flight reserves new words and keeps at least four regular gates
+for a new learner. Only completed learning sequences can update course progress. See
+`ListeningGamesTest` and `api.recordFlightLearning`. Both games share a pause-aware audio
+host. Flight imports the bundled Three.js module on demand.
 
 For the Zazaki alphabet switch on Zazaca Öğren, start with `includes/lib/zazaki-alphabet.php`, `js/zazaki-alphabet.js` and `includes/shortcodes/language-switcher-shortcode.php`. Jacobson is the storage format. The header and Transcription Manager share a per-account preference, with local storage for guests. Keep shared HTML and API responses in source spelling. Mark eligible text once with `data-ll-zza` or render it with `LLZazaki.display`. Use the resolved Zazaki target and a distinct translation for word labels, since unpaired titles can be Turkish. Recording text has its own language role. Leave IPA, Turkish prompts, historical sources, analysis keys, URLs and IDs alone. Keep DEZD, Harun and practical Lerch display handling in the dictionary and modern Atlas labels in `js/zazaki-extras.js`. Dictionary aliases apply to headword exact and prefix queries.
 

@@ -3627,7 +3627,10 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
         $wordset_id, $uid, $picture_starter_id ? 'frog-pond' : $game_slug, $complete, $operation, $offline_category_ids
     );
     $use_progress = false;
-    $cycle_enabled = $game_slug === 'bubble-pop' && $offline_category_ids === null && $uid > 0 && $cycle_word_ids !== null;
+    // Both picture games use the existing bounded cycle protocol. Only the
+    // authenticated, server-scoped candidate set can supply words or choices.
+    $cycle_enabled = in_array($game_slug, ['bubble-pop', 'space-shooter'], true)
+        && $offline_category_ids === null && $uid > 0 && $cycle_word_ids !== null;
     $cycle_source_complete = $complete;
     if ($game_lesson === null && $offline_category_ids === null && $categories) {
         $scope = $starter_only
@@ -3651,7 +3654,7 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
     $priorities = $launch_word_cap > 0 ? ll_tools_wordset_games_priorities($wordset_id, $uid, $category_ids) : [];
     $groups = [];
     $cycle_lookup = $cycle_enabled ? array_fill_keys($cycle_word_ids, true) : [];
-    $recent_lookup = $game_slug === 'bubble-pop' && $offline_category_ids === null
+    $recent_lookup = ($game_slug === 'bubble-pop' || $cycle_enabled) && $offline_category_ids === null
         ? ($cycle_enabled ? $cycle_lookup : array_fill_keys($recent_word_ids, true))
         : [];
     $retained_by_category = [];
@@ -3716,7 +3719,7 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
 
     krsort($groups, SORT_NUMERIC);
     $selected = [];
-    if ($game_slug === 'bubble-pop' && !$picture_starter_id && $offline_category_ids === null) {
+    if (($game_slug === 'bubble-pop' || $cycle_enabled) && !$picture_starter_id && $offline_category_ids === null) {
         $candidates = array_merge(...array_values($groups));
         if ($cycle_enabled) {
             if ($cycle_source_complete && $ids_complete) {
@@ -7425,7 +7428,7 @@ function ll_tools_wordset_games_launch_ajax(): void {
         ? ll_tools_wordset_games_parse_bubble_recent_word_ids($_POST['bubble_recent_word_ids'] ?? null)
         : [];
     $cycle_word_ids = null;
-    if ($game_slug === 'bubble-pop' && $user_id > 0 && array_key_exists('bubble_cycle_word_ids', $_POST)) {
+    if (in_array($game_slug, ['bubble-pop', 'space-shooter'], true) && $user_id > 0 && array_key_exists('bubble_cycle_word_ids', $_POST)) {
         $cycle_word_ids = ll_tools_wordset_games_parse_bubble_cycle_word_ids($_POST['bubble_cycle_word_ids']);
         if ($cycle_word_ids === null) {
             wp_send_json_error([

@@ -30,6 +30,9 @@ window.LLListeningGames.flight = function flight(g) {
     return img;
   }
   const star='<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" stroke="var(--outline,#fdf6cf)" stroke-width="2" stroke-linejoin="round" d="M16 1.85L20.4 10.8L30.25 12.25L23.12 19.18L24.8 29L16 24.36L7.2 29L8.88 19.18L1.75 12.25L11.6 10.8Z"/></svg>';
+  const book='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2"/></svg>';
+  const check='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="3"/></svg>';
+  const glint='<i class="fl-glint" aria-hidden="true"><svg viewBox="0 0 40 40"><path fill="#ffcf43" d="m20 0 4 15 16 5-16 4-4 16-4-16-16-4 16-5Z"/><path fill="white" d="m20 4 2 14 14 2-14 2-2 14-2-14-14-2 14-2Z"/></svg></i>';
   const ear='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z" fill="currentColor"/><path d="M15 8Q19 12 15 16M18 4Q26 12 18 20" stroke="currentColor" stroke-linecap="round" stroke-width="2"/></svg>';
   const tap='<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13a8 8 0 1 1 14 0"/><path fill="#17314c" d="M10 19V9a2.5 2.5 0 1 1 5 0v6c1-3.5 5-2.4 5 .4 2-2 4.8-.8 4.7 1.8 1-1.5 4-1.4 4 1.2v2.3a10 10 0 0 1-3 7.6l-1.5 1.5h-12L4.4 20c-2.1-3 1.1-5.4 3.2-3.3Z"/></svg>';
   const arrow='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h17m-6-6 6 6-6 6"/></svg>';
@@ -53,6 +56,13 @@ window.LLListeningGames.flight = function flight(g) {
     .ll-listening-flight .fl-track svg{width:1.37em;height:1.37em;color:#345069;--outline:#adc3d4}
     .ll-listening-flight .fl-track svg.done{color:#ffd349;--outline:#fff1a6}
     .ll-listening-flight .fl-track svg.pop{animation:fl-light .36s ease-out}
+    .ll-listening-flight .fl-study{display:none;background:#105055;border-color:#acfff1}
+    .ll-listening-flight.studying .fl-top{display:none}
+    .ll-listening-flight.studying .fl-study{display:flex}
+    .ll-listening-flight .fl-glint{position:absolute;top:0;left:0;display:none;z-index:4;pointer-events:none;filter:drop-shadow(0 0 7px #ffdf74)}
+    .ll-listening-flight .fl-glint svg{display:block;width:100%;height:100%}
+    .ll-listening-flight .fl-glint::after,.ll-listening-flight .fl-glint::before{content:"";position:absolute;width:12%;height:12%;border-radius:50%;background:white;left:66%;top:96%;box-shadow:0 0 4px gold}
+    .ll-listening-flight .fl-glint::before{left:35%;top:136%;width:8%;height:8%}
     @keyframes fl-light{0%{transform:scale(1.7)}100%{transform:scale(1)}}
     .ll-listening-flight .fl-pickup{width:1em;height:1em;position:absolute;color:#ffce25;--outline:#fffcdd;filter:drop-shadow(0 2px 2px #75401299);pointer-events:none;z-index:4;display:none}
     .ll-listening-flight .fl-pickup svg{display:block;width:100%;height:100%}
@@ -75,7 +85,7 @@ window.LLListeningGames.flight = function flight(g) {
     .ll-listening-flight .fl-gate:disabled{opacity:1;cursor:default}
     .ll-listening-flight .fl-gate span{position:absolute;display:flex;align-items:center;gap:.34em;background:#112e47;color:white;padding:.3em .62em .3em .38em;border-radius:1.4em;border:1.5px solid #fff;white-space:normal;width:max-content;text-wrap:balance;font-size:clamp(12px,min(3.6cqw,3.4cqh),19px);line-height:1.12;font-weight:780;box-shadow:0 2px 7px #0003}
     .ll-listening-flight .fl-gate b{display:grid;place-items:center;font-size:.87em;min-height:1.36em;min-width:1.36em;border-radius:99px;background:#ffffff29;font-weight:800}
-    .ll-listening-flight .fl-gate span.long{letter-spacing:-.03em;padding-inline:.32em}
+    .ll-listening-flight .fl-gate span.long{letter-spacing:-.03em;padding-inline:.32em;overflow-wrap:anywhere}
     .ll-listening-flight .fl-gate span.long b{display:none}
     .ll-listening-flight .fl-gate.active span,.ll-listening-flight .fl-gate:focus-visible span{background:#fff9dc;border-color:#112e47;color:#112e47;box-shadow:0 0 0 3px white}
     .ll-listening-flight .fl-gate.active b,.ll-listening-flight .fl-gate:focus-visible b{background:#ffce5c}
@@ -83,6 +93,9 @@ window.LLListeningGames.flight = function flight(g) {
     .ll-listening-flight .fl-gate:focus-visible{outline:3px dashed white;outline-offset:1px}
     .ll-listening-flight .fl-gate .fl-flag{z-index:1;font-style:normal;font-size:clamp(23px,min(9cqw,9cqh),58px);font-weight:900;color:white;text-shadow:0 2px 5px #0008}
     .ll-listening-flight .fl-gate .fl-flag:not(:empty){border-radius:50%;background:#692e33dd;line-height:1.12;width:1.12em;height:1.12em}
+    .ll-listening-flight .fl-gate.confirmed .fl-flag{position:absolute;right:8%;bottom:10%;background:#0a685ce6;border:2px solid #d9fff7;font-size:clamp(18px,min(6cqw,7cqh),42px);box-sizing:content-box}
+    .ll-listening-flight .fl-gates.passing .fl-gate{pointer-events:none;will-change:transform,opacity}
+    .ll-listening-flight .fl-gates.passing :is(span,.fl-flag){display:none}
     .ll-listening-flight:not(.with-text) .fl-gate em{display:none}
     .ll-listening-flight .fl-gate em{font-style:normal}
     .ll-listening-flight:not(.with-text) .fl-gate span{padding:.17em;min-width:1.8em;min-height:1.8em}
@@ -97,6 +110,8 @@ window.LLListeningGames.flight = function flight(g) {
   <div class="fl-post ll-listening-flight">
     <canvas class="fl-sky" aria-hidden="true"></canvas><canvas class="fl-scene" aria-hidden="true"></canvas>
     <div class="fl-top" role="img">${peaks}<strong></strong><div class="fl-track">${star.repeat(perLeg)}</div></div>
+    <div class="fl-top fl-study" role="img">${book}<div class="fl-track">${star.repeat(3)}</div></div>
+    ${glint.repeat(2)}
     <button type="button" class="fl-labels" aria-pressed="false"></button>
     <div class="fl-gates" role="group"></div>
     <div class="fl-message" role="status" aria-live="polite"></div>
@@ -105,13 +120,15 @@ window.LLListeningGames.flight = function flight(g) {
     <div class="fl-veil"></div>
   </div>`;
   const $=q=>root.querySelector(q), shell=$('.fl-post'), sky=$('.fl-sky'), slots=$('.fl-gates'), status=$('.fl-message');
-  const labels=$('.fl-labels'),stars=[...root.querySelectorAll('.fl-track svg')],pickup=$('.fl-pickup');
+  const labels=$('.fl-labels'),stars=[...$('.fl-top').querySelectorAll('.fl-track svg')],pickup=$('.fl-pickup');
+  const badges=[...root.querySelectorAll('.fl-study .fl-track svg')],glints=[...root.querySelectorAll('.fl-glint')];
   labels.textContent = g.text.flightLetters;
   labels.setAttribute('aria-label', pictures ? g.text.flightShowWords : g.text.flightShowColors);
   slots.setAttribute('aria-label', instruction);
   let canvas=$('.fl-scene'), W=1,H=1,F=1,radius=1,gap=1,Y=0,planeY=0,wing=0;
   let scene, frame, disposed=false;
   let route=-1,job=-1,target=null,attempt=0,buffer=pool.slice(),review=[],perfect=true;
+  let study=null,previous=null;
   let phase='boot',selected=-1,opts=[],disabled=new Set(),buttons=[],replayId=0,aim=-1,drag=null;
   let prev=0,flightAt=0,entered=0,clock=0,scroll=0,xPlane=0,lean=0,turnAt=-Infinity,veilAt=-1,veilOpacity=0;
   let voice=Promise.resolve(),landing=null;
@@ -129,7 +146,7 @@ window.LLListeningGames.flight = function flight(g) {
   labels.onclick=()=>showLabels(!shell.classList.contains('with-text'));
   function message(kind='',text=''){
     status.className='fl-message '+kind;
-    status.innerHTML=kind==='good'?star:kind==='retry'||text?ear:ear+arrow+tap;
+    status.innerHTML=kind==='good'?(study&&!study.earned?check:star):kind==='retry'||text?ear:ear+arrow+tap;
     if(kind==='good'){
       if(pictures)status.append(photo(target));
       else {const swatch=document.createElement('i');swatch.style.backgroundColor=target.color;status.append(swatch);}
@@ -144,16 +161,44 @@ window.LLListeningGames.flight = function flight(g) {
     if(disposed||g.paused||phase!=='choose')return;
     const current=++replayId;
     message(attempt?'retry':'',attempt ? target.z || target.tr : (g.level===1 ? target.z : ''));
+    if(study){
+      voice=studyVoice(study,current);
+      return;
+    }
     const type=g.level===3&&route>0&&!attempt&&target.question?'question':'audio';
     voice=Promise.resolve(g.say(target,type)).then(ok=>{
       if(current===replayId&&!disposed&&phase==='choose'&&ok===false&&!g.paused)message('',target.z||target.tr);
     });
   }
+  const wait=ms=>new Promise(resolve=>g.later(resolve,ms));
+  async function studyVoice(item,id){
+    const active=()=>!disposed&&!signal.aborted&&study===item&&id===replayId;
+    try {
+      if(item.turn.kind==='intro'){
+        const heard=await g.say(target,'intro');
+        if(!active())return false;
+        if(heard===false){skipStudy();return false;}
+        await wait(220);
+        if(!active())return false;
+      }
+      const heard=await g.say(target,'audio');
+      if(!active())return false;
+      if(heard!==false)return true;
+    } catch (_) { /* An unavailable clip must not award a learning step. */ }
+    if(active())skipStudy();
+    return false;
+  }
+  function skipStudy(){
+    replayId++;
+    g.coach.skip(study.turn);
+    study=null;phase='skip';updateButtons();
+    g.later(next,0);
+  }
   function drawCard(){
-    const retry=review.findIndex(x=>x.after<=job&&x.card!==target);
+    const retry=review.findIndex(x=>x.after<=job&&x.card!==previous);
     if(retry>=0)return review.splice(retry,1)[0].card;
-    let index=buffer.findIndex(x=>x!==target);
-    if(index<0){buffer.push(...g.shuffle(pool));index=buffer.findIndex(x=>x!==target);}
+    let index=buffer.findIndex(x=>x!==previous);
+    if(index<0){buffer.push(...g.shuffle(pool));index=buffer.findIndex(x=>x!==previous);}
     return buffer.splice(index,1)[0];
   }
   function progress(n){
@@ -167,20 +212,66 @@ window.LLListeningGames.flight = function flight(g) {
     $('.fl-top strong').textContent=(route+1)+'/3';progress(0);
     if(scene){paintSky();scene.region(route);}
   }
+  function conflict(a,b){
+    if(a.id===b.id||a.audio===b.audio||a.tr===b.tr||(pictures?a.image===b.image:a.color===b.color))return true;
+    const rules=window.LLToolsOptionConflicts;
+    if(!rules)return false;
+    const left=a.raw||a,right=b.raw||b;
+    const clip=card=>rules.findPromptAudioEntry(card.raw||card,card.audio,'isolation');
+    return rules.wordsConflictForOptions(left,right,{imageOptions:true,promptRecordingType:'isolation'})||
+      rules.promptAudioBlocksOption(clip(a),right,true)||rules.promptAudioBlocksOption(clip(b),left,true);
+  }
+  function studyGates(turn){
+    const card=g.studyCard(turn.word);
+    if(!card?.audio||!card.intro||!card.tr||!(pictures?card.image:card.color))return false;
+    const row=[card];
+    if(turn.choices>1)for(const other of g.shuffle(pool)){
+      if(row.some(c=>conflict(c,other)))continue;
+      row.push(other);
+      if(row.length===turn.choices)break;
+    }
+    if(row.length!==turn.choices)return false;
+    study={turn,earned:false};
+    target=card;opts=g.shuffle(row);
+    showBadges(max(0,turn.step-1));
+    return true;
+  }
+  function showBadges(n,earned=false){
+    badges.forEach((icon,i)=>{
+      icon.classList.toggle('done',i<n);
+      icon.classList.toggle('pop',earned&&i===n-1);
+    });
+    $('.fl-study').setAttribute('aria-label',format(g.text.flightStars,instruction,n,3));
+  }
   function next(){
-    job++;
-    const region=floor(job/perLeg);
+    if(disposed||signal.aborted)return;
+    const region=floor((job+1)/perLeg);
     if(route!==region)sceneChange(region);
-    attempt=0;target=drawCard();
-    const count=min(pool.length,g.level+1);
-    opts=g.shuffle([target,...g.shuffle(pool.filter(c=>c!==target)).slice(0,count-1)]);
+    attempt=0;study=null;
+    const turn=g.coach?.due();
+    if(turn&&!studyGates(turn))g.coach.skip(turn);
+    if(!study){
+      job++;
+      previous=target=drawCard();
+      const count=min(pool.length,g.level+1);
+      opts=g.shuffle([target,...g.shuffle(pool.filter(c=>c!==target)).slice(0,count-1)]);
+    }
+    shell.classList.toggle('studying',!!study);
+    for(const light of glints)light.style.display='none';
+    slots.classList.remove('passing');
     phase='choose';entered=g.now();selected=-1;aim=-1;drag=null;disabled.clear();
     slots.textContent='';
     buttons=opts.map((card,i)=>{
       const btn=document.createElement('button');btn.type='button';btn.className='fl-gate';btn.dataset.gate=i;
       btn.setAttribute('aria-label',(i+1)+' · '+card.tr);btn.setAttribute('aria-keyshortcuts',String(i+1));
       btn.innerHTML='<i class="fl-flag" aria-hidden="true"></i><span><b>'+(i+1)+'</b><em dir="auto"></em></span>';
-      if(pictures)btn.lastElementChild.before(photo(card));
+      if(pictures){
+        const img=photo(card),item=study;
+        if(item&&card===target)img.onerror=()=>{
+          if(!disposed&&item===study&&(phase==='choose'||phase==='holding'))skipStudy();
+        };
+        btn.lastElementChild.before(img);
+      }
       btn.querySelector('em').textContent=card.tr;
       btn.addEventListener('click',()=>{if(!drag)choose(i);});
       btn.addEventListener('pointerenter',e=>{if(!drag&&e.pointerType==='mouse'&&phase==='choose'&&!disabled.has(i))steer(i);});
@@ -203,9 +294,47 @@ window.LLListeningGames.flight = function flight(g) {
     });
   }
   function steer(i){aim=i;updateButtons();}
+  function fly(){
+    phase='flying';flightAt=g.now();updateButtons();
+    slots.classList.add('passing');
+    buttons[selected].style.visibility='hidden';
+    if(g.reduced)slots.style.visibility='hidden';
+    g.fx('move');message('good',target.z||target.tr);
+    rememberDestination();
+  }
+  function chooseStudy(i){
+    const item=study,speech=voice;
+    if(opts[i]!==target){
+      attempt++;disabled.add(i);updateButtons();
+      g.fx('tap');message('retry',target.z||target.tr);
+      // A correction can arrive while the first recording is still playing.
+      speech.then(ok=>{
+        if(ok&&study===item&&phase==='choose'&&voice===speech)listen();
+      });
+      return;
+    }
+    // Acknowledge the tap immediately. Keep the picture visible through the
+    // whole introduction and isolation, even on an early first-syllable tap.
+    phase='holding';updateButtons();g.fx('tap');
+    buttons[i].classList.add('confirmed');
+    buttons[i].firstElementChild.textContent='✓';
+    speech.then(ok=>{
+      if(!ok||disposed||signal.aborted||study!==item)return;
+      item.earned=item.turn.kind==='check'&&attempt===0;
+      const result=g.coach.settle(item.turn,attempt===0);
+      fly();
+      g.later(()=>{
+        pickup.style.display='none';
+        if(item.earned)showBadges(item.turn.step,true);
+        g.fx(result.learned?'win':item.earned?'hit':'tap');
+      },completeAt);
+      g.later(next,completeAt+(result.learned?740:370));
+    });
+  }
   function choose(i){
     if(i<0||i>=opts.length||phase!=='choose'||disabled.has(i)||g.paused||disposed)return;
     selected=i;drag=null;aim=-1;turnAt=g.now();
+    if(study){chooseStudy(i);return;}
     if(target!==opts[i]){
       g.record(target,false,0);g.fx('miss');disabled.add(i);perfect=false;attempt++;
       if(!review.some(x=>x.card===target))review.push({after:job+2,card:target});
@@ -214,17 +343,16 @@ window.LLListeningGames.flight = function flight(g) {
       listen();return;
     }
     const count=job%perLeg+1,leg=count===perLeg,finish=job+1===total;
-    phase='flying';flightAt=g.now();updateButtons();slots.style.visibility='hidden';
+    fly();
     g.record(target,true,(attempt?50:100)+(leg&&perfect?50:0),attempt>0);
-    g.progress(job+1,total);g.fx('move');message('good',target.z||target.tr);
-    rememberDestination();
+    g.progress(job+1,total);g.coach?.normal();
     g.later(()=>{
       pickup.style.display='none';progress(count);g.fx(leg?'win':'hit');
       if(finish)$('.fl-finish').classList.add('show');
     },completeAt);
     const pause=finish?1150:leg?480:g.reduced?270:160;
     // Do not cut off a long question if the player taps during its first syllable.
-    Promise.all([voice,new Promise(resolve=>g.later(resolve,completeAt+pause))]).then(()=>{
+    Promise.all([voice,wait(completeAt+pause)]).then(()=>{
       if(disposed)return;
       if(finish){g.finish();return;}
       if(!leg||g.reduced){next();return;}
@@ -233,7 +361,9 @@ window.LLListeningGames.flight = function flight(g) {
     });
   }
   function rememberDestination(){
-    const box=stars[job%perLeg].getBoundingClientRect(),rect=shell.getBoundingClientRect();
+    if(study&&!study.earned){landing=null;return;}
+    const destination=study?badges[study.turn.step-1]:stars[job%perLeg];
+    const box=destination.getBoundingClientRect(),rect=shell.getBoundingClientRect();
     landing={x:box.left-rect.left+box.width/2,y:box.top-rect.top+box.height/2,w:box.width};
   }
   function collect(age,x,y){
@@ -241,6 +371,18 @@ window.LLListeningGames.flight = function flight(g) {
     const f=clamp((age-430)/(completeAt-430)),q=ease(f);
     const size=mix(min(radius,74)*1.03,landing.w,q)*(1+.33*sin(f*PI));
     Object.assign(pickup.style,{display:'block',fontSize:size+'px',left:mix(x,landing.x,q)+'px',top:(mix(y,landing.y,q)-min(H*.12,110)*sin(f*PI))+'px',transform:'translate(-50%,-50%) rotate('+(-24*sin(f*PI))+'deg)'});
+  }
+  function wingLights(age,px,py,roll){
+    if(g.reduced||!study?.earned||phase!=='flying')return;
+    const t=clamp((age-160)/810),pulse=sin(PI*t);
+    glints.forEach((light,i)=>{
+      if(t<=0||t>=1){light.style.display='none';return;}
+      const d=(i?1:-1)*wing*.465,size=clamp(wing*.22,21,46);
+      const x=px+d*cos(roll),y=py+d*sin(roll);
+      Object.assign(light.style,{display:'block',width:size+'px',height:size+'px',opacity:min(1,pulse*2),
+        transform:'translate3d('+x+'px,'+y+'px,0) translate(-50%,-50%) rotate('+roll+'rad) scale('+
+          (.6+pulse*(.5+.2*sin(t*TAU*3)))+')'});
+    });
   }
   function key(e){
     if(disposed||g.paused||e.metaKey||e.ctrlKey||e.altKey||e.repeat)return;
@@ -297,6 +439,9 @@ window.LLListeningGames.flight = function flight(g) {
   g.pause(paused=>{
     shell.classList.toggle('fl-paused',paused);
     drag=null;
+    // The host freezes Web Audio and timers together, so both parts resume
+    // from the same sample without replacing an in-progress introduction.
+    if(study)return;
     if(paused){replayId++;return;}
     if(phase==='choose')listen();
   });
@@ -306,6 +451,10 @@ window.LLListeningGames.flight = function flight(g) {
     gap=opts.length===2?min(W*.442,H*.486):opts.length===4?min(W*.24,H*.351):min(W*.302,H*.395);
     radius=min(gap*(opts.length===2?.36:.396),H*.127);
     Y=H*(portrait?.391:H<440?.357:.399);
+    if(opts.length===1){
+      gap=min(W*.82,H*.68);
+      radius=min(W*.315,H*(portrait?.176:.152));
+    }
     planeY=H*(portrait?.697:.724);
     wing=min(W*.57,H*(H<370?.352:.414));
     buttons.forEach((b,i)=>{
@@ -365,7 +514,7 @@ window.LLListeningGames.flight = function flight(g) {
       const on=aim===i&&phase==='choose', chosen=i===selected;
       let x=gateX(i),y=Y,r=radius*(on?1.055:1);
       let visible=true;
-      if(!moving&&chosen)x+=wind*min(12,r*.1)*sin((t-turnAt)*.03)*clamp(1-(t-turnAt)/500);
+      if(!moving&&chosen&&disabled.has(i))x+=wind*min(12,r*.1)*sin((t-turnAt)*.03)*clamp(1-(t-turnAt)/500);
       if(moving){
         if(g.reduced){visible=false;}
         else{
@@ -373,11 +522,20 @@ window.LLListeningGames.flight = function flight(g) {
           x=chosen?mix(x,px,ease(u/.78)):mix(x,px,e)+(i-selected)*gap*(m-1);
           y=mix(y,py,ease(u/.82));r*=m;
           visible=u<.99&&x+r>0&&x-r<W;
+          // Keep unchosen pictures on their actual hoops as they pass the
+          // wingtips. The selected gate opens immediately for the plane.
+          if(!chosen){
+            const button=buttons[i];
+            button.style.opacity=clamp((.8-u)/.23);
+            if(u<.8)button.style.transform='translate3d('+(x-gateX(i))+'px,'+(y-Y)+
+              'px,0) translate(-50%,-50%) scale('+m+')';
+          }
         }
       } else r*=.74+.26*entry;
       return {x,y,r,visible,muted:disabled.has(i),on,card:c,chosen};
     });
     if(moving)collect(age,mix(gateX(selected),px,.63),mix(Y,py,.61));
+    wingLights(age,px,py,roll);
     const flash=t-veilAt;
     const veil=(veilAt>=0&&flash<670&&!g.reduced)?(flash<320?ease(flash/320):1-ease((flash-320)/350)):0;
     if(veil!==veilOpacity){$('.fl-veil').style.opacity=veilOpacity=veil;}
@@ -885,6 +1043,11 @@ window.LLListeningGames.flight = function flight(g) {
   if (!scene) fallback();
   scene.resize();observer.observe(shell);
   signal.addEventListener('abort',cleanup,{once:true});
-  g.progress(0,total);next();draw();
+  g.progress(0,total);
+  // A saved check may already be due. Give the local lesson's promise a
+  // turn to restore its cards before dealing the first ordinary gate.
+  const start=()=>{next();draw();};
+  if(g.coach?.nearing())g.later(start,0);
+  else start();
   return cleanup;
 };

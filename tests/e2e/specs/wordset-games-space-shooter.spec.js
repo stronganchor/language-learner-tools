@@ -278,7 +278,7 @@ function buildGamesMarkup(zipaPending = false, provisionalCatalog = null) {
                 </div>
               </section>
               <div class="ll-wordset-game-stage__controls" data-ll-wordset-game-controls>
-                <button type="button" data-ll-wordset-game-control="left" aria-label="Move left">
+                <button type="button" class="ll-wordset-game-stage__control" data-ll-wordset-game-control="left" aria-label="Move left">
                   <span class="ll-wordset-game-stage__control-icon" aria-hidden="true">
                     <svg class="ll-wordset-game-stage__control-arrow" viewBox="0 0 24 24" focusable="false" aria-hidden="true">
                       <path d="M14.5 5.5L8 12l6.5 6.5"></path>
@@ -286,7 +286,7 @@ function buildGamesMarkup(zipaPending = false, provisionalCatalog = null) {
                     </svg>
                   </span>
                 </button>
-                <button type="button" data-ll-wordset-game-control="fire" aria-label="Fire or press space bar">
+                <button type="button" class="ll-wordset-game-stage__control ll-wordset-game-stage__control--fire" data-ll-wordset-game-control="fire" aria-label="Fire or press space bar">
                   <span class="ll-wordset-game-stage__control-fire-stack" aria-hidden="true">
                     <svg class="ll-wordset-game-stage__control-burst" viewBox="0 0 24 24" focusable="false" aria-hidden="true">
                       <path d="M12 2.75L13.98 8.02L19.25 6.04L16.98 11.31L22.25 13.29L16.98 15.27L19.25 20.54L13.98 18.56L12 23.25L10.02 18.56L4.75 20.54L7.02 15.27L1.75 13.29L7.02 11.31L4.75 6.04L10.02 8.02L12 2.75Z"></path>
@@ -296,7 +296,7 @@ function buildGamesMarkup(zipaPending = false, provisionalCatalog = null) {
                     </span>
                   </span>
                 </button>
-                <button type="button" data-ll-wordset-game-control="right" aria-label="Move right">
+                <button type="button" class="ll-wordset-game-stage__control" data-ll-wordset-game-control="right" aria-label="Move right">
                   <span class="ll-wordset-game-stage__control-icon" aria-hidden="true">
                     <svg class="ll-wordset-game-stage__control-arrow" viewBox="0 0 24 24" focusable="false" aria-hidden="true">
                       <path d="M9.5 5.5L16 12l-6.5 6.5"></path>
@@ -2079,6 +2079,7 @@ async function mountGamesPage(page, {
   if (configOverrides?.games?.inGameLearning) {
     await page.addScriptTag({path: path.resolve(__dirname, '../../../js/game-learning.js')});
   }
+  await page.addScriptTag({path: path.resolve(__dirname, '../../../js/space-shooter-flight.js')});
   await page.addScriptTag({ content: wordsetGamesSource });
   if (!offlineShell) await page.addScriptTag({ content: directPictureGame ? wordsetPagesSource : gamesPageSource });
 }
@@ -6726,12 +6727,14 @@ test('game length selector defaults to 50 and a selected run ends in a win overl
 
   const initialRunState = await page.evaluate(() => window.LLWordsetGames.__debug.getRunState());
   expect(initialRunState.totalRounds).toBe(20);
+  expect(await page.evaluate(() => window.LLWordsetGames.__ctx.run.finishesPool)).toBe(false);
 
   await resolveCorrectRounds(page, 'space-shooter', 20);
 
   await expect(page.locator('[data-ll-wordset-game-overlay]')).toBeVisible();
   await expect(page.locator('[data-ll-wordset-game-overlay-title]')).toHaveText('You win');
-  await expect(page.locator('[data-ll-picture-results], [data-ll-game-learn]')).toHaveCount(0);
+  await expect(page.locator('[data-ll-picture-results] span')).toHaveText(['✓20', '↻0']);
+  await expect(page.locator('[data-ll-game-learn]')).toHaveCount(0);
   await expect(page.locator('[data-ll-wordset-game-replay]')).toHaveText('New game');
   await expect(page.locator('[data-ll-wordset-game-return]')).toHaveText('Back to games');
   await expect(page.locator('[data-ll-wordset-game-replay]')).toBeFocused();
@@ -7509,8 +7512,13 @@ for (const hasMoreWords of [true, false]) {
   });
 }
 
-test('Bubble Pop ends at the last fresh target across batches and opens learning', async ({ page }) => {
-  const slug = 'bubble-pop';
+for (const [slug, title] of [['bubble-pop', 'Bubble Pop'], ['space-shooter', 'Space Shooter']]) {
+  test(title + ' ends at the last fresh target across batches and opens learning', async ({ page }) => {
+    await completePictureCycle(page, slug);
+  });
+}
+
+async function completePictureCycle(page, slug) {
   const home = 'https://catalog-games.example.test/course/';
   await page.route(home + '**', route => route.fulfill({ contentType: 'text/html', body: '<body></body>' }));
   await page.goto(home + 'games/');
@@ -7519,11 +7527,12 @@ test('Bubble Pop ends at the last fresh target across batches and opens learning
     image: buildSvgImage(180 + i, 180, '#0284c7')
   }));
   await mountGamesPage(page, { isLoggedIn: true, words, audioLoadDelayMs: 0, promptAudioDurationSeconds: 0.2 });
-  await page.evaluate((home) => {
+  await page.evaluate(({home, slug}) => {
     const ctx = window.LLWordsetGames.__ctx;
     ctx.learnUrl = home;
     ctx.progressStorageScope = 'finite';
-    localStorage.setItem('ll-wordset-bubble-recent:77:finite',
+    const game = slug === 'bubble-pop' ? 'bubble' : 'shooter';
+    localStorage.setItem('ll-wordset-' + game + '-recent:77:finite',
       JSON.stringify({ shown: [], unavailable: [] }));
     window.cycleRequests = [];
     const post = window.jQuery.post;
@@ -7544,19 +7553,27 @@ test('Bubble Pop ends at the last fresh target across batches and opens learning
         return response;
       });
     };
-  }, home);
+  }, {home, slug});
   await gameLaunchButton(page, slug).click();
   await waitForActivePrompt(page, slug);
+  if (slug === 'space-shooter') {
+    expect(await page.evaluate(() => window.LLWordsetGames.__debug.resolvePrompt('wrong'))).toBe(true);
+  }
   await resolveCorrectRounds(page, slug, 12);
   const results = page.locator('[data-ll-picture-results]');
   await expect(results).toBeVisible({ timeout: 7000 });
-  await expect(results.getByRole('img', { name: 'Correct on the first try 12' })).toBeVisible();
+  const retries = slug === 'space-shooter' ? 1 : 0;
+  await expect(results.getByRole('img', {name: 'Correct on the first try ' + (12 - retries)})).toBeVisible();
+  await expect(results.getByRole('img', {name: 'To practice ' + retries})).toBeVisible();
   const batches = await page.evaluate(() => window.cycleRequests);
   expect(batches.map(batch => batch[0])).toEqual([slug, slug]);
   expect(batches[1][1].split(',')).toHaveLength(7);
+  const history = await page.evaluate(() => ['bubble', 'shooter'].map(game =>
+    JSON.parse(localStorage.getItem('ll-wordset-' + game + '-recent:77:finite'))?.shown.length || 0));
+  expect(history).toEqual(slug === 'bubble-pop' ? [12, 0] : [0, 12]);
   await page.getByRole('button', { name: 'Learn new words' }).click();
   await expect(page).toHaveURL(home + '#ll-learn-new');
-});
+}
 
 test('Bubble Pop loads another batch during play and visits the full pool before repeating prompts', async ({ page }) => {
   test.setTimeout(60000);
@@ -10232,6 +10249,57 @@ test('space shooter uses larger rendered picture cards when the run is configure
   expect(largeMetrics.activeCardCount).toBe(3);
   expect(largeMetrics.maxWidth).toBeGreaterThan(defaultMetrics.maxWidth + 20);
   expect(largeMetrics.metricCardHeight).toBeGreaterThan(defaultMetrics.metricCardHeight + 20);
+});
+
+test('Space Shooter projects every photo outward and respects reduced motion', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  await mountGamesPage(page, {isLoggedIn: true});
+  await page.evaluate(() => {
+    const render = window.LLToolsSpaceFlight.render;
+    // Observe the real canvas positions without changing the listening clock.
+    window.flightSamples = [];
+    window.LLToolsSpaceFlight.render = (ctx, run, now, load, draw) => {
+      const photos = [];
+      const ok = render(ctx, run, now, load, (pen, img, left, top, w, h) => {
+        const m = pen.getTransform();
+        photos.push({x: m.e / run.dpr, y: m.f / run.dpr, width: w});
+        return draw(pen, img, left, top, w, h);
+      });
+      if (ok && photos.length === 4) window.flightSamples.push(photos);
+      return ok;
+    };
+  });
+  await gameLaunchButton(page, 'space-shooter').click();
+  await page.waitForFunction(() => window.LLWordsetGames.__ctx.run?.prompt?.flight?.age > 1.1);
+  const [far, near] = await page.evaluate(() => [flightSamples[0], flightSamples.at(-1)]);
+  expect(near[3].x - near[0].x).toBeGreaterThan(5 * (far[3].x - far[0].x));
+  near.forEach((card, i) => {
+    expect(card.width).toBeGreaterThan(far[i].width * 5);
+    expect(card.y).toBeLessThan(far[i].y);
+  });
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.evaluate(() => { window.flightSamples = []; });
+  await page.waitForFunction(() => window.flightSamples.length > 15);
+  const [still, later] = await page.evaluate(() => [flightSamples[4], flightSamples.at(-1)]);
+  expect(still).toEqual(later);
+});
+
+test('Space Shooter still fires when a browser cannot allocate the projected scene', async ({page}) => {
+  await mountGamesPage(page, {isLoggedIn: true});
+  await page.evaluate(() => { window.LLToolsSpaceFlight.render = () => false; });
+  await gameLaunchButton(page, 'space-shooter').click();
+  await page.waitForFunction(() => {
+    const run = window.LLWordsetGames.__ctx.run;
+    return run?.prompt && !run.prompt.waitingForAudio && !run.prompt.flight && run.shipSprite;
+  });
+  await page.evaluate(() => {
+    const r = window.LLWordsetGames.__ctx.run;
+    r.shipX = r.cards.find(c => c.isTarget).x;
+  });
+  await page.keyboard.down('Space');
+  await page.waitForFunction(() => window.LLWordsetGames.__ctx.run.coins === 1);
+  await page.keyboard.up('Space');
 });
 
 test('Space Shooter renders both engines and the cockpit on its firing axis', async ({page}) => {

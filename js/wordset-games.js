@@ -1026,16 +1026,19 @@
         }
     }
 
-    function getBubblePromptStorageKey(ctx) {
+    // Keep the previous Bubble Pop storage key and wire format. Each game has
+    // an independent history, including when storage is disabled on a device.
+    function getBubblePromptStorageKey(ctx, slug) {
         const scope = ctx.progressStorageScope || (ctx.offlineMode ? 'offline' : (!ctx.isLoggedIn ? 'guest' : ''));
         const lesson = ctx.lessonCategoryId ? ':lesson-' + ctx.lessonCategoryId : '';
-        return ctx.wordsetId && scope ? 'll-wordset-bubble-recent:' + ctx.wordsetId + ':' + scope + lesson : '';
+        const prefix = slug === DEFAULT_GAME_SLUG ? 'll-wordset-shooter-recent:' : 'll-wordset-bubble-recent:';
+        return ctx.wordsetId && scope ? prefix + ctx.wordsetId + ':' + scope + lesson : '';
     }
 
-    function getBubbleCycle(ctx) {
+    function getBubbleCycle(ctx, slug = ctx.run?.slug) {
         if (!ctx.bubblePromptStorageUnavailable) {
             try {
-                const key = getBubblePromptStorageKey(ctx);
+                const key = getBubblePromptStorageKey(ctx, slug);
                 const stored = key ? root.localStorage?.getItem(key) : '';
                 if (stored) {
                     const saved = JSON.parse(stored);
@@ -1047,13 +1050,15 @@
                 }
             } catch (_) { /* Use the in-memory cycle when browser storage is unavailable. */ }
         }
-        return ctx.bubbleCycleHistory || { shown: [], unavailable: [] };
+        return (slug === DEFAULT_GAME_SLUG ? ctx.shooterCycleHistory : ctx.bubbleCycleHistory) || { shown: [], unavailable: [] };
     }
 
     function saveBubbleCycle(ctx, cycle) {
-        ctx.bubbleCycleHistory = cycle;
+        const slug = ctx.run?.slug;
+        if (slug === DEFAULT_GAME_SLUG) ctx.shooterCycleHistory = cycle;
+        else ctx.bubbleCycleHistory = cycle;
         try {
-            const key = getBubblePromptStorageKey(ctx);
+            const key = getBubblePromptStorageKey(ctx, slug);
             if (key) root.localStorage?.setItem(key, JSON.stringify(cycle));
         } catch (_) {
             ctx.bubblePromptStorageUnavailable = true;
@@ -1080,7 +1085,7 @@
     }
 
     function hasBubbleCycle(entry) {
-        return entry?.slug === BUBBLE_POP_GAME_SLUG
+        return (entry?.slug === BUBBLE_POP_GAME_SLUG || entry?.slug === DEFAULT_GAME_SLUG)
             && Number.isSafeInteger(entry.bubble_cycle_remaining) && entry.bubble_cycle_remaining >= 0;
     }
 
@@ -1719,7 +1724,7 @@
         const isBubble = isBubblePopRun(ctx, run);
         const previousWidth = run ? Math.max(1, Number(run.width) || 1) : 1;
         const previousHeight = run ? Math.max(1, Number(run.height) || 1) : 1;
-        const board = isBubble || (isSpeakingStackRun(ctx, run) && ctx.$speakingStackRecorder?.length)
+        const board = isBubble || isShooter || (isSpeakingStackRun(ctx, run) && ctx.$speakingStackRecorder?.length)
             ? ctx.$canvasWrap.get(0) : null;
         const wrapWidth = Math.max(board || isShooter ? 1 : 280, Math.round(board?.clientWidth
             || ctx.$canvasWrap.innerWidth() || ctx.$stage.innerWidth() || 720));
@@ -1752,8 +1757,8 @@
 
         ctx.canvas.width = Math.round(wrapWidth * dpr);
         ctx.canvas.height = Math.round(cssHeight * dpr);
-        ctx.canvas.style.width = isBubble ? '' : wrapWidth + 'px';
-        ctx.canvas.style.height = isBubble ? '' : cssHeight + 'px';
+        ctx.canvas.style.width = isBubble || isShooter ? '' : wrapWidth + 'px';
+        ctx.canvas.style.height = isBubble || isShooter ? '' : cssHeight + 'px';
 
         ctx.canvasContext = ctx.canvas.getContext('2d');
         if (!ctx.canvasContext) {
@@ -3763,6 +3768,19 @@
         if (!run || !ctx.canvasContext) {
             return;
         }
+        if (isSpaceShooterRun(ctx, run) && (run.prompt?.flight || run.practiceChoices === 1)) {
+            if (root.LLToolsSpaceFlight?.render?.(ctx, run, now, loadWordImage, drawImageContain)) {
+                if (run.practiceChoices === 1) {
+                    renderCards(ctx, run, now);
+                    renderBullets(ctx, run);
+                    renderExplosions(ctx, run, now);
+                }
+                renderPracticeProgress(ctx, run, now);
+                return;
+            }
+            if (run.prompt) run.prompt.flight = null;
+            for (const bullet of run.bullets) bullet.flightId = null;
+        }
         renderBackground(ctx, run);
         if (isBubblePopRun(ctx, run)) {
             renderDecorativeBubbles(ctx, run, now);
@@ -5281,8 +5299,8 @@
             return Promise.resolve(localEntry);
         }
 
-        const cycle = !scope && ctx.isLoggedIn && normalizedSlug === BUBBLE_POP_GAME_SLUG
-            ? getBubbleCycle(ctx) : null;
+        const pictureGame = normalizedSlug === BUBBLE_POP_GAME_SLUG || normalizedSlug === DEFAULT_GAME_SLUG;
+        const cycle = !scope && ctx.isLoggedIn && pictureGame ? getBubbleCycle(ctx, normalizedSlug) : null;
         const excluded = cycle ? getBubbleCycleExclusions(cycle) : null;
         const cached = !forceFresh && !scope && ctx.launchEntryCache?.[normalizedSlug];
         if (cached && !excluded?.size) return Promise.resolve(cached);
@@ -5315,7 +5333,7 @@
             ...(ctx.lessonCategoryId != null ? { ll_game_category: ctx.lessonCategoryId } : {}),
             ...(cycle ? {
                 bubble_cycle_word_ids: Array.from(excluded).join(','),
-                ...(cycle.shown.length ? {
+                ...(normalizedSlug === BUBBLE_POP_GAME_SLUG && cycle.shown.length ? {
                     bubble_recent_word_ids: cycle.shown.slice(0, BUBBLE_LEGACY_RECENT_PROMPT_LIMIT).join(',')
                 } : {})
             } : {})
@@ -6222,7 +6240,9 @@
                 for (const card of run.cards) {
                     if (isActivePromptCard(run, card)) card.entryStartedAt = startedAt;
                 }
-                if (isBubblePopRun(ctx, run) && !prompt.learningTurn) rememberBubblePrompt(ctx, prompt.target.id);
+                if ((isBubblePopRun(ctx, run) || run.bubbleCycle) && !prompt.learningTurn) {
+                    rememberBubblePrompt(ctx, prompt.target.id);
+                }
                 if (ctx.overlayMode === 'loading') hideOverlay(ctx);
                 requestRunFrame(ctx, run);
                 if (!prompt.learningTurn && !run.coach?.nearing()) queueNextPreparedPrompt(ctx, run);
@@ -6852,7 +6872,7 @@
             const launch = { request: null };
             run.bubbleBatchLaunch = launch;
             try {
-                const entry = await fetchLaunchEntry(ctx, BUBBLE_POP_GAME_SLUG, launch, true);
+                const entry = await fetchLaunchEntry(ctx, run.slug, launch, true);
                 if (ctx.run !== run || run.ended) return null;
                 if (!hasBubbleCycle(entry)) break;
                 installBubbleCycleBatch(ctx, run, entry);
@@ -6926,7 +6946,7 @@
 
     function queueNextPreparedPrompt(ctx, run) {
         if (!run || run.ended || run.nextPreparedPrompt || run.nextPromptPromise
-            || (isBubblePopRun(ctx, run) && run.promptsResolved + 1 >= run.totalRounds)) {
+            || run.promptsResolved + 1 >= run.totalRounds) {
             return null;
         }
 
@@ -7035,6 +7055,8 @@
             learningTurn,
             practiceStars: learningTurn ? Math.max(0, learningTurn.step - 1) : undefined,
             promptId: candidate.promptId,
+            flight: isSpaceShooterRun(ctx, run) && run.practiceChoices !== 1 && root.LLToolsSpaceFlight?.render
+                ? { age: 0, progress: 0 } : null,
             waitingForAudio: true,
             audioUrl: candidate.audioUrl,
             recordingType: candidate.recordingType,
@@ -7271,6 +7293,7 @@
         run.bullets.push({
             x: run.shipX,
             y: run.metrics.shotOriginY,
+            flightId: run.prompt?.flight ? run.prompt.promptId : null,
             radius: 3,
             speed: run.metrics.bulletSpeed
         });
@@ -7482,8 +7505,8 @@
 
         run.coins += Math.max(1, toInt(gameConfig && gameConfig.correctCoinReward) || 1);
         let bonusLife = false;
+        if (!run.prompt.hadWrongBefore) run.firstTry += 1;
         if (isBubbleGame) {
-            if (!run.prompt.hadWrongBefore) run.firstTry += 1;
             run.correctAnswers += 1;
             const beyondFirstBonus = run.correctAnswers - BUBBLE_POP_FIRST_BONUS_LIFE;
             if (beyondFirstBonus >= 0 && beyondFirstBonus % BUBBLE_POP_BONUS_LIFE_INTERVAL === 0) {
@@ -8133,7 +8156,7 @@
                 bullet.y -= bullet.speed * dt;
             });
             run.bullets = run.bullets.filter(function (bullet) {
-                return bullet.y > -16;
+                return bullet.y > -16 && (bullet.flightId == null || bullet.flightId === run.prompt.promptId);
             });
 
             run.cards.forEach(function (card) {
@@ -8153,6 +8176,13 @@
             });
         }
 
+        if (run.prompt.flight && !run.prompt.resolved) {
+            const lead = findTargetCard(run);
+            run.prompt.flight.age += dt;
+            if (lead) {
+                run.prompt.flight.progress = clamp((lead.y - lead.height / 2) / run.metrics.shotOriginY, 0, 1);
+            }
+        }
         let collisionHandled = false;
         if (!run.prompt.resolved && isSpaceShooterRun(ctx, run)) {
             outerLoop:
@@ -8165,8 +8195,9 @@
                     }
                     const hit = bullet.x >= (card.x - (card.width / 2))
                         && bullet.x <= (card.x + (card.width / 2))
-                        && bullet.y >= (card.y - (card.height / 2))
-                        && bullet.y <= (card.y + (card.height / 2));
+                        && (bullet.flightId != null
+                            ? bullet.y <= run.metrics.shotOriginY * run.prompt.flight.progress
+                            : bullet.y >= card.y - card.height / 2 && bullet.y <= card.y + card.height / 2);
                     if (!hit) {
                         continue;
                     }
@@ -8430,7 +8461,7 @@
         }
     }
 
-    function bubbleRoundResults(ctx, run, isWin) {
+    function pictureRoundResults(ctx, run, isWin) {
         const result = $('<div class="ll-picture-results" data-ll-picture-results></div>');
         const stat = (symbol, count, key) => {
             const label = gameText(ctx, key);
@@ -8536,7 +8567,7 @@
                     : (gameText(ctx, 'gamesReplayRun')))
             }
         );
-        if (isBubblePopRun(ctx, run)) bubbleRoundResults(ctx, run, isWin);
+        if (isBubblePopRun(ctx, run) || isSpaceShooterRun(ctx, run)) pictureRoundResults(ctx, run, isWin);
         if (isWin && isBubblePopRun(ctx, run) && root.LLToolsChildFeedback) {
             root.LLToolsChildFeedback.play('victory');
             celebrateGameWin(ctx);
@@ -10292,9 +10323,10 @@
         const cycle = hasBubbleCycle(entry);
         // Remaining excludes previous runs. Zero on a fresh launch means
         // the learner explicitly chose to play again after the last cycle.
-        const poolSize = cycle ? (entry.bubble_cycle_remaining || entry.available_word_count) : (bubble ? entry.playableTargets.length : 0);
+        const poolSize = cycle ? (entry.bubble_cycle_remaining || entry.available_word_count) : entry.playableTargets.length;
+        const cycleLimit = !bubble && toInt(entry.round_word_cap) > 0 ? Math.min(poolSize, toInt(entry.round_word_cap)) : poolSize;
         const roundGoal = forgiving ? poolSize : (cycle
-            ? resolveRoundGoalCount(getSelectedRoundOption(ctx), poolSize)
+            ? resolveRoundGoalCount(getSelectedRoundOption(ctx), cycleLimit)
             : getEntryRoundGoalCount(ctx, entry));
         const selectedTargets = cycle ? [] : (bubble ? selectBubbleRoundTargets(ctx, entry.playableTargets, roundGoal)
             : selectRoundTargets(entry, roundGoal));
@@ -10333,7 +10365,11 @@
             cardSpeed: 86,
             promptIdCounter: 0,
             totalRounds: cycle ? roundGoal : selectedTargets.length,
-            ...(bubble ? { finishesPool: roundGoal >= poolSize, firstTry: 0, forgiving } : {}),
+            // A capped Shooter launch without cycle metadata may be only a
+            // fraction of the available words, even when "all" was selected.
+            finishesPool: roundGoal >= poolSize && (bubble || cycle || entry.available_word_count <= entry.words.length),
+            firstTry: 0,
+            forgiving,
             promptTimer: 0,
             promptTimerReadyAt: 0,
             promptTimerRemainingMs: 0,
@@ -14774,6 +14810,16 @@
     api.refreshOfflineCatalog = function () {
         const ctx = api.__ctx;
         if (ctx && ctx.offlineMode && !ctx.run) bootstrapCatalog(ctx);
+    };
+
+    // Flight has its own reviewed lesson deck. Only a completed sequence
+    // enters the shared Learn queue, never the ordinary gates or a solo tap.
+    api.recordFlightLearning = function (wordsetId, lessonId, word) {
+        const ctx = api.__ctx;
+        if (!ctx?.isLoggedIn || ctx.offlineMode || ctx.wordsetId !== toInt(wordsetId)
+            || !lessonId || toInt(word?.category_id) !== toInt(lessonId)
+            || (ctx.lessonCategoryId && toInt(ctx.lessonCategoryId) !== toInt(lessonId))) return;
+        gameLearningOptions(ctx, 'flight')?.learned(word);
     };
 
     // Word Rush can have several spoken targets pending. The game owns their

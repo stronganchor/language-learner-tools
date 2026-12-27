@@ -6143,17 +6143,27 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
     }
 
-    public function test_bubble_cycle_ajax_counts_the_uncapped_scope_and_keeps_history_past_120_ids(): void
+    public static function boundedPictureCycleGames(): array
+    {
+        return [
+            'bubble-pop' => ['bubble-pop'],
+            'space-shooter' => ['space-shooter'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('boundedPictureCycleGames')]
+    public function test_bubble_cycle_ajax_counts_the_uncapped_scope_and_keeps_history_past_120_ids(string $gameSlug): void
     {
         $fixture = $this->createGamesFixture(10);
         wp_set_current_user($fixture['user_id']);
         $nonce = wp_create_nonce('ll_user_study');
         $cap = static fn(): int => 5;
-        add_filter('ll_tools_wordset_games_bubble_pop_launch_word_cap', $cap);
+        $capFilter = 'll_tools_wordset_games_' . str_replace('-', '_', $gameSlug) . '_launch_word_cap';
+        add_filter($capFilter, $cap);
 
-        $launch = function (array $fields) use ($fixture, $nonce): array {
+        $launch = function (array $fields) use ($fixture, $nonce, $gameSlug): array {
             $_POST = $_REQUEST = $fields + [
-                'nonce' => $nonce, 'wordset_id' => $fixture['wordset_id'], 'game_slug' => 'bubble-pop',
+                'nonce' => $nonce, 'wordset_id' => $fixture['wordset_id'], 'game_slug' => $gameSlug,
             ];
             return $this->runJsonEndpoint(static function (): void {
                 ll_tools_wordset_games_launch_ajax();
@@ -6169,6 +6179,10 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             $this->assertTrue($first['success']);
             $this->assertSame(11, $first['data']['game']['bubble_cycle_remaining']);
             $this->assertCount(5, $first['data']['game']['bubble_cycle_candidate_ids']);
+            $this->assertEqualsCanonicalizing(
+                array_column($first['data']['game']['words'], 'id'),
+                $first['data']['game']['bubble_cycle_candidate_ids']
+            );
 
             $last = $fixture['mastered_word_id'];
             $history = [...range(1000000, 1000120), ...$fixture['eligible_word_ids'], $fixture['out_of_scope_word_id']];
@@ -6177,6 +6191,8 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             $this->assertSame(1, $next['data']['game']['bubble_cycle_remaining']);
             $this->assertSame([$last], $next['data']['game']['bubble_cycle_candidate_ids']);
             $this->assertContains($last, array_column($next['data']['game']['words'], 'id'));
+            $this->assertCount(5, $next['data']['game']['words']);
+            $this->assertNotContains($fixture['out_of_scope_word_id'], array_column($next['data']['game']['words'], 'id'));
 
             $finished = $launch(['bubble_cycle_word_ids' => implode(',', [...$history, $last])]);
             $this->assertTrue($finished['success']);
@@ -6190,11 +6206,12 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             }
         } finally {
             $_POST = $_REQUEST = [];
-            remove_filter('ll_tools_wordset_games_bubble_pop_launch_word_cap', $cap);
+            remove_filter($capFilter, $cap);
         }
     }
 
-    public function test_bubble_cycle_ajax_never_reports_exhaustion_after_a_progress_query_error(): void
+    #[\PHPUnit\Framework\Attributes\DataProvider('boundedPictureCycleGames')]
+    public function test_bubble_cycle_ajax_never_reports_exhaustion_after_a_progress_query_error(string $gameSlug): void
     {
         global $wpdb;
 
@@ -6203,7 +6220,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $_POST = $_REQUEST = [
             'nonce' => wp_create_nonce('ll_user_study'),
             'wordset_id' => $fixture['wordset_id'],
-            'game_slug' => 'bubble-pop',
+            'game_slug' => $gameSlug,
             'bubble_cycle_word_ids' => implode(',', [...$fixture['eligible_word_ids'], $fixture['mastered_word_id']]),
         ];
         $failQuery = static function (string $query) use ($wpdb): string {

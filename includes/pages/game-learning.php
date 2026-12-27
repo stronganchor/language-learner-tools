@@ -40,8 +40,10 @@ function ll_tools_game_learning_candidates_ajax(): void {
  * Restrict the ID window before loading pictures, clips or quiz rows. Any personal
  * progress row, including a first encounter with no correct answers, counts as seen.
  * A resume hint affects order only. It cannot add a word to the course or lesson.
+ * A reviewed deck may request its exact public IDs, including familiar practice
+ * words (user ID zero). An empty allowlist must never become a lesson-wide query.
  */
-function ll_tools_game_learning_ids(int $ws, int $cid, int $uid, int $resume, array $excluded): ?array {
+function ll_tools_game_learning_ids(int $ws, int $cid, int $uid, int $resume, array $excluded, ?array $reviewed = null): ?array {
     global $wpdb;
     $where = '';
     $args = [$ws, $cid];
@@ -53,6 +55,11 @@ function ll_tools_game_learning_ids(int $ws, int $cid, int $uid, int $resume, ar
     if ($excluded) {
         $where .= ' AND w.ID NOT IN (' . implode(',', array_fill(0, count($excluded), '%d')) . ')';
         array_push($args, ...$excluded);
+    }
+    if ($reviewed !== null) {
+        if (!$reviewed || count($reviewed) > 50) { return []; }
+        $where .= ' AND w.ID IN (' . implode(',', array_fill(0, count($reviewed), '%d')) . ')';
+        array_push($args, ...$reviewed);
     }
     // A password-protected take must never leak through the ordinary quiz audio list.
     $sql = "SELECT w.ID FROM {$wpdb->posts} w
@@ -72,26 +79,41 @@ function ll_tools_game_learning_ids(int $ws, int $cid, int $uid, int $resume, ar
         $first = (int) $wpdb->get_var($wpdb->prepare($sql . ' AND w.ID=%d', [...$args, $resume]));
         if ($wpdb->last_error !== '') { return null; }
     }
-    $ids = $wpdb->get_col($wpdb->prepare($sql . ' ORDER BY w.ID DESC LIMIT 24', $args));
+    $args[] = $reviewed === null ? 24 : count($reviewed);
+    $ids = $wpdb->get_col($wpdb->prepare($sql . ' ORDER BY w.ID DESC LIMIT %d', $args));
     if ($wpdb->last_error !== '') { return null; }
     $ids = array_map('intval', $ids);
     return $first ? array_slice(array_unique([$first, ...$ids]), 0, 24) : $ids;
 }
 
-/** Keep the native option-conflict rules, but send only the two public recordings used by this turn. */
-function ll_tools_game_learning_card(array $row, int $cid, int $ws, ?int $rush_clip, array $uploads): ?array {
+function ll_tools_game_learning_has_public_picture(array $row): bool {
     if (empty($row['image_attachment_id']) || trim((string) ($row['title'] ?? '')) === '' || !empty($row['is_specific_wrong_answer_only'])
         || !empty($row['is_prompt_card_support_only']) || !ll_tools_wordset_games_word_has_supported_image($row)) {
-        return null;
+        return false;
     }
     $image = get_post((int) $row['image_attachment_id']);
     if (!$image || $image->post_type !== 'attachment' || $image->post_password !== ''
-        || !in_array($image->post_status, ['inherit', 'publish'], true)
-        || ($rush_clip && ll_tools_word_rush_has_inset((int) $image->ID))) {
-        return null;
+        || !in_array($image->post_status, ['inherit', 'publish'], true)) {
+        return false;
     }
     $source = ll_tools_get_canonical_word_image_post_id_for_word((int) $row['id']);
-    if ($source && (get_post_status($source) !== 'publish' || get_post_field('post_password', $source, 'raw') !== '')) {
+    return !$source || (get_post_status($source) === 'publish' && get_post_field('post_password', $source, 'raw') === '');
+}
+
+/** Keep the native option-conflict rules without exposing all of the quiz row's metadata. */
+function ll_tools_game_learning_picture_fields(array $row): array {
+    return array_intersect_key($row, array_flip([
+        'id', 'title', 'label', 'translation', 'category_name', 'image', 'image_attachment_id',
+        'image_is_animated_webp', 'similar_word_id', 'option_groups', 'option_blocked_ids',
+        'option_blocked_ids_by_recording_type', 'option_blocked_image_keys', 'option_image_keys',
+        'option_image_hash', 'option_image_hash_threshold', 'option_image_source_word_id', 'option_similar_image_allowed_ids',
+    ]));
+}
+
+/** Send only the two public recordings used by this turn. */
+function ll_tools_game_learning_card(array $row, int $cid, int $ws, ?int $rush_clip, array $uploads): ?array {
+    if (!ll_tools_game_learning_has_public_picture($row)
+        || ($rush_clip && ll_tools_word_rush_has_inset((int) $row['image_attachment_id']))) {
         return null;
     }
     $rush_url = $rush_clip ? ll_tools_resolve_audio_file_url(get_post_meta($rush_clip, 'audio_file_path', true)) : '';
@@ -121,12 +143,20 @@ function ll_tools_game_learning_card(array $row, int $cid, int $ws, ?int $rush_c
         'category_id' => $cid, 'category_ids' => [$cid], 'wordset_ids' => [$ws],
         'audio' => $pair['isolation']['url'], 'audio_files' => [$pair['isolation'], $pair['introduction']],
         'practice_recording_types' => ['isolation', 'introduction'], 'game_prompt_recording_types' => ['isolation'],
-    ] + array_intersect_key($row, array_flip([
-        'id', 'title', 'label', 'translation', 'category_name', 'image', 'image_attachment_id',
-        'image_is_animated_webp', 'similar_word_id', 'option_groups', 'option_blocked_ids',
-        'option_blocked_ids_by_recording_type', 'option_blocked_image_keys', 'option_image_keys',
-        'option_image_hash', 'option_image_hash_threshold', 'option_image_source_word_id', 'option_similar_image_allowed_ids',
-    ]));
+    ] + ll_tools_game_learning_picture_fields($row);
+}
+
+/** Hydrate a bounded set of IDs only. An empty candidate filter would load a whole lesson. */
+function ll_tools_game_learning_rows(int $ws, int $cid, int $uid, array $word_ids): ?array {
+    if (!$word_ids || count($word_ids) > 50) { return []; }
+    $category = get_term($cid, 'word-category');
+    if (!$category instanceof WP_Term) { return null; }
+    $rows = ll_get_words_by_category($category, 'image', [$ws], [
+        'prompt_type' => 'audio', 'option_type' => 'image', '__candidate_word_ids' => $word_ids,
+        '__skip_quiz_config_merge' => true, '__prompt_card_reference_rows' => [],
+    ], $complete);
+    if (!$complete) { return null; }
+    return array_column(ll_tools_child_profile_filter_quiz_rows($rows, $uid), null, 'id');
 }
 
 /**
@@ -183,16 +213,8 @@ function ll_tools_game_learning_words(WP_Term $term, string $slug, int $uid, ?in
             $word_ids = array_diff($word_ids, array_keys($captioned));
         }
         if (!$word_ids) { continue; }
-        // Use the same candidate-only projection as Word Rush. Never expand a
-        // picture window into unrelated prompt cards or a full category load.
-        $category = get_term($cid, 'word-category');
-        if (!$category instanceof WP_Term) { return null; }
-        $rows = ll_get_words_by_category($category, 'image', [$ws], [
-            'prompt_type' => 'audio', 'option_type' => 'image', '__candidate_word_ids' => $word_ids,
-            '__skip_quiz_config_merge' => true, '__prompt_card_reference_rows' => [],
-        ], $complete);
-        if (!$complete) { return null; }
-        $by_word = array_column(ll_tools_child_profile_filter_quiz_rows($rows, $uid), null, 'id');
+        $by_word = ll_tools_game_learning_rows($ws, $cid, $uid, $word_ids);
+        if ($by_word === null) { return null; }
         foreach ($word_ids as $id) {
             $row = $by_word[$id] ?? null;
             if (!$row || isset($out[$id]) || isset($images[$row['image']])) { continue; }
