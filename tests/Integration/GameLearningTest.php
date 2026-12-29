@@ -233,6 +233,30 @@ final class GameLearningTest extends LL_Tools_TestCase
         $this->assertFalse($this->request(['nonce' => wp_create_nonce('ll_wordset_guest_games_' . $foreign)])['success']);
     }
 
+    public function test_word_rush_in_another_course_honors_picture_switches_and_cannot_resume_foreign_words(): void
+    {
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $visible = $this->lesson('publish', $ws);
+        $disabled = $this->lesson('publish', $ws);
+        update_term_meta($ws, 'll_tools_picture_games_starter_category_id', $visible);
+        update_term_meta($disabled, LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY, []);
+        $allowed = $this->word($visible, $ws);
+        $blocked = $this->word($disabled, $ws);
+        $outside = $this->word();
+        foreach ([$this->student, 0] as $uid) {
+            wp_set_current_user($uid);
+            $this->completeLlToolsSimulatedRequest();
+            $request = [
+                'wordset_id' => $ws, 'game_slug' => 'word-rush',
+                'nonce' => wp_create_nonce($uid ? 'll_user_study' : 'll_wordset_guest_games_' . $ws),
+            ];
+            $words = $this->request($request + ['resume_word_id' => $outside])['data']['words'];
+            $this->assertSame([$allowed], array_column($words, 'id'));
+            $reply = $this->request($request + ['ll_game_category' => $disabled, 'resume_word_id' => $blocked]);
+            $this->assertSame([], $reply['data']['words']);
+        }
+    }
+
     public function test_resume_takes_priority_but_exclusions_win_and_the_response_is_bounded(): void
     {
         $first = $this->word();

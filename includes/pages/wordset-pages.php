@@ -26389,7 +26389,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         $subpage_return_url
     );
     $picture_starter = ($is_main_view || $view === 'games')
-        && (ll_tools_wordset_games_picture_starter($wordset_id) || ll_tools_bingol_picture_game_term($wordset_id));
+        && (ll_tools_wordset_games_picture_starter($wordset_id, $child_game_shortcuts || $view === 'games') || ll_tools_bingol_picture_game_term($wordset_id));
     $show_games_link = $is_main_view && (
         $picture_starter
         || ll_tools_picture_parts_is_available($wordset_id)
@@ -28049,6 +28049,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         ll_enqueue_asset_by_timestamp('/js/word-rush.js', 'll-word-rush', ['ll-word-rush-ui', 'll-word-rush-deck'], true);
         wp_scripts()->registered['ll-wordset-games-js']->deps[] = 'll-word-rush';
         $localized_games['wordRush'] = [
+            'requireStarter' => !ll_tools_is_bingol_game_wordset($wordset_term),
             'text' => ll_tools_word_rush_text(),
             'nonce' => wp_create_nonce('ll_tools_word_rush_deck'),
         ];
@@ -30308,14 +30309,14 @@ function ll_tools_wordset_page_enqueue_styles(): void {
     if ($view === 'games' || ($view === '' && ll_tools_is_restricted_child_profile())) {
         ll_enqueue_asset_by_timestamp('/css/frog-pond.css', 'll-tools-frog-pond-css', ['ll-wordset-games-css']);
         $term = ll_tools_get_wordset_page_term();
-        $bingol = $term instanceof WP_Term && ll_tools_is_bingol_game_wordset($term);
-        if ($view === 'games' && $bingol && ll_tools_user_can_view_wordset($term)) {
+        $course = $term instanceof WP_Term ? ll_tools_course_picture_game_term((int) $term->term_id) : null;
+        if ($view === 'games' && $course && (!ll_tools_is_young_child_profile() || ll_tools_is_bingol_game_wordset($course))) {
             ll_enqueue_asset_by_timestamp('/css/word-rush.css', 'll-word-rush-css', ['ll-wordset-games-css']);
         }
-        if ($term instanceof WP_Term && ($bingol || ll_tools_wordset_games_picture_starter((int) $term->term_id))) {
+        if ($course && (ll_tools_is_bingol_game_wordset($course) || ll_tools_wordset_games_picture_starter((int) $course->term_id))) {
             ll_enqueue_asset_by_timestamp('/css/dragon-hatchery.css', 'll-dragon-hatchery-css', ['ll-wordset-games-css']);
         }
-        if ($bingol && ll_tools_bingol_monsters_available($term)) {
+        if ($course && ll_tools_bingol_monsters_available($course)) {
             ll_enqueue_asset_by_timestamp('/css/hungry-monsters.css', 'll-hungry-monsters-css', ['ll-wordset-games-css']);
         }
     }
@@ -30462,6 +30463,8 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                     $initially_hidden = !$zipa_pending && (
                         in_array((string) $game_slug, ['speaking-practice', 'speaking-stack'], true)
                         || ($game_pending && in_array((string) $game_slug, ['unscramble', 'line-up'], true))
+                        || ($game_pending && in_array($game_slug, ['word-rush', 'hungry-monsters'], true)
+                            && !ll_tools_is_bingol_game_wordset($wordset_term))
                     );
                     ?>
                     <article class="ll-wordset-game-card" data-ll-wordset-game-card data-game-slug="<?php echo esc_attr((string) $game_slug); ?>"

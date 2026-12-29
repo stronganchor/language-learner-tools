@@ -1,7 +1,7 @@
-# Bingöl Merkez 3D games and private previews
+# Course games and private previews
 
 Dragon Hatchery and Hungry Monsters appear in the regular online Games catalog
-for Bingöl Merkez. Direct links use `?ll_game=dragon-hatchery` or
+for eligible courses. Direct links use `?ll_game=dragon-hatchery` or
 `?ll_game=hungry-monsters`. Both launch through the standard guest or learner
 endpoint. The owner-only section is reserved for the remaining previews and
 admin links. Keep its access check separate from the public games.
@@ -66,15 +66,15 @@ a guest and another signed-in account. Other users should receive a private
 
 ## Word Rush
 
-Word Rush (Kelime Yarışı) is public on the Bingöl Merkez Games page.
+Word Rush (Kelime Yarışı) is public on eligible course Games pages.
 Use `?ll_game=word-rush`. The old `?ll_demo=word-rush` link also opens the
 public game. The card uses the normal Games catalog and launches its own
 paged deck on Play. The `ll_tools_word_rush_deck` action checks a nonce
 and course access for every request. Each card needs a usable picture
 and a published isolation recording. Like Bubble Pop, Word Rush excludes
 a word from targets and distractors if any lesson in this course shows its
-picture with a title or translation in a quiz prompt or answer. Lesson game
-settings do not limit the learner's studied deck. Only a small buffer of
+picture with a title or translation in a quiz prompt or answer. Only Bingöl Merkez uses the original cross-lesson studied deck. Elsewhere,
+Word Rush respects the Bubble Pop lesson settings and the viewer’s hidden lessons. Only a small buffer of
 pictures and recordings is preloaded.
 
 Word Rush also excludes picture-in-picture art from both decks. Check the
@@ -86,8 +86,10 @@ attachment metadata `_ll_tools_picture_in_picture` to `1` or use a standalone
 helper lists the reviewed older attachments without these markers.
 
 Guests use a single starter page and see their game points without account
-writes, personal bests or coin awards. The starter uses the bounded Level 1
-lesson window shared with Frog Pond or the configured starter lesson.
+writes, personal bests or coin awards. Bingöl Merkez uses its original Level 1
+window. Other courses start with the owned picture starter and can draw
+from up to four visible lessons to find six mutually compatible choices.
+Only show their card after the catalog confirms the starter is playable.
 Signed-in learners use learned and in-progress course words. Request a
 starter with an empty cursor and `starter=1` only after exhausting a deck
 with fewer than six compatible pictures. Only authenticated learners may
@@ -239,6 +241,17 @@ remaining room additions use 17–19, 32 and 124. Desk uses 24, 30, 42–44,
 56 and 58. Places uses 106–112. Run do-what-i-say.spec.js to exercise all
 37 recordings across 38 turns with the real model on phone and desktop.
 
+New courses enable automatic picture games on creation. The Word Sets form
+can turn that default off. Explicit lesson settings, including an empty
+selection and settings inherited from a source lesson, win over the default.
+The starter selector prefers the course starter and checks up to twelve
+eligible lessons with at most 64 pictured, recorded words per lesson.
+Space Shooter has a separate check because Bubble Pop, Frog Pond and
+Dragon Hatchery skip captioned pictures. A saved game starter takes priority.
+Existing courses keep their game settings. When they have a saved picture
+starter, Word Rush and Hungry Monsters follow Frog Pond's lesson policy.
+An unset lesson is eligible. A saved exclusion still wins.
+
 The Bingöl decks require reviewed clips. Other courses that opt into Dragon
 Hatchery with an owned starter can still teach with isolation audio alone.
 Hungry Monsters adds a direct home shortcut for the 5–9 group and children
@@ -246,7 +259,14 @@ turning four this year. A legacy 0–4 profile without a birth year stays exclud
 Keep the advanced gender quiz separate. Both games respect hidden child content.
 Signed-in choices record Practice results. Introductions and replays do not count. Both games stay out of offline exports.
 
-Both games sample the current viewer's visible Bubble Pop lessons across levels,
+Elsewhere, Hungry Monsters requires masculine and feminine labels and
+published isolation and introduction recordings by the same speaker.
+Use only clips already offered to learners. Skip transcript-based hints
+and keep pending transcriptions out of the game. Require both genders
+across distinct pictures. Reserve space for the less common gender
+when sampling up to 60 candidates from visible Bubble Pop lessons.
+
+In Bingöl Merkez both games sample the current viewer's visible Bubble Pop lessons across levels,
 taking at most five words from each of twelve lesson windows before loading media.
 The windows rotate hourly so the catalog count and launch use the same sample.
 The games shuffle the pictures for each round. Reject captioned words, unsupported images and prompt

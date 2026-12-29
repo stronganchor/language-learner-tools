@@ -285,23 +285,97 @@ function ll_tools_wordset_games_render_speaking_stack_icon(string $class = 'll-w
     return ll_tools_wordset_games_render_game_icon('speaking-stack', $class);
 }
 
-/** An owned starter opts this course into the two online listening games.
- * Do not change starter lessons, lesson settings or recommendations for other games.
+/** Prefer the course's first lesson, then look ahead for a playable owned lesson.
+ * Only cache completed reads for this request. Never persist a learner-specific choice.
  */
-function ll_tools_wordset_games_picture_starter(int $wordset_id): int {
+function ll_tools_wordset_games_auto_starter(int $wordset_id, int $uid, string $slug, ?bool &$complete = null): int {
+    static $starters = [];
+    if (!ll_tools_wordset_auto_picture_games($wordset_id, $complete)) { return 0; }
+    $preferred = (int) ll_tools_get_checked_term_meta($wordset_id, LL_TOOLS_WORDSET_STARTER_LESSON_META, $complete);
+    if (!$complete) { return 0; }
+    $uid = $uid ?: get_current_user_id();
+    $minimum = ll_tools_wordset_games_min_word_count();
+    $key = implode(':', [get_current_blog_id(), $wordset_id, $uid, $slug, $preferred, $minimum,
+        wp_cache_get_last_changed('terms'), wp_cache_get_last_changed('posts')]);
+    if (isset($starters[$key])) { return $starters[$key]; }
+    $lessons = ll_tools_wordset_games_visible_categories(
+        $wordset_id, $uid, $slug, $complete, min_picture_words: $minimum
+    );
+    if (!$complete) { return 0; }
+    $ids = array_map('intval', array_column($lessons, 'id'));
+    if ($preferred && in_array($preferred, $ids, true)) {
+        $ids = array_unique(array_merge([$preferred], $ids));
+    }
+    $remaining = 12;
+    foreach ($ids as $id) {
+        $owner = ll_tools_get_category_wordset_owner_id($id, $complete);
+        if (!$complete) { return 0; }
+        if ($owner !== $wordset_id) { continue; }
+        if ($slug === 'bubble-pop') {
+            $caption = ll_tools_wordset_games_category_has_caption($id, $wordset_id, $complete);
+            if (!$complete) { return 0; }
+            if ($caption) { continue; }
+        }
+        if (!$remaining--) { break; }
+        $words = ll_tools_wordset_games_query_word_ids_for_category_batch($wordset_id, $id, 64, 0, $complete, true);
+        if (!$complete) { return 0; }
+        if (count($words) < $minimum) { continue; }
+        $rows = ll_tools_wordset_games_collect_practice_candidate_rows_for_word_ids($words, $uid, [$id], $complete);
+        if (!$complete) { return 0; }
+        if ($slug === 'bubble-pop' && count($rows) >= $minimum) {
+            $captioned = ll_tools_wordset_games_bubble_captioned_words(array_column($rows, 'id'), $wordset_id, $complete);
+            if (!$complete) { return 0; }
+            $rows = array_filter($rows, static fn($row) => !isset($captioned[$row['id']]));
+        }
+        if (count($rows) >= $minimum) { return $starters[$key] = $id; }
+    }
+    return $starters[$key] = 0;
+}
+
+/** A configured starter always takes precedence, including an explicit opt-out. */
+function ll_tools_wordset_games_picture_starter(int $wordset_id, bool $allow_automatic = true): int {
     if ($wordset_id <= 0) { return 0; }
-    $id = filter_var(get_term_meta($wordset_id, 'll_tools_picture_games_starter_category_id', true),
-        FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $saved = ll_tools_get_checked_term_meta($wordset_id, 'll_tools_picture_games_starter_category_id', $complete);
+    if (!$complete) { return 0; }
+    if ($saved === '') {
+        return $allow_automatic ? ll_tools_wordset_games_auto_starter($wordset_id, get_current_user_id(), 'bubble-pop') : 0;
+    }
+    $id = filter_var($saved, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     return $id && ll_tools_get_category_wordset_owner_id($id, $complete) === $wordset_id && $complete ? $id : 0;
+}
+
+/** Scope public course games separately from the original site's reviewed decks and demos. */
+function ll_tools_course_picture_game_term(int $wordset_id): ?WP_Term {
+    if ($wordset_id <= 0) { return null; }
+    $bingol = ll_tools_bingol_picture_game_term($wordset_id);
+    if ($bingol) { return $bingol; }
+    $term = get_term($wordset_id, 'wordset');
+    if (!$term instanceof WP_Term || !ll_tools_user_can_view_wordset($term)) { return null; }
+    // A small course may have six valid Rush choices across two short lessons,
+    // or a gender pair, without five pictures in any one lesson for Dragon.
+    $saved = ll_tools_get_checked_term_meta($wordset_id, 'll_tools_picture_games_starter_category_id', $complete);
+    if (!$complete) { return null; }
+    $enabled = $saved !== '' ? ll_tools_wordset_games_picture_starter($wordset_id, false)
+        : ($term->count > 0 && ll_tools_wordset_auto_picture_games($wordset_id));
+    return $enabled ? $term : null;
+}
+
+/** Older picture courses can have no lesson switches. As in Frog Pond, an
+ * explicitly empty selection still excludes the entire lesson. New courses
+ * already supply their defaults through the owned lesson's Bubble Pop setting.
+ */
+function ll_tools_course_picture_game_lesson_scope(WP_Term $term): string {
+    return !ll_tools_is_bingol_game_wordset($term) && ll_tools_wordset_games_picture_starter((int) $term->term_id, false)
+        ? 'frog-pond' : 'bubble-pop';
 }
 
 /** Public games only read published words. Hosted speaking, scores and level sessions keep their own access checks. */
 function ll_tools_wordset_games_guest_can_play(string $slug, int $wordset_id = 0): bool {
     if ($slug === 'word-rush') {
-        return ll_tools_bingol_picture_game_term($wordset_id) !== null;
+        return ll_tools_course_picture_game_term($wordset_id) !== null;
     }
     if ($slug === 'hungry-monsters') {
-        $term = ll_tools_bingol_picture_game_term($wordset_id);
+        $term = ll_tools_course_picture_game_term($wordset_id);
         return $term && ll_tools_bingol_monsters_available($term);
     }
     if ($slug === 'dragon-hatchery') {
@@ -328,23 +402,24 @@ function ll_tools_wordset_games_base_catalog(?int $user_id = null, int $wordset_
             'description' => __('Listen and choose the matching lily pad to cross the pond.', 'll-tools-text-domain'),
         ],
     ];
-    $bingol = ll_tools_bingol_picture_game_term($wordset_id);
-    if ($bingol || ll_tools_wordset_games_picture_starter($wordset_id)) {
+    $course = ll_tools_course_picture_game_term($wordset_id);
+    if ($course && (ll_tools_is_bingol_game_wordset($course) || ll_tools_wordset_games_picture_starter($wordset_id))) {
         $cards['dragon-hatchery'] = [
             'slug' => 'dragon-hatchery',
             'title' => __('Dragon Hatchery', 'll-tools-text-domain'),
             'description' => __('Listen and choose the matching picture to hatch each dragon.', 'll-tools-text-domain'),
         ];
-        if ($bingol && ll_tools_bingol_monsters_available($bingol, $user_id)) {
-            $cards['hungry-monsters'] = [
-                'slug' => 'hungry-monsters',
-                'title' => __('Hungry Monsters', 'll-tools-text-domain'),
-                'description' => __('Listen for gender', 'll-tools-text-domain'),
-            ];
-        }
+    }
+    if ($course && ll_tools_bingol_monsters_available($course, $user_id)) {
+        $cards['hungry-monsters'] = [
+            'slug' => 'hungry-monsters',
+            'title' => __('Hungry Monsters', 'll-tools-text-domain'),
+            'description' => __('Listen for gender', 'll-tools-text-domain'),
+        ];
+    }
+    if ($course) {
         // Keep the listening games together ahead of the practice cards.
-        $cards = ['frog-pond' => $cards['frog-pond'], 'dragon-hatchery' => $cards['dragon-hatchery']]
-            + array_intersect_key($cards, ['hungry-monsters' => true]) + $cards;
+        $cards = array_intersect_key($cards, array_flip(['frog-pond', 'dragon-hatchery', 'hungry-monsters'])) + $cards;
     }
     if (ll_tools_is_young_child_profile($user_id)) {
         unset($cards['space-shooter']);
@@ -355,7 +430,8 @@ function ll_tools_wordset_games_base_catalog(?int $user_id = null, int $wordset_
 /** Initial card labels only. The bootstrap checks which games and words this learner can play. */
 function ll_tools_wordset_games_shell_catalog(bool $include_native_speaking = true, ?int $user_id = null, int $wordset_id = 0): array {
     $cards = ll_tools_wordset_games_base_catalog($user_id, $wordset_id);
-    if (ll_tools_bingol_picture_game_term($wordset_id)) {
+    $course = ll_tools_course_picture_game_term($wordset_id);
+    if ($course && (isset($cards['space-shooter']) || ll_tools_is_bingol_game_wordset($course))) {
         $text = ll_tools_word_rush_text();
         $cards['word-rush'] = [
             'slug' => 'word-rush',
@@ -424,6 +500,10 @@ function ll_tools_render_young_child_game_shortcuts(int $wordset_id, bool $bubbl
         }
         $games['frog-pond'] = $cards['frog-pond']['title'];
         foreach (['dragon-hatchery', 'hungry-monsters'] as $slug) {
+            if ($slug === 'hungry-monsters' && isset($cards[$slug]) && !ll_tools_bingol_picture_game_term($wordset_id)) {
+                $term = ll_tools_course_picture_game_term($wordset_id);
+                if (!$term || !ll_tools_hungry_monsters_can_start($term)) { continue; }
+            }
             if (isset($cards[$slug])) {
                 $games[$slug] = $cards[$slug]['title'];
             }
@@ -665,6 +745,17 @@ function ll_tools_wordset_games_categories_for_wordset(
     return $categories;
 }
 
+/** Coarse filter for picker counts and bounded starter reads. Always verify the returned media. */
+function ll_tools_wordset_games_picture_media_sql(): string {
+    global $wpdb;
+    return " AND EXISTS (SELECT 1 FROM {$wpdb->postmeta} image_ref
+                           WHERE image_ref.post_id = p.ID
+                             AND image_ref.meta_key IN ('_thumbnail_id', '_ll_autopicked_image_id')
+                             AND CAST(image_ref.meta_value AS UNSIGNED) > 0)
+              AND EXISTS (SELECT 1 FROM {$wpdb->posts} audio
+                           WHERE audio.post_parent = p.ID AND audio.post_type = 'word_audio' AND audio.post_status = 'publish')";
+}
+
 function ll_tools_wordset_games_category_ids_for_wordset(
     int $wordset_id,
     ?bool &$complete = null,
@@ -708,14 +799,8 @@ function ll_tools_wordset_games_category_ids_for_wordset(
     if ($min_picture_words > 0) {
         // Cheap upper bound for the lesson picker. Check actual media, child
         // restrictions and caption conflicts only for the selected lesson.
-        $sql .= $wpdb->prepare(
-            " AND EXISTS (SELECT 1 FROM {$wpdb->postmeta} image_ref
-                           WHERE image_ref.post_id = p.ID
-                             AND image_ref.meta_key IN ('_thumbnail_id', '_ll_autopicked_image_id')
-                             AND CAST(image_ref.meta_value AS UNSIGNED) > 0)
-              AND EXISTS (SELECT 1 FROM {$wpdb->posts} audio
-                           WHERE audio.post_parent = p.ID AND audio.post_type = 'word_audio' AND audio.post_status = 'publish')
-              GROUP BY category_tt.term_id HAVING COUNT(DISTINCT p.ID) >= %d",
+        $sql .= ll_tools_wordset_games_picture_media_sql() . $wpdb->prepare(
+            " GROUP BY category_tt.term_id HAVING COUNT(DISTINCT p.ID) >= %d",
             $min_picture_words
         );
     }
@@ -783,8 +868,8 @@ function ll_tools_wordset_games_visible_categories(
             }
 
             $enabled_games_complete = true;
-            // Older courses often have no game settings at all. Only the two
-            // opted-in games may use these lessons. Respect explicit exclusions,
+            // Older courses often have no game settings at all. Picture games
+            // may use these lessons. Respect explicit exclusions,
             // including empty arrays and settings inherited from a source lesson.
             if ($game_slug === 'frog-pond') {
                 $category = ll_tools_resolve_word_category_term($category_id, $enabled_games_complete);
@@ -3457,7 +3542,8 @@ function ll_tools_wordset_games_query_word_ids_for_category_batch(
     int $category_id,
     int $limit,
     int $offset = 0,
-    ?bool &$complete = null
+    ?bool &$complete = null,
+    bool $picture_media = false
 ): array {
     global $wpdb;
 
@@ -3470,6 +3556,7 @@ function ll_tools_wordset_games_query_word_ids_for_category_batch(
         return [];
     }
 
+    $media = $picture_media ? ll_tools_wordset_games_picture_media_sql() : '';
     $sql = $wpdb->prepare(
         "
         SELECT DISTINCT p.ID
@@ -3487,7 +3574,7 @@ function ll_tools_wordset_games_query_word_ids_for_category_batch(
            AND category_tt.taxonomy = %s
            AND category_tt.term_id = %d
         WHERE p.post_type = %s
-          AND p.post_status = %s
+          AND p.post_status = %s $media
         ORDER BY p.post_date DESC, p.ID DESC
         LIMIT %d OFFSET %d
         ",
@@ -3606,6 +3693,11 @@ function ll_tools_wordset_games_practice_id_batches(
     }
 }
 
+function ll_tools_wordset_games_allow_starter_top_up(int $wordset_id): bool {
+    $setting = ll_tools_get_checked_term_meta($wordset_id, 'll_tools_games_allow_starter_top_up', $complete);
+    return $complete && ($setting === '1' || ($setting === '' && ll_tools_wordset_auto_picture_games($wordset_id)));
+}
+
 function ll_tools_wordset_games_build_practice_deferred_count_pool(
     int $wordset_id,
     int $user_id = 0,
@@ -3634,8 +3726,8 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
     $cycle_source_complete = $complete;
     if ($game_lesson === null && $offline_category_ids === null && $categories) {
         $scope = $starter_only
-            ? ['has_progress' => false, 'starter_category_id' => ll_tools_wordset_games_starter_category_id($wordset_id, $scope_complete)]
-            : ll_tools_wordset_games_progress_scope($wordset_id, $uid, $scope_complete);
+            ? ['has_progress' => false, 'starter_category_id' => ll_tools_wordset_games_starter_category_id($wordset_id, $scope_complete, $game_slug, $uid)]
+            : ll_tools_wordset_games_progress_scope($wordset_id, $uid, $scope_complete, $game_slug);
         $cycle_source_complete = $cycle_source_complete && $scope_complete;
         $use_progress = $scope['has_progress'];
         if (!$use_progress) {
@@ -3767,7 +3859,7 @@ function ll_tools_wordset_games_build_practice_deferred_count_pool(
     if ($use_progress && !$picture_starter_id && $plan['source_complete']
         && in_array($game_slug, ['bubble-pop', 'space-shooter'], true)
         && ($count < $minimum || ($share_bubble_count && $bubble_count < $minimum))
-        && get_term_meta($wordset_id, 'll_tools_games_allow_starter_top_up', true) === '1') {
+        && ll_tools_wordset_games_allow_starter_top_up($wordset_id)) {
         if ($count < $minimum) {
             $starter = ll_tools_wordset_games_build_practice_deferred_count_pool(
                 $wordset_id, $uid, $game_slug, $launch_word_cap,
@@ -4880,8 +4972,19 @@ function ll_tools_wordset_games_picture_catalog_entries(
         $bingol = ll_tools_bingol_picture_game_term($wordset_id);
         if ($bingol) {
             $entries += ll_tools_bingol_picture_game_entries($bingol, $user_id, $cards, $include_payload);
-        } elseif ($starter && isset($cards['dragon-hatchery'])) {
-            $entries['dragon-hatchery'] = ll_tools_wordset_games_bubble_catalog_entry($cards['dragon-hatchery'], $frog, $include_payload);
+        } elseif ($course = ll_tools_course_picture_game_term($wordset_id)) {
+            if ($starter && isset($cards['dragon-hatchery'])) {
+                $entries['dragon-hatchery'] = ll_tools_wordset_games_bubble_catalog_entry($cards['dragon-hatchery'], $frog, $include_payload);
+            }
+            if (isset($cards['hungry-monsters'])) {
+                $entries += ll_tools_bingol_picture_game_entries(
+                    $course, $user_id, ['hungry-monsters' => $cards['hungry-monsters']], $include_payload
+                );
+            }
+            // Rush fetches its own paged deck. Bootstrap only confirms a viable opening.
+            if (!$include_payload && isset($cards['word-rush']) && ll_tools_word_rush_has_starter($course)) {
+                $entries['word-rush'] = $cards['word-rush'] + ['launchable' => true, 'payload_deferred' => true, 'words' => []];
+            }
         }
     }
     return $entries;
@@ -7180,9 +7283,10 @@ function ll_tools_wordset_games_build_launch_entry(
     }
     if (in_array($slug, ['hungry-monsters', 'dragon-hatchery'], true)) {
         if (!isset($cards[$slug])) { return null; }
-        $bingol = ll_tools_bingol_picture_game_term($wordset_id);
-        if ($bingol) {
-            return ll_tools_bingol_picture_game_entries($bingol, $uid, [$slug => $cards[$slug]], true)[$slug] ?? null;
+        $course = $slug === 'hungry-monsters'
+            ? ll_tools_course_picture_game_term($wordset_id) : ll_tools_bingol_picture_game_term($wordset_id);
+        if ($course) {
+            return ll_tools_bingol_picture_game_entries($course, $uid, [$slug => $cards[$slug]], true)[$slug] ?? null;
         }
     }
     if (in_array($slug, ['frog-pond', 'dragon-hatchery'], true)) {

@@ -4847,7 +4847,9 @@
         // This card owns a paged deck. It can launch from the original tap
         // without waiting for another game's counts or loading a second board.
         if (normalizedSlug === WORD_RUSH_GAME_SLUG) {
-            const ready = canPlayCatalogCard(ctx, normalizedSlug);
+            const requireStarter = !!ctx.wordRush?.requireStarter;
+            const ready = canPlayCatalogCard(ctx, normalizedSlug) && (!requireStarter || !!entry?.launchable);
+            card.$card.prop('hidden', requireStarter && !ready);
             card.$card.removeAttr('data-ll-wordset-game-pending aria-busy').toggleClass('is-launchable', ready);
             card.$count.prop('hidden', true);
             card.$status.text(ready ? '' : gameText(ctx, 'gamesLoadError'));
@@ -4866,7 +4868,8 @@
         // Preserve the last confirmed visibility while refreshing the catalog.
         const noLesson = ctx.dragonHatchery && [DEFAULT_GAME_SLUG, BUBBLE_POP_GAME_SLUG].includes(normalizedSlug)
             && !isLoading && entry && !entry.launchable && !entry.category_ids?.length;
-        const shouldHide = !!noLesson || (optional && (isLoading ? card.$card.prop('hidden') : (!entry || !!entry.hidden)));
+        const noDeck = normalizedSlug === MONSTERS_GAME_SLUG && (isLoading ? card.$card.prop('hidden') : !entry?.launchable);
+        const shouldHide = noDeck || !!noLesson || (optional && (isLoading ? card.$card.prop('hidden') : (!entry || !!entry.hidden)));
         card.$card.prop('hidden', shouldHide);
         card.$card.toggleClass('is-loading', !!isLoading);
         if (shouldHide) {
@@ -5185,7 +5188,7 @@
 
     function getPreparedCatalogEntry(ctx, slug) {
         const normalizedSlug = normalizeGameSlug(slug || getDefaultCatalogSlug(ctx));
-        if (normalizedSlug === WORD_RUSH_GAME_SLUG && ctx.catalogCards[normalizedSlug]) {
+        if (normalizedSlug === WORD_RUSH_GAME_SLUG && !ctx.wordRush?.requireStarter && ctx.catalogCards[normalizedSlug]) {
             return { slug: normalizedSlug, launchable: canPlayCatalogCard(ctx, normalizedSlug) };
         }
         if (isBrowserSpeakingGame(ctx, normalizedSlug)) {
@@ -10432,6 +10435,10 @@
                 if (entry) ctx.catalogEntries[card.slug] = entry;
                 if (card.slug === ctx.defaultCatalogSlug) ctx.catalogEntry = entry;
                 renderCatalogCard(ctx, card.slug, entry, false);
+                if (ctx.pendingCourseGame === card.slug) {
+                    ctx.pendingCourseGame = '';
+                    if (entry?.launchable && !ctx.pendingLaunch && !ctx.closePictureGame) launchGame(ctx, card.slug);
+                }
             })).then(function () {
                 if (isCurrent()) renderSpeakingNotice(ctx, ctx.catalogEntries, false);
             });
@@ -14933,7 +14940,11 @@
                     url.hash = handoff.toString();
                 }
                 root.history.replaceState(root.history.state, '', url.href);
-                launchGame(ctx, pictureSlug, true);
+                if (pictureSlug === WORD_RUSH_GAME_SLUG && ctx.wordRush?.requireStarter) {
+                    ctx.pendingCourseGame = pictureSlug;
+                } else {
+                    launchGame(ctx, pictureSlug, true);
+                }
             } else if (handoff.get('ll_game') === 'bubble-pop' && ctx.catalogCards['bubble-pop']) {
                 root.history.replaceState(root.history.state, '', root.location.pathname + root.location.search);
                 launchGame(ctx, 'bubble-pop', true);

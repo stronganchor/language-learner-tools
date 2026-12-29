@@ -10,7 +10,7 @@ function ll_tools_is_bingol_game_wordset(WP_Term $term): bool {
         && wp_parse_url(home_url('/'), PHP_URL_HOST) === 'zazacaogren.com';
 }
 
-/** Scope the public listening games to this course and its current viewers. */
+/** Keep the original Level 1 and reviewed Dragon experience specific to Bingöl. */
 function ll_tools_bingol_picture_game_term(int $wordset_id): ?WP_Term {
     if ($wordset_id !== 7970) {
         return null;
@@ -23,18 +23,42 @@ function ll_tools_bingol_picture_game_term(int $wordset_id): ?WP_Term {
 /** A saved 0–4 range alone cannot distinguish a four-year-old from a younger child. */
 function ll_tools_bingol_monster_gender_options(WP_Term $term, ?int $user_id = null): array {
     $user_id ??= get_current_user_id();
-    if (!ll_tools_is_bingol_game_wordset($term)
+    if ($term->taxonomy !== 'wordset' || !ll_tools_course_picture_game_term((int) $term->term_id)
         || (ll_tools_is_young_child_profile($user_id)
             && ll_tools_family_child_birth_year($user_id) !== ll_tools_family_current_year() - 4)) {
         return [];
     }
     $options = ll_tools_wordset_game_gender_options($term);
+    if (!ll_tools_is_bingol_game_wordset($term)) {
+        // Custom noun classes are not necessarily masculine and feminine.
+        // Recognize the course's explicit labels, even in reverse order.
+        $mapped = [];
+        foreach ($options as $label => $option) {
+            $role = match (strtolower(strtr((string) $label, ['İ' => 'i', 'Ş' => 'ş']))) {
+                'eril' => 'masculine',
+                'dişil' => 'feminine',
+                default => ll_tools_wordset_get_gender_role_for_option((string) $label),
+            };
+            if ($role === 'other') { continue; }
+            if (isset($mapped[$role])) { return []; }
+            $mapped[$role] = [$label => ['key' => $role, 'role' => $role] + $option];
+        }
+        // Keep aliases such as M/F aligned with localized role names.
+        if (count($mapped) !== 2) { return []; }
+        return $mapped['masculine'] + $mapped['feminine'];
+    }
     $keys = array_column($options, 'key');
     return in_array('masculine', $keys, true) && in_array('feminine', $keys, true) ? $options : [];
 }
 
 function ll_tools_bingol_monsters_available(WP_Term $term, ?int $user_id = null): bool {
     return (bool) ll_tools_bingol_monster_gender_options($term, $user_id);
+}
+
+/** Child home links bypass the catalog, so only show a link to a playable round. */
+function ll_tools_hungry_monsters_can_start(WP_Term $term, ?int $user_id = null): bool {
+    $decks = ll_tools_bingol_picture_game_decks($term, $user_id ?? get_current_user_id(), ['hungry-monsters'], false);
+    return count($decks['hungry-monsters'] ?? []) >= 2;
 }
 
 /** The private preview belongs to one account, including on sites with multiple administrators. */
@@ -78,6 +102,9 @@ function ll_tools_game_demo_card(array $word, array $recordings, bool $dragon): 
             $clips[$type] = array_intersect_key($clip, array_flip([
                 'url', 'recording_type', 'recording_text', 'option_blocked_ids', 'option_blocked_image_keys',
             ]));
+            if (!isset($recordings[$type]['text'])) {
+                unset($clips[$type]['recording_text']);
+            }
         }
     }
     if (count($clips) !== count($required)) {
@@ -165,6 +192,10 @@ function ll_tools_bingol_monster_pool(array $ranked): array {
     $pictures = [];
     foreach ($ranked as $index => $card) {
         $picture = !empty($card['image_attachment_id']) ? $card['image_attachment_id'] : $card['image'];
+        // Two imported attachments can represent the same photograph.
+        foreach ($card['option_image_keys'] ?? [] as $key) {
+            if (str_starts_with($key, 'sha256:')) { $picture = $key; break; }
+        }
         $pictures[$picture][$card['gender']] ??= $index;
     }
     $groups = ['masculine' => [], 'feminine' => []];
@@ -198,16 +229,57 @@ function ll_tools_bingol_monster_pool(array $ranked): array {
     return array_values(array_intersect_key($ranked, array_flip($keep)));
 }
 
+/**
+ * Use only public recordings offered by this lesson, paired by word and speaker.
+ * A pending spelling review does not withdraw a published learner recording.
+ * Do not use its transcript or infer a hint from another dialect's agreement cues.
+ */
+function ll_tools_hungry_monsters_lesson_audio(array $rows): array {
+    $allowed = [];
+    foreach ($rows as $row) {
+        foreach ($row['audio_files'] ?? [] as $file) {
+            $type = $file['recording_type'] ?? '';
+            if (in_array($type, ['isolation', 'introduction'], true) && !empty($file['url'])) {
+                $allowed[$row['id']][$type][$file['url']] = true;
+            }
+        }
+    }
+    if (!$allowed) { return []; }
+    $posts = get_posts([
+        'post_type' => 'word_audio', 'post_status' => 'publish', 'has_password' => false,
+        'post_parent__in' => array_keys($allowed), 'posts_per_page' => count($allowed) * 12,
+        'orderby' => 'ID', 'order' => 'DESC', 'no_found_rows' => true, 'suppress_filters' => true,
+    ]);
+    $takes = $pairs = [];
+    foreach ($posts as $post) {
+        $id = (int) $post->post_parent;
+        if (isset($pairs[$id])) { continue; }
+        $type = ll_tools_wordset_games_get_audio_recording_type($post);
+        if (!isset($allowed[$id][$type])) { continue; }
+        $url = esc_url_raw(ll_tools_resolve_audio_file_url(get_post_meta($post->ID, 'audio_file_path', true)), ['http', 'https']);
+        if (!isset($allowed[$id][$type][$url])) { continue; }
+        $speaker = ll_tools_gender_game_audio_speaker($post);
+        $takes[$id][$speaker][$type] ??= ['url' => $url];
+        $pair = $takes[$id][$speaker];
+        if (isset($pair['isolation'], $pair['introduction']) && $pair['isolation'] !== $pair['introduction']) {
+            $pairs[$id] = $pair;
+        }
+    }
+    return $pairs;
+}
+
 /** Share a bounded sample between the two public cards. Use the same lesson
  * and word windows for availability and launch. The games shuffle each round.
  */
 function ll_tools_bingol_picture_game_decks(WP_Term $term, int $uid, array $slugs, bool $payload): array {
     $ws = (int) $term->term_id;
     $uid = $uid ?: get_current_user_id();
-    if ($uid !== get_current_user_id() || !ll_tools_is_bingol_game_wordset($term) || !ll_tools_user_can_view_wordset($term)) {
+    if ($uid !== get_current_user_id() || $term->taxonomy !== 'wordset' || !ll_tools_course_picture_game_term($ws)) {
         return [];
     }
-    $decks = array_fill_keys(array_intersect($slugs, ['hungry-monsters', 'dragon-hatchery']), []);
+    $bingol = ll_tools_is_bingol_game_wordset($term);
+    $supported = $bingol ? ['hungry-monsters', 'dragon-hatchery'] : ['hungry-monsters'];
+    $decks = array_fill_keys(array_intersect($slugs, $supported), []);
     $monster_options = isset($decks['hungry-monsters']) ? ll_tools_bingol_monster_gender_options($term, $uid) : [];
     if (!$monster_options) {
         unset($decks['hungry-monsters']);
@@ -215,7 +287,7 @@ function ll_tools_bingol_picture_game_decks(WP_Term $term, int $uid, array $slug
     if (!$decks) {
         return [];
     }
-    $categories = ll_tools_wordset_games_visible_categories($ws, $uid, 'bubble-pop', $complete);
+    $categories = ll_tools_wordset_games_visible_categories($ws, $uid, ll_tools_course_picture_game_lesson_scope($term), $complete);
     if (!$complete || !$categories) {
         return $decks;
     }
@@ -248,23 +320,43 @@ function ll_tools_bingol_picture_game_decks(WP_Term $term, int $uid, array $slug
             }
         }
     }
-    foreach (array_slice($lessons, 0, 12) as $category_id) {
+    $sample_lessons = $lessons;
+    if (!$bingol) {
+        // A small gender lesson can be surrounded by many unmarked lessons.
+        // Prefer marked categories, still intersecting the viewer's game permissions.
+        $marked = array_column(ll_tools_gender_game_marked_rows($term, $monster_options, 0, null, 60), 'ID');
+        $sample_lessons = array_intersect($lessons, $marked);
+        if (count($marked) === 60) {
+            // The bounded index may have omitted later lessons.
+            $sample_lessons = array_merge($sample_lessons, array_diff($lessons, $marked));
+        }
+    }
+    $sample_lessons = array_slice($sample_lessons, 0, 12);
+    $window_size = $bingol ? 16 : LL_TOOLS_GENDER_GAME_MAX_CATEGORY_WORDS;
+    foreach ($sample_lessons as $category_id) {
         $category = get_term($category_id, 'word-category');
         if (!$category instanceof WP_Term) {
             continue;
         }
-        $size = (int) $category->count > 16 ? ll_tools_get_category_published_word_count($category, [$ws]) : 0;
-        $offset = abs(crc32($seed . 'offset:' . $category_id)) % max(1, $size - 15);
-        $batch = ll_tools_wordset_games_query_word_ids_for_category_batch($ws, $category_id, 16, $offset, $complete);
+        $size = (int) $category->count > $window_size ? ll_tools_get_category_published_word_count($category, [$ws]) : 0;
+        $offset = abs(crc32($seed . 'offset:' . $category_id)) % max(1, $size - $window_size + 1);
+        $batch = ll_tools_wordset_games_query_word_ids_for_category_batch($ws, $category_id, $window_size, $offset, $complete);
         if (!$complete || !$batch) {
             continue;
         }
         usort($batch, $rank);
-        $sample = array_slice($batch, 0, 5);
-        array_push($ids, ...$sample);
+        $sample = $bingol ? array_slice($batch, 0, 5) : $batch;
         if (isset($decks['hungry-monsters'])) {
-            $genders += ll_tools_wordset_game_gender_candidates($term, $monster_options, $category_id, $sample, count($sample));
+            $matches = ll_tools_wordset_game_gender_candidates($term, $monster_options, $category_id, $sample, count($sample));
+            $genders += $matches;
+            if (!$bingol) {
+                // Preserve a minority gender before the bounded media read. A
+                // short course can use more of its lesson window.
+                $ordered = array_unique($matches) + $matches;
+                $sample = array_slice(array_keys($ordered), 0, intdiv(60, count($sample_lessons)));
+            }
         }
+        array_push($ids, ...$sample);
     }
     if (!$ids) {
         return $decks;
@@ -287,7 +379,12 @@ function ll_tools_bingol_picture_game_decks(WP_Term $term, int $uid, array $slug
     $rows = ll_tools_wordset_games_collect_visible_words_for_candidate_pool(
         $ws, $uid, 'bubble-pop', $candidates, $categories
     )['words'];
-    $recordings = ll_tools_gender_game_reviewed_audio(array_column($rows, 'id'), 0);
+    if (!$bingol) {
+        $rows = array_filter($rows, static fn($row) => ll_tools_game_learning_has_public_picture($row));
+    }
+    $recordings = $bingol
+        ? ll_tools_gender_game_reviewed_audio(array_column($rows, 'id'), 0)
+        : ll_tools_hungry_monsters_lesson_audio($rows);
     foreach ($rows as $row) {
         $id = (int) $row['id'];
         $audio = $recordings[$id] ?? [];

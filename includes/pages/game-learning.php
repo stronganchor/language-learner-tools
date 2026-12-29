@@ -25,7 +25,7 @@ function ll_tools_game_learning_candidates_ajax(): void {
     [$ws, $term] = ll_tools_wordset_games_validate_catalog_request(true);
     $uid = get_current_user_id();
     if (ll_tools_is_wordset_private($term, $complete) || !$complete
-        || ($slug === 'word-rush' && !ll_tools_bingol_picture_game_term($ws))) {
+        || ($slug === 'word-rush' && !ll_tools_course_picture_game_term($ws))) {
         wp_send_json_error(['code' => 'forbidden'], 403);
     }
     $excluded = $raw === '' ? [] : array_map('intval', explode(',', $raw));
@@ -162,12 +162,13 @@ function ll_tools_game_learning_rows(int $ws, int $cid, int $uid, array $word_id
 /**
  * Try at most four visible lessons and hydrate only one small ID batch per lesson.
  * Guests have no durable history. Keep their introductions in one published lesson.
- * Word Rush is a Bingöl course game and intentionally ignores per-lesson game switches.
+ * Only the original Bingöl Word Rush deck spans lessons regardless of game switches.
  */
 function ll_tools_game_learning_words(WP_Term $term, string $slug, int $uid, ?int $only, int $resume, array $excluded): ?array {
     $ws = (int) $term->term_id;
     $rush = $slug === 'word-rush';
-    $categories = ll_tools_wordset_games_visible_categories($ws, $uid, $rush ? '' : $slug, $complete);
+    $lesson_game = $rush ? (ll_tools_is_bingol_game_wordset($term) ? '' : ll_tools_course_picture_game_lesson_scope($term)) : $slug;
+    $categories = ll_tools_wordset_games_visible_categories($ws, $uid, $lesson_game, $complete);
     if (!$complete) { return null; }
     if (!$categories || (ll_tools_is_young_child_profile($uid) && $slug !== 'bubble-pop')) { return []; }
     $by_id = array_column($categories, null, 'id');

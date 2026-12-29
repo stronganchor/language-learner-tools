@@ -2555,6 +2555,53 @@ for (const showWords of [false, true]) {
   });
 }
 
+test('Word Rush stays hidden until a new course confirms a playable starter', async ({page}) => {
+  const slug = 'word-rush';
+  for (const [available, shortcut] of [[false, false], [true, false], [false, true], [true, true]]) {
+    await openCatalogHistoryEntry(page, shortcut ? '/games/?ll_game=word-rush' : '/games/');
+    const cfg = buildGamesConfig(false);
+    cfg.games.catalog = {'space-shooter': {title: 'Space Shooter'}, [slug]: {title: 'Word Rush'}};
+    cfg.games.wordRush = {requireStarter: true, nonce: 'rush-77', text: {title: 'Word Rush'}};
+    await page.setContent(buildGamesMarkup(false, cfg.games.catalog));
+    await page.addStyleTag({content: wordsetGamesStyles});
+    for (const content of [jquerySource, optionConflictsSource, wordsetGamesSource]) await page.addScriptTag({content});
+    await page.evaluate(({cfg, slug, available}) => {
+      window.actions = [];
+      window.launches = [];
+      window.jQuery.post = (_, {action}) => {
+        window.actions.push(action);
+        const request = window.jQuery.Deferred();
+        // Rush loads its own paged deck. The availability entry contains no inline words or counts.
+        const games = available ? {[slug]: {slug, launchable: true, payload_deferred: true, words: []}} : {};
+        window.finishCatalog = () => request.resolve({success: true, data: {games}});
+        return request.promise();
+      };
+      window.LLWordRush = {open({guest, wordsetId, nonce, onClose}) {
+        window.launches.push({guest, wordsetId, nonce});
+        return onClose;
+      }};
+      window.LLWordsetGames.init(document.querySelector('[data-ll-wordset-page]'), cfg);
+    }, {cfg, slug, available});
+    const card = gameCard(page, slug);
+    const play = gameLaunchButton(page, slug);
+    await expect(card).toBeHidden();
+    await expect(play).toBeDisabled();
+    expect(await page.evaluate(() => window.launches)).toEqual([]);
+    await page.evaluate(() => { window.finishCatalog(); });
+    await expect(gameCard(page, 'space-shooter')).not.toHaveAttribute('aria-busy', 'true');
+    if (available) {
+      await expect(card).toBeVisible();
+      await expect(play).toBeEnabled();
+      if (!shortcut) await play.click();
+    } else {
+      await expect(card).toBeHidden();
+      await expect(play).toBeDisabled();
+    }
+    expect(await page.evaluate(() => window.launches)).toEqual(available ? [{guest: true, wordsetId: 77, nonce: 'rush-77'}] : []);
+    expect(await page.evaluate(() => window.actions)).toEqual([cfg.games.bootstrapAction]);
+  }
+});
+
 for (const [shortcut, isLoggedIn] of [['&ll_game', false], ['#ll_game', true], ['&ll_demo', true]]) {
   test(`Word Rush opens for ${isLoggedIn ? 'learners' : 'guests'} from ${shortcut} and the public Games card`, async ({page}) => {
     // A public shortcut takes precedence over a stale private demo on the same link.

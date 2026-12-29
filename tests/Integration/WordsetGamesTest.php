@@ -128,6 +128,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         } finally {
             remove_filter('wp_insert_term_data', $fixture);
         }
+        delete_term_meta($ws, LL_TOOLS_AUTOMATIC_PICTURE_GAMES_META_KEY);
         $user = self::factory()->user->create(['role' => 'subscriber']);
         update_term_meta($ws, 'll_wordset_has_gender', 1);
         update_term_meta($ws, 'll_wordset_gender_options', ['masculine', 'feminine']);
@@ -2074,6 +2075,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         } finally {
             remove_filter('wp_insert_term_data', $fixture);
         }
+        delete_term_meta($ws, LL_TOOLS_AUTOMATIC_PICTURE_GAMES_META_KEY);
         $uid = self::factory()->user->create(['role' => 'subscriber']);
         $lessons = $ids = [];
         foreach ([
@@ -2145,10 +2147,47 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         }
     }
 
+    public function test_new_course_automatically_finds_a_playable_lesson_and_honors_saved_exclusions(): void
+    {
+        wp_set_current_user(0);
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $lessons = [];
+        foreach (['First', 'Next', 'Disabled'] as $title) {
+            $cid = $lessons[] = self::factory()->term->create(['taxonomy' => 'word-category', 'name' => $title]);
+            ll_tools_set_category_wordset_owner($cid, $ws);
+            $this->publishGameLesson($ws, $cid);
+            update_term_meta($cid, 'll_quiz_prompt_type', 'audio');
+            update_term_meta($cid, 'll_quiz_option_type', 'image');
+            for ($i = 0; $i < 6; ++$i) {
+                $label = "$title $i";
+                $this->createWordWithGameMedia($label, $label, $cid, $ws, true,
+                    $title === 'First' && $i > 1 ? [] : ['isolation' => $label]);
+            }
+        }
+        update_term_meta($ws, LL_TOOLS_WORDSET_STARTER_LESSON_META, $lessons[0]);
+        $this->setCategoryEnabledGames($lessons[2], []);
+        $this->completeLlToolsSimulatedRequest();
+        $this->assertSame($lessons[1], ll_tools_wordset_games_picture_starter($ws));
+        $catalog = ll_tools_wordset_games_build_catalog($ws, 0, false);
+        foreach (['bubble-pop', 'space-shooter', 'frog-pond', 'dragon-hatchery'] as $slug) {
+            $this->assertTrue($catalog[$slug]['launchable'], $slug);
+            $entry = ll_tools_wordset_games_build_launch_entry($slug, $ws);
+            $this->assertTrue($entry['launchable'], $slug);
+            $this->assertSame([$lessons[1]], $entry['category_ids'], $slug);
+        }
+        $this->assertArrayNotHasKey('hungry-monsters', $catalog);
+        $this->setCategoryEnabledGames($lessons[1], ['space-shooter']);
+        $this->completeLlToolsSimulatedRequest();
+        $this->assertSame(0, ll_tools_wordset_games_picture_starter($ws));
+        $this->assertNull(ll_tools_wordset_games_build_launch_entry('dragon-hatchery', $ws));
+        $this->assertTrue(ll_tools_wordset_games_build_launch_entry('space-shooter', $ws)['launchable']);
+    }
+
     public function test_automatic_picture_games_use_an_opted_in_starter_until_five_studied_pictures_are_ready(): void
     {
         $uid = self::factory()->user->create(['role' => 'subscriber']);
         $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        delete_term_meta($ws, LL_TOOLS_AUTOMATIC_PICTURE_GAMES_META_KEY);
         $starter = self::factory()->term->create(['taxonomy' => 'word-category']);
         ll_tools_set_category_wordset_owner($starter, $ws);
         $this->publishGameLesson($ws, $starter);
@@ -2196,6 +2235,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
     public function test_frog_pond_starter_keeps_partial_child_progress_playable_without_changing_bubble_pop_or_adults(): void
     {
         $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        delete_term_meta($ws, LL_TOOLS_AUTOMATIC_PICTURE_GAMES_META_KEY);
         $starter = self::factory()->term->create(['taxonomy' => 'word-category']);
         ll_tools_set_category_wordset_owner($starter, $ws);
         update_term_meta($ws, 'll_tools_games_starter_category_id', $starter);
@@ -4028,6 +4068,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertIsArray($advanced);
 
         $wordsetId = (int) $wordset['term_id'];
+        delete_term_meta($wordsetId, LL_TOOLS_AUTOMATIC_PICTURE_GAMES_META_KEY);
         $rootAId = (int) $rootA['term_id'];
         $rootBId = (int) $rootB['term_id'];
         $advancedId = (int) $advanced['term_id'];
@@ -4107,7 +4148,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertSame([], $capturedQueries);
     }
 
-    public function test_categories_are_disabled_for_games_by_default_until_enabled(): void
+    public function test_legacy_categories_are_disabled_for_games_by_default_until_enabled(): void
     {
         $userId = self::factory()->user->create(['role' => 'subscriber']);
         $wordset = wp_insert_term('Games Disabled Default ' . wp_generate_password(6, false), 'wordset');
@@ -4119,6 +4160,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertIsArray($category);
 
         $wordsetId = (int) $wordset['term_id'];
+        delete_term_meta($wordsetId, LL_TOOLS_AUTOMATIC_PICTURE_GAMES_META_KEY);
         $categoryId = (int) $category['term_id'];
 
         update_term_meta($categoryId, 'll_quiz_prompt_type', 'audio');
@@ -5682,6 +5724,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
     {
         $fixture = $this->createUnscrambleFixture(true, 'Animal', 16, ['space-shooter', 'bubble-pop', 'unscramble']);
         $ws = $fixture['wordset_id'];
+        delete_term_meta($ws, LL_TOOLS_AUTOMATIC_PICTURE_GAMES_META_KEY);
         $uid = $fixture['user_id'];
         $cid = $fixture['category_id'];
         wp_set_current_user($uid);
@@ -5793,6 +5836,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             wp_set_post_terms($audio, ['isolation'], 'recording_type');
         }
         $ws = $fixture['wordset_id'];
+        delete_term_meta($ws, LL_TOOLS_AUTOMATIC_PICTURE_GAMES_META_KEY);
         wp_set_current_user(0);
         $nonce = wp_create_nonce('ll_wordset_guest_games_' . $ws);
         $request = function (string $slug = '') use ($ws, $nonce): array {
@@ -5901,6 +5945,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
     {
         $fixture = $this->createUnscrambleFixture(true, 'Animals', 6);
         $ws = $fixture['wordset_id'];
+        delete_term_meta($ws, LL_TOOLS_AUTOMATIC_PICTURE_GAMES_META_KEY);
         $category = $this->resolveEffectiveCategoryId($fixture['category_id'], $ws);
         $uid = $fixture['user_id'];
         $key = 'll_tools_picture_games_starter_category_id';
@@ -7919,6 +7964,7 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         $this->assertIsArray($category);
 
         $wordsetId = (int) $wordset['term_id'];
+        delete_term_meta($wordsetId, LL_TOOLS_AUTOMATIC_PICTURE_GAMES_META_KEY);
         $otherWordsetId = (int) $otherWordset['term_id'];
         $categoryId = (int) $category['term_id'];
 

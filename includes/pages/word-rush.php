@@ -7,9 +7,12 @@ add_action('wp_ajax_ll_tools_word_rush_score', 'll_tools_word_rush_score_ajax');
 
 function ll_tools_word_rush_request_term(bool $allow_guest = false): WP_Term {
     $ws = filter_var($_POST['wordset_id'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-    $term = $ws ? ll_tools_bingol_picture_game_term($ws) : null;
-    if (!$term || !check_ajax_referer('ll_tools_word_rush_deck', 'nonce', false)
+    if (!$ws || !check_ajax_referer('ll_tools_word_rush_deck', 'nonce', false)
         || (is_user_logged_in() ? !ll_tools_user_study_can_access() : !$allow_guest)) {
+        wp_send_json_error(['code' => 'forbidden'], 403);
+    }
+    $term = ll_tools_course_picture_game_term($ws);
+    if (!$term || (!ll_tools_is_bingol_game_wordset($term) && ll_tools_is_young_child_profile(get_current_user_id()))) {
         wp_send_json_error(['code' => 'forbidden'], 403);
     }
     return $term;
@@ -74,6 +77,12 @@ function ll_tools_word_rush_deck_ajax(): void {
  * Never read another player's progress, use a client-supplied lesson or follow a cursor.
  */
 function ll_tools_word_rush_starter_page(WP_Term $term): ?array {
+    if (!ll_tools_is_bingol_game_wordset($term)) {
+        $words = ll_tools_word_rush_course_starter($term, wp_get_upload_dir());
+        if ($words === null) { return null; }
+        shuffle($words);
+        return ['words' => $words, 'cursor' => '', 'more' => false];
+    }
     $ws = (int) $term->term_id;
     $uid = get_current_user_id();
     $window = ll_tools_wordset_games_bingol_first_level_window($ws, $uid);
@@ -106,6 +115,77 @@ function ll_tools_word_rush_starter_page(WP_Term $term): ?array {
     return ['words' => array_slice($words, 0, 48), 'cursor' => '', 'more' => false];
 }
 
+/** Only the asynchronous catalog needs this check. Avoid creating audio copies during discovery. */
+function ll_tools_word_rush_has_starter(WP_Term $term): bool {
+    if ($term->taxonomy !== 'wordset' || !ll_tools_course_picture_game_term((int) $term->term_id)) { return false; }
+    if (ll_tools_is_bingol_game_wordset($term)) { return true; }
+    return !ll_tools_is_young_child_profile(get_current_user_id()) && (bool) ll_tools_word_rush_course_starter($term, []);
+}
+
+/**
+ * Fill the two opening rows from the course starter. Smaller lessons may need
+ * neighbors. Keep discovery and launch on the same bounded, deterministic read.
+ */
+function ll_tools_word_rush_course_starter(WP_Term $term, array $uploads): ?array {
+    $ws = (int) $term->term_id;
+    $visible = ll_tools_wordset_games_visible_categories($ws, get_current_user_id(), ll_tools_course_picture_game_lesson_scope($term), $complete);
+    if (!$complete) { return null; }
+    if (!$visible) { return []; }
+    $ids = array_column($visible, 'id');
+    $starter = ll_tools_wordset_games_picture_starter($ws);
+    $lessons = array_unique(array_merge(array_intersect([$starter], $ids), $ids));
+    $board = [];
+    foreach (array_slice($lessons, 0, 4) as $cid) {
+        $batch = ll_tools_wordset_games_query_word_ids_for_category_batch($ws, $cid, 24, 0, $complete, true);
+        if (!$complete) { return null; }
+        $candidates = ll_tools_word_rush_candidates($term, $batch, [$cid]);
+        if ($candidates === null) { return null; }
+        $cards = ll_tools_word_rush_cards($term, $candidates, $uploads);
+        if ($cards === null) { return null; }
+        foreach ($cards as $card) {
+            foreach ($board as $other) {
+                if (ll_tools_word_rush_cards_clash($card, $other)) { continue 2; }
+            }
+            $board[] = $card;
+            if (!$uploads && count($board) >= 6) { return $board; }
+        }
+        if (count($board) >= 6) { return $board; }
+    }
+    return [];
+}
+
+/** Match Word Rush's opening deal even when the browser finishes decoding cards out of order. */
+function ll_tools_word_rush_cards_clash(array $a, array $b): bool {
+    if ((int) $a['id'] === (int) $b['id'] || $a['image'] === $b['image'] || $a['audio'] === $b['audio']
+        || (int) $a['image_attachment_id'] === (int) $b['image_attachment_id']) { return true; }
+    foreach (['title', 'translation'] as $key) {
+        $text = ll_tools_flashcards_public_ajax_normalize_option_text($a[$key] ?? '');
+        if ($text !== '' && $text === ll_tools_flashcards_public_ajax_normalize_option_text($b[$key] ?? '')) { return true; }
+    }
+    $text = ll_tools_flashcards_public_ajax_normalize_option_text($a['audio_files'][0]['recording_text'] ?? '');
+    if ($text !== '' && $text === ll_tools_flashcards_public_ajax_normalize_option_text($b['audio_files'][0]['recording_text'] ?? '')) {
+        return true;
+    }
+    $allow_similar = false;
+    foreach ([[$a, $b], [$b, $a]] as [$source, $other]) {
+        $clip = $source['audio_files'][0];
+        $blocks = $source['option_blocked_image_keys'] ?? [];
+        if ((int) ($source['similar_word_id'] ?? 0) === (int) $other['id']
+            || in_array($other['id'], $source['option_blocked_ids'] ?? [])
+            || in_array($other['id'], $source['option_blocked_ids_by_recording_type']['isolation'] ?? [])
+            || in_array($other['id'], $clip['option_blocked_ids'] ?? [])
+            || array_intersect($other['option_image_keys'] ?? [], array_merge(
+                $blocks[''] ?? [], $blocks['isolation'] ?? [], $clip['option_blocked_image_keys'] ?? []
+            ))) { return true; }
+        $other_id = ($other['option_image_source_word_id'] ?? 0) ?: $other['id'];
+        if (in_array($other_id, $source['option_similar_image_allowed_ids'] ?? [])) { $allow_similar = true; }
+    }
+    return !$allow_similar && ll_tools_image_hash_is_similar(
+        $a['option_image_hash'] ?? '', $b['option_image_hash'] ?? '',
+        max((int) ($a['option_image_hash_threshold'] ?? 0), (int) ($b['option_image_hash_threshold'] ?? 0))
+    );
+}
+
 /**
  * Keep the goal order fixed for a single traversal. Successful answers can
  * change today's roster while the next page is loading. The private snapshot
@@ -115,7 +195,7 @@ function ll_tools_word_rush_page(WP_Term $term, string $cursor): ?array {
     global $wpdb;
     $uid = get_current_user_id();
     $ws = (int) $term->term_id;
-    $table = ll_tools_user_progress_table_names()['words'];
+    $table = ll_tools_word_rush_progress_source($term);
     $empty = ['words' => [], 'cursor' => '', 'more' => false];
     $limit = 48;
     $budget = 4 * $limit;
@@ -123,7 +203,14 @@ function ll_tools_word_rush_page(WP_Term $term, string $cursor): ?array {
     $token = '';
     $offset = 0;
     $order = [];
-    $priorities = ll_tools_wordset_games_priorities($ws, $uid, null, include_hard: true);
+    $allowed = null;
+    if (!ll_tools_is_bingol_game_wordset($term)) {
+        $visible = ll_tools_wordset_games_visible_categories($ws, $uid, ll_tools_course_picture_game_lesson_scope($term), $complete);
+        if (!$complete) { return null; }
+        if (!$visible) { return $empty; }
+        $allowed = array_column($visible, 'id');
+    }
+    $priorities = ll_tools_wordset_games_priorities($ws, $uid, $allowed, include_hard: true);
 
     if ($cursor === '') {
         $count = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $table WHERE user_id = %d", $uid));
@@ -160,7 +247,7 @@ function ll_tools_word_rush_page(WP_Term $term, string $cursor): ?array {
     // progress index wraps once, including words last seen in another course.
     $preferred = array_slice($order, $offset, $budget);
     $remaining = $budget - count($preferred);
-    $ordinary = ll_tools_word_rush_progress_window($uid, $pivot, $after, $remaining);
+    $ordinary = ll_tools_word_rush_progress_window($term, $uid, $pivot, $after, $remaining);
     if ($ordinary === null) { return null; }
     $more = count($ordinary) > $remaining || $offset + count($preferred) < count($order);
     if (count($ordinary) > $remaining) { array_pop($ordinary); }
@@ -168,7 +255,7 @@ function ll_tools_word_rush_page(WP_Term $term, string $cursor): ?array {
     $rows = ll_tools_get_user_word_progress_summary_rows($uid, $ids, $complete);
     if (!$complete) { return null; }
     $studied = array_filter($ids, static fn($id) => ll_tools_user_progress_word_is_studied($rows[$id] ?? []));
-    $candidates = ll_tools_word_rush_candidates($term, $studied);
+    $candidates = ll_tools_word_rush_candidates($term, $studied, $allowed);
     if ($candidates === null) { return null; }
     $memberships = array_map(static fn($candidate) => $candidate['categories'], $candidates);
     $ranks = ll_tools_wordset_games_rank_batch($priorities, $rows, $memberships);
@@ -222,10 +309,21 @@ function ll_tools_word_rush_page(WP_Term $term, string $cursor): ?array {
     return ['words' => $words, 'cursor' => $next, 'more' => $more];
 }
 
-/** Return at most the remaining budget plus a single lookahead. Zero starts at the pivot. */
-function ll_tools_word_rush_progress_window(int $uid, int $pivot, int $after, int $limit): ?array {
+/** Skip unrelated progress before pagination. A shared word still counts wherever it was learned. */
+function ll_tools_word_rush_progress_source(WP_Term $term): string {
     global $wpdb;
     $table = ll_tools_user_progress_table_names()['words'];
+    if (ll_tools_is_bingol_game_wordset($term)) { return $table; }
+    return $wpdb->prepare(
+        "$table JOIN {$wpdb->term_relationships} course ON course.object_id = word_id AND course.term_taxonomy_id = %d",
+        $term->term_taxonomy_id
+    );
+}
+
+/** Return at most the remaining budget plus a single lookahead. Zero starts at the pivot. */
+function ll_tools_word_rush_progress_window(WP_Term $term, int $uid, int $pivot, int $after, int $limit): ?array {
+    global $wpdb;
+    $table = ll_tools_word_rush_progress_source($term);
     $wrapped = $after > 0 && $after < $pivot;
     if (!$after) { $after = $pivot - 1; }
     $ids = [];
@@ -267,19 +365,20 @@ function ll_tools_word_rush_has_inset(int $attachment_id): bool {
         79590, 82945, 83578, 84565, 105160, 105162, 105164, 105245, 105247, 105249,
         105251, 105253, 108182, 108185, 108286, 108295, 108904,
     ];
-    if (in_array($attachment_id, $reviewed, true) || get_post_meta($attachment_id, '_ll_tools_picture_in_picture', true) === '1') {
+    if ((in_array($attachment_id, $reviewed, true) && wp_parse_url(home_url('/'), PHP_URL_HOST) === 'zazacaogren.com')
+        || get_post_meta($attachment_id, '_ll_tools_picture_in_picture', true) === '1') {
         return true;
     }
     $file = wp_basename((string) get_post_meta($attachment_id, '_wp_attached_file', true));
     return (bool) preg_match('/(?:^|[-_. ])(?:pip|inset|picture[-_ ]in[-_ ]picture)(?:$|[-_. ])/i', $file);
 }
 
-/** One public isolation recording per current course word, irrespective of lesson game settings. */
-function ll_tools_word_rush_candidates(WP_Term $term, array $ids, ?array $starter_categories = null): ?array {
+/** One public isolation recording per current course word within the allowed lessons. */
+function ll_tools_word_rush_candidates(WP_Term $term, array $ids, ?array $allowed_categories = null): ?array {
     global $wpdb;
     // Bingöl Merkez “Hin” needs sentence context. Keep its recordings in lessons,
     // but omit this word from both targets and distractors in isolation-only play.
-    $ids = array_diff($ids, [78646]);
+    if (ll_tools_is_bingol_game_wordset($term)) { $ids = array_diff($ids, [78646]); }
     if (!$ids) { return []; }
     $uid = get_current_user_id();
     $ids = ll_tools_child_profile_filter_word_ids($ids, $uid, $complete);
@@ -323,8 +422,8 @@ function ll_tools_word_rush_candidates(WP_Term $term, array $ids, ?array $starte
     if (!$complete) { return null; }
     $ignored = ll_tools_get_user_study_goals($uid)['ignored_category_ids'] ?? [];
     $allowed = array_diff_key(array_column($visible, null, 'term_id'), array_flip($ignored));
-    if ($starter_categories !== null) {
-        $allowed = array_intersect_key($allowed, array_flip($starter_categories));
+    if ($allowed_categories !== null) {
+        $allowed = array_intersect_key($allowed, array_flip($allowed_categories));
     }
     // A shared word can have another course's lesson alongside a hidden one here.
     foreach ($allowed as $cid => $lesson) {
@@ -345,6 +444,7 @@ function ll_tools_word_rush_candidates(WP_Term $term, array $ids, ?array $starte
 
 /** Use the quiz's effective images and recording-specific option rules, without loading prompt cards. */
 function ll_tools_word_rush_cards(WP_Term $term, array $candidates, array $uploads): ?array {
+    $bingol = ll_tools_is_bingol_game_wordset($term);
     $lessons = [];
     foreach ($candidates as $id => $candidate) {
         $lessons[$candidate['term']->term_id][] = $id;
@@ -368,7 +468,9 @@ function ll_tools_word_rush_cards(WP_Term $term, array $candidates, array $uploa
         if (!$complete) { return null; }
         foreach ($rows as $row) {
             $id = (int) $row['id'];
-            if (!isset($candidates[$id]) || empty($row['image']) || !empty($row['is_specific_wrong_answer_only'])
+            if (!isset($candidates[$id]) || empty($row['image']) || empty($row['image_attachment_id'])
+                || (!$bingol && !ll_tools_wordset_games_word_has_supported_image($row))
+                || !empty($row['is_specific_wrong_answer_only'])
                 || !empty($row['is_prompt_card_support_only'])) { continue; }
             $attachment = get_post((int) $row['image_attachment_id']);
             if (!$attachment || $attachment->post_password !== '' || !in_array($attachment->post_status, ['inherit', 'publish'], true)

@@ -2,7 +2,7 @@
 if (!defined('ABSPATH')) { exit; }
 
 /** A learner's status belongs to a word, including words shared by several wordsets. */
-function ll_tools_wordset_games_progress_scope(int $wordset_id, int $user_id, ?bool &$complete = null): array {
+function ll_tools_wordset_games_progress_scope(int $wordset_id, int $user_id, ?bool &$complete = null, string $game_slug = ''): array {
     global $wpdb;
 
     $complete = true;
@@ -31,12 +31,12 @@ function ll_tools_wordset_games_progress_scope(int $wordset_id, int $user_id, ?b
         }
     }
 
-    $scope['starter_category_id'] = ll_tools_wordset_games_starter_category_id($wordset_id, $complete);
+    $scope['starter_category_id'] = ll_tools_wordset_games_starter_category_id($wordset_id, $complete, $game_slug, $user_id);
     return $scope;
 }
 
 /** Resolve the lesson within the wordset, including isolated copies with wordset-specific slugs. */
-function ll_tools_wordset_games_starter_category_id(int $wordset_id, ?bool &$complete = null): int {
+function ll_tools_wordset_games_starter_category_id(int $wordset_id, ?bool &$complete = null, string $game_slug = '', int $uid = 0): int {
     $complete = true;
     if ($wordset_id <= 0) { return 0; }
     // A course may choose a specific owned lesson without matching translated names.
@@ -55,6 +55,11 @@ function ll_tools_wordset_games_starter_category_id(int $wordset_id, ?bool &$com
         }
         $members = ll_tools_wordset_games_query_word_ids_for_category_batch($wordset_id, $id, 1, 0, $complete);
         return $complete && $members ? $id : 0;
+    }
+
+    if (in_array($game_slug, ['bubble-pop', 'space-shooter'], true)) {
+        $automatic = ll_tools_wordset_games_auto_starter($wordset_id, $uid, $game_slug, $complete);
+        if (!$complete || $automatic || ll_tools_wordset_auto_picture_games($wordset_id)) { return $automatic; }
     }
 
     $name = (string) apply_filters('ll_tools_wordset_games_starter_lesson_name', 'Hayvanlar 1', $wordset_id);

@@ -235,28 +235,31 @@ function ll_tools_get_category_meta_with_source_fallback(
         $complete = false;
         return $value;
     }
-    if ($owner_wordset_id <= 0 || $source_term_id <= 0 || $source_term_id === $term_id) {
-        return $value;
+    if ($owner_wordset_id > 0 && $source_term_id > 0 && $source_term_id !== $term_id) {
+        $wpdb->last_error = '';
+        $source_has_value = metadata_exists('term', $source_term_id, $meta_key);
+        if ($wpdb->last_error !== '') {
+            $complete = false;
+            return $value;
+        }
+        if ($source_has_value) {
+            $wpdb->last_error = '';
+            $source_value = get_term_meta($source_term_id, $meta_key, true);
+            if ($wpdb->last_error !== '') {
+                $complete = false;
+                return $value;
+            }
+            return $source_value;
+        }
     }
 
-    $wpdb->last_error = '';
-    $source_has_value = metadata_exists('term', $source_term_id, $meta_key);
-    if ($wpdb->last_error !== '') {
-        $complete = false;
-        return $value;
+    // Ownership is often assigned after creation. Resolve the default at read
+    // time, after both local and inherited overrides (including []) have won.
+    if ($meta_key === LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY && !$has_local_value
+        && ll_tools_wordset_auto_picture_games($owner_wordset_id, $complete)) {
+        return ['space-shooter', 'bubble-pop'];
     }
-    if (!$source_has_value) {
-        return $value;
-    }
-
-    $wpdb->last_error = '';
-    $source_value = get_term_meta($source_term_id, $meta_key, true);
-    if ($wpdb->last_error !== '') {
-        $complete = false;
-        return $value;
-    }
-
-    return $source_value;
+    return $value;
 }
 
 /**
@@ -2151,6 +2154,13 @@ function ll_tools_save_word_category_shared_settings_request(
         return $expected_revision;
     }
 
+    // The add form does not know the eventual owner. Leave untouched game
+    // controls unset until assignment. An explicitly empty list still means off.
+    if (!$is_edit && ($request['ll_category_default_games_if_empty'] ?? '') === '1'
+        && !array_key_exists('ll_category_enabled_games', $request)) {
+        unset($request['ll_category_enabled_games_submitted']);
+    }
+
     return ll_tools_run_vocab_lesson_category_settings_external_mutation(
         $term_id,
         static function () use ($term_id, $request) {
@@ -3400,6 +3410,13 @@ function ll_tools_is_category_enabled_for_game($term, string $game_slug, ?bool &
         || ($game_slug === 'speaking-practice' && in_array('speaking-stack', $enabled_games, true));
 }
 
+/** Old migrations must not replace the new policy with spelling and speech games. */
+function ll_tools_category_has_wordset_game_policy(int $term_id, ?bool &$complete = null): bool {
+    $owner = ll_tools_get_category_wordset_owner_id($term_id, $complete);
+    return $complete && $owner > 0
+        && ll_tools_get_checked_term_meta($owner, LL_TOOLS_AUTOMATIC_PICTURE_GAMES_META_KEY, $complete) !== '';
+}
+
 function ll_tools_seed_existing_categories_enabled_games(): void {
     global $wpdb;
 
@@ -3430,6 +3447,13 @@ function ll_tools_seed_existing_categories_enabled_games(): void {
         $term_id = (int) $term_id;
         if ($term_id <= 0) {
             continue;
+        }
+
+        if (ll_tools_category_has_wordset_game_policy($term_id, $policy_complete)) {
+            continue;
+        }
+        if (!$policy_complete) {
+            return;
         }
 
         $wpdb->last_error = '';
@@ -3543,6 +3567,13 @@ function ll_tools_seed_existing_categories_enabled_games_v2(): void {
         $term_id = (int) $term_id;
         if ($term_id <= 0) {
             continue;
+        }
+
+        if (ll_tools_category_has_wordset_game_policy($term_id, $policy_complete)) {
+            continue;
+        }
+        if (!$policy_complete) {
+            return;
         }
 
         $wpdb->last_error = '';
@@ -4705,6 +4736,7 @@ function ll_tools_add_category_game_availability_field(): void {
     $game_definitions = ll_tools_get_category_game_definitions();
     ?>
     <input type="hidden" name="ll_category_enabled_games_submitted" value="1">
+    <input type="hidden" name="ll_category_default_games_if_empty" value="1">
     <div class="form-field term-category-enabled-games-wrap">
         <label><?php esc_html_e('Enabled Games', 'll-tools-text-domain'); ?></label>
         <div style="max-height:180px; overflow:auto; border:1px solid #ccd0d4; padding:6px;">
@@ -4715,7 +4747,7 @@ function ll_tools_add_category_game_availability_field(): void {
                 </label>
             <?php endforeach; ?>
         </div>
-        <p class="description"><?php esc_html_e('Select which games may use words from this category. Leave all unchecked to keep this category out of every game. New categories default to disabled for all games.', 'll-tools-text-domain'); ?></p>
+        <p class="description"><?php esc_html_e('Leave all unchecked to use the word set defaults. Select specific games to override them. You can disable all games when editing this category.', 'll-tools-text-domain'); ?></p>
     </div>
     <?php
 }

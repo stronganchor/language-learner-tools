@@ -110,7 +110,9 @@ final class WordRushTest extends LL_Tools_TestCase
     {
         $this->assertSame(['success' => true, 'data' => ['words' => [], 'cursor' => '', 'more' => false]], $this->request());
         $this->assertFalse($this->request(['nonce' => 'bad'])['success']);
-        $this->assertFalse($this->request(['wordset_id' => self::factory()->term->create(['taxonomy' => 'wordset'])])['success']);
+        $disabled = self::factory()->term->create(['taxonomy' => 'wordset']);
+        update_term_meta($disabled, LL_TOOLS_AUTOMATIC_PICTURE_GAMES_META_KEY, '0');
+        $this->assertFalse($this->request(['wordset_id' => $disabled])['success']);
         $this->assertFalse($this->request(['cursor' => '2:999;'])['success']);
         $this->assertFalse($this->request(['cursor' => []])['success']);
         $student = self::factory()->user->create(['role' => 'subscriber']);
@@ -194,10 +196,106 @@ final class WordRushTest extends LL_Tools_TestCase
         $this->assertSame([$also], array_column($this->request()['data']['words'], 'id'));
     }
 
+    public function test_course_starter_supplements_small_lessons_and_rechecks_game_and_viewer_scope(): void
+    {
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $term = get_term($ws, 'wordset');
+        $first = $this->lesson($ws);
+        $second = $this->lesson($ws);
+        $hidden = $this->lesson($ws);
+        $disabled = $this->lesson($ws);
+        foreach ([$first, $second, $hidden, $disabled] as $cid) {
+            update_term_meta($cid, 'll_quiz_prompt_type', 'audio');
+            update_term_meta($cid, 'll_quiz_option_type', 'image');
+            if ($cid !== $disabled) { delete_term_meta($cid, LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY); }
+        }
+        update_term_meta($hidden, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'private');
+        update_term_meta($ws, 'll_tools_games_starter_category_id', $first);
+        $student = self::factory()->user->create(['role' => 'subscriber']);
+        $progress = ['user_id' => $student, 'total_coverage' => 1];
+        $visible = [];
+        foreach ([$first => 3, $second => 3] as $cid => $count) {
+            for ($n = 0; $n < $count; ++$n) {
+                $visible[] = $word = $this->word($progress, $cid, $ws);
+                $this->clip($word, 'isolation');
+            }
+        }
+        $this->clip($this->word($progress, $first, $ws), 'question');
+        $blocked = $this->word($progress, $disabled, $ws);
+        $this->clip($blocked, 'isolation');
+        $this->clip($this->word($progress, $hidden, $ws), 'isolation');
+        $outside = $this->word($progress);
+        $this->clip($outside, 'isolation');
+        update_user_meta($student, LL_TOOLS_USER_STARRED_META, [$blocked, $outside, $visible[4]]);
+        $request = ['wordset_id' => $ws];
+        foreach ([0, $student] as $uid) {
+            wp_set_current_user($uid);
+            $this->completeLlToolsSimulatedRequest();
+            $this->assertSame(0, ll_tools_wordset_games_picture_starter($ws));
+            $this->assertTrue(ll_tools_word_rush_has_starter($term));
+            $catalog = ll_tools_wordset_games_build_catalog($ws, $uid, false);
+            $this->assertTrue($catalog['word-rush']['launchable']);
+            $this->assertArrayNotHasKey('dragon-hatchery', $catalog);
+            $page = $this->request($request + ['starter' => '1'])['data'];
+            $this->assertFalse($page['more']);
+            $this->assertEqualsCanonicalizing($visible, array_column($page['words'], 'id'));
+        }
+        $studied = $this->request($request)['data']['words'];
+        $this->assertEqualsCanonicalizing($visible, array_column($studied, 'id'));
+        $this->assertSame($visible[4], $studied[0]['id']);
+        $this->assertSame(30, $this->request($request + ['score' => 30], 'score')['data']['best']);
+        $this->assertSame(0, $this->request(['score' => 0], 'score')['data']['best']);
+
+        update_user_meta($student, LL_TOOLS_USER_GOALS_META, ['ignored_category_ids' => [$second]]);
+        $this->completeLlToolsSimulatedRequest();
+        $this->assertFalse(ll_tools_word_rush_has_starter($term));
+        $this->assertSame([], $this->request($request + ['starter' => '1'])['data']['words']);
+        $this->assertEqualsCanonicalizing(array_slice($visible, 0, 3), array_column($this->request($request)['data']['words'], 'id'));
+
+        $parent = self::factory()->user->create(['role' => 'subscriber']);
+        $this->assertTrue(ll_tools_family_link_child($parent, $student));
+        $this->assertIsArray(ll_tools_family_set_child_age_range($parent, $student, '0-4'));
+        $this->completeLlToolsSimulatedRequest();
+        $this->assertFalse($this->request($request)['success']);
+        $this->assertFalse($this->request($request + ['score' => 40], 'score')['success']);
+    }
+
+    public function test_configured_picture_starter_needs_six_distinct_isolation_choices(): void
+    {
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $cid = $this->lesson($ws);
+        update_term_meta($ws, LL_TOOLS_AUTOMATIC_PICTURE_GAMES_META_KEY, '0');
+        update_term_meta($ws, 'll_tools_picture_games_starter_category_id', $cid);
+        delete_term_meta($cid, LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY);
+        $ids = [];
+        for ($n = 0; $n < 6; ++$n) {
+            $ids[] = $id = $this->word(null, $cid, $ws);
+            $this->clip($id, 'isolation');
+        }
+        set_post_thumbnail($ids[1], get_post_thumbnail_id($ids[0]));
+        wp_set_current_user(0);
+        $this->completeLlToolsSimulatedRequest();
+        $term = get_term($ws, 'wordset');
+        $this->assertFalse(ll_tools_word_rush_has_starter($term));
+        $this->assertSame([], $this->request(['wordset_id' => $ws])['data']['words']);
+        wp_set_current_user(2);
+        $this->clip($this->word(null, $cid, $ws), 'isolation');
+        wp_set_current_user(0);
+        $this->completeLlToolsSimulatedRequest();
+        $this->assertTrue(ll_tools_word_rush_has_starter($term));
+        $words = $this->request(['wordset_id' => $ws])['data']['words'];
+        $this->assertCount(6, array_unique(array_column($words, 'image_attachment_id')));
+        update_term_meta($cid, LL_TOOLS_CATEGORY_ENABLED_GAMES_META_KEY, []);
+        $this->completeLlToolsSimulatedRequest();
+        $this->assertFalse(ll_tools_word_rush_has_starter($term));
+        $this->assertSame([], $this->request(['wordset_id' => $ws])['data']['words']);
+    }
+
     public function test_personal_best_requires_a_learner_nonce_and_a_bounded_score(): void
     {
         $this->assertFalse(has_action('wp_ajax_nopriv_ll_tools_word_rush_score'));
         $other = self::factory()->term->create(['taxonomy' => 'wordset']);
+        update_term_meta($other, LL_TOOLS_AUTOMATIC_PICTURE_GAMES_META_KEY, '0');
         foreach ([['nonce' => 'bad'], ['wordset_id' => $other]] as $invalid) {
             $this->assertSame('forbidden', $this->request($invalid + ['score' => '25'], 'score')['data']['code']);
         }

@@ -31,6 +31,9 @@ if (!defined('LL_TOOLS_WORDSET_ANSWER_OPTION_FONT_WEIGHT_META_KEY_V2')) {
 if (!defined('LL_TOOLS_WORDSET_ANSWER_OPTION_FONT_SIZE_META_KEY')) {
     define('LL_TOOLS_WORDSET_ANSWER_OPTION_FONT_SIZE_META_KEY', 'll_wordset_answer_option_text_font_size_px');
 }
+if (!defined('LL_TOOLS_AUTOMATIC_PICTURE_GAMES_META_KEY')) {
+    define('LL_TOOLS_AUTOMATIC_PICTURE_GAMES_META_KEY', 'll_tools_automatic_picture_games');
+}
 if (!defined('LL_TOOLS_WORDSET_GAMES_IMAGE_SIZE_META_KEY')) {
     define('LL_TOOLS_WORDSET_GAMES_IMAGE_SIZE_META_KEY', 'll_wordset_games_image_size');
 }
@@ -216,6 +219,22 @@ function ll_tools_wordset_should_hide_recorder_text($wordset_ids = []): bool {
         ? ll_tools_wordset_hide_lesson_text_for_non_text_quiz($wordset_id)
         : (bool) get_term_meta($wordset_id, 'll_wordset_hide_lesson_text_for_non_text_quiz', true);
 }
+
+/**
+ * Only new wordsets start in automatic mode. Existing courses retain their
+ * settings, including an absent flag. Term creation also covers CLI and REST.
+ */
+function ll_tools_wordset_auto_picture_games(int $wordset_id, ?bool &$complete = null): bool {
+    $complete = true;
+    return $wordset_id > 0
+        && ll_tools_get_checked_term_meta($wordset_id, LL_TOOLS_AUTOMATIC_PICTURE_GAMES_META_KEY, $complete) === '1';
+}
+
+function ll_tools_seed_wordset_picture_games(int $wordset_id): void {
+    // The authorized add form may have saved an explicit opt-out at priority 10.
+    add_term_meta($wordset_id, LL_TOOLS_AUTOMATIC_PICTURE_GAMES_META_KEY, '1', true);
+}
+add_action('created_wordset', 'll_tools_seed_wordset_picture_games', 12);
 
 function ll_tools_normalize_wordset_games_image_size($value): string {
     $size = sanitize_key((string) $value);
@@ -3953,6 +3972,18 @@ function ll_add_wordset_language_field($term) {
 
     ll_tools_wordset_render_admin_field(
         $is_edit,
+        'term-automatic-picture-games-wrap',
+        __('Picture games', 'll-tools-text-domain'),
+        '<input type="hidden" name="ll_tools_automatic_picture_games" value="0">'
+            . '<label><input type="checkbox" id="ll-automatic-picture-games" name="ll_tools_automatic_picture_games" value="1" '
+            . checked(!$is_edit || ll_tools_wordset_auto_picture_games($term_id), true, false) . '> '
+            . esc_html__('Enable picture games automatically for eligible lessons.', 'll-tools-text-domain') . '</label>',
+        'll-automatic-picture-games',
+        __('Lessons with pictures and recordings can use Frog Pond, Dragon Hatchery, Bubble Pop and Space Shooter. Saved lesson settings take precedence.', 'll-tools-text-domain')
+    );
+
+    ll_tools_wordset_render_admin_field(
+        $is_edit,
         'term-games-image-size-wrap',
         __('Word games image size', 'll-tools-text-domain'),
         '<select id="ll-wordset-games-image-size" name="ll_wordset_games_image_size">'
@@ -4496,7 +4527,7 @@ function ll_save_wordset_language($term_id) {
         || isset($_POST['ll_wordset_verb_tense_options'])
         || isset($_POST['ll_wordset_has_verb_mood'])
         || isset($_POST['ll_wordset_verb_mood_options']);
-    if ($has_meta_input) {
+    if ($has_meta_input || isset($_POST['ll_tools_automatic_picture_games'])) {
         $custom_meta_nonce_valid = false;
         if (isset($_POST['ll_wordset_meta_nonce']) && !is_array($_POST['ll_wordset_meta_nonce'])) {
             $custom_meta_nonce = function_exists('wp_unslash')
@@ -4511,6 +4542,11 @@ function ll_save_wordset_language($term_id) {
         }
         if (!current_user_can('edit_wordsets')) {
             return;
+        }
+
+        $automatic = $_POST['ll_tools_automatic_picture_games'] ?? null;
+        if (in_array($automatic, ['0', '1'], true)) {
+            update_term_meta($term_id, LL_TOOLS_AUTOMATIC_PICTURE_GAMES_META_KEY, $automatic);
         }
     }
 
