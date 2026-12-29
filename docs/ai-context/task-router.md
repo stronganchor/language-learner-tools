@@ -108,8 +108,10 @@ Homepage counts restarting during recording use `wordset-vocab-manager`:
 and `wordset-buttons-loading-refresh.spec.js` cover category-specific reuse and
 signed public status-token renewal after content changes. For badges disappearing
 on lesson publication, check `wordset-button-count-snapshots.php` and
-`ll_tools_finish_wordset_button_counts`. Additions rotate the exact generation.
-Removals and access changes also invalidate saved numbers.
+`ll_tools_finish_wordset_button_counts`. Test the entire publication flow,
+starting with `ll_tools_create_new_wordset_category` after warming totals.
+Initial ownership, a self-source and preview promotion keep the last totals.
+Removals, reassignment and access changes also invalidate saved numbers.
 For private HTML storage, direct uploads access or a mount change, start with
 `ll_tools_static_cache_private_dir` and the switch procedure in `docs/CACHE_FOLLOWUPS.md`.
 Public-cache disk growth, hash-shard adoption and abandoned publication files

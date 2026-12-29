@@ -41,6 +41,7 @@ add_action('transition_post_status', static function ($new, $old, $post): void {
     if ($post->post_type !== 'll_vocab_lesson' || $new === $old) {
         return;
     }
+    LL_Tools_Wordset_Button_Category_Setup::end();
     if ($new === 'publish') {
         ll_tools_wordset_button_membership_expanded();
     } elseif ($old === 'publish') {
@@ -54,12 +55,78 @@ add_action('deleted_post', static function ($id, $post): void {
 }, 30, 2);
 
 function ll_tools_wordset_button_lesson_meta_changed($meta_id, $post_id, $key): void {
-    if (in_array($key, [LL_TOOLS_VOCAB_LESSON_WORDSET_META, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, LL_TOOLS_VOCAB_LESSON_PREVIEW_ONLY_META], true)
-        && get_post_type($post_id) === 'll_vocab_lesson' && get_post_status($post_id) === 'publish') {
-        // New lessons are published before their first two identity fields are
-        // written. Reassignments, removals and preview flags remain hard fences.
-        if (current_action() === 'added_post_meta' && $key !== LL_TOOLS_VOCAB_LESSON_PREVIEW_ONLY_META
-            && count((array) get_post_meta($post_id, $key, false)) === 1) {
+    global $wpdb;
+    if (!in_array($key, [LL_TOOLS_VOCAB_LESSON_WORDSET_META, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, LL_TOOLS_VOCAB_LESSON_PREVIEW_ONLY_META], true)
+        || get_post_type($post_id) !== 'll_vocab_lesson' || get_post_status($post_id) !== 'publish') {
+        return;
+    }
+    LL_Tools_Wordset_Button_Category_Setup::end();
+    // A preview is created before its course is attached. Removing the last
+    // preview flag can only add a lesson. Hiding a linked lesson must fence it.
+    $wpdb->last_error = '';
+    $added = current_action() === 'added_post_meta';
+    if ($key === LL_TOOLS_VOCAB_LESSON_PREVIEW_ONLY_META) {
+        $expansion = ($added && get_post_meta($post_id, LL_TOOLS_VOCAB_LESSON_WORDSET_META, false) === [])
+            || (current_action() === 'deleted_post_meta' && get_post_meta($post_id, $key, false) === []);
+    } else {
+        // New lessons are published before their first two identity fields.
+        $expansion = $added && count((array) get_post_meta($post_id, $key, false)) === 1;
+    }
+    if ($expansion && $wpdb->last_error === '') {
+        ll_tools_wordset_button_membership_expanded();
+    } else {
+        ll_tools_wordset_button_membership_changed();
+    }
+}
+
+/**
+ * The editor writes ownership just after wp_insert_term returns. Only the
+ * latest category's first setup fields qualify, never a later reassignment.
+ * Forget the setup as soon as a count can include the new category.
+ */
+final class LL_Tools_Wordset_Button_Category_Setup {
+    private static array $fields = [];
+
+    public static function begin(int $term_id): void {
+        self::$fields = [
+            LL_TOOLS_CATEGORY_WORDSET_OWNER_META_KEY => $term_id,
+            LL_TOOLS_CATEGORY_ISOLATION_SOURCE_META_KEY => $term_id,
+            LL_TOOLS_CATEGORY_VISIBILITY_META_KEY => $term_id,
+        ];
+    }
+
+    public static function end(): void {
+        self::$fields = [];
+    }
+
+    public static function consume(int $term_id, string $key, $value): bool {
+        if ((self::$fields[$key] ?? null) !== $term_id) {
+            return false;
+        }
+        unset(self::$fields[$key]);
+        if (current_action() !== 'added_term_meta') {
+            return false;
+        }
+        if ($key === LL_TOOLS_CATEGORY_VISIBILITY_META_KEY) {
+            return $value === 'public';
+        }
+        return is_numeric($value) && ($key === LL_TOOLS_CATEGORY_ISOLATION_SOURCE_META_KEY
+            ? (int) $value === $term_id : (int) $value > 0);
+    }
+}
+// Use the raw inserted ID before a term_id_filter can substitute an older term.
+add_action('create_word-category', [LL_Tools_Wordset_Button_Category_Setup::class, 'begin'], 1);
+add_action('switch_blog', [LL_Tools_Wordset_Button_Category_Setup::class, 'end']);
+add_action('delete_word-category', [LL_Tools_Wordset_Button_Category_Setup::class, 'end']);
+
+function ll_tools_wordset_button_access_meta_changed($meta_id, $term_id, $key, $value = null): void {
+    if (in_array($key, [
+        LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY,
+        LL_TOOLS_CATEGORY_ACCESS_USER_IDS_META_KEY, LL_TOOLS_CATEGORY_ISOLATION_SOURCE_META_KEY,
+        LL_TOOLS_CATEGORY_WORDSET_OWNER_META_KEY, LL_TOOLS_WORDSET_VISIBILITY_META_KEY,
+        LL_TOOLS_WORDSET_MANAGER_USER_IDS_META_KEY,
+    ], true)) {
+        if (LL_Tools_Wordset_Button_Category_Setup::consume((int) $term_id, $key, $value)) {
             ll_tools_wordset_button_membership_expanded();
         } else {
             ll_tools_wordset_button_membership_changed();
@@ -67,20 +134,9 @@ function ll_tools_wordset_button_lesson_meta_changed($meta_id, $post_id, $key): 
     }
 }
 
-function ll_tools_wordset_button_access_meta_changed($meta_id, $term_id, $key): void {
-    if (in_array($key, [
-        LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, LL_TOOLS_CATEGORY_VISIBILITY_OVERRIDE_META_KEY,
-        LL_TOOLS_CATEGORY_ACCESS_USER_IDS_META_KEY, LL_TOOLS_CATEGORY_ISOLATION_SOURCE_META_KEY,
-        LL_TOOLS_CATEGORY_WORDSET_OWNER_META_KEY, LL_TOOLS_WORDSET_VISIBILITY_META_KEY,
-        LL_TOOLS_WORDSET_MANAGER_USER_IDS_META_KEY,
-    ], true)) {
-        ll_tools_wordset_button_membership_changed();
-    }
-}
-
 foreach (['added', 'updated', 'deleted'] as $meta_action) {
     add_action($meta_action . '_post_meta', 'll_tools_wordset_button_lesson_meta_changed', 30, 3);
-    add_action($meta_action . '_term_meta', 'll_tools_wordset_button_access_meta_changed', 30, 3);
+    add_action($meta_action . '_term_meta', 'll_tools_wordset_button_access_meta_changed', 30, 4);
 }
 add_action('delete_word-category', 'll_tools_wordset_button_membership_changed');
 add_action('delete_wordset', 'll_tools_wordset_button_membership_changed');
@@ -96,6 +152,7 @@ function ll_tools_wordset_button_snapshot_capabilities(): string {
 
 /** Store only a complete, generation-fenced result. Use one slot per audience and site. */
 function ll_tools_wordset_button_store_snapshot(array $ids, array $counts, int $minimum, string $generation): bool {
+    LL_Tools_Wordset_Button_Category_Setup::end();
     ll_tools_wordset_buttons_shortcode_generation_epoch(true);
     $epoch = ll_tools_wordset_button_membership_epoch(true);
     if ($generation !== ll_tools_wordset_button_counts_generation_key($ids, $minimum)) {
@@ -136,6 +193,9 @@ function ll_tools_wordset_button_can_share_public_counts(array $terms): bool {
     if (!$uid || current_user_can('manage_options')) {
         return !$uid;
     }
+    if (ll_tools_child_profile_hidden_category_ids($uid) || ll_tools_child_profile_hidden_content_ids('words', $uid)) {
+        return false;
+    }
     foreach ($terms as $term) {
         if (ll_tools_is_wordset_private($term, $visibility_complete) || !$visibility_complete) {
             return false;
@@ -159,7 +219,9 @@ function ll_tools_wordset_button_can_share_public_counts(array $terms): bool {
 }
 
 /** Null means the bounded builder still has to establish a count for this scope. */
-function ll_tools_wordset_button_snapshot_items(array $atts, bool &$current, int &$epoch, array &$known_counts = []): ?array {
+function ll_tools_wordset_button_snapshot_items(
+    array $atts, bool &$current, int &$epoch, array &$known_counts = [], bool $current_only = false
+): ?array {
     $known_counts = [];
     foreach (['ll_tools_category_visibility', 'll_tools_category_access_user_ids', 'll_tools_user_can_view_category',
         'll_tools_wordset_visibility', 'll_tools_user_can_view_wordset'] as $filter) {
@@ -182,6 +244,10 @@ function ll_tools_wordset_button_snapshot_items(array $atts, bool &$current, int
         || !is_array($snapshot['counts'] ?? null)) {
         return null;
     }
+    $generation = ll_tools_wordset_button_counts_generation_key(array_keys($snapshot['counts']), $minimum, $personal ? $uid : 0);
+    if ($current_only && $generation !== $snapshot['generation']) {
+        return null;
+    }
     $terms = ll_tools_get_wordset_button_visible_terms(ll_tools_wordset_buttons_shortcode_is_truthy($atts['hide_empty'] ?? '0'), $terms_complete);
     $ids = ll_tools_wordset_button_normalize_wordset_ids(wp_list_pluck($terms, 'term_id'));
     if (!$terms_complete || (!$personal && $uid && !ll_tools_wordset_button_can_share_public_counts($terms))) {
@@ -193,7 +259,6 @@ function ll_tools_wordset_button_snapshot_items(array $atts, bool &$current, int
         $known_counts = array_intersect_key($snapshot['counts'], array_flip($ids));
         return null;
     }
-    $generation = ll_tools_wordset_button_counts_generation_key(array_keys($snapshot['counts']), $minimum, $personal ? $uid : 0);
     $current = $generation === $snapshot['generation'];
     if (!$current) {
         // Keep the last confirmed count on screen while a quiz-content change is checked.

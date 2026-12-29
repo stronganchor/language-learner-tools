@@ -2881,8 +2881,10 @@ function ll_tools_wordset_buttons_shortcode_render(
     $snapshot_current = false;
     $snapshot_epoch = 0;
     $known_counts = [];
-    $items = $allow_refresh && !$advance_bounded_counts
-        ? ll_tools_wordset_button_snapshot_items($atts, $snapshot_current, $snapshot_epoch, $known_counts)
+    // A worker may have finished the superset including empty courses since
+    // the page opened. Polls can use that exact result, never a stale one.
+    $items = !$allow_refresh || !$advance_bounded_counts
+        ? ll_tools_wordset_button_snapshot_items($atts, $snapshot_current, $snapshot_epoch, $known_counts, !$allow_refresh)
         : null;
     if ($items !== null && !$snapshot_current) {
         $html = $items ? ll_tools_wordset_buttons_shortcode_items_html($atts, $items) : '';

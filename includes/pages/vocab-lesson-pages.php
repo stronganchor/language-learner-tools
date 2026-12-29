@@ -3338,11 +3338,12 @@ function ll_tools_get_or_create_vocab_lesson_preview_page(int $category_id, int 
         $post_id = (int) $post_id;
     }
 
-    update_post_meta($post_id, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, (string) $category->term_id);
-    update_post_meta($post_id, LL_TOOLS_VOCAB_LESSON_WORDSET_META, (string) $wordset->term_id);
+    // Set preview status before linking a new lesson so it is never briefly countable.
     if (!$is_existing_public_lesson) {
         update_post_meta($post_id, LL_TOOLS_VOCAB_LESSON_PREVIEW_ONLY_META, '1');
     }
+    update_post_meta($post_id, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, (string) $category->term_id);
+    update_post_meta($post_id, LL_TOOLS_VOCAB_LESSON_WORDSET_META, (string) $wordset->term_id);
     ll_tools_invalidate_wordset_page_lesson_cache();
 
     return [
