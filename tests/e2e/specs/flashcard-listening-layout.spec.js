@@ -5,7 +5,8 @@ const root = path.resolve(__dirname, '../../..');
 const listeningIcon = fs.readFileSync(path.join(root, 'media/listening-symbol.svg'), 'utf8');
 
 async function launchListen(frame, {ratio = 1, caption = '', preReader = false, childListening = false, manualAudio = false,
-  completionEffects = false, wordsetPage = false, modeSwitches = false, preReaderPicture = false, rapid = false, audioFiles} = {}) {
+  completionEffects = false, wordsetPage = false, modeSwitches = false, preReaderPicture = false, rapid = false, audioFiles,
+  promptType, optionType, word = {}} = {}) {
   const child = preReader || childListening;
   const bodyClasses = [
     child && 'll-tools-child-learning',
@@ -45,18 +46,19 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
     await frame.addStyleTag({ path: path.join(root, 'css/flashcard', stylesheet + '.css') });
   }
   await frame.addScriptTag({ path: require.resolve('jquery') });
-  await frame.evaluate(({ ratio, caption, preReader, childListening, completionEffects, modeSwitches, preReaderPicture, rapid, audioFiles }) => {
+  await frame.evaluate(({ ratio, caption, preReader, childListening, completionEffects, modeSwitches, preReaderPicture, rapid, audioFiles, promptType, optionType, word }) => {
     const category = 'People and their families';
     const image = '<svg xmlns="http://www.w3.org/2000/svg" width="' + Math.round(200 * ratio) + '" height="200"><rect width="100%" height="100%" fill="gold"/></svg>';
-    const prompt = caption && !preReader ? 'image' : 'audio';
+    const prompt = promptType || (caption && !preReader ? 'image' : 'audio');
+    const option = optionType || (caption ? 'text_translation' : 'image');
     window.llToolsFlashcardsData = {
       wordset: 'test', wordsetIds: [7], runtimeMode: 'offline', preReader, childListening: preReader || childListening,
       listeningRapidMode: rapid,
-      categories: [{id: 12, name: category, slug: 'family', listening_supported: true, prompt_type: prompt, option_type: caption ? 'text_translation' : 'image'}],
+      categories: [{id: 12, name: category, slug: 'family', listening_supported: true, prompt_type: prompt, option_type: option}],
       offlineCategoryData: { [category]: [{
         id: 11, title: 'Word', label: caption || 'Family', translation: caption || 'Family',
         wordset_ids: [7], image: preReader && !preReaderPicture ? '' : 'data:image/svg+xml,' + encodeURIComponent(image),
-        audio: 'https://audio.test/test.mp3', audio_files: audioFiles
+        audio: 'https://audio.test/test.mp3', audio_files: audioFiles, ...word
       }] }
     };
     if (modeSwitches) {
@@ -86,7 +88,7 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
       };
     }
     window.jQuery.fx.off = true;
-  }, { ratio, caption, preReader, childListening, completionEffects, modeSwitches, preReaderPicture, rapid, audioFiles });
+  }, { ratio, caption, preReader, childListening, completionEffects, modeSwitches, preReaderPicture, rapid, audioFiles, promptType, optionType, word });
   for (const module of ['audio', 'loader', 'options', 'util', 'state', 'dom', 'effects', 'cards',
     'selection', 'results', 'audio-visualizer', 'modes/listening',
     ...(modeSwitches ? ['modes/learning', 'modes/practice'] : []), 'main']) {
@@ -118,7 +120,12 @@ async function launchListen(frame, {ratio = 1, caption = '', preReader = false, 
     }
     window.initFlashcardWidget(['People and their families'], 'listening');
   }, manualAudio);
-  await expect(frame.locator(preReader && !modeSwitches && !preReaderPicture ? '.ll-listening-picture-symbol' : '.listening-stack .quiz-image')).toBeVisible();
+  if (word.image !== undefined) {
+    // Missing and failed picture fixtures wait for the text fallback in the test.
+    await expect(frame.locator('.listening-placeholder')).toBeVisible();
+  } else {
+    await expect(frame.locator(preReader && !modeSwitches && !preReaderPicture ? '.ll-listening-picture-symbol' : '.listening-stack .quiz-image')).toBeVisible();
+  }
 }
 
 async function measurePlayer(frame) {
@@ -289,6 +296,78 @@ test('Listen reserves room for the waveform and playback controls through phone 
     expect(Math.abs(w - h)).toBeLessThan(2);
     expect(w).toBeGreaterThan(width === 844 ? 100 : 250);
   }
+});
+
+for (const playback of ['rapid', 'standard', 'child']) {
+  test('Listen keeps one full picture for an audio-to-translation word in ' + playback + ' playback', async ({ page }) => {
+    await page.setViewportSize({ width: 384, height: 731 });
+    await page.clock.install();
+    await launchListen(page.mainFrame(), {
+      caption: 'Yoğurt mayası', promptType: 'audio', manualAudio: true,
+      rapid: playback === 'rapid', childListening: playback === 'child'
+    });
+    const frame = page.locator('.listening-placeholder');
+    await expect.poll(() => page.evaluate(() => window.__listenClips.length)).toBe(1);
+    if (playback !== 'rapid') {
+      await expect(frame.locator('.listening-overlay')).toBeVisible();
+      await page.evaluate(() => window.FlashcardAudio.getCurrentTargetAudio().dispatchEvent(new Event('ended')));
+      if (playback === 'standard') {
+        await expect(page.locator('.ll-tools-listening-countdown')).toBeVisible();
+        await page.clock.runFor(3000);
+      }
+    }
+    await expect(frame).toHaveClass(/listening-final/);
+    await expect(page.locator('.listening-stack .quiz-text, .listening-text, .listening-visualizer-text')).toHaveCount(0, {timeout: 1000});
+    await expect(frame.locator('.quiz-image')).toBeVisible();
+    expect(await frame.evaluate(el => {
+      const card = el.getBoundingClientRect(), picture = el.querySelector('img').getBoundingClientRect();
+      return Math.abs(picture.left - card.left) < 1 && Math.abs(picture.right - card.right) < 1 && el.scrollWidth === el.clientWidth;
+    })).toBe(true);
+    expect((await measurePlayer(page)).fits).toBe(true);
+  });
+}
+
+for (const [reason, pictureUrl] of [['missing', ''], ['broken', 'data:image/png,invalid']]) {
+  test('Listen shows the translation once when an audio word has a ' + reason + ' picture', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await launchListen(page.mainFrame(), { caption: 'Yoğurt mayası', promptType: 'audio', manualAudio: true, rapid: true, word: { image: pictureUrl } });
+    await expect(page.locator('.listening-final .quiz-text')).toHaveText('Yoğurt mayası');
+    await expect(page.locator('.listening-stack .quiz-image, .listening-text, .listening-visualizer-text')).toHaveCount(0);
+    await expect(page.locator('.listening-final')).toHaveClass(/text-based/);
+    expect(await page.locator('.listening-final').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+    expect((await measurePlayer(page)).fits).toBe(true);
+  });
+}
+
+test('Listen keeps explicit picture prompts and their spoken text answers in separate rows', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await launchListen(page.mainFrame(), { caption: 'Yoğurt mayası', optionType: 'text_audio', manualAudio: true, rapid: true });
+  await expect(page.locator('.listening-final .quiz-text')).toHaveCount(0, { timeout: 1000 });
+  const label = page.locator('.listening-text');
+  await expect(label).toHaveText('Yoğurt mayası');
+  await expect(label).toHaveCSS('opacity', '1');
+  const picture = await page.locator('.listening-final img').boundingBox();
+  const text = await label.boundingBox();
+  expect(text.y).toBeGreaterThanOrEqual(picture.y + picture.height);
+  expect((await measurePlayer(page)).fits).toBe(true);
+});
+
+test('Listen waits for the countdown before showing a prompt card answer under its picture', async ({ page }) => {
+  await page.clock.install();
+  await launchListen(page.mainFrame(), {
+    caption: 'Family', optionType: 'text_audio', manualAudio: true,
+    word: { is_prompt_card: true, prompt_card_id: 11, prompt_audio: 'https://audio.test/prompt.mp3' }
+  });
+  const label = page.locator('.listening-text');
+  await expect.poll(() => page.evaluate(() => window.__listenClips)).toEqual(['https://audio.test/prompt.mp3']);
+  await expect(label).toHaveCSS('opacity', '0');
+  await page.evaluate(() => window.FlashcardAudio.getCurrentTargetAudio().dispatchEvent(new Event('ended')));
+  await expect(page.locator('.ll-tools-listening-countdown')).toBeVisible();
+  await expect(label).toHaveCSS('opacity', '0');
+  await page.clock.runFor(3100);
+  await expect(label).toHaveCSS('opacity', '1');
+  await expect(page.locator('.listening-final img')).toBeVisible();
+  expect(await page.evaluate(() => window.__listenClips)).toEqual(['https://audio.test/prompt.mp3', 'https://audio.test/test.mp3']);
 });
 
 test('pre-reader Listen reveals spoken quantities without a countdown', async ({ page }) => {

@@ -1479,23 +1479,25 @@
         }
     }
 
+    function sizeTextPlaceholder($ph, $media) {
+        const base = getPracticeTextBaseDims();
+        $ph.addClass('text-based');
+        $media.css('--ll-listen-width', Math.round(base.w * 1.25) + 'px');
+        $media.css('--ll-listen-ratio', base.ratio);
+    }
+
     function insertPlaceholder($container, opts) {
         const $jq = getJQuery();
         if (!$jq) return null;
         if (!$container || typeof $container.append !== 'function') return null;
         const options = opts || {};
-        const baseClasses = ['flashcard-container', 'listening-placeholder'];
-        // Keep the aspect ratio on the media row so the frame fits its available height.
-        if (options.textBased) { baseClasses.push('text-based'); }
         const $ph = $jq('<div>', {
-            class: baseClasses.join(' '),
+            class: 'flashcard-container listening-placeholder',
             css: { display: 'flex' }
         });
         const $media = $jq('<div>', { class: 'll-listening-media' });
         if (options.textBased) {
-            const base = getPracticeTextBaseDims();
-            $media.css('--ll-listen-width', Math.round(base.w * 1.25) + 'px');
-            $media.css('--ll-listen-ratio', base.ratio);
+            sizeTextPlaceholder($ph, $media);
         } else {
             $media.css('--ll-listen-ratio', options.aspectRatio || LISTENING_RATIO_DEFAULT);
         }
@@ -1793,8 +1795,11 @@
         const hasImage = !!(target && target.image);
         const promptIsImage = (Util.promptTypeHasImage ? Util.promptTypeHasImage(promptType) : (promptType === 'image')) && hasImage;
         const optionHasAudio = (optionType === 'audio' || optionType === 'text_audio' || (Util.promptTypeHasAudio ? Util.promptTypeHasAudio(promptType) : (promptType === 'audio')));
-        const showAnswerText = !Util.isPreReader?.() && /^text/.test(String(optionType || ''));
-        const shouldUseVisualizerText = (!optionHasAudio && promptIsImage && showAnswerText);
+        const hasTextAnswer = !Util.isPreReader?.() && /^text/.test(String(optionType || ''));
+        // After an audio cue, reveal one picture or its text fallback.
+        // A picture prompt has a separate answer below the media frame.
+        const showCaption = promptIsImage && hasTextAnswer;
+        const shouldUseVisualizerText = showCaption && !optionHasAudio;
         const answerLabel = (Util && typeof Util.getEffectiveOptionLabel === 'function')
             ? Util.getEffectiveOptionLabel(target, optionType, promptType, {
                 promptRecordingType: target && (target.__promptRecordingType || target.__practiceRecordingType)
@@ -1825,7 +1830,7 @@
         let $text = null;
         if ($jq) {
             $jq('#ll-tools-listening-text').remove();
-            if (showAnswerText && !shouldUseVisualizerText && !optionHasAudio) {
+            if (showCaption && optionHasAudio) {
                 $text = $jq('<div>', {
                     id: 'll-tools-listening-text',
                     class: 'listening-text',
@@ -1920,6 +1925,14 @@
                                 trackPresentedTarget();
                             }
                         });
+                        if (!promptIsImage && hasTextAnswer) {
+                            $img.one('error', function () {
+                                if (!isCurrentRound()) return;
+                                $img.remove();
+                                sizeTextPlaceholder($ph, $ph.parent());
+                                renderTextIntoPlaceholder($ph, answerLabel);
+                            });
+                        }
                         $ph.prepend($img);
                     } else {
                         renderTextIntoPlaceholder($ph, answerLabel);
@@ -2104,6 +2117,8 @@
 
             const revealContent = function () {
                 if (!$jq) return;
+                if (shouldUseVisualizerText) showVisualizerAnswerText();
+                if ($text) $text.css('opacity', 1);
                 const $overlay = $ph ? $ph.find('.listening-overlay') : $jq('#ll-tools-flashcard .listening-overlay');
                 if ($overlay.length) {
                     if (childListening) {
@@ -2121,7 +2136,7 @@
                     }
                 }
                 try { $ph && $ph.addClass('listening-final'); } catch (_) {}
-                if (!optionHasAudio && ((showAnswerText && String(answerLabel || '').trim()) || $ph?.find('.quiz-image')[0]?.naturalWidth > 0)) {
+                if (!optionHasAudio && ((hasTextAnswer && String(answerLabel || '').trim()) || $ph?.find('.quiz-image')[0]?.naturalWidth > 0)) {
                     trackPresentedTarget();
                 }
             };
@@ -2242,23 +2257,6 @@
                 $viz.css('visibility', 'visible');
             };
 
-            const maybeShowAnswerText = function () {
-                if (!$jq || !$ph || !showAnswerText) return;
-                if (optionType === 'text') {
-                    $ph.empty();
-                }
-                if (shouldUseVisualizerText) {
-                    showVisualizerAnswerText();
-                } else {
-                    const existingText = $ph.find('.quiz-text');
-                    if (existingText.length) {
-                        existingText.text(answerLabel);
-                    } else {
-                        renderTextIntoPlaceholder($ph, answerLabel);
-                    }
-                }
-            };
-
             // Countdown helper: show 3-2-1 to the side of the prompt
             const startCountdown = function () {
                 return new Promise(function (resolve) {
@@ -2364,16 +2362,6 @@
                     setRoundResume(function () { revealAndContinue(nextIndex, playedCue); });
                     return;
                 }
-                if (childListening && optionHasAudio) {
-                    maybeShowAnswerText();
-                } else if (showAnswerText && $jq) {
-                    if (shouldUseVisualizerText) {
-                        showVisualizerAnswerText();
-                    } else {
-                        const $t = $jq('#ll-tools-listening-text');
-                        if ($t.length) { $t.css('opacity', 1); }
-                    }
-                }
                 revealContent();
                 if (!optionHasAudio && $jq && !shouldUseVisualizerText) {
                     $jq('#ll-tools-listening-visualizer').hide();
@@ -2422,9 +2410,6 @@
                         });
                         return;
                     }
-                    if (showAnswerText) {
-                        maybeShowAnswerText();
-                    }
                     revealContent();
                     if (sequence.length) {
                         playSequenceFrom(0);
@@ -2457,7 +2442,6 @@
                 }
 
                 Promise.resolve(releaseRoundLoading()).catch(function () { return; }).then(function () {
-                    revealContent();
                     if (!audioUrl) {
                         return Promise.resolve();
                     }
@@ -2470,6 +2454,8 @@
                             setRoundResume(function () { playAnswer(); });
                             return;
                         }
+                        // The picture was visible during the cue. Reveal the answer after the countdown.
+                        revealContent();
                         if (sequence.length) {
                             setAndPlayUntilEnd(sequence[0], { asPrompt: false, lastClip: true }).then(function () {
                                 const finishPromptCardRound = function () {
@@ -2520,9 +2506,6 @@
                         if (State.listeningPaused) {
                             setRoundResume(function () { afterAudioPrompt(); });
                             return;
-                        }
-                        if (showAnswerText) {
-                            maybeShowAnswerText();
                         }
                         revealContent();
                         playSequenceFrom(1);
