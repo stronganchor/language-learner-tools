@@ -8,6 +8,7 @@ import { globSync } from 'glob';
 
 const require = createRequire(import.meta.url);
 const spawn = require('cross-spawn');
+const tar = createRequire(require.resolve('@capacitor/cli'))('tar');
 
 function fixture(t) {
   const base = fs.realpathSync(os.tmpdir());
@@ -19,6 +20,20 @@ function fixture(t) {
   });
   return root;
 }
+
+test('Capacitor tar reads exactly the selected template file bytes', async (t) => {
+  const cwd = fixture(t);
+  const file = path.join(cwd, 'template.tgz');
+  const expected = Buffer.from('template data');
+  fs.writeFileSync(path.join(cwd, 'index.txt'), expected);
+  await tar.create({ cwd, file, gzip: true }, ['index.txt']);
+  const entries = [];
+  await tar.list({ file, onEntry: entry => entries.push(entry.arrayBuffer()) });
+  assert.equal(entries.length, 1);
+  const data = await entries[0];
+  assert.equal(data.byteLength, expected.length);
+  assert.deepEqual(Buffer.from(data), expected);
+});
 
 test('glob rejects amplified ignore patterns and preserves ordinary ignore behavior', (t) => {
   const root = fixture(t);
