@@ -8,6 +8,8 @@
     let textCardResizeTimer = null;
     let imageFitResizeBound = false;
     let imageFitResizeTimer = null;
+    let imageFitObserver = null;
+    let observedImageGrid = null;
     let lastAnswerPointerHandledAt = 0;
 
     function sanitizeFontFamily(value) {
@@ -409,9 +411,12 @@
         const visual = root.visualViewport || {};
         const viewportTop = parseCssPixels(visual.offsetTop, 0);
         const viewportLeft = parseCssPixels(visual.offsetLeft, 0);
+        // Mobile browser controls can update the layout and visual viewports on different frames.
+        const viewportBottom = Math.min(viewportTop + viewport.height,
+            root.innerHeight || Infinity, document.documentElement.clientHeight || Infinity);
         const content = document.getElementById('ll-tools-flashcard-content');
         if (!content) {
-            return { top: viewportTop, left: viewportLeft, bottom: viewportTop + viewport.height, right: viewportLeft + viewport.width };
+            return { top: viewportTop, left: viewportLeft, bottom: viewportBottom, right: viewportLeft + viewport.width };
         }
         const rect = content.getBoundingClientRect();
         const styles = root.getComputedStyle(content);
@@ -419,7 +424,7 @@
         const innerLeft = rect.left + content.clientLeft;
         return {
             top: Math.max(viewportTop, innerTop) + parseCssPixels(styles.paddingTop, 0),
-            bottom: Math.min(viewportTop + viewport.height, innerTop + content.clientHeight) - parseCssPixels(styles.paddingBottom, 0),
+            bottom: Math.min(viewportBottom, innerTop + content.clientHeight) - parseCssPixels(styles.paddingBottom, 0),
             left: Math.max(viewportLeft, innerLeft) + parseCssPixels(styles.paddingLeft, 0),
             right: Math.min(viewportLeft + viewport.width, innerLeft + content.clientWidth) - parseCssPixels(styles.paddingRight, 0)
         };
@@ -458,6 +463,18 @@
         grid.style.setProperty('--ll-image-grid-scroll-height', available + 'px');
     }
 
+    function observePhoneImageGrid(grid) {
+        if (!imageFitObserver || grid === observedImageGrid) return;
+        imageFitObserver.disconnect();
+        observedImageGrid = grid;
+        if (!grid) return;
+        // The popup can be mounted lazily. Watch both the space left below the
+        // header and the actual row heights, including late caption wrapping.
+        const content = grid.closest('#ll-tools-flashcard-content');
+        if (content) imageFitObserver.observe(content);
+        imageFitObserver.observe(grid);
+    }
+
     function applyImageAnswerOptionFitPass() {
         const $root = $('#ll-tools-flashcard-container');
         const grid = document.getElementById('ll-tools-flashcard');
@@ -472,6 +489,7 @@
         grid.style.removeProperty('--ll-image-grid-scroll-height');
         const phoneChoices = cards.length > 0 && imageChoiceRanks.has(cards[0]) && usesPhoneImageChoices('image');
         grid.classList.toggle('ll-phone-image-choices', phoneChoices);
+        observePhoneImageGrid(phoneChoices ? grid : null);
         if (!cards.length) return;
 
         if (cards.some(card => card.classList.contains('introducing'))) {
@@ -591,7 +609,22 @@
         root.addEventListener('pageshow', scheduleFit);
         root.addEventListener('focus', scheduleFit);
         document.addEventListener('visibilitychange', scheduleFit);
-        if (root.visualViewport) root.visualViewport.addEventListener('resize', scheduleFit);
+        if (root.visualViewport) {
+            root.visualViewport.addEventListener('resize', scheduleFit);
+            root.visualViewport.addEventListener('scroll', scheduleFit);
+        }
+        if (typeof root.ResizeObserver === 'function') {
+            imageFitObserver = new root.ResizeObserver(function () {
+                const grid = observedImageGrid;
+                if (!grid || !grid.isConnected) return observePhoneImageGrid(null);
+                // Browser controls can change 100dvh after the last viewport event.
+                // Skip the initial notification and our own refits when the rows fit.
+                if (grid.classList.contains('ll-image-options-scroll')
+                    || grid.getBoundingClientRect().bottom > getOptionContentBounds().bottom) {
+                    scheduleFit();
+                }
+            });
+        }
         imageFitResizeBound = true;
     }
 

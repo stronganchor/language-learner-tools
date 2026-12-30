@@ -862,6 +862,56 @@ test.describe('full-screen phone Practice', () => {
     expect(last.y + last.height).toBeLessThanOrEqual(300 - initial.contentPaddingBottom + 1);
   });
 
+  test('phone captions stay visible when the quiz loses height without a window resize', async ({ page }) => {
+    const initial = await renderQuizFrame(page, {
+      width: 384, height: 732, imageSize: 'small', count: 6, practiceRound: true, fillPractice: true,
+      useCaptions: true, topLevel: true, isEmbed: false, portaled: true,
+      captions: ['Sakin', 'Üzmek', 'Endişe', 'Kaygı / stres', 'Öd', 'Korkuyor (bir şey olacak diye)']
+    });
+    checkGrid(initial, 6);
+    const grid = page.locator('#ll-tools-flashcard');
+    const correct = grid.locator('[data-word-id="101"]');
+    const captions = grid.locator('.ll-answer-option-image-caption');
+    await expect(grid.locator('.ll-answer-option-image-card').last()).toHaveAttribute('data-word-id', '101');
+    // Browser controls can change the dynamic CSS viewport after the last resize event.
+    const height = 680;
+    expect(initial.cards[5].rect.bottom).toBeGreaterThan(height);
+    await page.locator('#ll-tools-flashcard-quiz-popup').evaluate((popup, h) => {
+      popup.style.height = h + 'px';
+    }, height);
+    await expect(captions).toHaveCount(4, { timeout: 3000 });
+    expect(await page.evaluate(() => [innerHeight, visualViewport.height])).toEqual([732, 732]);
+    for (const caption of await captions.all()) {
+      const rect = await caption.boundingBox();
+      expect(rect.width).toBe(150);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(height - initial.contentPaddingBottom);
+    }
+    await correct.locator('.ll-answer-option-image-caption').tap();
+    expect(await page.evaluate(() => window.receivedAnswers)).toEqual([['correct', 101]]);
+  });
+
+  test('a shorter window limits the answers while the visual viewport and popup lag behind', async ({ page }) => {
+    checkGrid(await mount(page, short, 732), 6);
+    await page.evaluate(() => {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 680 });
+      window.dispatchEvent(new Event('resize'));
+    });
+    await expect(page.locator('#ll-tools-flashcard .ll-answer-option-image-caption-card')).toHaveCount(4);
+    await expect(page.locator('#ll-tools-flashcard [data-word-id="101"]')).toBeVisible();
+  });
+
+  test('a late caption wrap refits the phone grid even when the shell stays the same size', async ({ page }) => {
+    const initial = await mount(page, short, 732);
+    checkGrid(initial, 6);
+    const cards = page.locator('#ll-tools-flashcard .ll-answer-option-image-caption-card');
+    await cards.first().locator('.ll-answer-option-image-caption').evaluate(label => {
+      label.textContent = 'Arkadaşından eve dönerken ona yardım etmesini istiyor';
+      label.style.fontSize = '16px';
+    });
+    await expect(cards).toHaveCount(4, { timeout: 3000 });
+    await expect(page.locator('#ll-tools-flashcard [data-word-id="101"]')).toBeVisible();
+  });
+
   test('the last picture choice is centered when the final row has one card', async ({ page }) => {
     const result = await mount(page, short.slice(0, 5), 844);
     expect(result.cards).toHaveLength(5);
