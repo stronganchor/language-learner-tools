@@ -255,10 +255,14 @@ WordPress-side coverage lives outside the builder: `OfflineAppExportTest` and
 
 ## December 2026 dependency security maintenance
 
-Capacitor CLI's template extraction uses `tar` 8.1.1 through a scoped npm
-override because Capacitor 8 still requests `tar` 7. The override covers the
-December 2026 archive extraction advisories. When updating it, verify a fresh
-`cap add android` and `cap sync android`.
+Capacitor CLI 8.4.3 requests `tar` 7 for template extraction. Its scoped npm
+override now requires `tar` 8.2.3 or later within 8.x. The lockfile selects
+8.2.3, which fixes [entry buffer disclosure](https://github.com/advisories/GHSA-q6pp-gp3x-fc7h),
+[interrupted gzip extraction](https://github.com/advisories/GHSA-qxp6-2fh7-hvwj)
+and [symlink handling](https://github.com/advisories/GHSA-4fq2-59rh-c7cw).
+Verify a fresh `cap add android` and `cap sync android` after any change.
+The dependency security test checks that reading an entry returns exactly
+the bytes of the selected file.
 
 The lockfile pins patched `glob` 14.0.7 (GHSA-qxr8-q827-836c) and
 `cross-spawn` 7.1.2 (GHSA-ghv9-86vm-4v8m). These are Capacitor CLI build-time

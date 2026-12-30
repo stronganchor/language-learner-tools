@@ -2,11 +2,12 @@
 
 ## Capacitor and sharp security baseline
 
-- The December 4 dependency refresh keeps Capacitor `8.4.3` and Node 22.
-  An override scoped to the Capacitor CLI selects `tar` `8.1.2`. The Ionic
-  subprocess dependency resolves `cross-spawn` `7.1.2`. The package lock
-  audit passed after a clean install. Keep these versions covered by the
-  Android template-extraction and icon reset checks before changing the override.
+- The December 30, 2026 refresh keeps Capacitor `8.4.3` and Node 22.
+  The Capacitor CLI override selects [tar 8.2.3](https://www.npmjs.com/package/tar/v/8.2.3).
+  Fresh installs passed Android template extraction, sync and icon reset.
+  The Ionic subprocess dependency remains on `cross-spawn` `7.1.2`.
+  The audit cleared `tar` and still reported the separate
+  [minimatch advisory](https://github.com/advisories/GHSA-p9q2-3w37-w9wr).
 - Verified October 9, 2026.
 - Capacitor core, Android, and CLI packages are pinned together at `8.4.3`, a
   patched same-major backport of
