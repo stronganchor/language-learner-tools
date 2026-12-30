@@ -434,6 +434,8 @@ module list.
 - includes/pages/vocab-lesson-pages.php
 - includes/pages/content-lesson-pages.php
 - includes/pages/wordset-games.php
+- includes/pages/game-learning.php
+- includes/pages/listening-games.php
 - includes/lib/zipa-settings.php
 - includes/lib/zipa-matcher.php
 - includes/pages/wordset-zipa-games.php
