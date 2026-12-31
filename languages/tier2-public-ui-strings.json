@@ -4,7 +4,7 @@
     "source_policy": "Public visitor and learner-facing UI strings. Excludes wp-admin, REST/CLI/admin tooling, front-end manager-only settings, recorder queue management, and teacher-class management. Includes language switching, auth, public lesson/card/game/dictionary surfaces, learner progress, hidden-category controls, and learner study preferences.",
     "source_config": "languages/tier2-public-ui-sources.php",
     "source_pot": "languages/ll-tools-text-domain.pot",
-    "entry_count": 1156,
+    "entry_count": 1157,
     "entries": [
         {
             "key": "f35b54f37327e61ccfeee628762ba700da7b756f",
@@ -277,7 +277,7 @@
                 "includes/shortcodes/language-switcher-shortcode.php:1086",
                 "includes/shortcodes/word-grid-shortcode.php:5829",
                 "templates/offline-app-shell-template.php:692",
-                "templates/vocab-lesson-template.php:747"
+                "templates/vocab-lesson-template.php:748"
             ],
             "public_references": [
                 "includes/admin/offline-app-export.php:2843",
@@ -2563,13 +2563,13 @@
                 "includes/shortcodes/editor-hub-shortcode.php:660",
                 "includes/shortcodes/word-grid-shortcode.php:5796",
                 "templates/vocab-lesson-print-template.php:128",
-                "templates/vocab-lesson-template.php:1503"
+                "templates/vocab-lesson-template.php:1504"
             ],
             "public_references": [
                 "includes/lib/interlinear.php:1793",
                 "includes/lib/interlinear.php:2011",
                 "templates/vocab-lesson-print-template.php:128",
-                "templates/vocab-lesson-template.php:1503"
+                "templates/vocab-lesson-template.php:1504"
             ]
         },
         {
@@ -2865,9 +2865,9 @@
                 "templates/vocab-lesson-print-template.php:140",
                 "templates/vocab-lesson-print-template.php:154",
                 "templates/vocab-lesson-print-template.php:22",
-                "templates/vocab-lesson-template.php:1480",
-                "templates/vocab-lesson-template.php:1489",
-                "templates/vocab-lesson-template.php:1518"
+                "templates/vocab-lesson-template.php:1481",
+                "templates/vocab-lesson-template.php:1490",
+                "templates/vocab-lesson-template.php:1519"
             ],
             "public_references": [
                 "includes/lib/interlinear.php:2389",
@@ -2877,8 +2877,8 @@
                 "templates/vocab-lesson-print-template.php:140",
                 "templates/vocab-lesson-print-template.php:154",
                 "templates/vocab-lesson-print-template.php:22",
-                "templates/vocab-lesson-template.php:1480",
-                "templates/vocab-lesson-template.php:1489"
+                "templates/vocab-lesson-template.php:1481",
+                "templates/vocab-lesson-template.php:1490"
             ]
         },
         {
@@ -4489,7 +4489,7 @@
                 "includes/taxonomies/word-category-taxonomy.php:3704",
                 "templates/audio-image-matcher-template.php:57",
                 "templates/quiz-page-template.php:25",
-                "templates/vocab-lesson-template.php:491"
+                "templates/vocab-lesson-template.php:492"
             ],
             "public_references": [
                 "includes/lib/wordset-level-labels.php:53",
@@ -4506,7 +4506,7 @@
                 "includes/shortcodes/flashcard-widget.php:850",
                 "includes/shortcodes/quiz-pages-shortcodes.php:2407",
                 "templates/quiz-page-template.php:25",
-                "templates/vocab-lesson-template.php:491"
+                "templates/vocab-lesson-template.php:492"
             ]
         },
         {
@@ -6991,7 +6991,7 @@
                 "includes/shortcodes/quiz-pages-shortcodes.php:2401",
                 "includes/shortcodes/quiz-pages-shortcodes.php:2405",
                 "templates/quiz-page-template.php:21",
-                "templates/vocab-lesson-template.php:1664"
+                "templates/vocab-lesson-template.php:1665"
             ],
             "public_references": [
                 "includes/pages/quiz-pages.php:1131",
@@ -7051,7 +7051,7 @@
             "references": [
                 "includes/flashcard-shell.php:96",
                 "includes/pages/quiz-pages.php:2159",
-                "templates/vocab-lesson-template.php:1340"
+                "templates/vocab-lesson-template.php:1341"
             ],
             "public_references": [
                 "includes/pages/quiz-pages.php:2159"
@@ -7119,7 +7119,7 @@
                 "includes/pages/wordset-game-demos.php:596",
                 "includes/pages/wordset-pages.php:28256",
                 "includes/pages/wordset-transcription-review.php:291",
-                "templates/vocab-lesson-template.php:1463"
+                "templates/vocab-lesson-template.php:1464"
             ],
             "public_references": [
                 "includes/pages/quiz-pages.php:2168",
@@ -8816,14 +8816,14 @@
                 "includes/pages/wordset-pages.php:13789",
                 "includes/pages/wordset-pages.php:30403",
                 "templates/offline-app-shell-template.php:715",
-                "templates/vocab-lesson-template.php:1375",
-                "templates/vocab-lesson-template.php:653"
+                "templates/vocab-lesson-template.php:1376",
+                "templates/vocab-lesson-template.php:654"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:13789",
                 "includes/pages/wordset-pages.php:30403",
                 "templates/offline-app-shell-template.php:715",
-                "templates/vocab-lesson-template.php:653"
+                "templates/vocab-lesson-template.php:654"
             ]
         },
         {
@@ -10344,8 +10344,8 @@
                 "includes/shortcodes/word-grid-shortcode.php:6553",
                 "templates/offline-app-shell-template.php:827",
                 "templates/vocab-lesson-template.php:242",
-                "templates/vocab-lesson-template.php:862",
-                "templates/vocab-lesson-template.php:887"
+                "templates/vocab-lesson-template.php:863",
+                "templates/vocab-lesson-template.php:888"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:26605",
@@ -10666,7 +10666,7 @@
                 "includes/shortcodes/audio-recording-shortcode.php:1260",
                 "includes/shortcodes/editor-hub-shortcode.php:1007",
                 "includes/shortcodes/site-tools-shortcode.php:1180",
-                "templates/vocab-lesson-template.php:794"
+                "templates/vocab-lesson-template.php:795"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:28208",
@@ -10938,12 +10938,12 @@
             "references": [
                 "includes/pages/wordset-pages.php:28233",
                 "includes/pages/wordset-pages.php:29384",
-                "templates/vocab-lesson-template.php:1597"
+                "templates/vocab-lesson-template.php:1598"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:28233",
                 "includes/pages/wordset-pages.php:29384",
-                "templates/vocab-lesson-template.php:1597"
+                "templates/vocab-lesson-template.php:1598"
             ]
         },
         {
@@ -10990,7 +10990,7 @@
                 "includes/pages/wordset-pages.php:28241",
                 "includes/post-types/prompt-card-post-type.php:1175",
                 "includes/shortcodes/image-copyright-grid-shortcode.php:239",
-                "templates/vocab-lesson-template.php:737"
+                "templates/vocab-lesson-template.php:738"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:28241",
@@ -11030,7 +11030,7 @@
                 "includes/shortcodes/dictionary-shortcode.php:342",
                 "includes/shortcodes/word-grid-shortcode.php:3924",
                 "templates/vocab-lesson-template.php:210",
-                "templates/vocab-lesson-template.php:505"
+                "templates/vocab-lesson-template.php:506"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:28243",
@@ -11258,7 +11258,7 @@
                 "includes/shortcodes/editor-hub-shortcode.php:1109",
                 "includes/shortcodes/image-copyright-grid-shortcode.php:222",
                 "includes/taxonomies/wordset-taxonomy.php:3049",
-                "templates/vocab-lesson-template.php:1163"
+                "templates/vocab-lesson-template.php:1164"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:28267",
@@ -11280,7 +11280,7 @@
                 "includes/shortcodes/editor-hub-shortcode.php:1058",
                 "includes/shortcodes/editor-hub-shortcode.php:514",
                 "includes/shortcodes/word-grid-shortcode.php:6533",
-                "templates/vocab-lesson-template.php:841"
+                "templates/vocab-lesson-template.php:842"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:28268",
@@ -11924,7 +11924,7 @@
             "references": [
                 "includes/pages/wordset-pages.php:28345",
                 "includes/taxonomies/wordset-taxonomy.php:3050",
-                "templates/vocab-lesson-template.php:1277"
+                "templates/vocab-lesson-template.php:1278"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:28345"
@@ -12081,7 +12081,7 @@
                 "includes/pages/wordset-pages.php:30395",
                 "templates/content-lesson-template.php:129",
                 "templates/content-lesson-template.php:138",
-                "templates/vocab-lesson-template.php:641"
+                "templates/vocab-lesson-template.php:642"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:28470",
@@ -12089,7 +12089,7 @@
                 "includes/pages/wordset-pages.php:30395",
                 "templates/content-lesson-template.php:129",
                 "templates/content-lesson-template.php:138",
-                "templates/vocab-lesson-template.php:641"
+                "templates/vocab-lesson-template.php:642"
             ]
         },
         {
@@ -12477,7 +12477,7 @@
             "references": [
                 "includes/pages/wordset-pages.php:29502",
                 "includes/taxonomies/word-category-taxonomy.php:3694",
-                "templates/vocab-lesson-template.php:1304"
+                "templates/vocab-lesson-template.php:1305"
             ],
             "public_references": [
                 "includes/pages/wordset-pages.php:29502"
@@ -14568,13 +14568,13 @@
                 "includes/shortcodes/word-grid-shortcode.php:5768",
                 "includes/shortcodes/word-grid-shortcode.php:8219",
                 "includes/shortcodes/word-grid-shortcode.php:8855",
-                "templates/vocab-lesson-template.php:1884"
+                "templates/vocab-lesson-template.php:1885"
             ],
             "public_references": [
                 "includes/shortcodes/flashcard-widget.php:806",
                 "includes/shortcodes/word-grid-shortcode.php:5209",
                 "includes/shortcodes/word-grid-shortcode.php:5768",
-                "templates/vocab-lesson-template.php:1884"
+                "templates/vocab-lesson-template.php:1885"
             ]
         },
         {
@@ -15567,7 +15567,7 @@
                 "includes/post-types/words-post-type.php:2087",
                 "includes/shortcodes/editor-hub-shortcode.php:653",
                 "includes/shortcodes/word-grid-shortcode.php:7794",
-                "templates/vocab-lesson-template.php:1394"
+                "templates/vocab-lesson-template.php:1395"
             ],
             "public_references": [
                 "includes/shortcodes/word-grid-shortcode.php:7794"
@@ -15882,11 +15882,11 @@
             "msgid_plural": null,
             "references": [
                 "templates/vocab-lesson-print-template.php:132",
-                "templates/vocab-lesson-template.php:1507"
+                "templates/vocab-lesson-template.php:1508"
             ],
             "public_references": [
                 "templates/vocab-lesson-print-template.php:132",
-                "templates/vocab-lesson-template.php:1507"
+                "templates/vocab-lesson-template.php:1508"
             ]
         },
         {
@@ -15895,12 +15895,12 @@
             "msgid": "Print options",
             "msgid_plural": null,
             "references": [
-                "templates/vocab-lesson-template.php:1497",
-                "templates/vocab-lesson-template.php:1500"
+                "templates/vocab-lesson-template.php:1498",
+                "templates/vocab-lesson-template.php:1501"
             ],
             "public_references": [
-                "templates/vocab-lesson-template.php:1497",
-                "templates/vocab-lesson-template.php:1500"
+                "templates/vocab-lesson-template.php:1498",
+                "templates/vocab-lesson-template.php:1501"
             ]
         },
         {
@@ -15909,10 +15909,10 @@
             "msgid": "From Main Lessons",
             "msgid_plural": null,
             "references": [
-                "templates/vocab-lesson-template.php:1653"
+                "templates/vocab-lesson-template.php:1654"
             ],
             "public_references": [
-                "templates/vocab-lesson-template.php:1653"
+                "templates/vocab-lesson-template.php:1654"
             ]
         },
         {
@@ -15921,10 +15921,10 @@
             "msgid": "Return to the main audio/video lesson that introduced this vocabulary.",
             "msgid_plural": null,
             "references": [
-                "templates/vocab-lesson-template.php:1654"
+                "templates/vocab-lesson-template.php:1655"
             ],
             "public_references": [
-                "templates/vocab-lesson-template.php:1654"
+                "templates/vocab-lesson-template.php:1655"
             ]
         },
         {
@@ -15933,10 +15933,10 @@
             "msgid": "Open main lesson",
             "msgid_plural": null,
             "references": [
-                "templates/vocab-lesson-template.php:1656"
+                "templates/vocab-lesson-template.php:1657"
             ],
             "public_references": [
-                "templates/vocab-lesson-template.php:1656"
+                "templates/vocab-lesson-template.php:1657"
             ]
         },
         {
@@ -15945,12 +15945,12 @@
             "msgid": "Loading lesson words...",
             "msgid_plural": null,
             "references": [
-                "templates/vocab-lesson-template.php:1701",
-                "templates/vocab-lesson-template.php:1708",
+                "templates/vocab-lesson-template.php:1702",
+                "templates/vocab-lesson-template.php:1709",
                 "templates/vocab-lesson-template.php:487"
             ],
             "public_references": [
-                "templates/vocab-lesson-template.php:1701",
+                "templates/vocab-lesson-template.php:1702",
                 "templates/vocab-lesson-template.php:487"
             ]
         },
@@ -16027,6 +16027,19 @@
             ]
         },
         {
+            "key": "e67b1bf7e68923d49c19a238bced686457439e8a",
+            "context": "",
+            "msgid": "Some spellings are still awaiting review and may change.",
+            "msgid_plural": null,
+            "references": [
+                "includes/shortcodes/word-grid-shortcode.php:5941",
+                "templates/vocab-lesson-template.php:489"
+            ],
+            "public_references": [
+                "templates/vocab-lesson-template.php:489"
+            ]
+        },
+        {
             "key": "a5754e262d688c10c0ae9e223f1e7471e86793ba",
             "context": "",
             "msgid": "Copied",
@@ -16034,10 +16047,10 @@
             "references": [
                 "includes/admin/export-import.php:182",
                 "includes/pages/wordset-pages.php:13468",
-                "templates/vocab-lesson-template.php:489"
+                "templates/vocab-lesson-template.php:490"
             ],
             "public_references": [
-                "templates/vocab-lesson-template.php:489"
+                "templates/vocab-lesson-template.php:490"
             ]
         },
         {
@@ -16060,10 +16073,10 @@
                 "includes/pages/vocab-lesson-pages.php:8900",
                 "includes/pages/vocab-lesson-pages.php:8997",
                 "includes/pages/vocab-lesson-pages.php:9143",
-                "templates/vocab-lesson-template.php:490"
+                "templates/vocab-lesson-template.php:491"
             ],
             "public_references": [
-                "templates/vocab-lesson-template.php:490"
+                "templates/vocab-lesson-template.php:491"
             ]
         },
         {
@@ -16073,10 +16086,10 @@
             "msgid_plural": null,
             "references": [
                 "includes/shortcodes/word-grid-shortcode.php:3920",
-                "templates/vocab-lesson-template.php:661"
+                "templates/vocab-lesson-template.php:662"
             ],
             "public_references": [
-                "templates/vocab-lesson-template.php:661"
+                "templates/vocab-lesson-template.php:662"
             ]
         }
     ]

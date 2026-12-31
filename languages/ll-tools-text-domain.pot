@@ -2,14 +2,14 @@
 # This file is distributed under the same license as the Language Learner Tools plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: Language Learner Tools 6.7.531\n"
+"Project-Id-Version: Language Learner Tools 6.7.532\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/language-learner-tools\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-31T16:28:19+00:00\n"
+"POT-Creation-Date: 2026-12-31T16:43:30+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.10.0\n"
 "X-Domain: ll-tools-text-domain\n"
@@ -810,7 +810,7 @@ msgstr ""
 #: includes/taxonomies/word-category-taxonomy.php:3704
 #: templates/audio-image-matcher-template.php:57
 #: templates/quiz-page-template.php:25
-#: templates/vocab-lesson-template.php:491
+#: templates/vocab-lesson-template.php:492
 msgid "Retry"
 msgstr ""
 
@@ -937,7 +937,7 @@ msgstr ""
 #: includes/shortcodes/dictionary-shortcode.php:342
 #: includes/shortcodes/word-grid-shortcode.php:3924
 #: templates/vocab-lesson-template.php:210
-#: templates/vocab-lesson-template.php:505
+#: templates/vocab-lesson-template.php:506
 msgid "Saving..."
 msgstr ""
 
@@ -1014,7 +1014,7 @@ msgstr ""
 #: includes/shortcodes/language-switcher-shortcode.php:1086
 #: includes/shortcodes/word-grid-shortcode.php:5829
 #: templates/offline-app-shell-template.php:692
-#: templates/vocab-lesson-template.php:747
+#: templates/vocab-lesson-template.php:748
 msgid "Cancel"
 msgstr ""
 
@@ -1924,7 +1924,7 @@ msgstr ""
 #: includes/shortcodes/editor-hub-shortcode.php:1109
 #: includes/shortcodes/image-copyright-grid-shortcode.php:222
 #: includes/taxonomies/wordset-taxonomy.php:3049
-#: templates/vocab-lesson-template.php:1163
+#: templates/vocab-lesson-template.php:1164
 msgid "Category"
 msgstr ""
 
@@ -2068,7 +2068,7 @@ msgstr ""
 #: includes/pages/wordset-pages.php:28241
 #: includes/post-types/prompt-card-post-type.php:1175
 #: includes/shortcodes/image-copyright-grid-shortcode.php:239
-#: templates/vocab-lesson-template.php:737
+#: templates/vocab-lesson-template.php:738
 msgid "Clear"
 msgstr ""
 
@@ -3657,7 +3657,7 @@ msgstr ""
 #: includes/taxonomies/word-category-taxonomy.php:3497
 #: includes/taxonomies/word-category-taxonomy.php:3647
 #: includes/taxonomies/word-category-taxonomy.php:4129
-#: templates/vocab-lesson-template.php:524
+#: templates/vocab-lesson-template.php:525
 msgid "Unable to save category settings right now."
 msgstr ""
 
@@ -4000,7 +4000,7 @@ msgstr ""
 
 #: includes/admin/export-import.php:182
 #: includes/pages/wordset-pages.php:13468
-#: templates/vocab-lesson-template.php:489
+#: templates/vocab-lesson-template.php:490
 msgid "Copied"
 msgstr ""
 
@@ -5220,7 +5220,7 @@ msgstr ""
 #: includes/shortcodes/word-grid-shortcode.php:5768
 #: includes/shortcodes/word-grid-shortcode.php:8219
 #: includes/shortcodes/word-grid-shortcode.php:8855
-#: templates/vocab-lesson-template.php:1884
+#: templates/vocab-lesson-template.php:1885
 msgid "Play %s recording"
 msgstr ""
 
@@ -6269,7 +6269,7 @@ msgstr ""
 #: includes/shortcodes/editor-hub-shortcode.php:1079
 #: includes/shortcodes/word-grid-shortcode.php:5796
 #: templates/vocab-lesson-print-template.php:128
-#: templates/vocab-lesson-template.php:1503
+#: templates/vocab-lesson-template.php:1504
 msgid "Text"
 msgstr ""
 
@@ -7692,7 +7692,7 @@ msgstr ""
 #: includes/post-types/words-post-type.php:2087
 #: includes/shortcodes/editor-hub-shortcode.php:653
 #: includes/shortcodes/word-grid-shortcode.php:7794
-#: templates/vocab-lesson-template.php:1394
+#: templates/vocab-lesson-template.php:1395
 msgid "Recording"
 msgstr ""
 
@@ -7727,7 +7727,7 @@ msgstr ""
 #: includes/admin/ipa-keyboard-admin.php:422
 #: includes/pages/vocab-lesson-pages.php:9230
 #: includes/pages/wordset-editor.php:5169
-#: templates/vocab-lesson-template.php:796
+#: templates/vocab-lesson-template.php:797
 msgid "Undo"
 msgstr ""
 
@@ -9583,7 +9583,7 @@ msgstr ""
 #: includes/shortcodes/audio-recording-shortcode.php:1260
 #: includes/shortcodes/editor-hub-shortcode.php:1007
 #: includes/shortcodes/site-tools-shortcode.php:1180
-#: templates/vocab-lesson-template.php:794
+#: templates/vocab-lesson-template.php:795
 msgid "Continue"
 msgstr ""
 
@@ -10950,7 +10950,7 @@ msgid "Prompt card"
 msgstr ""
 
 #: includes/admin/prompt-audio-import-admin.php:79
-#: templates/vocab-lesson-template.php:1342
+#: templates/vocab-lesson-template.php:1343
 msgid "Prompt"
 msgstr ""
 
@@ -15571,8 +15571,8 @@ msgstr ""
 #: includes/shortcodes/word-grid-shortcode.php:6553
 #: templates/offline-app-shell-template.php:827
 #: templates/vocab-lesson-template.php:242
-#: templates/vocab-lesson-template.php:862
-#: templates/vocab-lesson-template.php:887
+#: templates/vocab-lesson-template.php:863
+#: templates/vocab-lesson-template.php:888
 msgid "Gender"
 msgstr ""
 
@@ -15613,7 +15613,7 @@ msgstr ""
 
 #: includes/flashcard-shell.php:96
 #: includes/pages/quiz-pages.php:2159
-#: templates/vocab-lesson-template.php:1340
+#: templates/vocab-lesson-template.php:1341
 msgid "Quiz"
 msgstr ""
 
@@ -15630,7 +15630,7 @@ msgstr ""
 #: includes/shortcodes/quiz-pages-shortcodes.php:2401
 #: includes/shortcodes/quiz-pages-shortcodes.php:2405
 #: templates/quiz-page-template.php:21
-#: templates/vocab-lesson-template.php:1664
+#: templates/vocab-lesson-template.php:1665
 msgid "Loading quiz..."
 msgstr ""
 
@@ -16893,9 +16893,9 @@ msgstr ""
 #: templates/vocab-lesson-print-template.php:120
 #: templates/vocab-lesson-print-template.php:140
 #: templates/vocab-lesson-print-template.php:154
-#: templates/vocab-lesson-template.php:1480
-#: templates/vocab-lesson-template.php:1489
-#: templates/vocab-lesson-template.php:1518
+#: templates/vocab-lesson-template.php:1481
+#: templates/vocab-lesson-template.php:1490
+#: templates/vocab-lesson-template.php:1519
 msgid "Print"
 msgstr ""
 
@@ -17146,7 +17146,7 @@ msgstr ""
 #: includes/taxonomies/word-category-taxonomy.php:2578
 #: includes/taxonomies/word-category-taxonomy.php:2619
 #: includes/taxonomies/wordset-taxonomy.php:3934
-#: templates/vocab-lesson-template.php:1201
+#: templates/vocab-lesson-template.php:1202
 msgid "Private"
 msgstr ""
 
@@ -20710,8 +20710,8 @@ msgid "Related Vocab Lessons"
 msgstr ""
 
 #: includes/pages/content-lesson-pages.php:1320
-#: templates/vocab-lesson-template.php:508
-#: templates/vocab-lesson-template.php:525
+#: templates/vocab-lesson-template.php:509
+#: templates/vocab-lesson-template.php:526
 msgid "Saving took too long. Please retry."
 msgstr ""
 
@@ -21267,7 +21267,7 @@ msgstr ""
 #: includes/pages/wordset-game-demos.php:596
 #: includes/pages/wordset-pages.php:28256
 #: includes/pages/wordset-transcription-review.php:291
-#: templates/vocab-lesson-template.php:1463
+#: templates/vocab-lesson-template.php:1464
 msgid "Reload"
 msgstr ""
 
@@ -21618,17 +21618,17 @@ msgid "You do not have permission to edit this category title."
 msgstr ""
 
 #: includes/pages/vocab-lesson-pages.php:5527
-#: templates/vocab-lesson-template.php:504
+#: templates/vocab-lesson-template.php:505
 msgid "Enter a category title."
 msgstr ""
 
 #: includes/pages/vocab-lesson-pages.php:5554
-#: templates/vocab-lesson-template.php:507
+#: templates/vocab-lesson-template.php:508
 msgid "Unable to save this category title right now."
 msgstr ""
 
 #: includes/pages/vocab-lesson-pages.php:5577
-#: templates/vocab-lesson-template.php:506
+#: templates/vocab-lesson-template.php:507
 msgid "Category title saved."
 msgstr ""
 
@@ -21660,7 +21660,7 @@ msgstr ""
 
 #: includes/pages/vocab-lesson-pages.php:7058
 #: includes/pages/vocab-lesson-pages.php:7243
-#: templates/vocab-lesson-template.php:523
+#: templates/vocab-lesson-template.php:524
 msgid "Changes saved."
 msgstr ""
 
@@ -21678,7 +21678,7 @@ msgstr ""
 #: includes/pages/vocab-lesson-pages.php:8900
 #: includes/pages/vocab-lesson-pages.php:8997
 #: includes/pages/vocab-lesson-pages.php:9143
-#: templates/vocab-lesson-template.php:490
+#: templates/vocab-lesson-template.php:491
 msgid "Unable to load this lesson right now."
 msgstr ""
 
@@ -22144,8 +22144,8 @@ msgstr ""
 #: includes/shortcodes/editor-hub-shortcode.php:1060
 #: includes/shortcodes/word-grid-shortcode.php:6586
 #: includes/taxonomies/wordset-taxonomy.php:4148
-#: templates/vocab-lesson-template.php:917
-#: templates/vocab-lesson-template.php:942
+#: templates/vocab-lesson-template.php:918
+#: templates/vocab-lesson-template.php:943
 msgid "Plurality"
 msgstr ""
 
@@ -22419,8 +22419,8 @@ msgstr ""
 
 #: includes/pages/wordset-editor.php:4451
 #: includes/taxonomies/word-category-taxonomy.php:1609
-#: templates/vocab-lesson-template.php:1156
-#: templates/vocab-lesson-template.php:1182
+#: templates/vocab-lesson-template.php:1157
+#: templates/vocab-lesson-template.php:1183
 msgid "Category settings"
 msgstr ""
 
@@ -22478,7 +22478,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: includes/pages/wordset-editor.php:4650
-#: templates/vocab-lesson-template.php:1224
+#: templates/vocab-lesson-template.php:1225
 msgid "Split Category"
 msgstr ""
 
@@ -24309,7 +24309,7 @@ msgstr ""
 #: includes/pages/wordset-pages.php:30395
 #: templates/content-lesson-template.php:129
 #: templates/content-lesson-template.php:138
-#: templates/vocab-lesson-template.php:641
+#: templates/vocab-lesson-template.php:642
 msgid "Back to %s"
 msgstr ""
 
@@ -24456,8 +24456,8 @@ msgstr ""
 #: includes/pages/wordset-pages.php:13789
 #: includes/pages/wordset-pages.php:30403
 #: templates/offline-app-shell-template.php:715
-#: templates/vocab-lesson-template.php:653
-#: templates/vocab-lesson-template.php:1375
+#: templates/vocab-lesson-template.php:654
+#: templates/vocab-lesson-template.php:1376
 msgid "Games"
 msgstr ""
 
@@ -25157,7 +25157,7 @@ msgstr ""
 #: includes/taxonomies/word-category-taxonomy.php:2575
 #: includes/taxonomies/word-category-taxonomy.php:2614
 #: includes/taxonomies/wordset-taxonomy.php:3931
-#: templates/vocab-lesson-template.php:1198
+#: templates/vocab-lesson-template.php:1199
 msgid "Visibility"
 msgstr ""
 
@@ -25170,7 +25170,7 @@ msgstr ""
 #: includes/taxonomies/word-category-taxonomy.php:2577
 #: includes/taxonomies/word-category-taxonomy.php:2618
 #: includes/taxonomies/wordset-taxonomy.php:3933
-#: templates/vocab-lesson-template.php:1200
+#: templates/vocab-lesson-template.php:1201
 msgid "Public"
 msgstr ""
 
@@ -25239,7 +25239,7 @@ msgstr ""
 #: includes/pages/wordset-pages.php:15574
 #: includes/pages/wordset-pages.php:27490
 #: includes/taxonomies/wordset-taxonomy.php:3051
-#: templates/vocab-lesson-template.php:1267
+#: templates/vocab-lesson-template.php:1268
 msgid "Prerequisites"
 msgstr ""
 
@@ -25628,7 +25628,7 @@ msgid "Delete this category? Words in it will become uncategorized and any linke
 msgstr ""
 
 #: includes/pages/wordset-pages.php:18025
-#: templates/vocab-lesson-template.php:1248
+#: templates/vocab-lesson-template.php:1249
 msgid "Delete Category"
 msgstr ""
 
@@ -26606,7 +26606,7 @@ msgstr ""
 
 #: includes/pages/wordset-pages.php:28233
 #: includes/pages/wordset-pages.php:29384
-#: templates/vocab-lesson-template.php:1597
+#: templates/vocab-lesson-template.php:1598
 msgid "Quiz modes"
 msgstr ""
 
@@ -26675,7 +26675,7 @@ msgstr ""
 #: includes/shortcodes/editor-hub-shortcode.php:514
 #: includes/shortcodes/editor-hub-shortcode.php:1058
 #: includes/shortcodes/word-grid-shortcode.php:6533
-#: templates/vocab-lesson-template.php:841
+#: templates/vocab-lesson-template.php:842
 msgid "Part of speech"
 msgstr ""
 
@@ -26865,7 +26865,7 @@ msgstr ""
 
 #: includes/pages/wordset-pages.php:28345
 #: includes/taxonomies/wordset-taxonomy.php:3050
-#: templates/vocab-lesson-template.php:1277
+#: templates/vocab-lesson-template.php:1278
 msgid "Level"
 msgstr ""
 
@@ -27064,7 +27064,7 @@ msgstr ""
 
 #: includes/pages/wordset-pages.php:29502
 #: includes/taxonomies/word-category-taxonomy.php:3694
-#: templates/vocab-lesson-template.php:1304
+#: templates/vocab-lesson-template.php:1305
 msgid "Clear search"
 msgstr ""
 
@@ -27606,8 +27606,8 @@ msgstr ""
 
 #: includes/post-types/dictionary-entry-post-type.php:1962
 #: includes/taxonomies/part-of-speech-taxonomy.php:9
-#: templates/vocab-lesson-template.php:818
-#: templates/vocab-lesson-template.php:843
+#: templates/vocab-lesson-template.php:819
+#: templates/vocab-lesson-template.php:844
 msgid "Part of Speech"
 msgstr ""
 
@@ -29144,7 +29144,7 @@ msgid "Say:"
 msgstr ""
 
 #: includes/shortcodes/audio-recording-shortcode.php:1771
-#: templates/vocab-lesson-template.php:1213
+#: templates/vocab-lesson-template.php:1214
 msgid "Tools"
 msgstr ""
 
@@ -29891,9 +29891,9 @@ msgstr ""
 #: includes/shortcodes/editor-hub-shortcode.php:1061
 #: includes/shortcodes/word-grid-shortcode.php:6613
 #: includes/taxonomies/wordset-taxonomy.php:4165
-#: templates/vocab-lesson-template.php:967
-#: templates/vocab-lesson-template.php:990
-#: templates/vocab-lesson-template.php:992
+#: templates/vocab-lesson-template.php:968
+#: templates/vocab-lesson-template.php:991
+#: templates/vocab-lesson-template.php:993
 msgid "Verb tense"
 msgstr ""
 
@@ -29901,9 +29901,9 @@ msgstr ""
 #: includes/shortcodes/editor-hub-shortcode.php:1062
 #: includes/shortcodes/word-grid-shortcode.php:6640
 #: includes/taxonomies/wordset-taxonomy.php:4182
-#: templates/vocab-lesson-template.php:1017
-#: templates/vocab-lesson-template.php:1040
-#: templates/vocab-lesson-template.php:1042
+#: templates/vocab-lesson-template.php:1018
+#: templates/vocab-lesson-template.php:1041
+#: templates/vocab-lesson-template.php:1043
 msgid "Verb mood"
 msgstr ""
 
@@ -30873,7 +30873,7 @@ msgstr ""
 #. translators: %d: number of recording types
 #. translators: %d is the number of enabled recording types for the category.
 #: includes/shortcodes/site-tools-shortcode.php:1462
-#: templates/vocab-lesson-template.php:1133
+#: templates/vocab-lesson-template.php:1134
 msgid "%d recording type"
 msgid_plural "%d recording types"
 msgstr[0] ""
@@ -31141,8 +31141,8 @@ msgstr ""
 
 #: includes/shortcodes/word-grid-shortcode.php:2066
 #: includes/shortcodes/word-grid-shortcode.php:2067
-#: templates/vocab-lesson-template.php:1582
 #: templates/vocab-lesson-template.php:1583
+#: templates/vocab-lesson-template.php:1584
 msgid "Cancel editing"
 msgstr ""
 
@@ -31179,7 +31179,7 @@ msgid "Not public: quiz does not use pictures."
 msgstr ""
 
 #: includes/shortcodes/word-grid-shortcode.php:3920
-#: templates/vocab-lesson-template.php:661
+#: templates/vocab-lesson-template.php:662
 msgid "Star all"
 msgstr ""
 
@@ -31328,7 +31328,7 @@ msgid "Bulk change interrupted. Continue or undo it."
 msgstr ""
 
 #: includes/shortcodes/word-grid-shortcode.php:3977
-#: templates/vocab-lesson-template.php:795
+#: templates/vocab-lesson-template.php:796
 msgid "Undo last bulk change"
 msgstr ""
 
@@ -31546,7 +31546,7 @@ msgid "Edit %s recording"
 msgstr ""
 
 #: includes/shortcodes/word-grid-shortcode.php:5775
-#: templates/vocab-lesson-template.php:1957
+#: templates/vocab-lesson-template.php:1958
 msgid "Add word"
 msgstr ""
 
@@ -31651,6 +31651,7 @@ msgid "Move word to Trash"
 msgstr ""
 
 #: includes/shortcodes/word-grid-shortcode.php:5941
+#: templates/vocab-lesson-template.php:489
 msgid "Some spellings are still awaiting review and may change."
 msgstr ""
 
@@ -32067,7 +32068,7 @@ msgstr ""
 
 #: includes/taxonomies/word-category-taxonomy.php:804
 #: includes/taxonomies/word-category-taxonomy.php:2623
-#: templates/vocab-lesson-template.php:1206
+#: templates/vocab-lesson-template.php:1207
 msgid "This category inherits private visibility from its source category."
 msgstr ""
 
@@ -32192,7 +32193,7 @@ msgid "%1$s -> %2$s"
 msgstr ""
 
 #: includes/taxonomies/word-category-taxonomy.php:3293
-#: templates/vocab-lesson-template.php:1416
+#: templates/vocab-lesson-template.php:1417
 msgid "Line-Up"
 msgstr ""
 
@@ -32312,19 +32313,19 @@ msgstr ""
 
 #: includes/taxonomies/word-category-taxonomy.php:4554
 #: includes/taxonomies/word-category-taxonomy.php:4673
-#: templates/vocab-lesson-template.php:1366
+#: templates/vocab-lesson-template.php:1367
 msgid "Use word set default"
 msgstr ""
 
 #: includes/taxonomies/word-category-taxonomy.php:4555
 #: includes/taxonomies/word-category-taxonomy.php:4674
-#: templates/vocab-lesson-template.php:1367
+#: templates/vocab-lesson-template.php:1368
 msgid "Always show text"
 msgstr ""
 
 #: includes/taxonomies/word-category-taxonomy.php:4556
 #: includes/taxonomies/word-category-taxonomy.php:4675
-#: templates/vocab-lesson-template.php:1368
+#: templates/vocab-lesson-template.php:1369
 msgid "Always hide text"
 msgstr ""
 
@@ -32364,22 +32365,22 @@ msgid "Save the category first, then add words. Line-Up can only be configured a
 msgstr ""
 
 #: includes/taxonomies/word-category-taxonomy.php:4816
-#: templates/vocab-lesson-template.php:1419
+#: templates/vocab-lesson-template.php:1420
 msgid "Direction"
 msgstr ""
 
 #: includes/taxonomies/word-category-taxonomy.php:4818
-#: templates/vocab-lesson-template.php:1421
+#: templates/vocab-lesson-template.php:1422
 msgid "Auto"
 msgstr ""
 
 #: includes/taxonomies/word-category-taxonomy.php:4819
-#: templates/vocab-lesson-template.php:1422
+#: templates/vocab-lesson-template.php:1423
 msgid "Left to right"
 msgstr ""
 
 #: includes/taxonomies/word-category-taxonomy.php:4820
-#: templates/vocab-lesson-template.php:1423
+#: templates/vocab-lesson-template.php:1424
 msgid "Right to left"
 msgstr ""
 
@@ -32664,7 +32665,7 @@ msgid "Move %s up"
 msgstr ""
 
 #: includes/taxonomies/wordset-taxonomy.php:3033
-#: templates/vocab-lesson-template.php:1439
+#: templates/vocab-lesson-template.php:1440
 msgid "Up"
 msgstr ""
 
@@ -32673,7 +32674,7 @@ msgid "Move %s down"
 msgstr ""
 
 #: includes/taxonomies/wordset-taxonomy.php:3034
-#: templates/vocab-lesson-template.php:1440
+#: templates/vocab-lesson-template.php:1441
 msgid "Down"
 msgstr ""
 
@@ -33648,7 +33649,7 @@ msgid "No printable images were found for this lesson yet."
 msgstr ""
 
 #: templates/vocab-lesson-print-template.php:132
-#: templates/vocab-lesson-template.php:1507
+#: templates/vocab-lesson-template.php:1508
 msgid "Translations"
 msgstr ""
 
@@ -33677,18 +33678,18 @@ msgid "Delete this category? Words in it will become uncategorized and the linke
 msgstr ""
 
 #: templates/vocab-lesson-template.php:456
-#: templates/vocab-lesson-template.php:1666
+#: templates/vocab-lesson-template.php:1667
 msgid "Lesson activity"
 msgstr ""
 
 #: templates/vocab-lesson-template.php:457
-#: templates/vocab-lesson-template.php:1668
+#: templates/vocab-lesson-template.php:1669
 msgid "This activity is currently unavailable."
 msgstr ""
 
 #: templates/vocab-lesson-template.php:487
-#: templates/vocab-lesson-template.php:1701
-#: templates/vocab-lesson-template.php:1708
+#: templates/vocab-lesson-template.php:1702
+#: templates/vocab-lesson-template.php:1709
 msgid "Loading lesson words..."
 msgstr ""
 
@@ -33696,214 +33697,214 @@ msgstr ""
 msgid "Lesson words loaded."
 msgstr ""
 
-#: templates/vocab-lesson-template.php:522
+#: templates/vocab-lesson-template.php:523
 msgid "Saving changes..."
 msgstr ""
 
-#: templates/vocab-lesson-template.php:683
-#: templates/vocab-lesson-template.php:703
+#: templates/vocab-lesson-template.php:684
+#: templates/vocab-lesson-template.php:704
 msgid "Transcription actions"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:691
+#: templates/vocab-lesson-template.php:692
 msgid "STT"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:705
+#: templates/vocab-lesson-template.php:706
 msgid "Auto-transcribe missing recordings for this lesson"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:713
+#: templates/vocab-lesson-template.php:714
 msgid "Auto transcription"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:715
+#: templates/vocab-lesson-template.php:716
 msgid "Replace transcription for this lesson"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:724
+#: templates/vocab-lesson-template.php:725
 msgid "Replace"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:726
+#: templates/vocab-lesson-template.php:727
 msgid "Clear transcription for this lesson"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:739
+#: templates/vocab-lesson-template.php:740
 msgid "Cancel transcription"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:793
+#: templates/vocab-lesson-template.php:794
 msgid "Continue interrupted bulk change"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:800
-#: templates/vocab-lesson-template.php:807
-#: templates/vocab-lesson-template.php:811
+#: templates/vocab-lesson-template.php:801
+#: templates/vocab-lesson-template.php:808
+#: templates/vocab-lesson-template.php:812
 msgid "Bulk edit"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:812
+#: templates/vocab-lesson-template.php:813
 msgid "Close bulk edit"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:842
+#: templates/vocab-lesson-template.php:843
 msgid "Select part of speech"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:885
+#: templates/vocab-lesson-template.php:886
 msgid "Noun gender"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:886
+#: templates/vocab-lesson-template.php:887
 msgid "Select gender"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:940
+#: templates/vocab-lesson-template.php:941
 msgid "Noun plurality"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:941
+#: templates/vocab-lesson-template.php:942
 msgid "Select plurality"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:991
+#: templates/vocab-lesson-template.php:992
 msgid "Select verb tense"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1041
+#: templates/vocab-lesson-template.php:1042
 msgid "Select verb mood"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1066
+#: templates/vocab-lesson-template.php:1067
 msgid "Interrupted bulk change"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1110
+#: templates/vocab-lesson-template.php:1111
 msgid "Text always visible"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1113
+#: templates/vocab-lesson-template.php:1114
 msgid "Text hidden by default"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1116
+#: templates/vocab-lesson-template.php:1117
 msgid "Text uses word set default"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1130
+#: templates/vocab-lesson-template.php:1131
 msgid "Recording off"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1183
+#: templates/vocab-lesson-template.php:1184
 msgid "Close category settings"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1204
+#: templates/vocab-lesson-template.php:1205
 msgid "Private categories are visible only to administrators and assigned users."
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1269
+#: templates/vocab-lesson-template.php:1270
 msgid "Prerequisite level"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1286
+#: templates/vocab-lesson-template.php:1287
 msgid "Search prerequisite categories"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1302
+#: templates/vocab-lesson-template.php:1303
 msgid "Find categories"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1312
+#: templates/vocab-lesson-template.php:1313
 msgid "A prerequisite loop exists in this word set. Remove the loop to restore prerequisite ordering."
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1318
+#: templates/vocab-lesson-template.php:1319
 msgid "Lesson activities"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1328
+#: templates/vocab-lesson-template.php:1329
 msgid "Activities without suitable content are hidden automatically. Listen requires playable audio."
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1330
+#: templates/vocab-lesson-template.php:1331
 msgid "Open on the lesson page"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1332
+#: templates/vocab-lesson-template.php:1333
 msgid "Vocabulary overview"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1353
+#: templates/vocab-lesson-template.php:1354
 msgid "Answers"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1364
+#: templates/vocab-lesson-template.php:1365
 msgid "Lesson text"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1395
+#: templates/vocab-lesson-template.php:1396
 msgid "Choose which recording types this category expects. Leave everything unchecked to disable recording for the category."
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1446
+#: templates/vocab-lesson-template.php:1447
 msgid "Move words up or down to set the Line-Up teaching order for this category."
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1448
+#: templates/vocab-lesson-template.php:1449
 msgid "Add words to this category before configuring the Line-Up sequence."
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1462
+#: templates/vocab-lesson-template.php:1463
 msgid "Category settings are temporarily unavailable."
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1497
-#: templates/vocab-lesson-template.php:1500
+#: templates/vocab-lesson-template.php:1498
+#: templates/vocab-lesson-template.php:1501
 msgid "Print options"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1542
 #: templates/vocab-lesson-template.php:1543
+#: templates/vocab-lesson-template.php:1544
 msgid "Edit category title"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1565
+#: templates/vocab-lesson-template.php:1566
 msgid "Category title"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1572
 #: templates/vocab-lesson-template.php:1573
+#: templates/vocab-lesson-template.php:1574
 msgid "Save title"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1653
+#: templates/vocab-lesson-template.php:1654
 msgid "From Main Lessons"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1654
+#: templates/vocab-lesson-template.php:1655
 msgid "Return to the main audio/video lesson that introduced this vocabulary."
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1656
+#: templates/vocab-lesson-template.php:1657
 msgid "Open main lesson"
 msgstr ""
 
 #. translators: %s: number of additional lesson words being loaded.
-#: templates/vocab-lesson-template.php:1774
+#: templates/vocab-lesson-template.php:1775
 msgid "%s more lesson word is loading"
 msgid_plural "%s more lesson words are loading"
 msgstr[0] ""
 msgstr[1] ""
 
-#: templates/vocab-lesson-template.php:1952
 #: templates/vocab-lesson-template.php:1953
+#: templates/vocab-lesson-template.php:1954
 msgid "Add word to this lesson"
 msgstr ""
 
-#: templates/vocab-lesson-template.php:1976
 #: templates/vocab-lesson-template.php:1977
-#: templates/vocab-lesson-template.php:1989
+#: templates/vocab-lesson-template.php:1978
+#: templates/vocab-lesson-template.php:1990
 msgid "Delete empty category"
 msgstr ""

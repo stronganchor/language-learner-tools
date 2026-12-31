@@ -486,6 +486,7 @@ if (have_posts()) {
                 'i18n' => [
                     'loading' => __('Loading lesson words...', 'll-tools-text-domain'),
                     'loaded' => __('Lesson words loaded.', 'll-tools-text-domain'),
+                    'provisionalNotice' => __('Some spellings are still awaiting review and may change.', 'll-tools-text-domain'),
                     'linkCopied' => __('Copied', 'll-tools-text-domain'),
                     'error' => __('Unable to load this lesson right now.', 'll-tools-text-domain'),
                     'retry' => __('Retry', 'll-tools-text-domain'),

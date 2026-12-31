@@ -484,6 +484,22 @@
             targetGrid.innerHTML = (html || '').toString();
         }
 
+        // A guest's browser locale can differ from admin-ajax's site locale.
+        // The response controls whether to warn. The surrounding lesson supplies the wording.
+        const notices = targetGrid.querySelectorAll('.ll-word-grid-provisional-notice');
+        if (notices.length) {
+            const notice = notices[0];
+            if (gridI18n.provisionalNotice) {
+                notice.textContent = gridI18n.provisionalNotice;
+            }
+            for (let i = 1; i < notices.length; i++) {
+                notices[i].remove();
+            }
+            if (notice !== targetGrid.firstElementChild) {
+                targetGrid.prepend(notice);
+            }
+        }
+
         if (!append) {
             $(targetGrid).children('.word-item[data-word-id]').each(function () {
                 cardsById.set(this.getAttribute('data-word-id'), this);

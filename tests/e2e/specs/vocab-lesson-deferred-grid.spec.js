@@ -291,6 +291,7 @@ test('large deferred lesson prepares and appends bounded pages serially', async 
         i18n: {
           loading: 'Loading lesson words...',
           loaded: 'Lesson words loaded.',
+          provisionalNotice: 'Geçici yazımlar',
           error: 'Unable to load this lesson right now.',
           retry: 'Retry'
         }
@@ -317,7 +318,7 @@ test('large deferred lesson prepares and appends bounded pages serially', async 
           {
             paged: true,
             preparing: false,
-            html: '<div class="word-grid ll-word-grid" data-ll-word-grid><article class="word-item" data-word-id="1">One</article><article class="word-item" data-word-id="2">Two</article></div>',
+            html: '<div class="word-grid ll-word-grid" data-ll-word-grid><p class="ll-word-grid-provisional-notice">Pending</p><article class="word-item" data-word-id="1">One</article><article class="word-item" data-word-id="2">Two</article></div>',
             has_more: true,
             next_cursor: '2.signature',
             loaded: 2,
@@ -327,7 +328,7 @@ test('large deferred lesson prepares and appends bounded pages serially', async 
           {
             paged: true,
             preparing: false,
-            html: '<div class="word-grid ll-word-grid" data-ll-word-grid><article class="word-item" data-word-id="3">Three</article><article class="word-item" data-word-id="4">Four</article></div>',
+            html: '<div class="word-grid ll-word-grid" data-ll-word-grid><p class="ll-word-grid-provisional-notice">Pending</p><article class="word-item" data-word-id="3">Three</article><article class="word-item" data-word-id="4">Four</article></div>',
             has_more: true,
             next_cursor: '4.signature',
             loaded: 4,
@@ -337,7 +338,7 @@ test('large deferred lesson prepares and appends bounded pages serially', async 
           {
             paged: true,
             preparing: false,
-            html: '<div class="word-grid ll-word-grid" data-ll-word-grid><article class="word-item" data-word-id="5">Five</article></div>',
+            html: '<div class="word-grid ll-word-grid" data-ll-word-grid><p class="ll-word-grid-provisional-notice">Pending</p><article class="word-item" data-word-id="5">Five</article></div>',
             has_more: false,
             next_cursor: '',
             loaded: 5,
@@ -375,6 +376,10 @@ test('large deferred lesson prepares and appends bounded pages serially', async 
       && document.querySelectorAll('.word-item[data-word-id]').length === 5;
   });
 
+  const notice = page.locator('.ll-word-grid-provisional-notice');
+  await expect(notice).toHaveCount(1);
+  await expect(notice).toHaveText('Geçici yazımlar');
+  await expect(page.locator('[data-ll-word-grid] > .ll-word-grid-provisional-notice:first-child')).toBeVisible();
   await expect(page.locator('.word-item[data-word-id]')).toHaveCount(5);
   await expect(page.locator('.word-item[data-word-id="1"]')).toHaveText('One');
   await expect(page.locator('.word-item[data-word-id="5"]')).toHaveText('Five');
