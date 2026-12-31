@@ -30695,3 +30695,19 @@ msgstr "Vokabel zu dieser Lektion hinzufügen"
 #: templates/vocab-lesson-template.php:1976 templates/vocab-lesson-template.php:1977 templates/vocab-lesson-template.php:1989
 msgid "Delete empty category"
 msgstr "Leere Kategorie löschen"
+
+#: includes/shortcodes/word-grid-shortcode.php:5941
+msgid "Some spellings are still awaiting review and may change."
+msgstr "Einige Schreibweisen sind noch nicht geprüft und können sich ändern."
+
+#: includes/taxonomies/wordset-taxonomy.php:3956 includes/pages/wordset-pages.php:26273
+msgid "Show recording text that is still awaiting review."
+msgstr "Noch nicht geprüfte Aufnahmetexte anzeigen."
+
+#: includes/taxonomies/wordset-taxonomy.php:3958 includes/pages/wordset-pages.php:26275
+msgid "Lessons and word grids show provisional spellings with a notice. Review flags, IPA and private notes are unchanged."
+msgstr "Lektionen und Wortraster zeigen vorläufige Schreibweisen mit einem Hinweis. Prüfmarkierungen, IPA und private Notizen bleiben unverändert."
+
+#: includes/taxonomies/wordset-taxonomy.php:3952
+msgid "Provisional spellings"
+msgstr "Vorläufige Schreibweisen"

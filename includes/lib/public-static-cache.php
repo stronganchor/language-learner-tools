@@ -2318,6 +2318,20 @@ function ll_tools_public_static_cache_purge_on_post_change($post_id = 0): void {
 add_action('save_post', 'll_tools_public_static_cache_purge_on_post_change', 30, 1);
 add_action('before_delete_post', 'll_tools_public_static_cache_purge_on_post_change', 30, 1);
 
+/** Term metadata changes can bypass the normal edit-term invalidation. */
+function ll_tools_invalidate_provisional_caption_cache($meta_id, $term_id, $key): void {
+    if ($key !== 'll_wordset_show_provisional_recording_text' || (int) $term_id < 1) {
+        return;
+    }
+    $scope = ['wordset_ids' => [(int) $term_id]];
+    if (ll_tools_public_static_cache_rotate_generation($scope) === '') {
+        ll_tools_purge_public_static_cache($scope);
+    }
+}
+add_action('added_term_meta', 'll_tools_invalidate_provisional_caption_cache', 30, 3);
+add_action('updated_term_meta', 'll_tools_invalidate_provisional_caption_cache', 30, 3);
+add_action('deleted_term_meta', 'll_tools_invalidate_provisional_caption_cache', 30, 3);
+
 /** Review toggles can change public captions without saving either parent post. */
 function ll_tools_invalidate_recording_review_caches($meta_id, $object_id, $key): void {
     if (!in_array($key, ['ll_auto_transcription_review_fields', 'll_auto_transcription_needs_review'], true)) {

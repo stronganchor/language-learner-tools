@@ -117,6 +117,117 @@ final class WordGridRecordingProcessingTest extends LL_Tools_TestCase
         $this->assertStringContainsString('Check the first sound.', $staff_output);
     }
 
+    public function test_provisional_recording_text_requires_a_matching_published_word_and_explicit_wordset(): void
+    {
+        $a = $this->createWordWithRecording('provisional-scope-a');
+        $b = $this->createWordWithRecording('provisional-scope-b');
+        $ids = [$a['word_id'], $b['word_id']];
+        foreach ([$a, $b] as $fixture) {
+            $clip = $fixture['recording_id'];
+            update_post_meta($clip, 'recording_ipa', 'private-ipa');
+            ll_tools_ipa_keyboard_mark_recording_needs_auto_review($clip, 'recording_text', 'Internal spelling note');
+            ll_tools_ipa_keyboard_mark_recording_needs_auto_review($clip, 'recording_ipa', 'Internal IPA note');
+        }
+        wp_set_current_user(0);
+        $this->assertFalse(ll_tools_wordset_shows_provisional_recording_text(0));
+        $this->assertFalse(ll_tools_wordset_shows_provisional_recording_text($a['wordset_id']));
+        $off = ll_tools_word_grid_collect_audio_files($ids, true, false, $a['wordset_id']);
+        $this->assertSame('', $off[$a['word_id']][0]['recording_text']);
+        update_term_meta($a['wordset_id'], 'll_wordset_show_provisional_recording_text', '1');
+        $this->assertTrue(ll_tools_wordset_shows_provisional_recording_text($a['wordset_id']));
+        $this->assertFalse(ll_tools_wordset_shows_provisional_recording_text($b['wordset_id']));
+        foreach ([0, self::factory()->user->create(['role' => 'subscriber'])] as $user_id) {
+            wp_set_current_user($user_id);
+            $unscoped = ll_tools_word_grid_collect_audio_files($ids, true);
+            $this->assertSame('', $unscoped[$a['word_id']][0]['recording_text']);
+            $scoped = ll_tools_word_grid_collect_audio_files($ids, true, false, $a['wordset_id']);
+            $this->assertSame('Recording text', $scoped[$a['word_id']][0]['recording_text']);
+            $this->assertSame('', $scoped[$b['word_id']][0]['recording_text']);
+            foreach ($ids as $word_id) {
+                $this->assertSame('', $scoped[$word_id][0]['recording_ipa']);
+                $this->assertSame('', $scoped[$word_id][0]['review_note']);
+            }
+        }
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        $staff = ll_tools_word_grid_collect_audio_files($ids, true, false, $a['wordset_id']);
+        $entry = $staff[$a['word_id']][0];
+        $this->assertSame('Recording text', $entry['recording_text']);
+        $this->assertSame('private-ipa', $entry['recording_ipa']);
+        $this->assertSame('Internal IPA note', $entry['review_note']);
+        $this->assertTrue($entry['review_fields']['recording_text']);
+        $this->assertTrue($entry['review_fields']['recording_ipa']);
+
+        wp_set_current_user(0);
+        wp_update_post(['ID' => $a['word_id'], 'post_status' => 'draft']);
+        $draft = ll_tools_word_grid_collect_audio_files($ids, true, false, $a['wordset_id']);
+        $this->assertSame('', $draft[$a['word_id']][0]['recording_text'] ?? '');
+    }
+
+    public function test_provisional_recording_text_shows_both_published_takes_without_approving_them(): void
+    {
+        $fixture = $this->createWordWithRecording('provisional-takes');
+        $word = $fixture['word_id'];
+        $wordset = $fixture['wordset_id'];
+        $isolation = $this->ensureTerm('recording_type', 'Isolation', 'isolation');
+        $second = $this->createRecording($word, $isolation, 'provisional-second.wav', 'Alternate spelling');
+        $draft = $this->createRecording($word, $isolation, 'provisional-draft.wav', 'Unpublished spelling');
+        wp_update_post(['ID' => $draft, 'post_status' => 'draft']);
+        foreach ([$fixture['recording_id'], $second] as $clip) {
+            update_post_meta($clip, 'recording_ipa', 'pending-ipa');
+            ll_tools_ipa_keyboard_mark_recording_needs_auto_review($clip, 'recording_text', 'Staff only');
+            ll_tools_ipa_keyboard_mark_recording_needs_auto_review($clip, 'recording_ipa', 'Staff only');
+        }
+        $shortcode = '[word_grid category="provisional-takes-category" wordset="provisional-takes-wordset"]';
+        wp_set_current_user(0);
+        $off = do_shortcode($shortcode);
+        $this->assertStringNotContainsString('ll-word-grid-provisional-notice', $off);
+        $this->assertStringNotContainsString('Recording text', $off);
+        $this->assertStringNotContainsString('Alternate spelling', $off);
+
+        update_term_meta($wordset, 'll_wordset_show_provisional_recording_text', '1');
+        foreach ([0, self::factory()->user->create(['role' => 'subscriber'])] as $user_id) {
+            wp_set_current_user($user_id);
+            $html = do_shortcode($shortcode);
+            $this->assertStringContainsString('ll-word-grid-provisional-notice', $html);
+            $this->assertStringContainsString('Recording text', $html);
+            $this->assertStringContainsString('Alternate spelling', $html);
+            foreach (['Unpublished spelling', 'pending-ipa', 'Staff only', 'data-ll-recording-review-toggle'] as $private) {
+                $this->assertStringNotContainsString($private, $html);
+            }
+        }
+        wp_set_current_user(0);
+        update_term_meta($wordset, LL_TOOLS_WORDSET_RECORDING_TRANSCRIPTION_MODE_META_KEY, 'disabled');
+        $this->assertStringContainsString('Alternate spelling', do_shortcode($shortcode));
+        foreach ([$fixture['recording_id'], $second] as $clip) {
+            $this->assertTrue(ll_tools_ipa_keyboard_recording_field_needs_review($clip, 'recording_text'));
+            $this->assertTrue(ll_tools_ipa_keyboard_recording_field_needs_review($clip, 'recording_ipa'));
+            $this->assertSame('Staff only', ll_tools_ipa_keyboard_get_recording_review_note($clip));
+        }
+        delete_term_meta($wordset, 'll_wordset_show_provisional_recording_text');
+        $again = do_shortcode($shortcode);
+        $this->assertStringNotContainsString('ll-word-grid-provisional-notice', $again);
+        $this->assertStringNotContainsString('Recording text', $again);
+        $this->assertStringNotContainsString('Alternate spelling', $again);
+    }
+
+    public function test_provisional_recording_text_switch_invalidates_public_lesson_grid_keys_in_both_directions(): void
+    {
+        $fixture = $this->createWordWithRecording('provisional-cache');
+        $wordset = $fixture['wordset_id'];
+        $category = $fixture['category_id'];
+        wp_set_current_user(0);
+        $key = static function () use ($wordset, $category): string {
+            return ll_tools_vocab_lesson_grid_public_cache_key(0, $wordset, $category);
+        };
+        $off = $key();
+        update_term_meta($wordset, 'll_wordset_show_provisional_recording_text', '1');
+        $on = $key();
+        $this->assertNotSame($off, $on);
+        update_term_meta($wordset, 'll_wordset_show_provisional_recording_text', '0');
+        $this->assertFalse(ll_tools_wordset_shows_provisional_recording_text($wordset));
+        $this->assertNotSame($on, $key());
+    }
+
     public function test_child_profiles_hide_ipa_captions_and_keep_transliteration(): void
     {
         $fixture = $this->createWordWithRecording('child-caption');

@@ -9947,6 +9947,11 @@ function ll_tools_wordset_page_handle_manager_settings_action(): void {
         update_term_meta($wordset_id, LL_TOOLS_WORDSET_SIGN_LANGUAGE_MODE_META_KEY, $sign_language_mode);
         update_term_meta($wordset_id, LL_TOOLS_WORDSET_AUTOPLAY_TEXT_AUDIO_ANSWER_OPTIONS_META_KEY, $autoplay_text_audio_answer_options);
         update_term_meta($wordset_id, 'll_wordset_hide_lesson_text_for_non_text_quiz', $hide_lesson_text_for_non_text_quiz);
+        // A stale form without the new field must leave the opt-in alone.
+        $provisional = $_POST['ll_wordset_show_provisional_recording_text'] ?? null;
+        if (in_array($provisional, ['0', '1'], true)) {
+            update_term_meta($wordset_id, 'll_wordset_show_provisional_recording_text', $provisional);
+        }
         update_term_meta($wordset_id, LL_TOOLS_WORDSET_SHOW_CONTENT_LESSONS_META_KEY, $show_content_lessons);
     } elseif ($submitted_tool === 'categories') {
         $categories_result = ll_tools_wordset_page_save_categories_settings($wordset_id);
@@ -26261,6 +26266,13 @@ function ll_tools_wordset_page_render_settings_study_tool(array $args): string {
                     <p class="description" style="margin-top:8px;">
                         <?php echo esc_html__('Categories can override this in their quiz settings.', 'll-tools-text-domain'); ?>
                     </p>
+                    <input type="hidden" name="ll_wordset_show_provisional_recording_text" value="0">
+                    <label for="ll-wordset-settings-provisional-text" class="ll-wordset-settings-card__checkbox-item">
+                        <input type="checkbox" id="ll-wordset-settings-provisional-text" name="ll_wordset_show_provisional_recording_text"
+                            value="1" <?php checked(get_term_meta($wordset_id, 'll_wordset_show_provisional_recording_text', true), '1'); ?> />
+                        <span><?php echo esc_html__('Show recording text that is still awaiting review.', 'll-tools-text-domain'); ?></span>
+                    </label>
+                    <p class="description"><?php echo esc_html__('Lessons and word grids show provisional spellings with a notice. Review flags, IPA and private notes are unchanged.', 'll-tools-text-domain'); ?></p>
                 </div>
 
                 <div class="ll-wordset-settings-card__group">

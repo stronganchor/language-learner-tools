@@ -3014,6 +3014,21 @@ body.ll-word-edit-modal-open .word-grid.ll-word-grid .word-item {
     visibility: visible !important;
 }
 
+.word-grid.ll-word-grid .ll-word-grid-provisional-notice {
+    grid-column: 1 / -1;
+    flex-basis: 100%;
+    box-sizing: border-box;
+    margin: 0;
+    padding: .55rem .85rem;
+    border-inline-start: 3px solid currentColor;
+    background: rgba(120, 120, 120, .08);
+    color: inherit;
+    font: inherit;
+    font-size: .92rem;
+    line-height: 1.45;
+    text-align: start;
+}
+
 .word-grid.ll-word-grid .ll-word-grid-order-status {
     position: fixed;
     left: 50%;

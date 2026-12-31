@@ -326,3 +326,7 @@ Use `--list` to verify accepted pack names and aliases.
    visible UI strings from the user's report.
 3. Generate the nearest context pack once you identify a surface.
 4. Update this router if the missing route would help the next agent.
+
+### Recording text pending review
+
+The Study and taxonomy settings store the per-wordset, default-off `ll_wordset_show_provisional_recording_text` preference. On public lessons and grids, `ll_tools_word_grid_collect_audio_files()` requires a matching published parent and explicit wordset context. The opt-in includes each captioned take. Keep review metadata independent, pending IPA hidden and reviewer notes private. Preserve category text overrides. Check `WordGridRecordingProcessingTest` for the public and staff paths, stored flags and cache changes. A quiz's internal answer-conflict text is independent of lesson visibility.

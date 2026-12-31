@@ -27,13 +27,30 @@ function ll_tools_word_grid_audio_url_from_path(string $audio_path): string {
 function ll_tools_word_grid_collect_audio_files(
     array $word_ids,
     bool $include_meta = false,
-    bool $include_untyped = false
+    bool $include_untyped = false,
+    int $wordset_id = 0
 ): array {
     $word_ids = array_values(array_filter(array_map('intval', $word_ids), function ($id) { return $id > 0; }));
     if (empty($word_ids)) {
         return [];
     }
     $can_view_review_transcriptions = current_user_can('view_ll_tools');
+    // Never infer consent from another set in a mixed grid. Resolve the
+    // parents once per page and fail closed on an incomplete membership read.
+    $caption_words = [];
+    if ($include_meta && ll_tools_wordset_shows_provisional_recording_text($wordset_id)) {
+        $memberships = ll_tools_get_object_term_ids_map($word_ids, 'wordset', $complete, true);
+        if ($complete) {
+            _prime_post_caches($word_ids, false, false);
+            foreach ($word_ids as $id) {
+                $word = get_post($id);
+                if ($word && $word->post_type === 'words' && $word->post_status === 'publish'
+                    && $word->post_password === '' && in_array($wordset_id, $memberships[$id] ?? [], true)) {
+                    $caption_words[$id] = true;
+                }
+            }
+        }
+    }
 
     $audio_posts = get_posts([
         'post_type'      => 'word_audio',
@@ -128,8 +145,10 @@ function ll_tools_word_grid_collect_audio_files(
                 get_post_meta($audio_post->ID, 'll_auto_transcription_review_fields', true),
                 (string) get_post_meta($audio_post->ID, 'll_auto_transcription_needs_review', true)
             );
+            $public_caption = isset($caption_words[$parent_id]) && $audio_post->post_password === '';
+            $provisional = $public_caption && !empty($recording_review_fields['recording_text']) && trim((string) $recording_text) !== '';
             if (!$can_view_review_transcriptions) {
-                if (!empty($recording_review_fields['recording_text'])) {
+                if (!empty($recording_review_fields['recording_text']) && !$public_caption) {
                     $recording_text = '';
                 }
                 if (!empty($recording_review_fields['recording_ipa'])) {
@@ -165,6 +184,10 @@ function ll_tools_word_grid_collect_audio_files(
                 }
             }
             if ($include_meta) {
+                if ($public_caption && trim((string) $recording_text) !== '') {
+                    $entry['public_caption'] = true;
+                    $entry['provisional_text'] = $provisional;
+                }
                 $entry['recording_text'] = $recording_text;
                 $entry['recording_translation'] = $recording_translation;
                 $entry['recording_ipa'] = $recording_ipa;
@@ -332,11 +355,11 @@ function ll_tools_word_grid_get_recording_display_entries(array $audio_files, ar
         $primary_types[(string) $type] = true;
     }
 
-    if (!$include_secondary) {
-        return $entries;
-    }
-
     foreach ($audio_files as $audio_file_entry) {
+        // Opted-in lessons also pair each extra take with its own spelling.
+        if (!$include_secondary && empty($audio_file_entry['public_caption'])) {
+            continue;
+        }
         $type = isset($audio_file_entry['recording_type'])
             ? ll_tools_word_grid_normalize_recording_type_slug((string) $audio_file_entry['recording_type'])
             : '';
@@ -354,11 +377,11 @@ function ll_tools_word_grid_get_recording_display_entries(array $audio_files, ar
         $entries[] = [
             'entry' => (array) $audio_file_entry,
             'type' => $type,
-            'secondary' => true,
+            'secondary' => $include_secondary,
             'duplicate' => isset($primary_types[$type]),
-            'visibility_note' => isset($primary_types[$type])
+            'visibility_note' => !$include_secondary ? '' : (isset($primary_types[$type])
                 ? __('Duplicate: not used as the default practice recording.', 'll-tools-text-domain')
-                : __('Secondary recording.', 'll-tools-text-domain'),
+                : __('Secondary recording.', 'll-tools-text-domain')),
         ];
         $used_keys[$key] = true;
     }
@@ -5694,7 +5717,7 @@ function ll_tools_word_grid_render_for_context(
     $dictionary_wordsets = $dictionary_links ? ll_tools_word_grid_dictionary_wordset_names($word_ids) : [];
     $part_of_speech_by_word = ll_tools_word_grid_collect_part_of_speech_terms($word_ids);
     $recording_launch_items_by_word = ll_tools_word_grid_get_recording_launch_items_by_word($word_ids, $wordset_id, $category_term);
-    $audio_by_word = ll_tools_word_grid_collect_audio_files($word_ids, true);
+    $audio_by_word = ll_tools_word_grid_collect_audio_files($word_ids, true, false, $wordset_id);
     $main_recording_types = function_exists('ll_tools_get_main_recording_types')
         ? ll_tools_get_main_recording_types()
         : ['isolation', 'question', 'introduction'];
@@ -5911,6 +5934,15 @@ function ll_tools_word_grid_render_for_context(
             $grid_attrs .= ' style="' . esc_attr(implode(';', $word_grid_style_parts) . ';') . '"';
         }
         echo '<div id="word-grid" class="' . esc_attr($grid_classes) . '" ' . $grid_attrs . '>'; // Grid container
+        if (!$hide_lesson_grid_text) {
+            foreach ($audio_by_word as $takes) {
+                if (array_filter(array_column($takes, 'provisional_text'))) {
+                    echo '<p class="ll-word-grid-provisional-notice">'
+                        . esc_html__('Some spellings are still awaiting review and may change.', 'll-tools-text-domain') . '</p>';
+                    break;
+                }
+            }
+        }
         if ($can_edit_words && $lesson_id > 0) {
             echo '<div class="ll-word-grid-order-status" data-ll-word-grid-order-status aria-live="polite" hidden></div>';
         }

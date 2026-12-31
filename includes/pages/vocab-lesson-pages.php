@@ -1775,7 +1775,7 @@ function ll_tools_render_vocab_lesson_prompt_cards_grid(
     }
 
     $audio_by_word = (!$use_image_choice_grid && function_exists('ll_tools_word_grid_collect_audio_files'))
-        ? ll_tools_word_grid_collect_audio_files($word_ids, true)
+        ? ll_tools_word_grid_collect_audio_files($word_ids, true, false, $wordset_id)
         : [];
     $transcription_config = function_exists('ll_tools_get_wordset_recording_transcription_config')
         ? ll_tools_get_wordset_recording_transcription_config([$wordset_id], true)
@@ -7723,6 +7723,7 @@ function ll_tools_vocab_lesson_grid_public_cache_key(int $lesson_id, int $wordse
         'lesson_id' => max(0, $lesson_id),
         'wordset_id' => max(0, $wordset_id),
         'category_id' => max(0, $category_id),
+        'provisional_text' => ll_tools_wordset_shows_provisional_recording_text($wordset_id),
         'manual_order_hash' => $manual_order_hash,
         'category_epoch' => $category_epoch,
         'wordset_epoch' => $wordset_epoch,

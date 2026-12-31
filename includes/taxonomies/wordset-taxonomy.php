@@ -100,6 +100,13 @@ function ll_tools_is_wordset_private($wordset, ?bool &$complete = null): bool {
     return ll_tools_get_wordset_visibility($wordset, $complete) === 'private';
 }
 
+// The opt-in affects lesson captions only. It never approves a transcription.
+function ll_tools_wordset_shows_provisional_recording_text(int $wordset_id): bool {
+    return $wordset_id > 0
+        && get_term_meta($wordset_id, 'll_wordset_show_provisional_recording_text', true) === '1'
+        && ll_tools_get_wordset_visibility($wordset_id, $complete) === 'public' && $complete;
+}
+
 function ll_tools_wordset_uses_sign_language_mode($wordset_ids = [], ?bool &$complete = null): bool {
     global $wpdb;
 
@@ -3941,6 +3948,18 @@ function ll_add_wordset_language_field($term) {
 
     ll_tools_wordset_render_admin_field(
         $is_edit,
+        'term-provisional-recording-text-wrap',
+        __('Provisional spellings', 'll-tools-text-domain'),
+        '<input type="hidden" name="ll_wordset_show_provisional_recording_text" value="0">'
+            . '<label><input type="checkbox" id="ll-wordset-provisional-recording-text" name="ll_wordset_show_provisional_recording_text" value="1" '
+            . checked(get_term_meta($term_id, 'll_wordset_show_provisional_recording_text', true), '1', false) . ' /> '
+            . esc_html__('Show recording text that is still awaiting review.', 'll-tools-text-domain') . '</label>',
+        'll-wordset-provisional-recording-text',
+        __('Lessons and word grids show provisional spellings with a notice. Review flags, IPA and private notes are unchanged.', 'll-tools-text-domain')
+    );
+
+    ll_tools_wordset_render_admin_field(
+        $is_edit,
         'term-recorder-text-visibility-wrap',
         __('Recorder text visibility', 'll-tools-text-domain'),
         '<select id="ll-wordset-recorder-text-visibility" name="ll_wordset_recorder_text_visibility">'
@@ -4527,7 +4546,7 @@ function ll_save_wordset_language($term_id) {
         || isset($_POST['ll_wordset_verb_tense_options'])
         || isset($_POST['ll_wordset_has_verb_mood'])
         || isset($_POST['ll_wordset_verb_mood_options']);
-    if ($has_meta_input || isset($_POST['ll_tools_automatic_picture_games'])) {
+    if ($has_meta_input || isset($_POST['ll_tools_automatic_picture_games']) || isset($_POST['ll_wordset_show_provisional_recording_text'])) {
         $custom_meta_nonce_valid = false;
         if (isset($_POST['ll_wordset_meta_nonce']) && !is_array($_POST['ll_wordset_meta_nonce'])) {
             $custom_meta_nonce = function_exists('wp_unslash')
@@ -4544,6 +4563,10 @@ function ll_save_wordset_language($term_id) {
             return;
         }
 
+        $provisional = $_POST['ll_wordset_show_provisional_recording_text'] ?? null;
+        if (in_array($provisional, ['0', '1'], true)) {
+            update_term_meta($term_id, 'll_wordset_show_provisional_recording_text', $provisional);
+        }
         $automatic = $_POST['ll_tools_automatic_picture_games'] ?? null;
         if (in_array($automatic, ['0', '1'], true)) {
             update_term_meta($term_id, LL_TOOLS_AUTOMATIC_PICTURE_GAMES_META_KEY, $automatic);
