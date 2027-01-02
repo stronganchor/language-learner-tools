@@ -3053,7 +3053,9 @@ function ll_tools_wordset_buttons_shortcode_refresh_ajax(): void {
         'hide_empty' => ll_tools_wordset_buttons_shortcode_is_truthy($hide_empty_value) ? '1' : '0',
     ], $tag);
 
-    wp_send_json_success(ll_tools_wordset_buttons_shortcode_refresh_payload($atts, $tag));
+    $payload = ll_tools_wordset_buttons_shortcode_refresh_payload($atts, $tag);
+    $payload['html'] = ll_tools_simple_course_button_images($payload['html']);
+    wp_send_json_success($payload);
 }
 add_action('wp_ajax_ll_tools_wordset_buttons_refresh', 'll_tools_wordset_buttons_shortcode_refresh_ajax');
 
@@ -3157,6 +3159,7 @@ function ll_tools_wordset_buttons_shortcode_status_ajax(): void {
         wp_send_json_error(ll_tools_wordset_buttons_shortcode_stale_status_payload($scope), 409);
     }
 
+    $payload['html'] = ll_tools_simple_course_button_images($payload_html);
     wp_send_json_success($payload);
 }
 add_action('wp_ajax_nopriv_ll_tools_wordset_buttons_status', 'll_tools_wordset_buttons_shortcode_status_ajax');
@@ -3182,7 +3185,7 @@ function ll_tools_wordset_buttons_shortcode($atts = [], $content = null, string 
     // the visible wordset names and links are not delayed by eligibility scans.
     $complete = true;
     $retry_after_ms = 0;
-    return ll_tools_wordset_buttons_shortcode_render(
+    $html = ll_tools_wordset_buttons_shortcode_render(
         $atts,
         $tag,
         true,
@@ -3190,6 +3193,7 @@ function ll_tools_wordset_buttons_shortcode($atts = [], $content = null, string 
         $retry_after_ms,
         false
     );
+    return ll_tools_simple_course_button_images($html);
 }
 add_shortcode('wordset_buttons', 'll_tools_wordset_buttons_shortcode');
 add_shortcode('ll_wordset_buttons', 'll_tools_wordset_buttons_shortcode');

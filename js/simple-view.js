@@ -1,4 +1,4 @@
-/* Guest reading and listening on iOS 10. Keep ES5 and plain DOM APIs throughout. */
+/* Basic reading and listening on iOS 10. Keep ES5 and plain DOM APIs throughout. */
 (function (w, d) {
     'use strict';
 
@@ -28,6 +28,15 @@
         svg.appendChild(path);
         return svg;
     }
+    function ancestor(node, selector) {
+        while (node && node.nodeType === 1) {
+            var matches = node.matches || node.webkitMatchesSelector || node.msMatchesSelector;
+            if (matches && matches.call(node, selector)) return node;
+            node = node.parentNode;
+        }
+        return null;
+    }
+
     function text(parent, selector) {
         var node = parent && parent.querySelector(selector);
         return node ? node.textContent.replace(/\s+/g, ' ').trim() : '';
@@ -53,7 +62,9 @@
         link.href = url;
         if (link.protocol !== w.location.protocol || link.host !== w.location.host) return null;
         link.hash = '';
-        link.search = (link.search ? link.search + '&' : '?') + 'll_simple=1';
+        if (/(?:^|[?&])ll_simple=/.test(link.search)) {
+            link.search = link.search.replace(/([?&])ll_simple=[^&]*/, '$1ll_simple=1');
+        } else link.search = (link.search ? link.search + '&' : '?') + 'll_simple=1';
         return link;
     }
     function shell(title, parent, subtitle) {
@@ -91,8 +102,12 @@
         exit.href = '#ll-standard';
         exit.onclick = function () {
             try { w.sessionStorage.setItem('llStandardView', '1'); } catch (ignore) {}
+            w.llSimpleActive = false;
             d.body.classList.remove('lls-active');
+            d.body.classList.remove('ll-simple-mode');
+            var moved = panel.querySelector('[data-ll-dictionary-root]');
             panel.parentNode.removeChild(panel);
+            if (moved) w.setTimeout(function () { w.location.reload(); }, 0);
         };
         Array.prototype.forEach.call(items, function (item) {
             var link = row(item.href, plainTitle(item.querySelector('.ll-wordset-buttons-shortcode__label')),
@@ -206,6 +221,27 @@
             });
         } catch (err) { fail(); }
     }
+    // Prompt cards can deliberately share an answer. Keep each as a study
+    // card with its own picture, prompt and correct example, never a distractor.
+    function readPrompt(item) {
+        if (item.hidden || item.getAttribute('aria-hidden') === 'true' || item.hasAttribute('data-ll-word-presentation-hidden')) return null;
+        var answer = item.querySelector('.ll-vocab-prompt-card-answer.is-correct, .ll-vocab-prompt-card-answer--referent, ' +
+            '.ll-vocab-image-choice-option.is-correct, .ll-vocab-image-choice-referent');
+        var img = item.querySelector('.ll-vocab-prompt-card__image img, .ll-vocab-image-choice-card__prompt img, img.word-image');
+        var url = img && (img.getAttribute('data-ll-simple-image') || img.getAttribute('data-lazy-src') || img.getAttribute('src')) || '';
+        var title = text(item, '.ll-vocab-prompt-card__prompt-text-main, .ll-word-text');
+        var response = text(answer, '.ll-vocab-prompt-card-answer__text-main, figcaption');
+        var translation = text(item, '.ll-vocab-prompt-card__prompt-text-translation, .ll-word-translation');
+        var sample = text(answer, '.ll-vocab-prompt-card-answer__text-translation');
+        var promptClip = item.querySelector('.ll-vocab-prompt-card__prompt button[data-audio-url]:not([disabled])');
+        var clip = answer && answer.querySelector('button[data-audio-url]:not([disabled])');
+        var extras = [];
+        if (clip) extras.push({ src: clip.getAttribute('data-audio-url'), title: response || labels.play });
+        if (!title && !response && !translation && !url && !promptClip && !clip) return null;
+        return { prompt: true, word: title || response || translation, gloss: title ? (response || translation) : sample,
+            img: url, original: url, src: promptClip ? promptClip.getAttribute('data-audio-url') : '', entries: extras };
+    }
+
     function readWord(item) {
         if (item.getAttribute('data-ll-word-status') !== 'publish' || item.hidden ||
             item.getAttribute('aria-hidden') === 'true' ||
@@ -223,7 +259,7 @@
             if (rec.disabled || rec.hidden || rec.hasAttribute('data-ll-recording-secondary') ||
                 rec.hasAttribute('data-ll-recording-visibility-note') ||
                 rec.classList.contains('ll-word-grid-recording-btn--secondary')) return;
-            var holder = rec.closest('.ll-word-recording-row'), src = rec.getAttribute('data-audio-url');
+            var holder = ancestor(rec, '.ll-word-recording-row'), src = rec.getAttribute('data-audio-url');
             if (!src || (holder && holder.querySelector('[data-ll-recording-visibility-note]'))) return;
             if (!source && rec.getAttribute('data-recording-type') === 'isolation') {
                 source = src;
@@ -266,7 +302,8 @@
     function lesson(main) {
         var parent = main.querySelector('a.ll-vocab-lesson-back');
         var deferred = main.querySelector('.ll-vocab-lesson-grid-shell');
-        var nodes = main.querySelectorAll('[data-ll-lesson-study-content] .ll-word-grid .word-item[data-word-id]');
+        var nodes = main.querySelectorAll('[data-ll-lesson-study-content] .ll-word-grid .word-item[data-word-id], ' +
+            '[data-ll-lesson-study-content] .ll-word-grid article[data-prompt-card-id]');
         if (deferred ? !w.llSimpleLoadGrid : !nodes.length) return;
         var cards = [], deck = [], index = 0, queue, score, total, nextPage, notice;
         shell(text(main, '.ll-vocab-lesson-title'), parent && parent.href, text(main, '.ll-vocab-lesson-back__label'));
@@ -389,7 +426,7 @@
             cards = [];
             nextPage = more;
             if (!error) Array.prototype.forEach.call(items || [], function (item) {
-                var card = readWord(item);
+                var card = item.hasAttribute('data-prompt-card-id') ? readPrompt(item) : readWord(item);
                 if (card) cards.push(card);
             });
             if (!cards.length) {
@@ -402,7 +439,7 @@
             notice = items.length ? text(items[0].parentNode, '.ll-word-grid-provisional-notice') : '';
             // Only the isolated word is a reliable quiz prompt. Keep variants
             // available to listen to, but never use them as competing answers.
-            var eligible = cards.filter(function (c) { return c.word && c.src && c.gloss; });
+            var eligible = cards.filter(function (c) { return !c.prompt && c.word && c.src && c.gloss; });
             deck = eligible.filter(function (c) { return eligible.some(function (other) { return distinct(c, other); }); });
             study(false);
         }
@@ -417,24 +454,90 @@
         }
     }
 
+    function basicNavigation() {
+        // Theme overrides can still render a standard game page instead of
+        // the server-provided practice link. Leave a route back to the course.
+        // Use the same course's approved list when the server provided one.
+        var games = d.querySelector('.ll-wordset-page--games');
+        if (games) {
+            var back = games.querySelector('a[data-ll-wordset-games-back], a.ll-wordset-back');
+            var cfg = w.llWordsetPageData || {};
+            if (cfg.categories && cfg.categories.length) course(cfg);
+            if (!panel && back) {
+                shell(labels.practice, back.href, '');
+                var link = row(back.href, text(back, '.ll-wordset-back__label') || labels.lessons);
+                if (link) stage.appendChild(link);
+            }
+            if (panel) stage.insertBefore(el('p', 'hint', labels.chooseLesson), stage.firstChild);
+        }
+        Array.prototype.forEach.call(d.querySelectorAll('.ll-quiz-pages-select option[value]'), function (option) {
+            var target = simpleLink(option.value);
+            if (target) option.value = target.href;
+        });
+        Array.prototype.forEach.call(d.querySelectorAll('.ll-quiz-pages-grid a.ll-quiz-page-card[href]'), function (a) {
+            var target = simpleLink(a.href);
+            if (!target || a.getAttribute('href').charAt(0) === '#') return;
+            a.href = target.href;
+            a.classList.remove('ll-quiz-page-trigger');
+            a.removeAttribute('role');
+        });
+    }
+
+    function extraLessons(scope) {
+        Array.prototype.forEach.call(scope.querySelectorAll('.ll-wordset-card--content a.ll-wordset-card__heading[href], ' +
+            '.ll-content-lesson-card__title a[href]'), function (a) {
+            if (ancestor(a, '[hidden], [aria-hidden="true"]')) return;
+            var title = text(a, 'h2, h3') || a.textContent.trim();
+            var link = row(a.href, title);
+            if (link && !Array.prototype.some.call(stage.querySelectorAll('.lls-row'), function (r) {
+                return r.href === link.href;
+            })) stage.appendChild(link);
+        });
+    }
+
     function mount() {
         labels = w.llSimpleView;
         var home = d.body.classList.contains('home') && (w.llSimpleHome || w.location.hash === '#ll-simple');
-        if (!labels || (!home && !/(?:\?|&)ll_simple=1(?:&|$)/.test(w.location.search)) ||
-            d.body.classList.contains('logged-in') || d.querySelector('.lls-app')) return;
+        if (!labels || panel || (w.llSimplePolicy && !w.llSimpleActive) ||
+            (!home && !w.llSimpleActive && !/(?:\?|&)ll_simple=1(?:&|$)/.test(w.location.search)) ||
+            (d.body.classList.contains('logged-in') && !(w.llSimplePolicy || {}).learner)) return;
         var main = d.querySelector('main.ll-vocab-lesson-page');
+        var catalog = d.querySelector('.ll-wordset-page--main');
+        var games = d.querySelector('.ll-wordset-page--games');
         if (main) lesson(main);
-        else if (d.querySelector('main.ll-wordset-page--main') && w.llWordsetPageData) course(w.llWordsetPageData);
-        else if (d.body.classList.contains('home')) courses();
-        if (!panel || !stage.firstChild) return;
-        var original = d.getElementById('page') || main || d.querySelector('main.ll-wordset-page--main') ||
-            d.querySelector('.ll-wordset-buttons-shortcode');
+        else if (catalog && w.llWordsetPageData) course(w.llWordsetPageData);
+        else if (home) courses();
+        if (!panel) basicNavigation();
+        if (!panel || !stage.firstChild) {
+            // Keep independent shortcodes and reading pages in their own theme.
+            var part = d.querySelector('.ll-content-lesson-page, .ll-word-grid, .lls-quiz-fallback, [data-ll-dictionary-root], ' +
+                '.ll-quiz-pages-grid, .ll-quiz-pages-dropdown, .ll-content-lesson-index, .ll-word-audio');
+            if (part && !d.querySelector('.lls-exit')) {
+                var standard = el('a', 'exit', labels.standard);
+                standard.href = home || d.body.classList.contains('home') ? '#ll-standard' :
+                    w.location.href.replace(/([?&])ll_simple=1(?=&|#|$)/, '$1ll_simple=0');
+                if (standard.getAttribute('href') === '#ll-standard') {
+                    standard.onclick = function () { w.setTimeout(function () { w.location.reload(); }, 0); };
+                }
+                part.parentNode.insertBefore(standard, part.nextSibling);
+            }
+            return;
+        }
+        var original = catalog && catalog.tagName !== 'MAIN' ? catalog :
+            (d.getElementById('page') || main || catalog || games || d.querySelector('.ll-wordset-buttons-shortcode'));
         if (!original || original === d.body) return;
+        if (home) {
+            var dictionary = original.querySelector('section.ll-dictionary[data-ll-dictionary-root]');
+            if (dictionary) stage.appendChild(dictionary);
+        }
+        if (catalog || main) extraLessons(catalog || main);
+        if ((w.llSimplePolicy || {}).learner) panel.insertBefore(el('small', 'hint', labels.practiceOnly), stage);
         original.parentNode.insertBefore(panel, original);
         original.classList.add('lls-original');
         d.body.classList.add('lls-active');
         w.addEventListener('pagehide', stop);
     }
+    d.addEventListener('llsimplemode', mount);
     if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', mount);
     else w.setTimeout(mount, 0);
 })(window, document);

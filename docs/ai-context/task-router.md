@@ -1,16 +1,23 @@
 # AI Context Task Router
 
-For iOS 10–13 guest course and vocabulary compatibility, start with
-`js/public-viewport-guard.js`, `includes/assets.php`, `js/simple-view.js`,
-`css/simple-view.css` and `js/simple-grid.js`. The explicit `?ll_simple=1`
-view reads the same authorized lesson grid and localized course catalog.
-`?ll_simple=0` restores standard mode for this tab. Keep these scripts ES5.
-The query separates full HTML in `includes/lib/public-static-cache.php`
-(`PublicStaticCacheTest`), public grid/order/page caches and travels on the
-ordinary nonce-checked grid request. No new catalog API or progress writes.
-Static, visible public images and mislabeled WAV clips get bounded derivatives
-from `includes/lib/simple-lesson-{images,audio}.php`. Cover changes with
-`SimpleLessonImagesTest`, `simple-grid.spec.js` and `simple-view.spec.js`.
+For old browsers and simple learner mode, start with `js/public-viewport-guard.js`,
+`includes/assets.php`, `js/simple-{view,grid,reading}.js` and the two simple stylesheets.
+Keep JS ES5. The guard checks browser features and WebP decoding on LL learner pages.
+The home picker and dictionary mount without a redirect. Courses, lessons, quizzes,
+games and reading routes use the literal `?ll_simple=1` variant. `?ll_simple=0` opts
+out in the current tab. Never vary shared HTML by UA. Check the page, grid, cursor
+and lazy-card caches. Use the same access checks, nonce, authorized grid and
+course catalog as the normal learner. Preserve profile, grading, activity-only and
+editor restrictions. No synthetic scores or progress. Advanced game and quiz
+entry points offer the corresponding lesson or course via `includes/lib/simple-quiz.php`.
+Only approved public media can use bounded static derivatives. See
+`includes/lib/simple-lesson-{images,audio}.php`, `includes/lib/simple-media.php`
+and `includes/shortcodes/word-grid-shortcode.php`. Never rewrite unrelated WordPress
+images, masked media or global image output. Recheck with `SimpleBrowserTest`,
+`SimpleMediaTest`, `SimpleLessonImagesTest`, `PublicStaticCacheTest`,
+`VocabLessonDeferredGridTest` and Playwright `simple-*.spec.js`.
+Test both warm cache orders, a modern browser, storage denied and an actual
+old device if available.
 
 For in-game vocabulary introductions in Bubble Pop, Space Shooter, Word Rush and Word Flight, start with
 `js/game-learning.js` and the read-only `ll_game_learning_candidates` handler in

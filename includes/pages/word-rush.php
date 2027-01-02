@@ -70,6 +70,7 @@ function ll_tools_word_rush_deck_ajax(): void {
     if ($page === null) {
         wp_send_json_error(['code' => 'deck_unavailable'], 503);
     }
+    $page['words'] = ll_tools_simple_quiz_picture_rows($page['words'], [(int) $term->term_id]);
     wp_send_json_success($page);
 }
 

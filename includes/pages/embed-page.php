@@ -40,6 +40,12 @@ if ($lesson_requested) {
     }
 }
 $term = $term_is_accessible ? $term : null;
+$simple_quiz_link = '';
+$standalone_quiz = $term_is_accessible && ($wordset === ''
+    || ($wordset_term instanceof WP_Term && ll_tools_user_can_view_wordset($wordset_term)));
+if ($standalone_quiz && function_exists('ll_tools_simple_quiz_requested') && ll_tools_simple_quiz_requested()) {
+    $simple_quiz_link = ll_tools_simple_quiz_link((int) $term->term_id, (int) ($wordset_term->term_id ?? 0), $lesson_id);
+}
 $site_name = trim(wp_strip_all_tags((string) get_bloginfo('name')));
 $viewport_content = function_exists('ll_tools_get_locked_viewport_content')
     ? ll_tools_get_locked_viewport_content()
@@ -105,9 +111,11 @@ if ($term && !is_wp_error($term)) {
     </script>
 </head>
 <body <?php body_class(); ?> style="background: transparent;">
-    <div class="entry-content" style="display: flex; justify-content: center; align-items: center; min-height: 90vh;">
+    <div class="entry-content"<?php if ($standalone_quiz): ?> data-ll-standalone-quiz="1"<?php endif; ?> style="display: flex; justify-content: center; align-items: center; min-height: 90vh;">
         <?php
-        if ($term && !is_wp_error($term)) {
+        if ($simple_quiz_link !== '') {
+            echo $simple_quiz_link;
+        } elseif ($term && !is_wp_error($term)) {
             $shortcode = '[flashcard_widget category="' . esc_attr((string) $term->slug) . '" embed="true"';
             if (!empty($wordset)) {
                 $shortcode .= ' wordset="' . esc_attr($wordset) . '"';

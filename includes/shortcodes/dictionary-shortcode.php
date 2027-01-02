@@ -323,6 +323,10 @@ function ll_tools_dictionary_enqueue_assets(): void {
         ll_tools_enqueue_public_assets();
     }
     ll_enqueue_asset_by_timestamp('/css/dictionary-shortcode.css', 'll-tools-dictionary-shortcode', ['ll-tools-style']);
+    if (ll_tools_simple_view_requested()) {
+        // The basic reader preserves the server form, language and filters.
+        return;
+    }
     ll_enqueue_asset_by_timestamp('/js/dictionary-shortcode.js', 'll-tools-dictionary-shortcode-script', [], true);
 
     if (!$script_localized && wp_script_is('ll-tools-dictionary-shortcode-script', 'enqueued')) {

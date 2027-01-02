@@ -1798,6 +1798,18 @@ function ll_tools_render_vocab_lesson_prompt_cards_grid(
         && ll_tools_current_user_can_manage_internal_review_notes($wordset_id);
     ll_tools_vocab_lesson_enqueue_word_grid_assets($wordset_id, $category, $lesson_id);
 
+    $simple_category_id = (int) ($category->term_id ?? 0);
+    $simple_pictures = $lesson_id > 0 && ll_tools_simple_view_requested()
+        && ll_tools_simple_lesson_allows_images($lesson_id, $simple_category_id, $wordset_id);
+    $picture_url = static function (array $image, int $word_id) use ($simple_pictures, $wordset_id, $simple_category_id): string {
+        $url = (string) ($image['url'] ?? '');
+        if (!$simple_pictures || !$word_id || get_post_status($word_id) !== 'publish'
+            || get_post_field('post_password', $word_id, 'raw') !== '') {
+            return $url;
+        }
+        return ll_tools_simple_picture_url($url, (int) ($image['attachment_id'] ?? 0), $wordset_id, $simple_category_id);
+    };
+
     $grid_attrs = [
         'id' => 'word-grid',
         'class' => 'word-grid ll-word-grid',
@@ -1887,7 +1899,7 @@ function ll_tools_render_vocab_lesson_prompt_cards_grid(
             $prompt_image_data = ($prompt_image_word_id > 0 && function_exists('ll_tools_get_effective_word_image_data_for_word'))
                 ? ll_tools_get_effective_word_image_data_for_word($prompt_image_word_id, 'medium_large', true)
                 : [];
-            $prompt_image_url = (string) ($prompt_image_data['url'] ?? '');
+            $prompt_image_url = $picture_url($prompt_image_data, $prompt_image_word_id);
             $prompt_image_alt = trim((string) ($prompt_image_data['alt'] ?? ''));
             if ($prompt_image_alt === '' && $prompt_image_word_id > 0) {
                 $prompt_image_alt = trim((string) get_the_title($prompt_image_word_id));
@@ -1953,7 +1965,7 @@ function ll_tools_render_vocab_lesson_prompt_cards_grid(
                             $answer_image_data = function_exists('ll_tools_get_effective_word_image_data_for_word')
                                 ? ll_tools_get_effective_word_image_data_for_word($answer_word_id, 'medium_large', true)
                                 : [];
-                            $answer_image_url = trim((string) ($answer_image_data['url'] ?? ''));
+                            $answer_image_url = trim($picture_url($answer_image_data, $answer_word_id));
                             $answer_image_alt = trim((string) ($answer_image_data['alt'] ?? ''));
                             if ($answer_image_alt === '') {
                                 $answer_image_alt = $answer_label;
@@ -1989,7 +2001,7 @@ function ll_tools_render_vocab_lesson_prompt_cards_grid(
                                 $answer_image_data = function_exists('ll_tools_get_effective_word_image_data_for_word')
                                     ? ll_tools_get_effective_word_image_data_for_word($answer_word_id, 'medium_large', true)
                                     : [];
-                                $answer_image_url = trim((string) ($answer_image_data['url'] ?? ''));
+                                $answer_image_url = trim($picture_url($answer_image_data, $answer_word_id));
                                 $answer_image_alt = trim((string) ($answer_image_data['alt'] ?? ''));
                                 if ($answer_image_alt === '') {
                                     $answer_image_alt = $answer_label;

@@ -1,4 +1,4 @@
-/* Guest-only reader for the same lesson pages as vocab-lesson-page.js. ES5 for iOS 10. */
+/* Basic learner reader for the same lesson pages as vocab-lesson-page.js. ES5 for iOS 10. */
 (function (win, doc) {
     'use strict';
 
@@ -9,8 +9,13 @@
         return Math.max(min, Math.min(max, parseInt(value, 10) || fallback));
     }
 
+    function matches(el, selector) {
+        var match = el.matches || el.webkitMatchesSelector || el.msMatchesSelector;
+        return match && match.call(el, selector);
+    }
+
     // Return detached nodes for data extraction only. Never mount the response markup.
-    function readItems(html, lesson, seen) {
+    function readItems(html, lesson, seen, prompts) {
         var parsed = new win.DOMParser().parseFromString(html, 'text/html');
         var grid = parsed.querySelector('[data-ll-word-grid]');
         var items = [], i, row, id;
@@ -19,10 +24,21 @@
         }
         for (i = 0; i < grid.children.length; i++) {
             row = grid.children[i];
+            // A configured prompt grid can repeat the answer word. Key on the
+            // visible prompt instead. The reader copies only displayed fields.
+            if (prompts && matches(row, 'article.ll-vocab-prompt-card, article.ll-vocab-image-choice-card, article.ll-vocab-prompt-card-word-item')) {
+                id = row.getAttribute('data-prompt-card-id');
+                if (/^[1-9]\d*$/.test(id) && !seen['p' + id] &&
+                    !matches(row, '[hidden],[aria-hidden="true"],[data-ll-word-presentation-hidden],.ll-word-item--draft,.ll-word-item--presentation-hidden')) {
+                    seen['p' + id] = true;
+                    items.push(row);
+                }
+                continue;
+            }
             id = row.getAttribute('data-word-id');
             if (!/^[1-9]\d*$/.test(id) || seen[id] || !row.classList.contains('word-item') ||
                 row.getAttribute('data-ll-word-status') !== 'publish' ||
-                row.matches('[hidden],[aria-hidden="true"],[data-ll-word-presentation-hidden="1"],' +
+                matches(row, '[hidden],[aria-hidden="true"],[data-ll-word-presentation-hidden="1"],' +
                     '.ll-word-item--presentation-hidden,.ll-word-item--draft,.ll-word-item--staff-inactive-image,' +
                     '.ll-vocab-prompt-card-word-item,.ll-vocab-lesson-skeleton-card')) { continue; }
             seen[id] = true;
@@ -46,11 +62,13 @@
         if (busy) { return; }
         run = ++generation;
         url.href = cfg.ajaxUrl || '';
+        var signedIn = doc.body.classList.contains('logged-in') || (win.llToolsWordGridData || {}).isLoggedIn ||
+            (win.llToolsFlashcardsData || {}).isUserLoggedIn;
         if (!shell || !nonce || !/^[1-9]\d*$/.test(lesson) || Date.now() < retryAt ||
-            shell.matches('.ll-vocab-lesson-grid-shell--prompt-cards,.ll-vocab-lesson-grid-shell--image-choice') ||
-            doc.body.classList.contains('logged-in') || (win.llToolsWordGridData || {}).isLoggedIn ||
+            (!grid.simplePrompts && matches(shell, '.ll-vocab-lesson-grid-shell--prompt-cards,.ll-vocab-lesson-grid-shell--image-choice')) ||
+            (signedIn && !(win.llSimplePolicy && win.llSimplePolicy.learner && win.llSimpleActive)) ||
             (win.llToolsWordGridData || {}).canEdit || (cfg.titleEditor || {}).enabled ||
-            (win.llToolsFlashcardsData || {}).isUserLoggedIn || grid.enabled === false ||
+            grid.enabled === false ||
             (grid.action && grid.action !== action) || !cfg.ajaxUrl ||
             url.protocol !== win.location.protocol || url.host !== win.location.host ||
             !/\/admin-ajax\.php$/.test(url.pathname)) {
@@ -118,7 +136,7 @@
                 if (more && (typeof next !== 'string' || !next || next === cursor ||
                     !(Number(data.loaded) > loaded && Number(data.loaded) < total))) { fail(); return; }
                 loaded = Number(data.loaded) || 0;
-                rows = readItems(data.html, lesson, seen);
+                rows = readItems(data.html, lesson, seen, grid.simplePrompts);
                 if (!rows) { fail(); return; }
                 // A single cursor restart may revisit a page already delivered.
                 if (!rows.length && more && loaded <= restartLimit) { schedule(next, 40); return; }

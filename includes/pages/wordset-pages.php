@@ -4317,6 +4317,9 @@ function ll_tools_get_wordset_profile_summary($wordset, string $image_size = 'la
 function ll_tools_wordset_page_render_profile_section(WP_Term $wordset_term, array $profile, bool $under_title = false): string {
     $image = isset($profile['image']) && is_array($profile['image']) ? $profile['image'] : [];
     $image_url = $under_title ? '' : trim((string) ($image['url'] ?? ''));
+    if ($image_url !== '') {
+        $image_url = ll_tools_simple_picture_url($image_url, (int) ($image['attachment_id'] ?? 0), (int) $wordset_term->term_id);
+    }
     $image_title = trim((string) ($image['title'] ?? ''));
     $language_code = trim((string) ($profile['language_code'] ?? ''));
     $translation_language = trim((string) ($profile['translation_language'] ?? ''));
@@ -6442,6 +6445,9 @@ function ll_tools_wordset_page_lazy_cards_ajax_cache_key(array $args): string {
         'args' => $args,
     ];
 
+    if (ll_tools_simple_view_requested()) {
+        $payload['simple_images'] = ll_tools_should_use_masked_image_proxy() ? 'masked' : 'direct';
+    }
     return ll_tools_wordset_page_build_cache_key('lazy_cards_ajax', $payload);
 }
 
@@ -7674,6 +7680,12 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
                         <?php foreach (array_slice($preview_items, 0, $current_preview_limit) as $preview) : ?>
                             <?php if (($preview['type'] ?? '') === 'image') : ?>
                                 <?php
+                                if ($is_public && !$manage_hidden && empty($cat['hidden']) && !$is_virtual_category && !$deletion_active) {
+                                    $preview['url'] = ll_tools_simple_picture_url(
+                                        (string) ($preview['url'] ?? ''), (int) ($preview['attachment_id'] ?? 0),
+                                        (int) ($cat['wordset_id'] ?? 0), $cat_id
+                                    );
+                                }
                                 $preview_width = !empty($preview['width']) ? (int) $preview['width'] : 0;
                                 $preview_height = !empty($preview['height']) ? (int) $preview['height'] : 0;
                                 $ratio_value = (string) ($preview['ratio'] ?? '');
@@ -14188,6 +14200,11 @@ function ll_tools_wordset_page_should_enqueue_confetti(string $view): bool {
 
 function ll_tools_wordset_page_enqueue_scripts(?WP_Term $wordset_term = null): void {
     $view = ll_tools_get_wordset_page_view();
+    if ($view === 'games' && ll_tools_simple_view_requested()) {
+        // Simple games pages contain only a learner link. Do not start loaders,
+        // microphone prompts or 3D runtimes on unsupported browsers.
+        return;
+    }
     $settings_tool = ($view === 'settings') ? ll_tools_get_wordset_settings_tool() : '';
 
     // Most settings tools are server-rendered or have dedicated scripts. Keep
@@ -26342,6 +26359,16 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
     }
     if (function_exists('ll_tools_user_can_view_wordset') && !ll_tools_user_can_view_wordset($wordset_term)) {
         return ll_tools_render_wordset_page_missing_content((array) ($args['extra_classes'] ?? []), $wrapper_tag);
+    }
+    if (ll_tools_get_wordset_page_view() === 'games' && ll_tools_simple_view_requested()) {
+        $target_id = (int) ll_tools_wordset_games_requested_category($_GET);
+        $link = ll_tools_simple_quiz_link($target_id, (int) $wordset_term->term_id);
+        if ($link === '') {
+            $link = ll_tools_simple_quiz_link(0, (int) $wordset_term->term_id);
+        }
+        return '<' . $wrapper_tag . ' class="ll-simple-games"><p class="lls-hint">'
+            . esc_html__('Choose a lesson for listening and practice.', 'll-tools-text-domain')
+            . '</p>' . $link . '</' . $wrapper_tag . '>';
     }
     if (ll_tools_gender_game_requested()) {
         return ll_tools_gender_game_render_stage($wordset_term);

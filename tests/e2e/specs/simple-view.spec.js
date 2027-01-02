@@ -55,7 +55,7 @@ test.beforeEach(async ({ page }) => {
       '<main class="ll-wordset-page--main"></main>' : lesson;
     const cls = pathname === '/' ? 'home' : pathname === '/staff/' ? 'logged-in' : '';
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `
-      <!doctype html><html><head><script>${guard}</script></head>
+      <!doctype html><html><head><meta charset="utf-8"><script>${guard}</script></head>
       <body class="${cls}"><div id="page">${body}</div>
       ${simple || pathname === '/' ? `<style>${css}</style><script>
         window.llSimpleView = ${JSON.stringify(labels)};

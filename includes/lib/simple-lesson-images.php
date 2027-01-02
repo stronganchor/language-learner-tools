@@ -1,5 +1,6 @@
 <?php
 defined('WPINC') || exit;
+require_once __DIR__ . '/simple-media.php';
 
 /** Cached JPEGs are public assets. An editor's access to a restricted lesson is not enough. */
 function ll_tools_simple_lesson_allows_images(int $lesson_id, int $category_id, int $wordset_id): bool {
@@ -12,7 +13,7 @@ function ll_tools_simple_lesson_allows_images(int $lesson_id, int $category_id, 
         && !ll_tools_should_use_masked_image_proxy();
 }
 
-/** Only called for visible, published picture rows in the authorized lesson grid. */
+/** Call only after the owning learner surface has selected a visible public image. */
 function ll_tools_simple_lesson_image_url(int $attachment_id): string {
     // A typical grid page is 24 rows. Bound even non-paged shortcodes and oversized originals.
     static $remaining = 48;
@@ -40,7 +41,8 @@ function ll_tools_simple_lesson_image_url(int $attachment_id): string {
         return '';
     }
     $source = realpath($original);
-    if (!$source || !str_starts_with($source, $base . DIRECTORY_SEPARATOR) || !is_file($source)) {
+    if (!$source || !str_starts_with($source, $base . DIRECTORY_SEPARATOR) || !is_file($source)
+        || ($mime === 'image/webp' && ll_tools_is_animated_webp_file($source))) {
         return '';
     }
     // Prefer the already resized sibling. Do not follow metadata into another directory.

@@ -7572,6 +7572,9 @@ function ll_tools_wordset_games_launch_ajax(): void {
         $entry['bubble_cycle_candidate_ids'] = $cycle['candidate_ids'];
     }
 
+    if (!empty($entry['words']) && is_array($entry['words'])) {
+        $entry['words'] = ll_tools_simple_quiz_picture_rows($entry['words'], [$wordset_id]);
+    }
     wp_send_json_success([
         'wordset_id' => $wordset_id,
         'game' => $entry,

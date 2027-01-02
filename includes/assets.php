@@ -1,12 +1,27 @@
 <?php
 if (!defined('WPINC')) { die; }
 
-/**
- * Guest-only, explicit URL variant. Never vary cached markup by User-Agent.
- * Grid requests carry the same flag on the AJAX URL, not in the nonce payload.
- */
+require_once __DIR__ . '/lib/simple-lesson-images.php';
+
+/** Browser detection lives in the viewport guard. Shared HTML must never depend on User-Agent. */
+function ll_tools_simple_learner_allowed(): bool {
+    if ((is_admin() && !wp_doing_ajax()) || (defined('REST_REQUEST') && REST_REQUEST)
+        || (!wp_doing_ajax() && !in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true))
+        || isset($_GET['preview']) || isset($_GET['ll_tools_auth']) || isset($_GET['_wpnonce'])
+        || isset($_GET['action']) || isset($_GET['ll_assignment']) || isset($_GET['assignment_id'])) {
+        return false;
+    }
+    if (!is_user_logged_in()) {
+        return true;
+    }
+    // Never swap out management, recording or supervised profile controls.
+    return !current_user_can('edit_posts') && !current_user_can('edit_words')
+        && !current_user_can('edit_wordsets') && !current_user_can('view_ll_tools')
+        && (!function_exists('ll_tools_child_profile_age_range') || ll_tools_child_profile_age_range() === '');
+}
+
 function ll_tools_simple_view_requested(): bool {
-    return ($_GET['ll_simple'] ?? '') === '1' && !is_user_logged_in();
+    return ($_GET['ll_simple'] ?? '') === '1' && ll_tools_simple_learner_allowed();
 }
 
 function ll_tools_get_viewport_content(): string {
@@ -83,15 +98,25 @@ function ll_tools_enqueue_public_assets() {
 
     ll_tools_enqueue_custom_font_stylesheet();
     ll_enqueue_asset_by_timestamp('/js/public-viewport-guard.js', 'll-tools-public-viewport-guard');
+    $simple_allowed = ll_tools_simple_learner_allowed();
+    wp_localize_script('ll-tools-public-viewport-guard', 'llSimplePolicy', [
+        'enabled' => $simple_allowed && strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'GET',
+        'learner' => $simple_allowed && is_user_logged_in(),
+    ]);
     // Home canonical redirects can strip all query strings. Mount the course
     // picker there in place, with no user-agent variation in the page cache.
-    if (ll_tools_simple_view_requested() || (!is_user_logged_in() && is_front_page())) {
+    if ($simple_allowed && (ll_tools_simple_view_requested() || is_front_page())) {
         ll_enqueue_asset_by_timestamp('/css/simple-view.css', 'll-tools-simple-view');
         ll_enqueue_asset_by_timestamp('/js/simple-view.js', 'll-tools-simple-view', [], true);
+        ll_enqueue_asset_by_timestamp('/css/simple-reading.css', 'll-tools-simple-reading');
+        ll_enqueue_asset_by_timestamp('/js/simple-reading.js', 'll-tools-simple-reading', ['ll-tools-simple-view'], true);
         wp_localize_script('ll-tools-simple-view', 'llSimpleView', [
             'home' => home_url('/'),
             'site' => get_bloginfo('name'),
             'back' => __('Back', 'll-tools-text-domain'),
+            'practiceOnly' => __('Practice only · progress is not saved', 'll-tools-text-domain'),
+            'lessons' => __('Lessons', 'll-tools-text-domain'),
+            'chooseLesson' => __('Choose a lesson for listening and practice.', 'll-tools-text-domain'),
             'standard' => __('Standard', 'll-tools-text-domain'),
             'next' => __('Next', 'll-tools-text-domain'),
             'prev' => __('Previous', 'll-tools-text-domain'),

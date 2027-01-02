@@ -10,34 +10,91 @@
     var VIEWPORT_CONTENT = 'width=device-width, initial-scale=1, viewport-fit=cover';
     var ZOOM_THRESHOLD = 1.01;
 
-    // iOS 10–13 cannot decode WebP. Keep the full site accessible and avoid
-    // changing account, embedded, deep-link, admin and unrelated WordPress pages.
-    function offerSimpleLessons() {
-        if (!root.navigator || !/\b(?:iPhone|iPad|iPod)\b.*\bOS 1[0-3]_/.test(root.navigator.userAgent) ||
-            !doc.body || doc.body.classList.contains('logged-in') || root.self !== root.top) return;
-        var loc = root.location;
-        try {
-            if (loc.search === '?ll_simple=0' || loc.hash === '#ll-standard') root.sessionStorage.setItem('llStandardView', '1');
-            if (loc.search === '?ll_simple=1' || loc.hash === '#ll-simple') root.sessionStorage.removeItem('llStandardView');
-            if (root.sessionStorage.getItem('llStandardView') === '1') return;
-        } catch (ignore) {}
-        if (doc.body.classList.contains('home')) {
-            if (!loc.search && !loc.hash) root.llSimpleHome = true;
+    // Browser capabilities choose an explicit URL variant. Never vary shared HTML
+    // by User-Agent. Probing actual decoding also covers embedded WebViews.
+    function needsBasicView(done) {
+        var ua = (root.navigator || {}).userAgent || '';
+        if (/\b(?:iPhone|iPad|iPod)\b.*\bOS (?:[1-9]|1[0-3])_/.test(ua) ||
+            !root.fetch || !root.Promise || !Object.fromEntries || !root.AbortController ||
+            !root.Element || !root.Element.prototype.closest || !root.CSS || !root.CSS.supports ||
+            !root.CSS.supports('display', 'grid') || !root.CSS.supports('width', 'min(1px, 2px)')) {
+            done(true);
             return;
         }
-        if (loc.search || loc.hash || !doc.querySelector(
-            'main.ll-wordset-page--main, ' +
-            'main.ll-vocab-lesson-page [data-ll-lesson-study-content] .ll-word-grid, ' +
-            'main.ll-vocab-lesson-page .ll-vocab-lesson-grid-shell:not(.ll-vocab-lesson-grid-shell--prompt-cards):not(.ll-vocab-lesson-grid-shell--image-choice)'
-        )) return;
-        // A canonicalizer can discard a query on any site. Never keep trying.
-        try {
-            var key = 'llSimpleAttempt:' + loc.pathname;
-            if (Date.now() - Number(root.sessionStorage.getItem(key)) < 15000) return;
-            root.sessionStorage.setItem(key, String(Date.now()));
-        } catch (unavailable) { return; }
-        loc.replace(loc.href.replace(/[?#]+$/, '') + '?ll_simple=1');
+        // A blocked data URI shouldn't send a capable browser to simple mode.
+        var probe = new root.Image();
+        probe.onload = function () { done(probe.width !== 1); };
+        probe.onerror = function () {
+            var control = new root.Image();
+            control.onload = function () { done(true); };
+            control.onerror = function () { done(false); };
+            control.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRkYAAAAASUVORK5CYII=';
+        };
+        probe.src = 'data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA';
     }
+
+    function offerSimpleLessons() {
+        var policy = root.llSimplePolicy || {}, loc = root.location, body = doc.body;
+        if (!body || !body.classList || ('enabled' in policy && !policy.enabled) || root.self !== root.top ||
+            (body.classList.contains('logged-in') && !policy.learner) ||
+            body.classList.contains('ll-tools-young-profile') ||
+            doc.querySelector('.ll-wordset-page--child, .ll-assignment-player, [data-ll-assignment-player], ' +
+                '.ll-editor-hub, .ll-audio-recording-interface, [data-ll-word-grid-reorderable="1"]')) return;
+        var home = body.classList.contains('home');
+        var optOut = /(?:^|[?&])ll_simple=0(?:&|$)/.test(loc.search) || loc.hash === '#ll-standard';
+        var optIn = /(?:^|[?&])ll_simple=1(?:&|$)/.test(loc.search);
+        var stored = false;
+        try {
+            if (optOut) root.sessionStorage.setItem('llStandardView', '1');
+            else if (optIn || loc.hash === '#ll-simple') root.sessionStorage.removeItem('llStandardView');
+            stored = root.sessionStorage.getItem('llStandardView') === '1';
+        } catch (ignore) {}
+        if (optOut || (stored && !optIn)) return;
+
+        var supported = doc.querySelector('.ll-wordset-page--main, .ll-wordset-page--games, ' +
+            '.ll-vocab-lesson-page, .ll-content-lesson-page, .ll-content-lesson-index, ' +
+            '.ll-wordset-buttons-shortcode__button, .ll-word-grid, .ll-word-audio, ' +
+            '[data-ll-dictionary-root], .ll-text-document, [data-ll-text-document], ' +
+            '.ll-tools-quiz-wrapper, [data-ll-standalone-quiz], .lls-quiz-fallback, ' +
+            '.ll-quiz-pages-grid, .ll-quiz-pages-dropdown, .ll-audio-credit-grid, .ll-corpus-text-grid');
+        if (!supported && !optIn) return;
+        function enable() {
+            if (root.llSimpleActive) return;
+            root.llSimpleActive = true;
+            root.llSimpleHome = home && !/[?&]ll_dictionary_/.test(loc.search);
+            body.classList.add('ll-simple-mode');
+            var evt = doc.createEvent('Event');
+            evt.initEvent('llsimplemode', false, false);
+            doc.dispatchEvent(evt);
+        }
+        if (optIn || (home && loc.hash === '#ll-simple')) {
+            enable();
+            return;
+        }
+        // Preserve deep links, login callbacks, previews, grading and actions.
+        // Safe reading, language, search and tracking parameters survive verbatim.
+        if (loc.hash || (loc.search && loc.search.slice(1).split('&').some(function (item) {
+            return !/^(?:ll_(?:locale|translation|book_language|book_section|text_view|game_category|wordset_back|dictionary_[a-z_]+(?:%5B[0-9]*%5D|\[[0-9]*\])?)|utm_[a-z_]+|wordset|mode|paged|lang|gclid|fbclid)=/i.test(item);
+        }))) return;
+        var start = loc.href;
+        needsBasicView(function (needed) {
+            if (!needed || loc.href !== start) return;
+            // WordPress may canonicalize away all home query strings.
+            if (home) { enable(); return; }
+            var suffix = '';
+            try {
+                var key = 'llSimpleAttempt:' + loc.pathname;
+                if (Date.now() - Number(root.sessionStorage.getItem(key)) < 15000) return;
+                root.sessionStorage.setItem(key, String(Date.now()));
+            } catch (unavailable) {
+                // Private mode on iOS 10 rejects writes. The fragment survives
+                // a canonical redirect and prevents a second attempt.
+                suffix = '#ll-simple';
+            }
+            loc.replace(loc.href.replace(/[?#]+$/, '') + (loc.search ? '&' : '?') + 'll_simple=1' + suffix);
+        });
+    }
+
 
     function getViewportMetaTags() {
         var tags = doc.querySelectorAll

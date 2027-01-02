@@ -2,6 +2,7 @@
 // /includes/pages/quiz-pages.php
 if (!defined('WPINC')) { die; }
 require_once dirname(__DIR__) . '/lib/mutation-job-state.php';
+require_once dirname(__DIR__) . '/lib/simple-quiz.php';
 
 /**
  * This single module handles:

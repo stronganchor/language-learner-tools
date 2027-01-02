@@ -4242,7 +4242,21 @@ function ll_tools_word_grid_get_post_thumbnail_html(int $post_id, $size = 'post-
                 : get_the_post_thumbnail($post_id, $size, $attr)
         );
 
-    return ll_tools_word_grid_sanitize_thumbnail_html((string) $thumbnail_html);
+    $thumbnail_html = ll_tools_word_grid_sanitize_thumbnail_html((string) $thumbnail_html);
+    // Replace the browser's actual source set too. Otherwise old Safari fetches
+    // a full grid of undecodable WebPs even when a JPEG is available.
+    if (!empty($attr['data-ll-simple-image']) && class_exists('WP_HTML_Tag_Processor')) {
+        $image = new WP_HTML_Tag_Processor($thumbnail_html);
+        if ($image->next_tag('IMG')) {
+            foreach (['srcset', 'sizes', 'data-lazy-src', 'data-lazy-srcset', 'data-src', 'data-srcset'] as $name) {
+                $image->remove_attribute($name);
+            }
+            $image->set_attribute('src', $attr['data-ll-simple-image']);
+            $image->set_attribute('data-no-lazy', '1');
+            return $image->get_updated_html();
+        }
+    }
+    return $thumbnail_html;
 }
 
 function ll_tools_word_grid_decode_plain_text_entities($text): string {
@@ -5960,10 +5974,14 @@ function ll_tools_word_grid_render_for_context(
         $word_grid_render_index = 0;
         $prioritize_initial_lesson_images = ll_tools_word_grid_is_lesson_context($context);
         $simple_media = false;
-        if ($lesson_id > 0 && empty($context['editor_context'])
+        if (empty($context['editor_context']) && !$can_edit_words && !$show_staff_inactive_images
             && function_exists('ll_tools_simple_view_requested') && ll_tools_simple_view_requested()) {
-            require_once dirname(__DIR__) . '/lib/simple-lesson-images.php';
-            $simple_media = ll_tools_simple_lesson_allows_images($lesson_id, (int) ($category_term->term_id ?? 0), $wordset_id);
+            $simple_category = (int) ($category_term->term_id ?? 0);
+            $simple_media = $lesson_id > 0
+                ? ll_tools_simple_lesson_allows_images($lesson_id, $simple_category, $wordset_id)
+                : ($simple_category > 0 && $wordset_id > 0 && !ll_tools_should_use_masked_image_proxy()
+                    && ll_tools_get_wordset_visibility($wordset_id, $complete) === 'public' && $complete
+                    && ll_tools_get_category_visibility($simple_category, $complete) === 'public' && $complete);
         }
         $share_lesson_url = $lesson_id > 0 && empty($context['editor_context'])
             && !ll_tools_is_young_child_profile() && get_post_status($lesson_id) === 'publish'
@@ -6150,7 +6168,7 @@ function ll_tools_word_grid_render_for_context(
                 }
                 if ($word_image_is_animated_webp) {
                     $word_image_attrs['data-ll-animated-webp'] = '1';
-                } elseif ($simple_media && $word_has_effective_image && !$is_presentation_hidden_word
+                } elseif ($simple_media && $word_has_effective_image && !$word_has_staff_inactive_image && !$is_presentation_hidden_word
                     && $word_status === 'publish' && get_post_field('post_password', $word_id, 'raw') === '') {
                     $simple_image = ll_tools_simple_lesson_image_url($word_image_attachment_id);
                     if ($simple_image !== '') {

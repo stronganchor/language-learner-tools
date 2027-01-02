@@ -138,7 +138,10 @@ final class SimpleLessonImagesTest extends LL_Tools_TestCase
         $this->files[] = $target;
         $this->assertSame([300, 150, IMAGETYPE_JPEG], array_slice(getimagesize($target), 0, 3));
         $this->assertSame($hash, hash_file('sha256', $path));
-        $this->assertStringContainsString(basename($path), $simple);
+        $image_tags = new WP_HTML_Tag_Processor($simple);
+        $this->assertTrue($image_tags->next_tag(['class_name' => 'word-image']));
+        $this->assertSame($image_tags->get_attribute('data-ll-simple-image'), $image_tags->get_attribute('src'));
+        $this->assertNull($image_tags->get_attribute('srcset'));
         $this->assertStringContainsString($m[0], $render());
         update_option('ll_tools_use_masked_image_proxy', '1');
         $this->assertStringNotContainsString('data-ll-simple-image', $render());

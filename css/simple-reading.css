@@ -1,0 +1,96 @@
+/* Small-screen alternatives to grid gaps, clamp(), min() and :has(). */
+@media screen {
+    body.ll-simple-mode .ll-content-lesson-page,
+    body.ll-simple-mode .ll-text-document,
+    body.ll-simple-mode .ll-dictionary,
+    body.ll-simple-mode .ll-audio-credit-grid {
+        box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0;
+        margin-left: auto; margin-right: auto; word-wrap: break-word;
+    }
+    .ll-simple-mode .ll-content-lesson-stage,
+    .ll-simple-mode .ll-text-document__intro,
+    .ll-simple-mode .ll-text-reader__row,
+    .ll-simple-mode .ll-text-source-line__row,
+    .ll-simple-mode .ll-audio-credit-grid,
+    .ll-simple-mode .ll-audio-credit-grid__meta-row,
+    .ll-simple-mode .ll-dictionary,
+    .ll-simple-mode .ll-dictionary__filters,
+    .ll-simple-mode .ll-dictionary__search-row,
+    .ll-simple-mode .ll-dictionary__actions { display: block; }
+    .ll-simple-mode .ll-content-lesson-title { font-size: 24px; line-height: 1.25; }
+    .ll-simple-mode .ll-content-lesson-hero__top,
+    .ll-simple-mode .ll-content-lesson-stage__media,
+    .ll-simple-mode .ll-dictionary__toolbar,
+    .ll-simple-mode .ll-dictionary__header,
+    .ll-simple-mode .ll-dictionary__filter-menu,
+    .ll-simple-mode .ll-audio-credit-grid__item { margin-bottom: 12px; }
+    .ll-simple-mode .ll-content-lesson-stage { padding: 8px; }
+    .ll-simple-mode .ll-content-lesson-stage__media,
+    .ll-simple-mode .ll-content-lesson-stage__transcript { min-width: 0; width: 100%; }
+    .ll-simple-mode .ll-content-lesson-media,
+    .ll-simple-mode .ll-audio-credit-grid__player { display: block; max-width: 100%; }
+    .ll-simple-mode .ll-content-lesson-transcript { display: block; max-height: 60vh; -webkit-overflow-scrolling: touch; }
+    .ll-simple-mode .ll-content-lesson-transcript__cue {
+        display: block !important; margin: 6px 0; padding: 10px !important;
+        min-height: 44px; white-space: normal; font: inherit; line-height: 1.5;
+    }
+    .ll-simple-mode .ll-content-lesson-transcript__cue:disabled {
+        opacity: 1; cursor: text !important; border-color: transparent !important;
+    }
+    .ll-simple-mode .ll-content-lesson-transcript__time { margin-right: 6px; }
+    .ll-simple-mode .ll-text-document__head,
+    .ll-simple-mode .ll-text-document__head-actions,
+    .ll-simple-mode .ll-book-text__section-nav,
+    .ll-simple-mode .ll-book-text__pager,
+    .ll-simple-mode .ll-text-document__translations,
+    .ll-simple-mode .ll-text-document__tabs { display: flex; flex-wrap: wrap; }
+    .ll-simple-mode .ll-text-document__tab,
+    .ll-simple-mode .ll-text-document__translation,
+    .ll-simple-mode .ll-book-text__section-link,
+    .ll-simple-mode .ll-text-document__print-button {
+        padding: 10px; margin: 2px; min-height: 44px; max-width: 100%; white-space: normal;
+    }
+    .ll-simple-mode .ll-text-reader__head { display: block; }
+    .ll-simple-mode .ll-text-reader__head > span { display: inline-block; padding: 6px 10px; }
+    .ll-simple-mode .ll-text-reader__cell { padding: 9px 10px; line-height: 1.5; }
+    .ll-simple-mode .ll-text-reader__cell--source { border-right: 0; background: #f1f6fb; font-weight: bold; }
+    .ll-simple-mode .ll-interlinear-grid,
+    .ll-simple-mode .ll-book-text__body,
+    .ll-simple-mode .ll-content-lesson-article__content { max-width: 100%; overflow-x: auto; }
+    .ll-simple-mode .ll-book-text__body, .ll-simple-mode .ll-text-document__intro-item { font-size: 16px; line-height: 1.6; }
+    .ll-simple-mode .ll-word-grid[data-ll-word-grid],
+    .ll-simple-mode .ll-content-lesson-index__grid {
+        display: flex; flex-wrap: wrap; justify-content: center; max-width: 100%;
+    }
+    .ll-simple-mode .ll-word-grid[data-ll-word-grid] > .word-item,
+    .ll-simple-mode .ll-content-lesson-index .ll-content-lesson-card {
+        box-sizing: border-box; flex: 1 1 230px; max-width: 340px;
+        min-width: 0; margin: 6px; word-wrap: break-word;
+    }
+    .ll-simple-mode .ll-word-grid .word-image-container,
+    .ll-simple-mode .ll-word-grid .word-image { max-width: 100%; }
+    .ll-simple-mode .ll-word-grid .word-image { object-fit: contain; }
+    .ll-simple-mode .ll-word-audio > button.ll-word-audio__button,
+    .ll-simple-mode .ll-word-recordings button.ll-word-grid-recording-btn {
+        min-width: 44px; min-height: 44px; position: relative; margin: 2px;
+    }
+    .ll-simple-mode .ll-word-audio > button.is-playing,
+    .ll-simple-mode .ll-word-recordings button.is-playing { box-shadow: 0 0 0 2px #2167a6; }
+    .ll-simple-mode button.ll-reader-error { outline: 2px solid #ac2a32; }
+    .ll-simple-mode button.ll-reader-error::after { content: "!"; color: #ac2a32; font-weight: bold; }
+    .ll-simple-mode .ll-dictionary__heading { font-size: 22px; }
+    .ll-simple-mode .ll-dictionary__input,
+    .ll-simple-mode .ll-dictionary__button { width: 100%; min-height: 44px; font-size: 16px; }
+    .ll-simple-mode .ll-dictionary__actions { margin-top: 8px; }
+    .ll-simple-mode .ll-dictionary__filter-popover { position: static; width: 100%; max-height: 180px; }
+    .ll-simple-mode .ll-dictionary__filter-checkbox { margin-right: 7px; }
+    .ll-simple-mode .ll-dictionary__letters,
+    .ll-simple-mode .ll-dictionary__pagination { display: flex; flex-wrap: wrap; }
+    .ll-simple-mode .ll-dictionary__letter,
+    .ll-simple-mode .ll-dictionary__page-number,
+    .ll-simple-mode .ll-dictionary__page-button { width: auto; min-width: 44px; min-height: 44px; margin: 2px; }
+    .ll-simple-mode .ll-dictionary__card,
+    .ll-simple-mode .ll-dictionary__detail { padding: 12px; min-width: 0; }
+    .ll-simple-mode .ll-dictionary__card-head, .ll-simple-mode .ll-dictionary__detail-header { display: block; }
+    .ll-simple-mode .ll-dictionary__browse-results, .ll-simple-mode .ll-dictionary__detail { scroll-margin-top: 54px; }
+}

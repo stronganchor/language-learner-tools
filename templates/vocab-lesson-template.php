@@ -447,7 +447,7 @@ if (have_posts()) {
         if ($defer_grid) {
             $lesson_page_script_deps[] = 'll-tools-word-grid';
         }
-        if ($defer_grid && !$lesson_uses_prompt_cards && function_exists('ll_tools_simple_view_requested') && ll_tools_simple_view_requested()) {
+        if (($defer_grid || $embedded_mode !== '') && ll_tools_simple_view_requested()) {
             // One grid owner. Keep the existing localized nonce, timing and access checks.
             ll_enqueue_asset_by_timestamp('/js/simple-grid.js', 'll-tools-vocab-lesson-page', [], true);
         } else {
@@ -467,6 +467,7 @@ if (have_posts()) {
             'grid' => [
                 'action' => 'll_tools_get_vocab_lesson_grid',
                 'enabled' => $defer_grid,
+                'simplePrompts' => $lesson_uses_prompt_cards && ll_tools_simple_view_requested(),
                 'requestTimeoutMs' => max(5000, min(60000, (int) apply_filters(
                     'll_tools_vocab_lesson_grid_request_timeout_ms',
                     20000,
@@ -1666,6 +1667,11 @@ if (have_posts()) {
                 ]); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
             }
             ?>
+            <?php if ($embedded_mode !== '' && ll_tools_simple_view_requested()) : ?>
+                <?php // Never expose the answer overview of an activity-only lesson. ?>
+                <p class="lls-hint"><?php esc_html_e('This activity needs a newer browser. Choose another lesson.', 'll-tools-text-domain'); ?></p>
+                <?php echo ll_tools_simple_quiz_link(0, $wordset_id); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+            <?php else : ?>
             <div class="ll-vocab-lesson-embedded ll-tools-quiz-iframe-wrapper" data-ll-lesson-activity-host data-iframe-state="loading" data-quiz-src="<?php echo esc_url($embedded_url); ?>" aria-busy="true" <?php if ($embedded_mode === '') : ?>hidden<?php endif; ?>>
                 <?php if ($embedded_url !== '') : ?>
                     <div class="ll-tools-iframe-state ll-tools-iframe-state--loading">
@@ -1677,6 +1683,7 @@ if (have_posts()) {
                     <p><?php echo esc_html__('This activity is currently unavailable.', 'll-tools-text-domain'); ?></p>
                 <?php endif; ?>
             </div>
+            <?php endif; ?>
             <span class="screen-reader-text" role="status" data-ll-word-link-status></span>
             <div data-ll-lesson-study-content <?php if ($embedded_mode !== '') : ?>hidden<?php endif; ?>>
             <?php if ($embedded_mode === '') : ?>

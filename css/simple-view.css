@@ -1,4 +1,4 @@
-/* Standalone guest controls. No grid, flex gap, CSS math functions or custom fonts. */
+/* Standalone learner controls. No grid, flex gap, CSS math functions or custom fonts. */
 .lls-active .lls-original, body.lls-active > .ll-tools-compact-site-header,
 body.lls-active > .skip-link, body.lls-active > .ll-wordset-flashcard-host,
 body.lls-active > #ll-tools-flashcard-container { display: none !important; }
@@ -99,3 +99,19 @@ body .lls-app {
     .lls-app .lls-choice .lls-photo { height: 23vh; max-height: 112px; }
     .lls-app .lls-face .lls-photo { max-height: 160px; }
 }
+
+.ll-simple-mode .lls-quiz-fallback, .ll-simple-mode .lls-hint {
+    display: block; margin: 8px auto 14px; max-width: 480px; color: #314e6b;
+    font: 15px/1.45 -apple-system, "Segoe UI", sans-serif; text-align: center;
+}
+.ll-simple-mode .lls-quiz-fallback a, .ll-simple-mode a.lls-exit {
+    display: inline-block; box-sizing: border-box; max-width: 100%; padding: 13px 16px;
+    border: 1px solid #bfd3ec; border-radius: 13px; background: #fff; color: #135fab;
+    font: 16px/1.35 -apple-system, "Segoe UI", sans-serif; text-decoration: none; word-wrap: break-word;
+}
+.ll-simple-mode .lls-quiz-fallback a svg { width: 18px; height: 18px; vertical-align: middle; }
+.ll-simple-mode a.lls-exit { display: table; margin: 14px auto; }
+.ll-simple-mode .ll-vocab-lesson-page .ll-vocab-lesson-modes { display: none; }
+.ll-simple-mode .ll-quiz-pages-grid { display: block; }
+.ll-simple-mode .ll-quiz-pages-grid .ll-quiz-page-card { display: block; margin: 8px 0; min-height: 44px; }
+.ll-simple-mode .ll-quiz-pages-dropdown select { font-size: 16px; max-width: 100%; min-height: 44px; }
