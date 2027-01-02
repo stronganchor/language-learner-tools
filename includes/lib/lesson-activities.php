@@ -23,7 +23,8 @@ function ll_tools_lesson_activity_categories(int $wordset_id, string $id): array
 
 /** The same eligibility checks serve cards, next steps, lesson banners and direct map launches. */
 function ll_tools_lesson_activities_for_category(int $wordset_id, int $category_id): array {
-    if ($category_id < 1 || $wordset_id < 1 || !get_term_meta($wordset_id, 'll_tools_lesson_activities', true)) {
+    $settings = $wordset_id > 0 ? get_term_meta($wordset_id, 'll_tools_lesson_activities', true) : [];
+    if ($category_id < 1 || !is_array($settings) || !$settings) {
         return [];
     }
     $map = in_array($category_id, ll_tools_lesson_activity_categories($wordset_id, 'map-labels'), true);
@@ -66,6 +67,18 @@ function ll_tools_lesson_activities_for_category(int $wordset_id, int $category_
                 'url' => add_query_arg('ll_game', 'family-tree', ll_tools_get_wordset_page_view_url($term, 'games')),
             ];
         }
+    }
+    // Keep the same authorized lesson launch even when several lessons share one card.
+    foreach ($games as $key => $game) {
+        $entry = $settings[$game['id']];
+        if (($entry['placement'] ?? '') !== 'level-card') { continue; }
+        $number = $entry['quiz_number'] ?? '';
+        $numbered = is_string($number) && strlen($number) <= 24 && preg_match('/^[0-9]+(?:\.[0-9]+)*$/D', $number);
+        $games[$key]['placement'] = 'level-card';
+        // Translators: %s is a quiz number, for example 55.5.
+        $games[$key]['title'] = $numbered ? sprintf(__('Quiz %s', 'll-tools-text-domain'), $number) : $game['label'];
+        $games[$key]['image'] = LL_TOOLS_BASE_URL . ($game['id'] === 'map-labels'
+            ? 'media/lesson-maps/nile.webp' : 'media/family-tree/card.svg');
     }
     return $games;
 }
@@ -123,7 +136,8 @@ function ll_tools_serve_lesson_map(): void {
     }
     status_header(200);
     header('X-Robots-Tag: noindex, nofollow');
-    ll_tools_lesson_map_page(ll_tools_lesson_map_return_lesson($lesson, $_GET));
+    $level = filter_var($_GET['ll_activity_level'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    ll_tools_lesson_map_page(ll_tools_lesson_map_return_lesson($lesson, $_GET), (int) $level);
     exit;
 }
 add_action('template_redirect', 'll_tools_serve_lesson_map', 5);

@@ -6138,3 +6138,8 @@ msgstr "«%s» खेलें"
 #: includes/shortcodes/word-grid-shortcode.php:5941 templates/vocab-lesson-template.php:489
 msgid "Some spellings are still awaiting review and may change."
 msgstr "कुछ शब्दों की वर्तनी की जाँच अभी बाकी है और वह बदल सकती है।"
+
+#. Translators: %s is a quiz number, for example 55.5.
+#: includes/lib/lesson-activities.php:79
+msgid "Quiz %s"
+msgstr "क्विज़ %s"

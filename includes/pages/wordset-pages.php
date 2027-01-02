@@ -7774,6 +7774,7 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
                     </button>
                 <?php endforeach; ?>
                 <?php foreach ($quiz_only ? [] : ll_tools_wordset_page_card_activities($cat) as $activity) : ?>
+                    <?php if (($activity['placement'] ?? '') === 'level-card') { continue; } ?>
                     <?php echo ll_tools_render_lesson_activity_link($activity); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                 <?php endforeach; ?>
             </div>

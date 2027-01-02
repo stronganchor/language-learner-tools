@@ -30,9 +30,23 @@ up to 64 positive integer category IDs. Never infer assignments from titles.
 The resolver requires a current, published, accessible vocabulary lesson.
 It honors course visibility, ignored lessons and the young profile limits.
 
-The card has a button beside its quizzes. The vocabulary lesson and linked
-content lesson have a banner, once per activity even if several quizzes
-match. Signed-in learners also see an optional action on the level of their
+On the WordPress wordset edit screen, administrators can change **Lesson
+activities** for each existing assignment. The default shows a game button
+beside each assigned category's quizzes and a banner on the vocabulary page.
+Choose **Show one card at the end of each linked level** for a shared activity
+in a leveled course. This sets `placement` to `level-card` and replaces those
+repeated links with one illustrated card per visible level after the last
+lesson and video. Supply an optional `quiz_number` such as `55.5` for a
+localized quiz title or leave it empty to use the game name. Returning to
+buttons removes both display fields while preserving all assignments.
+
+Either placement keeps one banner on the linked content lesson. These games
+remain outside selection, counts, study goals and progress. Links ending
+in `#ll-level-55` open that level if it is available. The map uses
+`ll_activity_level` to return to its course level. A video launch uses
+`ll_activity_from` to return to the related video.
+
+Signed-in learners also see an optional action on the level of their
 last matching study session. Opening it dismisses that suggestion for the
 tab until study changes. Learn and Practice keep their existing actions.
 

@@ -4253,6 +4253,45 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 
 .ll-wordset-page--child .ll-wordset-card__quiz-actions { gap: 10px; }
 
+/* A level game occupies one ordinary grid cell. Its single native link covers the card. */
+.ll-wordset-page .ll-lesson-game-card {
+    min-width: 0;
+    isolation: isolate;
+}
+.ll-lesson-game-card .ll-wordset-card__top { grid-template-columns: 22px minmax(0,1fr); }
+.ll-lesson-game-symbol,
+.ll-lesson-game-symbol svg { display: block; width: 22px; height: 22px; color: var(--ll-wp-accent); }
+.ll-lesson-game-art {
+    position: relative;
+    border-radius: 13px;
+    overflow: hidden;
+    background: #e3f0eb;
+    min-height: 106px;
+}
+.ll-wordset-page .ll-lesson-game-art > img,
+.ll-wordset-page .ll-lesson-game-demo {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: inherit;
+}
+.ll-wordset-page .ll-lesson-game-demo { filter: drop-shadow(0 2px 3px rgb(17 52 75 / 23%)); }
+.ll-wordset-page .ll-lesson-game-card .ll-lesson-activity--chip { position: static; }
+.ll-wordset-page .ll-lesson-game-card .ll-lesson-activity--chip::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: 18px;
+    cursor: pointer;
+}
+.ll-lesson-game-card:focus-within,
+.ll-lesson-game-card:hover { border-color: var(--ll-wp-accent); }
+.ll-lesson-game-card:focus-within { outline: 3px solid var(--ll-wp-accent); outline-offset: 2px; }
+
 .ll-wordset-card__quiz-actions a.ll-lesson-activity--chip {
     display: inline-flex;
     align-items: center;
@@ -10913,6 +10952,8 @@ body > #ll-tools-loading-animation.ll-wordset-quiz-loader::after {
         width: min(100%, 390px);
         margin-inline: auto;
     }
+
+    .ll-lesson-game-art { min-height: clamp(120px, 39vw, 152px); }
 
     .ll-wordset-card__preview {
         min-height: 120px;

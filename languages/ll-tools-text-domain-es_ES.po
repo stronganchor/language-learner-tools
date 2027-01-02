@@ -6140,3 +6140,32 @@ msgstr "Jugar a «%s»"
 #: includes/shortcodes/word-grid-shortcode.php:5941 templates/vocab-lesson-template.php:489
 msgid "Some spellings are still awaiting review and may change."
 msgstr "La ortografía de algunas palabras aún está pendiente de revisión y puede cambiar."
+
+#. Translators: %s is a quiz number, for example 55.5.
+#: includes/lib/lesson-activities.php:79
+msgid "Quiz %s"
+msgstr "Prueba %s"
+
+#: includes/admin/lesson-activity-placement.php:41 templates/vocab-lesson-template.php:1319
+msgid "Lesson activities"
+msgstr "Actividades de la lección"
+
+#: includes/admin/lesson-activity-placement.php:53
+msgid "Show a button on each linked quiz"
+msgstr "Mostrar un botón en cada prueba vinculada"
+
+#: includes/admin/lesson-activity-placement.php:55
+msgid "Show one card at the end of each linked level"
+msgstr "Mostrar una sola tarjeta al final de cada nivel vinculado"
+
+#: includes/admin/lesson-activity-placement.php:56
+msgid "Quiz number (optional)"
+msgstr "Número de prueba (opcional)"
+
+#: includes/admin/lesson-activity-placement.php:62
+msgid "For level cards only. Use digits separated by dots or leave blank to show just the activity name."
+msgstr "Solo para las tarjetas de fin de nivel. Escribe los números separados por puntos o deja el campo en blanco para mostrar solo el nombre de la actividad."
+
+#: includes/admin/lesson-activity-placement.php:125
+msgid "Lesson activity settings were not saved. Reopen the word set and check the placement and quiz number."
+msgstr "No se guardaron los ajustes de las actividades de la lección. Vuelve a abrir el conjunto de palabras y comprueba la ubicación y el número de prueba."

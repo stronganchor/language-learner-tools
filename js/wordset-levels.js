@@ -222,9 +222,9 @@
             if (saved.view === 'search' && (!input || !String(saved.query || '').trim())) return home();
             return Object.assign(home(), saved);
         }
-        function writeState(method) {
+        function writeState(method, url = location.href) {
             const next = Object.assign({}, history.state, {[historyKey]: state});
-            try { history[method](next, '', location.href); } catch (_) { /* History can be disabled. */ }
+            try { history[method](next, '', url); } catch (_) { /* History can be disabled. */ }
         }
         function label(level) { return t.level.replace(/%d/g, level); }
         function go(view, level, query = '') {
@@ -310,6 +310,7 @@
             config.nonce = credentials.nonce;
             config.token = credentials.token;
             credentialsExpired = false;
+            syncLevelGames();
             fetchError = false;
             if (summary?.preparing) {
                 savedLevelPreview = {...savedLevelPreview,...summary.levels};
@@ -354,6 +355,7 @@
                 }
                 if (credentialsExpired) { render(); return; }
                 credentialsExpired = true;
+                syncLevelGames();
                 canRenewSummary = renewSummary;
                 fetchError = true;
                 window.clearTimeout(refreshTimer);
@@ -1245,7 +1247,7 @@
             link.dataset.category = String(activity.category_id);
             link.dataset.llFocusKey = 'activity-' + group.level + '-lesson';
             const category = options.category(Number(activity.category_id));
-            const lesson = group.categoryIds.size > 1 && !middleChildProfile && (category?.translation || category?.name);
+            const lesson = !middleChildProfile && (activity.title || (group.categoryIds.size > 1 && (category?.translation || category?.name)));
             const label = options.lessonActivityLabel?.(activity.label) || activity.label;
             link.setAttribute('aria-label',lesson ? label + ' · ' + lesson : label);
             const mode = element('span','ll-level-activity-mode');
@@ -1834,7 +1836,7 @@
         let autoPageAt = null;
         let manualPage = null;
         function visibleCards() {
-            return Array.from(grid.querySelectorAll('.ll-wordset-card:not([hidden])'));
+            return Array.from(grid.querySelectorAll('.ll-wordset-card:not([hidden]):not([data-ll-level-game])'));
         }
         function loadNextPage(event) {
             if (state.view !== 'level' || more.hidden) return;
@@ -1867,6 +1869,41 @@
             if (!paginationReady || (pageObserver && !paginationNearby) || pageScrollFrame) return;
             pageScrollFrame = requestAnimationFrame(() => { pageScrollFrame = 0; loadNearbyPage(); });
         },{passive:true});
+        // Games are extra links after the final page of lessons. They never
+        // contribute to page sizes, word totals or the learner's selection.
+        const levelGames = new Map();
+        function syncLevelGames() {
+            if (!grid || !options.lessonActivityCard || !options.lessonActivityCategories?.length) return;
+            const wanted = new Map();
+            if (state.view === 'level' && more.hidden && !credentialsExpired) {
+                for (const category of options.lessonActivityCategories) {
+                    const id = Number(category.id);
+                    if (!inGroup('category',id) || !category.is_public || category.hidden || category.is_virtual_category
+                        || ['running','failed'].includes(category.deletion_status)
+                        || !grid.querySelector('.ll-wordset-card[data-cat-id="' + id + '"]:not([hidden])')) continue;
+                    for (const activity of category.lesson_activities) {
+                        if (activity?.placement === 'level-card' && activity.id && !wanted.has(activity.id)) {
+                            wanted.set(activity.id,activity);
+                        }
+                    }
+                }
+            }
+            for (const [id,entry] of levelGames) {
+                if (wanted.get(id) === entry.activity) continue;
+                entry.node.remove();
+                levelGames.delete(id);
+            }
+            // A lazy video or sorted category can arrive after the game. Reuse
+            // the mounted image and link when the assignment hasn't changed.
+            let next = null;
+            for (const [id,activity] of Array.from(wanted).reverse()) {
+                const node = levelGames.get(id)?.node || options.lessonActivityCard(activity,state.level);
+                if (!node) continue;
+                levelGames.set(id,{node,activity});
+                if (node.parentNode !== grid || node.nextElementSibling !== next) grid.insertBefore(node,next);
+                next = node;
+            }
+        }
         function updateMore(count, rendered) {
             more.hidden = state.view !== 'level' || count <= state.limit;
             const ready = !more.hidden && rendered >= Math.min(state.limit,count);
@@ -1875,6 +1912,7 @@
                 else pageObserver.unobserve(more);
             }
             paginationReady = ready;
+            syncLevelGames();
             if (manualPage && grid) {
                 const next = visibleCards().find(card => !manualPage.has(card.dataset.catId || 'lesson-' + card.dataset.lessonId));
                 const target = next && (next.querySelector('.ll-wordset-card__heading[href],a[href]') || next.querySelector('button:not(:disabled)'));
@@ -1915,7 +1953,12 @@
             returnFromDailyGoal,
             init(query) {
                 if (query.trim() && state.view !== 'search') state = Object.assign(home(),{view:'search',query});
-                writeState('replaceState');
+                // A lesson game can link back to a specific visible level. Consume
+                // the fragment once, then use normal curriculum history on Back.
+                const level = Number(/^#ll-level-([1-9]\d*)$/.exec(location.hash)?.[1]);
+                const direct = !config.lessonsOnly && state.view === 'home' && groups.has(level);
+                if (direct) state = Object.assign(home(),{view:'level',level});
+                writeState('replaceState',direct ? location.href.split('#')[0] : location.href);
                 apply(false);
                 if (dayResetAt) dayResetTimer = window.setTimeout(refresh, Math.max(0,dayResetAt - Date.now()));
                 if (options.signedIn) refresh();

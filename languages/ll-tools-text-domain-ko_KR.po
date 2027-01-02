@@ -6114,3 +6114,8 @@ msgstr "‘%s’ 시작하기"
 #: includes/shortcodes/word-grid-shortcode.php:5941 templates/vocab-lesson-template.php:489
 msgid "Some spellings are still awaiting review and may change."
 msgstr "일부 단어의 표기는 아직 검토 전이며 변경될 수 있습니다."
+
+#. Translators: %s is a quiz number, for example 55.5.
+#: includes/lib/lesson-activities.php:79
+msgid "Quiz %s"
+msgstr "퀴즈 %s"

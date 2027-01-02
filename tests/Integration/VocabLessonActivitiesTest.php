@@ -128,6 +128,36 @@ final class VocabLessonActivitiesTest extends LL_Tools_TestCase
         $this->assertSame($f['lesson'], ll_tools_lesson_map_return_lesson($f['lesson'], ['ll_activity_from' => $content]));
     }
 
+    public function test_level_card_keeps_the_video_and_direct_launch_but_omits_per_quiz_buttons(): void
+    {
+        $f = $this->fixture();
+        $course = $f['wordset'];
+        $cat = $f['category'];
+        $content = (int) self::factory()->post->create(['post_type' => 'll_content_lesson', 'post_status' => 'publish']);
+        update_post_meta($content, LL_TOOLS_CONTENT_LESSON_WORDSET_META, $course);
+        update_post_meta($content, LL_TOOLS_CONTENT_LESSON_CATEGORY_IDS_META, [$cat]);
+        $setting = ['categories' => [$cat], 'map' => 'biblical-geography', 'placement' => 'level-card', 'quiz_number' => '55.5'];
+        update_term_meta($course, 'll_tools_lesson_activities', ['map-labels' => $setting]);
+        wp_set_current_user(0);
+        $this->completeLlToolsSimulatedRequest();
+        $card = ['id' => $cat, 'wordset_id' => $course, 'name' => 'Places', 'count' => 5];
+        $links = ll_tools_wordset_page_card_activities($card);
+        $this->assertCount(1, $links);
+        $this->assertSame('level-card', $links[0]['placement']);
+        $this->assertSame('Quiz 55.5', $links[0]['title']);
+        $this->assertStringEndsWith('lesson-maps/nile.webp', $links[0]['image']);
+        $this->assertStringNotContainsString('data-ll-lesson-activity', ll_tools_wordset_page_render_category_card($card));
+        $this->assertSame('', ll_tools_render_lesson_activity_banners($course, [$cat]));
+        $this->assertSame(1, substr_count(ll_tools_render_lesson_activity_banners($course, [$cat, $cat], $content), 'data-ll-lesson-activity'));
+        parse_str(wp_parse_url($links[0]['url'], PHP_URL_QUERY), $query);
+        $this->assertSame($f['lesson'], ll_tools_lesson_map_target($query));
+        $this->assertStringEndsWith('#ll-level-55', ll_tools_lesson_map_options($f['lesson'], 55)['returnUrl']);
+        $this->assertSame(get_permalink($content), ll_tools_lesson_map_options($content, 55)['returnUrl']);
+        $setting['quiz_number'] = '<script>';
+        update_term_meta($course, 'll_tools_lesson_activities', ['map-labels' => $setting]);
+        $this->assertSame('Label the map', ll_tools_wordset_page_card_activities($card)[0]['title']);
+    }
+
     public function test_self_check_needs_reviewed_isolation_audio_in_the_lesson_and_must_be_enabled(): void
     {
         $f = $this->fixture();

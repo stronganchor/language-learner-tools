@@ -9929,6 +9929,7 @@
     }
 
     function buildLessonActivityLink(activity) {
+        if (activity?.placement === 'level-card') return '';
         const url = normalizeCategoryCardReferenceUrl(activity?.url);
         const label = String(activity?.label || '').trim();
         if (!url || !label || (url[0] !== '/' && new URL(url).origin !== window.location.origin)) return '';
@@ -9938,6 +9939,55 @@
             + '" href="' + escapeHtml(url) + '" aria-label="' + escapeHtml(aria) + '">'
             + '<span class="ll-lesson-activity__icon" aria-hidden="true">' + icon + '</span>'
             + '<span class="ll-lesson-activity__label">' + escapeHtml(label) + '</span></a>';
+    }
+
+    // Use the real board and game pieces, with one Hebrew tile in flight.
+    function mapCardIllustration() {
+        return '<svg class="ll-lesson-game-demo" viewBox="0 0 340 168" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">'
+            + '<path d="M67 57l10 56" stroke="#fffaf0" stroke-width="6"/><path d="M67 57l10 56" stroke="#11344b" stroke-width="3"/>'
+            + '<path d="M77 104l9 9-9 9-9-9z" stroke="#fff" stroke-width="3" fill="#11344b"/>'
+            + '<rect x="19" y="22" width="96" height="53" rx="13" fill="#11344b" opacity=".45"/>'
+            + '<rect x="19" y="18" width="96" height="53" rx="13" fill="#fffdf2" stroke="#11344b" stroke-width="3"/>'
+            + '<rect x="26" y="25" width="82" height="39" rx="8" stroke="#365875" stroke-dasharray="5 5" stroke-width="2"/>'
+            + '<text x="67" y="54" text-anchor="middle" font-family="system-ui,sans-serif" font-size="27" fill="#11344b" font-weight="800">3</text>'
+            + '<path d="M207 77Q179 25 133 45" stroke="#fff" stroke-width="9"/>'
+            + '<path d="M207 77Q179 25 133 45" stroke="#11344b" stroke-width="5" stroke-dasharray="6 10"/>'
+            + '<path d="M145 30l-18 17 24 7" stroke="#fff" stroke-width="10"/><path d="M145 30l-18 17 24 7" stroke="#11344b" stroke-width="5"/>'
+            + '<g transform="rotate(-6 222 97)"><rect x="150" y="72" width="140" height="57" rx="14" fill="#78451a"/>'
+            + '<rect x="150" y="66" width="140" height="57" rx="14" fill="#ffd66a" stroke="#613911" stroke-width="3"/>'
+            + '<text x="220" y="104" text-anchor="middle" direction="rtl" lang="he" font-size="37" font-family="Times New Roman,serif" font-weight="bold" fill="#11344b">מִצְרַיִם</text></g>'
+            + '<path d="M265 143l-12-14c-5-6 1-12 7-8l5 4v-20a5 5 0 0 1 10 0v13a5 5 0 0 1 10 0v2a5 5 0 0 1 10 0v4a5 5 0 0 1 10 0v10q0 9-6 16h-28z" fill="#fff" stroke="#11344b" stroke-width="3"/>'
+            + '</svg>';
+    }
+
+    function buildLessonActivityCard(activity, level) {
+        const url = normalizeCategoryCardReferenceUrl(activity?.url);
+        const image = normalizeCategoryCardReferenceUrl(activity?.image);
+        const label = String(activity?.label || '').trim();
+        if (!url || !image || !label || activity.placement !== 'level-card' || !Number.isInteger(level) || level < 1) return null;
+        const target = new URL(url, location.href);
+        if (target.origin !== location.origin || !['map-labels', 'family-tree'].includes(activity.id)) return null;
+        const isMap = activity.id === 'map-labels';
+        if (isMap) target.searchParams.set('ll_activity_level', String(level));
+        const title = activity.title || label;
+        const levelText = cfg.curriculumLevels.i18n.level.replace(/%d/g, level);
+        const play = formatTemplate(i18n.playLessonActivity || '', [label]) || label;
+        const card = document.createElement('article');
+        card.className = 'll-wordset-card ll-lesson-game-card';
+        card.setAttribute('role', 'listitem');
+        card.dataset.llLevelGame = activity.id;
+        card.dataset.llWordsetCardType = 'lesson-game';
+        card.innerHTML = '<div class="ll-wordset-card__top">'
+            + '<span class="ll-lesson-game-symbol" aria-hidden="true">' + (cfg.lessonActivityIcons?.[activity.icon] || '') + '</span>'
+            + '<div class="ll-wordset-card__heading"><h2 class="ll-wordset-card__title">' + escapeHtml(title) + '</h2>'
+            + '<span class="ll-wordset-level-badge">' + escapeHtml(levelText) + '</span></div></div>'
+            + '<div class="ll-lesson-game-art" aria-hidden="true"><img alt="" decoding="async" src="' + escapeHtml(image) + '">'
+            + (isMap ? mapCardIllustration() : '') + '</div>'
+            + '<div class="ll-wordset-card__quiz-actions"><a class="ll-lesson-activity ll-lesson-activity--chip" data-ll-lesson-activity="' + activity.id
+            + '" href="' + escapeHtml(target.href) + '" aria-label="' + escapeHtml(title === label ? play : title + ' · ' + play) + '">'
+            + '<span class="ll-lesson-activity__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3.5Q6 2 8 3l13 8q1.5 1 0 2L8 21q-2 1-2-.5z" fill="currentColor"/></svg></span>'
+            + '<span class="ll-lesson-activity__label">' + escapeHtml(title === label ? play : label) + '</span></a></div>';
+        return card;
     }
 
     function buildWordsetCategoryCardMarkup(category, options) {
@@ -19673,6 +19723,8 @@
             curriculum = window.LLWordsetLevels.create({
                 root: $root[0], config: cfg.curriculumLevels, signedIn: isLoggedIn, wordsetId: wordsetId,
                 lessonActivityIcons: cfg.lessonActivityIcons,
+                lessonActivityCard: buildLessonActivityCard,
+                lessonActivityCategories: categories.filter(cat => cat.lesson_activities?.some(a => a?.placement === 'level-card')),
                 lessonActivityLabel: label => formatTemplate(i18n.playLessonActivity || '', [label]) || label,
                 ajaxUrl: ajaxUrl, category: getCategoryById, launch: launchCurriculumActivity,
                 recoveryParam: categorySearchRecoveryQueryKey,

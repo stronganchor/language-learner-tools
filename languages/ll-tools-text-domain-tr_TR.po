@@ -30783,3 +30783,28 @@ msgstr "Haritaları gözden geçir"
 #: includes/pages/content-lesson-pages.php:844 includes/pages/wordset-pages.php:28263
 msgid "Play %s"
 msgstr "“%s” oyununu oyna"
+
+#. Translators: %s is a quiz number, for example 55.5.
+#: includes/lib/lesson-activities.php:79
+msgid "Quiz %s"
+msgstr "Quiz %s"
+
+#: includes/admin/lesson-activity-placement.php:53
+msgid "Show a button on each linked quiz"
+msgstr "Bağlı her quizde bir düğme göster"
+
+#: includes/admin/lesson-activity-placement.php:55
+msgid "Show one card at the end of each linked level"
+msgstr "Bağlı her seviyenin sonunda tek bir kart göster"
+
+#: includes/admin/lesson-activity-placement.php:56
+msgid "Quiz number (optional)"
+msgstr "Quiz numarası (isteğe bağlı)"
+
+#: includes/admin/lesson-activity-placement.php:62
+msgid "For level cards only. Use digits separated by dots or leave blank to show just the activity name."
+msgstr "Yalnızca seviye sonundaki kartlar için. Sayıları noktayla ayır. Sadece etkinliğin adını göstermek için alanı boş bırak."
+
+#: includes/admin/lesson-activity-placement.php:125
+msgid "Lesson activity settings were not saved. Reopen the word set and check the placement and quiz number."
+msgstr "Ders etkinliği ayarları kaydedilmedi. Kelime setini yeniden açıp yerleşimi ve quiz numarasını kontrol et."

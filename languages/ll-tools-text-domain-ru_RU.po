@@ -6162,3 +6162,8 @@ msgstr "Играть в «%s»"
 #: includes/shortcodes/word-grid-shortcode.php:5941 templates/vocab-lesson-template.php:489
 msgid "Some spellings are still awaiting review and may change."
 msgstr "Написание некоторых слов ещё проверяется и может измениться."
+
+#. Translators: %s is a quiz number, for example 55.5.
+#: includes/lib/lesson-activities.php:79
+msgid "Quiz %s"
+msgstr "Викторина %s"

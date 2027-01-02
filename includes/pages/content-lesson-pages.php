@@ -854,6 +854,7 @@ function ll_tools_render_lesson_activity_banners(int $wordset_id, array $categor
     $links = [];
     foreach (array_unique($category_ids) as $id) {
         foreach (ll_tools_lesson_activities_for_category($wordset_id, (int) $id) as $activity) {
+            if (!$content_lesson && ($activity['placement'] ?? '') === 'level-card') { continue; }
             if ($content_lesson > 0 && $activity['id'] === 'map-labels') {
                 $activity['url'] = add_query_arg('ll_activity_from', $content_lesson, $activity['url']);
             }

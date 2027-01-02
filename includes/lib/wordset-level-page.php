@@ -465,6 +465,12 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
                     'id' => $activity['id'], 'category_id' => $category_id,
                     'label' => $activity['label'], 'url' => $activity['url'], 'icon' => $activity['icon'],
                 ];
+                if (($activity['placement'] ?? '') === 'level-card') {
+                    $row['lesson_activity']['title'] = $activity['title'];
+                    if ($activity['id'] === 'map-labels') {
+                        $row['lesson_activity']['url'] = add_query_arg('ll_activity_level', (int) $key, $activity['url']);
+                    }
+                }
                 break;
             }
             $row['days'] = $days[$key];

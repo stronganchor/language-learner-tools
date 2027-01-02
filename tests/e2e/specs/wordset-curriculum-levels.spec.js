@@ -93,6 +93,7 @@ async function mount(page, options = {}) {
       modeLearning:modeNames.learning,modePractice:modeNames.practice,modeListening:modeNames.listening,modeSelfCheck:modeNames['self-check'],modeGender:modeNames.gender},
     modeLabels:modeNames};
   if (options.progressMini) config.summaryCounts={mastered:2627,studied:178,new:37,starred:523,hard:42};
+  if (options.sort) config.initialMainCategorySort = options.sort;
   if (options.lessonActivityIcons) {
     config.lessonActivityIcons = options.lessonActivityIcons;
     config.i18n.playLessonActivity = 'Play %s';
@@ -219,18 +220,20 @@ async function mount(page, options = {}) {
         }
         return route.fulfill({json:{success:true,data:{history,celebrate}}});
       }
-      if(data.action === 'll_tools_wordset_page_lazy_cards' && data.category_ids) {
+      if(data.action === 'll_tools_wordset_page_lazy_cards' && (data.category_ids || data.content_ids)) {
         if (options.pauseThumbnails) await options.pauseThumbnails;
-        if (options.holdPreview && data.category_ids.split(',').includes(options.holdPreview.id)) await options.holdPreview.until;
+        if (options.holdPreview && data.category_ids?.split(',').includes(options.holdPreview.id)) await options.holdPreview.until;
         if (options.thumbnailLookupFails) return route.fulfill({status:500,body:''});
-        const ids=data.category_ids.split(',').map(Number);
+        const ids=data.category_ids?.split(',').map(Number) || [];
+        const videos=data.content_ids?.split(',').map(Number) || [];
+        if (videos.length) await options.holdVideo;
         const html=ids.map(id=>{
           const urls=options.serverPreviews?.[id] || ['/thumbnail.svg','/thumbnail-two.svg'];
           const card=existing(catalog.find(cat=>cat.id===id),
             urls.map(src=>'<span class="ll-wordset-preview-item ll-wordset-preview-item--image"><img src="'+src+'" alt=""></span>').join(''));
           return options.lazyBadge ? card.replace('</h2>', '</h2>'+options.lazyBadge) : card;
-        }).join('');
-        return route.fulfill({json:{success:true,data:{category_ids:ids,html}}});
+        }).join('') + videos.map(id=>'<article class="ll-wordset-card" data-ll-wordset-card-type="content" data-lesson-id="'+id+'"><a class="ll-wordset-card__heading" href="/video/'+id+'">Video</a></article>').join('');
+        return route.fulfill({json:{success:true,data:{category_ids:ids,content_ids:videos,html}}});
       }
       if (data.operation === 'summary') {
         if (data.levels_only === '1' && options.savedLevelPreview) {
@@ -346,9 +349,9 @@ async function mount(page, options = {}) {
     if (options.completedLevels) config.curriculumLevels.completedLevels=options.completedLevels;
     return route.fulfill({contentType:'text/html',body:url.pathname === '/' ? body() : '<h1>Lesson</h1>'});
   });
-  await page.goto(base+'/', {waitUntil: options.scriptGate ? 'commit' : 'load'});
+  await page.goto(base+'/'+(options.hash || ''), {waitUntil: options.scriptGate ? 'commit' : 'load'});
   if (!options.scriptGate && !options.noScripts && !options.flat) {
-    await expect(page.locator('[data-ll-wordset-page]')).toHaveAttribute('data-ll-level-view',options.young ? 'lessons' : 'home');
+    await expect(page.locator('[data-ll-wordset-page]')).toHaveAttribute('data-ll-level-view',options.young ? 'lessons' : options.initialView || 'home');
   }
   return reqs;
 }
@@ -408,6 +411,90 @@ test('a lesson game joins Learn and Practice and retires after launch until the 
   await page.reload();
   await expect(card.locator('[data-ll-level-action="practice"]')).toBeVisible();
   await expect(launch).toHaveCount(0);
+});
+
+const mapActivity = {id:'map-labels', placement:'level-card', title:'Quiz 55.5', icon:'map', label:'Label the map',
+  url:'/?ll_lesson_activity=map-labels&ll_activity_lesson=123', image:base+'/thumbnail-map.svg'};
+test('the illustrated level game follows the lazy video once, outside selection, sorting and search', async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  const catalog = categories.map(cat=>cat.id <= 4 ? {...cat,name:'Quiz 55.'+cat.id,lesson_activities:[mapActivity]} : cat);
+  const groups = [{level:55,categoryIds:[1,2,3,4],contentIds:[501],nextId:1,practiceId:2},
+    {level:56,categoryIds:[15],contentIds:[],nextId:15}];
+  let release;
+  const holdVideo = new Promise(resolve=>{release=resolve;});
+  const options = {categories:catalog,groups,sparse:true,sort:'alpha-desc',holdVideo,selectionBar:true,
+    lessonActivityIcons:{map:'<svg></svg>'},signed:true,summary:{levels:{55:{total:40,learn_word_count:10,
+      next_category_id:1,practice_category_id:2,last_studied_at:'2027-01-02 10:00:00',lesson_activity:{...mapActivity,category_id:1}}},
+      review:dailyReview(goal('learn',2))}};
+  const requests = await mount(page, options);
+  const grid=page.locator('[data-ll-wordset-main-grid]');
+  const game=grid.locator('.ll-lesson-game-card[data-ll-level-game="map-labels"]');
+  await expect(page.getByRole('link',{name:'Play Label the map · Quiz 55.5'})).toBeVisible();
+  await expect(game).toHaveCount(0);
+  try {
+    await page.getByRole('button',{name:'Browse lessons · Level 55'}).click();
+    await expect.poll(()=>requests.some(req=>req.content_ids==='501')).toBe(true);
+    await expect(game).toHaveCount(1);
+  } finally { release(); }
+  await expect(grid.locator('[data-lesson-id="501"]')).toBeVisible();
+  await expect(grid.locator('article:visible')).toHaveCount(6);
+  await expect(grid.locator('article[data-cat-id]:visible').first()).toHaveAttribute('data-cat-id','4');
+  await expect(grid.locator('article:visible').last()).toHaveAttribute('data-ll-level-game','map-labels');
+  await expect(game).toContainText('Quiz 55.5');
+  await expect(game).toContainText('Label the map');
+  await expect(game.locator('img')).toHaveAttribute('src',mapActivity.image);
+  await expect(game.getByRole('link',{name:'Quiz 55.5 · Play Label the map'}))
+    .toHaveAttribute('href',base+mapActivity.url+'&ll_activity_level=55');
+  await expect(grid.locator('[data-cat-id] [data-ll-lesson-activity="map-labels"]')).toHaveCount(0);
+  await expect(game.locator('input,[data-ll-wordset-category-mode]')).toHaveCount(0);
+  await grid.locator('[data-cat-id="1"] input').press('Space');
+  await page.getByRole('button',{name:'Select all',exact:true}).click();
+  await expect(grid.locator('input:checked')).toHaveCount(4);
+  await expect(page.locator('[data-ll-wordset-selection-text]')).toHaveText('40 words');
+  await page.getByRole('searchbox').fill('Quiz 55.1');
+  await expect(game).toHaveCount(0);
+  await page.getByRole('button',{name:'Clear search'}).click();
+  await expect(game).toHaveCount(1);
+  await expect(grid.locator('article:visible').last()).toHaveAttribute('data-ll-level-game','map-labels');
+  await page.getByRole('button',{name:'Back',exact:true}).click();
+  await expect(game).toHaveCount(0);
+  await page.getByRole('button',{name:'Browse lessons · Level 56'}).click();
+  await expect(grid.locator('article:visible')).toHaveCount(1);
+  await expect(game).toHaveCount(0);
+});
+
+test('a direct level link is consumed once and keeps the extra game after all pages of lessons',async({page})=>{
+  await page.setViewportSize({width:390,height:664});
+  const catalog=categories.map(cat=>cat.id===1 ? {...cat,lesson_activities:[mapActivity]} : cat);
+  await mount(page,{hash:'#ll-level-55',initialView:'level',categories:catalog,sparse:true,
+    groups:[{...groups[0],level:55}],lessonActivityIcons:{map:'<svg></svg>'}});
+  await page.addStyleTag({content:'.ll-wordset-card {min-height:150px!important;}'});
+  await expect(page).toHaveURL(base+'/');
+  await expect(page.locator('[data-ll-wordset-levels] .ll-level-title')).toHaveText('Level 55');
+  const grid=page.locator('[data-ll-wordset-main-grid]');
+  const game=grid.locator('[data-ll-level-game]');
+  await expect(grid.locator('article:visible')).toHaveCount(12);
+  await expect(game).toHaveCount(0);
+  await page.getByRole('button',{name:'Show more lessons'}).press('Enter');
+  await expect(grid.locator('[data-cat-id="13"] :focus')).toHaveCount(1);
+  await expect(grid.locator('article:visible')).toHaveCount(15);
+  await expect(game).toHaveCount(1);
+  await page.reload();
+  await expect(grid.locator('article:visible').last()).toHaveAttribute('data-ll-level-game','map-labels');
+  await page.getByRole('button',{name:'Back',exact:true}).click();
+  await expect(page.locator('[data-ll-wordset-page]')).toHaveAttribute('data-ll-level-view','home');
+  await expect(game).toHaveCount(0);
+});
+
+test('unavailable level hashes stay on the overview and inactive assignments cannot add a game',async({page})=>{
+  const blocked=[{is_public:false},{hidden:true},{is_virtual_category:true},{deletion_status:'running'}];
+  const catalog=categories.map(cat=>cat.id<=blocked.length ? {...cat,...blocked[cat.id-1],lesson_activities:[mapActivity]} : cat);
+  await mount(page,{hash:'#ll-level-999',categories:catalog,groups:[{...groups[0],categoryIds:[1,2,3,4,5],level:55}],
+    lessonActivityIcons:{map:'<svg></svg>'}});
+  await expect(page).toHaveURL(base+'/#ll-level-999');
+  await page.getByRole('button',{name:'Browse lessons · Level 55'}).click();
+  await expect(page.locator('article[data-cat-id="5"]')).toBeVisible();
+  await expect(page.locator('[data-ll-level-game]')).toHaveCount(0);
 });
 
 test('young home keeps lesson stars and quiz buttons without daily goals or wordset progress', async ({page}) => {

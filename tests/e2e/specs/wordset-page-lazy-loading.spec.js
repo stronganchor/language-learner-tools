@@ -814,6 +814,7 @@ test('lesson games sit beside quiz controls only on their assigned category', as
     ...category,
     lesson_activities: [
       { id: 'map-labels', icon: 'map', label: 'Poner los nombres', url: '/?ll_lesson_activity=map-labels&ll_activity_lesson=41' },
+      { id: 'family-tree', placement: 'level-card', label: 'Solo al final', url: '/games/?ll_game=family-tree' },
       { id: 'family-tree', icon: 'tree', label: 'Bad URL', url: 'javascript:alert(1)' },
       { id: 'family-tree', icon: 'tree', label: 'Wrong site', url: 'https://unrelated.test/' }
     ]

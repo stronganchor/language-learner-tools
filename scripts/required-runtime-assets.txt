@@ -183,6 +183,7 @@ media/picture-parts-skeleton.webp
 includes/pages/wordset-game-demos.php
 includes/pages/family-tree.php
 includes/lib/lesson-activities.php
+includes/admin/lesson-activity-placement.php
 includes/pages/lesson-map.php
 js/lesson-map.js
 js/lesson-activity-links.js

@@ -30,10 +30,17 @@ function ll_tools_biblical_map_boards(): array {
     ];
 }
 
-function ll_tools_lesson_map_options(int $lesson): array {
+function ll_tools_lesson_map_options(int $lesson, int $level = 0): array {
+    $return_url = get_permalink($lesson);
+    if ($level > 0 && get_post_type($lesson) === 'll_vocab_lesson') {
+        $course = get_term((int) get_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_WORDSET_META, true), 'wordset');
+        if ($course instanceof WP_Term) {
+            $return_url = ll_tools_get_wordset_page_view_url($course) . '#ll-level-' . $level;
+        }
+    }
     return [
         'boards' => ll_tools_biblical_map_boards(),
-        'returnUrl' => get_permalink($lesson),
+        'returnUrl' => $return_url,
         'text' => [
             'title' => __('Label the map', 'll-tools-text-domain'),
             'close' => __('Back to lesson', 'll-tools-text-domain'),
@@ -57,8 +64,8 @@ function ll_tools_lesson_map_options(int $lesson): array {
     ];
 }
 
-function ll_tools_lesson_map_page(int $lesson): void {
-    $data = ll_tools_lesson_map_options($lesson);
+function ll_tools_lesson_map_page(int $lesson, int $level = 0): void {
+    $data = ll_tools_lesson_map_options($lesson, $level);
     ll_enqueue_asset_by_timestamp('/css/lesson-map.css', 'll-lesson-map-style');
     ll_enqueue_asset_by_timestamp('/js/lesson-map.js', 'll-lesson-map');
     wp_localize_script('ll-lesson-map', 'LLLessonMap', $data);
