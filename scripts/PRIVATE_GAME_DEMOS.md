@@ -50,9 +50,17 @@ Signed-in learners also see an optional action on the level of their
 last matching study session. Opening it dismisses that suggestion for the
 tab until study changes. Learn and Practice keep their existing actions.
 
-The map opens through `?ll_lesson_activity=map-labels&ll_activity_lesson=POST_ID`
-using the vocabulary lesson post ID. The route rechecks the assignment and
-returns a 404 for an invalid launch. The two maps use five labels each.
+A numbered map card can use the same direct link as a quiz. For example,
+`55.5` on Biblical Hebrew Level 55 uses `/biblical-hebrew/quiz-55-5/`.
+The first number identifies the level to return to. The existing lesson
+router handles these links without a rewrite flush. Exact pages and real
+or ambiguous lesson aliases retain priority. Keep the assigned number
+stable for bookmarks. Renumbering the map changes its direct link.
+
+The original `?ll_lesson_activity=map-labels&ll_activity_lesson=POST_ID`
+link still works for bookmarks, video launches and other levels. The
+route rechecks the assignment and returns a 404 for an invalid launch.
+The two maps use five labels each.
 First-try results stay in the current game. The map has no Games card.
 
 The two WebP maps use [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)

@@ -157,6 +157,65 @@ final class VocabLessonShortRoutesTest extends LL_Tools_TestCase
         $this->assertSame('', ll_tools_vocab_lesson_get_legacy_redirect_url());
     }
 
+    public function test_numbered_map_uses_an_unclaimed_lesson_path_even_with_a_course_landing_page(): void
+    {
+        [$term, $lesson, , $category] = $this->createWordLinkFixture();
+        $course = (int) $term->term_id;
+        $parent = self::factory()->post->create(['post_type' => 'page', 'post_status' => 'publish', 'post_name' => $term->slug]);
+        $setting = ['map' => 'biblical-geography', 'categories' => [$category], 'placement' => 'level-card', 'quiz_number' => '55.5'];
+        update_term_meta($course, 'll_tools_lesson_activities', ['map-labels' => $setting]);
+        $this->completeLlToolsSimulatedRequest();
+        $url = home_url('/word-links/quiz-55-5/');
+        $game = ll_tools_lesson_activities_for_category($course, $category)[0];
+        $this->assertSame($url, $game['quiz_url']);
+        $this->assertSame(55, $game['quiz_level']);
+        parse_str(wp_parse_url($game['url'], PHP_URL_QUERY), $query);
+        $this->assertSame($lesson, ll_tools_lesson_map_target($query));
+        foreach ([$url, untrailingslashit($url) . '?ll_locale=es_ES'] as $link) {
+            $this->go_to($link);
+            foreach (['GET', 'HEAD'] as $method) {
+                $_SERVER['REQUEST_METHOD'] = $method;
+                $this->assertSame(['lesson' => $lesson, 'level' => 55], ll_tools_lesson_map_bookmark());
+            }
+            $_SERVER['REQUEST_METHOD'] = 'POST';
+            $this->assertSame([], ll_tools_lesson_map_bookmark());
+        }
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $this->go_to(home_url('/word-links/quiz-55-50/'));
+        $this->assertSame([], ll_tools_lesson_map_bookmark());
+        $this->go_to($url);
+        update_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_PREVIEW_ONLY_META, '1');
+        $this->assertSame(0, ll_tools_lesson_map_bookmark()['lesson']);
+        delete_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_PREVIEW_ONLY_META);
+        update_term_meta($category, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY, 'private');
+        $this->assertSame(0, ll_tools_lesson_map_bookmark()['lesson']);
+        delete_term_meta($category, LL_TOOLS_CATEGORY_VISIBILITY_META_KEY);
+        $this->assertSame($lesson, ll_tools_lesson_map_bookmark()['lesson']);
+        update_term_meta($course, 'll_tools_lesson_activities', ['map-labels' => ['placement' => 'buttons'] + $setting]);
+        $this->assertSame([], ll_tools_lesson_map_bookmark());
+        update_term_meta($course, 'll_tools_lesson_activities', ['map-labels' => $setting]);
+        self::factory()->post->create(['post_type' => 'page', 'post_status' => 'publish', 'post_parent' => $parent, 'post_name' => 'quiz-55-5']);
+        $this->assertSame([], ll_tools_lesson_map_bookmark());
+        $this->assertArrayNotHasKey('quiz_url', ll_tools_lesson_activities_for_category($course, $category)[0]);
+    }
+
+    public function test_numbered_map_never_replaces_a_published_quiz_or_ambiguous_alias(): void
+    {
+        [$term, , , $category] = $this->createWordLinkFixture();
+        $setting = ['map' => 'biblical-geography', 'categories' => [$category], 'placement' => 'level-card', 'quiz_number' => '55.5'];
+        update_term_meta($term->term_id, 'll_tools_lesson_activities', ['map-labels' => $setting]);
+        $existing = $this->createLesson($term, 'quiz-55-5-word-links');
+        $url = home_url('/word-links/quiz-55-5/');
+        $this->go_to($url);
+        $this->assertSame($existing, get_queried_object_id());
+        $this->assertSame([], ll_tools_lesson_map_bookmark());
+        $this->assertSame([], ll_tools_lesson_map_quiz_route($term, $setting));
+        $this->createLesson($term, 'quiz-55-5-word-links-word-links');
+        $this->go_to($url);
+        $this->assertSame([], ll_tools_lesson_map_bookmark());
+        $this->assertSame([], ll_tools_lesson_map_quiz_route($term, $setting));
+    }
+
     public function test_word_title_and_translation_reach_the_same_card_for_get_and_head(): void
     {
         [$wordset, $lesson, $word] = $this->createWordLinkFixture();

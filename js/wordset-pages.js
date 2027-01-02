@@ -9961,14 +9961,15 @@
     }
 
     function buildLessonActivityCard(activity, level) {
-        const url = normalizeCategoryCardReferenceUrl(activity?.url);
+        const quizUrl = activity?.id === 'map-labels' && activity.quiz_level === level && activity.quiz_url;
+        const url = normalizeCategoryCardReferenceUrl(quizUrl || activity?.url);
         const image = normalizeCategoryCardReferenceUrl(activity?.image);
         const label = String(activity?.label || '').trim();
         if (!url || !image || !label || activity.placement !== 'level-card' || !Number.isInteger(level) || level < 1) return null;
         const target = new URL(url, location.href);
         if (target.origin !== location.origin || !['map-labels', 'family-tree'].includes(activity.id)) return null;
         const isMap = activity.id === 'map-labels';
-        if (isMap) target.searchParams.set('ll_activity_level', String(level));
+        if (isMap && !quizUrl) target.searchParams.set('ll_activity_level', String(level));
         const title = activity.title || label;
         const levelText = cfg.curriculumLevels.i18n.level.replace(/%d/g, level);
         const play = formatTemplate(i18n.playLessonActivity || '', [label]) || label;

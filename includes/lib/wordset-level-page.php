@@ -468,7 +468,8 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
                 if (($activity['placement'] ?? '') === 'level-card') {
                     $row['lesson_activity']['title'] = $activity['title'];
                     if ($activity['id'] === 'map-labels') {
-                        $row['lesson_activity']['url'] = add_query_arg('ll_activity_level', (int) $key, $activity['url']);
+                        $row['lesson_activity']['url'] = ($activity['quiz_level'] ?? null) === (int) $key
+                            ? $activity['quiz_url'] : add_query_arg('ll_activity_level', (int) $key, $activity['url']);
                     }
                 }
                 break;

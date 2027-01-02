@@ -21,6 +21,25 @@ function ll_tools_lesson_activity_categories(int $wordset_id, string $id): array
     return array_values($ids);
 }
 
+/** Use the existing two-segment lesson route only when its exact leaf is free. */
+function ll_tools_lesson_map_quiz_route(WP_Term $term, array $entry): array {
+    $number = $entry['quiz_number'] ?? '';
+    if (($entry['placement'] ?? '') !== 'level-card' || !is_string($number) || strlen($number) > 24
+        || !preg_match('/^([1-9][0-9]*)(?:\.[0-9]+)*$/D', $number, $parts)
+        || !filter_var($parts[1], FILTER_VALIDATE_INT) || !get_option('permalink_structure')
+        || !ll_tools_content_route_wordset_enabled($term)) {
+        return [];
+    }
+    $slug = 'quiz-' . str_replace('.', '-', $number);
+    $path = $term->slug . '/' . $slug;
+    // A course landing page at /course/ is compatible with /course/quiz-55-5/.
+    if (ll_tools_content_route_conflicting_post($path)
+        || ll_tools_find_vocab_lesson_post_id($term->slug, $slug, $ambiguous) || $ambiguous) {
+        return [];
+    }
+    return ['path' => $path, 'level' => (int) $parts[1]];
+}
+
 /** The same eligibility checks serve cards, next steps, lesson banners and direct map launches. */
 function ll_tools_lesson_activities_for_category(int $wordset_id, int $category_id): array {
     $settings = $wordset_id > 0 ? get_term_meta($wordset_id, 'll_tools_lesson_activities', true) : [];
@@ -79,6 +98,11 @@ function ll_tools_lesson_activities_for_category(int $wordset_id, int $category_
         $games[$key]['title'] = $numbered ? sprintf(__('Quiz %s', 'll-tools-text-domain'), $number) : $game['label'];
         $games[$key]['image'] = LL_TOOLS_BASE_URL . ($game['id'] === 'map-labels'
             ? 'media/lesson-maps/nile.webp' : 'media/family-tree/card.svg');
+        // Keep the lesson-specific URL for video returns and cards on other levels.
+        if ($game['id'] === 'map-labels' && ($route = ll_tools_lesson_map_quiz_route($term, $entry))) {
+            $games[$key]['quiz_url'] = home_url(user_trailingslashit($route['path']));
+            $games[$key]['quiz_level'] = $route['level'];
+        }
     }
     return $games;
 }
@@ -127,17 +151,61 @@ function ll_tools_lesson_map_return_lesson(int $lesson, array $query): int {
     return in_array($category, ll_tools_get_content_lesson_related_category_ids($from), true) ? $from : $lesson;
 }
 
-function ll_tools_serve_lesson_map(): void {
-    if (!array_key_exists('ll_lesson_activity', $_GET)) { return; }
+/** Only unresolved, unambiguous lesson paths can be map bookmarks. */
+function ll_tools_lesson_map_bookmark(): array {
+    if (!is_404() || !get_query_var('_ll_try_lesson_word')
+        || !in_array($_SERVER['REQUEST_METHOD'] ?? '', ['GET', 'HEAD'], true)
+        || !str_starts_with((string) get_query_var('ll_vocab_lesson_category'), 'quiz-')) {
+        return [];
+    }
+    $term = get_term_by('slug', get_query_var('ll_vocab_lesson_wordset'), 'wordset');
+    if (!$term instanceof WP_Term) { return []; }
+    $ws = (int) $term->term_id;
+    $categories = ll_tools_lesson_activity_categories($ws, 'map-labels');
+    if (!$categories) { return []; }
+    $entry = get_term_meta($ws, 'll_tools_lesson_activities', true)['map-labels'] ?? null;
+    $route = is_array($entry) ? ll_tools_lesson_map_quiz_route($term, $entry) : [];
+    if (!$route || ll_tools_content_route_request_path() !== $route['path']) { return []; }
+
+    // The link belongs to the shared game, even if one linked lesson becomes hidden.
+    $lessons = ll_tools_wordset_page_get_published_vocab_lesson_category_map($ws);
+    foreach ($categories as $category) {
+        $lesson = (int) ($lessons['map'][$category] ?? 0);
+        if ($lesson && (int) get_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_WORDSET_META, true) === $ws
+            && (int) get_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, true) === $category
+            && ll_tools_lesson_map_target(['ll_lesson_activity' => 'map-labels', 'll_activity_lesson' => $lesson])) {
+            return ['lesson' => $lesson, 'level' => $route['level']];
+        }
+    }
+    return ['lesson' => 0, 'level' => $route['level']];
+}
+
+function ll_tools_output_lesson_map(int $lesson, int $level): void {
     nocache_headers();
-    $lesson = ll_tools_lesson_map_target($_GET);
     if (!$lesson) {
         wp_die(esc_html__('Game is unavailable right now.', 'll-tools-text-domain'), '', ['response' => 404]);
     }
     status_header(200);
     header('X-Robots-Tag: noindex, nofollow');
-    $level = filter_var($_GET['ll_activity_level'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-    ll_tools_lesson_map_page(ll_tools_lesson_map_return_lesson($lesson, $_GET), (int) $level);
+    ll_tools_lesson_map_page($lesson, $level);
     exit;
+}
+
+// Resolve an explicitly numbered activity before the optional single-word redirect.
+function ll_tools_serve_lesson_map_bookmark(): void {
+    $bookmark = ll_tools_lesson_map_bookmark();
+    if (!$bookmark) { return; }
+    if (isset($_GET['ll_lesson_activity']) || isset($_GET['ll_activity_lesson'])) {
+        ll_tools_output_lesson_map(0, 0);
+    }
+    ll_tools_output_lesson_map($bookmark['lesson'], $bookmark['level']);
+}
+add_action('template_redirect', 'll_tools_serve_lesson_map_bookmark', -1);
+
+function ll_tools_serve_lesson_map(): void {
+    if (!array_key_exists('ll_lesson_activity', $_GET)) { return; }
+    $lesson = ll_tools_lesson_map_target($_GET);
+    $level = filter_var($_GET['ll_activity_level'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    ll_tools_output_lesson_map($lesson ? ll_tools_lesson_map_return_lesson($lesson, $_GET) : 0, (int) $level);
 }
 add_action('template_redirect', 'll_tools_serve_lesson_map', 5);

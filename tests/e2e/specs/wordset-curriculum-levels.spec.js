@@ -465,7 +465,8 @@ test('the illustrated level game follows the lazy video once, outside selection,
 
 test('a direct level link is consumed once and keeps the extra game after all pages of lessons',async({page})=>{
   await page.setViewportSize({width:390,height:664});
-  const catalog=categories.map(cat=>cat.id===1 ? {...cat,lesson_activities:[mapActivity]} : cat);
+  const numberedMap={...mapActivity,quiz_url:base+'/biblical-hebrew/quiz-55-5/',quiz_level:55};
+  const catalog=categories.map(cat=>cat.id===1 ? {...cat,lesson_activities:[numberedMap]} : cat);
   await mount(page,{hash:'#ll-level-55',initialView:'level',categories:catalog,sparse:true,
     groups:[{...groups[0],level:55}],lessonActivityIcons:{map:'<svg></svg>'}});
   await page.addStyleTag({content:'.ll-wordset-card {min-height:150px!important;}'});
@@ -479,6 +480,7 @@ test('a direct level link is consumed once and keeps the extra game after all pa
   await expect(grid.locator('[data-cat-id="13"] :focus')).toHaveCount(1);
   await expect(grid.locator('article:visible')).toHaveCount(15);
   await expect(game).toHaveCount(1);
+  await expect(game.locator('a')).toHaveAttribute('href',numberedMap.quiz_url);
   await page.reload();
   await expect(grid.locator('article:visible').last()).toHaveAttribute('data-ll-level-game','map-labels');
   await page.getByRole('button',{name:'Back',exact:true}).click();
