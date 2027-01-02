@@ -34,6 +34,82 @@ async function fit(page) {
 function answers(page, stage, i) {
     return [page.locator('.lm-label').getByText(config.boards[stage].places[i][0],{exact:true}),page.locator('.lm-slot').nth(i)];
 }
+async function center(locator) {
+    const {x,y,width,height} = await locator.boundingBox();
+    return {x:x+width/2, y:y+height/2};
+}
+for (const touch of [false, true]) {
+    test.describe(touch ? 'finger drag' : 'mouse drag', () => {
+        test.use({hasTouch:touch, isMobile:touch, viewport:touch ? {width:390,height:844} : {width:1280,height:800}});
+        test('accepts the pin, the numbered box and an overlapping label, then still allows clicks or taps', async ({page}) => {
+            await setup(page);
+            await expect(page.locator('.lm-label')).toHaveCount(5);
+            const client = touch ? await page.context().newCDPSession(page) : null;
+            const send = async (type, point) => {
+                if (client) return client.send('Input.dispatchTouchEvent', {type, touchPoints:point ? [point] : []});
+                if (point) await page.mouse.move(point.x, point.y);
+                if (type === 'touchStart') await page.mouse.down();
+                if (type === 'touchEnd') await page.mouse.up();
+            };
+            const ghost = page.locator('.lm-ghost');
+            for (const i of [0,1,2]) {
+                const [label, slot] = answers(page,0,i);
+                const start = await center(label);
+                const end = await center(i === 0 ? page.locator('.lm-pin').nth(i) : slot);
+                await send('touchStart', start);
+                const mid = {x:(start.x+end.x)/2, y:(start.y+end.y)/2};
+                await send('touchMove', mid);
+                await expect(ghost).toBeVisible({timeout:2000});
+                if (i === 2) {
+                    // Aim the visible tile across the right edge. Its center and the
+                    // pointer are both outside the box, while much of the tile is in it.
+                    const tile = await center(ghost);
+                    const box = await slot.boundingBox();
+                    end.x = box.x + box.width + 10 + mid.x - tile.x;
+                    end.y += mid.y - tile.y;
+                }
+                await send('touchMove', end);
+                await expect(slot).toHaveClass(/is-over/, {timeout:2000});
+                await send('touchEnd');
+                await expect(ghost).toHaveCount(0);
+                await expect(slot).toBeDisabled({timeout:2000});
+                await expect(slot).toHaveText(config.boards[0].places[i][0]);
+                await expect(page.locator('.lm-count')).toHaveText((i+1)+' / 10');
+            }
+            // Moving away from the correct box before release must clear the
+            // preview, without consuming an attempt or replacing a filled spot.
+            const [label, slot] = answers(page,0,3);
+            const filled = page.locator('.lm-slot').first();
+            for (const end of [await center(page.locator('.lm-heading')), await center(filled)]) {
+                await send('touchStart', await center(label));
+                await send('touchMove', await center(slot));
+                await expect(slot).toHaveClass(/is-over/, {timeout:2000});
+                await send('touchMove', end);
+                await expect(page.locator('.lm-slot.is-over')).toHaveCount(0, {timeout:2000});
+                await send('touchEnd');
+                await expect(ghost).toHaveCount(0);
+                await expect(filled).toHaveText(config.boards[0].places[0][0]);
+                await expect(page.locator('.lm-slot.is-miss')).toHaveCount(0);
+                await expect(page.locator('.lm-count')).toHaveText('3 / 10');
+            }
+            // A generous drop area must still reject a different numbered box.
+            const [wrongLabel] = answers(page,0,4);
+            await send('touchStart', await center(wrongLabel));
+            await send('touchMove', await center(slot));
+            await expect(slot).toHaveClass(/is-over/, {timeout:2000});
+            await send('touchEnd');
+            await expect(slot).toHaveClass(/is-miss/, {timeout:2000});
+            await expect(page.locator('.lm-count')).toHaveText('3 / 10');
+            if (client) await client.detach();
+            const activate = touch ? 'tap' : 'click';
+            await label[activate]();
+            await expect(label.locator('..')).toHaveAttribute('aria-pressed','true', {timeout:1500});
+            await slot[activate]();
+            await expect(slot).toBeDisabled({timeout:2000});
+            await expect(page.locator('.lm-count')).toHaveText('4 / 10');
+        });
+    });
+}
 test('drag, reverse selection, hint, keyboard, score, review and replay', async ({page}) => {
     await page.setViewportSize({width:1280,height:800});
     await setup(page);

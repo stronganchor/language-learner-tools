@@ -6002,3 +6002,115 @@ msgstr "기본 레슨 열기"
 #: templates/vocab-lesson-template.php:1976 templates/vocab-lesson-template.php:1977 templates/vocab-lesson-template.php:1989
 msgid "Delete empty category"
 msgstr "빈 카테고리 삭제"
+
+#: includes/lib/lesson-activities.php:54 includes/pages/lesson-map.php:38
+msgid "Label the map"
+msgstr "지도에 이름 붙이기"
+
+#: includes/pages/family-tree.php:190
+msgid "Family tree"
+msgstr "가계도"
+
+#: includes/pages/family-tree.php:191
+msgid "Explore"
+msgstr "둘러보기"
+
+#: includes/pages/family-tree.php:193
+msgid "Return to the speaker"
+msgstr "말하는 사람에게 돌아가기"
+
+#: includes/pages/family-tree.php:194
+msgid "Zoom in"
+msgstr "확대"
+
+#: includes/pages/family-tree.php:195
+msgid "Zoom out"
+msgstr "축소"
+
+#: includes/pages/family-tree.php:196
+msgid "Show the whole family"
+msgstr "가족 전체 보기"
+
+#: includes/pages/family-tree.php:197
+msgid "Change speaker"
+msgstr "말하는 사람 바꾸기"
+
+#: includes/pages/family-tree.php:202
+msgid "Enable sound"
+msgstr "소리 켜기"
+
+#: includes/pages/family-tree.php:205
+msgid "Family member %d"
+msgstr "가족 구성원 %d"
+
+#: includes/pages/family-tree.php:206
+msgid "Another recording"
+msgstr "다른 녹음"
+
+#: includes/pages/lesson-map.php:10
+msgid "From Egypt to Israel"
+msgstr "이집트에서 이스라엘까지"
+
+#: includes/pages/lesson-map.php:21
+msgid "The Jordan Valley"
+msgstr "요르단 계곡"
+
+#: includes/pages/lesson-map.php:39
+msgid "Back to lesson"
+msgstr "단원으로 돌아가기"
+
+#: includes/pages/lesson-map.php:40
+msgid "Tap a Hebrew label, then its spot on the map. You can also drag it."
+msgstr "히브리어 이름을 누른 다음 지도에서 해당 위치를 누르세요. 이름을 끌어다 놓아도 됩니다."
+
+#: includes/pages/lesson-map.php:41
+msgid "Choose a label"
+msgstr "이름을 선택하세요"
+
+#: includes/pages/lesson-map.php:42
+msgid "Choose a spot"
+msgstr "위치를 선택하세요"
+
+#: includes/pages/lesson-map.php:43
+msgid "Try another spot"
+msgstr "다른 위치를 선택해 보세요"
+
+#: includes/pages/lesson-map.php:45
+msgid "Both maps complete!"
+msgstr "지도 두 개를 모두 완성했어요!"
+
+#: includes/pages/lesson-map.php:46
+msgid "Next map"
+msgstr "다음 지도"
+
+#: includes/pages/lesson-map.php:49
+msgid "The map could not load."
+msgstr "지도를 불러올 수 없습니다."
+
+#: includes/pages/lesson-map.php:50
+msgid "Map complete!"
+msgstr "지도를 완성했어요!"
+
+#: includes/pages/lesson-map.php:51
+msgid "Spot"
+msgstr "위치"
+
+#: includes/pages/lesson-map.php:52
+msgid "Show a hint"
+msgstr "힌트 보기"
+
+#: includes/pages/lesson-map.php:53
+msgid "Map credits"
+msgstr "지도 출처"
+
+#: includes/pages/lesson-map.php:55
+msgid "Review maps"
+msgstr "지도 복습하기"
+
+#: includes/pages/content-lesson-pages.php:844 includes/pages/wordset-pages.php:28263
+msgid "Play %s"
+msgstr "‘%s’ 시작하기"
+
+#: includes/shortcodes/word-grid-shortcode.php:5941 templates/vocab-lesson-template.php:489
+msgid "Some spellings are still awaiting review and may change."
+msgstr "일부 단어의 표기는 아직 검토 전이며 변경될 수 있습니다."

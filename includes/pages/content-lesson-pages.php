@@ -849,11 +849,14 @@ function ll_tools_render_lesson_activity_link(array $activity, bool $banner = fa
 }
 
 /** Linked vocabulary lessons can share the same game. Offer it once, in lesson order. */
-function ll_tools_render_lesson_activity_banners(int $wordset_id, array $category_ids): string {
+function ll_tools_render_lesson_activity_banners(int $wordset_id, array $category_ids, int $content_lesson = 0): string {
     if ($wordset_id <= 0 || !$category_ids || ll_tools_is_young_child_profile()) { return ''; }
     $links = [];
     foreach (array_unique($category_ids) as $id) {
         foreach (ll_tools_lesson_activities_for_category($wordset_id, (int) $id) as $activity) {
+            if ($content_lesson > 0 && $activity['id'] === 'map-labels') {
+                $activity['url'] = add_query_arg('ll_activity_from', $content_lesson, $activity['url']);
+            }
             $links[$activity['id']] ??= ll_tools_render_lesson_activity_link($activity, true);
         }
     }

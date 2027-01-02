@@ -6026,3 +6026,115 @@ msgstr "Buka pelajaran utama"
 #: templates/vocab-lesson-template.php:1976 templates/vocab-lesson-template.php:1977 templates/vocab-lesson-template.php:1989
 msgid "Delete empty category"
 msgstr "Hapus kategori kosong"
+
+#: includes/lib/lesson-activities.php:54 includes/pages/lesson-map.php:38
+msgid "Label the map"
+msgstr "Lengkapi peta"
+
+#: includes/pages/family-tree.php:190
+msgid "Family tree"
+msgstr "Silsilah keluarga"
+
+#: includes/pages/family-tree.php:191
+msgid "Explore"
+msgstr "Jelajahi"
+
+#: includes/pages/family-tree.php:193
+msgid "Return to the speaker"
+msgstr "Kembali ke pembicara"
+
+#: includes/pages/family-tree.php:194
+msgid "Zoom in"
+msgstr "Perbesar"
+
+#: includes/pages/family-tree.php:195
+msgid "Zoom out"
+msgstr "Perkecil"
+
+#: includes/pages/family-tree.php:196
+msgid "Show the whole family"
+msgstr "Tampilkan seluruh keluarga"
+
+#: includes/pages/family-tree.php:197
+msgid "Change speaker"
+msgstr "Ganti pembicara"
+
+#: includes/pages/family-tree.php:202
+msgid "Enable sound"
+msgstr "Aktifkan suara"
+
+#: includes/pages/family-tree.php:205
+msgid "Family member %d"
+msgstr "Anggota keluarga %d"
+
+#: includes/pages/family-tree.php:206
+msgid "Another recording"
+msgstr "Rekaman lain"
+
+#: includes/pages/lesson-map.php:10
+msgid "From Egypt to Israel"
+msgstr "Dari Mesir ke Israel"
+
+#: includes/pages/lesson-map.php:21
+msgid "The Jordan Valley"
+msgstr "Lembah Yordan"
+
+#: includes/pages/lesson-map.php:39
+msgid "Back to lesson"
+msgstr "Kembali ke pelajaran"
+
+#: includes/pages/lesson-map.php:40
+msgid "Tap a Hebrew label, then its spot on the map. You can also drag it."
+msgstr "Ketuk nama dalam bahasa Ibrani, lalu ketuk lokasinya di peta. Kamu juga bisa menyeret nama itu ke lokasinya."
+
+#: includes/pages/lesson-map.php:41
+msgid "Choose a label"
+msgstr "Pilih nama"
+
+#: includes/pages/lesson-map.php:42
+msgid "Choose a spot"
+msgstr "Pilih lokasi"
+
+#: includes/pages/lesson-map.php:43
+msgid "Try another spot"
+msgstr "Coba lokasi lain"
+
+#: includes/pages/lesson-map.php:45
+msgid "Both maps complete!"
+msgstr "Kedua peta selesai!"
+
+#: includes/pages/lesson-map.php:46
+msgid "Next map"
+msgstr "Peta berikutnya"
+
+#: includes/pages/lesson-map.php:49
+msgid "The map could not load."
+msgstr "Peta gagal dimuat."
+
+#: includes/pages/lesson-map.php:50
+msgid "Map complete!"
+msgstr "Peta selesai!"
+
+#: includes/pages/lesson-map.php:51
+msgid "Spot"
+msgstr "Lokasi"
+
+#: includes/pages/lesson-map.php:52
+msgid "Show a hint"
+msgstr "Tampilkan petunjuk"
+
+#: includes/pages/lesson-map.php:53
+msgid "Map credits"
+msgstr "Sumber peta"
+
+#: includes/pages/lesson-map.php:55
+msgid "Review maps"
+msgstr "Tinjau peta"
+
+#: includes/pages/content-lesson-pages.php:844 includes/pages/wordset-pages.php:28263
+msgid "Play %s"
+msgstr "Mainkan “%s”"
+
+#: includes/shortcodes/word-grid-shortcode.php:5941 templates/vocab-lesson-template.php:489
+msgid "Some spellings are still awaiting review and may change."
+msgstr "Ejaan beberapa kata masih menunggu pemeriksaan dan dapat berubah."

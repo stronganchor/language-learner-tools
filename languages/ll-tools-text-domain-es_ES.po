@@ -6028,3 +6028,115 @@ msgstr "Abrir lección principal"
 #: templates/vocab-lesson-template.php:1976 templates/vocab-lesson-template.php:1977 templates/vocab-lesson-template.php:1989
 msgid "Delete empty category"
 msgstr "Eliminar categoría vacía"
+
+#: includes/lib/lesson-activities.php:54 includes/pages/lesson-map.php:38
+msgid "Label the map"
+msgstr "Completa el mapa"
+
+#: includes/pages/family-tree.php:190
+msgid "Family tree"
+msgstr "Árbol genealógico"
+
+#: includes/pages/family-tree.php:191
+msgid "Explore"
+msgstr "Explorar"
+
+#: includes/pages/family-tree.php:193
+msgid "Return to the speaker"
+msgstr "Volver a la persona que habla"
+
+#: includes/pages/family-tree.php:194
+msgid "Zoom in"
+msgstr "Acercar"
+
+#: includes/pages/family-tree.php:195
+msgid "Zoom out"
+msgstr "Alejar"
+
+#: includes/pages/family-tree.php:196
+msgid "Show the whole family"
+msgstr "Mostrar a toda la familia"
+
+#: includes/pages/family-tree.php:197
+msgid "Change speaker"
+msgstr "Cambiar de hablante"
+
+#: includes/pages/family-tree.php:202
+msgid "Enable sound"
+msgstr "Activar el sonido"
+
+#: includes/pages/family-tree.php:205
+msgid "Family member %d"
+msgstr "Familiar %d"
+
+#: includes/pages/family-tree.php:206
+msgid "Another recording"
+msgstr "Otra grabación"
+
+#: includes/pages/lesson-map.php:10
+msgid "From Egypt to Israel"
+msgstr "De Egipto a Israel"
+
+#: includes/pages/lesson-map.php:21
+msgid "The Jordan Valley"
+msgstr "El valle del Jordán"
+
+#: includes/pages/lesson-map.php:39
+msgid "Back to lesson"
+msgstr "Volver a la lección"
+
+#: includes/pages/lesson-map.php:40
+msgid "Tap a Hebrew label, then its spot on the map. You can also drag it."
+msgstr "Toca una etiqueta en hebreo y luego el lugar correspondiente en el mapa. También puedes arrastrarla."
+
+#: includes/pages/lesson-map.php:41
+msgid "Choose a label"
+msgstr "Elige una etiqueta"
+
+#: includes/pages/lesson-map.php:42
+msgid "Choose a spot"
+msgstr "Elige un lugar"
+
+#: includes/pages/lesson-map.php:43
+msgid "Try another spot"
+msgstr "Prueba en otro lugar"
+
+#: includes/pages/lesson-map.php:45
+msgid "Both maps complete!"
+msgstr "¡Has completado los dos mapas!"
+
+#: includes/pages/lesson-map.php:46
+msgid "Next map"
+msgstr "Siguiente mapa"
+
+#: includes/pages/lesson-map.php:49
+msgid "The map could not load."
+msgstr "No se ha podido cargar el mapa."
+
+#: includes/pages/lesson-map.php:50
+msgid "Map complete!"
+msgstr "¡Mapa completado!"
+
+#: includes/pages/lesson-map.php:51
+msgid "Spot"
+msgstr "Lugar"
+
+#: includes/pages/lesson-map.php:52
+msgid "Show a hint"
+msgstr "Mostrar una pista"
+
+#: includes/pages/lesson-map.php:53
+msgid "Map credits"
+msgstr "Créditos del mapa"
+
+#: includes/pages/lesson-map.php:55
+msgid "Review maps"
+msgstr "Repasar los mapas"
+
+#: includes/pages/content-lesson-pages.php:844 includes/pages/wordset-pages.php:28263
+msgid "Play %s"
+msgstr "Jugar a «%s»"
+
+#: includes/shortcodes/word-grid-shortcode.php:5941 templates/vocab-lesson-template.php:489
+msgid "Some spellings are still awaiting review and may change."
+msgstr "La ortografía de algunas palabras aún está pendiente de revisión y puede cambiar."

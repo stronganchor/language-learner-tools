@@ -280,7 +280,7 @@ $format_ms = static function (int $ms): string {
 
     <?php
     if (!$is_cloze && function_exists('ll_tools_render_content_lesson_related_vocab_links')) {
-        echo ll_tools_render_lesson_activity_banners($wordset_id, array_column($related_vocab_items, 'id')); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+        echo ll_tools_render_lesson_activity_banners($wordset_id, array_column($related_vocab_items, 'id'), $lesson_id); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
         echo ll_tools_render_content_lesson_related_vocab_links($related_vocab_items, [
             'title' => __('Practice', 'll-tools-text-domain'),
         ]); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped

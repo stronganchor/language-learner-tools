@@ -102,6 +102,18 @@ function ll_tools_lesson_map_target(array $query): int {
     return 0;
 }
 
+/** Only an actual parent lesson can replace the vocabulary lesson as the return destination. */
+function ll_tools_lesson_map_return_lesson(int $lesson, array $query): int {
+    $from = filter_var($query['ll_activity_from'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if (!$from || get_post_type($from) !== 'll_content_lesson' || get_post_status($from) !== 'publish'
+        || post_password_required($from)
+        || ll_tools_get_content_lesson_wordset_id($from) !== (int) get_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_WORDSET_META, true)) {
+        return $lesson;
+    }
+    $category = (int) get_post_meta($lesson, LL_TOOLS_VOCAB_LESSON_CATEGORY_META, true);
+    return in_array($category, ll_tools_get_content_lesson_related_category_ids($from), true) ? $from : $lesson;
+}
+
 function ll_tools_serve_lesson_map(): void {
     if (!array_key_exists('ll_lesson_activity', $_GET)) { return; }
     nocache_headers();
@@ -111,7 +123,7 @@ function ll_tools_serve_lesson_map(): void {
     }
     status_header(200);
     header('X-Robots-Tag: noindex, nofollow');
-    ll_tools_lesson_map_page($lesson);
+    ll_tools_lesson_map_page(ll_tools_lesson_map_return_lesson($lesson, $_GET));
     exit;
 }
 add_action('template_redirect', 'll_tools_serve_lesson_map', 5);

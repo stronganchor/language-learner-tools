@@ -6026,3 +6026,115 @@ msgstr "मुख्य पाठ खोलें"
 #: templates/vocab-lesson-template.php:1976 templates/vocab-lesson-template.php:1977 templates/vocab-lesson-template.php:1989
 msgid "Delete empty category"
 msgstr "खाली श्रेणी हटाएँ"
+
+#: includes/lib/lesson-activities.php:54 includes/pages/lesson-map.php:38
+msgid "Label the map"
+msgstr "मानचित्र पर नाम लगाएँ"
+
+#: includes/pages/family-tree.php:190
+msgid "Family tree"
+msgstr "वंश वृक्ष"
+
+#: includes/pages/family-tree.php:191
+msgid "Explore"
+msgstr "देखें"
+
+#: includes/pages/family-tree.php:193
+msgid "Return to the speaker"
+msgstr "बोलने वाले के पास लौटें"
+
+#: includes/pages/family-tree.php:194
+msgid "Zoom in"
+msgstr "ज़ूम इन करें"
+
+#: includes/pages/family-tree.php:195
+msgid "Zoom out"
+msgstr "ज़ूम आउट करें"
+
+#: includes/pages/family-tree.php:196
+msgid "Show the whole family"
+msgstr "पूरा परिवार दिखाएँ"
+
+#: includes/pages/family-tree.php:197
+msgid "Change speaker"
+msgstr "बोलने वाला बदलें"
+
+#: includes/pages/family-tree.php:202
+msgid "Enable sound"
+msgstr "आवाज़ चालू करें"
+
+#: includes/pages/family-tree.php:205
+msgid "Family member %d"
+msgstr "परिवार का सदस्य %d"
+
+#: includes/pages/family-tree.php:206
+msgid "Another recording"
+msgstr "दूसरी रिकॉर्डिंग"
+
+#: includes/pages/lesson-map.php:10
+msgid "From Egypt to Israel"
+msgstr "मिस्र से इस्राएल तक"
+
+#: includes/pages/lesson-map.php:21
+msgid "The Jordan Valley"
+msgstr "यरदन घाटी"
+
+#: includes/pages/lesson-map.php:39
+msgid "Back to lesson"
+msgstr "पाठ पर लौटें"
+
+#: includes/pages/lesson-map.php:40
+msgid "Tap a Hebrew label, then its spot on the map. You can also drag it."
+msgstr "हिब्रू में लिखे किसी नाम पर टैप करें, फिर मानचित्र पर उसकी जगह पर टैप करें। आप नाम को खींचकर भी वहाँ रख सकते हैं।"
+
+#: includes/pages/lesson-map.php:41
+msgid "Choose a label"
+msgstr "एक नाम चुनें"
+
+#: includes/pages/lesson-map.php:42
+msgid "Choose a spot"
+msgstr "एक जगह चुनें"
+
+#: includes/pages/lesson-map.php:43
+msgid "Try another spot"
+msgstr "दूसरी जगह आज़माएँ"
+
+#: includes/pages/lesson-map.php:45
+msgid "Both maps complete!"
+msgstr "दोनों मानचित्र पूरे हो गए!"
+
+#: includes/pages/lesson-map.php:46
+msgid "Next map"
+msgstr "अगला मानचित्र"
+
+#: includes/pages/lesson-map.php:49
+msgid "The map could not load."
+msgstr "मानचित्र लोड नहीं हो सका।"
+
+#: includes/pages/lesson-map.php:50
+msgid "Map complete!"
+msgstr "मानचित्र पूरा हो गया!"
+
+#: includes/pages/lesson-map.php:51
+msgid "Spot"
+msgstr "जगह"
+
+#: includes/pages/lesson-map.php:52
+msgid "Show a hint"
+msgstr "संकेत दिखाएँ"
+
+#: includes/pages/lesson-map.php:53
+msgid "Map credits"
+msgstr "मानचित्र के स्रोत"
+
+#: includes/pages/lesson-map.php:55
+msgid "Review maps"
+msgstr "मानचित्र फिर से देखें"
+
+#: includes/pages/content-lesson-pages.php:844 includes/pages/wordset-pages.php:28263
+msgid "Play %s"
+msgstr "«%s» खेलें"
+
+#: includes/shortcodes/word-grid-shortcode.php:5941 templates/vocab-lesson-template.php:489
+msgid "Some spellings are still awaiting review and may change."
+msgstr "कुछ शब्दों की वर्तनी की जाँच अभी बाकी है और वह बदल सकती है।"

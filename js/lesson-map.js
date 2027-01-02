@@ -174,13 +174,36 @@
     }
     function dropAt(x, y) {
         const node = document.elementFromPoint(x, y)?.closest('[data-lm-slot]');
-        return node && scene.contains(node) && !placed.has(+node.dataset.lmSlot) ? +node.dataset.lmSlot : null;
+        if (node && scene.contains(node) && !placed.has(+node.dataset.lmSlot)) return +node.dataset.lmSlot;
+
+        // The tile floats above the finger. Accept a visible overlap too, with
+        // numbered boxes taking priority over the smaller map pins.
+        const tile = drag.ghost.getBoundingClientRect();
+        for (const targets of [spots, pins]) {
+            let best = null, score = 0;
+            targets.forEach((target, id) => {
+                if (placed.has(id)) return;
+                const box = target.getBoundingClientRect();
+                const width = Math.min(tile.right, box.right) - Math.max(tile.left, box.left);
+                const height = Math.min(tile.bottom, box.bottom) - Math.max(tile.top, box.top);
+                if (width <= 0 || height <= 0) return;
+                const coverage = width * height / (Math.min(tile.width, box.width) * Math.min(tile.height, box.height));
+                // Ignore incidental corner contact. Break ties by proximity.
+                if (coverage < .2) return;
+                const distance = Math.hypot(tile.left + tile.right - box.left - box.right, tile.top + tile.bottom - box.top) / 2;
+                const weight = coverage / (1 + distance / box.width);
+                if (weight > score) { best = id; score = weight; }
+            });
+            if (best !== null) return best;
+        }
+        return null;
     }
     function release() {
         if (!drag) return;
         drag.ghost?.remove();
         drag.node.classList.remove('is-dragging');
         spots.forEach(b => b.classList.remove('is-over'));
+        pins.forEach(b => b.classList.remove('is-over'));
         drag = null;
     }
     function draggable(button, id) {
@@ -190,11 +213,10 @@
             drag = {id, node: button, x: event.clientX, y: event.clientY, pointer: event.pointerId};
             button.setPointerCapture(event.pointerId);
         });
-        button.addEventListener('pointermove', event => {
-            if (!drag || drag.pointer !== event.pointerId || drag.node !== button) return;
+        function move(event) {
             const x = event.clientX, y = event.clientY;
             if (!drag.ghost) {
-                if (Math.hypot(x - drag.x, y - drag.y) < 7) return;
+                if (Math.hypot(x - drag.x, y - drag.y) < 7) return null;
                 selected = id;
                 target = null;
                 refresh();
@@ -208,15 +230,30 @@
             drag.ghost.style.top = y + 'px';
             const over = dropAt(x, y);
             spots.forEach((b, i) => b.classList.toggle('is-over', i === over));
+            pins.forEach((pin, i) => pin.classList.toggle('is-over', i === over));
+            return over;
+        }
+        button.addEventListener('pointermove', event => {
+            if (drag?.pointer === event.pointerId && drag.node === button) move(event);
         });
         button.addEventListener('pointerup', event => {
-            if (!drag || drag.pointer !== event.pointerId) return;
+            if (!drag || drag.pointer !== event.pointerId || drag.node !== button) return;
+            // Some touch devices deliver the final coordinates only on release.
+            const destination = move(event);
             const moved = !!drag.ghost;
             release();
             if (moved) {
                 suppressClick = true;
-                const destination = dropAt(event.clientX, event.clientY);
                 if (destination !== null) match(id, destination);
+                else {
+                    selected = null;
+                    refresh();
+                }
+            } else if (event.pointerType === 'touch') {
+                // A tap immediately after a drag may not produce a native click.
+                // Handle it here and ignore only the matching compatibility click.
+                suppressClick = true;
+                choose(id);
             }
         });
         for (const type of ['lostpointercapture', 'pointercancel']) {

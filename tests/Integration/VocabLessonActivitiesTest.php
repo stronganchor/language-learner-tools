@@ -118,7 +118,14 @@ final class VocabLessonActivitiesTest extends LL_Tools_TestCase
             $this->assertSame(1, substr_count($page, $marker), $type);
             $this->assertStringContainsString('ll-lesson-activity--banner', $page);
             $this->assertStringContainsString('ll_activity_lesson=' . $f['lesson'], $page);
+            $this->assertSame($type === 'content', str_contains($page, 'll_activity_from=' . $content));
         }
+        $this->assertSame($content, ll_tools_lesson_map_return_lesson($f['lesson'], ['ll_activity_from' => (string) $content]));
+        foreach ([null, [$content], 'http://example.org/', $f['lesson']] as $bad) {
+            $this->assertSame($f['lesson'], ll_tools_lesson_map_return_lesson($f['lesson'], ['ll_activity_from' => $bad]));
+        }
+        update_post_meta($content, LL_TOOLS_CONTENT_LESSON_CATEGORY_IDS_META, []);
+        $this->assertSame($f['lesson'], ll_tools_lesson_map_return_lesson($f['lesson'], ['ll_activity_from' => $content]));
     }
 
     public function test_self_check_needs_reviewed_isolation_audio_in_the_lesson_and_must_be_enabled(): void
