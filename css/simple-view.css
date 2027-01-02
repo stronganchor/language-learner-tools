@@ -1,0 +1,101 @@
+/* Standalone guest controls. No grid, flex gap, CSS math functions or custom fonts. */
+.lls-active .lls-original, body.lls-active > .ll-tools-compact-site-header,
+body.lls-active > .skip-link, body.lls-active > .ll-wordset-flashcard-host,
+body.lls-active > #ll-tools-flashcard-container { display: none !important; }
+html body.lls-active { background: #f1f6fb; margin: 0; padding: 0; overflow: auto; }
+.lls-app, .lls-app * { box-sizing: border-box; }
+body .lls-app {
+    display: block; max-width: 480px; margin: 0 auto; padding: 0 12px 14px;
+    color: #183350; font: 16px/1.28 -apple-system, "Segoe UI", sans-serif;
+    text-align: left; word-wrap: break-word; letter-spacing: normal;
+}
+.lls-app h1, .lls-app small, .lls-app strong { display: block; color: inherit; font: inherit; margin: 0; padding: 0; }
+.lls-app h1 { font-size: 20px; font-weight: 750; line-height: 1.12; }
+.lls-app small { font-size: 14px; font-weight: 500; color: #4f677f; margin-top: 2px; }
+.lls-app a, .lls-app button, .lls-app input, .lls-app select {
+    -webkit-appearance: none; appearance: none; background: white; color: #183350;
+    min-height: 46px; margin: 0; padding: 8px 12px; border: 1px solid #d2e0ed;
+    border-radius: 14px; font: inherit; font-weight: 650; text-transform: none;
+    letter-spacing: inherit; text-decoration: none; white-space: normal; position: relative;
+    box-shadow: none; touch-action: manipulation; cursor: pointer;
+}
+.lls-app a:focus, .lls-app button:focus, .lls-app input:focus, .lls-app select:focus {
+    outline: 2px solid #2e83db; outline-offset: 1px;
+}
+.lls-app button:active, .lls-app a:active { background: #dfeefa; }
+.lls-app svg {
+    display: inline-block; vertical-align: middle; width: 23px; height: 23px; flex: none;
+    stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.lls-app button svg + span { margin-left: 6px; }
+.lls-app button span { vertical-align: middle; }
+.lls-app .lls-header, .lls-app .lls-row, .lls-app .lls-tabs, .lls-app .lls-filters,
+.lls-app .lls-nav, .lls-app .lls-prompt, .lls-app .lls-extra {
+    display: flex; align-items: center; justify-content: space-between;
+}
+.lls-app .lls-header { padding: 10px 0 12px; }
+.lls-app .lls-header > svg { color: #1164b7; width: 32px; height: 32px; }
+.lls-app .lls-back { padding: 10px; flex: none; color: #1164b7; }
+.lls-app .lls-caption { flex: 1; min-width: 0; padding-left: 12px; }
+.lls-app .lls-row { margin: 8px 0; padding: 13px; min-height: 58px; box-shadow: 0 2px 0 #dfe9f1; }
+.lls-app .lls-name { min-width: 0; flex: 1; }
+.lls-app .lls-count { border-radius: 9px; background: #ebf3ff; padding: 4px 8px; font-size: 14px; color: #21568c; margin: 0 3px 0 8px; }
+.lls-app .lls-row svg { color: #266eb1; width: 19px; }
+.lls-app .lls-standard { display: block; border: 0; background: transparent; text-align: center; font-size: 14px; font-weight: 500; color: #4e687f; padding: 15px; }
+.lls-app .lls-filters { margin: 0 0 12px; }
+.lls-app select.lls-levels { width: 49%; -webkit-appearance: menulist; appearance: menulist; color: #134f93; margin-right: 8px; }
+.lls-app .lls-search { flex: 1; min-width: 0; width: 40%; font-weight: 400; cursor: text; }
+.lls-app .lls-search::placeholder { color: #526982; }
+.lls-app .lls-tab { flex: 1; text-align: center; padding: 5px; }
+.lls-app .lls-tab + .lls-tab { margin-left: 8px; }
+.lls-app .lls-tab[aria-pressed="true"], .lls-app .lls-next, .lls-app .lls-again, .lls-app .lls-speaker {
+    background: #1263b5; color: white; border-color: #0d57a4;
+}
+.lls-app .lls-face {
+    display: block; width: 100%; background: #fff; border: 1px solid #cfdfef; border-radius: 19px;
+    margin: 10px 0; padding: 12px; text-align: center; min-height: 140px; overflow: hidden;
+}
+.lls-app .lls-face .lls-photo { display: block; height: 34vh; max-height: 256px; min-height: 126px; width: 100%; object-fit: contain; margin: 0 auto 10px; }
+.lls-app .lls-face svg { position: absolute; top: 9px; right: 9px; color: white; background: #1466b8; padding: 9px; width: 43px; height: 43px; border-radius: 50%; }
+.lls-app .lls-face:not(.lls-with-photo) svg { position: static; margin-bottom: 8px; }
+.lls-app strong { font-size: 25px; font-weight: 750; line-height: 1.15; }
+.lls-app .lls-face small { font-size: 17px; }
+.lls-app .lls-nav { margin-bottom: 12px; }
+.lls-app .lls-nav button { width: 30%; }
+.lls-app .lls-position { font-weight: 650; font-variant-numeric: tabular-nums; }
+.lls-app .lls-extra, .lls-app .lls-more, .lls-app .lls-again { width: 100%; margin-top: 8px; }
+.lls-app .lls-extra { justify-content: flex-start; text-align: left; font-weight: 550; }
+.lls-app .lls-extra span { min-width: 0; }
+.lls-app .lls-extra svg { color: #1263b5; fill: currentColor; }
+.lls-app .lls-prompt { min-height: 76px; padding: 8px 0; }
+.lls-app .lls-feedback { width: 56%; text-align: center; font-size: 18px; font-weight: 700; }
+.lls-app .lls-speaker, .lls-app .lls-prompt .lls-next, .lls-app .lls-skip { height: 54px; width: 54px; padding: 0; }
+.lls-app .lls-speaker svg { width: 29px; height: 29px; }
+.lls-app .lls-choices { display: flex; flex-wrap: wrap; justify-content: space-between; }
+.lls-app .lls-choice {
+    border: 2px solid #ccdeed; width: 48.5%; margin-bottom: 9px; padding: 6px; min-height: 110px;
+    overflow: hidden; text-align: center; line-height: 1.2; font-weight: 650;
+}
+.lls-app .lls-choice .lls-photo { margin: 0; width: 100%; height: 25vh; min-height: 104px; max-height: 186px; object-fit: contain; display: block; }
+.lls-app .lls-choice.lls-with-photo .lls-meaning { display: none; }
+.lls-app .lls-choice[disabled] { opacity: 1; cursor: default; }
+.lls-app .lls-choice svg { position: absolute; top: 4px; right: 4px; padding: 4px; width: 30px; height: 30px; border-radius: 50%; background: #137548; color: white; stroke-width: 3; }
+.lls-app .lls-choice.lls-correct { border-color: #137548; box-shadow: 0 0 0 2px #137548; }
+.lls-app .lls-choice.lls-wrong { border-color: #c93636; color: #8c3030; }
+.lls-app .lls-choice.lls-wrong img { opacity: 0.4; }
+.lls-app .lls-choice.lls-wrong svg { background: #c93636; }
+.lls-app .lls-summary { margin: 15px 0; padding: 30px; border-radius: 16px; text-align: center; background: #fff; }
+.lls-app .lls-summary svg { width: 50px; height: 50px; margin-bottom: 10px; border-radius: 50%; background: #137548; color: white; }
+.lls-app .lls-summary strong { margin-top: 5px; font-size: 32px; }
+.lls-app .lls-playing { box-shadow: 0 0 0 3px #84c9fd; }
+.lls-app .lls-alert { position: absolute; right: 2px; top: 2px; border-radius: 50%; width: 22px; height: 22px; background: #bf3838; color: white; }
+.lls-app .lls-loading { text-align: center; padding: 50px 0; }
+.lls-app .lls-loading:before { content: ""; display: block; width: 34px; height: 34px; margin: 0 auto 12px; border-radius: 50%; border: 4px solid #cfdfef; border-top-color: #1263b5; animation: lls-turn .9s linear infinite; }
+@keyframes lls-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .lls-app .lls-loading:before { animation: none; } }
+@media (max-width: 360px) {
+    .lls-app .lls-header { padding: 6px 0 8px; }
+    .lls-app .lls-prompt { min-height: 68px; padding: 7px 0; }
+    .lls-app .lls-choice .lls-photo { height: 23vh; max-height: 112px; }
+    .lls-app .lls-face .lls-photo { max-height: 160px; }
+}

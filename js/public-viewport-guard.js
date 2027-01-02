@@ -10,6 +10,25 @@
     var VIEWPORT_CONTENT = 'width=device-width, initial-scale=1, viewport-fit=cover';
     var ZOOM_THRESHOLD = 1.01;
 
+    // iOS 10–13 cannot decode WebP. Keep the full site accessible and avoid
+    // changing account, embedded, deep-link, admin and unrelated WordPress pages.
+    function offerSimpleLessons() {
+        if (!root.navigator || !/\b(?:iPhone|iPad|iPod)\b.*\bOS 1[0-3]_/.test(root.navigator.userAgent) ||
+            !doc.body || doc.body.classList.contains('logged-in') || root.self !== root.top) return;
+        var loc = root.location;
+        try {
+            if (loc.search === '?ll_simple=0') root.sessionStorage.setItem('llStandardView', '1');
+            if (loc.search === '?ll_simple=1') root.sessionStorage.removeItem('llStandardView');
+            if (root.sessionStorage.getItem('llStandardView') === '1') return;
+        } catch (ignore) {}
+        if (loc.search || loc.hash || !doc.querySelector(
+            'body.home .ll-wordset-buttons-shortcode__button[href], main.ll-wordset-page--main, ' +
+            'main.ll-vocab-lesson-page [data-ll-lesson-study-content] .ll-word-grid, ' +
+            'main.ll-vocab-lesson-page .ll-vocab-lesson-grid-shell:not(.ll-vocab-lesson-grid-shell--prompt-cards):not(.ll-vocab-lesson-grid-shell--image-choice)'
+        )) return;
+        loc.replace(loc.href.replace(/[?#]+$/, '') + '?ll_simple=1');
+    }
+
     function getViewportMetaTags() {
         var tags = doc.querySelectorAll
             ? Array.prototype.slice.call(doc.querySelectorAll('meta[name="viewport"]'))
@@ -90,8 +109,10 @@
     }
 
     if (doc.readyState === 'loading') {
+        doc.addEventListener('DOMContentLoaded', offerSimpleLessons, { once: true });
         doc.addEventListener('DOMContentLoaded', bindYoungTouchGuard, { once: true });
     } else {
+        offerSimpleLessons();
         bindYoungTouchGuard();
     }
 

@@ -7730,6 +7730,11 @@ function ll_tools_vocab_lesson_grid_public_cache_key(int $lesson_id, int $wordse
         'quiz_content_epoch' => $quiz_content_epoch,
     ];
 
+    // The order key, cursor and paged response keys also derive from this key.
+    if (function_exists('ll_tools_simple_view_requested') && ll_tools_simple_view_requested()) {
+        $payload['simple_images'] = function_exists('ll_tools_should_use_masked_image_proxy')
+            && ll_tools_should_use_masked_image_proxy() ? 'masked' : 'direct';
+    }
     return 'll_vl_grid_' . md5((string) wp_json_encode($payload));
 }
 

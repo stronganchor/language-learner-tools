@@ -1,6 +1,14 @@
 <?php
 if (!defined('WPINC')) { die; }
 
+/**
+ * Guest-only, explicit URL variant. Never vary cached markup by User-Agent.
+ * Grid requests carry the same flag on the AJAX URL, not in the nonce payload.
+ */
+function ll_tools_simple_view_requested(): bool {
+    return ($_GET['ll_simple'] ?? '') === '1' && !is_user_logged_in();
+}
+
 function ll_tools_get_viewport_content(): string {
     return 'width=device-width, initial-scale=1, viewport-fit=cover';
 }
@@ -75,6 +83,32 @@ function ll_tools_enqueue_public_assets() {
 
     ll_tools_enqueue_custom_font_stylesheet();
     ll_enqueue_asset_by_timestamp('/js/public-viewport-guard.js', 'll-tools-public-viewport-guard');
+    if (ll_tools_simple_view_requested()) {
+        ll_enqueue_asset_by_timestamp('/css/simple-view.css', 'll-tools-simple-view');
+        ll_enqueue_asset_by_timestamp('/js/simple-view.js', 'll-tools-simple-view', [], true);
+        wp_localize_script('ll-tools-simple-view', 'llSimpleView', [
+            'home' => home_url('/'),
+            'site' => get_bloginfo('name'),
+            'back' => __('Back', 'll-tools-text-domain'),
+            'standard' => __('Standard', 'll-tools-text-domain'),
+            'next' => __('Next', 'll-tools-text-domain'),
+            'prev' => __('Previous', 'll-tools-text-domain'),
+            'nextPage' => __('Next page', 'll-tools-text-domain'),
+            'all' => __('All lessons', 'll-tools-text-domain'),
+            'level' => __('Level %d', 'll-tools-text-domain'),
+            'search' => __('Search', 'll-tools-text-domain'),
+            'play' => __('Play recording', 'll-tools-text-domain'),
+            'listen' => __('Listen', 'll-tools-text-domain'),
+            'practice' => __('Practice', 'll-tools-text-domain'),
+            'loading' => __('Loading…', 'll-tools-text-domain'),
+            'correct' => __('Correct!', 'll-tools-text-domain'),
+            'retry' => __('Try again', 'll-tools-text-domain'),
+            'unavailable' => __('Audio unavailable', 'll-tools-text-domain'),
+            'again' => __('Play again', 'll-tools-text-domain'),
+            'score' => __('Score', 'll-tools-text-domain'),
+            'skip' => __('Skip', 'll-tools-text-domain'),
+        ]);
+    }
     ll_enqueue_asset_by_timestamp('/css/ipa-fonts.css', 'll-ipa-fonts');
     ll_enqueue_asset_by_timestamp('/css/language-learner-tools.css', 'll-tools-style', ['ll-ipa-fonts']);
     if (function_exists('ll_tools_enqueue_language_switcher_assets')) {

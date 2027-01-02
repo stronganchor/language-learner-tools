@@ -2,6 +2,7 @@
 require_once dirname(__DIR__) . '/lib/recording-metadata.php';
 require_once dirname(__DIR__) . '/lib/ipa-keyboard-inventory.php';
 require_once dirname(__DIR__) . '/lib/word-copy.php';
+require_once dirname(__DIR__) . '/lib/simple-lesson-audio.php';
 if (!defined('WPINC')) { die; }
 
 $ll_tools_word_grid_bulk_operations_file = (defined('LL_TOOLS_BASE_PATH')
@@ -5958,6 +5959,12 @@ function ll_tools_word_grid_render_for_context(
         }
         $word_grid_render_index = 0;
         $prioritize_initial_lesson_images = ll_tools_word_grid_is_lesson_context($context);
+        $simple_media = false;
+        if ($lesson_id > 0 && empty($context['editor_context'])
+            && function_exists('ll_tools_simple_view_requested') && ll_tools_simple_view_requested()) {
+            require_once dirname(__DIR__) . '/lib/simple-lesson-images.php';
+            $simple_media = ll_tools_simple_lesson_allows_images($lesson_id, (int) ($category_term->term_id ?? 0), $wordset_id);
+        }
         $share_lesson_url = $lesson_id > 0 && empty($context['editor_context'])
             && !ll_tools_is_young_child_profile() && get_post_status($lesson_id) === 'publish'
             && get_post_type($lesson_id) === 'll_vocab_lesson' && !ll_tools_vocab_lesson_is_preview_only($lesson_id)
@@ -6143,6 +6150,12 @@ function ll_tools_word_grid_render_for_context(
                 }
                 if ($word_image_is_animated_webp) {
                     $word_image_attrs['data-ll-animated-webp'] = '1';
+                } elseif ($simple_media && $word_has_effective_image && !$is_presentation_hidden_word
+                    && $word_status === 'publish' && get_post_field('post_password', $word_id, 'raw') === '') {
+                    $simple_image = ll_tools_simple_lesson_image_url($word_image_attachment_id);
+                    if ($simple_image !== '') {
+                        $word_image_attrs['data-ll-simple-image'] = $simple_image;
+                    }
                 }
                 echo ll_tools_word_grid_get_post_thumbnail_html((int) get_the_ID(), $word_grid_image_size, $word_image_attrs);
                 if ($word_has_staff_inactive_image) {
@@ -6203,6 +6216,11 @@ function ll_tools_word_grid_render_for_context(
                 }
                 $is_secondary_recording = !empty($display_entry['secondary']);
                 $recording_visibility_note = trim((string) ($display_entry['visibility_note'] ?? ''));
+                if ($simple_media && !$is_secondary_recording && $recording_visibility_note === ''
+                    && !$is_presentation_hidden_word && $word_status === 'publish'
+                    && get_post_field('post_password', $word_id, 'raw') === '') {
+                    $audio_url = ll_tools_simple_lesson_audio_url($audio_url, (int) ($entry['id'] ?? 0), (int) $word_id);
+                }
                 $recording_edit_label = ($show_lesson_recording_edit_triggers && !empty($entry['id']))
                     ? sprintf($edit_labels['edit_recording'], $label)
                     : '';

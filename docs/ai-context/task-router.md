@@ -1,5 +1,16 @@
 # AI Context Task Router
 
+For iOS 10–13 guest course and vocabulary compatibility, start with
+`js/public-viewport-guard.js`, `includes/assets.php`, `js/simple-view.js`,
+`css/simple-view.css` and `js/simple-grid.js`. The explicit `?ll_simple=1`
+view reads the same authorized lesson grid and localized course catalog.
+`?ll_simple=0` restores standard mode for this tab. Keep these scripts ES5.
+The query also separates public grid/order/page caches and travels on the
+ordinary nonce-checked grid request. No new catalog API or progress writes.
+Static, visible public images and mislabeled WAV clips get bounded derivatives
+from `includes/lib/simple-lesson-{images,audio}.php`. Cover changes with
+`SimpleLessonImagesTest`, `simple-grid.spec.js` and `simple-view.spec.js`.
+
 For in-game vocabulary introductions in Bubble Pop, Space Shooter, Word Rush and Word Flight, start with
 `js/game-learning.js` and the read-only `ll_game_learning_candidates` handler in
 `includes/pages/game-learning.php`. Keep regular targets and scores separate from the solo

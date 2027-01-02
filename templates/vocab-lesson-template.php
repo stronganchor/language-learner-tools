@@ -447,7 +447,12 @@ if (have_posts()) {
         if ($defer_grid) {
             $lesson_page_script_deps[] = 'll-tools-word-grid';
         }
-        ll_enqueue_asset_by_timestamp('/js/vocab-lesson-page.js', 'll-tools-vocab-lesson-page', $lesson_page_script_deps, true);
+        if ($defer_grid && !$lesson_uses_prompt_cards && function_exists('ll_tools_simple_view_requested') && ll_tools_simple_view_requested()) {
+            // One grid owner. Keep the existing localized nonce, timing and access checks.
+            ll_enqueue_asset_by_timestamp('/js/simple-grid.js', 'll-tools-vocab-lesson-page', [], true);
+        } else {
+            ll_enqueue_asset_by_timestamp('/js/vocab-lesson-page.js', 'll-tools-vocab-lesson-page', $lesson_page_script_deps, true);
+        }
         wp_localize_script('ll-tools-vocab-lesson-page', 'llToolsVocabLessonData', [
             'ajaxUrl' => admin_url('admin-ajax.php'),
             'activity' => [
