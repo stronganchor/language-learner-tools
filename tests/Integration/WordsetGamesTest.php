@@ -199,7 +199,14 @@ final class WordsetGamesTest extends LL_Tools_TestCase
             $this->assertSame([], ll_tools_family_tree_config($term));
             update_term_meta($ws, 'll_tools_family_tree', $graph);
             $this->assertSame([], ll_tools_family_tree_config($term));
+            $this->publishGameLesson($ws, $category);
+            update_term_meta($ws, 'll_tools_lesson_activities', ['family-tree' => ['categories' => [$category]]]);
+            $this->assertSame([], ll_tools_lesson_activities_for_category($ws, $category));
             update_term_meta($ws, 'll_tools_family_tree_live', '1');
+            $tree_links = ll_tools_lesson_activities_for_category($ws, $category);
+            $this->assertSame(['family-tree'], array_column($tree_links, 'id'));
+            $this->assertStringContainsString('ll_game=family-tree', $tree_links[0]['url']);
+            $this->assertSame([], ll_tools_lesson_activities_for_category($ws, $otherCategory));
             $data = ll_tools_family_tree_config($term);
             $this->assertSame(['child'], $data['speakers']);
             $this->assertSame($graph['families'], $data['families']);
@@ -229,8 +236,13 @@ final class WordsetGamesTest extends LL_Tools_TestCase
                 ob_start();
                 ll_tools_render_game_demos($term, false);
                 $this->assertStringNotContainsString('data-ll-demo-card="family-tree"', ob_get_clean());
-                $shell = ll_tools_render_wordset_games_shell(['wordset_term' => $term, 'is_study_user' => true]);
+                $shell = ll_tools_render_wordset_games_shell([
+                    'wordset_term' => $term, 'is_study_user' => true,
+                    'games_catalog' => ll_tools_wordset_games_shell_catalog(false, $owner, $ws),
+                ]);
                 $this->assertSame(1, substr_count($shell, 'data-ll-family-tree-card'));
+                $this->assertNotFalse(strrpos($shell, 'data-ll-wordset-game-card'));
+                $this->assertGreaterThan(strrpos($shell, 'data-ll-wordset-game-card'), strpos($shell, 'data-ll-family-tree-card'));
                 ob_start();
                 ll_tools_family_tree_render_card(get_term($other, 'wordset'));
                 $this->assertSame('', ob_get_clean());
@@ -1927,6 +1939,48 @@ final class WordsetGamesTest extends LL_Tools_TestCase
         foreach (['', '0', '-1', '123abc', '1.2', '1e2', ['123'], str_repeat('9', 40)] as $invalid) {
             $this->assertSame(0, ll_tools_wordset_games_requested_category(['ll_game_category' => $invalid]));
         }
+    }
+
+    public function test_lesson_map_only_opens_for_the_current_visible_explicit_assignment(): void
+    {
+        $ws = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $cat = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($cat, $ws);
+        $lesson = $this->publishGameLesson($ws, $cat);
+        $other = self::factory()->term->create(['taxonomy' => 'word-category']);
+        ll_tools_set_category_wordset_owner($other, $ws);
+        $other_lesson = $this->publishGameLesson($ws, $other);
+        wp_set_current_user(0);
+        $this->completeLlToolsSimulatedRequest();
+        $request = ['ll_lesson_activity' => 'map-labels', 'll_activity_lesson' => (string) $lesson];
+        $this->assertSame(0, ll_tools_lesson_map_target($request));
+        $settings = ['categories' => [$cat], 'map' => 'biblical-geography'];
+        foreach ([['map' => '../other'], ['categories' => [$cat . 'x']], ['categories' => array_fill(0, 65, $cat)]] as $bad) {
+            update_term_meta($ws, 'll_tools_lesson_activities', ['map-labels' => $bad + $settings]);
+            $this->assertSame(0, ll_tools_lesson_map_target($request));
+        }
+        update_term_meta($ws, 'll_tools_lesson_activities', ['map-labels' => $settings]);
+        $this->assertSame($lesson, (int) (ll_tools_wordset_page_get_published_vocab_lesson_category_map($ws)['map'][$cat] ?? 0));
+        $this->assertSame(['map-labels'], array_column(ll_tools_lesson_activities_for_category($ws, $cat), 'id'));
+        $this->assertSame($lesson, ll_tools_lesson_map_target($request));
+        $this->assertSame([5, 5], array_map('count', array_column(ll_tools_biblical_map_boards(), 'places')));
+        ob_start();
+        ll_tools_lesson_map_page($lesson);
+        $html = ob_get_clean();
+        $this->assertStringContainsString('var LLLessonMap = ', $html);
+        $this->assertStringContainsString('/js/lesson-map.js', $html);
+        $this->assertStringContainsString('/css/lesson-map.css', $html);
+        foreach ([$other_lesson, [$lesson], '0' . $lesson, $lesson . 'oops', -1, ''] as $bad) {
+            $this->assertSame(0, ll_tools_lesson_map_target(['ll_activity_lesson' => $bad] + $request));
+        }
+        $this->assertSame(0, ll_tools_lesson_map_target(['ll_lesson_activity' => 'family-tree'] + $request));
+        $this->assertStringNotContainsString('map-labels', ll_tools_render_wordset_games_shell(['wordset_term' => get_term($ws)]));
+        wp_update_post(['ID' => $lesson, 'post_password' => 'hidden']);
+        $this->assertSame(0, ll_tools_lesson_map_target($request));
+        wp_update_post(['ID' => $lesson, 'post_password' => '', 'post_status' => 'draft']);
+        $this->assertSame(0, ll_tools_lesson_map_target($request));
+        delete_term_meta($ws, 'll_tools_lesson_activities');
+        $this->assertSame([], ll_tools_lesson_activities_for_category($ws, $cat));
     }
 
     public function test_game_lesson_ajax_uses_only_the_selected_lesson_even_before_study_or_with_progress_elsewhere(): void

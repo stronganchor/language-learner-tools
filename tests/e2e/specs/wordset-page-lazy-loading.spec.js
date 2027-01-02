@@ -411,6 +411,7 @@ function buildConfig(options = {}) {
     sortLocale: options.sortLocale || '',
     mainCategorySortCookieName: 'll_wordset_main_sort_test_77',
     progressIncludeHidden: false,
+    lessonActivityIcons: options.lessonActivityIcons || {},
     categories,
     visibleCategoryIds: categories.map((category) => category.id),
     hiddenCategoryIds: [],
@@ -806,6 +807,66 @@ test('client-rendered category references retain safe URLs and reject executable
 
   const unsafeCard = page.locator('.ll-wordset-card[data-cat-id="22"]').first();
   await expect(unsafeCard.locator('.ll-wordset-card__reference-link')).toHaveCount(0);
+});
+
+test('lesson games sit beside quiz controls only on their assigned category', async ({ page }) => {
+  const selected = allCategories.map(category => category.id === 22 ? {
+    ...category,
+    lesson_activities: [
+      { id: 'map-labels', icon: 'map', label: 'Poner los nombres', url: '/?ll_lesson_activity=map-labels&ll_activity_lesson=41' },
+      { id: 'family-tree', icon: 'tree', label: 'Bad URL', url: 'javascript:alert(1)' },
+      { id: 'family-tree', icon: 'tree', label: 'Wrong site', url: 'https://unrelated.test/' }
+    ]
+  } : category);
+  await mountWordsetPage(page, {
+    categories: selected,
+    remainingCards: selected,
+    lessonActivityIcons: { map: '<svg viewBox="0 0 24 24" aria-hidden="true"></svg>' },
+    initialMainCategorySort: 'alpha-asc',
+    i18n: { playLessonActivity: 'Jugar a %s' }
+  });
+  await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/wordset-pages.css') });
+  const actions = page.locator('.ll-wordset-card[data-cat-id="22"] .ll-wordset-card__quiz-actions').first();
+  const game = actions.getByRole('link', { name: 'Jugar a Poner los nombres' });
+  await expect(game).toHaveAttribute('href', '/?ll_lesson_activity=map-labels&ll_activity_lesson=41');
+  await expect(game.locator('svg')).toHaveCount(1);
+  await expect(actions.locator('a')).toHaveCount(1);
+  await expect(actions.locator('button[data-mode="practice"]')).toBeVisible();
+  await expect(page.locator('.ll-wordset-card:not([data-cat-id="22"]) [data-ll-lesson-activity]')).toHaveCount(0);
+  await page.setViewportSize({ width: 360, height: 720 });
+  await expect(game).toBeVisible();
+  const box = await game.boundingBox();
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(360);
+});
+
+test('lesson game banners support keyboard navigation and guard against a second tap while opening', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('about:blank');
+  await page.setContent(`<div class="ll-lesson-activities">
+    <a class="ll-lesson-activity ll-lesson-activity--banner" data-ll-lesson-activity="family-tree" href="#play">
+      <span class="ll-lesson-activity__icon" aria-hidden="true"></span>
+      <span class="ll-lesson-activity__label">Discover the family tree</span>
+      <span class="ll-lesson-activity__play" aria-hidden="true"></span>
+    </a>
+  </div>`);
+  await page.addStyleTag({ path: path.resolve(__dirname, '../../../css/content-lesson-pages.css') });
+  await page.addScriptTag({ path: path.resolve(__dirname, '../../../js/lesson-activity-links.js') });
+  const link = page.getByRole('link', { name: 'Discover the family tree' });
+  const box = await link.boundingBox();
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
+  await page.keyboard.press('Tab');
+  await expect(link).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#play$/);
+  await expect(link).toHaveAttribute('aria-busy', 'true');
+  const accepted = await link.evaluate(el => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+  expect(accepted).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(link).not.toHaveAttribute('aria-busy');
+  await page.emulateMedia({ media: 'print' });
+  await expect(link).toBeHidden();
 });
 
 test('lazy-loaded cards resolve stale deferred progress loading state', async ({ page }) => {

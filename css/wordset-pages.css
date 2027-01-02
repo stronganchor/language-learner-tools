@@ -4253,6 +4253,66 @@ body.ll-tools-wordset-page-context .site-content .sidebar-main {
 
 .ll-wordset-page--child .ll-wordset-card__quiz-actions { gap: 10px; }
 
+.ll-wordset-card__quiz-actions a.ll-lesson-activity--chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    box-sizing: border-box;
+    max-width: 100%;
+    min-height: max(44px, var(--ll-wp-lesson-button-size, 44px));
+    padding: 6px 14px;
+    border: 1px solid #ebcd89;
+    border-radius: 24px;
+    background: #fff0c7 !important;
+    color: #13334c !important;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
+    text-decoration: none !important;
+    text-transform: none;
+    overflow-wrap: anywhere;
+    box-shadow: 0 3px 6px rgb(19 51 76 / 14%);
+}
+
+.ll-wordset-card__quiz-actions a[data-ll-lesson-activity="family-tree"] {
+    background: #d0f4eb !important;
+    border-color: #92cfbf;
+}
+
+.ll-lesson-activity--chip .ll-lesson-activity__icon,
+.ll-lesson-activity--chip .ll-lesson-activity__icon svg {
+    display: block;
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+}
+
+.ll-wordset-card__quiz-actions a.ll-lesson-activity--chip:hover { border-color: #13334c; }
+.ll-wordset-card__quiz-actions a.ll-lesson-activity--chip:active { box-shadow: none; }
+.ll-wordset-card__quiz-actions a.ll-lesson-activity--chip:focus-visible {
+    outline: 3px solid #2563eb;
+    outline-offset: 2px;
+}
+
+.ll-lesson-activity--chip[aria-busy="true"] .ll-lesson-activity__icon,
+.ll-level-activity[data-ll-lesson-activity][aria-busy="true"] .ll-level-mode-icon {
+    box-sizing: border-box;
+    border: 3px solid currentColor;
+    border-top-color: transparent;
+    border-radius: 50%;
+}
+.ll-lesson-activity--chip[aria-busy="true"] .ll-lesson-activity__icon svg,
+.ll-level-activity[data-ll-lesson-activity][aria-busy="true"] .ll-level-mode-icon svg { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+    .ll-lesson-activity--chip[aria-busy="true"] .ll-lesson-activity__icon,
+    .ll-level-activity[data-ll-lesson-activity][aria-busy="true"] .ll-level-mode-icon {
+        animation: ll-lesson-chip-spin .75s linear infinite;
+    }
+}
+@keyframes ll-lesson-chip-spin { to { transform: rotate(1turn); } }
+
 .ll-wordset-card__content-open {
     display: inline-flex;
     align-items: center;

@@ -1649,6 +1649,9 @@ if (have_posts()) {
 
         <div class="ll-vocab-lesson-content">
             <?php
+            if (!$from_hidden_categories && !post_password_required($post_id) && !ll_tools_vocab_lesson_is_preview_only($post_id)) {
+                echo ll_tools_render_lesson_activity_banners($wordset_id, [$category_id]); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+            }
             if (!empty($related_content_lessons) && function_exists('ll_tools_render_content_lesson_cards')) {
                 echo ll_tools_render_content_lesson_cards($related_content_lessons, [
                     'title' => __('From Main Lessons', 'll-tools-text-domain'),

@@ -584,11 +584,19 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
         $untouched = [];
         $started = [];
         $last = '';
+        $last_categories = [];
         $revision = $completion_revisions[$level] ?? '';
         $saved = $saved_completions[$level] ?? [];
         $mastery_cached = $revision !== '' && $revision === ($saved['revision'] ?? '');
         foreach ($categories as $cid => $category) {
-            $last = max($last, (string) ($history[$cid] ?? ''));
+            // A mixed session can stamp several lessons in the same second.
+            // Keep ties in curriculum order, limited to this visible level.
+            $seen = (string) ($history[$cid] ?? '');
+            if ($seen > $last) {
+                $last = $seen;
+                $last_categories = [];
+            }
+            if ($seen !== '' && $seen === $last) { $last_categories[] = $cid; }
             $has_new = false;
             foreach ($members[$cid] as $wid => $_) {
                 $available[$wid] = true;
@@ -713,7 +721,8 @@ function ll_tools_wordset_level_summarize(int $wordset_id, int $user_id, array $
             'modes' => ll_tools_wordset_level_quiz_modes($categories, $members, $user_id),
             'working' => $studied - $mastered, 'new' => $total - $studied, 'due' => count($due),
             'hard' => $hard, 'starred' => $starred_count,
-            'last_studied_at' => $last, 'next_category_id' => $next, 'learn_word_ids' => array_keys($learn_owners),
+            'last_studied_at' => $last, 'last_studied_category_ids' => $last_categories,
+            'next_category_id' => $next, 'learn_word_ids' => array_keys($learn_owners),
             'learn_word_category_ids' => $learn_owners, 'learn_padded' => $learn['padded'] ?? false,
             'learn_word_count' => $learn['count'] ?? 0,
             'has_study_today' => $has_study_today,

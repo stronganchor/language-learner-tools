@@ -821,6 +821,47 @@ function ll_tools_get_content_lesson_related_vocab_items(int $lesson_id): array 
     return $items;
 }
 
+/** The same symbol identifies a lesson game on a card, in a level and by its lesson. */
+function ll_tools_lesson_activity_icon(string $icon): string {
+    $shape = match ($icon) {
+        'map' => '<path d="m2 5 6-2 8 2 6-2v16l-6 2-8-2-6 2zM8 3v16m8-14v16"/>'
+            . '<path d="m4.5 15 2-3.5 4 1.5 3-4 4.5 2.5" stroke-dasharray="1 2.5"/>'
+            . '<circle cx="18.5" cy="11.5" r="1.6" fill="currentColor" stroke="none"/>',
+        'tree' => '<circle cx="12" cy="5" r="3"/><circle cx="5" cy="18.5" r="3"/>'
+            . '<circle cx="19" cy="18.5" r="3"/><path d="M12 8v4m-7 3.5V12h14v3.5"/>',
+        default => '',
+    };
+    return $shape === '' ? '' : '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' . $shape . '</svg>';
+}
+
+/** Share a launch link between the quiz row and full-width lesson callout. */
+function ll_tools_render_lesson_activity_link(array $activity, bool $banner = false): string {
+    $url = esc_url((string) $activity['url'], ['http', 'https']);
+    $label = trim((string) $activity['label']);
+    if ($url === '' || $label === '') { return ''; }
+    $class = $banner ? 'll-lesson-activity--banner' : 'll-lesson-activity--chip';
+    return '<a class="ll-lesson-activity ' . $class . '" data-ll-lesson-activity="' . esc_attr($activity['id'])
+        . '" href="' . $url . '" aria-label="' . esc_attr(sprintf(__('Play %s', 'll-tools-text-domain'), $label)) . '">'
+        . '<span class="ll-lesson-activity__icon" aria-hidden="true">' . ll_tools_lesson_activity_icon($activity['icon']) . '</span>'
+        . '<span class="ll-lesson-activity__label">' . esc_html($label) . '</span>'
+        . ($banner ? '<span class="ll-lesson-activity__play" aria-hidden="true"></span>' : '')
+        . '</a>';
+}
+
+/** Linked vocabulary lessons can share the same game. Offer it once, in lesson order. */
+function ll_tools_render_lesson_activity_banners(int $wordset_id, array $category_ids): string {
+    if ($wordset_id <= 0 || !$category_ids || ll_tools_is_young_child_profile()) { return ''; }
+    $links = [];
+    foreach (array_unique($category_ids) as $id) {
+        foreach (ll_tools_lesson_activities_for_category($wordset_id, (int) $id) as $activity) {
+            $links[$activity['id']] ??= ll_tools_render_lesson_activity_link($activity, true);
+        }
+    }
+    if (!$links) { return ''; }
+    ll_enqueue_asset_by_timestamp('/js/lesson-activity-links.js', 'll-lesson-activity-links', [], true);
+    return '<div class="ll-lesson-activities">' . implode('', $links) . '</div>';
+}
+
 function ll_tools_render_content_lesson_cards(array $lessons, array $args = []): string {
     if (empty($lessons)) {
         return '';

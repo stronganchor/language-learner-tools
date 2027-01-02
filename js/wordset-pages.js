@@ -1792,6 +1792,7 @@
                 url: String((cat && cat.url) || ''),
                 card_reference_url: normalizeCategoryCardReferenceUrl(cat && cat.card_reference_url),
                 card_reference_label: String((cat && cat.card_reference_label) || ''),
+                lesson_activities: Array.isArray(cat?.lesson_activities) ? cat.lesson_activities : [],
                 mode: String((cat && cat.mode) || 'image'),
                 prompt_type: String((cat && cat.prompt_type) || 'audio'),
                 option_type: String((cat && cat.option_type) || 'image'),
@@ -9927,6 +9928,18 @@
                 + '<span class="ll-wordset-card__progress-track ll-wordset-card__progress-track--lazy-skeleton"></span></div>';
     }
 
+    function buildLessonActivityLink(activity) {
+        const url = normalizeCategoryCardReferenceUrl(activity?.url);
+        const label = String(activity?.label || '').trim();
+        if (!url || !label || (url[0] !== '/' && new URL(url).origin !== window.location.origin)) return '';
+        const icon = cfg.lessonActivityIcons?.[activity.icon] || '';
+        const aria = formatTemplate(i18n.playLessonActivity || '', [label]) || label;
+        return '<a class="ll-lesson-activity ll-lesson-activity--chip" data-ll-lesson-activity="' + escapeHtml(activity.id)
+            + '" href="' + escapeHtml(url) + '" aria-label="' + escapeHtml(aria) + '">'
+            + '<span class="ll-lesson-activity__icon" aria-hidden="true">' + icon + '</span>'
+            + '<span class="ll-lesson-activity__label">' + escapeHtml(label) + '</span></a>';
+    }
+
     function buildWordsetCategoryCardMarkup(category, options) {
         const cat = (category && typeof category === 'object') ? category : {};
         const categoryId = parseInt(cat.id, 10) || 0;
@@ -10078,6 +10091,9 @@
                 + getModeIconMarkup(mode, 'll-wordset-card__quiz-icon')
                 + '  </button>';
         });
+        if (!cfg.youngChildHome && !isVirtualCategory && !cat.hidden && !deletionActive) {
+            html += (cat.lesson_activities || []).map(buildLessonActivityLink).join('');
+        }
         html += '</div>';
         html += '</article>';
 
@@ -19656,6 +19672,8 @@
         if (cfg.curriculumLevels && window.LLWordsetLevels) {
             curriculum = window.LLWordsetLevels.create({
                 root: $root[0], config: cfg.curriculumLevels, signedIn: isLoggedIn, wordsetId: wordsetId,
+                lessonActivityIcons: cfg.lessonActivityIcons,
+                lessonActivityLabel: label => formatTemplate(i18n.playLessonActivity || '', [label]) || label,
                 ajaxUrl: ajaxUrl, category: getCategoryById, launch: launchCurriculumActivity,
                 recoveryParam: categorySearchRecoveryQueryKey,
                 fetchRecoveryCredentials: () => fetchWordsetRecoveryCredentials('data-ll-wordset-level-credentials', wordsetId),

@@ -182,6 +182,13 @@ media/picture-parts-organs.webp
 media/picture-parts-skeleton.webp
 includes/pages/wordset-game-demos.php
 includes/pages/family-tree.php
+includes/lib/lesson-activities.php
+includes/pages/lesson-map.php
+js/lesson-map.js
+js/lesson-activity-links.js
+css/lesson-map.css
+media/lesson-maps/nile.webp
+media/lesson-maps/jordan.webp
 css/family-tree.css
 js/family-tree.js
 js/family-tree-launch.js

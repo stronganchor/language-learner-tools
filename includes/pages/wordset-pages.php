@@ -7449,6 +7449,16 @@ function ll_tools_wordset_page_render_progress_stars(int $stars, bool $loading):
     return (string) ob_get_clean();
 }
 
+/** Resolve only public, real course categories. Keep personalized links out of the catalog cache. */
+function ll_tools_wordset_page_card_activities(array $cat): array {
+    if (empty($cat['id']) || empty($cat['wordset_id']) || !($cat['is_public'] ?? true)
+        || !empty($cat['hidden']) || !empty($cat['is_virtual_category'])
+        || in_array($cat['deletion_status'] ?? '', ['running', 'failed'], true)) {
+        return [];
+    }
+    return ll_tools_lesson_activities_for_category((int) $cat['wordset_id'], (int) $cat['id']);
+}
+
 function ll_tools_wordset_page_render_category_card(array $cat, array $context = []): string {
     $quiz_only = ll_tools_is_young_child_profile();
     $middle_child = ll_tools_is_middle_child_profile();
@@ -7762,6 +7772,9 @@ function ll_tools_wordset_page_render_category_card(array $cat, array $context =
                     <button type="button" class="ll-wordset-card__quiz-btn" data-ll-wordset-category-mode data-mode="<?php echo esc_attr($mode); ?>" data-cat-id="<?php echo esc_attr($cat_id); ?>" aria-label="<?php echo esc_attr(sprintf(__('%1$s: %2$s', 'll-tools-text-domain'), $mode_labels[$mode] ?? ucfirst($mode), $cat_name)); ?>">
                         <?php echo ll_tools_wordset_page_render_mode_icon($mode, $mode_ui, $mode_fallback_icons[$mode] ?? '❓', 'll-wordset-card__quiz-icon'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                     </button>
+                <?php endforeach; ?>
+                <?php foreach ($quiz_only ? [] : ll_tools_wordset_page_card_activities($cat) as $activity) : ?>
+                    <?php echo ll_tools_render_lesson_activity_link($activity); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>
@@ -27844,7 +27857,8 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         $script_categories_source = ll_tools_wordset_page_sort_categories_for_main_sort($script_categories_source, $server_main_category_sort);
     }
 
-    $script_categories = array_map(function (array $cat) use ($category_metrics_lookup, $wordset_id): array {
+    $activity_icons = [];
+    $script_categories = array_map(function (array $cat) use ($category_metrics_lookup, $wordset_id, $is_main_view, $young_home, &$activity_icons): array {
         $cat = ll_tools_wordset_page_ensure_inactive_category_actions($cat);
         $preview_items = array_values((array) ($cat['preview'] ?? []));
         $preview_items = array_slice($preview_items, 0, 2);
@@ -27932,12 +27946,24 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'new_words' => (int) ($metrics['new_words'] ?? max(0, (int) ($cat['count'] ?? 0))),
             'last_seen_at' => (string) ($metrics['last_seen_at'] ?? ''),
         ];
+        if ($is_main_view && !$young_home) {
+            $activities = ll_tools_wordset_page_card_activities($cat);
+            if ($activities) {
+                $payload['lesson_activities'] = $activities;
+                foreach ($activities as $activity) {
+                    $activity_icons[$activity['icon']] ??= ll_tools_lesson_activity_icon($activity['icon']);
+                }
+            }
+        }
         return ll_tools_wordset_page_compact_runtime_category_payload(
             $payload,
             $wordset_id
         );
     }, $script_categories_source);
 
+    if ($activity_icons) {
+        ll_enqueue_asset_by_timestamp('/js/lesson-activity-links.js', 'll-lesson-activity-links', [], true);
+    }
     ll_tools_wordset_page_enqueue_styles();
     ll_tools_wordset_page_enqueue_scripts($wordset_term);
     // The footer runtime may already be registered by the theme or shortcode.
@@ -28143,6 +28169,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
         'progressReset' => $localized_progress_reset,
         'progressIncludeHidden' => false,
         'categories' => $script_categories,
+        'lessonActivityIcons' => $activity_icons,
         'visibleCategoryIds' => ($view === 'games') ? $visible_category_ids : [],
         'hiddenCategoryIds' => array_values(array_map('intval', wp_list_pluck($hidden_categories, 'id'))),
         'hiddenPaging' => $is_hidden_categories_view && $categories_complete && $remaining_hidden_ids ? [
@@ -28233,6 +28260,7 @@ function ll_tools_render_wordset_page_content($wordset, array $args = []): strin
             'quizModesTitle' => __('Quiz modes', 'll-tools-text-domain'),
             'quizModesCategoryAria' => __('Quiz modes for %s', 'll-tools-text-domain'),
             'modeCategoryAria' => __('%1$s: %2$s', 'll-tools-text-domain'),
+            'playLessonActivity' => __('Play %s', 'll-tools-text-domain'),
             'priorityFocusNew' => __('New words', 'll-tools-text-domain'),
             'priorityFocusStudied' => __('In progress words', 'll-tools-text-domain'),
             'priorityFocusLearned' => __('Learned words', 'll-tools-text-domain'),
@@ -30462,7 +30490,11 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                 <?php $private_demos = $game_lesson === null && !$preview_only && !$young_direct && !$as_modal && ll_tools_game_demos_allowed($wordset_term); ?>
                 <?php if ($show_picture_parts && !$private_demos) { ll_tools_render_picture_parts_card((int) $wordset_term->term_id); } ?>
                 <?php if ($game_lesson === null && !$preview_only) { ll_tools_gender_game_render_card($wordset_term); } ?>
-                <?php if ($game_lesson === null && !$preview_only && !$as_modal) { ll_tools_family_tree_render_card($wordset_term); } ?>
+                <?php
+                $show_tree = $game_lesson === null && !$preview_only && !$as_modal;
+                $tree_last = $show_tree && ll_tools_lesson_activity_categories((int) $wordset_term->term_id, 'family-tree');
+                if ($show_tree && !$tree_last) { ll_tools_family_tree_render_card($wordset_term); }
+                ?>
                 <?php if (!$preview_only && !$young_direct && !$as_modal && !empty($args['listening_games'])) {
                     ll_tools_listening_render_cards($args['listening_games']);
                 } ?>
@@ -30520,6 +30552,7 @@ function ll_tools_render_wordset_games_shell(array $args): string {
                         </div>
                     </article>
                 <?php endforeach; ?>
+                <?php if ($tree_last) { ll_tools_family_tree_render_card($wordset_term); } ?>
                 <?php if ($private_demos) { ll_tools_render_game_demos($wordset_term, $show_picture_parts); } ?>
             </div>
             <?php if ($preview_only) : ?>

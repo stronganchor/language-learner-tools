@@ -93,6 +93,10 @@ async function mount(page, options = {}) {
       modeLearning:modeNames.learning,modePractice:modeNames.practice,modeListening:modeNames.listening,modeSelfCheck:modeNames['self-check'],modeGender:modeNames.gender},
     modeLabels:modeNames};
   if (options.progressMini) config.summaryCounts={mastered:2627,studied:178,new:37,starred:523,hard:42};
+  if (options.lessonActivityIcons) {
+    config.lessonActivityIcons = options.lessonActivityIcons;
+    config.i18n.playLessonActivity = 'Play %s';
+  }
   if (options.recoveryScope) config.curriculumLevels.recoveryScope=options.recoveryScope;
   if (options.exerciseOnly) config.curriculumLevels.levels=groups.map(group => group.level === 2 ? {...group,nextId:0} : group);
   if (options.completionHistory) config.curriculumLevels.completionHistory=options.completionHistory;
@@ -348,6 +352,63 @@ async function mount(page, options = {}) {
   }
   return reqs;
 }
+
+test('a lesson game joins Learn and Practice and retires after launch until the next study', async ({page}) => {
+  await page.setViewportSize({width:320,height:780});
+  const activity = {id:'map-labels', category_id:2, label:'Label the map',
+    url:'/?ll_lesson_activity=map-labels&ll_activity_lesson=123', icon:'map'};
+  const row = {total:10, mastered:2, studied:8, working:6, new:2, hard:1, starred:0, due:0, days:30,
+    next_category_id:1, practice_category_id:2, last_studied_at:'2027-01-02 10:00:00', lesson_activity:activity};
+  const options = {signed:true,badgeCookie:'ll_level_activity_a',lessonActivityIcons:{map:'<svg class="map-icon"></svg>'},summary:{levels:{
+    1:row, 2:{...row,next_category_id:15,practice_category_id:0}
+  },review:dailyReview(goal('learn',2))}};
+  const requests = await mount(page,options);
+  await page.addScriptTag({path:path.join(root,'js/lesson-activity-links.js')});
+  let release;
+  const opening = new Promise(resolve=>{release=resolve;});
+  await page.route(base+activity.url,async route=>{
+    await opening;
+    await route.fulfill({contentType:'text/html',body:'<h1>Game</h1>'});
+  });
+  const card = page.locator('[data-ll-level-card="1"]');
+  const launch = card.getByRole('link',{name:'Play Label the map · Lesson 2',exact:true});
+  await expect(launch).toBeVisible();
+  await expect(launch.locator('.map-icon')).toBeVisible();
+  await expect(launch).toHaveAttribute('href',base+activity.url);
+  await expect(card.locator('[data-ll-level-action="learn"]')).toBeVisible();
+  await expect(card.locator('[data-ll-level-action="practice"]')).toBeVisible();
+  await expect(page.locator('[data-ll-level-card="2"] [data-ll-lesson-activity]')).toHaveCount(0);
+  expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect.poll(async()=>(await page.context().cookies(base)).find(item=>item.name===options.badgeCookie+'_rows')?.value).toBe('62');
+  // Locator actions wait for the new document, so capture the link's outgoing frame.
+  let frame;
+  await page.exposeFunction('recordLessonOpening',value=>{frame=value;});
+  await launch.evaluate(link=>window.addEventListener('click',()=>requestAnimationFrame(()=>{
+    const spinner = getComputedStyle(link.querySelector('.ll-level-mode-icon'));
+    window.recordLessonOpening({busy:link.getAttribute('aria-busy'),spinner:spinner.borderTopColor});
+  }),{once:true}));
+  try {
+    await launch.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(()=>frame,{timeout:3000}).toEqual({busy:'true',spinner:'rgba(0, 0, 0, 0)'});
+  } finally { release(); }
+  await expect(page).toHaveURL(base+activity.url);
+  expect(requests.filter(r=>['launch','level_game','quiz'].includes(r.operation))).toEqual([]);
+  await page.goBack();
+  await expect(card.locator('[data-ll-level-action="practice"]')).toBeVisible();
+  await expect(launch).toHaveCount(0);
+  options.badgeCookie='ll_level_activity_b';
+  await page.reload();
+  await expect(launch).toBeVisible();
+  options.badgeCookie='ll_level_activity_a';
+  row.last_studied_at='2027-01-02 11:00:00';
+  await page.reload();
+  await expect(launch).toBeVisible();
+  activity.url='https://other.test/map';
+  await page.reload();
+  await expect(card.locator('[data-ll-level-action="practice"]')).toBeVisible();
+  await expect(launch).toHaveCount(0);
+});
 
 test('young home keeps lesson stars and quiz buttons without daily goals or wordset progress', async ({page}) => {
   await page.setViewportSize({width:320, height:700});

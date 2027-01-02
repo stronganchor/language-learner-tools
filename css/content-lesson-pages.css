@@ -1548,6 +1548,97 @@
     margin-bottom: 28px;
 }
 
+/* A single optional game can be shared by several of a video's vocabulary lessons. */
+.ll-lesson-activities {
+    display: grid;
+    gap: 12px;
+    max-width: 1100px;
+    margin: 0 auto 22px;
+}
+
+.ll-lesson-activities a.ll-lesson-activity--banner {
+    --activity-paper: #fff4d6;
+    --activity-accent: #ffc250;
+    --activity-edge: #ebcd89;
+    display: flex;
+    align-items: center;
+    gap: clamp(12px, 2vw, 20px);
+    padding: 14px clamp(12px, 2.5vw, 24px);
+    border: 1px solid var(--activity-edge);
+    border-radius: 18px;
+    background: linear-gradient(108deg, var(--activity-paper), #fffdfa 85%) !important;
+    color: #13334c !important;
+    box-shadow: 0 4px 12px rgb(19 51 76 / 7%);
+    font-size: clamp(1.05rem, 2.5vw, 1.35rem);
+    font-weight: 750;
+    line-height: 1.3;
+    text-decoration: none !important;
+    text-transform: none;
+    overflow-wrap: anywhere;
+}
+
+.ll-lesson-activities a[data-ll-lesson-activity="family-tree"] {
+    --activity-paper: #dcf6f0;
+    --activity-accent: #69d4b8;
+    --activity-edge: #a8dbd2;
+}
+
+.ll-lesson-activities .ll-lesson-activity__icon,
+.ll-lesson-activities .ll-lesson-activity__play {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: var(--activity-accent);
+}
+
+.ll-lesson-activities .ll-lesson-activity__icon svg {
+    width: 28px;
+    height: 28px;
+}
+
+.ll-lesson-activities .ll-lesson-activity__play {
+    margin-inline-start: auto;
+    border-radius: 50%;
+    background: #13334c;
+    color: white;
+}
+
+.ll-lesson-activities .ll-lesson-activity__play::before {
+    content: "";
+    border: solid transparent;
+    border-width: 9px 0 9px 14px;
+    border-left-color: currentColor;
+    transform: translateX(2px);
+}
+
+.ll-lesson-activities a.ll-lesson-activity:hover { border-color: #13334c; }
+.ll-lesson-activities a.ll-lesson-activity:active { box-shadow: none; }
+.ll-lesson-activities a.ll-lesson-activity:focus-visible {
+    outline: 3px solid #2563eb;
+    outline-offset: 3px;
+}
+
+.ll-lesson-activities a[aria-busy="true"] .ll-lesson-activity__play::before {
+    width: 20px;
+    height: 20px;
+    border: 3px solid currentColor;
+    border-top-color: transparent;
+    border-radius: 50%;
+    transform: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .ll-lesson-activities a[aria-busy="true"] .ll-lesson-activity__play::before {
+        animation: ll-lesson-play-spin .75s linear infinite;
+    }
+}
+
+@keyframes ll-lesson-play-spin { to { transform: rotate(1turn); } }
+@media print { .ll-lesson-activities { display: none; } }
+
 audio.ll-content-lesson-media {
     min-height: 56px;
     border: 1px solid rgba(31, 107, 92, 0.14) !important;

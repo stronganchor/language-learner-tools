@@ -85,7 +85,7 @@ function ll_tools_wordset_level_badge_layout(int $user_id, int $wordset_id): arr
     }
     // Each row digit is twice its action count plus one when the level is complete.
     $rows = $_COOKIE[$cookie . '_rows'] ?? '';
-    if (!is_string($rows) || strlen($rows) > 1024 || !preg_match('/\A[0-5-]*\z/', $rows)) {
+    if (!is_string($rows) || strlen($rows) > 1024 || !preg_match('/\A[0-7-]*\z/', $rows)) {
         $rows = '';
     }
     return ['cookie' => $cookie, 'slots' => $slots, 'rows' => $rows];
@@ -455,9 +455,21 @@ function ll_tools_wordset_level_request_in_scope(int $user_id, int $wordset_id, 
         }
         $starred_thumbnails = ll_tools_wordset_level_starred_thumbnails($dashboard['levels']);
         foreach ($dashboard['levels'] as $key => &$row) {
+            // One optional follow-up to the last lesson studied in this level.
+            // It never replaces a planned round or counts as completing one.
+            foreach (($row['last_studied_category_ids'] ?? []) as $category_id) {
+                $activities = ll_tools_lesson_activities_for_category($wordset_id, $category_id);
+                if (!$activities) { continue; }
+                $activity = reset($activities);
+                $row['lesson_activity'] = [
+                    'id' => $activity['id'], 'category_id' => $category_id,
+                    'label' => $activity['label'], 'url' => $activity['url'], 'icon' => $activity['icon'],
+                ];
+                break;
+            }
             $row['days'] = $days[$key];
             $row['learn_word_count_label'] = ll_tools_wordset_level_activity_word_count($row['learn_word_count']);
-            unset($row['learn_word_ids'], $row['learn_word_category_ids']);
+            unset($row['learn_word_ids'], $row['learn_word_category_ids'], $row['last_studied_category_ids']);
             if ($row['practice_activity']) {
                 // Cards need only the preview. Resolve exact targets again when the learner starts.
                 $word_count = count($row['practice_activity']['session_word_ids']);

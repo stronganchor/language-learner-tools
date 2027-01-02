@@ -86,6 +86,41 @@ final class VocabLessonActivitiesTest extends LL_Tools_TestCase
         $this->assertSame('', ll_tools_get_vocab_lesson_games_url($f['lesson']));
     }
 
+    public function test_one_mapped_activity_is_shared_by_guest_cards_and_linked_lesson_pages(): void
+    {
+        $f = $this->fixture();
+        $card = ['id' => $f['category'], 'wordset_id' => $f['wordset'], 'name' => 'Places', 'count' => 5];
+        $content = (int) self::factory()->post->create(['post_type' => 'll_content_lesson', 'post_status' => 'publish']);
+        update_post_meta($content, LL_TOOLS_CONTENT_LESSON_WORDSET_META, $f['wordset']);
+        update_post_meta($content, LL_TOOLS_CONTENT_LESSON_CATEGORY_IDS_META, [$f['category']]);
+        update_term_meta($f['wordset'], 'll_tools_lesson_activities', [
+            'map-labels' => ['categories' => [$f['category']], 'map' => 'biblical-geography'],
+        ]);
+        wp_set_current_user(0);
+        $this->completeLlToolsSimulatedRequest();
+        $marker = 'data-ll-lesson-activity="map-labels"';
+        $html = ll_tools_wordset_page_render_category_card($card);
+        $this->assertStringContainsString('data-mode="practice"', $html);
+        $this->assertStringContainsString('ll-lesson-activity--chip', $html);
+        $this->assertSame(1, substr_count($html, $marker));
+        $this->assertStringContainsString('ll_activity_lesson=' . $f['lesson'], $html);
+        $this->assertStringNotContainsString('ll-lesson-activity--banner', $html);
+        foreach ([['is_public' => false], ['hidden' => true], ['is_virtual_category' => true], ['deletion_status' => 'running']] as $changes) {
+            $this->assertStringNotContainsString($marker, ll_tools_wordset_page_render_category_card($changes + $card));
+        }
+        $this->assertStringNotContainsString($marker, ll_tools_wordset_page_render_category_card($card, ['manage_hidden' => true]));
+        $this->assertSame(1, substr_count(ll_tools_render_lesson_activity_banners($f['wordset'], [$f['category'], $f['category']]), $marker));
+        foreach (['vocab' => $f['lesson'], 'content' => $content] as $type => $post_id) {
+            $this->go_to('/?post_type=ll_' . $type . '_lesson&p=' . $post_id);
+            ob_start();
+            include LL_TOOLS_BASE_PATH . '/templates/' . $type . '-lesson-template.php';
+            $page = (string) ob_get_clean();
+            $this->assertSame(1, substr_count($page, $marker), $type);
+            $this->assertStringContainsString('ll-lesson-activity--banner', $page);
+            $this->assertStringContainsString('ll_activity_lesson=' . $f['lesson'], $page);
+        }
+    }
+
     public function test_self_check_needs_reviewed_isolation_audio_in_the_lesson_and_must_be_enabled(): void
     {
         $f = $this->fixture();

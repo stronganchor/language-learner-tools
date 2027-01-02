@@ -6,6 +6,52 @@ for eligible courses. Direct links use `?ll_game=dragon-hatchery` or
 endpoint. The owner-only section is reserved for the remaining previews and
 admin links. Keep its access check separate from the public games.
 
+## Games attached to lessons
+
+These links are off by default. Set `ll_tools_lesson_activities` on the
+wordset term only after reviewing the assignments for that site. Its values
+use the word category IDs owned by that wordset. For example, to prepare a
+change, read any existing assignments and merge the relevant entries.
+
+```php
+$key = 'll_tools_lesson_activities';
+$links = get_term_meta($wordset_id, $key, true) ?: [];
+$links['map-labels'] = [
+    'categories' => $map_category_ids,
+    'map' => 'biblical-geography',
+];
+$links['family-tree'] = ['categories' => $family_category_ids];
+```
+
+Save only the intended entries via `update_term_meta`. To withdraw an
+activity, unset that entry and save the rest, or delete the term meta
+when it is empty. The hooks invalidate the wordset cache. Each list takes
+up to 64 positive integer category IDs. Never infer assignments from titles.
+The resolver requires a current, published, accessible vocabulary lesson.
+It honors course visibility, ignored lessons and the young profile limits.
+
+The card has a button beside its quizzes. The vocabulary lesson and linked
+content lesson have a banner, once per activity even if several quizzes
+match. Signed-in learners also see an optional action on the level of their
+last matching study session. Opening it dismisses that suggestion for the
+tab until study changes. Learn and Practice keep their existing actions.
+
+The map opens through `?ll_lesson_activity=map-labels&ll_activity_lesson=POST_ID`
+using the vocabulary lesson post ID. The route rechecks the assignment and
+returns a 404 for an invalid launch. The two maps use five labels each.
+First-try results stay in the current game. The map has no Games card.
+
+The two WebP maps use [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)
+water and land features and [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)
+relief. Keep the [terrain credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
+in the game. The coordinates in `includes/pages/lesson-map.php` are percentages
+of the square image, with a feature point followed by a label position.
+
+An assigned Family Tree opens the existing course tree with all its cues.
+The direct link still needs a live, usable definition. Its public Games
+card moves to the end for courses with a family assignment. Removing the
+assignment restores the original card position and preserves the tree.
+
 ## Family Tree
 
 The full Games page offers Family Tree at `?ll_game=family-tree`. The old

@@ -3,6 +3,62 @@ declare(strict_types=1);
 
 final class WordsetLevelProgressTest extends LL_Tools_TestCase
 {
+    public function test_level_only_suggests_an_attached_activity_after_study_in_that_lesson(): void {
+        global $wpdb;
+        $user = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user);
+        $course = self::factory()->term->create(['taxonomy' => 'wordset']);
+        $map = self::factory()->term->create(['taxonomy' => 'word-category']);
+        $other = self::factory()->term->create(['taxonomy' => 'word-category']);
+        foreach ([$map, $other] as $category) {
+            ll_tools_set_category_wordset_owner($category, $course);
+        }
+        $lesson = self::factory()->post->create([
+            'post_type' => 'll_vocab_lesson', 'post_status' => 'publish',
+            'meta_input' => [LL_TOOLS_VOCAB_LESSON_WORDSET_META => $course, LL_TOOLS_VOCAB_LESSON_CATEGORY_META => $map],
+        ]);
+        update_term_meta($course, 'll_tools_lesson_activities', [
+            'map-labels' => ['categories' => [$map], 'map' => 'biblical-geography'],
+        ]);
+        $this->completeLlToolsSimulatedRequest();
+        set_transient(ll_tools_wordset_level_member_key($course, $map), [801 => 1], HOUR_IN_SECONDS);
+        set_transient(ll_tools_wordset_level_member_key($course, $other), [802 => 1], HOUR_IN_SECONDS);
+        $summary = static function (array $categories) use ($course, $user) {
+            $token = ll_tools_wordset_page_store_category_search_payload([
+                'user_id' => $user, 'wordset_id' => $course,
+                'access_signature' => ll_tools_wordset_page_category_search_payload_access_signature($course, $user),
+                'level_policy' => ll_tools_wordset_level_policy_signature($course),
+                'level_scope' => [1 => array_map(static fn ($id) => ['id' => $id], $categories)],
+            ]);
+            return ll_tools_wordset_level_request($user, [
+                'wordset_id' => $course, 'token' => $token, 'operation' => 'summary', 'levels_only' => 1,
+            ])['levels'][1];
+        };
+        $study = function (int $category, int $seconds) use ($wpdb, $course, $user) {
+            $this->assertNotFalse($wpdb->insert(ll_tools_user_progress_table_names()['events'], [
+                'user_id' => $user, 'wordset_id' => $course, 'category_id' => $category,
+                'event_uuid' => wp_generate_uuid4(), 'event_type' => 'mode_session_complete',
+                'mode' => 'practice', 'created_at' => gmdate('Y-m-d H:i:s', $seconds),
+            ]));
+        };
+        $scope = [$other, $map];
+        $this->assertArrayNotHasKey('lesson_activity', $summary($scope));
+        $time = time() - 100;
+        $study($map, $time);
+        $row = $summary($scope);
+        $this->assertSame('map-labels', $row['lesson_activity']['id']);
+        $this->assertSame($map, $row['lesson_activity']['category_id']);
+        $this->assertStringContainsString('ll_activity_lesson=' . $lesson, $row['lesson_activity']['url']);
+        $this->assertSame('map', $row['lesson_activity']['icon']);
+        $this->assertSame(0, $row['mastered']);
+        $this->assertArrayNotHasKey('last_studied_category_ids', $row);
+        $this->assertArrayNotHasKey('lesson_activity', $summary([$other]));
+        $study($other, $time);
+        $this->assertSame($map, $summary($scope)['lesson_activity']['category_id'], 'Mixed study can have tied timestamps.');
+        $study($other, $time + 1);
+        $this->assertArrayNotHasKey('lesson_activity', $summary($scope));
+    }
+
     public function test_daily_study_tracks_only_this_learners_targets_and_credits_successful_practice_separately(): void {
         global $wpdb;
         update_option('timezone_string', 'America/New_York');

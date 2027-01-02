@@ -1224,6 +1224,49 @@
             btn.append(icon('forward'));
             return btn;
         }
+        function addLessonActivity(actions, group, stats) {
+            const activity = stats.lesson_activity;
+            if (!activity?.url || !activity.label || !activity.id || !stats.last_studied_at || credentialsExpired
+                || !group.categoryIds.has(Number(activity.category_id))) return;
+            let destination;
+            try { destination = new URL(activity.url, window.location.href); } catch (_) { return; }
+            if (destination.origin !== window.location.origin) return;
+
+            // Hide an opened suggestion on return until the learner studies again.
+            // Use the existing learner/course scope. This isn't progress or a score.
+            const key = badgeLayout?.cookie && 'll-lesson-activity-' + badgeLayout.cookie + '-' + group.level;
+            const visit = [activity.category_id, activity.id, stats.last_studied_at].join('|');
+            try { if (key && sessionStorage.getItem(key) === visit) return; } catch (_) { /* Storage is optional. */ }
+            const link = element('a','ll-level-button ll-level-activity');
+            link.href = destination.href;
+            link.dataset.llLevelAction = 'game';
+            link.dataset.llLessonActivity = activity.id;
+            link.dataset.level = String(group.level);
+            link.dataset.category = String(activity.category_id);
+            link.dataset.llFocusKey = 'activity-' + group.level + '-lesson';
+            const category = options.category(Number(activity.category_id));
+            const lesson = group.categoryIds.size > 1 && !middleChildProfile && (category?.translation || category?.name);
+            const label = options.lessonActivityLabel?.(activity.label) || activity.label;
+            link.setAttribute('aria-label',lesson ? label + ' · ' + lesson : label);
+            const mode = element('span','ll-level-activity-mode');
+            const glyph = element('span','ll-level-mode-icon');
+            glyph.setAttribute('aria-hidden','true');
+            const svg = options.lessonActivityIcons?.[activity.icon];
+            if (svg) glyph.insertAdjacentHTML('beforeend',svg);
+            else glyph.append(icon('play'));
+            mode.append(glyph);
+            const copy = element('span','ll-level-action-copy');
+            copy.append(element('span','ll-level-action-focus',activity.label));
+            if (lesson) copy.append(element('span','ll-level-action-name',lesson));
+            link.append(mode,copy,icon('forward'));
+            link.addEventListener('click',event => {
+                if (!key || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                try { sessionStorage.setItem(key,visit); } catch (_) { return; }
+                // Back/forward cache can revive this exact row with unchanged stats.
+                cardRenderKeys.delete(link.closest('.ll-level-card'));
+            });
+            actions.append(link);
+        }
         function addLevelFilterButtons(level, stats, badges, panelParent) {
             const controls = [];
             levelFilters.forEach(({mode,status,name,help}) => {
@@ -1616,6 +1659,7 @@
                     actions.append(action(group,canLearn ? 'learn' : 'practice',canLearn ? nextId : Number(group.practiceId),null,previousCard));
                 }
             }
+            if (stats?.lesson_activity) addLessonActivity(actions,group,stats);
             if (actions.childElementCount) row.append(actions);
             if (stats && badgeLayout && id <= 1024) {
                 const digit = String(actions.childElementCount * 2 + Number(complete));
@@ -1706,7 +1750,7 @@
                     else grid.append(levelCard);
                 });
                 badgeSlots = rememberLayoutSlots(badgeChanges,'',badgeSlots,/^[0-3-]{1,3800}$/);
-                rowSlots = rememberLayoutSlots(rowChanges,'_rows',rowSlots,/^[0-5-]{1,1024}$/);
+                rowSlots = rememberLayoutSlots(rowChanges,'_rows',rowSlots,/^[0-7-]{1,1024}$/);
                 if (!config.lessonsOnly && !transcriptionOnly && !currentGrid) fragment.append(grid);
             } else {
                 const nav = element('div','ll-level-nav');
