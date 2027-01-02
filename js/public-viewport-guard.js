@@ -74,7 +74,9 @@
         // Preserve deep links, login callbacks, previews, grading and actions.
         // Safe reading, language, search and tracking parameters survive verbatim.
         if (loc.hash || (loc.search && loc.search.slice(1).split('&').some(function (item) {
-            return !/^(?:ll_(?:locale|translation|book_language|book_section|text_view|game_category|wordset_back|dictionary_[a-z_]+(?:%5B[0-9]*%5D|\[[0-9]*\])?)|utm_[a-z_]+|wordset|mode|paged|lang|gclid|fbclid)=/i.test(item);
+            // WordPress canonical redirects normalize an empty form field
+            // (ll_dictionary_letter=) to its bare key. Accept both forms.
+            return !/^(?:ll_(?:locale|translation|book_language|book_section|text_view|game_category|wordset_back|dictionary_[a-z_]+(?:%5B[0-9]*%5D|\[[0-9]*\])?)|utm_[a-z_]+|wordset|mode|paged|lang|gclid|fbclid)(?:=|$)/i.test(item);
         }))) return;
         var start = loc.href;
         needsBasicView(function (needed) {

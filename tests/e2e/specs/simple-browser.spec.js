@@ -47,6 +47,9 @@ test('home keeps dictionary and filtered search, even in private browsing', asyn
   await serve(page);
   await page.goto(origin+'/');
   await expect(page.locator('.lls-app [data-ll-dictionary-root]')).toBeVisible();
+  await page.goto(origin+'/?ll_dictionary_letter&ll_dictionary_q=at');
+  await expect(page.locator('body')).toHaveClass(/ll-simple-mode/);
+  await expect(page.locator('#page input')).toBeVisible();
   await page.goto(origin+'/?ll_dictionary_q=at&ll_dictionary_scope%5B%5D=tr');
   await expect(page.locator('body')).toHaveClass(/ll-simple-mode/);
   await expect(page.locator('#page input')).toBeVisible();
