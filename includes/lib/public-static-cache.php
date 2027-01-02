@@ -347,7 +347,7 @@ function ll_tools_public_static_cache_request_path(): string {
  * @return string[]
  */
 function ll_tools_public_static_cache_query_keys(): array {
-    $keys = ['ll_locale', 'll_text_view', 'll_translation', 'll_book_language', 'll_book_section'];
+    $keys = ['ll_locale', 'll_text_view', 'll_translation', 'll_book_language', 'll_book_section', 'll_simple'];
     $filtered = apply_filters('ll_tools_public_static_cache_query_keys', $keys);
     if (!is_array($filtered)) {
         return $keys;
@@ -457,19 +457,21 @@ function ll_tools_public_static_cache_normalize_query_args(?array $raw_args = nu
     }
 
     $identity = $identity ?? ll_tools_public_static_cache_request_identity();
-    // The effective locale already varies the key. Translation/book language
-    // selectors no longer affect rendering. Wordset/vocabulary routes consume
-    // none of these display args; do not create files for ignored query noise.
+    // The simple guest shell loads its own grid script and media. Only the
+    // literal opt-in can create an extra variant. The standard link shares
+    // the ordinary entry, regardless of which visit populated the cache first.
+    $args = ($raw_args['ll_simple'] ?? '') === '1' ? ['ll_simple' => '1'] : [];
     if (($identity['type'] ?? '') !== 'content_lesson') {
-        return [];
+        return $args;
     }
 
     $view = $raw_args['ll_text_view'] ?? '';
     $view = is_scalar($view) ? sanitize_key(trim((string) wp_unslash($view))) : '';
     $view = $view === 'linguist' ? 'interlinear' : $view;
-    return in_array($view, ['interlinear', 'sources'], true)
-        ? ['ll_text_view' => $view]
-        : [];
+    if (in_array($view, ['interlinear', 'sources'], true)) {
+        $args['ll_text_view'] = $view;
+    }
+    return $args;
 }
 
 /**
@@ -479,7 +481,7 @@ function ll_tools_public_static_cache_normalize_query_args(?array $raw_args = nu
  */
 function ll_tools_public_static_cache_has_supported_display_args(?array $raw_args = null): bool {
     $raw_args = $raw_args ?? $_GET;
-    $built_in = ['ll_locale', 'll_text_view', 'll_translation', 'll_book_language', 'll_book_section'];
+    $built_in = ['ll_locale', 'll_text_view', 'll_translation', 'll_book_language', 'll_book_section', 'll_simple'];
     foreach (ll_tools_public_static_cache_query_keys() as $key) {
         if (!array_key_exists($key, $raw_args)) {
             continue;

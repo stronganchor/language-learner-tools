@@ -5,7 +5,8 @@ For iOS 10–13 guest course and vocabulary compatibility, start with
 `css/simple-view.css` and `js/simple-grid.js`. The explicit `?ll_simple=1`
 view reads the same authorized lesson grid and localized course catalog.
 `?ll_simple=0` restores standard mode for this tab. Keep these scripts ES5.
-The query also separates public grid/order/page caches and travels on the
+The query separates full HTML in `includes/lib/public-static-cache.php`
+(`PublicStaticCacheTest`), public grid/order/page caches and travels on the
 ordinary nonce-checked grid request. No new catalog API or progress writes.
 Static, visible public images and mislabeled WAV clips get bounded derivatives
 from `includes/lib/simple-lesson-{images,audio}.php`. Cover changes with

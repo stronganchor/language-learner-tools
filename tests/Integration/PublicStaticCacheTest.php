@@ -168,6 +168,22 @@ final class PublicStaticCacheTest extends LL_Tools_TestCase
         ], $identity));
     }
 
+    public function test_simple_guest_html_and_standard_html_never_share_a_cache_entry(): void
+    {
+        foreach (['wordset_main', 'vocab_lesson', 'content_lesson'] as $type) {
+            $identity = ['type' => $type, 'id' => 17, 'path' => '/example', 'wordset_id' => 17];
+            $standard = ll_tools_public_static_cache_key($identity, [], 'tr_TR');
+            $simple = ll_tools_public_static_cache_key($identity, ['ll_simple' => '1'], 'tr_TR');
+            $this->assertNotSame($standard, $simple);
+            $this->assertSame($simple, ll_tools_public_static_cache_key($identity, ['ll_simple' => '1', 'utm_source' => 'ignored'], 'tr_TR'));
+            foreach (['0', 'yes', ' 1 ', ''] as $other) {
+                $this->assertSame($standard, ll_tools_public_static_cache_key($identity, ['ll_simple' => $other], 'tr_TR'));
+            }
+        }
+        $this->assertTrue(ll_tools_public_static_cache_has_supported_display_args(['ll_simple' => '1']));
+        $this->assertFalse(ll_tools_public_static_cache_has_supported_display_args(['ll_simple' => ['1']]));
+    }
+
     public function test_random_ignored_selectors_cannot_create_wordset_or_vocab_cache_variants(): void
     {
         foreach (['wordset_main', 'vocab_lesson'] as $type) {
