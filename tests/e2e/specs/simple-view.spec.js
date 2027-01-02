@@ -57,7 +57,7 @@ test.beforeEach(async ({ page }) => {
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `
       <!doctype html><html><head><script>${guard}</script></head>
       <body class="${cls}"><div id="page">${body}</div>
-      ${simple ? `<style>${css}</style><script>
+      ${simple || pathname === '/' ? `<style>${css}</style><script>
         window.llSimpleView = ${JSON.stringify(labels)};
         window.llWordsetPageData = ${JSON.stringify(catalog)};
         window.plays = [];
@@ -75,13 +75,14 @@ test.beforeEach(async ({ page }) => {
 
 test('old iOS guest gets a simple Home Screen path and a persistent tab opt-out', async ({ page }) => {
   await page.goto(site + '/', { waitUntil: 'commit' });
-  await expect(page).toHaveURL(site + '/?ll_simple=1');
+  await expect(page).toHaveURL(site + '/');
   await expect(page.locator('#page')).toBeHidden();
   await expect(page.locator('.lls-name small')).toHaveText('Merkezê Çolig');
   await expect(page.locator('.lls-count')).toHaveText('224 ders');
   await expect(page.locator('.lls-row')).toHaveAttribute('href', site + '/course/?ll_simple=1');
   await page.locator('.lls-standard').tap();
-  await expect(page).toHaveURL(site + '/?ll_simple=0');
+  await expect(page).toHaveURL(site + '/#ll-standard');
+  await expect(page.locator('#page')).toBeVisible();
   await page.goto(site + '/course/');
   await expect(page).toHaveURL(site + '/course/');
   await expect(page.locator('.lls-app')).toHaveCount(0);

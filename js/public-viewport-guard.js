@@ -17,15 +17,25 @@
             !doc.body || doc.body.classList.contains('logged-in') || root.self !== root.top) return;
         var loc = root.location;
         try {
-            if (loc.search === '?ll_simple=0') root.sessionStorage.setItem('llStandardView', '1');
-            if (loc.search === '?ll_simple=1') root.sessionStorage.removeItem('llStandardView');
+            if (loc.search === '?ll_simple=0' || loc.hash === '#ll-standard') root.sessionStorage.setItem('llStandardView', '1');
+            if (loc.search === '?ll_simple=1' || loc.hash === '#ll-simple') root.sessionStorage.removeItem('llStandardView');
             if (root.sessionStorage.getItem('llStandardView') === '1') return;
         } catch (ignore) {}
+        if (doc.body.classList.contains('home')) {
+            if (!loc.search && !loc.hash) root.llSimpleHome = true;
+            return;
+        }
         if (loc.search || loc.hash || !doc.querySelector(
-            'body.home .ll-wordset-buttons-shortcode__button[href], main.ll-wordset-page--main, ' +
+            'main.ll-wordset-page--main, ' +
             'main.ll-vocab-lesson-page [data-ll-lesson-study-content] .ll-word-grid, ' +
             'main.ll-vocab-lesson-page .ll-vocab-lesson-grid-shell:not(.ll-vocab-lesson-grid-shell--prompt-cards):not(.ll-vocab-lesson-grid-shell--image-choice)'
         )) return;
+        // A canonicalizer can discard a query on any site. Never keep trying.
+        try {
+            var key = 'llSimpleAttempt:' + loc.pathname;
+            if (Date.now() - Number(root.sessionStorage.getItem(key)) < 15000) return;
+            root.sessionStorage.setItem(key, String(Date.now()));
+        } catch (unavailable) { return; }
         loc.replace(loc.href.replace(/[?#]+$/, '') + '?ll_simple=1');
     }
 

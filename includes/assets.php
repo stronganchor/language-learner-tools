@@ -83,7 +83,9 @@ function ll_tools_enqueue_public_assets() {
 
     ll_tools_enqueue_custom_font_stylesheet();
     ll_enqueue_asset_by_timestamp('/js/public-viewport-guard.js', 'll-tools-public-viewport-guard');
-    if (ll_tools_simple_view_requested()) {
+    // Home canonical redirects can strip all query strings. Mount the course
+    // picker there in place, with no user-agent variation in the page cache.
+    if (ll_tools_simple_view_requested() || (!is_user_logged_in() && is_front_page())) {
         ll_enqueue_asset_by_timestamp('/css/simple-view.css', 'll-tools-simple-view');
         ll_enqueue_asset_by_timestamp('/js/simple-view.js', 'll-tools-simple-view', [], true);
         wp_localize_script('ll-tools-simple-view', 'llSimpleView', [

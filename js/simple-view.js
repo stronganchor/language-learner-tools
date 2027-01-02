@@ -88,6 +88,12 @@
         var items = d.querySelectorAll('a.ll-wordset-buttons-shortcode__button[href]');
         if (!items.length) return;
         shell(labels.site, '', text(d, '.ll-tools-compact-site-header__title .ll-zza-subtitle'));
+        exit.href = '#ll-standard';
+        exit.onclick = function () {
+            try { w.sessionStorage.setItem('llStandardView', '1'); } catch (ignore) {}
+            d.body.classList.remove('lls-active');
+            panel.parentNode.removeChild(panel);
+        };
         Array.prototype.forEach.call(items, function (item) {
             var link = row(item.href, plainTitle(item.querySelector('.ll-wordset-buttons-shortcode__label')),
                 text(item, '.ll-zza-subtitle'), text(item, '.ll-wordset-buttons-shortcode__count'));
@@ -117,6 +123,8 @@
         all.forEach(function (entry) { if (entry) add(entry.id, ''); });
         if (!ranked.length) return;
         shell(cfg.wordsetName, labels.home, text(d, '.ll-wordset-menu__title .ll-zza-subtitle'));
+        var back = panel.querySelector('.lls-back');
+        if (back) back.href = labels.home + '#ll-simple';
         if (pick.options.length > 1) {
             pick.setAttribute('aria-label', labels.all);
             pick.selectedIndex = 1;
@@ -411,7 +419,8 @@
 
     function mount() {
         labels = w.llSimpleView;
-        if (!labels || !/(?:\?|&)ll_simple=1(?:&|$)/.test(w.location.search) ||
+        var home = d.body.classList.contains('home') && (w.llSimpleHome || w.location.hash === '#ll-simple');
+        if (!labels || (!home && !/(?:\?|&)ll_simple=1(?:&|$)/.test(w.location.search)) ||
             d.body.classList.contains('logged-in') || d.querySelector('.lls-app')) return;
         var main = d.querySelector('main.ll-vocab-lesson-page');
         if (main) lesson(main);

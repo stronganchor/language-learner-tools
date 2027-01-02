@@ -104,7 +104,19 @@ function ll_tools_simple_lesson_save_jpeg(string $source, string $target, array 
         if (is_wp_error($editor) || (max($size[0], $size[1]) > 300 && is_wp_error($editor->resize(300, 300, false)))) {
             return false;
         }
-        $result = $editor->save($temp, 'image/jpeg');
+        // A site optimizer can map even explicit JPEG saves back to WebP. Exempt this file alone.
+        $keep_jpeg = static function (array $formats, $filename, $mime) use ($temp): array {
+            if ($filename === $temp && $mime === 'image/jpeg') {
+                unset($formats['image/jpeg']);
+            }
+            return $formats;
+        };
+        add_filter('image_editor_output_format', $keep_jpeg, PHP_INT_MAX, 3);
+        try {
+            $result = $editor->save($temp, 'image/jpeg');
+        } finally {
+            remove_filter('image_editor_output_format', $keep_jpeg, PHP_INT_MAX);
+        }
         if (is_wp_error($result)) {
             return false;
         }

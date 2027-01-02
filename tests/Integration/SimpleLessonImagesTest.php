@@ -115,7 +115,24 @@ final class SimpleLessonImagesTest extends LL_Tools_TestCase
         $this->assertStringContainsString('class="word-image"', $normal);
         $this->assertStringNotContainsString('data-ll-simple-image', $normal);
         $_GET['ll_simple'] = '1';
-        $simple = $render();
+        // Reproduce production's JPEG-to-WebP filter. A concurrent, unrelated save must still use it.
+        $other = $uploads['path'] . '/ordinary.jpg';
+        $nested = null;
+        $optimizer = static function (array $formats, $file, $mime) use ($other, &$nested): array {
+            $formats['image/jpeg'] = 'image/webp';
+            if ($file !== $other && $mime === 'image/jpeg' && str_contains((string) $file, 'll-simple-images')) {
+                $nested = wp_get_image_editor_output_format($other, 'image/jpeg');
+            }
+            return $formats;
+        };
+        add_filter('image_editor_output_format', $optimizer, 10, 3);
+        try {
+            $simple = $render();
+            $this->assertSame('image/webp', $nested['image/jpeg'] ?? null);
+            $this->assertSame('image/webp', wp_get_image_editor_output_format($other, 'image/jpeg')['image/jpeg']);
+        } finally {
+            remove_filter('image_editor_output_format', $optimizer, 10);
+        }
         $this->assertSame(1, preg_match('~data-ll-simple-image="[^"]+/ll-simple-images/([a-z0-9-]+\.jpg)"~', $simple, $m));
         $target = $uploads['basedir'] . '/ll-simple-images/' . $m[1];
         $this->files[] = $target;
